@@ -4,6 +4,7 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { helpOpen, setHelpOpen } from "./state";
+import { BOARD_KEYS } from "./TaskBoard";
 
 interface HelpEntry {
   title: string;
@@ -19,6 +20,7 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
     groups.set(command.group, entries);
   }
   groups.set("Liste", LIST_KEYS);
+  groups.set("Kanban", BOARD_KEYS);
   return [...groups];
 }
 

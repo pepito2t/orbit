@@ -16,10 +16,13 @@ import {
   activeRoute,
   focusPaneElement,
   layout,
+  openBlock,
   setCreateKind,
   setHelpOpen,
   setPaletteOpen,
   setSidebarOpen,
+  setTaskView,
+  taskView,
   updateLayout,
 } from "./state";
 
@@ -42,6 +45,10 @@ async function createDemoBlocks(): Promise<void> {
     await ipc.createBlock(kind, title);
   }
   notifyDataChanged();
+}
+
+function reportFailure(what: string) {
+  return (error: unknown) => console.error(`${what} failed`, error);
 }
 
 /** Commands that move around must also bring focus back when nothing actually changed. */
@@ -171,6 +178,60 @@ export function appCommands(): Command[] {
       keys: ["mod+escape"],
       when: () => layout.panes.length > 1,
       run: () => updateLayout(closeFocused),
+    },
+    {
+      id: "tasks.toggleView",
+      title: "Tâches : basculer liste / kanban",
+      group: "Tâches",
+      keys: ["v"],
+      when: () => {
+        const route = activeRoute();
+        return route?.type === "module" && route.module === "tasks";
+      },
+      run: () => setTaskView(taskView() === "list" ? "board" : "list"),
+    },
+    {
+      id: "vault.add",
+      title: "Ajouter un coffre Markdown (Obsidian…)",
+      group: "Docs",
+      run: () => {
+        ipc
+          .addVault()
+          .then((vault) => {
+            if (vault) {
+              notifyDataChanged();
+              updateLayout((current) => navigate(current, { type: "module", module: "docs" }));
+            }
+          })
+          .catch(reportFailure("add_vault"));
+      },
+    },
+    {
+      id: "markdown.import",
+      title: "Importer un fichier Markdown",
+      group: "Docs",
+      run: () => {
+        ipc
+          .importMarkdown()
+          .then((block) => {
+            if (block) {
+              notifyDataChanged();
+              openBlock(block.id, false);
+            }
+          })
+          .catch(reportFailure("import_markdown"));
+      },
+    },
+    {
+      id: "markdown.export",
+      title: "Exporter en Markdown",
+      group: "Docs",
+      when: () => activeRoute()?.type === "block",
+      run: () => {
+        const route = activeRoute();
+        if (route?.type === "block")
+          ipc.exportMarkdown(route.id).catch(reportFailure("export_markdown"));
+      },
     },
     {
       id: "theme.toggle",
