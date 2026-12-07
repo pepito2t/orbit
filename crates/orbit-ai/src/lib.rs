@@ -7,7 +7,10 @@ mod anthropic;
 mod openai;
 pub mod sse;
 
+use std::time::Duration;
+
 use serde_json::Value;
+use tokio::sync::Notify;
 
 pub use agent::{run_agent, Limits, Outcome, ToolHost, ToolKind};
 pub use anthropic::Anthropic;
@@ -78,6 +81,36 @@ pub struct ToolOutcome {
     pub id: String,
     pub content: String,
     pub is_error: bool,
+}
+
+/// A provider that does not even accept the connection: give up instead of hanging Stop.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// No total timeout: an answer may stream for minutes.
+pub(crate) fn http() -> Result<reqwest::Client, AiError> {
+    Ok(reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        // reqwest would forward custom auth headers (`x-api-key`) to wherever a redirect points.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?)
+}
+
+/// Sends a request unless Stop comes first; a redirect is refused, never followed.
+pub(crate) async fn send(
+    request: reqwest::RequestBuilder,
+    cancel: &Notify,
+) -> Result<reqwest::Response, AiError> {
+    let response = tokio::select! {
+        () = cancel.notified() => return Err(AiError::Cancelled),
+        response = request.send() => response?,
+    };
+    if response.status().is_redirection() {
+        return Err(AiError::Api(format!(
+            "{} : redirection refusée, vérifie l'adresse du fournisseur",
+            response.status()
+        )));
+    }
+    Ok(response)
 }
 
 /// https only, except a server on this machine (Ollama, LM Studio).

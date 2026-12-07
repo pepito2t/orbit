@@ -93,9 +93,6 @@ pub async fn run_agent(
     limits: Limits,
     cancel: &Notify,
 ) -> Result<Outcome, AiError> {
-    if provider.close_dangling(history) {
-        host.saved(history).await;
-    }
     let specs = host.specs();
     for _ in 0..limits.max_iterations {
         let mut on_text = |delta: &str| host.text(delta);

@@ -6,7 +6,7 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 
 use crate::sse::SseReader;
-use crate::{checked_base, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
+use crate::{checked_base, http, send, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
 
 const VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 16_000;
@@ -26,7 +26,7 @@ impl Anthropic {
             base: checked_base(base)?,
             key: key.to_owned(),
             model: model.to_owned(),
-            http: reqwest::Client::builder().build()?,
+            http: http()?,
         })
     }
 
@@ -51,7 +51,7 @@ impl Anthropic {
                 })
             })
             .collect();
-        let response = self
+        let request = self
             .http
             .post(format!("{}/v1/messages", self.base))
             .header("x-api-key", &self.key)
@@ -63,9 +63,8 @@ impl Anthropic {
                 "messages": history,
                 "tools": tools,
                 "stream": true,
-            }))
-            .send()
-            .await?;
+            }));
+        let response = send(request, cancel).await?;
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
