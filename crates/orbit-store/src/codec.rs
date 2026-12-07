@@ -5,12 +5,12 @@ use orbit_core::{OffsetDateTime, Uuid};
 use crate::StoreError;
 
 /// Timestamps are stored as Unix milliseconds: sub-millisecond precision is dropped.
-pub(crate) fn to_millis(time: OffsetDateTime) -> i64 {
+pub fn to_millis(time: OffsetDateTime) -> i64 {
     // Cannot overflow: `time` only represents years -9999..=9999, about ±3e14 ms.
     (time.unix_timestamp_nanos() / 1_000_000) as i64
 }
 
-pub(crate) fn from_millis(millis: i64) -> Result<OffsetDateTime, StoreError> {
+pub fn from_millis(millis: i64) -> Result<OffsetDateTime, StoreError> {
     OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)
         .map_err(|_| StoreError::Corrupt(format!("timestamp {millis}")))
 }

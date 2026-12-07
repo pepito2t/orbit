@@ -25,6 +25,7 @@ use sqlx::sqlite::{
 };
 
 pub use blocks::SqliteBlocks;
+pub use codec::{from_millis, to_millis};
 pub use docs::SqliteDocs;
 pub use error::StoreError;
 pub use links::SqliteLinks;

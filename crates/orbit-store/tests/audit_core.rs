@@ -29,7 +29,9 @@ async fn targeted_writes_keep_the_columns_they_do_not_own() {
     let store = Store::in_memory().await.unwrap();
     let task = block(&store, BlockKind::Task, "Livrer").await;
     // Claude closes the task while the user archives it from another pane.
-    set_task_status(&store, task.id, TaskStatus::Done).await.unwrap();
+    set_task_status(&store, task.id, TaskStatus::Done)
+        .await
+        .unwrap();
     set_archived(&store, task.id, true).await.unwrap();
     touch(&store, task.id).await.unwrap();
     store
@@ -43,10 +45,19 @@ async fn targeted_writes_keep_the_columns_they_do_not_own() {
     assert_eq!(stored.title, "Livrer v2");
 
     let first_done = stored.done_at;
-    set_task_status(&store, task.id, TaskStatus::Done).await.unwrap();
+    set_task_status(&store, task.id, TaskStatus::Done)
+        .await
+        .unwrap();
     let again = store.blocks().get(task.id).await.unwrap().unwrap();
-    assert_eq!(again.done_at, first_done, "closing twice keeps the first time");
-    assert!(store.blocks().touch(Uuid::now_v7(), OffsetDateTime::now_utc()).await.is_err());
+    assert_eq!(
+        again.done_at, first_done,
+        "closing twice keeps the first time"
+    );
+    assert!(store
+        .blocks()
+        .touch(Uuid::now_v7(), OffsetDateTime::now_utc())
+        .await
+        .is_err());
 }
 
 #[tokio::test]
@@ -64,8 +75,14 @@ async fn home_feed_filters_before_the_limit() {
     assert_eq!(docs.len(), 1);
     assert_eq!(docs[0].0.block.id, doc.id);
     assert!(!docs[0].1, "read");
-    let read = home_feed(&store, ReadFilter::Read, &[], 2_000).await.unwrap();
-    assert_eq!(read.len(), 1, "the only read block, behind 2,100 unread ones");
+    let read = home_feed(&store, ReadFilter::Read, &[], 2_000)
+        .await
+        .unwrap();
+    assert_eq!(
+        read.len(),
+        1,
+        "the only read block, behind 2,100 unread ones"
+    );
     let unread = home_feed(&store, ReadFilter::Unread, &[BlockKind::MailThread], 2_000)
         .await
         .unwrap();
