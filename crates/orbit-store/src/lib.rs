@@ -71,6 +71,47 @@ async fn backup_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), S
     Ok(())
 }
 
+/// Each pre-migration copy is a whole database: keep only the newest one. Best effort, as a
+/// leftover copy must not stop the workspace from opening.
+fn prune_backups(path: &Path) {
+    let Some(name) = path.file_name() else {
+        return;
+    };
+    let dir = match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    };
+    let prefix = format!("{}.before-v", name.to_string_lossy());
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            tracing::warn!(%error, "cannot list old database copies");
+            return;
+        }
+    };
+    // By version number: as text, `before-v9` would sort after `before-v14`.
+    let mut backups: Vec<(i64, std::path::PathBuf)> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let file_name = entry.file_name();
+            let version = file_name
+                .to_str()?
+                .strip_prefix(&prefix)?
+                .strip_suffix(".db")?
+                .parse()
+                .ok()?;
+            Some((version, entry.path()))
+        })
+        .collect();
+    backups.sort();
+    backups.pop();
+    for (_, old) in backups {
+        if let Err(error) = std::fs::remove_file(&old) {
+            tracing::warn!(%error, path = %old.display(), "cannot remove an old database copy");
+        }
+    }
+}
+
 /// Handle to the workspace database. Cloning is cheap: the pool is reference-counted.
 #[derive(Clone)]
 pub struct Store {
@@ -91,7 +132,9 @@ impl Store {
             .connect_with(options)
             .await?;
         backup_before_migrating(&pool, path).await?;
-        Self::migrate(pool).await
+        let store = Self::migrate(pool).await?;
+        prune_backups(path);
+        Ok(store)
     }
 
     pub async fn in_memory() -> Result<Self, StoreError> {
@@ -155,6 +198,15 @@ impl Store {
         }
         transaction.commit().await?;
         ids.iter().map(|(id,)| codec::parse_uuid(id)).collect()
+    }
+
+    /// Puts taken ids back in the search index queue, when indexing them failed.
+    pub async fn requeue_index(&self, ids: &[orbit_core::Uuid]) -> Result<(), StoreError> {
+        sqlx::query("INSERT OR IGNORE INTO index_queue (block_id) SELECT value FROM json_each(?)")
+            .bind(codec::ids_json(ids))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Queues every block, to rebuild the search index from scratch.

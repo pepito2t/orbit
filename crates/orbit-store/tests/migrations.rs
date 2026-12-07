@@ -162,3 +162,63 @@ async fn rebuilding_blocks_keeps_every_row_link_and_trigger() {
     assert_eq!(count(&after, "links").await, 0);
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
+
+#[tokio::test]
+async fn only_the_newest_copy_before_migrating_is_kept() {
+    let path = temp_db();
+    populated_v13(&path).await;
+    let dir = path.parent().unwrap();
+    for old in ["orbit.db.before-v9.db", "orbit.db.before-v14.db"] {
+        std::fs::write(dir.join(old), "old copy").unwrap();
+    }
+    std::fs::write(dir.join("notes.db.before-v2.db"), "not ours").unwrap();
+
+    let store = Store::open(&path).await.unwrap();
+    drop(store);
+    let mut copies: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".before-v"))
+        .collect();
+    copies.sort();
+    let latest = sqlx::migrate!("./migrations")
+        .iter()
+        .map(|m| m.version)
+        .max()
+        .unwrap();
+    assert_eq!(
+        copies,
+        vec![
+            "notes.db.before-v2.db".to_owned(),
+            format!("orbit.db.before-v{latest}.db")
+        ]
+    );
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
+async fn titles_with_ligatures_are_refolded() {
+    let path = temp_db();
+    populated_v13(&path).await;
+    let pool = raw(&path).await;
+    sqlx::query(
+        "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at)
+         VALUES (?, 'doc', 'Sœur', 'sœur', 1, 1)",
+    )
+    .bind(orbit_core::Uuid::now_v7().to_string())
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+
+    let store = Store::open(&path).await.unwrap();
+    let (folded,): (String,) =
+        sqlx::query_as("SELECT search_title FROM blocks WHERE title = 'Sœur'")
+            .fetch_one(&raw(&path).await)
+            .await
+            .unwrap();
+    drop(store);
+    assert_eq!(folded, "soeur");
+    std::fs::remove_dir_all(path.parent().unwrap()).ok();
+}
