@@ -253,6 +253,8 @@ async fn sync_folder(
         from = 1;
         (validity, listed) = list_messages(session, name, 1, gmail).await?;
         let uids: Vec<u32> = listed.iter().map(|message| message.uid).collect();
+        // shortcut: the whole folder in one pass, inside its 3-minute limit; save progress per
+        // batch if a huge mailbox keeps timing out here.
         let found = message_ids(session, name, &uids).await?;
         store.mail().attach_uids(account.id, name, &found).await?;
     }
