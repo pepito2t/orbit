@@ -1,0 +1,139 @@
+import { Popover } from "@kobalte/core/popover";
+import Check from "lucide-solid/icons/check";
+import Plus from "lucide-solid/icons/plus";
+import TagIcon from "lucide-solid/icons/tag";
+import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { commands, type Tag } from "../bindings";
+import { fuzzyFilter } from "../command/fuzzy";
+import { TAG_COLORS } from "../theme/tag-colors";
+import { dataVersion, notifyDataChanged, ready } from "./blocks";
+
+export function TagPill(props: { tag: Tag }): JSX.Element {
+  return (
+    <span
+      class="inline-flex h-5 items-center gap-1 rounded-full border border-border px-1.5 text-xs text-text"
+      style={{ "background-color": `color-mix(in srgb, ${props.tag.color} 14%, transparent)` }}
+    >
+      <span class="size-1.5 rounded-full" style={{ "background-color": props.tag.color }} />
+      {props.tag.name}
+    </span>
+  );
+}
+
+interface TagPickerProps {
+  blockId: string;
+  selected: Tag[];
+}
+
+/** Popover to toggle a block's tags and create new ones, shared by every block type. */
+export function TagPicker(props: TagPickerProps): JSX.Element {
+  const [query, setQuery] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  const [tags, { refetch }] = createResource(dataVersion, () => commands.listTags());
+  const selectedIds = () => new Set(props.selected.map((tag) => tag.id));
+  const visible = () => fuzzyFilter(query(), ready(tags) ?? [], (tag) => tag.name);
+  const exact = () =>
+    (ready(tags) ?? []).some((tag) => tag.name.toLowerCase() === query().trim().toLowerCase());
+
+  const save = async (ids: string[]) => {
+    try {
+      await commands.setBlockTags(props.blockId, ids);
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("set_block_tags failed", failure);
+      setError("Impossible d'enregistrer les tags.");
+    }
+  };
+
+  const toggle = (tag: Tag) => {
+    const ids = selectedIds();
+    if (ids.has(tag.id)) ids.delete(tag.id);
+    else ids.add(tag.id);
+    void save([...ids]);
+  };
+
+  const create = async () => {
+    const name = query().trim();
+    if (!name) return;
+    const color = TAG_COLORS[(ready(tags)?.length ?? 0) % TAG_COLORS.length] ?? TAG_COLORS[0];
+    try {
+      const tag = await commands.createTag(name, color);
+      setQuery("");
+      await refetch();
+      await save([...selectedIds(), tag.id]);
+    } catch (failure) {
+      const message = (failure as { message?: string }).message;
+      setError(message ?? "Impossible de créer le tag.");
+    }
+  };
+
+  return (
+    <Popover placement="bottom-start" gutter={6}>
+      <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text">
+        <TagIcon size={14} />
+        <Show when={props.selected.length > 0} fallback={<span>Tags</span>}>
+          <span class="flex flex-wrap gap-1">
+            <For each={props.selected}>{(tag) => <TagPill tag={tag} />}</For>
+          </span>
+        </Show>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content class="z-50 w-64 rounded-md border border-border bg-elev-1 p-1 shadow-lg data-[expanded]:animate-pop-in">
+          <input
+            autofocus
+            aria-label="Chercher ou créer un tag"
+            placeholder="Chercher ou créer…"
+            value={query()}
+            onInput={(event) => {
+              setQuery(event.currentTarget.value);
+              setError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                const first = visible()[0];
+                if (first && exact()) toggle(first);
+                else void create();
+              }
+            }}
+            class="mb-1 h-8 w-full rounded border border-border bg-bg px-2 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          />
+          <ul class="max-h-60 overflow-y-auto">
+            <For each={visible()}>
+              {(tag) => (
+                <li>
+                  <button
+                    type="button"
+                    aria-pressed={selectedIds().has(tag.id)}
+                    onClick={() => toggle(tag)}
+                    class="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-elev-2"
+                  >
+                    <span class="size-2 rounded-full" style={{ "background-color": tag.color }} />
+                    <span class="flex-1 truncate">{tag.name}</span>
+                    <Show when={selectedIds().has(tag.id)}>
+                      <Check size={14} class="text-accent" />
+                    </Show>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+          <Show when={query().trim() && !exact()}>
+            <button
+              type="button"
+              onClick={() => void create()}
+              class="flex h-7 w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
+            >
+              <Plus size={14} /> Créer « {query().trim()} »
+            </button>
+          </Show>
+          <Show when={error()}>
+            <p role="alert" class="px-2 py-1 text-xs text-danger">
+              {error()}
+            </p>
+          </Show>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
+  );
+}
