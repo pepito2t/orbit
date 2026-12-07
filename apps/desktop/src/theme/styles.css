@@ -75,6 +75,225 @@
 }
 
 @layer components {
+  /* Connection guides: small 3D scenes. Under reduced motion they stand still (see base). */
+  .guide-stage {
+    perspective: 900px;
+    perspective-origin: 50% 40%;
+  }
+
+  .guide-float {
+    transform-style: preserve-3d;
+    animation: guide-float 7s ease-in-out infinite;
+  }
+
+  .guide-enter {
+    animation: guide-enter 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .guide-cursor {
+    animation: guide-cursor 2.8s ease-in-out infinite;
+  }
+
+  .guide-pulse {
+    animation: guide-pulse 2.8s ease-out infinite;
+  }
+
+  .guide-key {
+    animation: guide-key 3.2s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+  }
+
+  .guide-lock {
+    animation: guide-lock 3.2s ease-in-out infinite;
+  }
+
+  .guide-flip {
+    transform-style: preserve-3d;
+    animation: guide-flip 4.5s ease-in-out infinite;
+  }
+
+  .guide-type {
+    overflow: hidden;
+    white-space: nowrap;
+    animation: guide-type 3.6s steps(var(--chars, 30), end) infinite;
+  }
+
+  .guide-caret {
+    animation: guide-caret 0.8s steps(1) infinite;
+  }
+
+  .guide-pop {
+    animation: guide-pop 3.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  }
+
+  .guide-ring {
+    transform-style: preserve-3d;
+    animation: guide-spin 9s linear infinite;
+  }
+
+  .guide-switch {
+    animation: guide-switch 3s ease-in-out infinite;
+  }
+
+  .guide-knob {
+    animation: guide-knob 3s ease-in-out infinite;
+  }
+
+  @keyframes guide-float {
+    0%,
+    100% {
+      transform: rotateX(14deg) rotateY(-16deg) translateY(0);
+    }
+    50% {
+      transform: rotateX(8deg) rotateY(-6deg) translateY(-8px);
+    }
+  }
+
+  @keyframes guide-enter {
+    from {
+      opacity: 0;
+      transform: translateX(24px) rotateY(-18deg);
+    }
+  }
+
+  @keyframes guide-cursor {
+    0% {
+      transform: translate(90px, 70px);
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    55% {
+      transform: translate(0, 0);
+    }
+    62% {
+      transform: translate(0, 0) scale(0.85);
+    }
+    70%,
+    100% {
+      transform: translate(0, 0) scale(1);
+      opacity: 1;
+    }
+  }
+
+  @keyframes guide-pulse {
+    0%,
+    55% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent);
+    }
+  }
+
+  @keyframes guide-key {
+    0% {
+      transform: translate3d(-110px, 10px, 40px) rotate(-30deg);
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    60% {
+      transform: translate3d(0, -40px, 60px) rotate(0deg);
+    }
+    80%,
+    100% {
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(0.6);
+      opacity: 0;
+    }
+  }
+
+  @keyframes guide-lock {
+    0%,
+    70% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+    85% {
+      box-shadow: 0 0 28px 4px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+
+  @keyframes guide-flip {
+    0%,
+    35% {
+      transform: rotateY(0deg);
+    }
+    50%,
+    85% {
+      transform: rotateY(180deg);
+    }
+    100% {
+      transform: rotateY(360deg);
+    }
+  }
+
+  @keyframes guide-type {
+    0% {
+      width: 0;
+    }
+    60%,
+    100% {
+      width: calc(var(--chars, 30) * 1ch);
+    }
+  }
+
+  @keyframes guide-caret {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes guide-pop {
+    0% {
+      transform: translateZ(0) translateY(10px);
+      opacity: 0;
+    }
+    30%,
+    80% {
+      transform: translateZ(var(--z, 30px)) translateY(var(--y, -20px));
+      opacity: 1;
+    }
+    100% {
+      transform: translateZ(var(--z, 30px)) translateY(var(--y, -20px));
+      opacity: 0;
+    }
+  }
+
+  @keyframes guide-spin {
+    from {
+      transform: rotateX(70deg) rotateZ(0deg);
+    }
+    to {
+      transform: rotateX(70deg) rotateZ(360deg);
+    }
+  }
+
+  @keyframes guide-switch {
+    0%,
+    35% {
+      background: var(--bg-elev-2);
+    }
+    50%,
+    100% {
+      background: var(--accent);
+    }
+  }
+
+  @keyframes guide-knob {
+    0%,
+    35% {
+      transform: translateX(0);
+    }
+    50%,
+    100% {
+      transform: translateX(18px);
+    }
+  }
+
   .orbit-editor {
     outline: none;
     font-size: 14px;

@@ -5,6 +5,7 @@ import { AiSettings } from "./AiSettings";
 import { dataVersion, ready } from "./blocks";
 import { ClaudeSettings } from "./ClaudeSettings";
 import { ForgeAccounts } from "./ForgeAccounts";
+import { GuideLauncher } from "./Guide";
 import { MailAccounts } from "./MailAccounts";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { VaultList } from "./VaultList";
@@ -294,6 +295,7 @@ export function AppsSettings(): JSX.Element {
               <p class="text-xs text-muted">{app().tagline}</p>
             </div>
           </div>
+          <GuideLauncher id={app().id} firstTime={(ready(linked)?.[app().id] ?? 0) === 0} />
           <AppPanel id={app().id} />
         </section>
       )}

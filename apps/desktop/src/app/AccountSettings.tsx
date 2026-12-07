@@ -7,6 +7,7 @@ import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { GuideLauncher } from "./Guide";
 import { showError } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -100,6 +101,7 @@ function SyncSettings(): JSX.Element {
   return (
     <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
       <h3 class="font-medium">Synchronisation entre appareils</h3>
+      <GuideLauncher id="sync" firstTime={!ready(status)?.url} />
       <form onSubmit={save} class="flex gap-2">
         <input
           {...NO_TEXT_ASSIST}

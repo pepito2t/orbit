@@ -7,6 +7,7 @@ import { theme } from "../theme/theme";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { errorMessage } from "./errors";
+import { GuideLauncher } from "./Guide";
 
 const primary =
   "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-5 font-medium text-accent-contrast disabled:opacity-60";
@@ -125,6 +126,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
               </button>
             </Match>
           </Switch>
+          <GuideLauncher id="orbit" firstTime={!configured()} />
           <p class="text-xs text-muted">
             GitHub sert seulement à t'identifier. Tes dépôts, issues et PR se lient ensuite, à part,
             dans Réglages › Apps, avec le compte GitHub de ton choix.

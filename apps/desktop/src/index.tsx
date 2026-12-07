@@ -4,6 +4,7 @@ import "./theme/styles.css";
 import { createResource, ErrorBoundary, type JSX, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { App } from "./app/App";
+import { GuideDialog } from "./app/Guide";
 import { StartupError } from "./app/StartupError";
 import { WelcomeScreen } from "./app/WelcomeScreen";
 import type { OrbitUser } from "./bindings";
@@ -63,6 +64,7 @@ function Root(): JSX.Element {
             <SignedIn>
               <App />
             </SignedIn>
+            <GuideDialog />
           </ErrorBoundary>
         }
       >
