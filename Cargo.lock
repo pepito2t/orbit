@@ -4007,6 +4007,19 @@ name = "orbit-ai"
 version = "0.1.0"
 
 [[package]]
+name = "orbit-calendar"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+]
+
+[[package]]
 name = "orbit-core"
 version = "0.1.0"
 dependencies = [
