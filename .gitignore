@@ -1,0 +1,11 @@
+target/
+node_modules/
+dist/
+coverage/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+.env
+.env.*
+apps/desktop/src-tauri/gen/
