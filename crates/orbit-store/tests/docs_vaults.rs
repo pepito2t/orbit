@@ -158,3 +158,40 @@ async fn vaults_track_files_and_removing_one_deletes_its_docs() {
     assert_eq!(store.blocks().get(note.id).await.unwrap(), None);
     assert!(store.blocks().get(own_doc.id).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn writes_queue_blocks_for_indexing_and_skip_archived_ones() {
+    use orbit_store::workspace::take_index_batch;
+    let store = Store::in_memory().await.unwrap();
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let mut gone = block(&store, BlockKind::Doc, "Archivé").await;
+    let tag = Tag::new("work", "#0000ff").unwrap();
+    store.tags().insert(&tag).await.unwrap();
+    store
+        .tags()
+        .set_block_tags(doc.id, &[tag.id])
+        .await
+        .unwrap();
+    store
+        .docs()
+        .save(&content(&doc, "Corps du plan", None), &[])
+        .await
+        .unwrap();
+    gone.archive(now());
+    store.blocks().update(&gone).await.unwrap();
+
+    let (sources, removed) = take_index_batch(&store, 100).await.unwrap();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].body, "Corps du plan");
+    assert_eq!(sources[0].tags, vec!["work"]);
+    assert_eq!(removed, vec![gone.id]);
+    assert_eq!(
+        take_index_batch(&store, 100).await.unwrap(),
+        (vec![], vec![]),
+        "queue drained"
+    );
+
+    store.blocks().delete(doc.id).await.unwrap();
+    let (_, removed) = take_index_batch(&store, 100).await.unwrap();
+    assert_eq!(removed, vec![doc.id]);
+}

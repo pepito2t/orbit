@@ -16,6 +16,7 @@ static SEEN: AtomicI64 = AtomicI64::new(0);
 /// Called after the app's own writes, so the poller does not refresh the UI a second time.
 /// shortcut: an MCP write landing between our write and this read is shown on the next change.
 pub async fn mark_seen(store: &Store) {
+    crate::indexer::kick();
     match store.change_version().await {
         Ok(version) => {
             SEEN.fetch_max(version, Ordering::SeqCst);

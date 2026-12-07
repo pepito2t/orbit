@@ -1,7 +1,9 @@
 //! Workspace operations shared by the desktop app and the MCP server, so both apply the same
 //! rules (a new task starts as "todo", closing a task sets `done_at`, …).
 
-use orbit_core::ports::{BlockRepository, PropertyRepository, TagRepository, VaultRepository};
+use orbit_core::ports::{
+    BlockRepository, DocRepository, PropertyRepository, TagRepository, VaultRepository,
+};
 use orbit_core::{
     Block, BlockKind, BlockSummary, CoreError, OffsetDateTime, Priority, Property, PropertyValue,
     TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, STATUS_KEY,
@@ -151,4 +153,51 @@ fn select(block: Uuid, key: &str, value: &str) -> Result<Property, StoreError> {
         key,
         PropertyValue::Select(value.to_owned()),
     )?)
+}
+
+/// What the search index needs about one block.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IndexSource {
+    pub block: Block,
+    pub body: String,
+    pub tags: Vec<String>,
+}
+
+/// Next blocks waiting for (re)indexing: those to index, and ids to drop from the index
+/// (deleted or archived). The ids are removed from the queue in the same transaction.
+pub async fn take_index_batch(
+    store: &Store,
+    limit: u32,
+) -> Result<(Vec<IndexSource>, Vec<Uuid>), StoreError> {
+    let ids = store.take_index_queue(limit).await?;
+    if ids.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let blocks = store.blocks().get_many(&ids).await?;
+    let tags = store.tags().tags_for_blocks(&ids).await?;
+    let mut sources = Vec::with_capacity(blocks.len());
+    let mut removed: Vec<Uuid> = ids
+        .iter()
+        .copied()
+        .filter(|id| !blocks.iter().any(|block| block.id == *id))
+        .collect();
+    for block in blocks {
+        if block.is_archived() {
+            removed.push(block.id);
+            continue;
+        }
+        let body = store
+            .docs()
+            .get(block.id)
+            .await?
+            .map(|content| content.markdown)
+            .unwrap_or_default();
+        let tags = tags
+            .iter()
+            .filter(|(id, _)| *id == block.id)
+            .map(|(_, tag)| tag.name.clone())
+            .collect();
+        sources.push(IndexSource { block, body, tags });
+    }
+    Ok((sources, removed))
 }

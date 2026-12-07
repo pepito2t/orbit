@@ -2,6 +2,7 @@ mod changes;
 mod commands;
 mod docs;
 mod error;
+mod indexer;
 mod vaults;
 
 use anyhow::Context;
@@ -35,6 +36,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         vaults::list_vaults,
         vaults::add_vault,
         vaults::remove_vault,
+        indexer::search,
     ])
 }
 
@@ -105,6 +107,8 @@ pub fn run() -> anyhow::Result<()> {
             // Tauri panics on a setup error, which closes the app with no message; show it instead.
             match open_store(app) {
                 Ok(store) => {
+                    let index_dir = app.path().app_data_dir()?.join("search-index");
+                    indexer::start(app.handle(), store.clone(), &index_dir);
                     app.manage(store);
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());

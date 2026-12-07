@@ -1,0 +1,180 @@
+//! Keeps the search index in step with the database, and answers searches.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use orbit_core::{BlockKind, Uuid};
+use orbit_search::{IndexedBlock, SearchError, SearchIndex, SearchQuery};
+use orbit_store::{workspace, Store};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::Notify;
+
+use crate::error::CommandError;
+
+const BATCH: u32 = 500;
+/// Writes from another process (MCP) land in the queue too; this is how soon they show up.
+const IDLE_CHECK: Duration = Duration::from_secs(1);
+
+/// Wakes the indexer right after the app's own writes.
+static KICK: Notify = Notify::const_new();
+
+pub fn kick() {
+    KICK.notify_one();
+}
+
+pub type SharedIndex = Arc<SearchIndex>;
+
+/// Opens (or rebuilds) the index next to the database and starts the indexing loop.
+pub fn start(app: &AppHandle, store: Store, dir: &Path) {
+    let index = Arc::new(open_or_rebuild(dir));
+    app.manage(index.clone());
+    tauri::async_runtime::spawn(async move {
+        if index.doc_count() == 0 {
+            if let Err(error) = store.queue_full_reindex().await {
+                tracing::error!(%error, "cannot queue the search rebuild");
+            }
+        }
+        loop {
+            if let Err(error) = drain(&store, &index).await {
+                tracing::error!("indexing failed: {error}");
+            }
+            tokio::select! {
+                () = KICK.notified() => {}
+                () = tokio::time::sleep(IDLE_CHECK) => {}
+            }
+        }
+    });
+}
+
+/// A broken index is only a cache: start a new one rather than losing search.
+fn open_or_rebuild(dir: &Path) -> SearchIndex {
+    let attempt = std::fs::create_dir_all(dir)
+        .map_err(|error| error.to_string())
+        .and_then(|()| SearchIndex::open(dir).map_err(|error| error.to_string()));
+    match attempt {
+        Ok(index) => index,
+        Err(error) => {
+            tracing::warn!(%error, "search index unreadable, rebuilding it");
+            let rebuilt = std::fs::remove_dir_all(dir)
+                .and_then(|()| std::fs::create_dir_all(dir))
+                .map_err(|error| error.to_string())
+                .and_then(|()| SearchIndex::open(dir).map_err(|error| error.to_string()));
+            rebuilt.unwrap_or_else(|error| {
+                tracing::error!(%error, "falling back to an in-memory search index");
+                // An in-memory index only fails if tantivy itself is broken; keep the app usable.
+                SearchIndex::in_memory().unwrap_or_else(|_| std::process::abort())
+            })
+        }
+    }
+}
+
+async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
+    loop {
+        let (sources, removed) = workspace::take_index_batch(store, BATCH)
+            .await
+            .map_err(|error| error.to_string())?;
+        if sources.is_empty() && removed.is_empty() {
+            return Ok(());
+        }
+        let upserts: Vec<IndexedBlock> = sources
+            .into_iter()
+            .map(|source| IndexedBlock {
+                id: source.block.id,
+                kind: source.block.kind,
+                title: source.block.title,
+                body: source.body,
+                tags: source.tags,
+                updated_ms: (source.block.updated_at.unix_timestamp_nanos() / 1_000_000) as i64,
+            })
+            .collect();
+        let index = index.clone();
+        // Committing to tantivy writes files: keep it off the async threads.
+        tokio::task::spawn_blocking(move || index.apply(&upserts, &removed))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error: SearchError| error.to_string())?;
+    }
+}
+
+/// Text ranges are in UTF-16 code units, the unit JavaScript strings use.
+#[derive(Debug, Serialize, specta::Type, PartialEq)]
+pub struct Highlight {
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct SearchResult {
+    pub id: Uuid,
+    pub kind: BlockKind,
+    pub title: String,
+    pub snippet: String,
+    pub highlights: Vec<Highlight>,
+}
+
+fn utf16_offset(text: &str, byte: usize) -> u32 {
+    let byte = byte.min(text.len());
+    let boundary = (0..=byte)
+        .rev()
+        .find(|at| text.is_char_boundary(*at))
+        .unwrap_or(0);
+    u32::try_from(text[..boundary].encode_utf16().count()).unwrap_or(u32::MAX)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn search(
+    index: State<'_, SharedIndex>,
+    query: String,
+    kinds: Vec<BlockKind>,
+    tags: Vec<String>,
+    all_tags: bool,
+    limit: u32,
+) -> Result<Vec<SearchResult>, CommandError> {
+    let index = index.inner().clone();
+    let request = SearchQuery {
+        text: query,
+        kinds,
+        tags,
+        all_tags,
+        limit: limit as usize,
+    };
+    let hits = tokio::task::spawn_blocking(move || index.search(&request))
+        .await
+        .map_err(CommandError::internal)?
+        .map_err(CommandError::internal)?;
+    Ok(hits
+        .into_iter()
+        .map(|hit| SearchResult {
+            highlights: hit
+                .highlights
+                .iter()
+                .map(|&(start, end)| Highlight {
+                    start: utf16_offset(&hit.snippet, start),
+                    end: utf16_offset(&hit.snippet, end),
+                })
+                .collect(),
+            id: hit.id,
+            kind: hit.kind,
+            title: hit.title,
+            snippet: hit.snippet,
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn byte_offsets_become_utf16_offsets() {
+        let text = "Réunion équipe";
+        let byte = text.find("équipe").unwrap();
+        assert_eq!(byte, 9, "é takes two bytes");
+        assert_eq!(utf16_offset(text, byte), 8);
+        assert_eq!(utf16_offset(text, text.len()), 14);
+        assert_eq!(utf16_offset(text, 2), 1, "inside a character: round down");
+    }
+}

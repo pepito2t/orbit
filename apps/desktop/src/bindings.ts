@@ -32,6 +32,7 @@ export const commands = {
 	addVault: (options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", undefined, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
+	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
 };
 
 /* Types */
@@ -139,12 +140,26 @@ export type DocPayload_Serialize = {
 	version: number | null,
 };
 
+/**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
+export type Highlight = {
+	start: number,
+	end: number,
+};
+
 export type MentionInput = {
 	target: string,
 	context: string,
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
+
+export type SearchResult = {
+	id: string,
+	kind: BlockKind,
+	title: string,
+	snippet: string,
+	highlights: Highlight[],
+};
 
 export type Tag = {
 	id: string,

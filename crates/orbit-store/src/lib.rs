@@ -67,6 +67,31 @@ impl Store {
         Ok(Self { pool })
     }
 
+    /// Takes up to `limit` ids from the search index queue (filled by triggers).
+    pub async fn take_index_queue(&self, limit: u32) -> Result<Vec<orbit_core::Uuid>, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let ids: Vec<(String,)> = sqlx::query_as("SELECT block_id FROM index_queue LIMIT ?")
+            .bind(limit)
+            .fetch_all(&mut *transaction)
+            .await?;
+        for (id,) in &ids {
+            sqlx::query("DELETE FROM index_queue WHERE block_id = ?")
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        transaction.commit().await?;
+        ids.iter().map(|(id,)| codec::parse_uuid(id)).collect()
+    }
+
+    /// Queues every block, to rebuild the search index from scratch.
+    pub async fn queue_full_reindex(&self) -> Result<(), StoreError> {
+        sqlx::query("INSERT OR IGNORE INTO index_queue (block_id) SELECT id FROM blocks")
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Grows on every write to the workspace, whichever process made it.
     pub async fn change_version(&self) -> Result<i64, StoreError> {
         let (version,): (i64,) = sqlx::query_as("SELECT version FROM change_counter WHERE id = 1")
