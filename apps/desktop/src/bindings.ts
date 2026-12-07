@@ -6,6 +6,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
+	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
 	getBlock: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("get_block", { id }, options),
@@ -34,6 +35,14 @@ export const commands = {
 };
 
 /* Types */
+/**  What the Settings screen shows about this install, and what an MCP client needs to start it. */
+export type AppInfo = {
+	version: string,
+	database_path: string,
+	/**  The binary to launch with `--mcp --db <database_path>`. */
+	executable_path: string,
+};
+
 export type Backlink = Backlink_Serialize | Backlink_Deserialize;
 
 export type Backlink_Deserialize = {

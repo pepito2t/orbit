@@ -13,6 +13,7 @@ use tracing_subscriber::EnvFilter;
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
         commands::startup_error,
+        commands::app_info,
         commands::list_blocks,
         commands::search_blocks,
         commands::get_block,

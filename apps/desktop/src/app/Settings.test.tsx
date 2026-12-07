@@ -1,0 +1,57 @@
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Command } from "../keymap/keymap";
+import { keysFor, resetAllShortcuts, withOverrides } from "../keymap/overrides";
+import { SettingsDialog } from "./Settings";
+import { setSettingsOpen } from "./state";
+
+const commands: Command[] = [
+  { id: "create", title: "Créer", group: "Général", keys: ["c"], run: vi.fn() },
+  { id: "help.open", title: "Aide des raccourcis", group: "Général", keys: ["?"], run: vi.fn() },
+];
+
+afterEach(() => {
+  setSettingsOpen(false);
+  resetAllShortcuts();
+  clearMocks();
+});
+
+async function openShortcuts() {
+  mockIPC((command) =>
+    command === "app_info"
+      ? { version: "0.1.0", database_path: "/data/orbit.db", executable_path: "/Apps/Orbit" }
+      : [],
+  );
+  setSettingsOpen(true);
+  render(() => <SettingsDialog commands={withOverrides(commands)} />);
+  await userEvent.setup().click(await screen.findByRole("tab", { name: "Raccourcis" }));
+}
+
+const editButtons = () => screen.getAllByRole("button", { name: "Modifier" });
+
+describe("Settings", () => {
+  it("rebinds a command from the keyboard", async () => {
+    await openShortcuts();
+    fireEvent.click(editButtons()[1] as HTMLElement);
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", ctrlKey: true });
+    await waitFor(() => expect(keysFor(commands[1] as Command)).toEqual(["mod+j"]));
+  });
+
+  it("refuses a shortcut another command already uses", async () => {
+    await openShortcuts();
+    fireEvent.click(editButtons()[1] as HTMLElement);
+    fireEvent.keyDown(window, { key: "c", code: "KeyC" });
+    await screen.findByText(/déjà utilisé par Créer/);
+    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+  });
+
+  it("shows a ready-to-paste Claude Code command", async () => {
+    await openShortcuts();
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Claude (MCP)" }));
+    await screen.findByText(
+      'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
+    );
+  });
+});

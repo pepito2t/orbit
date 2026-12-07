@@ -57,6 +57,7 @@ export function activeRoute(): Route | undefined {
 
 export const [paletteOpen, setPaletteOpen] = createSignal(false);
 export const [helpOpen, setHelpOpen] = createSignal(false);
+export const [settingsOpen, setSettingsOpen] = createSignal(false);
 export const [createKind, setCreateKind] = createSignal<BlockKind | null>(null);
 export const [sidebarOpen, setSidebarOpen] = createSignal(true);
 

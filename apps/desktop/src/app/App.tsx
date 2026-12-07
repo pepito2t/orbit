@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import {
   createEffect,
+  createMemo,
   createResource,
   For,
   type JSX,
@@ -12,6 +13,7 @@ import {
 import { commands as ipc } from "../bindings";
 import { Palette } from "../command/Palette";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
+import { withOverrides } from "../keymap/overrides";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -21,6 +23,7 @@ import { HelpDialog } from "./HelpDialog";
 import { moduleForKind } from "./modules";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
+import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import {
   activeRoute,
@@ -34,8 +37,10 @@ import {
 import { Titlebar } from "./Titlebar";
 
 export function App(): JSX.Element {
-  const commands = appCommands();
-  const keymap = createKeymap(() => commands);
+  const baseCommands = appCommands();
+  // User-chosen shortcuts apply everywhere: keymap, palette, help.
+  const commands = createMemo(() => withOverrides(baseCommands));
+  const keymap = createKeymap(commands);
 
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => keymap.handleKeyDown(event);
@@ -121,10 +126,11 @@ export function App(): JSX.Element {
       <Palette
         open={paletteOpen()}
         onOpenChange={setPaletteOpen}
-        commands={() => commands}
+        commands={commands}
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
-      <HelpDialog commands={commands} />
+      <HelpDialog commands={commands()} />
+      <SettingsDialog commands={commands()} />
       <CreateDialog />
     </div>
   );

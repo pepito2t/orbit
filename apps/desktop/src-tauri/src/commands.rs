@@ -181,3 +181,28 @@ pub async fn set_block_tags(
     mark_seen(&store).await;
     Ok(())
 }
+
+/// What the Settings screen shows about this install, and what an MCP client needs to start it.
+#[derive(Debug, serde::Serialize, specta::Type)]
+pub struct AppInfo {
+    pub version: String,
+    pub database_path: String,
+    /// The binary to launch with `--mcp --db <database_path>`.
+    pub executable_path: String,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn app_info(app: AppHandle) -> Result<AppInfo, CommandError> {
+    let database = app
+        .path()
+        .app_data_dir()
+        .map_err(CommandError::internal)?
+        .join("orbit.db");
+    let executable = std::env::current_exe().map_err(CommandError::internal)?;
+    Ok(AppInfo {
+        version: app.package_info().version.to_string(),
+        database_path: database.to_string_lossy().into_owned(),
+        executable_path: executable.to_string_lossy().into_owned(),
+    })
+}

@@ -2,6 +2,7 @@ import Keyboard from "lucide-solid/icons/keyboard";
 import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
+import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
 import { For, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -10,7 +11,7 @@ import { theme, toggleTheme } from "../theme/theme";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
-import { setCreateKind, setHelpOpen, setPaletteOpen, updateLayout } from "./state";
+import { setCreateKind, setHelpOpen, setPaletteOpen, setSettingsOpen, updateLayout } from "./state";
 
 const label = (title: string, keys?: string) =>
   keys
@@ -74,6 +75,9 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         </RailButton>
         <RailButton title="Raccourcis" keys="?" onClick={() => setHelpOpen(true)}>
           <Keyboard size={17} />
+        </RailButton>
+        <RailButton title="Réglages" keys="mod+," onClick={() => setSettingsOpen(true)}>
+          <Settings size={17} />
         </RailButton>
       </div>
     </nav>

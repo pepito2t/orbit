@@ -20,6 +20,7 @@ import {
   setCreateKind,
   setHelpOpen,
   setPaletteOpen,
+  setSettingsOpen,
   setSidebarOpen,
   setTaskView,
   taskView,
@@ -91,6 +92,13 @@ export function appCommands(): Command[] {
       group: "Général",
       keys: ["?"],
       run: () => setHelpOpen(true),
+    },
+    {
+      id: "settings.open",
+      title: "Réglages",
+      group: "Général",
+      keys: ["mod+,"],
+      run: () => setSettingsOpen(true),
     },
     {
       id: "create",
