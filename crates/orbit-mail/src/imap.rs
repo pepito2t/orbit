@@ -128,7 +128,6 @@ pub struct Folders {
     pub sent: Option<String>,
     pub archive: Option<String>,
     pub trash: Option<String>,
-    pub drafts: Option<String>,
 }
 
 const SENT_NAMES: &[&str] = &[
@@ -148,7 +147,6 @@ const TRASH_NAMES: &[&str] = &[
     "Corbeille",
     "[Gmail]/Trash",
 ];
-const DRAFTS_NAMES: &[&str] = &["Drafts", "INBOX.Drafts", "Brouillons", "[Gmail]/Drafts"];
 
 /// Finds special folders by their RFC 6154 attribute, else by common names.
 pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailError> {
@@ -164,7 +162,6 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
                     NameAttribute::Archive => "archive".to_owned(),
                     NameAttribute::All => "all".to_owned(),
                     NameAttribute::Trash => "trash".to_owned(),
-                    NameAttribute::Drafts => "drafts".to_owned(),
                     other => format!("{other:?}").to_ascii_lowercase(),
                 })
                 .collect();
@@ -193,7 +190,6 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
             .or_else(|| by_attribute("all"))
             .or_else(|| by_name(ARCHIVE_NAMES)),
         trash: by_attribute("trash").or_else(|| by_name(TRASH_NAMES)),
-        drafts: by_attribute("drafts").or_else(|| by_name(DRAFTS_NAMES)),
     })
 }
 
@@ -798,7 +794,6 @@ mod tests {
                 sent: Some("[Gmail]/Messages envoy&AOk-s".into()),
                 archive: Some("[Gmail]/Tous les messages".into()),
                 trash: Some("[Gmail]/Corbeille".into()),
-                drafts: Some("[Gmail]/Brouillons".into()),
             }
         );
     }
