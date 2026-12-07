@@ -4,7 +4,8 @@ import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
-import { openBlock } from "./state";
+import { back } from "./layout";
+import { openBlock, updateLayout } from "./state";
 
 const RESULT_LIMIT = 50;
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail", "person", "agent_chat"];
@@ -108,9 +109,16 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             } else if (event.key === "Enter") {
               const first = current();
               if (first) openBlock(first.id, event.shiftKey, props.paneIndex);
-            } else if (event.key === "Escape" && items().length > 0) {
+            } else if (event.key === "Escape") {
+              // Always a way out of the field: results, then clear, then back where you were.
               event.preventDefault();
-              results?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+              if (items().length > 0) {
+                results?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+              } else if (query()) {
+                setQuery("");
+              } else {
+                updateLayout(back);
+              }
             }
           }}
           class="h-9 rounded-md border border-border bg-elev-1 px-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"

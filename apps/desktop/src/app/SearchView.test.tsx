@@ -6,6 +6,26 @@ import { SearchView } from "./SearchView";
 afterEach(() => clearMocks());
 
 describe("SearchView", () => {
+  it("leaves the field with Escape: clear first, then go back", async () => {
+    mockIPC(() => []);
+    const { updateLayout, layout } = await import("./state");
+    const { navigate } = await import("./layout");
+    updateLayout((current) =>
+      navigate(navigate(current, { type: "module", module: "docs" }), {
+        type: "module",
+        module: "search",
+      }),
+    );
+    render(() => <SearchView paneIndex={0} />);
+    const input = screen.getByRole("textbox", { name: "Rechercher" });
+    fireEvent.input(input, { target: { value: "zzz" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect((input as HTMLInputElement).value).toBe("");
+    fireEvent.keyDown(input, { key: "Escape" });
+    const pane = layout.panes[layout.focused];
+    expect(pane?.history[pane.index]).toEqual({ type: "module", module: "docs" });
+  });
+
   it("searches as you type, highlights matches and previews with l", async () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {
