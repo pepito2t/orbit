@@ -1,4 +1,5 @@
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
+import { EX_COMMANDS } from "../command/ex";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
@@ -10,6 +11,8 @@ import { BOARD_KEYS } from "./TaskBoard";
 interface HelpEntry {
   title: string;
   keys: string[];
+  /** For ex commands: what to type after ":". */
+  usage?: string;
 }
 
 export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][] {
@@ -22,6 +25,10 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
   }
   groups.set("Liste", LIST_KEYS);
   groups.set("Kanban", BOARD_KEYS);
+  groups.set(
+    "Ligne de commande (:)",
+    EX_COMMANDS.map((command) => ({ title: command.description, keys: [], usage: command.usage })),
+  );
   groups.set("Home", HOME_KEYS);
   return [...groups];
 }
@@ -46,6 +53,9 @@ export function HelpDialog(props: { commands: readonly Command[] }): JSX.Element
                       <span>{entry.title}</span>
                       <span class="flex gap-1.5">
                         <For each={entry.keys}>{(keys) => <Shortcut keys={keys} />}</For>
+                        <Show when={entry.usage}>
+                          {(usage) => <code class="font-mono text-xs text-muted">{usage()}</code>}
+                        </Show>
                       </span>
                     </li>
                   )}

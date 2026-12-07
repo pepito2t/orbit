@@ -43,6 +43,17 @@ describe("matchesChord", () => {
     expect(matchesChord(press({ key: "?", code: "Slash", shiftKey: true }), chord("?"))).toBe(true);
   });
 
+  it("tells Control from Command on macOS, and treats them alike elsewhere", () => {
+    const ctrlW = press({ key: "w", code: "KeyW", ctrlKey: true });
+    expect(matchesChord(ctrlW, chord("ctrl+w"), true)).toBe(true);
+    expect(matchesChord(ctrlW, chord("mod+w"), true)).toBe(false);
+    expect(
+      matchesChord(press({ key: "w", code: "KeyW", metaKey: true }), chord("ctrl+w"), true),
+    ).toBe(false);
+    expect(matchesChord(ctrlW, chord("ctrl+w"), false)).toBe(true);
+    expect(formatBinding("ctrl+w h", true)).toEqual([["⌃", "W"], ["H"]]);
+  });
+
   it("rejects plain keys when a modifier is held", () => {
     expect(matchesChord(press({ key: "c", code: "KeyC", metaKey: true }), chord("c"), true)).toBe(
       false,

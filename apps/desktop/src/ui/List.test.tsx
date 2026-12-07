@@ -43,6 +43,18 @@ describe("List", () => {
     expect(selected()).toBe(0);
   });
 
+  it("supports vim jumps: G to the end, Ctrl-d / Ctrl-u by half pages", () => {
+    const { listbox, selected } = renderList();
+    fireEvent.keyDown(listbox, { key: "G", shiftKey: true });
+    expect(selected()).toBe(ITEMS.length - 1);
+    fireEvent.keyDown(listbox, { key: "Home" });
+    fireEvent.keyDown(listbox, { key: "d", ctrlKey: true });
+    const half = selected();
+    expect(half).toBeGreaterThan(1);
+    fireEvent.keyDown(listbox, { key: "u", ctrlKey: true });
+    expect(selected()).toBe(0);
+  });
+
   it("ignores modified keys so global shortcuts keep working", () => {
     const { listbox, selected } = renderList();
     fireEvent.keyDown(listbox, { key: "j", metaKey: true });

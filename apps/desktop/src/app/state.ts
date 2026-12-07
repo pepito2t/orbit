@@ -104,6 +104,7 @@ export async function undoLast(): Promise<void> {
 }
 export const [helpOpen, setHelpOpen] = createSignal(false);
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
+export const [exOpen, setExOpen] = createSignal(false);
 export const [notificationsOpen, setNotificationsOpen] = createSignal(false);
 /** Bumped when notifications change, so the bell and the panel reload (not the whole UI). */
 const [notificationsVersion, setNotificationsVersion] = createSignal(0);

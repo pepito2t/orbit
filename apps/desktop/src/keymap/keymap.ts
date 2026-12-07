@@ -18,7 +18,10 @@ export interface Command {
 }
 
 export interface Chord {
+  /** ⌘ on macOS, Ctrl elsewhere. */
   mod: boolean;
+  /** The Control key itself, on every platform (vim-style "ctrl+w"). */
+  ctrl: boolean;
   alt: boolean;
   shift: boolean;
   key: string;
@@ -55,6 +58,7 @@ export function parseBinding(binding: string): Binding {
       const modifiers = new Set(parts.map((part) => part.toLowerCase()));
       return {
         mod: modifiers.has("mod"),
+        ctrl: modifiers.has("ctrl"),
         alt: modifiers.has("alt"),
         shift: modifiers.has("shift"),
         key: key === "" ? "+" : key,
@@ -74,11 +78,13 @@ function codeFor(key: string): string | undefined {
  * works on any layout.
  */
 export function matchesChord(event: KeyboardEvent, chord: Chord, isMac = IS_MAC): boolean {
-  const modPressed = isMac ? event.metaKey : event.ctrlKey;
-  const otherCtrlMeta = isMac ? event.ctrlKey : event.metaKey;
-  if (otherCtrlMeta || modPressed !== chord.mod || event.altKey !== chord.alt) return false;
+  const wantMeta = isMac && chord.mod;
+  const wantCtrl = isMac ? chord.ctrl : chord.mod || chord.ctrl;
+  if (event.metaKey !== wantMeta || event.ctrlKey !== wantCtrl || event.altKey !== chord.alt) {
+    return false;
+  }
 
-  if (chord.mod || chord.alt) {
+  if (chord.mod || chord.ctrl || chord.alt) {
     return event.shiftKey === chord.shift && event.code === codeFor(chord.key);
   }
 
@@ -89,7 +95,7 @@ export function matchesChord(event: KeyboardEvent, chord: Chord, isMac = IS_MAC)
 }
 
 function hasModifier(chord: Chord): boolean {
-  return chord.mod || chord.alt;
+  return chord.mod || chord.ctrl || chord.alt;
 }
 
 export function isEditable(target: EventTarget | null): boolean {
@@ -106,8 +112,13 @@ export function isOverlayOpen(): boolean {
   return document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]') !== null;
 }
 
-const SYMBOLS_MAC: Record<string, string> = { mod: "⌘", alt: "⌥", shift: "⇧" };
-const SYMBOLS_OTHER: Record<string, string> = { mod: "Ctrl", alt: "Alt", shift: "Shift" };
+const SYMBOLS_MAC: Record<string, string> = { mod: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" };
+const SYMBOLS_OTHER: Record<string, string> = {
+  mod: "Ctrl",
+  ctrl: "Ctrl",
+  alt: "Alt",
+  shift: "Shift",
+};
 const KEY_LABELS: Record<string, string> = {
   escape: "Esc",
   enter: "↵",
@@ -128,6 +139,7 @@ export function formatBinding(binding: string, isMac = IS_MAC): string[][] {
   return parseBinding(binding).map((chord) => {
     const caps: string[] = [];
     if (chord.mod) caps.push(symbols.mod ?? "");
+    if (chord.ctrl && !(chord.mod && !isMac)) caps.push(symbols.ctrl ?? "");
     if (chord.alt) caps.push(symbols.alt ?? "");
     if (chord.shift) caps.push(symbols.shift ?? "");
     caps.push(KEY_LABELS[chord.key] ?? chord.key.toUpperCase());
@@ -226,6 +238,11 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
 
 function sameChord(a: Chord | undefined, b: Chord): boolean {
   return (
-    a !== undefined && a.key === b.key && a.mod === b.mod && a.alt === b.alt && a.shift === b.shift
+    a !== undefined &&
+    a.key === b.key &&
+    a.mod === b.mod &&
+    a.ctrl === b.ctrl &&
+    a.alt === b.alt &&
+    a.shift === b.shift
   );
 }

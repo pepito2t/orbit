@@ -23,6 +23,8 @@ export const LIST_KEYS = [
   { keys: ["j", "arrowdown"], title: "Élément suivant" },
   { keys: ["k", "arrowup"], title: "Élément précédent" },
   { keys: ["home", "end"], title: "Premier / dernier élément" },
+  { keys: ["g g", "shift+g"], title: "Premier / dernier élément (vim)" },
+  { keys: ["ctrl+d", "ctrl+u"], title: "Une demi-page plus bas / plus haut" },
   { keys: ["enter"], title: "Ouvrir" },
   { keys: ["shift+enter"], title: "Ouvrir dans un nouveau split" },
 ];
@@ -76,7 +78,25 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / rowHeight()));
+    // vim: Ctrl-d / Ctrl-u move half a page.
+    if (
+      event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      (event.key === "d" || event.key === "u")
+    ) {
+      event.preventDefault();
+      const half = Math.max(1, Math.floor(page / 2));
+      select(props.selectedIndex + (event.key === "d" ? half : -half));
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "G") {
+      event.preventDefault();
+      select(props.items.length - 1);
+      return;
+    }
     if (event.key === "Enter") {
       if (!props.onOpen || props.items.length === 0) return;
       event.preventDefault();
@@ -84,7 +104,6 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       return;
     }
     if (event.shiftKey) return;
-    const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / rowHeight()));
     const moves: Record<string, number> = {
       ArrowDown: props.selectedIndex + 1,
       j: props.selectedIndex + 1,

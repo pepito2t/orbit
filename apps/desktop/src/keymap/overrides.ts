@@ -83,7 +83,7 @@ export function chordFromEvent(event: KeyboardEvent, isMac = IS_MAC): string | n
   else if (/^Digit[0-9]$/.test(event.code)) key = event.code.slice(5);
   else key = KEY_BY_CODE[event.code];
 
-  if (!mod && !event.altKey) {
+  if (!mod && !event.altKey && !(isMac && event.ctrlKey)) {
     const isLetter = key !== undefined && /^[a-z]$/.test(key);
     if (isLetter) return event.shiftKey ? `shift+${key}` : (key ?? null);
     if (key && key.length > 1) return event.shiftKey ? `shift+${key}` : key;
@@ -91,7 +91,8 @@ export function chordFromEvent(event: KeyboardEvent, isMac = IS_MAC): string | n
     return event.key.length === 1 ? event.key : null;
   }
   if (!key) return null;
-  return [mod && "mod", event.altKey && "alt", event.shiftKey && "shift", key]
+  const ctrl = isMac && event.ctrlKey;
+  return [mod && "mod", ctrl && "ctrl", event.altKey && "alt", event.shiftKey && "shift", key]
     .filter(Boolean)
     .join("+");
 }

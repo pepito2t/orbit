@@ -11,6 +11,7 @@ import {
   Show,
 } from "solid-js";
 import { commands as ipc } from "../bindings";
+import { CommandLine } from "../command/CommandLine";
 import { Palette } from "../command/Palette";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
@@ -154,6 +155,7 @@ export function App(): JSX.Element {
       <HelpDialog commands={commands()} />
       <SettingsDialog commands={commands()} />
       <NotificationsDialog />
+      <CommandLine />
       <CreateDialog />
     </div>
   );
