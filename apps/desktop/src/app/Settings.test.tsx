@@ -32,6 +32,14 @@ async function openShortcuts() {
 const editButtons = () => screen.getAllByRole("button", { name: "Modifier" });
 
 describe("Settings", () => {
+  it("puts focus on the section list, so arrows move between sections", async () => {
+    mockIPC(() => []);
+    setSettingsOpen(true);
+    render(() => <SettingsDialog commands={commands} />);
+    const first = await screen.findByRole("tab", { name: "Apparence" });
+    await waitFor(() => expect(document.activeElement).toBe(first));
+  });
+
   it("rebinds a command from the keyboard", async () => {
     await openShortcuts();
     fireEvent.click(editButtons()[1] as HTMLElement);
