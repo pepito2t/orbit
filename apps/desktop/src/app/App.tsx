@@ -1,4 +1,6 @@
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import orbitMarkDark from "../assets/orbit-mark-dark.svg";
+import orbitMarkLight from "../assets/orbit-mark-light.svg";
 import { commands, type WorkspaceStats } from "../bindings";
 import { theme, toggleTheme } from "../theme/theme";
 import { Dialog } from "../ui/Dialog";
@@ -49,7 +51,14 @@ export function App(): JSX.Element {
         aria-label="Modules"
         class="flex w-56 shrink-0 flex-col border-r border-border bg-elev-1 p-2"
       >
-        <div class="mb-3 px-2 pt-1 text-sm font-semibold tracking-tight">Orbit</div>
+        <div class="mb-3 flex items-center gap-2 px-2 pt-1 text-sm font-semibold tracking-tight">
+          <img
+            src={theme() === "dark" ? orbitMarkDark : orbitMarkLight}
+            alt=""
+            class="h-5 w-auto"
+          />
+          Orbit
+        </div>
         <ul class="flex flex-col gap-px">
           <For each={MODULES}>
             {(module) => (

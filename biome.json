@@ -7,7 +7,8 @@
       "apps/desktop/*.ts",
       "*.json",
       "apps/desktop/*.json",
-      "!**/bindings.ts"
+      "!**/bindings.ts",
+      "!**/assets"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },
