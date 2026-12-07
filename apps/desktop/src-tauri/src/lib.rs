@@ -78,6 +78,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::open_mail_thread,
             mail::archive_mail_thread,
             mail::set_sender_category,
+            mail::clear_sender_category,
             mail::send_mail,
             mail::mail_to_task,
             mail::star_mail_thread,
