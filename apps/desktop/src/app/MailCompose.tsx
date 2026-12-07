@@ -9,8 +9,9 @@ import { errorMessage } from "./errors";
 import { composing, setComposing } from "./mail";
 import { openBlock, showToast } from "./state";
 
-const field =
-  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
+const headerRow = "flex h-9 items-center gap-3 border-b border-border focus-within:border-accent";
+const headerLabel = "w-10 shrink-0 text-xs text-muted";
+const headerInput = "h-full min-w-0 flex-1 bg-transparent text-text outline-none";
 
 /** New mail or reply. `⌘↵` sends; the conversation opens once it is sent. */
 export function MailCompose(): JSX.Element {
@@ -77,7 +78,7 @@ export function MailCompose(): JSX.Element {
       open={composing() !== null}
       onOpenChange={(open) => !open && close()}
       title={composing()?.replyTo ? "Répondre" : "Nouveau message"}
-      class="max-w-2xl"
+      class="max-w-2xl p-4"
     >
       <form
         onSubmit={(event) => {
@@ -101,12 +102,12 @@ export function MailCompose(): JSX.Element {
           </p>
         </Show>
         <Show when={(ready(accounts) ?? []).length > 1}>
-          <label class="flex items-center gap-2 text-xs text-muted">
-            De
+          <label class={headerRow}>
+            <span class={headerLabel}>De</span>
             <select
               value={accountId()}
               onChange={(event) => setAccountId(event.currentTarget.value)}
-              class={`${field} flex-1`}
+              class={headerInput}
             >
               <For each={ready(accounts)}>
                 {(account) => <option value={account.id}>{account.email}</option>}
@@ -114,38 +115,43 @@ export function MailCompose(): JSX.Element {
             </select>
           </label>
         </Show>
-        <input
-          {...NO_TEXT_ASSIST}
-          autofocus={!composing()?.to}
-          aria-label="À"
-          placeholder="À"
-          value={to()}
-          onInput={(event) => setTo(event.currentTarget.value)}
-          class={field}
-        />
-        <input
-          {...NO_TEXT_ASSIST}
-          aria-label="Cc"
-          placeholder="Cc"
-          value={cc()}
-          onInput={(event) => setCc(event.currentTarget.value)}
-          class={field}
-        />
-        <input
-          {...NO_TEXT_ASSIST}
-          aria-label="Objet"
-          placeholder="Objet"
-          value={subject()}
-          onInput={(event) => setSubject(event.currentTarget.value)}
-          class={field}
-        />
+        <label class={headerRow}>
+          <span class={headerLabel}>À</span>
+          <input
+            {...NO_TEXT_ASSIST}
+            autofocus={!composing()?.to}
+            placeholder="nom@exemple.com, …"
+            value={to()}
+            onInput={(event) => setTo(event.currentTarget.value)}
+            class={`${headerInput} placeholder:text-muted`}
+          />
+        </label>
+        <label class={headerRow}>
+          <span class={headerLabel}>Cc</span>
+          <input
+            {...NO_TEXT_ASSIST}
+            value={cc()}
+            onInput={(event) => setCc(event.currentTarget.value)}
+            class={headerInput}
+          />
+        </label>
+        <label class={headerRow}>
+          <span class={headerLabel}>Objet</span>
+          <input
+            {...NO_TEXT_ASSIST}
+            value={subject()}
+            onInput={(event) => setSubject(event.currentTarget.value)}
+            class={headerInput}
+          />
+        </label>
         <textarea
           autofocus={!!composing()?.to}
           aria-label="Message"
           rows={12}
+          placeholder="Ton message"
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
-          class="resize-y rounded-md border border-border bg-bg p-2.5 text-text focus:border-accent focus:outline-none"
+          class="mt-1 resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <Show when={error()}>
           <p role="alert" class="text-xs text-danger">
