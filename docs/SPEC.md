@@ -177,7 +177,8 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 ### Phase 3 — Sync multi-appareils
 
 - Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS.
-- **Comptes Orbit : connexion avec GitHub** (OAuth App GitHub, flux navigateur + PKCE comme pour Google). Le serveur vérifie l'identité GitHub, émet ses propres jetons courts (≤ 15 min) avec rotation du jeton de rafraîchissement ; chaque utilisateur ne voit que ses données.
+- **Comptes Orbit : connexion GitHub obligatoire.** Au premier lancement, un écran d'accueil demande « Se connecter avec GitHub » (device flow d'une OAuth App GitHub : un code à saisir sur github.com, aucun secret dans l'app). Rien d'autre n'est accessible avant. Ensuite la session est gardée (jeton dans le trousseau) : l'app reste utilisable hors ligne, sans redemander la connexion.
+- Le serveur reçoit le jeton GitHub, vérifie l'utilisateur auprès de GitHub (`GET /user`), crée ou retrouve sa ligne `users` (id GitHub, login, nom, avatar, e-mail principal) et émet ses propres jetons courts (≤ 15 min) avec rotation du jeton de rafraîchissement. Chaque utilisateur ne voit que ses données.
 - Journal d'opérations local (mutations issues du bus d'événements), push/pull incrémental, résolution des conflits documentée en ADR ; docs synchronisés via Loro.
 - L'app reste 100 % fonctionnelle hors-ligne ; la sync reprend à la reconnexion.
 - **Orbit Cloud pour les vaults** : les notes restent des fichiers `.md` sur chaque machine (source de vérité locale, Obsidian continue de marcher) ; leur contenu est aussi poussé vers la base hébergée et redescendu sur les autres appareils, qui réécrivent le fichier. Un vault se synchronise sans Dropbox/iCloud/Git.
