@@ -4,6 +4,7 @@ import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { AGENT_KEYS } from "./AgentsView";
 import { CALENDAR_KEYS } from "./CalendarView";
 import { FORGE_KEYS } from "./ForgeView";
 import { GIT_KEYS } from "./GitView";
@@ -39,6 +40,7 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
   groups.set("Calendrier", CALENDAR_KEYS);
   groups.set("Forges", FORGE_KEYS);
   groups.set("Dépôts", GIT_KEYS);
+  groups.set("Agents", AGENT_KEYS);
   groups.set("Conversation", THREAD_KEYS);
   return [...groups];
 }

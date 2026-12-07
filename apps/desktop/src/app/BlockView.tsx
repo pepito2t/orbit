@@ -12,6 +12,7 @@ import {
 import { type Block_Serialize, commands } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
+import { AgentChat } from "./AgentChat";
 import {
   BlockIcon,
   dataVersion,
@@ -122,9 +123,16 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                   <Show
                     when={current().block.kind === "mail_thread"}
                     fallback={
-                      <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-                        Ce type de block arrive dans une prochaine phase.
-                      </div>
+                      <Show
+                        when={current().block.kind === "agent_chat"}
+                        fallback={
+                          <div class="rounded-lg border border-dashed border-border p-6 text-muted">
+                            Ce type de block arrive dans une prochaine phase.
+                          </div>
+                        }
+                      >
+                        <AgentChat id={current().block.id} />
+                      </Show>
                     }
                   >
                     <MailThread

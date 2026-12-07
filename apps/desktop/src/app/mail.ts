@@ -8,6 +8,9 @@ export interface ComposeInit {
   cc: string;
   subject: string;
   replyTo: string | null;
+  text?: string;
+  /** Written by an agent: the user checks the recipients before sending. */
+  byAgent?: boolean;
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);

@@ -17,6 +17,7 @@ import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
+import { listenToAgents } from "./agents";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
@@ -63,8 +64,13 @@ export function App(): JSX.Element {
         return () => {};
       },
     );
+    const unlistenAgents = listenToAgents().catch((error: unknown) => {
+      console.warn("cannot listen to agents", error);
+      return () => {};
+    });
     onCleanup(() => {
       void unlisten.then((stop) => stop());
+      void unlistenAgents.then((stop) => stop());
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);

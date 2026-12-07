@@ -10,6 +10,8 @@ import {
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { AgentComposer } from "./AgentComposer";
+import { startChat } from "./AgentsView";
 import {
   BlockIcon,
   dataVersion,
@@ -247,7 +249,24 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         </p>
       </section>
       <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>{(item) => <BlockPreview block={item().summary.block} />}</Show>
+        <Show
+          when={current()}
+          fallback={
+            <div class="m-auto w-full max-w-xl p-6">
+              <AgentComposer
+                placeholder="Sur quoi on travaille ?"
+                chooseProvider
+                onSend={async (message) => {
+                  const id = await startChat(message);
+                  if (id) openBlock(id, false, props.paneIndex);
+                  return id !== null;
+                }}
+              />
+            </div>
+          }
+        >
+          {(item) => <BlockPreview block={item().summary.block} />}
+        </Show>
       </aside>
     </div>
   );

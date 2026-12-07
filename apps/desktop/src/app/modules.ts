@@ -1,3 +1,4 @@
+import Bot from "lucide-solid/icons/bot";
 import CalendarDays from "lucide-solid/icons/calendar-days";
 import FileText from "lucide-solid/icons/file-text";
 import GitBranch from "lucide-solid/icons/git-branch";
@@ -97,6 +98,16 @@ MODULES.push({
   kind: null,
   creates: null,
   emptyHint: "Ajoute un dépôt Git.",
+});
+
+MODULES.push({
+  id: "agents",
+  label: "Agents",
+  icon: Bot,
+  goKeys: "g a",
+  kind: "agent_chat",
+  creates: null,
+  emptyHint: "Écris ce que tu veux faire.",
 });
 
 export function moduleMeta(id: ModuleId): ModuleMeta {

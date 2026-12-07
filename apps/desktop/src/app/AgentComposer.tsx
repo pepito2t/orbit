@@ -1,0 +1,271 @@
+import X from "lucide-solid/icons/x";
+import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { type Block_Serialize, commands, type Skill } from "../bindings";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { lastProvider, rememberProvider } from "./agents";
+import { BlockIcon, displayTitle, ready } from "./blocks";
+import { setSettingsOpen } from "./state";
+
+export interface AgentMessage {
+  text: string;
+  context: string[];
+  skill: string | null;
+  providerId: string | null;
+}
+
+interface Picker {
+  kind: "block" | "skill";
+  query: string;
+  index: number;
+}
+
+const chip =
+  "flex h-6 items-center gap-1 rounded-full border border-border px-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text";
+
+/**
+ * The agent composer. `@` references a block, `/` (at the start) attaches a skill, Enter sends,
+ * Shift+Enter is a new line. With `chooseProvider`, the provider is picked here.
+ */
+export function AgentComposer(props: {
+  placeholder: string;
+  chooseProvider?: boolean;
+  busy?: boolean;
+  autofocus?: boolean;
+  onSend: (message: AgentMessage) => Promise<boolean>;
+}): JSX.Element {
+  let field: HTMLTextAreaElement | undefined;
+  const [text, setText] = createSignal("");
+  const [context, setContext] = createSignal<Block_Serialize[]>([]);
+  const [skill, setSkill] = createSignal<string | null>(null);
+  const [picker, setPicker] = createSignal<Picker | null>(null);
+  const [providers] = createResource(() => (props.chooseProvider ? commands.aiProviders() : []));
+  const [providerId, setProviderId] = createSignal<string | null>(lastProvider());
+  const provider = () => {
+    const known = ready(providers) ?? [];
+    return known.find((entry) => entry.config.id === providerId()) ?? known[0];
+  };
+  const [skills] = createResource(() => commands.agentSkills());
+  const [found] = createResource(
+    () =>
+      picker()?.kind === "block" && (picker()?.query.length ?? 0) > 0 ? picker()?.query : false,
+    (query) => commands.searchBlocks(query as string, 8),
+  );
+  const options = (): { id: string; label: string; block?: Block_Serialize }[] => {
+    const open = picker();
+    if (!open) return [];
+    if (open.kind === "block") {
+      return (ready(found) ?? []).map((block) => ({
+        id: block.id,
+        label: displayTitle(block),
+        block,
+      }));
+    }
+    const query = open.query.toLowerCase();
+    return (ready(skills) ?? [])
+      .filter((entry: Skill) => entry.name.toLowerCase().includes(query))
+      .map((entry) => ({ id: entry.name, label: entry.name }));
+  };
+
+  const detect = () => {
+    if (!field) return;
+    const before = field.value.slice(0, field.selectionStart);
+    const mention = /(?:^|\s)@([^\s@]*)$/.exec(before);
+    const slash = /^\/(\S*)$/.exec(before);
+    if (mention) setPicker({ kind: "block", query: mention[1] ?? "", index: 0 });
+    else if (slash) setPicker({ kind: "skill", query: slash[1] ?? "", index: 0 });
+    else setPicker(null);
+  };
+
+  const pick = (index: number) => {
+    const open = picker();
+    const option = options()[index];
+    if (!open || !option || !field) return;
+    const caret = field.selectionStart;
+    const trigger = open.kind === "block" ? "@" : "/";
+    const start = field.value.lastIndexOf(trigger + open.query, caret);
+    const next = field.value.slice(0, start) + field.value.slice(caret);
+    setText(next);
+    field.value = next;
+    field.setSelectionRange(start, start);
+    if (option.block) {
+      const block = option.block;
+      setContext((current) =>
+        current.some((entry) => entry.id === block.id) ? current : [...current, block],
+      );
+    } else setSkill(option.id);
+    setPicker(null);
+  };
+
+  const send = async () => {
+    const message = text().trim();
+    if (!message || props.busy) return;
+    const chosen = props.chooseProvider ? (provider()?.config.id ?? null) : null;
+    if (props.chooseProvider && !chosen) {
+      setSettingsOpen(true);
+      return;
+    }
+    const sent = await props.onSend({
+      text: message,
+      context: context().map((block) => block.id),
+      skill: skill(),
+      providerId: chosen,
+    });
+    if (sent) {
+      setText("");
+      setContext([]);
+      setSkill(null);
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const open = picker();
+    const count = options().length;
+    if (open && count > 0) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : count - 1;
+        setPicker({ ...open, index: (open.index + step) % count });
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        pick(open.index);
+        return;
+      }
+    }
+    if (open && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setPicker(null);
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      void send();
+    }
+  };
+
+  return (
+    <div class="flex flex-col gap-2">
+      <Show when={props.chooseProvider}>
+        <Show
+          when={(ready(providers) ?? []).length > 0}
+          fallback={
+            <Show when={providers.state === "ready"}>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                class="self-start text-xs text-accent hover:underline"
+              >
+                Ajoute un fournisseur IA dans les Réglages pour commencer.
+              </button>
+            </Show>
+          }
+        >
+          <fieldset class="flex flex-wrap items-center gap-1.5">
+            <legend class="sr-only">Fournisseur</legend>
+            <For each={ready(providers)}>
+              {(entry) => (
+                <button
+                  type="button"
+                  aria-pressed={provider()?.config.id === entry.config.id}
+                  title={entry.config.model}
+                  onClick={() => {
+                    setProviderId(entry.config.id);
+                    rememberProvider(entry.config.id);
+                  }}
+                  class={chip}
+                >
+                  {entry.config.label}
+                </button>
+              )}
+            </For>
+          </fieldset>
+        </Show>
+      </Show>
+      <Show when={context().length > 0 || skill()}>
+        <div class="flex flex-wrap gap-1.5">
+          <Show when={skill()}>
+            {(name) => (
+              <span class={`${chip} border-accent text-text`}>
+                /{name()}
+                <button
+                  type="button"
+                  aria-label={`Retirer la skill ${name()}`}
+                  onClick={() => setSkill(null)}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            )}
+          </Show>
+          <For each={context()}>
+            {(block) => (
+              <span class={chip}>
+                <BlockIcon kind={block.kind} size={11} />
+                <span class="max-w-40 truncate">{displayTitle(block)}</span>
+                <button
+                  type="button"
+                  aria-label={`Retirer ${displayTitle(block)}`}
+                  onClick={() =>
+                    setContext((current) => current.filter((entry) => entry.id !== block.id))
+                  }
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            )}
+          </For>
+        </div>
+      </Show>
+      <div class="relative">
+        <textarea
+          ref={field}
+          {...NO_TEXT_ASSIST}
+          aria-label="Message à l'agent"
+          placeholder={props.placeholder}
+          rows={2}
+          autofocus={props.autofocus}
+          value={text()}
+          onInput={(event) => {
+            setText(event.currentTarget.value);
+            detect();
+          }}
+          onKeyDown={onKeyDown}
+          class="w-full resize-y rounded-md border border-border bg-bg p-2.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        />
+        <Show when={options().length > 0}>
+          <div
+            role="listbox"
+            aria-label={picker()?.kind === "block" ? "Blocks" : "Skills"}
+            class="absolute bottom-full left-0 z-20 mb-1 w-80 overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
+          >
+            <For each={options()}>
+              {(option, index) => (
+                <div
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={index() === picker()?.index}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    pick(index());
+                  }}
+                  class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
+                >
+                  <Show when={option.block} fallback={<span class="text-muted">/</span>}>
+                    {(block) => <BlockIcon kind={block().kind} size={12} />}
+                  </Show>
+                  <span class="truncate">{option.label}</span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+      <p class="text-xs text-muted">
+        <kbd>@</kbd> référence un block · <kbd>/</kbd> ajoute une skill · <kbd>⇧↵</kbd> nouvelle
+        ligne
+      </p>
+    </div>
+  );
+}

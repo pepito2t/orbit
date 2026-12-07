@@ -1,0 +1,92 @@
+import { listen } from "@tauri-apps/api/event";
+import { createSignal } from "solid-js";
+import type { AgentEvent, ClientClock } from "../bindings";
+import { setComposing } from "./mail";
+import { showToast } from "./state";
+
+/** Text the model is writing right now, per chat (cleared once the turn is saved). */
+const [streams, setStreams] = createSignal<Record<string, string>>({});
+const [agentVersion, setAgentVersion] = createSignal(0);
+
+export { agentVersion, streams };
+
+const PROVIDER_KEY = "orbit.agent.provider";
+export const lastProvider = (): string | null => localStorage.getItem(PROVIDER_KEY);
+export const rememberProvider = (id: string): void => localStorage.setItem(PROVIDER_KEY, id);
+
+/** The user's day and time zone: "this week" means theirs. */
+export function clock(now = new Date()): ClientClock {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return {
+    today: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    offset_minutes: -now.getTimezoneOffset(),
+  };
+}
+
+export function handleAgentEvent(event: AgentEvent): void {
+  const chat = event.chat_id;
+  switch (event.kind) {
+    case "text":
+      setStreams((all) => ({ ...all, [chat]: (all[chat] ?? "") + (event.text ?? "") }));
+      return;
+    case "draft":
+      if (event.draft) {
+        setComposing({
+          to: event.draft.to,
+          cc: event.draft.cc,
+          subject: event.draft.subject,
+          text: event.draft.body,
+          replyTo: null,
+          byAgent: true,
+        });
+      }
+      return;
+    case "error":
+      showToast(event.text ?? "L'agent a échoué.", "error");
+      break;
+    case "done":
+      if (event.text) showToast(event.text);
+      break;
+    default:
+      break;
+  }
+  setStreams((all) => {
+    const { [chat]: _done, ...rest } = all;
+    return rest;
+  });
+  setAgentVersion((version) => version + 1);
+}
+
+export function listenToAgents(): Promise<() => void> {
+  return listen<AgentEvent>("agent-event", (message) => handleAgentEvent(message.payload));
+}
+
+const quote = (input: Record<string, unknown>, key: string) =>
+  typeof input[key] === "string" ? ` « ${input[key]} »` : "";
+
+/** What a writing tool is about to do, in words (the raw arguments are shown below it). */
+export function describeCall(name: string, input: string): string {
+  let args: Record<string, unknown> = {};
+  try {
+    args = JSON.parse(input) as Record<string, unknown>;
+  } catch {
+    // Shown raw below.
+  }
+  switch (name) {
+    case "create_task":
+      return `Créer la tâche${quote(args, "title")}`;
+    case "update_task":
+      return "Modifier une tâche";
+    case "create_doc":
+      return `Créer le doc${quote(args, "title")}`;
+    case "append_to_doc":
+      return "Ajouter du texte à un doc";
+    case "draft_email": {
+      const to = Array.isArray(args.to) ? args.to.join(", ") : String(args.to ?? "");
+      return `Préparer un mail à ${to}`;
+    }
+    default:
+      return name;
+  }
+}

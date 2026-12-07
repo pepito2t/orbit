@@ -30,7 +30,7 @@ export function MailCompose(): JSX.Element {
     setTo(init.to);
     setCc(init.cc);
     setSubject(init.subject);
-    setText("");
+    setText(init.text ?? "");
     setError(null);
     setAccountId(init.accountId ?? "");
   });
@@ -90,6 +90,14 @@ export function MailCompose(): JSX.Element {
         }}
         class="flex flex-col gap-2"
       >
+        <Show when={composing()?.byAgent}>
+          <p
+            role="note"
+            class="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
+          >
+            Préparé par un agent : vérifie les destinataires et le texte avant d'envoyer.
+          </p>
+        </Show>
         <Show when={(ready(accounts) ?? []).length > 1}>
           <label class="flex items-center gap-2 text-xs text-muted">
             De

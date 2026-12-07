@@ -160,7 +160,7 @@ export function MailAccounts(): JSX.Element {
       <OtherAccounts />
       <p class="text-xs text-muted">
         Mots de passe et jetons Google restent dans le trousseau du système. Le mail n'est jamais
-        transmis à Claude via MCP.
+        transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.
       </p>
     </section>
   );

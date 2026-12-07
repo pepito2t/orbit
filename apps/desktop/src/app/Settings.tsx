@@ -10,6 +10,7 @@ import Keyboard from "lucide-solid/icons/keyboard";
 import Mail from "lucide-solid/icons/mail";
 import Palette from "lucide-solid/icons/palette";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Sparkles from "lucide-solid/icons/sparkles";
 import { createResource, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
@@ -31,6 +32,7 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { AccountSettings } from "./AccountSettings";
+import { AiSettings } from "./AiSettings";
 import { ready } from "./blocks";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { MailAccounts } from "./MailAccounts";
@@ -45,6 +47,7 @@ const SECTIONS = [
   { value: "forges", label: "GitHub / GitLab", icon: GitBranch },
   { value: "notifications", label: "Notifications", icon: Bell },
   { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
+  { value: "ai", label: "IA et agents", icon: Sparkles },
   { value: "claude", label: "Claude (MCP)", icon: Bot },
   { value: "data", label: "Données", icon: Database },
   { value: "account", label: "Compte", icon: CircleUser },
@@ -97,6 +100,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
             <div class={card}>
               <VaultList />
             </div>
+          </Tabs.Content>
+          <Tabs.Content value="ai">
+            <AiSettings />
           </Tabs.Content>
           <Tabs.Content value="claude">
             <ClaudeSettings />
@@ -372,8 +378,8 @@ function DataSettings(): JSX.Element {
           <>
             <CopyBlock label="Base de données (SQLite)" text={current().database_path} />
             <p class="text-xs text-muted">
-              Tout reste sur cet appareil. Pour une sauvegarde, copie ce fichier app fermée. La
-              synchronisation entre appareils arrive en Phase 3.
+              La base reste sur cet appareil ; pour une sauvegarde, copie ce fichier app fermée. La
+              synchronisation (Réglages › Compte) n'envoie ni le mail ni les conversations d'agent.
             </p>
             <div class={card}>
               <p>Orbit {current().version}</p>
