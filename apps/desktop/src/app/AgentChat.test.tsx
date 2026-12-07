@@ -47,8 +47,8 @@ describe("AgentChat", () => {
       return null;
     });
     render(() => <AgentChat id="c1" />);
-    const card = await screen.findByRole("alertdialog", { name: "Action à confirmer" });
-    expect(card.textContent).toContain("Créer la tâche « Valider le budget »");
+    const card = await screen.findByRole("alertdialog", { name: "Action to confirm" });
+    expect(card.textContent).toContain("Create task “Valider le budget”");
     // Model text is text: no element is created from it.
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByText(/Deux tâches/).textContent).toContain("<img");
@@ -75,16 +75,16 @@ describe("AgentChat", () => {
 
   it("describes a draft by its recipients", () => {
     expect(describeCall("draft_email", '{"to":["a@x.com","b@x.com"]}')).toBe(
-      "Préparer un mail à a@x.com, b@x.com",
+      "Draft an email to a@x.com, b@x.com",
     );
-    expect(describeCall("create_doc", "not json")).toBe("Créer le doc");
+    expect(describeCall("create_doc", "not json")).toBe("Create doc");
   });
 
   it("names the block a change targets", () => {
     expect(describeCall("update_task", '{"id":"x"}', "Valider le budget")).toBe(
-      "Modifier la tâche « Valider le budget »",
+      "Update task “Valider le budget”",
     );
-    expect(describeCall("append_to_doc", '{"id":"x"}', "Plan")).toBe("Ajouter du texte à « Plan »");
-    expect(describeCall("update_task", '{"id":"x"}', null)).toBe("Modifier une tâche");
+    expect(describeCall("append_to_doc", '{"id":"x"}', "Plan")).toBe("Add text to “Plan”");
+    expect(describeCall("update_task", '{"id":"x"}', null)).toBe("Update a task");
   });
 });

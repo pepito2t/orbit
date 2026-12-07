@@ -31,7 +31,7 @@ export function CreateDialog(): JSX.Element {
       openBlock(block.id, false);
     } catch (failure) {
       console.error("create_block failed", failure);
-      setError("La création a échoué. Réessaie.");
+      setError("Couldn't create it. Try again.");
     } finally {
       setSaving(false);
     }
@@ -41,7 +41,7 @@ export function CreateDialog(): JSX.Element {
     <Dialog
       open={createKind() !== null}
       onOpenChange={(open) => !open && close()}
-      title={`Nouveau ${KIND_META[kind()].label.toLowerCase()}`}
+      title={`New ${KIND_META[kind()].label.toLowerCase()}`}
     >
       <form onSubmit={submit} class="flex flex-col gap-3">
         <fieldset class="flex gap-1">
@@ -63,8 +63,8 @@ export function CreateDialog(): JSX.Element {
         <input
           {...NO_TEXT_ASSIST}
           autofocus
-          aria-label="Titre"
-          placeholder="Titre"
+          aria-label="Title"
+          placeholder="Title"
           value={title()}
           onInput={(event) => setTitle(event.currentTarget.value)}
           class="h-9 rounded-md border border-border bg-bg px-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
@@ -76,10 +76,10 @@ export function CreateDialog(): JSX.Element {
         </Show>
         <div class="flex items-center justify-end gap-3 text-xs text-muted">
           <span class="flex items-center gap-1.5">
-            <Shortcut keys="enter" /> Créer
+            <Shortcut keys="enter" /> Create
           </span>
           <button type="submit" class="sr-only" disabled={saving()}>
-            Créer
+            Create
           </button>
         </div>
       </form>

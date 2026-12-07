@@ -54,15 +54,13 @@ describe("AgentPanel", () => {
     expect(await screen.findByText("Plan de lancement")).toBeTruthy();
 
     await screen.findByRole("button", { name: "Claude" });
-    const field = await screen.findByRole("textbox", { name: "Message à l'agent" });
+    const field = await screen.findByRole("textbox", { name: "Message to the agent" });
     fireEvent.input(field, { target: { value: "Résume ce doc" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(sent[0]?.context).toEqual(["doc-1"]));
 
     setPanelChat(null);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Ne pas envoyer ce qui est à l'écran" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Don't send what's on screen" }));
     expect(screen.queryByText("Plan de lancement")).toBeNull();
   });
 });

@@ -61,9 +61,9 @@ describe("ForgeView", () => {
     });
     render(() => <ForgeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Forges" });
-    await waitFor(() => expect(list.textContent).toContain("À relire"));
+    await waitFor(() => expect(list.textContent).toContain("To review"));
     expect(list.textContent).toContain("orbit/app#12");
-    expect(screen.getAllByRole("img", { name: "CI en échec" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("img", { name: "CI failed" }).length).toBeGreaterThan(0);
 
     fireEvent.keyDown(list, { key: "o" });
     await waitFor(() => expect(calls).toContainEqual(["open", item.url]));
@@ -74,6 +74,6 @@ describe("ForgeView", () => {
   it("invites to connect an account when there is none", async () => {
     mockIPC((command) => (command === "forge_accounts" || command === "forge_inbox" ? [] : null));
     render(() => <ForgeView paneIndex={0} focused={false} />);
-    expect(await screen.findByText(/Connecte GitHub ou GitLab/)).toBeTruthy();
+    expect(await screen.findByText(/Connect GitHub or GitLab/)).toBeTruthy();
   });
 });

@@ -16,8 +16,8 @@ const smallButton =
 
 const HINTS: Record<ForgeKind, string> = {
   github:
-    "Jeton : Settings → Developer settings → Personal access tokens. Classique : coche « repo ». Fin : accès en lecture aux dépôts, issues et pull requests (et écriture pour commenter).",
-  gitlab: "Jeton : Preferences → Access tokens, avec « read_api » (ou « api » pour commenter).",
+    "Token: Settings → Developer settings → Personal access tokens. Classic: tick “repo”. Fine-grained: read access to repositories, issues and pull requests (and write access to comment).",
+  gitlab: "Token: Preferences → Access tokens, with “read_api” (or “api” to comment).",
 };
 
 /** GitHub and GitLab accounts, several of each. Tokens go to the system keychain. */
@@ -49,10 +49,10 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       setKind(null);
       setToken("");
       notifyDataChanged();
-      showSuccess("Compte connecté");
+      showSuccess("Account connected");
     } catch (failure) {
       console.error("add_forge_account failed", failure);
-      setError(errorMessage(failure, "Jeton refusé."));
+      setError(errorMessage(failure, "Token rejected."));
     } finally {
       setChecking(false);
     }
@@ -64,7 +64,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_forge_account failed", failure);
-      setError("Impossible de retirer ce compte.");
+      setError("Couldn't remove this account.");
     }
   };
 
@@ -72,7 +72,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     <section class="flex flex-col gap-3">
       <Show
         when={accounts().length > 0}
-        fallback={<p class="text-muted">Aucun compte de travail connecté.</p>}
+        fallback={<p class="text-muted">No work account connected.</p>}
       >
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
@@ -92,13 +92,13 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                   >
                     {account.last_error ??
                       (account.last_sync_at
-                        ? `Synchronisé ${relativeTime(new Date(account.last_sync_at))}`
-                        : "Première synchronisation…")}
+                        ? `Synced ${relativeTime(new Date(account.last_sync_at))}`
+                        : "First sync…")}
                   </span>
                 </div>
                 <button
                   type="button"
-                  aria-label={`Retirer ${account.login} (${account.host})`}
+                  aria-label={`Remove ${account.login} (${account.host})`}
                   onClick={() => void remove(account.id)}
                   class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
                 >
@@ -112,12 +112,12 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       <div class="flex gap-2">
         <Show when={props.only !== "gitlab"}>
           <button type="button" class={smallButton} onClick={() => open("github")}>
-            + Compte GitHub
+            + GitHub account
           </button>
         </Show>
         <Show when={props.only !== "github"}>
           <button type="button" class={smallButton} onClick={() => open("gitlab")}>
-            + Compte GitLab
+            + GitLab account
           </button>
         </Show>
       </div>
@@ -125,7 +125,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         {(chosen) => (
           <form
             onSubmit={submit}
-            aria-label={`Connecter ${chosen() === "github" ? "GitHub" : "GitLab"}`}
+            aria-label={`Connect ${chosen() === "github" ? "GitHub" : "GitLab"}`}
             class="flex flex-col gap-2 rounded-lg border border-border p-4"
           >
             <p class="text-xs text-muted">{HINTS[chosen()]}</p>
@@ -134,8 +134,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
               aria-label="Instance"
               placeholder={
                 chosen() === "github"
-                  ? "Vide pour github.com, sinon https://ghe.mon-entreprise.ch"
-                  : "Vide pour gitlab.com, sinon https://git.mon-domaine.ch"
+                  ? "Empty for github.com, otherwise https://ghe.your-company.com"
+                  : "Empty for gitlab.com, otherwise https://git.your-domain.com"
               }
               value={instance()}
               onInput={(event) => setInstance(event.currentTarget.value)}
@@ -144,8 +144,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
             <input
               id="forge-token"
               type="password"
-              aria-label="Jeton"
-              placeholder="Jeton d'accès personnel"
+              aria-label="Token"
+              placeholder="Personal access token"
               value={token()}
               onInput={(event) => setToken(event.currentTarget.value)}
               class={field}
@@ -161,7 +161,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                 class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
                 onClick={() => setKind(null)}
               >
-                Annuler
+                Cancel
               </button>
               <button
                 type="submit"
@@ -170,10 +170,10 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
               >
                 {checking() ? (
                   <>
-                    <Spinner /> Vérification…
+                    <Spinner /> Checking…
                   </>
                 ) : (
-                  "Connecter"
+                  "Connect"
                 )}
               </button>
             </div>
@@ -181,8 +181,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         )}
       </Show>
       <p class="text-xs text-muted">
-        Seules les PR et issues qui te concernent deviennent des blocks ; Orbit ne commente que
-        quand tu le demandes.
+        Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it
+        to.
       </p>
     </section>
   );

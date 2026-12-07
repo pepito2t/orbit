@@ -70,7 +70,7 @@ export function GuideDialog(): JSX.Element {
             </div>
             <div class="guide-enter flex min-w-0 flex-1 flex-col gap-3">
               <p class="text-xs text-muted">
-                Étape {stepIndex() + 1} sur {count()} · ≈ {guide()?.minutes} min en tout
+                Step {stepIndex() + 1} of {count()} · ≈ {guide()?.minutes} min in total
               </p>
               <h3 class="text-lg font-semibold tracking-tight">{current.title}</h3>
               <p class="leading-relaxed">{current.body}</p>
@@ -94,21 +94,21 @@ export function GuideDialog(): JSX.Element {
                         onClick={() => void copy(toCopy().text)}
                         class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:border-accent"
                       >
-                        <Copy size={13} /> {copied() ? "Copié" : toCopy().label}
+                        <Copy size={13} /> {copied() ? "Copied" : toCopy().label}
                       </button>
                     )}
                   </Show>
                 </div>
               </Show>
               <div class="mt-auto flex items-center gap-3 pt-2">
-                <div class="flex gap-1.5" role="tablist" aria-label="Étapes">
+                <div class="flex gap-1.5" role="tablist" aria-label="Steps">
                   <For each={guide()?.steps}>
                     {(entry, index) => (
                       <button
                         type="button"
                         role="tab"
                         aria-selected={index() === stepIndex()}
-                        aria-label={`Étape ${index() + 1} : ${entry.title}`}
+                        aria-label={`Step ${index() + 1}: ${entry.title}`}
                         onClick={() => go(index())}
                         class="h-1.5 w-1.5 rounded-full bg-elev-2 transition-all aria-selected:w-5 aria-selected:bg-accent"
                       />
@@ -117,7 +117,7 @@ export function GuideDialog(): JSX.Element {
                 </div>
                 <button
                   type="button"
-                  aria-label="Étape précédente"
+                  aria-label="Previous step"
                   disabled={stepIndex() === 0}
                   onClick={() => go(stepIndex() - 1)}
                   class="ml-auto flex size-8 items-center justify-center rounded-md border border-border text-muted hover:text-text disabled:opacity-40"
@@ -130,7 +130,7 @@ export function GuideDialog(): JSX.Element {
                   onClick={next}
                   class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-accent-contrast"
                 >
-                  {last() ? "C'est parti" : "Suivant"} <ArrowRight size={14} />
+                  {last() ? "Let's go" : "Next"} <ArrowRight size={14} />
                 </button>
               </div>
             </div>
@@ -155,7 +155,7 @@ export function GuideLauncher(props: { id: string; firstTime: boolean }): JSX.El
               onClick={() => openGuide(props.id)}
               class="inline-flex w-fit items-center gap-1.5 text-xs text-accent hover:underline"
             >
-              <CirclePlay size={13} /> Revoir le guide pas à pas
+              <CirclePlay size={13} /> Replay the step-by-step guide
             </button>
           }
         >
@@ -168,9 +168,9 @@ export function GuideLauncher(props: { id: string; firstTime: boolean }): JSX.El
               <CirclePlay size={18} />
             </span>
             <span class="flex flex-col">
-              <span class="font-medium">Première connexion ? Suis le guide</span>
+              <span class="font-medium">First time connecting? Follow the guide</span>
               <span class="text-xs text-muted">
-                {found().steps.length} étapes animées · ≈ {found().minutes} min
+                {found().steps.length} animated steps · ≈ {found().minutes} min
               </span>
             </span>
           </button>

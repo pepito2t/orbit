@@ -59,7 +59,7 @@ export function EventDialog(): JSX.Element {
     const editing = editingEvent();
     if (!editing || saving()) return;
     if (!calendarId()) {
-      setError("Aucun calendrier modifiable : connecte Google avec l'autorisation calendrier.");
+      setError("No editable calendar: connect Google with calendar permission.");
       return;
     }
     setSaving(true);
@@ -75,10 +75,10 @@ export function EventDialog(): JSX.Element {
       } else await commands.createEvent(calendarId(), draft);
       close();
       notifyDataChanged();
-      showToast(editing.event ? "Événement modifié" : "Événement créé", "success");
+      showToast(editing.event ? "Event updated" : "Event created", "success");
     } catch (failure) {
       console.error("event save failed", failure);
-      setError(errorMessage(failure, "Enregistrement impossible."));
+      setError(errorMessage(failure, "Couldn't save."));
     } finally {
       setSaving(false);
     }
@@ -90,10 +90,10 @@ export function EventDialog(): JSX.Element {
       onOpenChange={(open) => !open && close()}
       title={
         editingEvent()?.scope === "series"
-          ? "Modifier toute la série"
+          ? "Edit whole series"
           : editingEvent()?.event
-            ? "Modifier l'événement"
-            : "Nouvel événement"
+            ? "Edit event"
+            : "New event"
       }
       class="max-h-[90vh] max-w-lg overflow-y-auto p-4"
     >
@@ -113,15 +113,15 @@ export function EventDialog(): JSX.Element {
         <input
           {...NO_TEXT_ASSIST}
           autofocus
-          aria-label="Titre"
-          placeholder="Titre"
+          aria-label="Title"
+          placeholder="Title"
           value={form().title}
           onInput={(event) => update({ title: event.currentTarget.value })}
           class={field}
         />
         <Show when={!editingEvent()?.event && (ready(calendars) ?? []).length > 1}>
           <select
-            aria-label="Calendrier"
+            aria-label="Calendar"
             value={calendarId()}
             onChange={(event) => setCalendarId(event.currentTarget.value)}
             class={field}
@@ -138,12 +138,12 @@ export function EventDialog(): JSX.Element {
             onChange={(event) => update({ allDay: event.currentTarget.checked })}
             class="accent-[var(--accent)]"
           />
-          Toute la journée
+          All day
         </label>
         <div class="flex items-center gap-2">
           <input
             type="date"
-            aria-label="Jour"
+            aria-label="Day"
             value={form().day}
             onInput={(event) => {
               const day = event.currentTarget.value;
@@ -159,7 +159,7 @@ export function EventDialog(): JSX.Element {
                 <span class="text-xs text-muted">au</span>
                 <input
                   type="date"
-                  aria-label="Dernier jour"
+                  aria-label="Last day"
                   value={form().lastDay}
                   onInput={(event) => update({ lastDay: event.currentTarget.value })}
                   class={`${field} flex-1`}
@@ -169,7 +169,7 @@ export function EventDialog(): JSX.Element {
           >
             <input
               type="time"
-              aria-label="Début"
+              aria-label="Start"
               value={form().start}
               onInput={(event) => update({ start: event.currentTarget.value })}
               class={field}
@@ -177,7 +177,7 @@ export function EventDialog(): JSX.Element {
             <span class="text-xs text-muted">–</span>
             <input
               type="time"
-              aria-label="Fin"
+              aria-label="End"
               value={form().end}
               onInput={(event) => update({ end: event.currentTarget.value })}
               class={field}
@@ -186,10 +186,10 @@ export function EventDialog(): JSX.Element {
         </div>
         <Show when={!form().allDay && form().lastDay !== form().day}>
           <label class="flex items-center gap-2 text-xs text-muted">
-            Se termine le
+            Ends on
             <input
               type="date"
-              aria-label="Jour de fin"
+              aria-label="End day"
               value={form().lastDay}
               onInput={(event) => update({ lastDay: event.currentTarget.value })}
               class={`${field} flex-1`}
@@ -198,8 +198,8 @@ export function EventDialog(): JSX.Element {
         </Show>
         <input
           {...NO_TEXT_ASSIST}
-          aria-label="Lieu"
-          placeholder="Lieu"
+          aria-label="Location"
+          placeholder="Location"
           value={form().location}
           onInput={(event) => update({ location: event.currentTarget.value })}
           class={field}
@@ -214,8 +214,8 @@ export function EventDialog(): JSX.Element {
         />
         <input
           {...NO_TEXT_ASSIST}
-          aria-label="Invités"
-          placeholder="Invités : adresses séparées par des virgules"
+          aria-label="Guests"
+          placeholder="Guests: email addresses separated by commas"
           value={form().guests}
           onInput={(event) => update({ guests: event.currentTarget.value })}
           class={field}
@@ -228,7 +228,7 @@ export function EventDialog(): JSX.Element {
               onChange={(event) => update({ notify: event.currentTarget.checked })}
               class="accent-[var(--accent)]"
             />
-            Envoyer l'invitation par mail aux invités
+            Email the invitation to guests
           </label>
         </Show>
         <Show
@@ -241,7 +241,7 @@ export function EventDialog(): JSX.Element {
                 onChange={(event) => update({ addMeet: event.currentTarget.checked })}
                 class="accent-[var(--accent)]"
               />
-              Ajouter une visio Google Meet
+              Add a Google Meet video call
             </label>
           }
         >
@@ -249,7 +249,7 @@ export function EventDialog(): JSX.Element {
         </Show>
         <Show when={editingEvent()?.scope !== "occurrence" || !editingEvent()?.event?.recurring}>
           <select
-            aria-label="Répétition"
+            aria-label="Repeat"
             value={form().repeat}
             onChange={(event) => update({ repeat: event.currentTarget.value as Repeat })}
             class={field}
@@ -264,14 +264,14 @@ export function EventDialog(): JSX.Element {
           </select>
         </Show>
         <fieldset class="flex flex-wrap items-center gap-1.5">
-          <legend class="mb-1 text-xs text-muted">Rappels</legend>
+          <legend class="mb-1 text-xs text-muted">Reminders</legend>
           <button
             type="button"
             aria-pressed={form().reminders === null}
             onClick={() => update({ reminders: null })}
             class={chip}
           >
-            Par défaut
+            Default
           </button>
           <For each={REMINDER_CHOICES}>
             {(minutes) => (
@@ -294,31 +294,31 @@ export function EventDialog(): JSX.Element {
         </fieldset>
         <div class="flex flex-wrap items-center gap-3 text-sm">
           <select
-            aria-label="Disponibilité"
+            aria-label="Availability"
             value={form().busy ? "busy" : "free"}
             onChange={(event) => update({ busy: event.currentTarget.value === "busy" })}
             class={field}
           >
-            <option value="busy">Occupé</option>
-            <option value="free">Disponible</option>
+            <option value="busy">Busy</option>
+            <option value="free">Free</option>
           </select>
           <select
-            aria-label="Visibilité"
+            aria-label="Visibility"
             value={form().private ? "private" : "default"}
             onChange={(event) => update({ private: event.currentTarget.value === "private" })}
             class={field}
           >
-            <option value="default">Visibilité par défaut</option>
-            <option value="private">Privé</option>
+            <option value="default">Default visibility</option>
+            <option value="private">Private</option>
           </select>
         </div>
         <fieldset class="flex flex-wrap items-center gap-1.5">
-          <legend class="mb-1 text-xs text-muted">Couleur</legend>
+          <legend class="mb-1 text-xs text-muted">Color</legend>
           <button
             type="button"
             aria-pressed={form().colorId === null}
-            aria-label="Couleur du calendrier"
-            title="Couleur du calendrier"
+            aria-label="Calendar color"
+            title="Calendar color"
             onClick={() => update({ colorId: null })}
             class="size-5 rounded-full border border-border aria-pressed:ring-2 aria-pressed:ring-accent"
           />
@@ -343,7 +343,7 @@ export function EventDialog(): JSX.Element {
         </Show>
         <div class="flex items-center justify-end gap-3 text-xs text-muted">
           <span class="flex items-center gap-1.5">
-            <Shortcut keys="mod+enter" /> Enregistrer
+            <Shortcut keys="mod+enter" /> Save
           </span>
           <button
             type="submit"
@@ -352,10 +352,10 @@ export function EventDialog(): JSX.Element {
           >
             {saving() ? (
               <>
-                <Spinner /> Enregistrement…
+                <Spinner /> Saving…
               </>
             ) : (
-              "Enregistrer"
+              "Save"
             )}
           </button>
         </div>

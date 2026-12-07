@@ -20,17 +20,17 @@ export interface EventEditing {
 
 /** Google's event colors, by `colorId`. */
 export const EVENT_COLORS: Record<string, { name: string; hex: string }> = {
-  "1": { name: "Lavande", hex: "#7986cb" },
-  "2": { name: "Sauge", hex: "#33b679" },
-  "3": { name: "Raisin", hex: "#8e24aa" },
-  "4": { name: "Flamant", hex: "#e67c73" },
-  "5": { name: "Banane", hex: "#f6bf26" },
-  "6": { name: "Mandarine", hex: "#f4511e" },
-  "7": { name: "Paon", hex: "#039be5" },
+  "1": { name: "Lavender", hex: "#7986cb" },
+  "2": { name: "Sage", hex: "#33b679" },
+  "3": { name: "Grape", hex: "#8e24aa" },
+  "4": { name: "Flamingo", hex: "#e67c73" },
+  "5": { name: "Banana", hex: "#f6bf26" },
+  "6": { name: "Tangerine", hex: "#f4511e" },
+  "7": { name: "Peacock", hex: "#039be5" },
   "8": { name: "Graphite", hex: "#616161" },
-  "9": { name: "Myrtille", hex: "#3f51b5" },
-  "10": { name: "Basilic", hex: "#0b8043" },
-  "11": { name: "Tomate", hex: "#d50000" },
+  "9": { name: "Blueberry", hex: "#3f51b5" },
+  "10": { name: "Basil", hex: "#0b8043" },
+  "11": { name: "Tomato", hex: "#d50000" },
 };
 
 /** An event's own color, else its calendar's. */
@@ -49,13 +49,13 @@ const RULES: Record<Exclude<Repeat, "none" | "custom">, string> = {
 };
 
 export const REPEAT_LABELS: Record<Repeat, string> = {
-  none: "Ne se répète pas",
-  daily: "Tous les jours",
-  weekdays: "Du lundi au vendredi",
-  weekly: "Toutes les semaines",
-  monthly: "Tous les mois",
-  yearly: "Tous les ans",
-  custom: "Règle personnalisée (inchangée)",
+  none: "Doesn't repeat",
+  daily: "Every day",
+  weekdays: "Monday to Friday",
+  weekly: "Every week",
+  monthly: "Every month",
+  yearly: "Every year",
+  custom: "Custom rule (unchanged)",
 };
 
 /** The menu choice for a rule from Google; anything else is kept as is. */
@@ -68,10 +68,10 @@ export function repeatOf(rule: string | null): Repeat {
 export const REMINDER_CHOICES = [0, 5, 10, 15, 30, 60, 120, 1440];
 
 export function reminderLabel(minutes: number): string {
-  if (minutes === 0) return "Au début";
-  if (minutes % 1440 === 0) return `${minutes / 1440} j avant`;
-  if (minutes % 60 === 0) return `${minutes / 60} h avant`;
-  return `${minutes} min avant`;
+  if (minutes === 0) return "At start";
+  if (minutes % 1440 === 0) return `${minutes / 1440} ${minutes === 1440 ? "day" : "days"} before`;
+  if (minutes % 60 === 0) return `${minutes / 60} h before`;
+  return `${minutes} min before`;
 }
 
 /** Splits typed guests ("a@x.com, b@x.com; c@x.com") into addresses. */
@@ -119,7 +119,7 @@ export function agendaOrder(events: readonly EventView[], today: string): EventV
   });
 }
 
-const dayFormat = new Intl.DateTimeFormat("fr-CH", {
+const dayFormat = new Intl.DateTimeFormat("en-GB", {
   weekday: "long",
   day: "numeric",
   month: "long",
@@ -128,15 +128,15 @@ const dayFormat = new Intl.DateTimeFormat("fr-CH", {
 export function dayLabel(day: string, now: Date): string {
   const today = localDay(now);
   const tomorrow = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  if (day === today) return "Aujourd'hui";
-  if (day === tomorrow) return "Demain";
+  if (day === today) return "Today";
+  if (day === tomorrow) return "Tomorrow";
   const [year, month, date] = day.split("-").map(Number);
   const label = dayFormat.format(new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function timeRange(event: EventView): string {
-  if (event.all_day || !event.start || !event.end) return "Toute la journée";
+  if (event.all_day || !event.start || !event.end) return "All day";
   return `${localTime(new Date(event.start))} – ${localTime(new Date(event.end))}`;
 }
 

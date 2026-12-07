@@ -43,7 +43,7 @@ export function handleAgentEvent(event: AgentEvent): void {
       }
       return;
     case "error":
-      showToast(event.text ?? "L'agent a échoué.", "error");
+      showToast(event.text ?? "The agent failed.", "error");
       break;
     case "done":
       if (event.text) showToast(event.text);
@@ -63,7 +63,7 @@ export function listenToAgents(): Promise<() => void> {
 }
 
 const quote = (input: Record<string, unknown>, key: string) =>
-  typeof input[key] === "string" ? ` « ${input[key]} »` : "";
+  typeof input[key] === "string" ? ` “${input[key]}”` : "";
 
 /** What a writing tool is about to do, in words (the raw arguments are shown below it). */
 export function describeCall(name: string, input: string, target?: string | null): string {
@@ -75,16 +75,16 @@ export function describeCall(name: string, input: string, target?: string | null
   }
   switch (name) {
     case "create_task":
-      return `Créer la tâche${quote(args, "title")}`;
+      return `Create task${quote(args, "title")}`;
     case "update_task":
-      return target ? `Modifier la tâche « ${target} »` : "Modifier une tâche";
+      return target ? `Update task “${target}”` : "Update a task";
     case "create_doc":
-      return `Créer le doc${quote(args, "title")}`;
+      return `Create doc${quote(args, "title")}`;
     case "append_to_doc":
-      return target ? `Ajouter du texte à « ${target} »` : "Ajouter du texte à un doc";
+      return target ? `Add text to “${target}”` : "Add text to a doc";
     case "draft_email": {
       const to = Array.isArray(args.to) ? args.to.join(", ") : String(args.to ?? "");
-      return `Préparer un mail à ${to}`;
+      return `Draft an email to ${to}`;
     }
     default:
       return name;

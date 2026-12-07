@@ -1,9 +1,9 @@
 import type { ForgeItemView } from "../bindings";
 
 export const INVOLVEMENT_LABELS: Record<string, string> = {
-  review_requested: "À relire",
-  assigned: "Assigné",
-  authored: "Les miens",
+  review_requested: "To review",
+  assigned: "Assigned",
+  authored: "Mine",
   mentioned: "Mentions",
 };
 
@@ -25,7 +25,7 @@ export function reference(item: ForgeItemView, gitlab: boolean): string {
 }
 
 export const CI_LABELS: Record<string, string> = {
-  success: "CI réussie",
-  failure: "CI en échec",
-  pending: "CI en cours",
+  success: "CI passed",
+  failure: "CI failed",
+  pending: "CI running",
 };

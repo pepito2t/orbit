@@ -13,7 +13,7 @@ export interface AiPreset {
   color: string;
 }
 
-/** Providers Orbit knows how to reach; anything else that speaks the OpenAI API works as « Autre ». */
+/** Providers Orbit knows how to reach; anything else that speaks the OpenAI API works as "Other". */
 export const AI_PRESETS: AiPreset[] = [
   {
     id: "claude",
@@ -126,7 +126,7 @@ export const AI_PRESETS: AiPreset[] = [
   },
   {
     id: "custom",
-    label: "Autre (compatible OpenAI)",
+    label: "Other (OpenAI-compatible)",
     kind: "open_ai",
     base_url: "",
     model: "",

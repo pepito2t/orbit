@@ -34,7 +34,9 @@ describe("AgentComposer", () => {
         }}
       />
     ));
-    const field = screen.getByRole("textbox", { name: "Message à l'agent" }) as HTMLTextAreaElement;
+    const field = screen.getByRole("textbox", {
+      name: "Message to the agent",
+    }) as HTMLTextAreaElement;
 
     const type = (value: string) => {
       field.value = value;

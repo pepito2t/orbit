@@ -24,12 +24,12 @@ interface KindMeta {
 
 export const KIND_META: Record<BlockKind, KindMeta> = {
   doc: { label: "Doc", icon: FileText, colorClass: "text-kind-doc" },
-  task: { label: "Tâche", icon: CircleCheck, colorClass: "text-kind-task" },
-  mail_thread: { label: "Fil de mails", icon: Inbox, colorClass: "text-kind-mail" },
+  task: { label: "Task", icon: CircleCheck, colorClass: "text-kind-task" },
+  mail_thread: { label: "Mail thread", icon: Inbox, colorClass: "text-kind-mail" },
   mail: { label: "Mail", icon: Mail, colorClass: "text-kind-mail" },
   agent_chat: { label: "Agent", icon: Bot, colorClass: "text-kind-agent" },
-  file: { label: "Fichier", icon: Paperclip, colorClass: "text-kind-file" },
-  person: { label: "Personne", icon: User, colorClass: "text-kind-person" },
+  file: { label: "File", icon: Paperclip, colorClass: "text-kind-file" },
+  person: { label: "Person", icon: User, colorClass: "text-kind-person" },
   issue: { label: "Issue", icon: CircleDot, colorClass: "text-kind-forge" },
   pull_request: { label: "Pull request", icon: GitPullRequest, colorClass: "text-kind-forge" },
 };
@@ -54,7 +54,7 @@ export const notifyDataChanged = (): void => {
   setDataVersion((version) => version + 1);
 };
 
-export const displayTitle = (block: Pick<Block, "title">): string => block.title || "Sans titre";
+export const displayTitle = (block: Pick<Block, "title">): string => block.title || "Untitled";
 
 /**
  * Reading a failed Solid resource throws, which would take the whole view down with it.
@@ -64,7 +64,7 @@ export const displayTitle = (block: Pick<Block, "title">): string => block.title
 export function loadState(resource: Resource<unknown>, retry: () => void) {
   return {
     loading: resource.state === "pending",
-    error: resource.error ? errorMessage(resource.error, "Chargement impossible.") : null,
+    error: resource.error ? errorMessage(resource.error, "Couldn't load.") : null,
     onRetry: retry,
   };
 }

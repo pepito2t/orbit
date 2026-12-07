@@ -158,13 +158,13 @@ export function AgentComposer(props: {
                 onClick={() => openApps("ai")}
                 class="self-start text-xs text-accent hover:underline"
               >
-                Ajoute un fournisseur IA dans les Réglages pour commencer.
+                Add an AI provider in Settings to get started.
               </button>
             </Show>
           }
         >
           <fieldset class="flex flex-wrap items-center gap-1.5">
-            <legend class="sr-only">Fournisseur</legend>
+            <legend class="sr-only">Provider</legend>
             <For each={ready(providers)}>
               {(entry) => (
                 <button
@@ -192,7 +192,7 @@ export function AgentComposer(props: {
                 /{name()}
                 <button
                   type="button"
-                  aria-label={`Retirer la skill ${name()}`}
+                  aria-label={`Remove skill ${name()}`}
                   onClick={() => setSkill(null)}
                 >
                   <X size={11} />
@@ -207,7 +207,7 @@ export function AgentComposer(props: {
                 <span class="max-w-40 truncate">{displayTitle(block)}</span>
                 <button
                   type="button"
-                  aria-label={`Retirer ${displayTitle(block)}`}
+                  aria-label={`Remove ${displayTitle(block)}`}
                   onClick={() =>
                     setContext((current) => current.filter((entry) => entry.id !== block.id))
                   }
@@ -223,7 +223,7 @@ export function AgentComposer(props: {
         <textarea
           ref={field}
           {...NO_TEXT_ASSIST}
-          aria-label="Message à l'agent"
+          aria-label="Message to the agent"
           placeholder={props.placeholder}
           rows={2}
           autofocus={props.autofocus}
@@ -264,8 +264,7 @@ export function AgentComposer(props: {
         </Show>
       </div>
       <p class="text-xs text-muted">
-        <kbd>@</kbd> référence un block · <kbd>/</kbd> ajoute une skill · <kbd>⇧↵</kbd> nouvelle
-        ligne
+        <kbd>@</kbd> references a block · <kbd>/</kbd> adds a skill · <kbd>⇧↵</kbd> new line
       </p>
     </div>
   );

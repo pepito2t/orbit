@@ -80,7 +80,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     <div class="h-full overflow-y-auto">
       <Show when={summary.error}>
         <ErrorState
-          message={errorMessage(summary.error, "Impossible de charger ce block.")}
+          message={errorMessage(summary.error, "Couldn't load this block.")}
           onRetry={notifyDataChanged}
         />
       </Show>
@@ -92,10 +92,10 @@ export function BlockView(props: BlockViewProps): JSX.Element {
       <Show when={summary.state === "ready" && ready(summary) === null}>
         <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
           <p tabIndex={-1} data-autofocus class="outline-none">
-            Ce block n'existe plus.
+            This block no longer exists.
           </p>
           <p class="flex items-center gap-1.5 text-xs">
-            <Shortcut keys="alt+[" /> pour revenir
+            <Shortcut keys="alt+[" /> to go back
           </p>
         </div>
       </Show>
@@ -116,8 +116,8 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             <Title block={current().block} renamable={!current().in_vault} />
             <Show when={current().block.kind !== "mail_thread"}>
               <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-                <span>Créé {relativeTime(new Date(current().block.created_at))}</span>
-                <span>Modifié {relativeTime(new Date(current().block.updated_at))}</span>
+                <span>Created {relativeTime(new Date(current().block.created_at))}</span>
+                <span>Edited {relativeTime(new Date(current().block.updated_at))}</span>
               </div>
               <Switch
                 fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}
@@ -141,7 +141,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                         when={current().block.kind === "agent_chat"}
                         fallback={
                           <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-                            Ce type de block arrive dans une prochaine phase.
+                            This kind of block is coming in a later phase.
                           </div>
                         }
                       >
@@ -159,11 +159,11 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             >
               <Show when={doc.error}>
                 <p role="alert" class="text-danger">
-                  Impossible d'ouvrir le contenu.
+                  Couldn't open the content.
                 </p>
               </Show>
               <Show when={doc.state === "pending"}>
-                <SkeletonText label="Contenu" />
+                <SkeletonText label="Content" />
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
@@ -172,7 +172,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                     payload={payload()}
                     placeholder={
                       current().block.kind === "task"
-                        ? "Description… tape @ pour mentionner, / pour insérer"
+                        ? "Description… type @ to mention, / to insert"
                         : undefined
                     }
                   />
@@ -206,7 +206,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         notifyDataChanged();
       } catch (failure) {
         console.error("rename_block failed", failure);
-        setError(errorMessage(failure, "Impossible de renommer."));
+        setError(errorMessage(failure, "Couldn't rename."));
       }
     }
     queueMicrotask(() => heading?.focus());
@@ -221,7 +221,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             ref={heading}
             tabIndex={-1}
             data-autofocus
-            title={props.renamable ? "Entrée pour renommer · ↓ pour écrire" : "↓ pour écrire"}
+            title={props.renamable ? "Enter to rename · ↓ to write" : "↓ to write"}
             onKeyDown={(event) => {
               if (event.key === "Enter" && props.renamable) {
                 event.preventDefault();
@@ -245,7 +245,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
       >
         <input
           {...NO_TEXT_ASSIST}
-          aria-label="Titre"
+          aria-label="Title"
           value={props.block.title}
           ref={(input) =>
             queueMicrotask(() => {

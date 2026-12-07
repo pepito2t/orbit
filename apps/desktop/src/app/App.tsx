@@ -178,7 +178,7 @@ export function App(): JSX.Element {
                   setPanelOpen(false);
                   ipc
                     .openAgentWindow()
-                    .catch((error: unknown) => showError(error, "Impossible de détacher l'agent."));
+                    .catch((error: unknown) => showError(error, "Couldn't detach the agent."));
                 }}
               />
             </div>
@@ -225,7 +225,7 @@ export function App(): JSX.Element {
             <Show when={current().tone === "error"}>
               <button
                 type="button"
-                aria-label="Fermer"
+                aria-label="Close"
                 onClick={dismissToast}
                 class="-mr-1 shrink-0 text-muted hover:text-text"
               >

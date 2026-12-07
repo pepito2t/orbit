@@ -24,9 +24,9 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of the forge inbox; listed in the help screen. */
 export const FORGE_KEYS = [
-  { keys: ["o"], title: "Ouvrir dans le navigateur" },
-  { keys: ["t"], title: "Transformer en tâche" },
-  { keys: ["]", "["], title: "Compte suivant / précédent" },
+  { keys: ["o"], title: "Open in browser" },
+  { keys: ["t"], title: "Turn into a task" },
+  { keys: ["]", "["], title: "Next / previous account" },
 ];
 
 const ACCOUNT_KEY = "orbit.forge.account";
@@ -51,7 +51,7 @@ export function CiBadge(props: { ci?: string | null }): JSX.Element {
 export function openExternal(url: string): void {
   commands.openExternal(url).catch((failure: unknown) => {
     console.error("open_external failed", failure);
-    showToast("Impossible d'ouvrir le lien.", "error");
+    showToast("Couldn't open the link.", "error");
   });
 }
 
@@ -62,7 +62,7 @@ export async function itemToTask(id: string): Promise<void> {
     openBlock(task.id, true);
   } catch (failure) {
     console.error("forge_item_to_task failed", failure);
-    showToast("Impossible de créer la tâche.", "error");
+    showToast("Couldn't create the task.", "error");
   }
 }
 
@@ -136,17 +136,17 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
             accounts={switchable()}
             selected={activeAccount()}
             onSelect={setAccount}
-            label="Comptes GitHub / GitLab"
+            label="GitHub / GitLab accounts"
           />
           <button
             type="button"
-            aria-label="Synchroniser maintenant"
-            title="Synchroniser maintenant"
+            aria-label="Sync now"
+            title="Sync now"
             onClick={() =>
               commands
                 .syncForgesNow()
-                .then(() => showToast("Synchronisation lancée"))
-                .catch((failure: unknown) => showError(failure, "Synchronisation impossible."))
+                .then(() => showToast("Sync started"))
+                .catch((failure: unknown) => showError(failure, "Couldn't sync."))
             }
             class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -172,7 +172,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
               const item = items()[index];
               if (item) openBlock(item.block_id, inNewPane, props.paneIndex);
             }}
-            sectionOf={(item) => INVOLVEMENT_LABELS[item.involvement] ?? "Autres"}
+            sectionOf={(item) => INVOLVEMENT_LABELS[item.involvement] ?? "Other"}
             empty={
               <Show when={inbox.state === "ready" && accounts.state === "ready"}>
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
@@ -180,18 +180,18 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
                     when={(ready(accounts) ?? []).length > 0}
                     fallback={
                       <>
-                        <p>Connecte GitHub ou GitLab pour voir tes PR et issues.</p>
+                        <p>Connect GitHub or GitLab to see your PRs and issues.</p>
                         <button
                           type="button"
                           onClick={() => openApps("github")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Lier GitHub ou GitLab dans Apps
+                          Link GitHub or GitLab in Apps
                         </button>
                       </>
                     }
                   >
-                    <p>Rien qui t'attende. Bien joué.</p>
+                    <p>Nothing waiting for you. Nice work.</p>
                   </Show>
                 </div>
               </Show>
@@ -201,17 +201,17 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
         </div>
         <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
           <span class="flex items-center gap-1">
-            <Shortcut keys="enter" /> ouvrir
+            <Shortcut keys="enter" /> open
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="o" /> navigateur
+            <Shortcut keys="o" /> browser
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="t" /> tâche
+            <Shortcut keys="t" /> task
           </span>
         </p>
       </section>
-      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label="Preview" class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
           {(item) => <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />}
         </Show>
@@ -234,7 +234,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
           <CiBadge ci={props.item.ci} />
           <Show when={props.item.state === "draft"}>
             <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
-              brouillon
+              draft
             </span>
           </Show>
         </span>
@@ -256,7 +256,7 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
         <Show when={props.item.ci}>{(ci) => <span>{CI_LABELS[ci()]}</span>}</Show>
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{props.item.title}</h2>
-      <p class="text-sm text-muted">par {props.item.author}</p>
+      <p class="text-sm text-muted">by {props.item.author}</p>
       <Show when={props.item.labels.length > 0}>
         <ul class="flex flex-wrap gap-1.5">
           <For each={props.item.labels}>
@@ -272,14 +272,14 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
           onClick={() => openExternal(props.item.url)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          <ExternalLink size={12} /> Ouvrir <Shortcut keys="o" />
+          <ExternalLink size={12} /> Open <Shortcut keys="o" />
         </button>
         <button
           type="button"
           onClick={() => void itemToTask(props.item.block_id)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          Tâche <Shortcut keys="t" />
+          Task <Shortcut keys="t" />
         </button>
       </div>
     </div>

@@ -17,8 +17,8 @@ export interface AppEntry {
   tagline: string;
   /** Tile color and letter: no brand logos. */
   color: string;
-  category: "Communication" | "Développement" | "IA" | "Notes et fichiers";
-  /** Not built yet: shown greyed with « Bientôt ». */
+  category: "Communication" | "Development" | "AI" | "Notes and files";
+  /** Not built yet: shown greyed with "Soon". */
   soon?: boolean;
   /** The connection guide, when it is shared with other apps. */
   guide?: string;
@@ -31,74 +31,74 @@ export const APPS: AppEntry[] = [
   {
     id: "google",
     name: "Google",
-    tagline: "Gmail et Google Agenda, une seule connexion",
+    tagline: "Gmail and Google Calendar, one connection",
     color: "#4285f4",
     category: "Communication",
   },
   {
     id: "imap",
-    name: "Autre mail",
-    tagline: "Tout serveur IMAP / SMTP (Infomaniak…)",
+    name: "Other mail",
+    tagline: "Any IMAP / SMTP server (Infomaniak…)",
     color: "#6b7280",
     category: "Communication",
   },
   {
     id: "github",
     name: "GitHub",
-    tagline: "Issues, pull requests, revues et CI",
+    tagline: "Issues, pull requests, reviews and CI",
     color: "#24292f",
-    category: "Développement",
+    category: "Development",
   },
   {
     id: "gitlab",
     name: "GitLab",
-    tagline: "Issues, merge requests et pipelines",
+    tagline: "Issues, merge requests and pipelines",
     color: "#e24329",
-    category: "Développement",
+    category: "Development",
   },
   {
     id: "git",
     name: "Git",
-    tagline: "Tes dépôts locaux : indexer, committer, pousser",
+    tagline: "Your local repos: stage, commit, push",
     color: "#f05032",
-    category: "Développement",
+    category: "Development",
   },
   ...AI_PRESETS.map(
     (preset): AppEntry => ({
       id: `ai-${preset.id}`,
-      name: preset.id === "custom" ? "Autre fournisseur IA" : preset.label,
-      tagline: preset.needsKey ? "Modèles par clé API" : "Modèles sur cet ordinateur, sans clé",
+      name: preset.id === "custom" ? "Other AI provider" : preset.label,
+      tagline: preset.needsKey ? "Models via API key" : "Models on this computer, no key",
       color: preset.color,
-      category: "IA",
+      category: "AI",
       guide: "ai",
     }),
   ),
   {
     id: "pi",
     name: "pi",
-    tagline: "L'agent de code pi branché sur Orbit",
+    tagline: "The pi coding agent, plugged into Orbit",
     color: "#0f766e",
-    category: "IA",
+    category: "AI",
     soon: true,
   },
   {
     id: "mcp",
-    name: "Claude et clients MCP",
+    name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
     color: "#8b5cf6",
-    category: "IA",
+    category: "AI",
   },
   {
     id: "vaults",
-    name: "Coffres Markdown",
-    tagline: "Obsidian et dossiers de notes",
+    name: "Markdown vaults",
+    tagline: "Obsidian and note folders",
     color: "#7c3aed",
-    category: "Notes et fichiers",
+    category: "Notes and files",
   },
   {
     id: "whatsapp",
     name: "WhatsApp",
-    tagline: "Tes conversations dans Orbit",
+    tagline: "Your chats in Orbit",
     color: "#25d366",
     category: "Communication",
     soon: true,
@@ -106,15 +106,15 @@ export const APPS: AppEntry[] = [
   {
     id: "slack",
     name: "Slack",
-    tagline: "Canaux et messages directs",
+    tagline: "Channels and direct messages",
     color: "#4a154b",
     category: "Communication",
     soon: true,
   },
   {
     id: "microsoft",
-    name: "Outlook et Teams",
-    tagline: "Mail, agenda et réunions Microsoft",
+    name: "Outlook and Teams",
+    tagline: "Microsoft mail, calendar and meetings",
     color: "#0078d4",
     category: "Communication",
     soon: true,
@@ -122,7 +122,7 @@ export const APPS: AppEntry[] = [
   {
     id: "telegram",
     name: "Telegram",
-    tagline: "Conversations et canaux",
+    tagline: "Chats and channels",
     color: "#229ed9",
     category: "Communication",
     soon: true,
@@ -130,50 +130,50 @@ export const APPS: AppEntry[] = [
   {
     id: "linear",
     name: "Linear",
-    tagline: "Issues et cycles",
+    tagline: "Issues and cycles",
     color: "#5e6ad2",
-    category: "Développement",
+    category: "Development",
     soon: true,
   },
   {
     id: "jira",
     name: "Jira",
-    tagline: "Tickets et sprints",
+    tagline: "Tickets and sprints",
     color: "#0052cc",
-    category: "Développement",
+    category: "Development",
     soon: true,
   },
   {
     id: "notion",
     name: "Notion",
-    tagline: "Pages et bases de données",
+    tagline: "Pages and databases",
     color: "#111111",
-    category: "Notes et fichiers",
+    category: "Notes and files",
     soon: true,
   },
   {
     id: "drive",
     name: "Google Drive",
-    tagline: "Fichiers comme blocks",
+    tagline: "Files as blocks",
     color: "#0f9d58",
-    category: "Notes et fichiers",
+    category: "Notes and files",
     soon: true,
   },
   {
     id: "figma",
     name: "Figma",
-    tagline: "Fichiers et commentaires",
+    tagline: "Files and comments",
     color: "#a259ff",
-    category: "Développement",
+    category: "Development",
     soon: true,
   },
 ];
 
 const CATEGORIES: AppEntry["category"][] = [
   "Communication",
-  "Développement",
-  "IA",
-  "Notes et fichiers",
+  "Development",
+  "AI",
+  "Notes and files",
 ];
 
 function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
@@ -212,8 +212,8 @@ function AppPanel(props: { id: string }): JSX.Element {
     case "git":
       return (
         <p class="text-muted">
-          Les dépôts s'ajoutent dans le module Dépôts (<kbd>g r</kbd>, bouton « + »). Git utilise ta
-          configuration habituelle : clés SSH, signature, hooks.
+          Add repos in the Repos module (<kbd>g r</kbd>, "+" button). Git uses your usual
+          configuration: SSH keys, signing, hooks.
         </p>
       );
     default:
@@ -221,7 +221,7 @@ function AppPanel(props: { id: string }): JSX.Element {
   }
 }
 
-/** Settings › Apps: what Orbit can link, built-in first, the rest marked « Bientôt ». */
+/** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
     const [mail, forges, providers, vaults] = await Promise.all([
@@ -256,8 +256,8 @@ export function AppsSettings(): JSX.Element {
       fallback={
         <section aria-label="Apps" class="flex flex-col gap-5">
           <p class="text-muted">
-            Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit : relier GitHub
-            ici donne accès à tes issues et PR, pas à ton identité.
+            The apps you link to Orbit. They are separate from your Orbit account: linking GitHub
+            here gives access to your issues and PRs, not your identity.
           </p>
           <For each={CATEGORIES}>
             {(category) => (
@@ -278,13 +278,12 @@ export function AppsSettings(): JSX.Element {
                             {app.name}
                             <Show when={app.soon}>
                               <span class="rounded-full bg-elev-2 px-1.5 text-[10px] font-normal text-muted">
-                                Bientôt
+                                Soon
                               </span>
                             </Show>
                             <Show when={(ready(linked)?.[app.id] ?? 0) > 0}>
                               <span class="rounded-full border border-accent px-1.5 text-[10px] font-normal text-accent">
-                                {ready(linked)?.[app.id]} lié
-                                {(ready(linked)?.[app.id] ?? 0) > 1 ? "s" : ""}
+                                {ready(linked)?.[app.id]} linked
                               </span>
                             </Show>
                           </span>
@@ -297,7 +296,7 @@ export function AppsSettings(): JSX.Element {
               </div>
             )}
           </For>
-          <p class="text-xs text-muted">D'autres apps arriveront avec la marketplace.</p>
+          <p class="text-xs text-muted">More apps are coming with the marketplace.</p>
         </section>
       }
     >

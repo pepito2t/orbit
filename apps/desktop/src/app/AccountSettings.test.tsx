@@ -19,14 +19,14 @@ describe("AccountSettings", () => {
       return null;
     });
     render(() => <AccountSettings />);
-    expect(await screen.findByText(/Identifié via GitHub \(@thomas\)/)).toBeTruthy();
-    expect(await screen.findByText(/tout reste sur cet appareil/)).toBeTruthy();
+    expect(await screen.findByText(/Signed in with GitHub \(@thomas\)/)).toBeTruthy();
+    expect(await screen.findByText(/everything stays on this device/)).toBeTruthy();
 
-    fireEvent.input(screen.getByLabelText("Adresse du serveur"), {
+    fireEvent.input(screen.getByLabelText("Server address"), {
       target: { value: "https://sync.example.ch" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(url).toBe("https://sync.example.ch"));
-    expect(await screen.findByText(/3 en attente/)).toBeTruthy();
+    expect(await screen.findByText(/3 pending/)).toBeTruthy();
   });
 });

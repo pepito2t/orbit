@@ -24,7 +24,7 @@ export function CopyBlock(props: { label: string; text: string }): JSX.Element {
         <span class="text-xs font-medium text-muted">{props.label}</span>
         <button type="button" class={smallButton} onClick={() => void copy()}>
           <Copy size={12} />
-          {copied() === "done" ? "Copié" : copied() === "failed" ? "Copie impossible" : "Copier"}
+          {copied() === "done" ? "Copied" : copied() === "failed" ? "Couldn't copy" : "Copy"}
         </button>
       </div>
       <pre class="overflow-x-auto rounded-md border border-border bg-elev-1 p-3 font-mono text-xs whitespace-pre-wrap break-all">
@@ -41,27 +41,27 @@ export function ClaudeSettings(): JSX.Element {
   return (
     <section class="flex flex-col gap-4">
       <div>
-        <h3 class="font-medium">Connecter Claude à Orbit</h3>
+        <h3 class="font-medium">Connect Claude to Orbit</h3>
         <p class="mt-1 text-muted">
-          Orbit inclut un serveur MCP. Claude Code, Claude Desktop ou tout client MCP (opencode…)
-          peut alors chercher et lire tes docs et tâches, créer des tâches et des docs, changer un
-          statut ou ajouter du texte. Le serveur ne tourne que lorsque le client le lance.
+          Orbit includes an MCP server. Claude Code, Claude Desktop or any MCP client (opencode…)
+          can then search and read your docs and tasks, create tasks and docs, change a status or
+          add text. The server only runs while the client launches it.
         </p>
       </div>
       <Show when={info.error}>
         <p role="alert" class="text-danger">
-          Impossible de lire l'emplacement de l'app.
+          Couldn't read the app location.
         </p>
       </Show>
       <Show when={ready(info)}>
         {(current) => (
           <>
             <CopyBlock
-              label="Claude Code : colle dans ton terminal"
+              label="Claude Code: paste into your terminal"
               text={`claude mcp add orbit --scope user -- ${quote(current().executable_path)} --mcp --db ${quote(current().database_path)}`}
             />
             <CopyBlock
-              label="Claude Desktop et autres clients : bloc mcpServers"
+              label="Claude Desktop and other clients: mcpServers block"
               text={JSON.stringify(
                 {
                   mcpServers: {
@@ -79,7 +79,7 @@ export function ClaudeSettings(): JSX.Element {
         )}
       </Show>
       <div class={card}>
-        <h4 class="mb-2 text-xs font-medium text-muted">Outils exposés</h4>
+        <h4 class="mb-2 text-xs font-medium text-muted">Exposed tools</h4>
         <ul class="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs">
           <For
             each={[
@@ -96,7 +96,7 @@ export function ClaudeSettings(): JSX.Element {
           </For>
         </ul>
         <p class="mt-3 text-xs text-muted">
-          Rien n'est supprimé par Claude. Ce qu'il écrit apparaît dans Orbit en quelques secondes.
+          Claude never deletes anything. What it writes shows up in Orbit within a few seconds.
         </p>
       </div>
     </section>

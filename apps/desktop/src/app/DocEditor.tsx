@@ -228,7 +228,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         placeholder: props.placeholder,
         extra: [SlashCommands, EscapeToTitle],
       }),
-      editorProps: { attributes: { class: "orbit-editor", "aria-label": "Contenu" } },
+      editorProps: { attributes: { class: "orbit-editor", "aria-label": "Content" } },
     });
     version = props.payload.version;
     if (vault) {
@@ -279,9 +279,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           role="note"
           class="rounded-md border border-border bg-elev-1 px-3 py-2 text-xs text-muted"
         >
-          Lecture seule : cette note utilise une syntaxe (frontmatter, callout, embed, notes de bas
-          de page, maths…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans
-          Obsidian ; Orbit suit les changements.
+          Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that
+          Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.
         </p>
       </Show>
       <Show when={conflict()}>
@@ -291,27 +290,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
             class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-elev-1 px-3 py-2 text-xs"
           >
             <span class="flex-1 text-text">
-              {other().vault ? "Le fichier" : "Ce doc"} a changé ailleurs pendant que tu écrivais.
-              Ta version n'est pas encore enregistrée.
+              {other().vault ? "The file" : "This doc"} changed elsewhere while you were typing.
+              Your version isn't saved yet.
             </span>
             <button type="button" class={smallButton} onClick={keepMine}>
-              Garder ma version
+              Keep my version
             </button>
             <button type="button" class={smallButton} onClick={takeTheirs}>
-              {other().vault ? "Prendre la version du fichier" : "Prendre l'autre version"}
+              {other().vault ? "Take the file's version" : "Take the other version"}
             </button>
           </div>
         )}
       </Show>
       <div ref={element} class="min-h-40" />
       <p aria-live="polite" class="h-4 text-right text-xs text-muted">
-        <Show when={saveState() === "saving"}>Enregistrement…</Show>
+        <Show when={saveState() === "saving"}>Saving…</Show>
         <Show when={saveState() === "error"}>
-          <span class="text-danger">
-            Échec de l'enregistrement : tes modifications restent ici.
-          </span>
+          <span class="text-danger">Couldn't save: your changes stay here.</span>
         </Show>
-        <Show when={saveState() === "reloaded"}>Mis à jour depuis le fichier.</Show>
+        <Show when={saveState() === "reloaded"}>Updated from the file.</Show>
       </p>
     </div>
   );
