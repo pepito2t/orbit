@@ -6,6 +6,7 @@ import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import { back } from "./layout";
 import { openBlock, updateLayout } from "./state";
+import { RowIcon } from "./tasks";
 
 const RESULT_LIMIT = 50;
 // Mail is indexed per thread.
@@ -207,7 +208,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             renderRow={(result) => (
               <div class="flex w-full min-w-0 flex-col gap-0.5 py-1">
                 <span class="flex items-center gap-2">
-                  <BlockIcon kind={result.kind} />
+                  <RowIcon id={result.id} kind={result.kind} />
                   <span class="truncate">{displayTitle(result)}</span>
                 </span>
                 <span class="truncate pl-6 text-xs text-muted">

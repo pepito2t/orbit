@@ -10,8 +10,6 @@ import {
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { AgentComposer } from "./AgentComposer";
-import { startChat } from "./AgentsView";
 import {
   BlockIcon,
   dataVersion,
@@ -38,9 +36,10 @@ const READ_STATES: { value: ReadState; label: string }[] = [
   { value: "all", label: "Tout" },
 ];
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
+const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
 
 const chip =
-  "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+  "h-6 shrink-0 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
 
 interface HomeViewProps {
   paneIndex: number;
@@ -155,7 +154,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           ref={filters}
           role="toolbar"
           aria-label="Filtres"
-          class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"
+          class="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2"
         >
           <For each={READ_STATES}>
             {(state) => (
@@ -169,7 +168,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
               </button>
             )}
           </For>
-          <span class="mx-1 h-4 w-px bg-border" />
+          <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
           <For each={KIND_FILTERS}>
             {(kind) => (
               <button
@@ -178,7 +177,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 onClick={() => toggleKind(kind)}
                 class={chip}
               >
-                {KIND_META[kind].label}
+                {SHORT_LABELS[kind] ?? KIND_META[kind].label}
               </button>
             )}
           </For>
@@ -233,37 +232,22 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             )}
           />
         </div>
-        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-          <span class="flex items-center gap-1">
-            <Shortcut keys="e" /> fait
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="f" /> filtres
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="mod+z" /> annuler
-          </span>
-        </p>
+        <Show when={items().length > 0}>
+          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+            <span class="flex items-center gap-1">
+              <Shortcut keys="e" /> fait
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="f" /> filtres
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="mod+z" /> annuler
+            </span>
+          </p>
+        </Show>
       </section>
       <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show
-          when={current()}
-          fallback={
-            <div class="m-auto w-full max-w-xl p-6">
-              <AgentComposer
-                placeholder="Sur quoi on travaille ?"
-                chooseProvider
-                onSend={async (message) => {
-                  const id = await startChat(message);
-                  if (id) openBlock(id, false, props.paneIndex);
-                  return id !== null;
-                }}
-              />
-            </div>
-          }
-        >
-          {(item) => <BlockPreview block={item().summary.block} />}
-        </Show>
+        <Show when={current()}>{(item) => <BlockPreview block={item().summary.block} />}</Show>
       </aside>
     </div>
   );

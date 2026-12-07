@@ -3,6 +3,10 @@
  * `{ kind, message? }`: `Invalid` carries its own words; the others get ours.
  */
 export function errorMessage(failure: unknown, fallback: string): string {
+  // Solid wraps a non-Error rejection as `Error("Unknown error", { cause })`; JS errors are not for users.
+  if (failure instanceof Error) {
+    return failure.cause === undefined ? fallback : errorMessage(failure.cause, fallback);
+  }
   if (typeof failure === "string" && failure.trim()) return failure;
   if (failure && typeof failure === "object") {
     const { kind, message } = failure as { kind?: unknown; message?: unknown };

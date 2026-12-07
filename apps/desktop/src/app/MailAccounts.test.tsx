@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NewMailAccount } from "../bindings";
 import { MailAccounts } from "./MailAccounts";
+import { toast } from "./state";
 
 afterEach(() => clearMocks());
 
@@ -48,6 +49,7 @@ describe("MailAccounts", () => {
       smtp_port: 465,
     });
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Adresse" })).toBeNull());
+    expect(toast()).toMatchObject({ message: "Compte connecté", tone: "success" });
   });
 
   it("shows why the server refused", async () => {

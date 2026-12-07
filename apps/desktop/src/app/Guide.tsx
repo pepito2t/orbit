@@ -50,7 +50,8 @@ export function GuideDialog(): JSX.Element {
       open={guide() !== undefined}
       onOpenChange={(open) => !open && close()}
       title={guide()?.title ?? "Guide"}
-      class="max-w-3xl"
+      nested
+      class="max-w-3xl p-5"
     >
       <Show when={step()} keyed>
         {(current) => (

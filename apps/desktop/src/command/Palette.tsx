@@ -1,7 +1,8 @@
 import CornerDownLeft from "lucide-solid/icons/corner-down-left";
 import Search from "lucide-solid/icons/search";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
-import { type Block, BlockIcon, displayTitle } from "../app/blocks";
+import { type Block, displayTitle } from "../app/blocks";
+import { RowIcon } from "../app/tasks";
 import { commands as ipc } from "../bindings";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
@@ -144,7 +145,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                   </>
                 ) : (
                   <>
-                    <BlockIcon kind={item.block.kind} />
+                    <RowIcon id={item.block.id} kind={item.block.kind} />
                     <span class="truncate">{displayTitle(item.block)}</span>
                   </>
                 )}

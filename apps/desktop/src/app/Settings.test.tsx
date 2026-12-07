@@ -33,12 +33,29 @@ async function openShortcuts() {
 const editButtons = () => screen.getAllByRole("button", { name: "Modifier" });
 
 describe("Settings", () => {
-  it("puts focus on the section list, so arrows move between sections", async () => {
+  it("takes focus when opened, arrows move between sections, Tab stays inside", async () => {
     mockIPC(() => []);
+    const user = userEvent.setup();
+    render(() => (
+      <>
+        <button type="button">Derrière</button>
+        <SettingsDialog commands={commands} />
+      </>
+    ));
+    const behind = screen.getByRole("button", { name: "Derrière" });
+    behind.focus();
     setSettingsOpen(true);
-    render(() => <SettingsDialog commands={commands} />);
     const first = await screen.findByRole("tab", { name: "Apparence" });
     await waitFor(() => expect(document.activeElement).toBe(first));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(first);
+
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Raccourcis" }));
+    for (let step = 0; step < 15; step++) {
+      await user.tab({ shift: step % 2 === 1 && step > 10 });
+      expect(document.activeElement).not.toBe(behind);
+    }
   });
 
   it("rebinds a command from the keyboard", async () => {

@@ -299,7 +299,7 @@ const SOURCES: { key: "task_due" | "mail" | "events"; title: string; hint: strin
   {
     key: "mail",
     title: "Nouveaux mails",
-    hint: "Seulement le Signal non lu ; le Noise ne notifie jamais.",
+    hint: "Seulement les mails importants non lus ; « Autres » ne notifie jamais.",
   },
   {
     key: "events",

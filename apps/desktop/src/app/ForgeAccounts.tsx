@@ -6,6 +6,7 @@ import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
 const field =
@@ -48,6 +49,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       setKind(null);
       setToken("");
       notifyDataChanged();
+      showSuccess("Compte connecté");
     } catch (failure) {
       console.error("add_forge_account failed", failure);
       setError(errorMessage(failure, "Jeton refusé."));
