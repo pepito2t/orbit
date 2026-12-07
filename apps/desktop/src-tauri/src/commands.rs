@@ -1,39 +1,21 @@
 use orbit_core::ports::BlockRepository;
 use orbit_core::{Block, BlockKind, OffsetDateTime, Uuid};
 use orbit_store::Store;
-use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::CommandError;
 
-#[derive(Debug, Serialize, specta::Type)]
-pub struct KindCount {
-    pub kind: BlockKind,
-    pub count: u32,
-}
+/// Set when the workspace database could not be opened; the UI shows it instead of the shell.
+pub struct StartupError(pub String);
 
-#[derive(Debug, Serialize, specta::Type)]
-pub struct WorkspaceStats {
-    pub total: u32,
-    pub by_kind: Vec<KindCount>,
-}
-
-// `State<'_, Store>` borrows the store Tauri manages; `'_` ties that borrow to this call.
 #[tauri::command]
 #[specta::specta]
-pub async fn workspace_stats(store: State<'_, Store>) -> Result<WorkspaceStats, CommandError> {
-    let by_kind: Vec<KindCount> = store
-        .blocks()
-        .count_by_kind()
-        .await?
-        .into_iter()
-        .map(|(kind, count)| KindCount { kind, count })
-        .collect();
-    let total = by_kind.iter().map(|entry| entry.count).sum();
-    Ok(WorkspaceStats { total, by_kind })
+pub fn startup_error(app: AppHandle) -> Option<String> {
+    app.try_state::<StartupError>().map(|error| error.0.clone())
 }
 
-const MAX_LIMIT: u32 = 500;
+// shortcut: lists return at most 10 000 blocks (the virtual list's target); add paging past that.
+const MAX_LIMIT: u32 = 10_000;
 
 #[tauri::command]
 #[specta::specta]

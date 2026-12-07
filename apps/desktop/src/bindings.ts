@@ -5,7 +5,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 
 /** Commands */
 export const commands = {
-	workspaceStats: (options?: InvokeOptions) => __TAURI_INVOKE<WorkspaceStats>("workspace_stats", undefined, options),
+	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
 	getBlock: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("get_block", { id }, options),
@@ -39,13 +39,3 @@ export type Block_Serialize = {
 
 /**  What the UI sees when a command fails. Details stay in the logs. */
 export type CommandError = { kind: "Internal" };
-
-export type KindCount = {
-	kind: BlockKind,
-	count: number,
-};
-
-export type WorkspaceStats = {
-	total: number,
-	by_kind: KindCount[],
-};

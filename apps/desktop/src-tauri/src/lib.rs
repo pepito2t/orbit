@@ -9,12 +9,24 @@ use tracing_subscriber::EnvFilter;
 
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
-        commands::workspace_stats,
+        commands::startup_error,
         commands::list_blocks,
         commands::search_blocks,
         commands::get_block,
         commands::create_block,
     ])
+}
+
+/// Opening SQLite and running migrations takes a few ms; the window waits for it.
+fn open_store(app: &tauri::App) -> anyhow::Result<Store> {
+    let data_dir = app.path().app_data_dir().context("no app data directory")?;
+    std::fs::create_dir_all(&data_dir)
+        .with_context(|| format!("cannot create {}", data_dir.display()))?;
+    let db_path = data_dir.join("orbit.db");
+    let store = tauri::async_runtime::block_on(Store::open(&db_path))
+        .with_context(|| format!("cannot open {}", db_path.display()))?;
+    tracing::info!(path = %db_path.display(), "workspace opened");
+    Ok(store)
 }
 
 pub fn run() -> anyhow::Result<()> {
@@ -29,13 +41,16 @@ pub fn run() -> anyhow::Result<()> {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
-            let data_dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&data_dir)?;
-            let db_path = data_dir.join("orbit.db");
-            // Opening SQLite and running migrations takes a few ms; the window waits for it.
-            let store = tauri::async_runtime::block_on(Store::open(&db_path))?;
-            tracing::info!(path = %db_path.display(), "workspace opened");
-            app.manage(store);
+            // Tauri panics on a setup error, which closes the app with no message; show it instead.
+            match open_store(app) {
+                Ok(store) => {
+                    app.manage(store);
+                }
+                Err(error) => {
+                    tracing::error!("{error:#}");
+                    app.manage(commands::StartupError(format!("{error:#}")));
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())
