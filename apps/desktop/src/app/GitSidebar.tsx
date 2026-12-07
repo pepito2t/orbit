@@ -104,11 +104,12 @@ export function GitSidebar(): JSX.Element {
     }
     return list;
   });
-  const selected = () =>
-    Math.max(
-      0,
-      entries().findIndex((entry) => entry.key === placeKey(gitPlace())),
-    );
+  const selected = () => {
+    const place = gitPlace();
+    const at = entries().findIndex((entry) => entry.key === placeKey(place));
+    // A renamed or deleted branch: still in the history.
+    return at >= 0 ? at : place.kind === "history" ? 1 : 0;
+  };
 
   const open = (index: number) => {
     const entry = entries()[index];

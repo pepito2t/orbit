@@ -49,6 +49,12 @@ export const [gitActions, setGitActions] = createSignal<{
   actions: GitAction[];
 } | null>(null);
 export const [gitAsk, setGitAsk] = createSignal<GitAsk | null>(null);
+/** The commit being written: it outlives a look at the history. */
+export const [commitDraft, setCommitDraft] = createSignal({
+  message: "",
+  amend: false,
+  signOff: false,
+});
 
 /** Opens the action menu, unless there is nothing to do. */
 export function showActions(title: string, actions: GitAction[]): void {
@@ -256,6 +262,8 @@ export function tagActions(path: string, tag: TagView, current: string | null): 
 
 export function stashActions(path: string, stash: StashView): GitAction[] {
   const index = stash.index;
+  // Its number now belongs to the next stash: show the changes instead.
+  const leave = (ok: boolean) => ok && setGitPlace({ kind: "changes" });
   return [
     {
       label: t("Apply and delete the stash"),
@@ -264,7 +272,7 @@ export function stashActions(path: string, stash: StashView): GitAction[] {
           t("Apply"),
           () => commands.gitStash(path, { kind: "pop", index }),
           t("Applied"),
-        ),
+        ).then(leave),
     },
     {
       label: t("Apply and keep the stash"),
@@ -280,12 +288,14 @@ export function stashActions(path: string, stash: StashView): GitAction[] {
       danger: true,
       run: () =>
         setGitAsk({
-          title: t("Delete this stash?"),
+          title: t("Delete the stash “{name}”?", { name: stash.message }),
           body: t("Its changes are lost."),
           confirm: t("Delete"),
           danger: true,
           run: () =>
-            void runGit(t("Delete"), () => commands.gitStash(path, { kind: "drop", index })),
+            void runGit(t("Delete"), () => commands.gitStash(path, { kind: "drop", index })).then(
+              leave,
+            ),
         }),
     },
   ];

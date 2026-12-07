@@ -252,7 +252,7 @@ export const PART3: Readonly<Record<string, string>> = {
   Apply: "Appliquer",
   Applied: "Appliqué",
   "Apply and keep the stash": "Appliquer et garder le stash",
-  "Delete this stash?": "Supprimer ce stash ?",
+  "Delete the stash “{name}”?": "Supprimer le stash « {name} » ?",
   "Its changes are lost.": "Ses modifications sont perdues.",
   "Stash all changes": "Mettre tout de côté (stash)",
   Stash: "Stash",
@@ -279,8 +279,8 @@ export const PART3: Readonly<Record<string, string>> = {
   "Close {name}": "Fermer {name}",
   "Close: Orbit forgets the repo, the folder stays":
     "Fermer : Orbit oublie le dépôt, le dossier reste",
-  "{count} conflicted files: fix them, stage them, then continue.":
-    "{count} fichiers en conflit : corrige-les, indexe-les, puis continue.",
+  "Conflicted files: {count}. Fix them, stage them, then continue.":
+    "Fichiers en conflit : {count}. Corrige-les, indexe-les, puis continue.",
   "No conflicts left: continue.": "Plus de conflit : continue.",
   "Previous / next repo": "Dépôt précédent / suivant",
   "Branches, tags and stashes (Enter: what to do)":

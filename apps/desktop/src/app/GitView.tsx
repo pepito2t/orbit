@@ -3,7 +3,7 @@ import ArrowUp from "lucide-solid/icons/arrow-up";
 import Plus from "lucide-solid/icons/plus";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import X from "lucide-solid/icons/x";
-import { createEffect, createResource, For, type JSX, Match, Show, Switch } from "solid-js";
+import { createEffect, createResource, For, type JSX, Match, on, Show, Switch } from "solid-js";
 import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
 import { Spinner } from "../ui/Feedback";
@@ -69,10 +69,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   );
   const conflicts = () => (ready(status)?.files ?? []).filter((file) => file.conflicted).length;
 
-  createEffect(() => {
-    if (status.state === "ready" && props.focused)
-      queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
-  });
+  // Keys only reach the module from inside it: after a switch, the focus goes back in.
+  createEffect(
+    on([gitPlace, active, () => status.state, () => props.focused], () => {
+      if (props.focused) queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+    }),
+  );
 
   const remote = (action: RemoteAction, label: string) => {
     const path = active();
@@ -270,7 +272,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   <span class="font-medium">{t(OPERATION[operation()] ?? operation())}</span>
                   <span class="text-muted">
                     {conflicts() > 0
-                      ? t("{count} conflicted files: fix them, stage them, then continue.", {
+                      ? t("Conflicted files: {count}. Fix them, stage them, then continue.", {
                           count: conflicts(),
                         })
                       : t("No conflicts left: continue.")}
@@ -300,7 +302,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 <GitChanges path={path} status={status} onRetry={() => void refetchStatus()} />
               </Match>
               <Match when={gitPlace().kind === "history"}>
-                <GitHistory path={path} branch={ready(status)?.branch ?? null} />
+                <GitHistory
+                  path={path}
+                  branch={ready(status)?.branch ?? null}
+                  paneIndex={props.paneIndex}
+                />
               </Match>
               <Match when={stashPlace()} keyed>
                 {(place) => <GitStash path={path} index={place.index} message={place.message} />}

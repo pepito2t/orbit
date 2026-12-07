@@ -84,6 +84,22 @@ describe("Repos module", () => {
     expect(orbit.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("keeps the keys working on a clean repo and after switching views", async () => {
+    mockGit();
+    render(() => (
+      <section data-pane-index="0" tabIndex={-1}>
+        <GitView paneIndex={0} focused />
+      </section>
+    ));
+    await screen.findByText("Nothing to commit.");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Nothing to commit."));
+    fireEvent.keyDown(document.activeElement as Element, { key: "2" });
+    const history = await screen.findByRole("listbox", { name: "History" });
+    await waitFor(() => expect(document.activeElement).toBe(history));
+    fireEvent.keyDown(history, { key: "]" });
+    expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
+  });
+
   it("lists branches, remotes, tags and stashes; a branch jumps to its commit", async () => {
     mockGit();
     renderModule();
@@ -119,6 +135,25 @@ describe("Repos module", () => {
     );
   });
 
+  it("creates a branch with the name typed in the prompt", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls);
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Branches, tags and stashes" });
+    fireEvent.click(await screen.findByText("feature"));
+    fireEvent.keyDown(sidebar, { key: "Enter" });
+    fireEvent.click(await screen.findByText("New branch from feature…"));
+    const input = await screen.findByRole("textbox", { name: "Name" });
+    fireEvent.input(input, { target: { value: "fix/sync" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_branch",
+        { repo: "/r/orbit", action: { kind: "create", name: "fix/sync", start: "feature" } },
+      ]),
+    );
+  });
+
   it("shows a stopped merge with its conflicts, continue and abort", async () => {
     mockGit({
       operation: "merge",
@@ -136,7 +171,7 @@ describe("Repos module", () => {
     renderModule();
     const banner = await screen.findByRole("alert");
     expect(banner.textContent).toContain("Merge in progress");
-    expect(banner.textContent).toContain("1 conflicted files");
+    expect(banner.textContent).toContain("Conflicted files: 1.");
     expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByRole("button", { name: "Abort" })).toBeTruthy();
   });

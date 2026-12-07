@@ -19,6 +19,7 @@ import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
 import { commitActions, gitPlace, gitVersion, showActions } from "./git";
+import { focusPaneIfIdle } from "./state";
 import { relativeTime } from "./time-groups";
 
 const HISTORY_LABEL = "History";
@@ -48,7 +49,11 @@ export function DiffFiles(props: { files: Resource<DiffView[]>; label: string })
 }
 
 /** The commits of every branch, searchable; one commit's diff, or two commits compared. */
-export function GitHistory(props: { path: string; branch: string | null }): JSX.Element {
+export function GitHistory(props: {
+  path: string;
+  branch: string | null;
+  paneIndex: number;
+}): JSX.Element {
   const [log, { refetch }] = createResource(
     () => ({ repo: props.path, version: gitVersion() }),
     ({ repo }) => commands.gitLog(repo),
@@ -65,6 +70,10 @@ export function GitHistory(props: { path: string; branch: string | null }): JSX.
   const selected = () => items()[Math.min(index(), Math.max(0, items().length - 1))];
   const [marked, setMarked] = createSignal<CommitView | null>(null);
   const [blame, setBlame] = createSignal<string | null>(null);
+
+  createEffect(() => {
+    if (log.state === "ready") queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+  });
 
   // A branch or tag picked in the sidebar: its commit, once the history is there.
   createEffect(
@@ -163,8 +172,9 @@ export function GitHistory(props: { path: string; branch: string | null }): JSX.
             selectedIndex={index()}
             onSelect={setIndex}
             onOpen={actions}
+            followSelection
             empty={
-              <p class="p-4 text-sm text-muted">
+              <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
                 {searching() ? t("No commit matches.") : t("No commits yet.")}
               </p>
             }

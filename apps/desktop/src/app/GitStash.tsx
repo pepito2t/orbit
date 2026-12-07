@@ -11,7 +11,8 @@ export function GitStash(props: { path: string; index: number; message: string }
     () => ({ repo: props.path, index: props.index, version: gitVersion() }),
     ({ repo, index }) => commands.gitStashDiff(repo, index),
   );
-  const actions = () => stashActions(props.path, { index: props.index, message: "", at: 0 });
+  const actions = () =>
+    stashActions(props.path, { index: props.index, message: props.message, at: 0 });
 
   return (
     <section

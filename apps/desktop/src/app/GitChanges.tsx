@@ -7,7 +7,17 @@ import { List } from "../ui/List";
 import { loadState, ready } from "./blocks";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
-import { discard, type GitAction, gitBusy, gitVersion, runGit, showActions, stashAll } from "./git";
+import {
+  commitDraft,
+  discard,
+  type GitAction,
+  gitBusy,
+  gitVersion,
+  runGit,
+  setCommitDraft,
+  showActions,
+  stashAll,
+} from "./git";
 
 interface Row {
   file: FileView;
@@ -58,9 +68,9 @@ export function GitChanges(props: {
       commands.gitDiff(path, row.file.path, row.staged, row.file.untracked),
   );
 
-  const [message, setMessage] = createSignal("");
-  const [amend, setAmend] = createSignal(false);
-  const [signOff, setSignOff] = createSignal(false);
+  const draft = commitDraft;
+  const setDraft = (change: Partial<ReturnType<typeof commitDraft>>) =>
+    setCommitDraft({ ...commitDraft(), ...change });
 
   const focusList = () =>
     document.querySelector<HTMLElement>(`[aria-label="${t(FILES_LABEL)}"]`)?.focus();
@@ -89,9 +99,9 @@ export function GitChanges(props: {
     void runGit(
       t("Commit"),
       async () => {
-        await commands.gitCommit(props.path, message(), amend(), signOff());
-        setMessage("");
-        setAmend(false);
+        const { message, amend, signOff } = draft();
+        await commands.gitCommit(props.path, message, amend, signOff);
+        setDraft({ message: "", amend: false });
       },
       t("Commit created"),
     );
@@ -141,7 +151,11 @@ export function GitChanges(props: {
             }}
             onOpen={() => focusDiff()}
             sectionOf={(row) => row.section}
-            empty={<p class="p-4 text-sm text-muted">{t("Nothing to commit.")}</p>}
+            empty={
+              <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
+                {t("Nothing to commit.")}
+              </p>
+            }
             renderRow={(row) => (
               <div class="flex w-full min-w-0 items-center gap-2">
                 <span class="w-4 shrink-0 text-center font-mono text-xs text-muted">
@@ -170,8 +184,8 @@ export function GitChanges(props: {
             aria-label={t("Commit message")}
             placeholder={t("Commit message")}
             rows={3}
-            value={message()}
-            onInput={(event) => setMessage(event.currentTarget.value)}
+            value={draft().message}
+            onInput={(event) => setDraft({ message: event.currentTarget.value })}
             onKeyDown={(event) => {
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
@@ -185,16 +199,16 @@ export function GitChanges(props: {
             <label class="flex items-center gap-1">
               <input
                 type="checkbox"
-                checked={amend()}
-                onChange={(event) => setAmend(event.currentTarget.checked)}
+                checked={draft().amend}
+                onChange={(event) => setDraft({ amend: event.currentTarget.checked })}
               />{" "}
               {t("Amend last commit")}
             </label>
             <label class="flex items-center gap-1">
               <input
                 type="checkbox"
-                checked={signOff()}
-                onChange={(event) => setSignOff(event.currentTarget.checked)}
+                checked={draft().signOff}
+                onChange={(event) => setDraft({ signOff: event.currentTarget.checked })}
               />{" "}
               {t("Sign off (Signed-off-by)")}
             </label>

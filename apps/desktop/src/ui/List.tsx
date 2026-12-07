@@ -25,6 +25,8 @@ interface ListProps<T> {
   rowHeight?: number;
   /** First load: grey rows instead of the empty state. */
   loading?: boolean;
+  /** Scrolls to a selection made from outside the list (keys and clicks always scroll). */
+  followSelection?: boolean;
   /** Loading failed: the message and a retry button instead of the rows. */
   error?: string | null;
   onRetry?: () => void;
@@ -147,11 +149,11 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "auto" });
   };
 
-  // Picked from outside (a branch in the sidebar jumps to its commit): bring it into view.
   createEffect(
     on(
       () => props.selectedIndex,
       (index) => {
+        if (!props.followSelection) return;
         const row = layout().rowOfItem[index];
         if (row !== undefined) virtualizer.scrollToIndex(row, { align: "auto" });
       },

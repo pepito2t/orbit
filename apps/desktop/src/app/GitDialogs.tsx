@@ -27,8 +27,10 @@ export function GitDialogs(): JSX.Element {
   const confirm = () => {
     const ask = gitAsk();
     if (!ask || !canConfirm()) return;
+    // Read before closing: closing resets the fields.
+    const typed = [name().trim(), message()] as const;
     setGitAsk(null);
-    ask.run(name().trim(), message());
+    ask.run(...typed);
   };
   const canConfirm = () => {
     const field = gitAsk()?.name;
