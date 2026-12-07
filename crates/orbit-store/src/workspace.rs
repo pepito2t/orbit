@@ -138,7 +138,7 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
                     Some(PropertyValue::Date(date)) => Some(date.date().to_string()),
                     _ => None,
                 },
-                tags: tags_by_block.remove(&block.id).unwrap_or_default(),
+                tags: tags_by_block.get(&block.id).cloned().unwrap_or_default(),
                 in_vault: in_vault.contains(&block.id),
                 block,
             }
