@@ -130,8 +130,9 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
     if settings.mail == Delivery::Muted {
         return;
     }
+    let mut created = Vec::new();
     for mail in fresh {
-        let created = store
+        let stored = store
             .notifications()
             .create_once(
                 "mail",
@@ -141,13 +142,28 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
                 &mail.subject,
             )
             .await;
-        match created {
-            Ok(true) if settings.mail == Delivery::System && !settings.do_not_disturb => {
-                notifications::show_system(app, &mail.from, &mail.subject);
-            }
-            Ok(_) => {}
+        match stored {
+            Ok(true) => created.push((mail.from, mail.subject)),
+            Ok(false) => {}
             Err(error) => tracing::warn!(%error, "cannot store the mail notification"),
         }
+    }
+    if settings.mail == Delivery::System && !settings.do_not_disturb {
+        for (title, body) in banners(created) {
+            notifications::show_system(app, &title, &body);
+        }
+    }
+}
+
+/// Beyond this many new mails in one pass, one summary banner replaces the individual ones.
+const MAX_MAIL_BANNERS: usize = 3;
+
+/// System banners for the mail a pass announced, as (title, body).
+fn banners(created: Vec<(String, String)>) -> Vec<(String, String)> {
+    if created.len() > MAX_MAIL_BANNERS {
+        vec![("Mail".into(), format!("{} nouveaux messages", created.len()))]
+    } else {
+        created
     }
 }
 
@@ -769,6 +785,21 @@ mod tests {
         assert!(recipients("").unwrap().is_empty());
         assert!(recipients("pas une adresse").is_err());
         assert!(recipients("a b@c.d").is_err());
+    }
+
+    #[test]
+    fn many_new_mails_make_one_banner() {
+        let mails = |count: usize| -> Vec<(String, String)> {
+            (0..count)
+                .map(|index| (format!("Camille {index}"), "Budget".to_owned()))
+                .collect()
+        };
+        assert_eq!(banners(mails(3)), mails(3));
+        assert_eq!(
+            banners(mails(150)),
+            vec![("Mail".to_owned(), "150 nouveaux messages".to_owned())]
+        );
+        assert!(banners(Vec::new()).is_empty());
     }
 
     #[test]
