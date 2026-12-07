@@ -1,0 +1,360 @@
+use std::path::{Path, PathBuf};
+
+use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
+use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
+use orbit_docs::{extract_links, modified_ms, write_atomic, LinkTarget};
+use orbit_store::Store;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::error::CommandError;
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct DocPayload {
+    /// Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc.
+    pub snapshot: Option<Vec<u8>>,
+    pub markdown: String,
+    pub vault: Option<VaultDocInfo>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct VaultDocInfo {
+    pub vault_name: String,
+    pub rel_path: String,
+    /// The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
+    /// as live mentions.
+    pub wikilinks: Vec<WikiTarget>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct WikiTarget {
+    pub name: String,
+    pub block_id: Uuid,
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct MentionInput {
+    pub target: Uuid,
+    pub context: String,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct Backlink {
+    pub source: Block,
+    pub context: String,
+}
+
+/// Where a vault doc lives on disk.
+pub(crate) struct VaultLocation {
+    pub file: VaultFile,
+    pub vault_name: String,
+    pub path: PathBuf,
+}
+
+pub(crate) async fn vault_location(
+    store: &Store,
+    block: Uuid,
+) -> Result<Option<VaultLocation>, CommandError> {
+    let Some(file) = store.vaults().file_of_block(block).await? else {
+        return Ok(None);
+    };
+    let vault = store
+        .vaults()
+        .list()
+        .await?
+        .into_iter()
+        .find(|vault| vault.id == file.vault_id)
+        .ok_or(CommandError::NotFound)?;
+    let path = Path::new(&vault.path).join(&file.rel_path);
+    Ok(Some(VaultLocation {
+        file,
+        vault_name: vault.name,
+        path,
+    }))
+}
+
+/// Case-insensitive file-name → block index of one vault, as Obsidian resolves `[[links]]`.
+pub(crate) async fn stem_index(
+    store: &Store,
+    vault: Uuid,
+) -> Result<Vec<(String, Uuid)>, CommandError> {
+    Ok(store
+        .vaults()
+        .files(vault)
+        .await?
+        .iter()
+        .map(|file| (file.stem().to_lowercase(), file.block_id))
+        .collect())
+}
+
+/// Links of a vault note, read from its Markdown.
+pub(crate) fn resolve_links(
+    source: Uuid,
+    markdown: &str,
+    stems: &[(String, Uuid)],
+    now: OffsetDateTime,
+) -> Vec<Link> {
+    extract_links(markdown)
+        .into_iter()
+        .filter_map(|link| {
+            let target = match link.target {
+                LinkTarget::Block(id) => id,
+                LinkTarget::Wiki(name) => {
+                    let name = name.to_lowercase();
+                    stems.iter().find(|(stem, _)| *stem == name)?.1
+                }
+            };
+            Link::new(source, target, link.context, now).ok()
+        })
+        .collect()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, CommandError> {
+    if let Some(location) = vault_location(&store, id).await? {
+        let markdown = tokio::fs::read_to_string(&location.path).await?;
+        let stems = stem_index(&store, location.file.vault_id).await?;
+        let wikilinks = extract_links(&markdown)
+            .into_iter()
+            .filter_map(|link| match link.target {
+                LinkTarget::Wiki(name) => {
+                    let lower = name.to_lowercase();
+                    let block_id = stems.iter().find(|(stem, _)| *stem == lower)?.1;
+                    Some(WikiTarget { name, block_id })
+                }
+                LinkTarget::Block(_) => None,
+            })
+            .collect();
+        return Ok(DocPayload {
+            snapshot: None,
+            markdown,
+            vault: Some(VaultDocInfo {
+                vault_name: location.vault_name,
+                rel_path: location.file.rel_path,
+                wikilinks,
+            }),
+        });
+    }
+    let content = store.docs().get(id).await?;
+    Ok(DocPayload {
+        snapshot: content.as_ref().and_then(|c| c.snapshot.clone()),
+        markdown: content.map(|c| c.markdown).unwrap_or_default(),
+        vault: None,
+    })
+}
+
+// shortcut: the Loro snapshot crosses IPC as a JSON number array; switch to raw bytes if docs get big.
+#[tauri::command]
+#[specta::specta]
+pub async fn save_doc(
+    store: State<'_, Store>,
+    id: Uuid,
+    snapshot: Option<Vec<u8>>,
+    markdown: String,
+    mentions: Vec<MentionInput>,
+) -> Result<(), CommandError> {
+    let mut block = store
+        .blocks()
+        .get(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let now = OffsetDateTime::now_utc();
+    let links: Vec<Link> = mentions
+        .into_iter()
+        .filter_map(|mention| Link::new(id, mention.target, mention.context, now).ok())
+        .collect();
+
+    let snapshot = match vault_location(&store, id).await? {
+        Some(mut location) => {
+            // Never overwrite an edit made outside Orbit since the note was loaded.
+            if modified_ms(&location.path)? != location.file.modified_ms {
+                return Err(CommandError::Conflict);
+            }
+            let path = location.path.clone();
+            let text = markdown.clone();
+            location.file.modified_ms =
+                tokio::task::spawn_blocking(move || write_atomic(&path, &text))
+                    .await
+                    .map_err(CommandError::internal)??;
+            store.vaults().upsert_file(&location.file).await?;
+            None
+        }
+        None => snapshot,
+    };
+
+    let content = DocContent {
+        block_id: id,
+        snapshot,
+        markdown,
+        updated_at: now,
+    };
+    store.docs().save(&content, &links).await?;
+    block.updated_at = now;
+    store.blocks().update(&block).await?;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_backlinks(
+    store: State<'_, Store>,
+    id: Uuid,
+) -> Result<Vec<Backlink>, CommandError> {
+    let links = store.links().backlinks(id).await?;
+    let sources: Vec<Uuid> = links.iter().map(|link| link.source).collect();
+    let blocks = store.blocks().get_many(&sources).await?;
+    Ok(links
+        .into_iter()
+        .filter_map(|link| {
+            let source = blocks.iter().find(|block| block.id == link.source)?.clone();
+            (source.archived_at.is_none()).then_some(Backlink {
+                source,
+                context: link.context,
+            })
+        })
+        .collect())
+}
+
+/// Asks where to save, then writes the doc's Markdown. Returns false if the user cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn export_markdown(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+) -> Result<bool, CommandError> {
+    let block = store
+        .blocks()
+        .get(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let markdown = store
+        .docs()
+        .get(id)
+        .await?
+        .map(|content| content.markdown)
+        .unwrap_or_default();
+    let file_name = format!("{}.md", safe_file_name(&block.title));
+    // The dialog runs from Rust, so the page never chooses where the app writes.
+    let Some(target) = app
+        .dialog()
+        .file()
+        .set_file_name(&file_name)
+        .add_filter("Markdown", &["md"])
+        .blocking_save_file()
+    else {
+        return Ok(false);
+    };
+    let path = target.into_path().map_err(CommandError::internal)?;
+    let contents = format!("# {}\n\n{}", block.title, markdown);
+    tokio::task::spawn_blocking(move || write_atomic(&path, &contents))
+        .await
+        .map_err(CommandError::internal)??;
+    Ok(true)
+}
+
+/// Asks for a `.md` file and creates a doc from it. Returns `None` if the user cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_markdown(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<Option<Block>, CommandError> {
+    let Some(source) = app
+        .dialog()
+        .file()
+        .add_filter("Markdown", &["md", "markdown"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = source.into_path().map_err(CommandError::internal)?;
+    let text = tokio::fs::read_to_string(&path).await?;
+    let (title, body) = split_title(&text, &path);
+    let now = OffsetDateTime::now_utc();
+    let block = Block::new(BlockKind::Doc, title, now);
+    store.blocks().insert(&block).await?;
+    let links = resolve_links(block.id, &body, &[], now);
+    let content = DocContent {
+        block_id: block.id,
+        snapshot: None,
+        markdown: body,
+        updated_at: now,
+    };
+    store.docs().save(&content, &links).await?;
+    Ok(Some(block))
+}
+
+/// A leading `# Heading` becomes the title; otherwise the file name does.
+fn split_title(text: &str, path: &Path) -> (String, String) {
+    let trimmed = text.trim_start();
+    if let Some(rest) = trimmed.strip_prefix("# ") {
+        let (heading, body) = rest.split_once('\n').unwrap_or((rest, ""));
+        return (heading.trim().to_owned(), body.trim_start().to_owned());
+    }
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    (stem, text.to_owned())
+}
+
+fn safe_file_name(title: &str) -> String {
+    let cleaned: String = title
+        .chars()
+        .map(|c| {
+            if "/\\:*?\"<>|".contains(c) || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').to_owned();
+    if cleaned.is_empty() {
+        "Sans titre".into()
+    } else {
+        cleaned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_leading_heading_becomes_the_title() {
+        let (title, body) = split_title("# Plan\n\nBody [[X]]", Path::new("/a/file.md"));
+        assert_eq!((title.as_str(), body.as_str()), ("Plan", "Body [[X]]"));
+        let (title, body) = split_title("No heading", Path::new("/a/Notes du jour.md"));
+        assert_eq!(
+            (title.as_str(), body.as_str()),
+            ("Notes du jour", "No heading")
+        );
+    }
+
+    #[test]
+    fn file_names_drop_path_and_reserved_characters() {
+        assert_eq!(safe_file_name("a/b: c?"), "a-b- c-");
+        assert_eq!(safe_file_name(" .. "), "Sans titre");
+    }
+
+    #[test]
+    fn wikilinks_resolve_by_name_ignoring_case() {
+        let source = Uuid::now_v7();
+        let plan = Uuid::now_v7();
+        let stems = vec![("plan".to_owned(), plan)];
+        let links = resolve_links(
+            source,
+            "see [[Plan]] and [[Missing]]",
+            &stems,
+            OffsetDateTime::now_utc(),
+        );
+        assert_eq!(
+            links.iter().map(|l| l.target).collect::<Vec<_>>(),
+            vec![plan]
+        );
+    }
+}

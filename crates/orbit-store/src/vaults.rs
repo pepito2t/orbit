@@ -2,7 +2,7 @@ use orbit_core::ports::VaultRepository;
 use orbit_core::{Uuid, Vault, VaultFile};
 use sqlx::SqlitePool;
 
-use crate::codec::parse_uuid;
+use crate::codec::{ids_json, parse_uuid};
 use crate::StoreError;
 
 #[derive(Clone)]
@@ -90,6 +90,17 @@ impl VaultRepository for SqliteVaults {
         .fetch_optional(&self.pool)
         .await?;
         row.map(into_file).transpose()
+    }
+
+    async fn files_for_blocks(&self, blocks: &[Uuid]) -> Result<Vec<VaultFile>, StoreError> {
+        let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
+            "SELECT block_id, vault_id, rel_path, modified_ms FROM vault_files
+             WHERE block_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(ids_json(blocks))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(into_file).collect()
     }
 
     async fn upsert_file(&self, file: &VaultFile) -> Result<(), StoreError> {

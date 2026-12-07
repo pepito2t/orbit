@@ -10,12 +10,72 @@ export const commands = {
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
 	getBlock: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("get_block", { id }, options),
 	createBlock: (kind: BlockKind, title: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("create_block", { kind, title }, options),
+	renameBlock: (id: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("rename_block", { id, title }, options),
+	blockSummaries: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<BlockSummary_Serialize[]>("block_summaries", { ids }, options),
+	listTaskSummaries: (options?: InvokeOptions) => __TAURI_INVOKE<BlockSummary_Serialize[]>("list_task_summaries", undefined, options),
+	setTaskStatus: (id: string, status: TaskStatus, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_status", { id, status }, options),
+	setTaskPriority: (id: string, priority: Priority | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_priority", { id, priority }, options),
+	setTaskDue: (id: string, due: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_due", { id, due }, options),
+	listTags: (options?: InvokeOptions) => __TAURI_INVOKE<Tag[]>("list_tags", undefined, options),
+	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
+	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
+	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
+	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_doc", { id, snapshot, markdown, mentions }, options),
+	listBacklinks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Backlink_Serialize[]>("list_backlinks", { id }, options),
+	/**  Asks where to save, then writes the doc's Markdown. Returns false if the user cancelled. */
+	exportMarkdown: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_markdown", { id }, options),
+	/**  Asks for a `.md` file and creates a doc from it. Returns `None` if the user cancelled. */
+	importMarkdown: (options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("import_markdown", undefined, options),
+	listVaults: (options?: InvokeOptions) => __TAURI_INVOKE<Vault[]>("list_vaults", undefined, options),
+	/**  Asks for a folder, mounts it as a vault and imports its notes. */
+	addVault: (options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", undefined, options),
+	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
+	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
 };
 
 /* Types */
+export type Backlink = Backlink_Serialize | Backlink_Deserialize;
+
+export type Backlink_Deserialize = {
+	source: Block_Deserialize,
+	context: string,
+};
+
+export type Backlink_Serialize = {
+	source: Block_Serialize,
+	context: string,
+};
+
 export type Block = Block_Serialize | Block_Deserialize;
 
 export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person";
+
+/**  A block with what pills, lists and the kanban show next to its title. */
+export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;
+
+/**  A block with what pills, lists and the kanban show next to its title. */
+export type BlockSummary_Deserialize = {
+	block: Block_Deserialize,
+	status?: TaskStatus | null,
+	priority?: Priority | null,
+	/**  `YYYY-MM-DD`. */
+	due?: string | null,
+	tags: Tag[],
+	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	in_vault: boolean,
+};
+
+/**  A block with what pills, lists and the kanban show next to its title. */
+export type BlockSummary_Serialize = {
+	block: Block_Serialize,
+	status: TaskStatus | null,
+	priority: Priority | null,
+	/**  `YYYY-MM-DD`. */
+	due: string | null,
+	tags: Tag[],
+	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	in_vault: boolean,
+};
 
 export type Block_Deserialize = {
 	id: string,
@@ -37,5 +97,61 @@ export type Block_Serialize = {
 	done_at: string | null,
 };
 
-/**  What the UI sees when a command fails. Details stay in the logs. */
-export type CommandError = { kind: "Internal" };
+/**  What the UI sees when a command fails. Internal details stay in the logs. */
+export type CommandError = { kind: "Internal" } | { kind: "NotFound" } | 
+/**  A vault file changed on disk since it was loaded; the UI reloads it. */
+{ kind: "Conflict" } | { kind: "Invalid"; message: string };
+
+export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;
+
+export type DocPayload_Deserialize = {
+	/**  Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc. */
+	snapshot?: number[] | null,
+	markdown: string,
+	vault?: VaultDocInfo | null,
+};
+
+export type DocPayload_Serialize = {
+	/**  Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc. */
+	snapshot: number[] | null,
+	markdown: string,
+	vault: VaultDocInfo | null,
+};
+
+export type MentionInput = {
+	target: string,
+	context: string,
+};
+
+export type Priority = "low" | "medium" | "high" | "urgent";
+
+export type Tag = {
+	id: string,
+	name: string,
+	/**  Lowercase `#rrggbb`. */
+	color: string,
+};
+
+export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
+
+/**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…). */
+export type Vault = {
+	id: string,
+	path: string,
+	name: string,
+};
+
+export type VaultDocInfo = {
+	vault_name: string,
+	rel_path: string,
+	/**
+	 *  The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
+	 *  as live mentions.
+	 */
+	wikilinks: WikiTarget[],
+};
+
+export type WikiTarget = {
+	name: string,
+	block_id: string,
+};

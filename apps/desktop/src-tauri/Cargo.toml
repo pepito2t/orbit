@@ -15,12 +15,18 @@ tauri-build.workspace = true
 [dependencies]
 anyhow.workspace = true
 orbit-core = { workspace = true, features = ["specta"] }
+orbit-docs.workspace = true
 orbit-store.workspace = true
+notify.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
 tauri.workspace = true
+tauri-plugin-dialog.workspace = true
 tauri-specta.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

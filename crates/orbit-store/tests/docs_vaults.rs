@@ -39,14 +39,21 @@ async fn saving_a_doc_replaces_its_outgoing_links() {
     let link = |target: &Block| Link::new(doc.id, target.id, "see", now()).unwrap();
 
     let first = content(&doc, "see @Ship and @Test", Some(vec![1, 2, 3]));
-    store.docs().save(&first, &[link(&task), link(&other)]).await.unwrap();
+    store
+        .docs()
+        .save(&first, &[link(&task), link(&other)])
+        .await
+        .unwrap();
     assert_eq!(store.docs().get(doc.id).await.unwrap(), Some(first));
     assert_eq!(store.links().outgoing(doc.id).await.unwrap().len(), 2);
 
     let second = content(&doc, "only @Ship now", Some(vec![4]));
     store.docs().save(&second, &[link(&task)]).await.unwrap();
     let outgoing = store.links().outgoing(doc.id).await.unwrap();
-    assert_eq!(outgoing.iter().map(|l| l.target).collect::<Vec<_>>(), vec![task.id]);
+    assert_eq!(
+        outgoing.iter().map(|l| l.target).collect::<Vec<_>>(),
+        vec![task.id]
+    );
     assert!(store.links().backlinks(other.id).await.unwrap().is_empty());
 }
 
@@ -56,7 +63,11 @@ async fn saving_skips_links_to_missing_blocks() {
     let doc = block(&store, BlockKind::Doc, "Plan").await;
     let gone = Link::new(doc.id, Uuid::now_v7(), "", now()).unwrap();
 
-    store.docs().save(&content(&doc, "", None), &[gone]).await.unwrap();
+    store
+        .docs()
+        .save(&content(&doc, "", None), &[gone])
+        .await
+        .unwrap();
     assert!(store.links().outgoing(doc.id).await.unwrap().is_empty());
 }
 
@@ -70,7 +81,11 @@ async fn reads_properties_tags_and_blocks_in_batches() {
     let work = Tag::new("work", "#0000ff").unwrap();
     store.tags().insert(&urgent).await.unwrap();
     store.tags().insert(&work).await.unwrap();
-    store.tags().set_block_tags(a.id, &[urgent.id, work.id]).await.unwrap();
+    store
+        .tags()
+        .set_block_tags(a.id, &[urgent.id, work.id])
+        .await
+        .unwrap();
     store.tags().set_block_tags(b.id, &[work.id]).await.unwrap();
     store.tags().set_block_tags(a.id, &[work.id]).await.unwrap();
     let status = |block: &Block, value: &str| {
@@ -79,14 +94,26 @@ async fn reads_properties_tags_and_blocks_in_batches() {
     store.properties().set(&status(&a, "done")).await.unwrap();
     store.properties().set(&status(&c, "todo")).await.unwrap();
 
-    let mut found = store.blocks().get_many(&[a.id, b.id, Uuid::now_v7()]).await.unwrap();
+    let mut found = store
+        .blocks()
+        .get_many(&[a.id, b.id, Uuid::now_v7()])
+        .await
+        .unwrap();
     found.sort_by_key(|block| block.id);
     assert_eq!(found, vec![a.clone(), b.clone()]);
 
-    let properties = store.properties().list_for_blocks(&[a.id, b.id]).await.unwrap();
+    let properties = store
+        .properties()
+        .list_for_blocks(&[a.id, b.id])
+        .await
+        .unwrap();
     assert_eq!(properties, vec![status(&a, "done")]);
 
-    let mut tags = store.tags().tags_for_blocks(&[a.id, b.id, c.id]).await.unwrap();
+    let mut tags = store
+        .tags()
+        .tags_for_blocks(&[a.id, b.id, c.id])
+        .await
+        .unwrap();
     tags.sort_by_key(|(block, _)| *block);
     assert_eq!(tags, vec![(a.id, work.clone()), (b.id, work)]);
 }
@@ -113,9 +140,18 @@ async fn vaults_track_files_and_removing_one_deletes_its_docs() {
     store.vaults().upsert_file(&file).await.unwrap();
 
     assert_eq!(store.vaults().list().await.unwrap(), vec![vault.clone()]);
-    assert_eq!(store.vaults().files(vault.id).await.unwrap(), vec![file.clone()]);
-    assert_eq!(store.vaults().file_of_block(note.id).await.unwrap(), Some(file));
-    assert_eq!(store.vaults().file_of_block(own_doc.id).await.unwrap(), None);
+    assert_eq!(
+        store.vaults().files(vault.id).await.unwrap(),
+        vec![file.clone()]
+    );
+    assert_eq!(
+        store.vaults().file_of_block(note.id).await.unwrap(),
+        Some(file)
+    );
+    assert_eq!(
+        store.vaults().file_of_block(own_doc.id).await.unwrap(),
+        None
+    );
 
     store.vaults().remove(vault.id).await.unwrap();
     assert!(store.vaults().list().await.unwrap().is_empty());

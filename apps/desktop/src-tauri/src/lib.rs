@@ -1,5 +1,7 @@
 mod commands;
+mod docs;
 mod error;
+mod vaults;
 
 use anyhow::Context;
 use orbit_store::Store;
@@ -14,6 +16,23 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::search_blocks,
         commands::get_block,
         commands::create_block,
+        commands::rename_block,
+        commands::block_summaries,
+        commands::list_task_summaries,
+        commands::set_task_status,
+        commands::set_task_priority,
+        commands::set_task_due,
+        commands::list_tags,
+        commands::create_tag,
+        commands::set_block_tags,
+        docs::get_doc,
+        docs::save_doc,
+        docs::list_backlinks,
+        docs::export_markdown,
+        docs::import_markdown,
+        vaults::list_vaults,
+        vaults::add_vault,
+        vaults::remove_vault,
     ])
 }
 
@@ -38,6 +57,8 @@ pub fn run() -> anyhow::Result<()> {
 
     let builder = specta_builder();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(vaults::VaultWatchers::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
@@ -45,6 +66,7 @@ pub fn run() -> anyhow::Result<()> {
             match open_store(app) {
                 Ok(store) => {
                     app.manage(store);
+                    vaults::start(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

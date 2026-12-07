@@ -135,6 +135,10 @@ pub trait VaultRepository {
         &self,
         block: Uuid,
     ) -> impl Future<Output = Result<Option<VaultFile>, Self::Error>> + Send;
+    fn files_for_blocks(
+        &self,
+        blocks: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<VaultFile>, Self::Error>> + Send;
     fn upsert_file(&self, file: &VaultFile)
         -> impl Future<Output = Result<(), Self::Error>> + Send;
 }

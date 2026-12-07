@@ -11,15 +11,18 @@ publish = false
 [workspace.dependencies]
 orbit-core = { path = "crates/orbit-core" }
 orbit-store = { path = "crates/orbit-store" }
+orbit-docs = { path = "crates/orbit-docs" }
 
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
+notify = "9"
 serde_json = "1"
 specta = { version = "=2.0.0-rc.28", features = ["derive", "time", "uuid"] }
 specta-typescript = "=0.0.15"
 sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "runtime-tokio", "sqlite-bundled"] }
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
+tauri-plugin-dialog = "2.9"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "std"] }
