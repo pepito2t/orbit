@@ -14,4 +14,8 @@ pub enum CoreError {
     UnknownBlockKind(String),
     #[error("unknown value `{0}`")]
     UnknownValue(String),
+    #[error("invalid date `{0}`, expected YYYY-MM-DD")]
+    InvalidDate(String),
+    #[error("title cannot be empty")]
+    EmptyTitle,
 }

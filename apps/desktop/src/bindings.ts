@@ -50,10 +50,10 @@ export type Block = Block_Serialize | Block_Deserialize;
 
 export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person";
 
-/**  A block with what pills, lists and the kanban show next to its title. */
+/**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;
 
-/**  A block with what pills, lists and the kanban show next to its title. */
+/**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary_Deserialize = {
 	block: Block_Deserialize,
 	status?: TaskStatus | null,
@@ -65,7 +65,7 @@ export type BlockSummary_Deserialize = {
 	in_vault: boolean,
 };
 
-/**  A block with what pills, lists and the kanban show next to its title. */
+/**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary_Serialize = {
 	block: Block_Serialize,
 	status: TaskStatus | null,

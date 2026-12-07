@@ -8,6 +8,7 @@ mod links;
 mod properties;
 mod tags;
 mod vaults;
+pub mod workspace;
 
 use std::path::Path;
 use std::str::FromStr;

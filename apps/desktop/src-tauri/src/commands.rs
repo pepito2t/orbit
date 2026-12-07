@@ -1,10 +1,6 @@
-use orbit_core::ports::{BlockRepository, PropertyRepository, TagRepository, VaultRepository};
-use orbit_core::{
-    Block, BlockKind, OffsetDateTime, Priority, Property, PropertyValue, Tag, TaskStatus, Uuid,
-    DUE_KEY, PRIORITY_KEY, STATUS_KEY,
-};
-use orbit_store::Store;
-use serde::Serialize;
+use orbit_core::ports::{BlockRepository, TagRepository, VaultRepository};
+use orbit_core::{parse_due_date, Block, BlockKind, BlockSummary, Priority, Tag, TaskStatus, Uuid};
+use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Manager, State};
 
 use crate::error::CommandError;
@@ -57,13 +53,7 @@ pub async fn create_block(
     kind: BlockKind,
     title: String,
 ) -> Result<Block, CommandError> {
-    let block = Block::new(kind, title.trim(), OffsetDateTime::now_utc());
-    store.blocks().insert(&block).await?;
-    if kind == BlockKind::Task {
-        let status = select(block.id, STATUS_KEY, TaskStatus::Todo.as_str())?;
-        store.properties().set(&status).await?;
-    }
-    Ok(block)
+    Ok(workspace::create_block(&store, kind, &title).await?)
 }
 
 #[tauri::command]
@@ -81,23 +71,7 @@ pub async fn rename_block(
     if title.trim().is_empty() {
         return Err(CommandError::invalid("Le titre ne peut pas être vide."));
     }
-    let mut block = existing(&store, id).await?;
-    block.rename(title.trim(), OffsetDateTime::now_utc());
-    store.blocks().update(&block).await?;
-    Ok(block)
-}
-
-/// A block with what pills, lists and the kanban show next to its title.
-#[derive(Debug, Serialize, specta::Type)]
-pub struct BlockSummary {
-    pub block: Block,
-    pub status: Option<TaskStatus>,
-    pub priority: Option<Priority>,
-    /// `YYYY-MM-DD`.
-    pub due: Option<String>,
-    pub tags: Vec<Tag>,
-    /// True for docs mirroring a vault file; mentions of them are written as `[[title]]`.
-    pub in_vault: bool,
+    Ok(workspace::rename(&store, id, &title).await?)
 }
 
 #[tauri::command]
@@ -107,7 +81,7 @@ pub async fn block_summaries(
     ids: Vec<Uuid>,
 ) -> Result<Vec<BlockSummary>, CommandError> {
     let blocks = store.blocks().get_many(&ids).await?;
-    summarize(&store, blocks).await
+    Ok(workspace::summarize(&store, blocks).await?)
 }
 
 #[tauri::command]
@@ -119,60 +93,7 @@ pub async fn list_task_summaries(
         .blocks()
         .list(Some(BlockKind::Task), MAX_LIMIT)
         .await?;
-    summarize(&store, tasks).await
-}
-
-/// One query per table for all blocks, never one per block.
-async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSummary>, CommandError> {
-    let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
-    let properties = store.properties().list_for_blocks(&ids).await?;
-    let tags = store.tags().tags_for_blocks(&ids).await?;
-    let vault_files = store.vaults().files_for_blocks(&ids).await?;
-    Ok(blocks
-        .into_iter()
-        .map(|block| {
-            let property = |key: &str| {
-                properties
-                    .iter()
-                    .find(|p| p.block_id == block.id && p.key == key)
-                    .map(|p| &p.value)
-            };
-            BlockSummary {
-                status: select_value(property(STATUS_KEY)),
-                priority: select_value(property(PRIORITY_KEY)),
-                due: match property(DUE_KEY) {
-                    Some(PropertyValue::Date(date)) => Some(date.date().to_string()),
-                    _ => None,
-                },
-                tags: tags
-                    .iter()
-                    .filter(|(id, _)| *id == block.id)
-                    .map(|(_, tag)| tag.clone())
-                    .collect(),
-                in_vault: vault_files.iter().any(|file| file.block_id == block.id),
-                block,
-            }
-        })
-        .collect())
-}
-
-fn select_value<T: std::str::FromStr>(value: Option<&PropertyValue>) -> Option<T> {
-    match value {
-        Some(PropertyValue::Select(text)) => text.parse().ok(),
-        _ => None,
-    }
-}
-
-fn select(block: Uuid, key: &str, value: &str) -> Result<Property, CommandError> {
-    Ok(Property::new(
-        block,
-        key,
-        PropertyValue::Select(value.to_owned()),
-    )?)
-}
-
-async fn existing(store: &Store, id: Uuid) -> Result<Block, CommandError> {
-    store.blocks().get(id).await?.ok_or(CommandError::NotFound)
+    Ok(workspace::summarize(&store, tasks).await?)
 }
 
 #[tauri::command]
@@ -182,19 +103,7 @@ pub async fn set_task_status(
     id: Uuid,
     status: TaskStatus,
 ) -> Result<(), CommandError> {
-    let mut task = existing(&store, id).await?;
-    let now = OffsetDateTime::now_utc();
-    if status.is_closed() {
-        task.mark_done(now);
-    } else {
-        task.reopen(now);
-    }
-    store
-        .properties()
-        .set(&select(id, STATUS_KEY, status.as_str())?)
-        .await?;
-    store.blocks().update(&task).await?;
-    Ok(())
+    Ok(workspace::set_task_status(&store, id, status).await?)
 }
 
 #[tauri::command]
@@ -204,16 +113,7 @@ pub async fn set_task_priority(
     id: Uuid,
     priority: Option<Priority>,
 ) -> Result<(), CommandError> {
-    match priority {
-        Some(priority) => {
-            store
-                .properties()
-                .set(&select(id, PRIORITY_KEY, priority.as_str())?)
-                .await?
-        }
-        None => store.properties().remove(id, PRIORITY_KEY).await?,
-    }
-    touch(&store, id).await
+    Ok(workspace::set_task_priority(&store, id, priority).await?)
 }
 
 #[tauri::command]
@@ -223,42 +123,8 @@ pub async fn set_task_due(
     id: Uuid,
     due: Option<String>,
 ) -> Result<(), CommandError> {
-    match due {
-        Some(text) => {
-            let date = parse_date(&text)?;
-            let property = Property::new(
-                id,
-                DUE_KEY,
-                PropertyValue::Date(date.midnight().assume_utc()),
-            )?;
-            store.properties().set(&property).await?;
-        }
-        None => store.properties().remove(id, DUE_KEY).await?,
-    }
-    touch(&store, id).await
-}
-
-fn parse_date(text: &str) -> Result<time::Date, CommandError> {
-    let invalid = || CommandError::invalid(format!("date invalide : {text}"));
-    let mut parts = text.split('-').map(str::parse::<i32>);
-    let (Some(Ok(year)), Some(Ok(month)), Some(Ok(day)), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err(invalid());
-    };
-    let month = u8::try_from(month)
-        .ok()
-        .and_then(|month| time::Month::try_from(month).ok())
-        .ok_or_else(invalid)?;
-    let day = u8::try_from(day).map_err(|_| invalid())?;
-    time::Date::from_calendar_date(year, month, day).map_err(|_| invalid())
-}
-
-async fn touch(store: &Store, id: Uuid) -> Result<(), CommandError> {
-    let mut block = existing(store, id).await?;
-    block.updated_at = OffsetDateTime::now_utc();
-    store.blocks().update(&block).await?;
-    Ok(())
+    let date = due.as_deref().map(parse_due_date).transpose()?;
+    Ok(workspace::set_task_due(&store, id, date).await?)
 }
 
 #[tauri::command]
@@ -299,28 +165,5 @@ pub async fn set_block_tags(
     tags: Vec<Uuid>,
 ) -> Result<(), CommandError> {
     store.tags().set_block_tags(id, &tags).await?;
-    touch(&store, id).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parses_iso_dates_and_rejects_the_rest() {
-        assert_eq!(
-            parse_date("2026-12-08").map(|d| d.to_string()).ok(),
-            Some("2026-12-08".into())
-        );
-        for bad in [
-            "2026-13-01",
-            "2026-02-30",
-            "08.12.2026",
-            "2026-12",
-            "2026-12-08-1",
-            "",
-        ] {
-            assert!(parse_date(bad).is_err(), "{bad}");
-        }
-    }
+    Ok(workspace::touch(&store, id).await?)
 }

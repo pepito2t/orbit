@@ -59,6 +59,23 @@ string_enum!(Priority {
     Urgent => "urgent",
 });
 
+/// Parses a `YYYY-MM-DD` due date.
+pub fn parse_due_date(text: &str) -> Result<time::Date, CoreError> {
+    let invalid = || CoreError::InvalidDate(text.to_owned());
+    let mut parts = text.trim().split('-').map(str::parse::<i32>);
+    let (Some(Ok(year)), Some(Ok(month)), Some(Ok(day)), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(invalid());
+    };
+    let month = u8::try_from(month)
+        .ok()
+        .and_then(|month| time::Month::try_from(month).ok())
+        .ok_or_else(invalid)?;
+    let day = u8::try_from(day).map_err(|_| invalid())?;
+    time::Date::from_calendar_date(year, month, day).map_err(|_| invalid())
+}
+
 impl TaskStatus {
     /// Done and cancelled tasks are closed: they leave the "to do" lists.
     pub fn is_closed(self) -> bool {
@@ -82,6 +99,24 @@ mod tests {
             "later".parse::<TaskStatus>(),
             Err(CoreError::UnknownValue("later".into()))
         );
+    }
+
+    #[test]
+    fn parses_iso_dates_and_rejects_the_rest() {
+        assert_eq!(
+            parse_due_date("2026-12-08").map(|d| d.to_string()),
+            Ok("2026-12-08".into())
+        );
+        for bad in [
+            "2026-13-01",
+            "2026-02-30",
+            "08.12.2026",
+            "2026-12",
+            "2026-12-08-1",
+            "",
+        ] {
+            assert!(parse_due_date(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
