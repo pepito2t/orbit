@@ -6,6 +6,7 @@ export const MODULE_IDS = [
   "docs",
   "tasks",
   "forges",
+  "repos",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 

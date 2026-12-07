@@ -4045,6 +4045,7 @@ dependencies = [
  "orbit-core",
  "orbit-docs",
  "orbit-forge",
+ "orbit-git",
  "orbit-mail",
  "orbit-mcp",
  "orbit-search",

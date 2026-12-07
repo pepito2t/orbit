@@ -17,6 +17,7 @@ anyhow.workspace = true
 orbit-calendar = { path = "../../../crates/orbit-calendar" }
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-forge = { path = "../../../crates/orbit-forge" }
+orbit-git = { path = "../../../crates/orbit-git" }
 orbit-docs.workspace = true
 orbit-mail = { path = "../../../crates/orbit-mail" }
 orbit-mcp = { path = "../../../crates/orbit-mcp" }

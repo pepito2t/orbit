@@ -1,5 +1,6 @@
 import CalendarDays from "lucide-solid/icons/calendar-days";
 import FileText from "lucide-solid/icons/file-text";
+import GitBranch from "lucide-solid/icons/git-branch";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
@@ -86,6 +87,16 @@ MODULES.push({
   kind: null,
   creates: null,
   emptyHint: "Rien qui t'attende.",
+});
+
+MODULES.push({
+  id: "repos",
+  label: "Dépôts",
+  icon: GitBranch,
+  goKeys: "g r",
+  kind: null,
+  creates: null,
+  emptyHint: "Ajoute un dépôt Git.",
 });
 
 export function moduleMeta(id: ModuleId): ModuleMeta {

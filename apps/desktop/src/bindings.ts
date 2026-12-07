@@ -121,6 +121,23 @@ export const commands = {
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
+	gitRepos: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry[]>("git_repos", undefined, options),
+	/**  Picks a folder; any folder inside a repository adds that repository. */
+	addGitRepo: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry | null>("add_git_repo", undefined, options),
+	/**  Only forgets it: nothing on disk changes. */
+	removeGitRepo: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_git_repo", { path }, options),
+	gitStatus: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusView_Serialize>("git_status", { repo }, options),
+	gitDiff: (repo: string, file: string, staged: boolean, untracked: boolean, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize>("git_diff", { repo, file, staged, untracked }, options),
+	gitStage: (repo: string, files: string[], stage: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage", { repo, files, stage }, options),
+	/**  Stages (or unstages) some lines of one hunk, if the hunk is still what the UI showed. */
+	gitStageLines: (repo: string, selection: LineSelection, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stage_lines", { repo, selection }, options),
+	gitCommit: (repo: string, message: string, amend: boolean, signOff: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_commit", { repo, message, amend, signOff }, options),
+	/**  History of every branch, with where to draw each commit in the graph. */
+	gitLog: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_log", { repo }, options),
+	gitCommitDiff: (repo: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_commit_diff", { repo, id }, options),
+	gitBranches: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<BranchView_Serialize[]>("git_branches", { repo }, options),
+	gitCheckout: (repo: string, branch: string, create: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_checkout", { repo, branch, create }, options),
+	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 };
 
 /* Types */
@@ -211,6 +228,22 @@ export type Block_Serialize = {
 	done_at: string | null,
 };
 
+export type BranchView = BranchView_Serialize | BranchView_Deserialize;
+
+export type BranchView_Deserialize = {
+	name: string,
+	current: boolean,
+	remote: boolean,
+	upstream?: string | null,
+};
+
+export type BranchView_Serialize = {
+	name: string,
+	current: boolean,
+	remote: boolean,
+	upstream: string | null,
+};
+
 export type CalendarAccountView = CalendarAccountView_Serialize | CalendarAccountView_Deserialize;
 
 export type CalendarAccountView_Deserialize = {
@@ -260,6 +293,20 @@ export type CommandError = { kind: "Internal" } | { kind: "NotFound" } |
 /**  A vault file changed on disk since it was loaded; the UI reloads it. */
 { kind: "Conflict" } | { kind: "Invalid"; message: string };
 
+export type CommitView = {
+	id: string,
+	short: string,
+	parents: string[],
+	author: string,
+	at: number | null,
+	subject: string,
+	refs: string[],
+	column: number,
+	above: ([number, number])[],
+	below: ([number, number])[],
+	width: number,
+};
+
 export type Delivery = 
 /**  In the center and as a system notification. */
 "system" | 
@@ -269,6 +316,22 @@ export type Delivery =
 export type DeviceCodeView = {
 	user_code: string,
 	verification_uri: string,
+};
+
+export type DiffView = DiffView_Serialize | DiffView_Deserialize;
+
+export type DiffView_Deserialize = {
+	path: string,
+	old_path?: string | null,
+	binary: boolean,
+	hunks: HunkView[],
+};
+
+export type DiffView_Serialize = {
+	path: string,
+	old_path: string | null,
+	binary: boolean,
+	hunks: HunkView[],
 };
 
 export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;
@@ -417,6 +480,28 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
+export type FileView = FileView_Serialize | FileView_Deserialize;
+
+export type FileView_Deserialize = {
+	path: string,
+	original?: string | null,
+	/**  "modified", "added", "deleted", "renamed", "copied", "type_changed". */
+	staged?: string | null,
+	unstaged?: string | null,
+	untracked: boolean,
+	conflicted: boolean,
+};
+
+export type FileView_Serialize = {
+	path: string,
+	original: string | null,
+	/**  "modified", "added", "deleted", "renamed", "copied", "type_changed". */
+	staged: string | null,
+	unstaged: string | null,
+	untracked: boolean,
+	conflicted: boolean,
+};
+
 export type ForgeAccountView = ForgeAccountView_Serialize | ForgeAccountView_Deserialize;
 
 export type ForgeAccountView_Deserialize = {
@@ -495,6 +580,34 @@ export type GoogleClientView = {
 export type Highlight = {
 	start: number,
 	end: number,
+};
+
+export type HunkView = {
+	range: string,
+	section: string,
+	lines: LineView[],
+	/**
+	 *  What the UI sends back when staging lines: if the file changed meanwhile, the line
+	 *  numbers no longer mean the same lines, and nothing is staged.
+	 */
+	signature: string,
+};
+
+/**  Some lines of one hunk, as the UI showed them. */
+export type LineSelection = {
+	file: string,
+	/**  From the staged diff (to unstage) or the work tree's (to stage). */
+	staged: boolean,
+	untracked: boolean,
+	hunk: number,
+	hunk_signature: string,
+	lines: number[],
+};
+
+export type LineView = {
+	/**  "context", "added", "removed", "no_newline". */
+	kind: string,
+	text: string,
 };
 
 export type MailAccountView = MailAccountView_Serialize | MailAccountView_Deserialize;
@@ -664,12 +777,37 @@ export type Priority = "low" | "medium" | "high" | "urgent";
 
 export type ReadState = "unread" | "read" | "all";
 
+export type RemoteAction = "fetch" | "pull" | "push";
+
+export type RepoEntry = {
+	path: string,
+	name: string,
+};
+
 export type SearchResult = {
 	id: string,
 	kind: BlockKind,
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
+};
+
+export type StatusView = StatusView_Serialize | StatusView_Deserialize;
+
+export type StatusView_Deserialize = {
+	branch?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	files: FileView_Deserialize[],
+};
+
+export type StatusView_Serialize = {
+	branch: string | null,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	files: FileView_Serialize[],
 };
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;

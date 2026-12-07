@@ -5,6 +5,7 @@ mod commands;
 mod docs;
 mod error;
 mod forge;
+mod git;
 mod github;
 mod google;
 mod indexer;
@@ -101,6 +102,19 @@ fn specta_builder() -> Builder<tauri::Wry> {
         forge::comment_on_forge_item,
         forge::forge_item_to_task,
         links::open_external,
+        git::git_repos,
+        git::add_git_repo,
+        git::remove_git_repo,
+        git::git_status,
+        git::git_diff,
+        git::git_stage,
+        git::git_stage_lines,
+        git::git_commit,
+        git::git_log,
+        git::git_commit_diff,
+        git::git_branches,
+        git::git_checkout,
+        git::git_remote,
     ])
 }
 

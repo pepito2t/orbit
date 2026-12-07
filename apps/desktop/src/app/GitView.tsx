@@ -1,0 +1,432 @@
+import Plus from "lucide-solid/icons/plus";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Show,
+} from "solid-js";
+import { commands, type DiffView, type FileView, type RemoteAction } from "../bindings";
+import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
+import { ready } from "./blocks";
+import { GitDiff } from "./GitDiff";
+import { GraphCell } from "./GitGraph";
+import { focusPaneIfIdle, showToast } from "./state";
+import { relativeTime } from "./time-groups";
+
+/** Keys of the Repositories module; listed in the help screen. */
+export const GIT_KEYS = [
+  { keys: ["1", "2"], title: "Modifications / Historique" },
+  { keys: ["space"], title: "Indexer / retirer le fichier" },
+  { keys: ["enter"], title: "Entrer dans le diff (j/k, v sélectionne, s indexe, u retire)" },
+  { keys: ["c"], title: "Écrire le message de commit (⌘↵ committe)" },
+  { keys: ["f", "p", "shift+p"], title: "Fetch / Pull / Push" },
+];
+
+const REPO_KEY = "orbit.git.repo";
+const chip =
+  "flex h-6 items-center gap-1.5 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+
+interface Row {
+  file: FileView;
+  staged: boolean;
+  section: string;
+}
+
+const LETTER: Record<string, string> = {
+  modified: "M",
+  added: "A",
+  deleted: "D",
+  renamed: "R",
+  copied: "C",
+  type_changed: "T",
+};
+
+const errorText = (failure: unknown, fallback: string) =>
+  (failure as { message?: string }).message ?? fallback;
+
+export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
+  const [version, setVersion] = createSignal(0);
+  const refresh = () => setVersion(version() + 1);
+  const [repos, { refetch: refetchRepos }] = createResource(() => commands.gitRepos());
+  const [repo, setRepoState] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
+  const setRepo = (path: string) => {
+    setRepoState(path);
+    localStorage.setItem(REPO_KEY, path);
+  };
+  const active = () => {
+    const known = ready(repos) ?? [];
+    return known.find((entry) => entry.path === repo())?.path ?? known[0]?.path ?? null;
+  };
+  const [tab, setTab] = createSignal<"changes" | "history">("changes");
+
+  const [status] = createResource(
+    () => (active() ? { repo: active() as string, version: version() } : false),
+    ({ repo }) => commands.gitStatus(repo),
+  );
+  const rows = createMemo<Row[]>(() => {
+    const files = ready(status)?.files ?? [];
+    return [
+      ...files
+        .filter((f) => f.conflicted)
+        .map((file) => ({ file, staged: false, section: "Conflits" })),
+      ...files.filter((f) => f.staged).map((file) => ({ file, staged: true, section: "Indexés" })),
+      ...files
+        .filter((f) => f.unstaged || f.untracked)
+        .map((file) => ({ file, staged: false, section: "Modifiés" })),
+    ];
+  });
+  const [selected, setSelected] = createSignal(0);
+  const current = () => rows()[Math.min(selected(), Math.max(0, rows().length - 1))];
+  const [diff] = createResource(
+    () => {
+      const row = current();
+      const path = active();
+      return row && path ? { path, row, version: version() } : false;
+    },
+    ({ path, row }): Promise<DiffView> =>
+      commands.gitDiff(path, row.file.path, row.staged, row.file.untracked),
+  );
+
+  const [log] = createResource(
+    () =>
+      active() && tab() === "history" ? { repo: active() as string, version: version() } : false,
+    ({ repo }) => commands.gitLog(repo),
+  );
+  const [commitIndex, setCommitIndex] = createSignal(0);
+  const [commitDiff] = createResource(
+    () => {
+      const commit = ready(log)?.[commitIndex()];
+      return commit && active() ? { repo: active() as string, id: commit.id } : false;
+    },
+    ({ repo, id }) => commands.gitCommitDiff(repo, id),
+  );
+  const graphWidth = () => Math.max(1, ...(ready(log) ?? []).map((c) => c.width));
+
+  const [message, setMessage] = createSignal("");
+  const [amend, setAmend] = createSignal(false);
+  const [signOff, setSignOff] = createSignal(false);
+  const [busy, setBusy] = createSignal<string | null>(null);
+
+  createEffect(() => {
+    if (status.state === "ready" && props.focused)
+      queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+  });
+
+  const run = async (label: string, work: () => Promise<unknown>, done?: string) => {
+    setBusy(label);
+    try {
+      await work();
+      refresh();
+      if (done) showToast(done);
+    } catch (failure) {
+      console.error(`${label} failed`, failure);
+      showToast(errorText(failure, `${label} : échec.`), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleFile = (row: Row) => {
+    const path = active();
+    if (!path) return;
+    void run("Index", () => commands.gitStage(path, [row.file.path], !row.staged));
+  };
+  const applyLines = (hunk: number, lines: number[], stage: boolean) => {
+    const path = active();
+    const row = current();
+    const shown = ready(diff);
+    const signature = shown?.hunks[hunk]?.signature;
+    if (!path || !row || !signature) return;
+    void run("Index", () =>
+      commands.gitStageLines(path, {
+        file: row.file.path,
+        staged: !stage,
+        untracked: row.file.untracked,
+        hunk,
+        hunk_signature: signature,
+        lines,
+      }),
+    );
+  };
+  const commit = () => {
+    const path = active();
+    if (!path) return;
+    void run(
+      "Commit",
+      async () => {
+        await commands.gitCommit(path, message(), amend(), signOff());
+        setMessage("");
+        setAmend(false);
+      },
+      "Commit créé",
+    );
+  };
+  const remote = (action: RemoteAction, label: string) => {
+    const path = active();
+    if (path) void run(label, () => commands.gitRemote(path, action), `${label} terminé`);
+  };
+  const addRepo = async () => {
+    try {
+      const added = await commands.addGitRepo();
+      if (added) {
+        await refetchRepos();
+        setRepo(added.path);
+      }
+    } catch (failure) {
+      showToast(errorText(failure, "Ce dossier n'est pas un dépôt Git."), "error");
+    }
+  };
+
+  const focusDiff = () => document.querySelector<HTMLElement>("[data-git-diff]")?.focus();
+  const onKeyDown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("textarea, input")) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const inList = target.getAttribute("role") === "listbox";
+    const row = current();
+    if (event.key === "1") setTab("changes");
+    else if (event.key === "2") setTab("history");
+    else if (event.key === "c")
+      document.querySelector<HTMLTextAreaElement>("#git-message")?.focus();
+    else if (event.key === "f") remote("fetch", "Fetch");
+    else if (event.key === "p") remote("pull", "Pull");
+    else if (event.key === "P") remote("push", "Push");
+    else if (inList && event.key === " " && row && tab() === "changes") toggleFile(row);
+    else return;
+    event.preventDefault();
+  };
+
+  return (
+    <section aria-label="Dépôts" class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+      <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+        <For each={ready(repos)}>
+          {(entry) => (
+            <button
+              type="button"
+              aria-pressed={entry.path === active()}
+              title={entry.path}
+              onClick={() => setRepo(entry.path)}
+              class={chip}
+            >
+              {entry.name}
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          aria-label="Ajouter un dépôt"
+          title="Ajouter un dépôt"
+          onClick={() => void addRepo()}
+          class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+        >
+          <Plus size={13} />
+        </button>
+        <Show when={ready(status)}>
+          {(current) => (
+            <span class="ml-auto flex items-center gap-2 text-xs text-muted">
+              <span class="font-medium text-text">{current().branch ?? "HEAD détachée"}</span>
+              <Show when={current().upstream}>
+                ↑{current().ahead} ↓{current().behind}
+              </Show>
+              <Show when={busy()}>{(label) => <span>{label()}…</span>}</Show>
+            </span>
+          )}
+        </Show>
+      </div>
+      <Show
+        when={active()}
+        fallback={
+          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
+            <p>Ajoute un dépôt Git pour le gérer ici.</p>
+            <button
+              type="button"
+              onClick={() => void addRepo()}
+              class="h-8 rounded-md border border-border px-3 hover:text-text"
+            >
+              Ajouter un dépôt
+            </button>
+          </div>
+        }
+      >
+        <div
+          role="toolbar"
+          aria-label="Vues"
+          class="flex gap-1.5 border-b border-border px-3 py-1.5"
+        >
+          <button
+            type="button"
+            aria-pressed={tab() === "changes"}
+            onClick={() => setTab("changes")}
+            class={chip}
+          >
+            Modifications
+          </button>
+          <button
+            type="button"
+            aria-pressed={tab() === "history"}
+            onClick={() => setTab("history")}
+            class={chip}
+          >
+            Historique
+          </button>
+        </div>
+        <Show
+          when={tab() === "changes"}
+          fallback={
+            <div class="flex min-h-0 flex-1">
+              <section class="flex min-w-0 flex-1 flex-col border-r border-border">
+                <List
+                  items={ready(log) ?? []}
+                  label="Historique"
+                  selectedIndex={commitIndex()}
+                  onSelect={setCommitIndex}
+                  renderRow={(entry) => (
+                    <div class="flex w-full min-w-0 items-center gap-2">
+                      <GraphCell commit={entry} width={graphWidth()} />
+                      <span class="truncate">{entry.subject}</span>
+                      <For each={entry.refs.slice(0, 2)}>
+                        {(ref) => (
+                          <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+                            {ref.replace("HEAD -> ", "")}
+                          </span>
+                        )}
+                      </For>
+                      <span class="ml-auto shrink-0 text-xs text-muted">
+                        {entry.author} · {relativeTime(new Date((entry.at ?? 0) * 1000))}
+                      </span>
+                    </div>
+                  )}
+                />
+              </section>
+              <section class="min-w-0 flex-1 overflow-auto">
+                <For each={ready(commitDiff)}>
+                  {(file) => (
+                    <div class="border-b border-border">
+                      <h3 class="bg-elev-2 px-3 py-1 text-xs font-medium">{file.path}</h3>
+                      <GitDiff diff={file} staged label={`Diff de ${file.path}`} />
+                    </div>
+                  )}
+                </For>
+              </section>
+            </div>
+          }
+        >
+          <div class="flex min-h-0 flex-1">
+            <section class="flex w-80 min-w-0 shrink-0 flex-col border-r border-border">
+              <div class="min-h-0 flex-1">
+                <List
+                  items={rows()}
+                  label="Fichiers modifiés"
+                  selectedIndex={selected()}
+                  onSelect={setSelected}
+                  onOpen={() => focusDiff()}
+                  sectionOf={(row) => row.section}
+                  empty={<p class="p-4 text-sm text-muted">Rien à committer.</p>}
+                  renderRow={(row) => (
+                    <div class="flex w-full min-w-0 items-center gap-2">
+                      <span class="w-4 shrink-0 text-center font-mono text-xs text-muted">
+                        {row.file.conflicted
+                          ? "!"
+                          : row.file.untracked
+                            ? "?"
+                            : (LETTER[(row.staged ? row.file.staged : row.file.unstaged) ?? ""] ??
+                              "")}
+                      </span>
+                      <span class="truncate" title={row.file.path}>
+                        {row.file.path}
+                      </span>
+                    </div>
+                  )}
+                />
+              </div>
+              <form
+                class="flex flex-col gap-2 border-t border-border p-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  commit();
+                }}
+              >
+                <textarea
+                  id="git-message"
+                  aria-label="Message de commit"
+                  placeholder="Message de commit"
+                  rows={3}
+                  value={message()}
+                  onInput={(event) => setMessage(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault();
+                      commit();
+                    }
+                    if (event.key === "Escape")
+                      document
+                        .querySelector<HTMLElement>('[aria-label="Fichiers modifiés"]')
+                        ?.focus();
+                  }}
+                  class="resize-y rounded-md border border-border bg-bg p-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+                />
+                <div class="flex items-center gap-3 text-xs text-muted">
+                  <label class="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={amend()}
+                      onChange={(event) => setAmend(event.currentTarget.checked)}
+                    />{" "}
+                    Amend
+                  </label>
+                  <label class="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={signOff()}
+                      onChange={(event) => setSignOff(event.currentTarget.checked)}
+                    />{" "}
+                    Sign-off
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy() !== null}
+                    class="ml-auto h-7 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+                  >
+                    Commit
+                  </button>
+                </div>
+              </form>
+            </section>
+            <section class="min-w-0 flex-1">
+              <GitDiff
+                diff={ready(diff) ?? null}
+                staged={current()?.staged ?? false}
+                onApply={applyLines}
+                onLeave={() =>
+                  document.querySelector<HTMLElement>('[aria-label="Fichiers modifiés"]')?.focus()
+                }
+                label="Diff"
+              />
+            </section>
+          </div>
+        </Show>
+      </Show>
+      <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+        <span class="flex items-center gap-1">
+          <Shortcut keys="space" /> indexer
+        </span>
+        <span class="flex items-center gap-1">
+          <Shortcut keys="enter" /> diff
+        </span>
+        <span class="flex items-center gap-1">
+          <Shortcut keys="c" /> commit
+        </span>
+        <span class="flex items-center gap-1">
+          <Shortcut keys="p" /> pull
+        </span>
+        <span class="flex items-center gap-1">
+          <Shortcut keys="shift+p" /> push
+        </span>
+      </p>
+    </section>
+  );
+}
