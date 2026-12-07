@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, type JSX, Show 
 import { commands } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { type Block, BlockIcon, dataVersion, displayTitle, KIND_META } from "./blocks";
+import { type Block, BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
 import { focusPaneIfIdle } from "./state";
@@ -23,7 +23,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
     () => ({ kind: meta().kind, version: dataVersion(), mail: props.module === "mail" }),
     async ({ kind, mail }) => (mail ? [] : commands.listBlocks(kind, LIST_LIMIT)),
   );
-  const items = () => blocks() ?? [];
+  const items = () => ready(blocks) ?? [];
   // Track the selection by id so it stays on the same block when the list reloads.
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const selected = createMemo(() => {

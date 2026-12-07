@@ -15,6 +15,7 @@ if (typeof HTMLElement !== "undefined") {
     clientHeight: { configurable: true, get: () => 600 },
   });
   HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 400, 600);
+  Element.prototype.scrollIntoView ??= () => {};
 
   afterEach(() => {
     cleanup();

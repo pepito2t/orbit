@@ -5,7 +5,7 @@ import Inbox from "lucide-solid/icons/inbox";
 import Mail from "lucide-solid/icons/mail";
 import Paperclip from "lucide-solid/icons/paperclip";
 import User from "lucide-solid/icons/user";
-import { createSignal, type JSX } from "solid-js";
+import { createSignal, type JSX, type Resource } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { Block_Serialize, BlockKind } from "../bindings";
 
@@ -50,3 +50,11 @@ export const notifyDataChanged = (): void => {
 };
 
 export const displayTitle = (block: Pick<Block, "title">): string => block.title || "Sans titre";
+
+/**
+ * Reading a failed Solid resource throws, which would take the whole view down with it.
+ * Views show `resource.error` themselves and read the value through this.
+ */
+export function ready<T>(resource: Resource<T>): T | undefined {
+  return resource.error ? undefined : resource();
+}

@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import {
   createEffect,
   createResource,
@@ -13,7 +14,7 @@ import { Palette } from "../command/Palette";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
-import { dataVersion } from "./blocks";
+import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
 import { HelpDialog } from "./HelpDialog";
@@ -41,7 +42,15 @@ export function App(): JSX.Element {
     const onRestoreFocus = () => focusPaneElement();
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
+    // A vault note changed on disk: refresh lists, pills and open notes.
+    const unlisten = listen("workspace-changed", () => notifyDataChanged()).catch(
+      (error: unknown) => {
+        console.warn("cannot listen to workspace changes", error);
+        return () => {};
+      },
+    );
     onCleanup(() => {
+      void unlisten.then((stop) => stop());
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
     });
@@ -71,7 +80,7 @@ export function App(): JSX.Element {
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
-    const block = activeBlock();
+    const block = ready(activeBlock);
     return block ? moduleForKind(block.kind) : "home";
   };
 
@@ -80,7 +89,7 @@ export function App(): JSX.Element {
 
   return (
     <div class="flex h-full flex-col bg-bg">
-      <Titlebar block={activeRoute()?.type === "block" ? activeBlock() : null} />
+      <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
         <Rail activeModule={activeModule()} />
         <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1">

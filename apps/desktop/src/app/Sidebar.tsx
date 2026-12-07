@@ -2,10 +2,11 @@ import Plus from "lucide-solid/icons/plus";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { Shortcut } from "../ui/Shortcut";
-import { BlockIcon, dataVersion, displayTitle } from "./blocks";
+import { BlockIcon, dataVersion, displayTitle, ready } from "./blocks";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
 import { openBlock, setCreateKind } from "./state";
+import { VaultList } from "./VaultList";
 
 const RECENT_LIMIT = 12;
 
@@ -40,14 +41,18 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
         )}
       </Show>
 
+      <Show when={props.module === "docs"}>
+        <VaultList />
+      </Show>
+
       <section class="flex min-h-0 flex-col gap-0.5">
         <h3 class="px-2 pb-1 text-xs font-medium text-muted">Récents</h3>
         <Show
-          when={(recent() ?? []).length > 0}
+          when={(ready(recent) ?? []).length > 0}
           fallback={<p class="px-2 text-xs text-muted">{meta().emptyHint}</p>}
         >
           <ul class="flex flex-col gap-px overflow-y-auto">
-            <For each={recent()}>
+            <For each={ready(recent)}>
               {(block) => (
                 <li>
                   <button

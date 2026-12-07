@@ -37,6 +37,39 @@ beforeAll(() => {
         return blocks.find((block) => block.id === payload.id) ?? null;
       case "create_block":
         return addBlock(payload.kind as BlockKind, String(payload.title));
+      case "block_summaries":
+        return (payload.ids as string[])
+          .map((id) => blocks.find((block) => block.id === id))
+          .filter((block) => block !== undefined)
+          .map((block) => ({
+            block,
+            status: null,
+            priority: null,
+            due: null,
+            tags: [],
+            in_vault: false,
+          }));
+      case "list_task_summaries":
+        return blocks
+          .filter((block) => block.kind === "task")
+          .map((block) => ({
+            block,
+            status: "todo",
+            priority: null,
+            due: null,
+            tags: [],
+            in_vault: false,
+          }));
+      case "get_doc":
+        return { snapshot: null, markdown: "", vault: null };
+      case "list_backlinks":
+      case "list_vaults":
+      case "list_tags":
+        return [];
+      case "plugin:event|listen":
+        return 1;
+      case "plugin:event|unlisten":
+        return null;
       default:
         throw new Error(`unexpected command ${command}`);
     }
