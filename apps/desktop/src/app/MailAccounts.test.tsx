@@ -7,10 +7,11 @@ import { MailAccounts } from "./MailAccounts";
 afterEach(() => clearMocks());
 
 describe("MailAccounts", () => {
-  it("connects a Gmail account from the keyboard with Gmail's servers", async () => {
+  it("connects Gmail with an app password, from the keyboard", async () => {
     const sent: NewMailAccount[] = [];
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return { client_id: "", has_secret: false };
       if (command === "add_mail_account") {
         sent.push((args as { input: NewMailAccount }).input);
         return {
@@ -26,7 +27,9 @@ describe("MailAccounts", () => {
       return null;
     });
     render(() => <MailAccounts />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Gmail" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "+ Gmail (mot de passe d'application)" }),
+    );
     const email = await screen.findByRole("textbox", { name: "Adresse" });
     await waitFor(() => expect(document.activeElement).toBe(email));
 
@@ -50,14 +53,59 @@ describe("MailAccounts", () => {
   it("shows why the server refused", async () => {
     mockIPC((command) => {
       if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return { client_id: "", has_secret: false };
       if (command === "add_mail_account") {
         throw { kind: "Invalid", message: "Identifiants refusés par le serveur." };
       }
       return null;
     });
     render(() => <MailAccounts />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Gmail" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "+ Gmail (mot de passe d'application)" }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Connecter" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Identifiants refusés");
+  });
+
+  it("saves the Google Cloud client, then signs in with Google", async () => {
+    let client = { client_id: "", has_secret: false };
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return client;
+      if (command === "set_google_client") {
+        calls.push(args);
+        client = { client_id: "id.apps.googleusercontent.com", has_secret: true };
+      }
+      if (command === "connect_google") {
+        calls.push("connect");
+        return {
+          id: "a1",
+          name: "Thomas",
+          email: "me@gmail.com",
+          google: true,
+          avatar: null,
+          last_sync_at: null,
+          last_error: null,
+        };
+      }
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.input(await screen.findByLabelText("ID client Google"), {
+      target: { value: "id.apps.googleusercontent.com" },
+    });
+    fireEvent.input(screen.getByLabelText("Code secret client Google"), {
+      target: { value: "s3cret" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() =>
+      expect(calls[0]).toEqual({
+        clientId: "id.apps.googleusercontent.com",
+        clientSecret: "s3cret",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Continuer avec Google" }));
+    await waitFor(() => expect(calls).toContain("connect"));
   });
 });
