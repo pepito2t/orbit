@@ -67,6 +67,8 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
 | `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |
 | `Entrée` (sur le titre) | Renommer |
+| `1` `2` `3`, `e`, `m`, `c` (Mail) | Signal / Noise / Archivées, archiver, reclasser l'expéditeur, écrire |
+| `r` / `⇧R`, `t` (conversation) | Répondre / à tous, transformer en tâche |
 | `v` (Tâches) | Liste / kanban |
 | `h` `j` `k` `l`, `⇧←` / `⇧→` (kanban) | Naviguer, déplacer la carte |
 
@@ -78,8 +80,8 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 1 | Shell keyboard-first | ✅ |
 | 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
 | 3 | Sync multi-appareils (serveur Dokploy) | en attente d'infos (Postgres, domaine, auth) |
-| 4 | Recherche unifiée, Home, notifications | ✅ en revue |
-| 5 | Email | — |
+| 4 | Recherche unifiée, Home, notifications | ✅ |
+| 5 | Email (IMAP/SMTP, Signal / Noise) | ✅ (OAuth Google, IDLE, snooze à venir) |
 | 6 | Calendrier (Google, Microsoft, CalDAV) | — |
 | 7 | Forges Git (GitHub / GitLab multi-comptes) | — |
 | 8 | Agents IA (multi-fournisseurs, MCP) | — |

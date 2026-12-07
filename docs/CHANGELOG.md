@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 5 — Email
+
+Démo (app lancée) :
+
+1. Réglages (`⌘,`) → Mail → « + Gmail » : adresse et mot de passe d'application. Orbit vérifie IMAP et SMTP avant d'enregistrer ; le mot de passe va dans le trousseau du système.
+2. `g m` : la boîte, avec les onglets Signal / Noise / Archivées (`1` `2` `3`). Les newsletters et notifications arrivent dans Noise.
+3. `e` archive (aussi sur le serveur, `⌘Z` annule), `m` reclasse l'expéditeur dans l'autre onglet, `c` écrit un message.
+4. `Entrée` ouvre la conversation (marquée lue ici et sur le serveur) : `r` répond, `⇧R` répond à tous, `⌘↵` envoie, `t` crée une tâche liée.
+5. Un mail lu ou archivé sur ton téléphone l'est aussi dans Orbit à la synchro suivante (toutes les 2 minutes, ou le bouton de synchro).
+6. Un nouveau mail Signal non lu notifie (Réglages → Notifications → Nouveaux mails).
+
+Livré :
+
+- `orbit-mail` : IMAP par lots bornés, SMTP, analyse, Signal / Noise, fils de conversation ; TLS vérifié contre Gmail et Infomaniak.
+- Stockage local-first avec actions en attente, réconciliation avec les autres appareils, mail exclu du serveur MCP (ADR 0013).
+- Tests de bout en bout contre un serveur GreenMail local (`cargo test -- --ignored`).
+
 ## Phase 4 — Recherche unifiée, Home, notifications
 
 Démo (`pnpm dev`) :
