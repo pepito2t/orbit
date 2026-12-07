@@ -2402,6 +2402,9 @@ dependencies = [
 [[package]]
 name = "orbit-docs"
 version = "0.1.0"
+dependencies = [
+ "orbit-core",
+]
 
 [[package]]
 name = "orbit-events"
