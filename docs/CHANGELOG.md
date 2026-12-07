@@ -1,6 +1,15 @@
 # Changelog
 
 
+## Versions publiées et mises à jour
+
+À essayer :
+
+1. Un tag `vX.Y.Z` construit Orbit pour macOS (universel), Windows et Linux et publie la Release GitHub (`docs/RELEASING.md`, ADR 0019). Chaque push sur `main` vérifie aussi que l'app compile sous macOS et Windows.
+2. Quelques secondes après le lancement d'une version publiée : « Orbit X.Y.Z est disponible. » avec « Mettre à jour » (téléchargement avec pourcentage, installation, redémarrage) et « Ignorer » (plus proposée au lancement pour cette version).
+3. Réglages › À propos : version, « Rechercher des mises à jour », liens (dépôt, versions, signaler un problème, licence) et les contributeurs du dépôt.
+4. macOS : `brew install --cask pepito2t/tap/orbit`.
+
 ## Après la Phase 8 — Agenda complet, Apps, retours visuels
 
 À essayer :

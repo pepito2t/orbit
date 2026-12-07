@@ -4,6 +4,10 @@ Workspace desktop keyboard-first : mail, documents, tâches, recherche et agents
 
 Spec : [`docs/SPEC.md`](docs/SPEC.md) · Décisions : [`docs/adr/`](docs/adr) · Démo par phase : [`docs/CHANGELOG.md`](docs/CHANGELOG.md)
 
+## Installer
+
+Les versions sont sur [GitHub Releases](https://github.com/pepito2t/orbit/releases) (macOS, Windows, Linux) et se mettent à jour depuis l'app. Sur macOS : `brew install --cask pepito2t/tap/orbit`. Publier une version : [`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Prérequis
 
 - Rust stable (≥ 1.95), Node 22, pnpm 12
@@ -15,7 +19,7 @@ Spec : [`docs/SPEC.md`](docs/SPEC.md) · Décisions : [`docs/adr/`](docs/adr) ·
 ```bash
 pnpm install
 pnpm dev            # app en mode dev
-pnpm tauri build    # bundle de l'OS courant
+pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'   # bundle de l'OS courant, sans la clé de signature
 ```
 
 Données : `orbit.db` dans le dossier data de l'app (`~/Library/Application Support/dev.orbit.workspace/` sur macOS).
