@@ -1,0 +1,50 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { contrastRatio } from "./contrast";
+
+type Palette = Record<string, string>;
+
+function parsePalettes(css: string): Record<"dark" | "light", Palette> {
+  const palettes: Record<"dark" | "light", Palette> = { dark: {}, light: {} };
+  for (const [, selector = "", body = ""] of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const palette = selector.includes("light") ? palettes.light : palettes.dark;
+    for (const [, name = "", value = ""] of body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)) {
+      palette[name] = value;
+    }
+  }
+  return palettes;
+}
+
+const AA_PAIRS: [foreground: string, background: string][] = [
+  ["text", "bg"],
+  ["text", "bg-elev-2"],
+  ["text-muted", "bg"],
+  ["text-muted", "bg-elev-1"],
+  ["text-muted", "bg-elev-2"],
+  ["accent", "bg"],
+  ["accent-contrast", "accent"],
+  ["danger", "bg"],
+];
+
+describe("theme tokens", () => {
+  const palettes = parsePalettes(readFileSync(new URL("./tokens.css", import.meta.url), "utf8"));
+
+  it.each(["dark", "light"] as const)("%s theme meets WCAG AA for text pairs", (name) => {
+    const palette = palettes[name];
+    for (const [foreground, background] of AA_PAIRS) {
+      const fg = palette[foreground];
+      const bg = palette[background];
+      expect(fg, `--${foreground}`).toBeDefined();
+      expect(bg, `--${background}`).toBeDefined();
+      expect(
+        contrastRatio(fg ?? "", bg ?? ""),
+        `${foreground} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("both themes define the same tokens", () => {
+    expect(Object.keys(palettes.light).sort()).toEqual(Object.keys(palettes.dark).sort());
+  });
+});
