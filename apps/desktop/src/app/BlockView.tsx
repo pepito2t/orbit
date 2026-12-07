@@ -114,15 +114,19 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               </Show>
             </div>
             <Title block={current().block} renamable={!current().in_vault} />
-            <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-              <span>Créé {relativeTime(new Date(current().block.created_at))}</span>
-              <span>Modifié {relativeTime(new Date(current().block.updated_at))}</span>
-            </div>
-            <Switch fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}>
-              <Match when={current().block.kind === "task"}>
-                <TaskFields summary={current()} />
-              </Match>
-            </Switch>
+            <Show when={current().block.kind !== "mail_thread"}>
+              <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
+                <span>Créé {relativeTime(new Date(current().block.created_at))}</span>
+                <span>Modifié {relativeTime(new Date(current().block.updated_at))}</span>
+              </div>
+              <Switch
+                fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}
+              >
+                <Match when={current().block.kind === "task"}>
+                  <TaskFields summary={current()} />
+                </Match>
+              </Switch>
+            </Show>
             <Show
               when={hasBody(current().block.kind)}
               fallback={
@@ -175,7 +179,9 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                 )}
               </Show>
             </Show>
-            <References blockId={current().block.id} />
+            <Show when={current().block.kind !== "mail_thread"}>
+              <References blockId={current().block.id} />
+            </Show>
           </article>
         )}
       </Show>

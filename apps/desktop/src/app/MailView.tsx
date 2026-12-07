@@ -17,6 +17,7 @@ import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { MailThread } from "./MailThread";
 import { setComposing } from "./mail";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
@@ -92,6 +93,31 @@ export function MailView(props: MailViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  /** The thread shown in full in the reading pane; selecting another one only previews it. */
+  const [openedId, setOpenedId] = createSignal<string | null>(null);
+  let section: HTMLElement | undefined;
+  let aside: HTMLElement | undefined;
+  let reader: HTMLElement | undefined;
+  const focusList = () => section?.querySelector<HTMLElement>("[role='listbox']")?.focus();
+
+  const read = (thread: ThreadView, inNewPane: boolean) => {
+    // A narrow pane hides the reading pane: open the thread's page instead.
+    if (inNewPane || !aside || getComputedStyle(aside).display === "none") {
+      openBlock(thread.id, inNewPane, props.paneIndex);
+      return;
+    }
+    setSelectedId(thread.id);
+    setOpenedId(thread.id);
+    queueMicrotask(() => reader?.focus());
+  };
+
+  /** The read thread left the box: select its neighbour, as archiving from the list does. */
+  const leaveReader = () => {
+    const next = items()[selected() + 1] ?? items()[selected() - 1];
+    setSelectedId(next?.id ?? null);
+    setOpenedId(null);
+    focusList();
+  };
   const errors = () => (ready(accounts) ?? []).filter((account) => account.last_error);
 
   createEffect(() => {
@@ -249,6 +275,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   return (
     <div class="flex h-full min-h-0">
       <section
+        ref={section}
         aria-label="Mail"
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
@@ -307,7 +334,7 @@ export function MailView(props: MailViewProps): JSX.Element {
             onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
             onOpen={(index, inNewPane) => {
               const thread = items()[index];
-              if (thread) openBlock(thread.id, inNewPane, props.paneIndex);
+              if (thread) read(thread, inNewPane);
             }}
             sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
             empty={
@@ -333,34 +360,66 @@ export function MailView(props: MailViewProps): JSX.Element {
                 </div>
               </Show>
             }
-            renderRow={(thread) => <ThreadRow thread={thread} starred={isStarred(thread)} />}
+            renderRow={(thread) => (
+              // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
+              <div
+                class="w-full min-w-0"
+                onClick={(event) => !event.shiftKey && read(thread, false)}
+              >
+                <ThreadRow thread={thread} starred={isStarred(thread)} />
+              </div>
+            )}
           />
         </div>
-        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-          <span class="flex items-center gap-1">
-            <Shortcut keys="e" /> archiver
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="s" /> étoile
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="#" /> corbeille
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="m" /> reclasser
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="c" /> écrire
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="1" />
-            <Shortcut keys="2" />
-            <Shortcut keys="3" /> onglets
-          </span>
-        </p>
+        <Show when={items().length > 0}>
+          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+            <span class="flex items-center gap-1">
+              <Shortcut keys="e" /> archiver
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="s" /> étoile
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="#" /> corbeille
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="m" /> reclasser
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="c" /> écrire
+            </span>
+            <span class="flex items-center gap-1">
+              <Shortcut keys="1" />
+              <Shortcut keys="2" />
+              <Shortcut keys="3" /> onglets
+            </span>
+          </p>
+        </Show>
       </section>
-      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>{(thread) => <ThreadPreview thread={thread()} />}</Show>
+      <aside ref={aside} aria-label="Lecture" class="hidden min-w-0 flex-1 @3xl:flex">
+        <Show when={current()}>
+          {(thread) => (
+            <Show when={thread().id === openedId()} fallback={<ThreadPreview thread={thread()} />}>
+              <article
+                ref={reader}
+                tabIndex={-1}
+                aria-label={thread().subject}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape") return;
+                  event.preventDefault();
+                  focusList();
+                }}
+                class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
+              >
+                <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
+                <MailThread id={thread().id} archived={box() === "archive"} onGone={leaveReader} />
+                <p class="flex items-center gap-1.5 text-xs text-muted">
+                  <Shortcut keys="escape" /> Retour à la liste
+                </p>
+              </article>
+            </Show>
+          )}
+        </Show>
       </aside>
     </div>
   );
@@ -426,7 +485,7 @@ function ThreadPreview(props: { thread: ThreadView }): JSX.Element {
       <p class="line-clamp-6 leading-relaxed">{props.thread.snippet}</p>
       <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="enter" /> Ouvrir
+          <Shortcut keys="enter" /> Lire
         </span>
         <span class="flex items-center gap-1.5">
           <Shortcut keys="shift+enter" /> Dans un nouveau split

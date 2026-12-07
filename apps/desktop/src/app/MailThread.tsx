@@ -30,8 +30,15 @@ export const THREAD_KEYS = [
 const action =
   "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
-/** A mail conversation inside its block page. Opening it marks it read. */
-export function MailThread(props: { id: string; archived: boolean }): JSX.Element {
+/**
+ * A mail conversation, in its block page or Mail's reading pane. Opening it marks it read.
+ * `onGone` runs once it leaves the box (archived, trashed); without it, trashing goes back.
+ */
+export function MailThread(props: {
+  id: string;
+  archived: boolean;
+  onGone?: () => void;
+}): JSX.Element {
   const [messages] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
     ({ id }) => commands.mailThread(id),
@@ -66,6 +73,7 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
         label: archived ? "Conversation archivée" : "Conversation remise dans la boîte",
         undo: () => commands.archiveMailThread(props.id, !archived).then(notifyDataChanged),
       });
+      props.onGone?.();
     } catch (failure) {
       console.error("archive_mail_thread failed", failure);
       showToast("L'archivage a échoué.", "error");
@@ -93,7 +101,8 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
         label: "Conversation mise à la corbeille",
         undo: () => commands.untrashMailThread(props.id).then(notifyDataChanged),
       });
-      updateLayout(back);
+      if (props.onGone) props.onGone();
+      else updateLayout(back);
     } catch (failure) {
       console.error("trash_mail_thread failed", failure);
       showToast("Impossible de supprimer.", "error");

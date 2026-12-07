@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
 import { MailView } from "./MailView";
-import { toast, undoLast } from "./state";
+import { layout, toast, undoLast } from "./state";
 
 afterEach(() => clearMocks());
 
@@ -153,5 +153,51 @@ describe("MailView", () => {
     await waitFor(() =>
       expect(screen.getByRole("listbox", { name: "Signal" }).textContent).toContain("Budget Q1"),
     );
+  });
+
+  it("reads a thread in the right pane with Enter, keeps the list, and Esc goes back to it", async () => {
+    const calls: string[] = [];
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") return [thread("t1", "Budget Q1", "signal")];
+      if (command === "mail_thread") {
+        return [
+          {
+            id: "m1",
+            account_id: "a1",
+            subject: "Budget Q1",
+            from: { name: "Camille", address: "camille@x.ch" },
+            reply_to: [],
+            to: [],
+            cc: [],
+            sent_at: new Date().toISOString(),
+            body: "Les chiffres sont en pièce jointe.",
+            attachments: [],
+            truncated: false,
+            outgoing: false,
+            starred: false,
+            labels: [],
+          },
+        ];
+      }
+      return null;
+    });
+    const before = JSON.stringify(layout);
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Signal" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    expect(calls).not.toContain("mail_thread");
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    await screen.findByText("Les chiffres sont en pièce jointe.");
+    const reader = screen.getByRole("article", { name: "Budget Q1" });
+    await waitFor(() => expect(document.activeElement).toBe(reader));
+    await waitFor(() => expect(calls).toContain("open_mail_thread"));
+    expect(screen.getByRole("listbox", { name: "Signal" })).toBeTruthy();
+    expect(JSON.stringify(layout)).toBe(before);
+
+    fireEvent.keyDown(reader, { key: "Escape" });
+    expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Signal" }));
   });
 });
