@@ -1,0 +1,34 @@
+import type { AnyExtension } from "@tiptap/core";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TableKit } from "@tiptap/extension-table";
+import { Placeholder } from "@tiptap/extensions";
+import { Markdown } from "@tiptap/markdown";
+import StarterKit from "@tiptap/starter-kit";
+import type { LoroDoc } from "loro-crdt";
+import { LoroCollab } from "./loro";
+import { OrbitMention } from "./mention";
+
+export interface EditorSetup {
+  /** Orbit docs sync with Loro; vault docs edit plain Markdown. */
+  loroDoc: LoroDoc | null;
+  wikiTargets: Map<string, string>;
+  placeholder?: string;
+  extra?: AnyExtension[];
+}
+
+export function editorExtensions(setup: EditorSetup): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      undoRedo: setup.loroDoc ? false : undefined,
+      link: { openOnClick: false },
+    }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    TableKit.configure({ table: { resizable: false } }),
+    Placeholder.configure({ placeholder: setup.placeholder ?? "Écris, ou tape / pour insérer…" }),
+    Markdown,
+    OrbitMention.configure({ wikiTargets: setup.wikiTargets }),
+    LoroCollab.configure({ doc: setup.loroDoc }),
+    ...(setup.extra ?? []),
+  ];
+}
