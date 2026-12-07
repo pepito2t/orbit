@@ -58,9 +58,11 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `c` | Créer (doc ou tâche selon le module) |
 | `⌥[` / `⌥]` | Retour / suivant dans le split |
 | `⌘\` | Nouveau split |
-| `⇧H` / `⇧L` | Split de gauche / de droite |
+| `⇧H/J/K/L` | Split à gauche / dessous / dessus / droite (`Ctrl-w h/j/k/l`) |
 | `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
 | `⌘B` | Afficher / masquer la sidebar |
+| `:` | Ligne de commande vim : `:e titre`, `:vs`, `:sp`, `:q`, `:task titre`, `:done`, `:set theme=light`… |
+| `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Haut / bas de liste, demi-page |
 | `⌘,` | Réglages (raccourcis modifiables) |
 | `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
 | `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |

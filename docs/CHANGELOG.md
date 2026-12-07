@@ -9,6 +9,8 @@ Démo (`pnpm dev`) :
 3. Home : le fil du travail ouvert, avec un point pour ce qui est non lu. `e` termine une tâche (ou archive un doc), `⌘Z` annule, `f` donne le focus aux filtres (Non lu / Lu / Tout, types).
 4. Mets une échéance à aujourd'hui sur une tâche : après 9 h, une notification arrive (système et centre). La cloche du rail affiche le nombre de non-lues ; `g n` ouvre le panneau, `Entrée` ouvre la tâche.
 5. Réglages → Notifications : Système / Dans Orbit / Muet, Ne pas déranger, notification de test.
+6. Splits : `⌘\` (ou `Ctrl-w v`) côte à côte, `⌘⇧\` (ou `Ctrl-w s`) en dessous, imbricables ; `⇧H/J/K/L` (ou `Ctrl-w h/j/k/l`) pour se déplacer.
+7. Mode vim : `:` ouvre la ligne de commande (`:e plan`, `:vs`, `:sp`, `:task Appeler Camille`, `:done`, `:q`, `:set theme=light`, Tab pour compléter, ↑/↓ pour l'historique) ; `gg` / `G` et `Ctrl-d` / `Ctrl-u` dans les listes.
 
 Livré :
 
