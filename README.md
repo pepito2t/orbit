@@ -87,5 +87,5 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 4 | Recherche unifiée, Home, notifications | ✅ |
 | 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
 | 6 | Calendrier Google (agenda, création, rappels) | livré, à essayer avec ton compte (Microsoft, CalDAV à venir) |
-| 7 | Forges GitHub / GitLab multi-comptes, client Git local | livré (jetons personnels ; rebase, stash, blame à venir) |
+| 7 | Forges GitHub / GitLab multi-comptes, client Git local | livré (jetons personnels ; branches, tags, stashes, blame, merge, rebase, cherry-pick, revert) |
 | 8 | Agents IA multi-fournisseurs, outils avec confirmation | livré (MCP mail/calendrier à décider) |

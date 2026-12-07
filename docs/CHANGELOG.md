@@ -1,6 +1,17 @@
 # Changelog
 
 
+## Dépôts Git : branches, tags, stashes, conflits
+
+À essayer :
+
+1. `g r` : un onglet par dépôt (« + » pour en ajouter, « × » pour le fermer : Orbit l'oublie, le dossier reste), `[` / `]` pour passer de l'un à l'autre.
+2. La colonne de gauche montre le dépôt actif : Modifications, Historique, Branches (l'actuelle marquée), Remotes avec leurs branches, Tags, Stashes. `b` y place le curseur ; choisir une branche ou un tag saute à son commit dans l'historique, un stash montre son contenu.
+3. `Entrée` (ou `a`) sur une entrée : ce qu'on peut en faire. Branche : passer dessus (une branche distante crée la branche locale qui la suit), nouvelle branche, fusionner, rebaser, renommer, supprimer (une branche non fusionnée demande confirmation). Tag : nouvelle branche, fusionner, supprimer. Stash : appliquer, appliquer et supprimer, supprimer.
+4. Modifications : `d` annule les modifications d'un fichier après confirmation ; `a` propose aussi le blame et « Mettre tout de côté (stash) ».
+5. Historique : `⌘F` cherche par message, auteur ou id dans toutes les branches ; `m` marque un commit, le suivant choisi lui est comparé ; `Entrée` : cherry-pick, revert, nouvelle branche ou tag ici, blame d'un fichier du commit.
+6. Un merge, rebase, cherry-pick ou revert qui bute sur des conflits s'arrête : une bannière les compte, « Continuer » une fois les fichiers résolus et indexés, « Abandonner » revient à l'état d'avant.
+
 ## Après la Phase 8 — Agenda complet, Apps, retours visuels
 
 À essayer :
