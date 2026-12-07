@@ -38,6 +38,9 @@ const field =
 const smallButton =
   "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
+/** Plain text is allowed to this machine only (a local bridge); the backend enforces it too. */
+const isLocal = (host: string) => ["localhost", "127.0.0.1", "::1"].includes(host.trim());
+
 function emptyForm(preset: Preset): NewMailAccount {
   return {
     name: "",
@@ -128,6 +131,9 @@ export function MailAccounts(): JSX.Element {
         <option value="tls">SSL/TLS</option>
         <Show when={kind === "smtp"}>
           <option value="starttls">STARTTLS</option>
+        </Show>
+        <Show when={isLocal(form()[`${kind}_host`])}>
+          <option value="plain">Aucune (serveur local)</option>
         </Show>
       </select>
     </fieldset>
