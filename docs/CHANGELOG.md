@@ -8,6 +8,7 @@ Démo :
 2. `g f` : les PR et issues qui te concernent, groupées (À relire, Assigné, Les miens, Mentions), avec l'état de la CI ; sélecteur d'avatars entre comptes.
 3. `Entrée` ouvre la page de la PR (état, CI, commentaire GitHub), `o` l'ouvre dans le navigateur, `t` en fait une tâche liée.
 4. Mentionne une PR dans un doc avec `@` : la PR liste le doc dans ses références, et son état reste à jour même après fusion.
+5. `g r` : tes dépôts Git (« + » pour en ajouter). Modifications : `espace` indexe un fichier, `Entrée` ouvre le diff où `v` choisit des lignes et `s` les indexe (`u` les retire) ; `c` puis `⌘↵` committe (amend, sign-off). Historique : le graphe des branches et le diff de chaque commit. `f` / `p` / `⇧P` : fetch, pull (avance rapide), push.
 
 ## Phase 6 — Calendrier (Google)
 
