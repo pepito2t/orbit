@@ -32,26 +32,26 @@ describe("connection guides", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     render(() => <GuideDialog />);
     openGuide("google");
-    expect(await screen.findByText("Ton projet Google Cloud")).toBeTruthy();
+    expect(await screen.findByText("Your Google Cloud project")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Créer un projet/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Create a project/ }));
     await waitFor(() => expect(opened).toEqual(["https://console.cloud.google.com/projectcreate"]));
 
-    const next = screen.getByRole("button", { name: /Suivant/ });
+    const next = screen.getByRole("button", { name: /Next/ });
     fireEvent.keyDown(next, { key: "ArrowRight" });
-    fireEvent.keyDown(screen.getByRole("button", { name: /Suivant/ }), { key: "ArrowRight" });
-    fireEvent.click(screen.getByRole("tab", { name: /Étape 4/ }));
-    expect(await screen.findByText("Ajoute les autorisations")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Copier les deux adresses/ }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Next/ }), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("tab", { name: /Step 4/ }));
+    expect(await screen.findByText("Add the permissions")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Copy both addresses/ }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
         "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar",
       ),
     );
-    expect(await screen.findByRole("button", { name: /Copié/ })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /Copied/ })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: /Étape 9/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /C'est parti/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Step 9/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Let's go/ }));
     await waitFor(() => expect(guideId()).toBeNull());
   });
 });

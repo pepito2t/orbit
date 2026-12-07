@@ -46,15 +46,15 @@ describe("calendar helpers", () => {
   const now = new Date(2026, 11, 8, 10, 12);
 
   it("labels days relative to today", () => {
-    expect(dayLabel("2026-12-08", now)).toBe("Aujourd'hui");
-    expect(dayLabel("2026-12-09", now)).toBe("Demain");
-    expect(dayLabel("2026-12-11", now)).toMatch(/^Vendredi 11 décembre/);
+    expect(dayLabel("2026-12-08", now)).toBe("Today");
+    expect(dayLabel("2026-12-09", now)).toBe("Tomorrow");
+    expect(dayLabel("2026-12-11", now)).toMatch(/^Friday,? 11 December/);
   });
 
   it("keeps all-day events on their own date", () => {
     const allDay = event({ all_day: true, start_date: "2026-12-25", end_date: "2026-12-26" });
     expect(eventDay(allDay)).toBe("2026-12-25");
-    expect(timeRange(allDay)).toBe("Toute la journée");
+    expect(timeRange(allDay)).toBe("All day");
   });
 
   it("starts new events at the next half hour, for one hour", () => {

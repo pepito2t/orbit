@@ -55,7 +55,7 @@ describe("DocEditor", () => {
       return command === "block_summaries" ? [] : null;
     });
     render(() => <DocEditor blockId={B} payload={payload} />);
-    await screen.findByLabelText("Contenu");
+    await screen.findByLabelText("Content");
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(saves).toBe(0);
   });
@@ -95,15 +95,15 @@ describe("DocEditor on vault notes", () => {
   it("opens notes it cannot rewrite exactly as read-only", async () => {
     mockIPC(() => null);
     render(() => <DocEditor blockId={A} payload={vault("---\ntags: [x]\n---\n\nTexte.")} />);
-    const content = await screen.findByLabelText("Contenu");
+    const content = await screen.findByLabelText("Content");
     expect(content.getAttribute("contenteditable")).toBe("false");
-    expect(screen.getByRole("note").textContent).toContain("Lecture seule");
+    expect(screen.getByRole("note").textContent).toContain("Read-only");
   });
 
   it("keeps simple notes editable", async () => {
     mockIPC(() => null);
     render(() => <DocEditor blockId={A} payload={vault("# Note\n\nTexte simple.")} />);
-    const content = await screen.findByLabelText("Contenu");
+    const content = await screen.findByLabelText("Content");
     expect(content.getAttribute("contenteditable")).toBe("true");
     expect(screen.queryByRole("note")).toBeNull();
   });
@@ -134,7 +134,7 @@ describe("DocEditor with outside writes", () => {
     });
     const [payload, setPayload] = createSignal(stored);
     render(() => <DocEditor blockId={A} payload={payload()} />);
-    const content = await screen.findByLabelText("Contenu");
+    const content = await screen.findByLabelText("Content");
     await waitFor(() => expect(content.textContent).toContain("Premier jet."));
 
     // What the app receives after Claude's append_to_doc: new Markdown, no snapshot, new version.
@@ -200,7 +200,7 @@ describe("DocEditor with outside writes", () => {
     });
     const [payload, setPayload] = createSignal(basePayload);
     render(() => <DocEditor blockId={A} payload={payload()} />);
-    const content = await screen.findByLabelText("Contenu");
+    const content = await screen.findByLabelText("Content");
     setPayload(remote);
     await waitFor(() => expect(content.textContent).toContain("Ajouté sur le portable"));
     await waitFor(() => expect(saved.at(-1)?.markdown).toContain("Ajouté sur le portable"));
@@ -212,7 +212,7 @@ type Payload = DocPayload_Serialize;
 
 /** The Tiptap editor a mounted DocEditor renders into its content element. */
 async function mountedEditor(): Promise<Editor> {
-  const content = await screen.findByLabelText("Contenu");
+  const content = await screen.findByLabelText("Content");
   await new Promise((resolve) => setTimeout(resolve, 10));
   return (content as unknown as { editor: Editor }).editor;
 }
@@ -258,7 +258,7 @@ describe("DocEditor save conflicts", () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(saves).toHaveLength(1);
 
-    screen.getByRole("button", { name: "Garder ma version" }).click();
+    screen.getByRole("button", { name: "Keep my version" }).click();
     await waitFor(() => expect(saves).toHaveLength(2));
     expect(saves[1]).toEqual({
       markdown: "# Note\n\nTexte simple. Tapé ici. Encore.",
@@ -277,7 +277,7 @@ describe("DocEditor save conflicts", () => {
     const editor = await mountedEditor();
     typeAtEnd(editor, " Tapé ici.");
     await screen.findByRole("alert", {}, { timeout: 2000 });
-    screen.getByRole("button", { name: "Prendre la version du fichier" }).click();
+    screen.getByRole("button", { name: "Take the file's version" }).click();
     await waitFor(() => expect(editor.getText()).toContain("Changé dans Obsidian."));
     expect(editor.getText()).not.toContain("Tapé ici.");
   });
@@ -326,7 +326,7 @@ describe("DocEditor save conflicts", () => {
     editor.commands.insertContent("Tapé ici.");
     await screen.findByRole("alert", {}, { timeout: 2000 });
     expect(editor.getText()).toContain("Tapé ici.");
-    expect(screen.getByRole("button", { name: "Prendre l'autre version" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Take the other version" })).toBeTruthy();
   });
 
   it("writes a CRLF note back with CRLF", async () => {

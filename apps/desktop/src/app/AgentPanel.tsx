@@ -41,7 +41,7 @@ export function AgentPanel(props: {
     return current ? [current.id] : [];
   };
   const title = () =>
-    (ready(chats) ?? []).find((chat) => chat.id === panelChat())?.title ?? "Nouvelle conversation";
+    (ready(chats) ?? []).find((chat) => chat.id === panelChat())?.title ?? "New conversation";
 
   return (
     <aside
@@ -72,7 +72,7 @@ export function AgentPanel(props: {
             >
               <For
                 each={ready(chats)}
-                fallback={<p class="px-3 py-2 text-xs text-muted">Aucune conversation.</p>}
+                fallback={<p class="px-3 py-2 text-xs text-muted">No conversations.</p>}
               >
                 {(chat) => (
                   <div
@@ -100,8 +100,8 @@ export function AgentPanel(props: {
         </div>
         <button
           type="button"
-          aria-label="Nouvelle conversation"
-          title="Nouvelle conversation"
+          aria-label="New conversation"
+          title="New conversation"
           class={iconButton}
           onClick={() => setPanelChat(null)}
         >
@@ -112,8 +112,8 @@ export function AgentPanel(props: {
           fallback={
             <button
               type="button"
-              aria-label="Détacher en fenêtre flottante"
-              title="Détacher en fenêtre flottante"
+              aria-label="Detach into a floating window"
+              title="Detach into a floating window"
               class={iconButton}
               onClick={() => props.onDetach?.()}
             >
@@ -123,8 +123,8 @@ export function AgentPanel(props: {
         >
           <button
             type="button"
-            aria-label="Rattacher à Orbit"
-            title="Rattacher à Orbit"
+            aria-label="Dock back in Orbit"
+            title="Dock back in Orbit"
             class={iconButton}
             onClick={() => props.onDock?.()}
           >
@@ -133,8 +133,8 @@ export function AgentPanel(props: {
         </Show>
         <button
           type="button"
-          aria-label="Fermer l'agent"
-          title="Fermer (⌘J)"
+          aria-label="Close agent"
+          title="Close (⌘J)"
           class={iconButton}
           onClick={() => props.onClose()}
         >
@@ -145,12 +145,12 @@ export function AgentPanel(props: {
         {(current) => (
           <div class="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted">
             <Eye size={12} class="shrink-0" />
-            <span class="shrink-0">À l'écran :</span>
-            <span class="truncate text-text">{current().title || "(sans titre)"}</span>
+            <span class="shrink-0">On screen:</span>
+            <span class="truncate text-text">{current().title || "(untitled)"}</span>
             <button
               type="button"
-              aria-label="Ne pas envoyer ce qui est à l'écran"
-              title="Ne pas l'envoyer à l'agent"
+              aria-label="Don't send what's on screen"
+              title="Don't send it to the agent"
               onClick={() => setDismissed(current().id)}
               class="ml-auto shrink-0 rounded p-0.5 hover:bg-elev-2 hover:text-text"
             >
@@ -166,10 +166,10 @@ export function AgentPanel(props: {
           fallback={
             <div class="flex h-full flex-col justify-end gap-3">
               <p class="text-sm text-muted">
-                Demande ce que tu veux : l'agent voit ce qui est ouvert et cherche dans ton espace.
+                Ask for anything: the agent sees what is open and searches your workspace.
               </p>
               <AgentComposer
-                placeholder="Sur quoi on travaille ?"
+                placeholder="What are we working on?"
                 chooseProvider
                 autofocus
                 onSend={async (message) => {

@@ -106,12 +106,12 @@ export function GitDiff(props: {
     >
       <Show
         when={props.diff}
-        fallback={<p class="p-6 font-sans text-sm text-muted">Choisis un fichier.</p>}
+        fallback={<p class="p-6 font-sans text-sm text-muted">Pick a file.</p>}
       >
         {(diff) => (
           <Show
             when={!diff().binary}
-            fallback={<p class="p-6 font-sans text-sm text-muted">Fichier binaire.</p>}
+            fallback={<p class="p-6 font-sans text-sm text-muted">Binary file.</p>}
           >
             <For each={diff().hunks}>
               {(hunk, h) => (

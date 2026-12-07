@@ -29,17 +29,17 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
     entries.push({ title: command.title, keys: command.keys });
     groups.set(command.group, entries);
   }
-  groups.set("Liste", LIST_KEYS);
-  groups.set("Kanban", BOARD_KEYS);
+  groups.set("List", LIST_KEYS);
+  groups.set("Board", BOARD_KEYS);
   groups.set(
-    "Ligne de commande (:)",
+    "Command line (:)",
     EX_COMMANDS.map((command) => ({ title: command.description, keys: [], usage: command.usage })),
   );
   groups.set("Home", HOME_KEYS);
   groups.set("Mail", MAIL_KEYS);
-  groups.set("Calendrier", CALENDAR_KEYS);
+  groups.set("Calendar", CALENDAR_KEYS);
   groups.set("Forges", FORGE_KEYS);
-  groups.set("Dépôts", GIT_KEYS);
+  groups.set("Repos", GIT_KEYS);
   groups.set("Agents", AGENT_KEYS);
   groups.set("Conversation", THREAD_KEYS);
   return [...groups];
@@ -50,7 +50,7 @@ export function HelpDialog(props: { commands: readonly Command[] }): JSX.Element
     <Dialog
       open={helpOpen()}
       onOpenChange={setHelpOpen}
-      title="Raccourcis clavier"
+      title="Keyboard shortcuts"
       class="max-w-3xl p-5"
     >
       <div class="grid grid-cols-2 gap-x-8 gap-y-5">

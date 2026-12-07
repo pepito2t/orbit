@@ -81,14 +81,14 @@ describe("CalendarView", () => {
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Agenda" });
     await waitFor(() => expect(list.textContent).toContain("Point budget"));
-    expect(list.textContent).toContain("Aujourd'hui");
+    expect(list.textContent).toContain("Today");
 
     fireEvent.keyDown(list, { key: "e" });
     expect(editingEvent()?.event?.id).toBe("e1");
     setEditingEvent(null);
 
     fireEvent.keyDown(list, { key: "#", altKey: true });
-    fireEvent.click(await screen.findByRole("button", { name: "Supprimer" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(deleted).toEqual([{ calendar: "cal", id: "e1", scope: "occurrence", notify: true }]),
     );
@@ -131,7 +131,7 @@ describe("CalendarView", () => {
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Agenda" });
     fireEvent.keyDown(list, { key: "w" });
-    const week = await screen.findByRole("region", { name: "Semaine" });
+    const week = await screen.findByRole("region", { name: "Week" });
     await waitFor(() => expect(document.activeElement).toBe(week));
     const before = ranges.length;
     fireEvent.keyDown(week, { key: "ArrowRight" });
@@ -140,9 +140,9 @@ describe("CalendarView", () => {
       new Date(ranges[before - 1] as string).getTime(),
     );
     for (let step = 0; step < 12; step += 1) fireEvent.keyDown(week, { key: "ArrowRight" });
-    const next = await screen.findByRole("button", { name: "Semaine suivante" });
+    const next = await screen.findByRole("button", { name: "Next week" });
     await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(true));
-    expect(screen.getByText("Synchronisé de J-7 à J+60")).toBeTruthy();
+    expect(screen.getByText("Synced from 7 days back to 60 ahead")).toBeTruthy();
     const last = new Date(ranges.at(-1) as string).getTime();
     expect(last).toBeLessThan(Date.now() + 60 * 86_400_000);
     fireEvent.keyDown(week, { key: "w" });
@@ -167,6 +167,6 @@ describe("CalendarView", () => {
       return command === "calendars" || command === "events" ? [] : null;
     });
     render(() => <CalendarView paneIndex={0} focused={false} />);
-    expect(await screen.findByText(/Reconnecte ton compte Google/)).toBeTruthy();
+    expect(await screen.findByText(/Reconnect your Google account/)).toBeTruthy();
   });
 });

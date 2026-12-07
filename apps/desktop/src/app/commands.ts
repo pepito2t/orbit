@@ -34,15 +34,15 @@ import {
 } from "./state";
 
 const DEMO_BLOCKS = [
-  { kind: "doc", title: "Plan de lancement Orbit" },
-  { kind: "doc", title: "Notes d'architecture : sync serveur" },
-  { kind: "doc", title: "Charte visuelle" },
-  { kind: "doc", title: "Compte rendu atelier clients" },
-  { kind: "task", title: "Préparer la démo de la Phase 1" },
-  { kind: "task", title: "Configurer les runners CI" },
-  { kind: "task", title: "Créer la base Postgres sur Dokploy" },
-  { kind: "task", title: "Choisir les fournisseurs LLM" },
-  { kind: "task", title: "Relire l'ADR keymap" },
+  { kind: "doc", title: "Orbit launch plan" },
+  { kind: "doc", title: "Architecture notes: server sync" },
+  { kind: "doc", title: "Visual identity guide" },
+  { kind: "doc", title: "Customer workshop notes" },
+  { kind: "task", title: "Prepare the Phase 1 demo" },
+  { kind: "task", title: "Set up the CI runners" },
+  { kind: "task", title: "Create the Postgres database on Dokploy" },
+  { kind: "task", title: "Choose the LLM providers" },
+  { kind: "task", title: "Review the keymap ADR" },
   { kind: "person", title: "Camille Rochat" },
 ] as const;
 
@@ -73,7 +73,7 @@ export function creatableKind() {
 export function appCommands(): Command[] {
   const goCommands: Command[] = MODULES.map((module) => ({
     id: `go.${module.id}`,
-    title: `Aller à ${module.label}`,
+    title: `Go to ${module.label}`,
     group: "Navigation",
     keys: [module.goKeys],
     run: thenRefocus(() =>
@@ -84,8 +84,8 @@ export function appCommands(): Command[] {
   const commands: Command[] = [
     {
       id: "palette.toggle",
-      title: "Palette de commandes",
-      group: "Général",
+      title: "Command palette",
+      group: "General",
       keys: ["mod+k"],
       allowInOverlay: true,
       hideInPalette: true,
@@ -93,15 +93,15 @@ export function appCommands(): Command[] {
     },
     {
       id: "command.line",
-      title: "Ligne de commande (vim)",
-      group: "Général",
+      title: "Command line (vim)",
+      group: "General",
       keys: [":"],
       hideInPalette: true,
       run: () => setExOpen(true),
     },
     {
       id: "list.top",
-      title: "Premier élément de la liste",
+      title: "First item in the list",
       group: "Navigation",
       keys: ["g g"],
       hideInPalette: true,
@@ -114,15 +114,15 @@ export function appCommands(): Command[] {
     },
     {
       id: "help.open",
-      title: "Aide des raccourcis",
-      group: "Général",
+      title: "Shortcut help",
+      group: "General",
       keys: ["?"],
       run: () => setHelpOpen(true),
     },
     {
       id: "undo",
-      title: "Annuler la dernière action",
-      group: "Général",
+      title: "Undo last action",
+      group: "General",
       keys: ["mod+z"],
       // Fields and the editor keep their own undo.
       when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
@@ -131,80 +131,78 @@ export function appCommands(): Command[] {
     {
       id: "notifications.open",
       title: "Notifications",
-      group: "Général",
+      group: "General",
       keys: ["g n"],
       run: () => setNotificationsOpen(true),
     },
     {
       id: "agent.panel",
-      title: "Agent (panneau)",
-      group: "Général",
+      title: "Agent (panel)",
+      group: "General",
       keys: ["mod+j"],
       run: toggleAgentPanel,
     },
     {
       id: "settings.open",
-      title: "Réglages",
-      group: "Général",
+      title: "Settings",
+      group: "General",
       keys: ["mod+,"],
       run: () => setSettingsOpen(true),
     },
     {
       id: "create",
-      title: "Créer",
-      group: "Général",
+      title: "Create",
+      group: "General",
       keys: ["c"],
-      // In Mail's reading pane, « c » belongs to the mail keys (new message).
+      // In Mail's reading pane, "c" belongs to the mail keys (new message).
       when: () =>
-        creatableKind() !== null && !document.activeElement?.closest('[aria-label="Lecture"]'),
+        creatableKind() !== null && !document.activeElement?.closest('[aria-label="Reading"]'),
       run: () => setCreateKind(creatableKind()),
     },
     {
       id: "create.doc",
-      title: "Nouveau doc",
-      group: "Général",
+      title: "New doc",
+      group: "General",
       run: () => setCreateKind("doc"),
     },
     {
       id: "create.task",
-      title: "Nouvelle tâche",
-      group: "Général",
+      title: "New task",
+      group: "General",
       run: () => setCreateKind("task"),
     },
     {
       id: "mail.compose",
-      title: "Nouveau message",
+      title: "New message",
       group: "Mail",
       run: () => setComposing({ to: "", cc: "", subject: "", replyTo: null }),
     },
     {
       id: "mail.sync",
-      title: "Synchroniser le mail",
+      title: "Sync mail",
       group: "Mail",
       run: () => {
-        ipc
-          .syncMailNow()
-          .catch((error: unknown) => showError(error, "Synchronisation du mail impossible."));
+        ipc.syncMailNow().catch((error: unknown) => showError(error, "Couldn't sync mail."));
       },
     },
     ...goCommands,
     {
       id: "nav.back",
-      title: "Retour",
+      title: "Back",
       group: "Navigation",
       keys: ["alt+["],
       run: thenRefocus(() => updateLayout(back)),
     },
     {
       id: "nav.forward",
-      title: "Suivant",
+      title: "Forward",
       group: "Navigation",
       keys: ["alt+]"],
       run: thenRefocus(() => updateLayout(forward)),
     },
     {
       id: "focus.content",
-      title: "Revenir au contenu",
+      title: "Back to content",
       group: "Navigation",
       keys: ["escape"],
       hideInPalette: true,
@@ -212,31 +210,31 @@ export function appCommands(): Command[] {
     },
     {
       id: "sidebar.toggle",
-      title: "Afficher / masquer la sidebar",
+      title: "Show / hide the sidebar",
       group: "Navigation",
       keys: ["mod+b"],
       run: () => setSidebarOpen((open) => !open),
     },
     {
       id: "split.new",
-      title: "Nouveau split à droite",
+      title: "New split to the right",
       group: "Splits",
       keys: ["mod+\\", "ctrl+w v"],
       run: () => updateLayout((current) => splitFocused(current, "row")),
     },
     {
       id: "split.below",
-      title: "Nouveau split en dessous",
+      title: "New split below",
       group: "Splits",
       keys: ["mod+shift+\\", "ctrl+w s"],
       run: () => updateLayout((current) => splitFocused(current, "column")),
     },
     ...(
       [
-        ["left", "Split de gauche", "h"],
-        ["down", "Split du dessous", "j"],
-        ["up", "Split du dessus", "k"],
-        ["right", "Split de droite", "l"],
+        ["left", "Left split", "h"],
+        ["down", "Split below", "j"],
+        ["up", "Split above", "k"],
+        ["right", "Right split", "l"],
       ] as const
     ).map(
       ([direction, title, key]): Command => ({
@@ -249,7 +247,7 @@ export function appCommands(): Command[] {
     ),
     {
       id: "split.maximize",
-      title: "Maximiser / restaurer le split",
+      title: "Maximize / restore split",
       group: "Splits",
       keys: ["shift+escape"],
       when: () => layout.panes.length > 1,
@@ -257,7 +255,7 @@ export function appCommands(): Command[] {
     },
     {
       id: "split.close",
-      title: "Fermer le split",
+      title: "Close split",
       group: "Splits",
       keys: ["mod+escape", "ctrl+w q"],
       when: () => layout.panes.length > 1,
@@ -265,8 +263,8 @@ export function appCommands(): Command[] {
     },
     {
       id: "tasks.toggleView",
-      title: "Tâches : basculer liste / kanban",
-      group: "Tâches",
+      title: "Tasks: toggle list / board",
+      group: "Tasks",
       keys: ["v"],
       when: () => {
         const route = activeRoute();
@@ -276,7 +274,7 @@ export function appCommands(): Command[] {
     },
     {
       id: "vault.add",
-      title: "Ajouter un coffre Markdown (Obsidian…)",
+      title: "Add a Markdown vault (Obsidian…)",
       group: "Docs",
       run: () => {
         ipc
@@ -287,12 +285,12 @@ export function appCommands(): Command[] {
               updateLayout((current) => navigate(current, { type: "module", module: "docs" }));
             }
           })
-          .catch(reportFailure("Ajout du coffre impossible."));
+          .catch(reportFailure("Couldn't add the vault."));
       },
     },
     {
       id: "markdown.import",
-      title: "Importer un fichier Markdown",
+      title: "Import a Markdown file",
       group: "Docs",
       run: () => {
         ipc
@@ -303,24 +301,24 @@ export function appCommands(): Command[] {
               openBlock(block.id, false);
             }
           })
-          .catch(reportFailure("Import Markdown impossible."));
+          .catch(reportFailure("Couldn't import Markdown."));
       },
     },
     {
       id: "markdown.export",
-      title: "Exporter en Markdown",
+      title: "Export as Markdown",
       group: "Docs",
       when: () => activeRoute()?.type === "block",
       run: () => {
         const route = activeRoute();
         if (route?.type === "block")
-          ipc.exportMarkdown(route.id).catch(reportFailure("Export Markdown impossible."));
+          ipc.exportMarkdown(route.id).catch(reportFailure("Couldn't export Markdown."));
       },
     },
     {
       id: "theme.toggle",
-      title: "Basculer thème clair / sombre",
-      group: "Général",
+      title: "Toggle light / dark theme",
+      group: "General",
       run: toggleTheme,
     },
   ];
@@ -328,11 +326,11 @@ export function appCommands(): Command[] {
   if (import.meta.env.DEV) {
     commands.push({
       id: "dev.demo",
-      title: "Créer des données de démo",
-      group: "Développement",
+      title: "Create demo data",
+      group: "Development",
       run: () => {
         createDemoBlocks().catch((error: unknown) =>
-          showError(error, "Données de démo impossibles."),
+          showError(error, "Couldn't create the demo data."),
         );
       },
     });

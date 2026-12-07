@@ -22,10 +22,10 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of the Repositories module; listed in the help screen. */
 export const GIT_KEYS = [
-  { keys: ["1", "2"], title: "Modifications / Historique" },
-  { keys: ["space"], title: "Indexer / retirer le fichier" },
-  { keys: ["enter"], title: "Entrer dans le diff (j/k, v sélectionne, s indexe, u retire)" },
-  { keys: ["c"], title: "Écrire le message de commit (⌘↵ committe)" },
+  { keys: ["1", "2"], title: "Changes / History" },
+  { keys: ["space"], title: "Stage / unstage the file" },
+  { keys: ["enter"], title: "Enter the diff (j/k to move, v selects, s stages, u unstages)" },
+  { keys: ["c"], title: "Write the commit message (⌘↵ commits)" },
   { keys: ["f", "p", "shift+p"], title: "Fetch / Pull / Push" },
 ];
 
@@ -72,11 +72,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     return [
       ...files
         .filter((f) => f.conflicted)
-        .map((file) => ({ file, staged: false, section: "Conflits" })),
-      ...files.filter((f) => f.staged).map((file) => ({ file, staged: true, section: "Indexés" })),
+        .map((file) => ({ file, staged: false, section: "Conflicts" })),
+      ...files.filter((f) => f.staged).map((file) => ({ file, staged: true, section: "Staged" })),
       ...files
         .filter((f) => f.unstaged || f.untracked)
-        .map((file) => ({ file, staged: false, section: "Modifiés" })),
+        .map((file) => ({ file, staged: false, section: "Unstaged" })),
     ];
   });
   const [selected, setSelected] = createSignal(0);
@@ -124,7 +124,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       if (done) showToast(done, "success");
     } catch (failure) {
       console.error(`${label} failed`, failure);
-      showToast(errorMessage(failure, `${label} : échec.`), "error");
+      showToast(errorMessage(failure, `${label} failed.`), "error");
     } finally {
       setBusy(null);
     }
@@ -133,7 +133,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   const toggleFile = (row: Row) => {
     const path = active();
     if (!path) return;
-    void run("Index", () => commands.gitStage(path, [row.file.path], !row.staged));
+    void run("Stage", () => commands.gitStage(path, [row.file.path], !row.staged));
   };
   const applyLines = (hunk: number, lines: number[], stage: boolean) => {
     const path = active();
@@ -141,7 +141,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const shown = ready(diff);
     const signature = shown?.hunks[hunk]?.signature;
     if (!path || !row || !signature) return;
-    void run("Index", () =>
+    void run("Stage", () =>
       commands.gitStageLines(path, {
         file: row.file.path,
         staged: !stage,
@@ -162,12 +162,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         setMessage("");
         setAmend(false);
       },
-      "Commit créé",
+      "Commit created",
     );
   };
   const remote = (action: RemoteAction, label: string) => {
     const path = active();
-    if (path) void run(label, () => commands.gitRemote(path, action), `${label} terminé`);
+    if (path) void run(label, () => commands.gitRemote(path, action), `${label} done`);
   };
   const addRepo = async (path: string | null = null) => {
     try {
@@ -177,7 +177,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         setRepo(added.path);
       }
     } catch (failure) {
-      showToast(errorMessage(failure, "Ce dossier n'est pas un dépôt Git."), "error");
+      showToast(errorMessage(failure, "This folder isn't a Git repo."), "error");
     }
   };
 
@@ -209,7 +209,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           for (const path of paths) void addRepo(path);
         });
       }}
-      aria-label="Dépôts"
+      aria-label="Repos"
       class="flex h-full min-h-0 flex-col"
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
@@ -230,8 +230,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         </For>
         <button
           type="button"
-          aria-label="Ajouter un dépôt"
-          title="Ajouter un dépôt"
+          aria-label="Add a repo"
+          title="Add a repo"
           onClick={() => void addRepo()}
           class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
         >
@@ -240,7 +240,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         <Show when={ready(status)}>
           {(current) => (
             <span class="ml-auto flex items-center gap-2 text-xs text-muted">
-              <span class="font-medium text-text">{current().branch ?? "HEAD détachée"}</span>
+              <span class="font-medium text-text">{current().branch ?? "Detached HEAD"}</span>
               <Show when={current().upstream}>
                 ↑{current().ahead} ↓{current().behind}
               </Show>
@@ -259,20 +259,20 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         when={active()}
         fallback={
           <div class="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
-            <p>Ajoute un dépôt Git pour le gérer ici.</p>
+            <p>Add a Git repo to manage it here.</p>
             <button
               type="button"
               onClick={() => void addRepo()}
               class="h-8 rounded-md border border-border px-3 hover:text-text"
             >
-              Ajouter un dépôt
+              Add a repo
             </button>
           </div>
         }
       >
         <div
           role="toolbar"
-          aria-label="Vues"
+          aria-label="Views"
           class="flex gap-1.5 border-b border-border px-3 py-1.5"
         >
           <button
@@ -281,7 +281,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             onClick={() => setTab("changes")}
             class={chip}
           >
-            Modifications
+            Changes
           </button>
           <button
             type="button"
@@ -289,7 +289,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             onClick={() => setTab("history")}
             class={chip}
           >
-            Historique
+            History
           </button>
         </div>
         <Show
@@ -300,7 +300,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 <List
                   items={ready(log) ?? []}
                   {...loadState(log, refetchLog)}
-                  label="Historique"
+                  label="History"
                   selectedIndex={commitIndex()}
                   onSelect={setCommitIndex}
                   renderRow={(entry) => (
@@ -324,14 +324,14 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <section class="min-w-0 flex-1 overflow-auto">
                 <Show when={commitDiff.state === "pending"}>
                   <div class="p-3">
-                    <SkeletonText label="Diff du commit" lines={8} />
+                    <SkeletonText label="Commit diff" lines={8} />
                   </div>
                 </Show>
                 <For each={ready(commitDiff)}>
                   {(file) => (
                     <div class="border-b border-border">
                       <h3 class="bg-elev-2 px-3 py-1 text-xs font-medium">{file.path}</h3>
-                      <GitDiff diff={file} staged label={`Diff de ${file.path}`} />
+                      <GitDiff diff={file} staged label={`Diff of ${file.path}`} />
                     </div>
                   )}
                 </For>
@@ -345,12 +345,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 <List
                   items={rows()}
                   {...loadState(status, refetchStatus)}
-                  label="Fichiers modifiés"
+                  label="Changed files"
                   selectedIndex={selected()}
                   onSelect={setSelected}
                   onOpen={() => focusDiff()}
                   sectionOf={(row) => row.section}
-                  empty={<p class="p-4 text-sm text-muted">Rien à committer.</p>}
+                  empty={<p class="p-4 text-sm text-muted">Nothing to commit.</p>}
                   renderRow={(row) => (
                     <div class="flex w-full min-w-0 items-center gap-2">
                       <span class="w-4 shrink-0 text-center font-mono text-xs text-muted">
@@ -377,8 +377,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               >
                 <textarea
                   id="git-message"
-                  aria-label="Message de commit"
-                  placeholder="Message de commit"
+                  aria-label="Commit message"
+                  placeholder="Commit message"
                   rows={3}
                   value={message()}
                   onInput={(event) => setMessage(event.currentTarget.value)}
@@ -388,9 +388,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       commit();
                     }
                     if (event.key === "Escape")
-                      document
-                        .querySelector<HTMLElement>('[aria-label="Fichiers modifiés"]')
-                        ?.focus();
+                      document.querySelector<HTMLElement>('[aria-label="Changed files"]')?.focus();
                   }}
                   class="resize-y rounded-md border border-border bg-bg p-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
                 />
@@ -401,7 +399,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       checked={amend()}
                       onChange={(event) => setAmend(event.currentTarget.checked)}
                     />{" "}
-                    Modifier le dernier commit
+                    Amend last commit
                   </label>
                   <label class="flex items-center gap-1">
                     <input
@@ -409,7 +407,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       checked={signOff()}
                       onChange={(event) => setSignOff(event.currentTarget.checked)}
                     />{" "}
-                    Signer (Signed-off-by)
+                    Sign off (Signed-off-by)
                   </label>
                   <button
                     type="submit"
@@ -432,7 +430,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 staged={current()?.staged ?? false}
                 onApply={applyLines}
                 onLeave={() =>
-                  document.querySelector<HTMLElement>('[aria-label="Fichiers modifiés"]')?.focus()
+                  document.querySelector<HTMLElement>('[aria-label="Changed files"]')?.focus()
                 }
                 label="Diff"
               />
@@ -443,7 +441,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       <Show when={active()}>
         <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
           <span class="flex items-center gap-1">
-            <Shortcut keys="space" /> indexer
+            <Shortcut keys="space" /> stage
           </span>
           <span class="flex items-center gap-1">
             <Shortcut keys="enter" /> diff

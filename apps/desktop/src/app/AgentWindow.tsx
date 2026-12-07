@@ -18,7 +18,7 @@ export function AgentWindow(): JSX.Element {
   const close = () => {
     commands
       .closeAgentWindow()
-      .catch((error: unknown) => showError(error, "Impossible de fermer la fenêtre."));
+      .catch((error: unknown) => showError(error, "Couldn't close the window."));
   };
   onMount(() => {
     const stops = [

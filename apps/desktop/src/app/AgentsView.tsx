@@ -11,9 +11,9 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of the Agents module; listed in the help screen. */
 export const AGENT_KEYS = [
-  { keys: ["@"], title: "Référencer un block dans le message" },
-  { keys: ["/"], title: "Ajouter une skill (en début de message)" },
-  { keys: ["y", "n"], title: "Accepter / refuser l'action proposée" },
+  { keys: ["@"], title: "Reference a block in the message" },
+  { keys: ["/"], title: "Add a skill (at the start of the message)" },
+  { keys: ["y", "n"], title: "Accept / decline the proposed action" },
 ];
 
 /** Starts a chat and returns its id, or null (the toast says why). */
@@ -28,7 +28,7 @@ export async function startChat(message: AgentMessage): Promise<string | null> {
       clock(),
     );
   } catch (failure) {
-    showToast(errorMessage(failure, "L'agent n'a pas pu démarrer."), "error");
+    showToast(errorMessage(failure, "The agent couldn't start."), "error");
     return null;
   }
 }
@@ -50,7 +50,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
       >
         <div class="border-b border-border p-3">
           <AgentComposer
-            placeholder="Sur quoi on travaille ?"
+            placeholder="What are we working on?"
             chooseProvider
             onSend={async (message) => {
               const id = await startChat(message);
@@ -73,7 +73,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
               const chat = ready(chats)?.[index];
               if (chat) openBlock(chat.id, inNewPane, props.paneIndex);
             }}
-            empty={<p class="p-4 text-sm text-muted">Aucune conversation.</p>}
+            empty={<p class="p-4 text-sm text-muted">No conversations.</p>}
             renderRow={(chat) => (
               <div class="flex w-full min-w-0 items-center gap-2">
                 <span class="truncate">{displayTitle(chat)}</span>
@@ -85,12 +85,12 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
           />
         </div>
       </section>
-      <section aria-label="Conversation ouverte" class="min-w-0 flex-1 overflow-auto p-5">
+      <section aria-label="Open conversation" class="min-w-0 flex-1 overflow-auto p-5">
         <Show
           when={current()}
           keyed
           fallback={
-            <p class="text-muted">Écris ce que tu veux faire, l'agent cherche dans ton espace.</p>
+            <p class="text-muted">Say what you want to do. The agent searches your workspace.</p>
           }
         >
           {(id) => <AgentChat id={id} />}

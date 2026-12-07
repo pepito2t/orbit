@@ -125,18 +125,18 @@ describe("App keyboard journey", () => {
 
     press({ key: "g", code: "KeyG" });
     press({ key: "t", code: "KeyT" });
-    const tasks = await screen.findByRole("listbox", { name: "Tâches" });
+    const tasks = await screen.findByRole("listbox", { name: "Tasks" });
     await waitFor(() => expect(document.activeElement).toBe(tasks));
 
     press({ key: "\\", code: "Backslash", ctrlKey: true });
-    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tâches" })).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tasks" })).toHaveLength(2));
     await waitFor(() => expect(focusedPaneIndex()).toBe("1"));
 
     press({ key: "H", code: "KeyH", shiftKey: true });
     await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
 
     press({ key: "Escape", code: "Escape", ctrlKey: true });
-    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tâches" })).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tasks" })).toHaveLength(1));
     await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
 
     press({ key: "k", code: "KeyK", ctrlKey: true });
@@ -151,7 +151,7 @@ describe("App keyboard journey", () => {
     await waitFor(() => expect(document.activeElement).toBe(opened));
 
     press({ key: "?", code: "Slash", shiftKey: true });
-    await screen.findByRole("dialog", { name: "Raccourcis clavier" });
+    await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
     press({ key: "Escape", code: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opened));
@@ -160,7 +160,7 @@ describe("App keyboard journey", () => {
     press({ key: "d", code: "KeyD" });
     await screen.findByRole("listbox", { name: "Docs" });
     press({ key: "c", code: "KeyC" });
-    const titleInput = await screen.findByRole("textbox", { name: "Titre" });
+    const titleInput = await screen.findByRole("textbox", { name: "Title" });
     await waitFor(() => expect(document.activeElement).toBe(titleInput));
     fireEvent.input(titleInput, { target: { value: "Spec des notifications" } });
     fireEvent.submit(titleInput.closest("form") as HTMLFormElement);
@@ -170,7 +170,7 @@ describe("App keyboard journey", () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(created));
 
-    screen.getByRole("button", { name: "Thème clair / sombre" }).focus();
+    screen.getByRole("button", { name: "Light / dark theme" }).focus();
     press({ key: "Escape", code: "Escape" });
     expect(document.activeElement).toBe(created);
 
@@ -192,11 +192,11 @@ describe("App keyboard journey", () => {
     const heading = await screen.findByRole("heading", { level: 1 });
     heading.focus();
     press({ key: "Enter", code: "Enter" });
-    const titleField = await screen.findByRole("textbox", { name: "Titre" });
+    const titleField = await screen.findByRole("textbox", { name: "Title" });
     await waitFor(() => expect(document.activeElement).toBe(titleField));
     fireEvent.input(titleField, { target: { value: "   " } });
     fireEvent.keyDown(titleField, { key: "Enter", code: "Enter" });
-    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Titre" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull());
     expect(renames).toEqual([]);
   });
 });

@@ -26,10 +26,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     try {
       await commands.commentOnForgeItem(props.id, comment());
       setComment("");
-      showToast("Commentaire publié", "success");
+      showToast("Comment posted", "success");
     } catch (failure) {
       console.error("comment failed", failure);
-      showToast(errorMessage(failure, "Commentaire non publié."), "error");
+      showToast(errorMessage(failure, "Couldn't post the comment."), "error");
     } finally {
       setSending(false);
     }
@@ -44,19 +44,19 @@ export function ForgePanel(props: { id: string }): JSX.Element {
           fallback={<SkeletonText label="Pull request" lines={3} />}
         >
           <p class="rounded-lg border border-dashed border-border p-4 text-muted">
-            Connecte le compte GitHub / GitLab de ce dépôt pour voir son état sur cet appareil.
+            Connect the GitHub / GitLab account for this repo to see its status on this device.
           </p>
         </Show>
       }
     >
       {(known) => (
-        <section aria-label="État" class="flex flex-col gap-3 rounded-lg border border-border">
+        <section aria-label="Status" class="flex flex-col gap-3 rounded-lg border border-border">
           <ForgeDetails item={known()} gitlab={gitlab()} />
           <Show when={!gitlab()}>
             <div class="flex flex-col gap-2 border-t border-border p-4">
               <textarea
-                aria-label="Commentaire"
-                placeholder="Commenter sur GitHub…"
+                aria-label="Comment"
+                placeholder="Comment on GitHub…"
                 rows={3}
                 value={comment()}
                 onInput={(event) => setComment(event.currentTarget.value)}
@@ -77,10 +77,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                 >
                   {sending() ? (
                     <>
-                      <Spinner /> Publication…
+                      <Spinner /> Posting…
                     </>
                   ) : (
-                    "Commenter"
+                    "Comment"
                   )}
                 </button>
               </div>

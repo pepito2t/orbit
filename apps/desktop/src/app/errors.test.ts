@@ -3,22 +3,20 @@ import { errorMessage } from "./errors";
 
 describe("errorMessage", () => {
   it("uses the backend's words, explains the other kinds, falls back otherwise", () => {
-    expect(errorMessage({ kind: "Invalid", message: "Adresse invalide" }, "x")).toBe(
-      "Adresse invalide",
+    expect(errorMessage({ kind: "Invalid", message: "Invalid address" }, "x")).toBe(
+      "Invalid address",
     );
-    expect(errorMessage({ kind: "NotFound" }, "x")).toContain("Introuvable");
-    expect(errorMessage({ kind: "Conflict" }, "x")).toContain("recharge");
-    expect(errorMessage({ kind: "Internal" }, "Envoi impossible.")).toMatch(
-      /^Envoi impossible\. Erreur interne/,
+    expect(errorMessage({ kind: "NotFound" }, "x")).toContain("Not found");
+    expect(errorMessage({ kind: "Conflict" }, "x")).toContain("reload");
+    expect(errorMessage({ kind: "Internal" }, "Couldn't send.")).toMatch(
+      /^Couldn't send\. Internal error/,
     );
-    expect(errorMessage(new Error("Failed to fetch"), "Envoi impossible.")).toBe(
-      "Envoi impossible.",
-    );
+    expect(errorMessage(new Error("Failed to fetch"), "Couldn't send.")).toBe("Couldn't send.");
     const wrapped = new Error("Unknown error", { cause: { kind: "NotFound" } });
-    expect(errorMessage(wrapped, "x")).toContain("Introuvable");
-    expect(errorMessage(new Error("Unknown error", { cause: {} }), "Chargement impossible.")).toBe(
-      "Chargement impossible.",
+    expect(errorMessage(wrapped, "x")).toContain("Not found");
+    expect(errorMessage(new Error("Unknown error", { cause: {} }), "Couldn't load.")).toBe(
+      "Couldn't load.",
     );
-    expect(errorMessage(undefined, "Envoi impossible.")).toBe("Envoi impossible.");
+    expect(errorMessage(undefined, "Couldn't send.")).toBe("Couldn't send.");
   });
 });

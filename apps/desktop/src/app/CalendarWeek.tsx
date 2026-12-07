@@ -3,7 +3,7 @@ import type { EventView } from "../bindings";
 import { eventColor, localDay, localTime } from "./calendar";
 
 const HOUR = 44;
-const dayName = new Intl.DateTimeFormat("fr-CH", { weekday: "short", day: "numeric" });
+const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
 
 /** Monday of the week containing `day`, local midnight. */
 export function weekStart(day: Date): Date {
@@ -107,7 +107,7 @@ export function CalendarWeek(props: {
       class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
       classList={{ "opacity-50 line-through": event.declined }}
     >
-      <span class="font-medium">{event.title || "(sans titre)"}</span>
+      <span class="font-medium">{event.title || "(untitled)"}</span>
       <Show when={!compact && event.start}>
         {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
       </Show>
@@ -119,7 +119,7 @@ export function CalendarWeek(props: {
       data-week
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the week takes the keys (j/k, ←/→, Enter) like the agenda list.
       tabIndex={0}
-      aria-label="Semaine"
+      aria-label="Week"
       class="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
     >
       <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-xs">

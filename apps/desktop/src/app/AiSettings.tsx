@@ -49,11 +49,10 @@ function Providers(props: { preset?: string }): JSX.Element {
     try {
       const found = await commands.aiModels(config, key() || null);
       setModels(found);
-      if (found.length === 0)
-        showToast("Ce fournisseur ne liste aucun modèle : saisis-le à la main.");
+      if (found.length === 0) showToast("This provider doesn't list any models: type the name in.");
       else if (!config.model && found[0]) update({ model: found[0] });
     } catch (failure) {
-      showToast(errorMessage(failure, "Liste des modèles indisponible."), "error");
+      showToast(errorMessage(failure, "Couldn't load the model list."), "error");
     } finally {
       setLoadingModels(false);
     }
@@ -72,9 +71,9 @@ function Providers(props: { preset?: string }): JSX.Element {
       setForm(null);
       setKey("");
       await refetch();
-      showToast("Fournisseur enregistré", "success");
+      showToast("Provider saved", "success");
     } catch (failure) {
-      showToast(errorMessage(failure, "Enregistrement impossible."), "error");
+      showToast(errorMessage(failure, "Couldn't save."), "error");
     } finally {
       setBusy(false);
     }
@@ -84,18 +83,17 @@ function Providers(props: { preset?: string }): JSX.Element {
       await commands.removeAiProvider(id);
       await refetch();
     } catch (failure) {
-      showToast(errorMessage(failure, "Suppression impossible."), "error");
+      showToast(errorMessage(failure, "Couldn't delete."), "error");
     }
   };
 
   return (
     <div class="flex flex-col gap-3">
       <div>
-        <h3 class="font-medium">Fournisseurs IA</h3>
+        <h3 class="font-medium">AI providers</h3>
         <p class="mt-1 text-muted">
-          Les agents appellent le fournisseur choisi depuis cet ordinateur ; les clés restent dans
-          le trousseau du système. Ce que l'agent lit (docs, tâches, et le mail si tu l'autorises)
-          est envoyé à ce fournisseur.
+          Agents call the chosen provider from this computer; keys stay in the system keychain. What
+          the agent reads (docs, tasks, and mail if you allow it) is sent to that provider.
         </p>
       </div>
       <For each={ready(providers)}>
@@ -105,17 +103,17 @@ function Providers(props: { preset?: string }): JSX.Element {
               <p class="font-medium">{entry.config.label}</p>
               <p class="truncate text-xs text-muted">
                 {entry.config.model} · {entry.config.base_url}
-                {entry.config.reads_mail ? " · lit le mail" : ""}
-                {entry.config.reads_calendar ? " · lit l'agenda" : ""}
-                {entry.has_key ? "" : " · sans clé"}
+                {entry.config.reads_mail ? " · reads mail" : ""}
+                {entry.config.reads_calendar ? " · reads calendar" : ""}
+                {entry.has_key ? "" : " · no key"}
               </p>
             </div>
             <button type="button" class={smallButton} onClick={() => setForm({ ...entry.config })}>
-              Modifier
+              Edit
             </button>
             <button
               type="button"
-              aria-label={`Supprimer ${entry.config.label}`}
+              aria-label={`Delete ${entry.config.label}`}
               class={smallButton}
               onClick={() => void remove(entry.config.id)}
             >
@@ -154,7 +152,7 @@ function Providers(props: { preset?: string }): JSX.Element {
             }}
           >
             <label class="flex flex-col gap-1 text-xs text-muted">
-              Nom
+              Name
               <input
                 {...NO_TEXT_ASSIST}
                 class={field}
@@ -163,7 +161,7 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
             </label>
             <label class="flex flex-col gap-1 text-xs text-muted">
-              Adresse de l'API
+              API address
               <input
                 {...NO_TEXT_ASSIST}
                 class={field}
@@ -173,7 +171,7 @@ function Providers(props: { preset?: string }): JSX.Element {
             </label>
             <label class="flex flex-col gap-1 text-xs text-muted">
               <span class="flex items-center justify-between gap-2">
-                <span>Clé API {current().id ? "(laisser vide pour garder l'actuelle)" : ""}</span>
+                <span>API key {current().id ? "(leave empty to keep the current one)" : ""}</span>
                 <Show when={keyUrl()}>
                   {(url) => (
                     <button
@@ -181,7 +179,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                       class="text-accent hover:underline"
                       onClick={() => openExternal(url())}
                     >
-                      Créer une clé ↗
+                      Create a key ↗
                     </button>
                   )}
                 </Show>
@@ -195,14 +193,14 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
             </label>
             <div class="flex flex-col gap-1 text-xs text-muted">
-              <label for="ai-model">Modèle</label>
+              <label for="ai-model">Model</label>
               <div class="flex gap-2">
                 <input
                   {...NO_TEXT_ASSIST}
                   id="ai-model"
                   list="ai-models"
                   class={`${field} min-w-0 flex-1`}
-                  placeholder="Charge la liste ou saisis le nom du modèle"
+                  placeholder="Load the list or type the model name"
                   value={current().model}
                   onInput={(event) => update({ model: event.currentTarget.value })}
                 />
@@ -215,11 +213,11 @@ function Providers(props: { preset?: string }): JSX.Element {
                   disabled={loadingModels()}
                   onClick={() => void loadModels()}
                 >
-                  {loadingModels() ? "Chargement…" : "Charger les modèles"}
+                  {loadingModels() ? "Loading…" : "Load models"}
                 </button>
               </div>
               <Show when={models().length > 0}>
-                <span>{models().length} modèles disponibles : choisis dans la liste du champ.</span>
+                <span>{models().length} models available: pick one from the field's list.</span>
               </Show>
             </div>
             <label class="flex items-start gap-2 text-sm">
@@ -230,10 +228,10 @@ function Providers(props: { preset?: string }): JSX.Element {
                 onChange={(event) => update({ reads_mail: event.currentTarget.checked })}
               />
               <span>
-                Autoriser la lecture de mes mails
+                Allow reading my mail
                 <span class="block text-xs text-muted">
-                  Les mails que l'agent cherche ou lit sont envoyés à ce fournisseur. Sans cette
-                  case, l'agent n'a pas d'outil mail.
+                  Mail the agent searches or reads is sent to this provider. Without this box, the
+                  agent has no mail tool.
                 </span>
               </span>
             </label>
@@ -245,19 +243,19 @@ function Providers(props: { preset?: string }): JSX.Element {
                 onChange={(event) => update({ reads_calendar: event.currentTarget.checked })}
               />
               <span>
-                Autoriser la lecture de mon agenda
+                Allow reading my calendar
                 <span class="block text-xs text-muted">
-                  Les événements que l'agent consulte sont envoyés à ce fournisseur. Sans cette
-                  case, l'agent n'a pas d'outil agenda.
+                  Events the agent looks at are sent to this provider. Without this box, the agent
+                  has no calendar tool.
                 </span>
               </span>
             </label>
             <div class="flex gap-2">
               <button type="submit" disabled={busy()} class={primaryButton}>
-                Enregistrer
+                Save
               </button>
               <button type="button" class={smallButton} onClick={() => setForm(null)}>
-                Annuler
+                Cancel
               </button>
             </div>
           </form>
@@ -275,9 +273,9 @@ function Skills(): JSX.Element {
   const save = async () => {
     try {
       await commands.saveAgentSkills(list());
-      showToast("Skills enregistrées", "success");
+      showToast("Skills saved", "success");
     } catch (failure) {
-      showToast(errorMessage(failure, "Enregistrement impossible."), "error");
+      showToast(errorMessage(failure, "Couldn't save."), "error");
     }
   };
 
@@ -286,7 +284,7 @@ function Skills(): JSX.Element {
       <div>
         <h3 class="font-medium">Skills</h3>
         <p class="mt-1 text-muted">
-          Des instructions sauvegardées, ajoutées à un message avec <kbd>/nom</kbd>.
+          Saved instructions, added to a message with <kbd>/name</kbd>.
         </p>
       </div>
       <For each={list()}>
@@ -295,15 +293,15 @@ function Skills(): JSX.Element {
             <div class="flex gap-2">
               <input
                 {...NO_TEXT_ASSIST}
-                aria-label="Nom de la skill"
-                placeholder="nom"
+                aria-label="Skill name"
+                placeholder="name"
                 class={`${field} flex-1`}
                 value={skill.name}
                 onChange={(event) => change(index(), { name: event.currentTarget.value })}
               />
               <button
                 type="button"
-                aria-label={`Supprimer la skill ${skill.name}`}
+                aria-label={`Delete skill ${skill.name}`}
                 class={smallButton}
                 onClick={() => mutate(list().filter((_, at) => at !== index()))}
               >
@@ -329,7 +327,7 @@ function Skills(): JSX.Element {
           + Skill
         </button>
         <button type="button" class={smallButton} onClick={() => void save()}>
-          Enregistrer les skills
+          Save skills
         </button>
       </div>
     </div>
