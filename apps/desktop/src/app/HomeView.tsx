@@ -55,7 +55,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
-  const [feed] = createResource(
+  const [feed, { refetch: refetchFeed }] = createResource(
     () => ({ read: readState(), kinds: kinds(), version: dataVersion() }),
     ({ read, kinds }) => commands.homeFeed(read, kinds),
   );
@@ -186,7 +186,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         <div class="min-h-0 flex-1">
           <List
             items={items()}
-            {...loadState(feed)}
+            {...loadState(feed, refetchFeed)}
             label="Home"
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}

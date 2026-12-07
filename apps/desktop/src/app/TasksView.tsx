@@ -15,7 +15,7 @@ import { commands } from "../bindings";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { dataVersion, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, displayTitle, loadState, ready } from "./blocks";
 import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
@@ -32,7 +32,9 @@ const toggleButton =
   "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text";
 
 export function TasksView(props: TasksViewProps): JSX.Element {
-  const [tasks] = createResource(dataVersion, () => commands.listTaskSummaries());
+  const [tasks, { refetch: refetchTasks }] = createResource(dataVersion, () =>
+    commands.listTaskSummaries(),
+  );
   const sorted = createMemo(() => sortTasks(ready(tasks) ?? []));
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const selected = createMemo(() => {
@@ -74,8 +76,8 @@ export function TasksView(props: TasksViewProps): JSX.Element {
       </header>
       <div class="min-h-0 flex-1">
         <Switch>
-          <Match when={taskView() === "board" && loadState(tasks).error}>
-            {(message) => <ErrorState message={message()} onRetry={notifyDataChanged} />}
+          <Match when={taskView() === "board" && loadState(tasks, refetchTasks).error}>
+            {(message) => <ErrorState message={message()} onRetry={refetchTasks} />}
           </Match>
           <Match when={taskView() === "board" && tasks.state === "pending"}>
             <SkeletonRows label="Tâches" />
@@ -86,7 +88,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           <Match when={taskView() === "list"}>
             <List
               items={sorted()}
-              {...loadState(tasks)}
+              {...loadState(tasks, refetchTasks)}
               label="Tâches"
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(sorted()[index]?.block.id ?? null)}

@@ -62,7 +62,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   };
   const [tab, setTab] = createSignal<"changes" | "history">("changes");
 
-  const [status] = createResource(
+  const [status, { refetch: refetchStatus }] = createResource(
     () => (active() ? { repo: active() as string, version: version() } : false),
     ({ repo }) => commands.gitStatus(repo),
   );
@@ -90,7 +90,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       commands.gitDiff(path, row.file.path, row.staged, row.file.untracked),
   );
 
-  const [log] = createResource(
+  const [log, { refetch: refetchLog }] = createResource(
     () =>
       active() && tab() === "history" ? { repo: active() as string, version: version() } : false,
     ({ repo }) => commands.gitLog(repo),
@@ -286,7 +286,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <section class="flex min-w-0 flex-1 flex-col border-r border-border">
                 <List
                   items={ready(log) ?? []}
-                  {...loadState(log)}
+                  {...loadState(log, refetchLog)}
                   label="Historique"
                   selectedIndex={commitIndex()}
                   onSelect={setCommitIndex}
@@ -331,7 +331,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <div class="min-h-0 flex-1">
                 <List
                   items={rows()}
-                  {...loadState(status)}
+                  {...loadState(status, refetchStatus)}
                   label="Fichiers modifiés"
                   selectedIndex={selected()}
                   onSelect={setSelected}

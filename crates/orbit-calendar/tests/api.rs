@@ -265,6 +265,14 @@ async fn guests_are_invited_only_when_asked_and_meet_reminders_repeat_are_sent()
     input.reminders = Some(vec![10, 60]);
     input.busy = false;
     input.color_id = Some("7".into());
+    assert!(
+        client
+            .create("good", "primary@gmail.com", &input, true)
+            .await
+            .is_err(),
+        "a repeating timed event without a time zone"
+    );
+    input.time_zone = Some("Europe/Zurich".into());
     client
         .create("good", "primary@gmail.com", &input, true)
         .await
@@ -292,6 +300,11 @@ async fn guests_are_invited_only_when_asked_and_meet_reminders_repeat_are_sent()
     assert_eq!(body["recurrence"], json!(["RRULE:FREQ=WEEKLY;BYDAY=MO"]));
     assert_eq!(body["reminders"]["overrides"][1]["minutes"], 60);
     assert_eq!(body["transparency"], "transparent");
+    assert_eq!(body["start"]["timeZone"], "Europe/Zurich");
+    assert!(
+        body.get("visibility").is_none(),
+        "default visibility is not forced"
+    );
 
     client
         .create("good", "primary@gmail.com", &input, false)
@@ -359,4 +372,54 @@ async fn answering_an_invitation_changes_only_my_answer() {
         .respond("good", "primary@gmail.com", "inv", "peut-être")
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn an_edit_keeps_what_the_form_did_not_change() {
+    let seen = Seen::default();
+    let client = CalendarClient::new(&Endpoints {
+        api: fake_google(seen.clone()).await,
+    })
+    .unwrap();
+    let mut input = EventInput::simple(
+        "Revue",
+        When::At(datetime!(2026-12-10 10:00 UTC)),
+        When::At(datetime!(2026-12-10 11:00 UTC)),
+    );
+    // Luc removed, Ana added; Camille (the organizer, who accepted) stays as she was.
+    input.attendees = vec!["CAMILLE@x.com".into(), "ana@x.com".into()];
+    input.add_meet = true;
+    let updated = client
+        .update("good", "primary@gmail.com", "inv", &input, false)
+        .await
+        .unwrap();
+    let request = seen.lock().unwrap().last().cloned().unwrap();
+    assert!(request.starts_with("patch sendUpdates=none"), "{request}");
+    let body: Value = serde_json::from_str(
+        request
+            .split_once(' ')
+            .unwrap()
+            .1
+            .split_once(' ')
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(
+        body["attendees"],
+        json!([
+            { "email": "camille@x.com", "organizer": true, "responseStatus": "accepted" },
+            { "email": "me@x.com", "self": true, "responseStatus": "needsAction" },
+            { "email": "ana@x.com" }
+        ])
+    );
+    assert_eq!(
+        body["visibility"], "default",
+        "private becomes default only because the form says so"
+    );
+    assert!(
+        body.get("conferenceData").is_none(),
+        "the existing Meet is kept, not recreated"
+    );
+    assert_eq!(updated.attendees.len(), 3);
 }

@@ -520,6 +520,8 @@ export type EventDraft_Deserialize = {
 	busy: boolean,
 	color_id?: string | null,
 	private: boolean,
+	/**  The user's IANA time zone ("Europe/Zurich"): a repeating event follows it across DST. */
+	time_zone?: string | null,
 };
 
 /**
@@ -545,6 +547,8 @@ export type EventDraft_Serialize = {
 	busy: boolean,
 	color_id: string | null,
 	private: boolean,
+	/**  The user's IANA time zone ("Europe/Zurich"): a repeating event follows it across DST. */
+	time_zone: string | null,
 };
 
 /**  What a change on a recurring event applies to. */

@@ -27,7 +27,7 @@ interface ModuleViewProps {
 
 export function ModuleView(props: ModuleViewProps): JSX.Element {
   const meta = () => moduleMeta(props.module);
-  const [blocks] = createResource(
+  const [blocks, { refetch: refetchBlocks }] = createResource(
     () => ({ kind: meta().kind, version: dataVersion(), mail: props.module === "mail" }),
     async ({ kind, mail }) => (mail ? [] : commands.listBlocks(kind, LIST_LIMIT)),
   );
@@ -54,7 +54,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
       >
         <List
           items={items()}
-          {...loadState(blocks)}
+          {...loadState(blocks, refetchBlocks)}
           label={meta().label}
           selectedIndex={selected()}
           onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}

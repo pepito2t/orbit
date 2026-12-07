@@ -106,6 +106,44 @@ describe("CalendarView", () => {
     );
   });
 
+  it("keeps the keyboard when switching to the week and back", async () => {
+    localStorage.removeItem("orbit.calendar.view");
+    const ranges: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "calendar_accounts") {
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      }
+      if (command === "events") {
+        ranges.push((args as { from: string }).from);
+        return [event("e1", "Point budget", true)];
+      }
+      return command === "calendars" ? [] : null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    fireEvent.keyDown(list, { key: "w" });
+    const week = await screen.findByRole("region", { name: "Semaine" });
+    await waitFor(() => expect(document.activeElement).toBe(week));
+    const before = ranges.length;
+    fireEvent.keyDown(week, { key: "ArrowRight" });
+    await waitFor(() => expect(ranges.length).toBeGreaterThan(before));
+    expect(new Date(ranges.at(-1) as string).getTime()).toBeGreaterThan(
+      new Date(ranges[before - 1] as string).getTime(),
+    );
+    fireEvent.keyDown(week, { key: "w" });
+    await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Agenda"));
+    localStorage.removeItem("orbit.calendar.view");
+  });
+
   it("asks to reconnect Google when the calendar permission is missing", async () => {
     mockIPC((command) => {
       if (command === "calendar_accounts") {

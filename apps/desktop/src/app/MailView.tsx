@@ -74,7 +74,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   // An account removed meanwhile: back to all.
   const activeAccount = () =>
     switchable().some((entry) => entry.id === account()) ? account() : null;
-  const [threads] = createResource(
+  const [threads, { refetch: refetchThreads }] = createResource(
     () => ({ box: box(), account: activeAccount(), version: dataVersion() }),
     async ({ box, account }) => {
       // Archived mail of both categories: Signal first is rarely what one looks for, so merge.
@@ -299,7 +299,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         <div class="min-h-0 flex-1">
           <List
             items={items()}
-            {...loadState(threads)}
+            {...loadState(threads, refetchThreads)}
             label={BOXES.find((entry) => entry.value === box())?.label ?? "Mail"}
             rowHeight={56}
             selectedIndex={selected()}

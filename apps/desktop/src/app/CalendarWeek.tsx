@@ -69,7 +69,9 @@ export function CalendarWeek(props: {
   );
   const today = localDay(new Date());
   let scroller: HTMLDivElement | undefined;
-  queueMicrotask(() => scroller?.scrollTo({ top: HOUR * 7 }));
+  queueMicrotask(() => {
+    if (scroller) scroller.scrollTop = HOUR * 7;
+  });
 
   const eventButton = (event: EventView, style: JSX.CSSProperties, compact: boolean) => (
     <button
@@ -93,7 +95,13 @@ export function CalendarWeek(props: {
   );
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <section
+      data-week
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the week takes the keys (j/k, ←/→, Enter) like the agenda list.
+      tabIndex={0}
+      aria-label="Semaine"
+      class="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
+    >
       <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-xs">
         <span />
         <For each={days()}>
@@ -156,6 +164,6 @@ export function CalendarWeek(props: {
           </For>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

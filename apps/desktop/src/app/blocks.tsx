@@ -61,7 +61,7 @@ export const displayTitle = (block: Pick<Block, "title">): string => block.title
  * Views show `resource.error` themselves and read the value through this.
  */
 /** A list's loading and error states: grey rows on first load, a message and a retry button. */
-export function loadState(resource: Resource<unknown>, retry: () => void = notifyDataChanged) {
+export function loadState(resource: Resource<unknown>, retry: () => void) {
   return {
     loading: resource.state === "pending",
     error: resource.error ? errorMessage(resource.error, "Chargement impossible.") : null,

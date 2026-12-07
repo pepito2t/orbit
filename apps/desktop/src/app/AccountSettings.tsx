@@ -31,8 +31,8 @@ export function AccountSettings(): JSX.Element {
         <h3 class="font-medium">Ton compte Orbit</h3>
         <p class="mt-1 text-muted">
           Ton identité dans Orbit et la synchronisation entre tes appareils. Il est créé avec
-          GitHub, mais n'y lit rien : pour travailler avec tes dépôts, issues et PR, lie un compte
-          dans Apps.
+          GitHub, qui ne lui donne que ton profil et ton adresse e-mail : pour travailler avec tes
+          dépôts, issues et PR, lie un compte dans Apps.
         </p>
       </div>
       <Show when={ready(user)}>

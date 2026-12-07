@@ -510,6 +510,8 @@ pub struct EventDraft {
     pub busy: bool,
     pub color_id: Option<String>,
     pub private: bool,
+    /// The user's IANA time zone ("Europe/Zurich"): a repeating event follows it across DST.
+    pub time_zone: Option<String>,
 }
 
 /// What a change on a recurring event applies to.
@@ -580,6 +582,11 @@ fn input(draft: &EventDraft, with_repeat: bool) -> Result<EventInput, CommandErr
         busy: draft.busy,
         color_id: draft.color_id.clone(),
         private: draft.private,
+        time_zone: if draft.all_day {
+            None
+        } else {
+            clean(&draft.time_zone)
+        },
     })
 }
 
@@ -600,6 +607,9 @@ fn offline(error: CalendarError) -> CommandError {
         CalendarError::NotInvited => CommandError::invalid("Tu n'es pas invité à cet événement."),
         CalendarError::Protocol(detail) if detail.starts_with("invalid guest") => {
             CommandError::invalid("Une adresse d'invité est invalide.")
+        }
+        CalendarError::Protocol(detail) if detail.contains("time zone") => {
+            CommandError::invalid("Fuseau horaire inconnu : un événement répété en a besoin.")
         }
         other => CommandError::internal(other),
     }
@@ -826,6 +836,7 @@ mod tests {
             busy: true,
             color_id: None,
             private: false,
+            time_zone: Some("Europe/Zurich".into()),
         }
     }
 

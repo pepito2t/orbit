@@ -84,9 +84,16 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   const [view, setViewState] = createSignal<"agenda" | "week">(
     localStorage.getItem(VIEW_KEY) === "week" ? "week" : "agenda",
   );
+  let root: HTMLElement | undefined;
+  /** Switching view moves the focus with it, so the keys keep working. */
   const setView = (next: "agenda" | "week") => {
     setViewState(next);
     localStorage.setItem(VIEW_KEY, next);
+    queueMicrotask(() =>
+      root
+        ?.querySelector<HTMLElement>(next === "week" ? "[data-week]" : '[role="listbox"]')
+        ?.focus(),
+    );
   };
   const [week, setWeek] = createSignal(weekStart(new Date()));
   const moveWeek = (step: number) => {
@@ -94,7 +101,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     next.setDate(next.getDate() + 7 * step);
     setWeek(next);
   };
-  const [events] = createResource(
+  const [events, { refetch: refetchEvents }] = createResource(
     () => ({ account: activeAccount(), version: dataVersion(), view: view(), week: week() }),
     ({ account, view, week }) => {
       const now = new Date();
@@ -226,6 +233,12 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       setView(view() === "week" ? "agenda" : "week");
     } else if (view() === "week" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
       moveWeek(event.key === "ArrowLeft" ? -1 : 1);
+    } else if (view() === "week" && ["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) {
+      const step = event.key === "j" || event.key === "ArrowDown" ? 1 : -1;
+      const next = items()[Math.min(Math.max(selected() + step, 0), items().length - 1)];
+      if (next) setSelectedId(keyOf(next));
+    } else if (view() === "week" && event.key === "Enter" && chosen) {
+      edit(chosen);
     } else if ((event.key === "y" || event.key === "m" || event.key === "n") && chosen?.response) {
       respond(chosen, { y: "accepted", m: "tentative", n: "declined" }[event.key] as string);
     } else if ((event.key === "#" || event.key === "Backspace") && chosen) {
@@ -241,6 +254,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   return (
     <div class="flex h-full min-h-0">
       <section
+        ref={root}
         aria-label="Calendrier"
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border"
@@ -362,7 +376,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
           <List
             items={items()}
-            {...loadState(events)}
+            {...loadState(events, refetchEvents)}
             label="Agenda"
             rowHeight={48}
             selectedIndex={selected()}

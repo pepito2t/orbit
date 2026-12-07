@@ -73,7 +73,7 @@ export function NotificationBell(): JSX.Element {
 }
 
 export function NotificationsDialog(): JSX.Element {
-  const [list] = createResource(
+  const [list, { refetch: refetchList }] = createResource(
     () => (notificationsOpen() ? notificationsVersion() + 1 : false),
     () => commands.listNotifications(),
   );
@@ -133,7 +133,7 @@ export function NotificationsDialog(): JSX.Element {
       <div ref={listArea} class="min-h-0 flex-1">
         <List
           items={items()}
-          {...loadState(list)}
+          {...loadState(list, refetchList)}
           label="Notifications"
           rowHeight={52}
           selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}

@@ -34,7 +34,7 @@ export async function startChat(message: AgentMessage): Promise<string | null> {
 }
 
 export function AgentsView(props: { paneIndex: number }): JSX.Element {
-  const [chats] = createResource(
+  const [chats, { refetch: refetchChats }] = createResource(
     () => ({ data: dataVersion(), agents: agentVersion() }),
     () => commands.listBlocks("agent_chat", 200),
   );
@@ -62,7 +62,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
         <div class="min-h-0 flex-1">
           <List
             items={ready(chats) ?? []}
-            {...loadState(chats)}
+            {...loadState(chats, refetchChats)}
             label="Conversations"
             selectedIndex={selected()}
             onSelect={(index) => {

@@ -1,6 +1,16 @@
 # Changelog
 
 
+## Après la Phase 8 — Agenda complet, Apps, retours visuels
+
+À essayer :
+
+1. `g c` puis `c` : un événement avec invités (« Envoyer l'invitation » coché ou non), Google Meet, répétition, rappels, disponibilité, couleur, visibilité. `w` passe en vue Semaine (`←` / `→` changent de semaine, `j` / `k` d'événement, clic dans un créneau pour créer).
+2. Sur une invitation : `y` oui, `m` peut-être, `n` non. Sur un événement répété, `e` ou `#` demandent « cette occurrence » ou « toute la série ».
+3. Réglages › Apps : les apps liées à Orbit (Google, autre mail, GitHub, GitLab, Git, fournisseurs IA, Claude/MCP, coffres). WhatsApp, Slack, Notion… sont grisées « Bientôt ». Réglages › Compte Orbit : ton identité et la sync, distincte des comptes GitHub de travail.
+4. Réglages › Apps › Fournisseurs IA : « Autoriser la lecture de mon agenda », comme pour le mail.
+5. Les listes montrent des lignes grises au premier chargement ; une erreur s'affiche avec « Réessayer ». Les notifications distinguent succès (✓), information et erreur ; une erreur reste 8 s et se ferme.
+
 ## Phase 8 — Agents IA
 
 À essayer :

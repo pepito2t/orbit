@@ -201,6 +201,7 @@ export function toDraft(form: EventForm): EventDraft {
     busy: form.busy,
     color_id: form.colorId,
     private: form.private,
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
 

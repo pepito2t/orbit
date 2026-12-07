@@ -85,7 +85,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
 
-  const [inbox] = createResource(
+  const [inbox, { refetch: refetchInbox }] = createResource(
     () => ({ account: activeAccount(), version: dataVersion() }),
     ({ account }) => commands.forgeInbox(account),
   );
@@ -155,7 +155,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
         <div class="min-h-0 flex-1">
           <List
             items={items()}
-            {...loadState(inbox)}
+            {...loadState(inbox, refetchInbox)}
             label="Forges"
             rowHeight={52}
             selectedIndex={selected()}

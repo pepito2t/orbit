@@ -362,6 +362,8 @@ pub struct EventInput {
     pub busy: bool,
     pub color_id: Option<String>,
     pub private: bool,
+    /// The user's time zone (IANA). Google needs it to repeat a timed event across DST.
+    pub time_zone: Option<String>,
 }
 
 impl EventInput {
@@ -380,6 +382,7 @@ impl EventInput {
             busy: true,
             color_id: None,
             private: false,
+            time_zone: None,
         }
     }
 }
@@ -400,13 +403,16 @@ fn send_updates(notify: bool) -> &'static str {
 struct WireTimeOut {
     date: Option<String>,
     date_time: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    time_zone: Option<String>,
 }
 
-fn wire_time(when: When) -> Result<WireTimeOut, CalendarError> {
+fn wire_time(when: When, zone: Option<&str>) -> Result<WireTimeOut, CalendarError> {
     Ok(match when {
         When::Date(date) => WireTimeOut {
             date: Some(date.to_string()),
             date_time: None,
+            time_zone: None,
         },
         When::At(at) => WireTimeOut {
             date: None,
@@ -414,13 +420,39 @@ fn wire_time(when: When) -> Result<WireTimeOut, CalendarError> {
                 at.format(&Rfc3339)
                     .map_err(|error| CalendarError::Protocol(error.to_string()))?,
             ),
+            time_zone: zone.map(str::to_owned),
         },
     })
+}
+
+/// An IANA zone name ("Europe/Zurich"), the only kind Google takes.
+fn is_zone(zone: &str) -> bool {
+    !zone.is_empty()
+        && zone.len() < 64
+        && zone
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-' | '+'))
 }
 
 fn body(input: &EventInput) -> Result<serde_json::Value, CalendarError> {
     if input.title.trim().is_empty() {
         return Err(CalendarError::Protocol("empty title".into()));
+    }
+    if input
+        .time_zone
+        .as_deref()
+        .is_some_and(|zone| !is_zone(zone))
+    {
+        return Err(CalendarError::Protocol("invalid time zone".into()));
+    }
+    let repeats = input
+        .recurrence
+        .as_ref()
+        .is_some_and(|lines| !lines.is_empty());
+    if repeats && input.time_zone.is_none() && matches!(input.start, When::At(_)) {
+        return Err(CalendarError::Protocol(
+            "a repeating timed event needs a time zone".into(),
+        ));
     }
     if let Some(email) = input.attendees.iter().find(|email| !is_address(email)) {
         return Err(CalendarError::Protocol(format!(
@@ -447,8 +479,8 @@ fn body(input: &EventInput) -> Result<serde_json::Value, CalendarError> {
         "summary": input.title.trim(),
         "description": input.description,
         "location": input.location,
-        "start": wire_time(input.start)?,
-        "end": wire_time(input.end)?,
+        "start": wire_time(input.start, input.time_zone.as_deref())?,
+        "end": wire_time(input.end, input.time_zone.as_deref())?,
         "attendees": input.attendees.iter().map(|email| serde_json::json!({ "email": email.trim() })).collect::<Vec<_>>(),
         "reminders": match &input.reminders {
             None => serde_json::json!({ "useDefault": true }),
@@ -459,8 +491,10 @@ fn body(input: &EventInput) -> Result<serde_json::Value, CalendarError> {
         },
         "transparency": if input.busy { "opaque" } else { "transparent" },
         "colorId": input.color_id,
-        "visibility": if input.private { "private" } else { "default" },
     });
+    if input.private {
+        body["visibility"] = serde_json::json!("private");
+    }
     if let Some(recurrence) = &input.recurrence {
         if recurrence.iter().any(|line| !line.starts_with("RRULE:")) {
             return Err(CalendarError::Protocol(
@@ -476,6 +510,59 @@ fn body(input: &EventInput) -> Result<serde_json::Value, CalendarError> {
         });
     }
     Ok(body)
+}
+
+/// An edit changes only what the form changes. Guests already invited keep their entry (name,
+/// answer, organizer, the user's own); visibility other than private is left as it was; dates
+/// added or removed from a series (EXDATE, RDATE) stay; an existing Meet is not recreated.
+fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, input: &EventInput) {
+    let same = |entry: &serde_json::Value, email: &str| {
+        entry["email"]
+            .as_str()
+            .is_some_and(|known| known.eq_ignore_ascii_case(email.trim()))
+    };
+    let existing = current["attendees"].as_array().cloned().unwrap_or_default();
+    let mut guests: Vec<serde_json::Value> = existing
+        .iter()
+        .filter(|entry| {
+            entry["self"] == true || input.attendees.iter().any(|email| same(entry, email))
+        })
+        .cloned()
+        .collect();
+    for email in &input.attendees {
+        if !guests.iter().any(|entry| same(entry, email)) {
+            guests.push(serde_json::json!({ "email": email.trim() }));
+        }
+    }
+    if guests.iter().all(|entry| entry["self"] == true) {
+        guests.clear();
+    }
+    patch["attendees"] = serde_json::Value::Array(guests);
+    if !input.private && current["visibility"] == "private" {
+        patch["visibility"] = serde_json::json!("default");
+    }
+    if let (Some(rules), Some(lines)) = (
+        patch.get_mut("recurrence"),
+        current["recurrence"].as_array(),
+    ) {
+        if rules.as_array().is_some_and(|rules| !rules.is_empty()) {
+            let mut kept: Vec<serde_json::Value> = lines
+                .iter()
+                .filter(|line| {
+                    line.as_str()
+                        .is_some_and(|line| !line.starts_with("RRULE:"))
+                })
+                .cloned()
+                .collect();
+            kept.extend(rules.as_array().cloned().unwrap_or_default());
+            *rules = serde_json::Value::Array(kept);
+        }
+    }
+    if current.get("conferenceData").is_some() || current.get("hangoutLink").is_some() {
+        if let Some(object) = patch.as_object_mut() {
+            object.remove("conferenceData");
+        }
+    }
 }
 
 fn is_address(email: &str) -> bool {
@@ -623,6 +710,9 @@ impl CalendarClient {
         input: &EventInput,
         notify: bool,
     ) -> Result<Event, CalendarError> {
+        let mut patch = body(input)?;
+        let current = self.raw(token, calendar, id).await?;
+        keep_untouched(&mut patch, &current, input);
         let request = self
             .http
             .patch(self.event_url(calendar, id))
@@ -631,8 +721,27 @@ impl CalendarClient {
                 ("sendUpdates", send_updates(notify)),
                 ("conferenceDataVersion", "1"),
             ])
-            .json(&body(input)?);
+            .json(&patch);
         self.event_answer(request).await
+    }
+
+    async fn raw(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+    ) -> Result<serde_json::Value, CalendarError> {
+        check(
+            self.http
+                .get(self.event_url(calendar, id))
+                .bearer_auth(token)
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| CalendarError::Protocol(error.to_string()))
     }
 
     /// One event as it is now (a series itself, with its repetition rule).

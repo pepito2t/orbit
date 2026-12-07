@@ -53,7 +53,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
   const [selected, setSelected] = createSignal(0);
   const [preview, setPreview] = createSignal(false);
 
-  const [found] = createResource(
+  const [found, { refetch: refetchFound }] = createResource(
     () => ({
       text: query(),
       kinds: kinds(),
@@ -178,7 +178,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
         >
           <List
             items={items()}
-            {...loadState(found)}
+            {...loadState(found, refetchFound)}
             label="Résultats de recherche"
             rowHeight={56}
             selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
