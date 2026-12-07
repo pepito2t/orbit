@@ -3,6 +3,7 @@ import { BlockView } from "./BlockView";
 import { currentRoute, focusPane, type Pane } from "./layout";
 import { ModuleView } from "./ModuleView";
 import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
+import { TasksView } from "./TasksView";
 
 interface PaneViewProps {
   pane: Pane;
@@ -35,7 +36,10 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       }}
       class="@container relative flex min-w-0 flex-1 flex-col border-l border-border outline-none first:border-l-0 data-[focused]:before:absolute data-[focused]:before:inset-x-0 data-[focused]:before:top-0 data-[focused]:before:h-0.5 data-[focused]:before:bg-accent"
     >
-      <Show when={moduleId()} keyed>
+      <Show when={moduleId() === "tasks"}>
+        <TasksView paneIndex={props.index} focused={focused()} />
+      </Show>
+      <Show when={moduleId() !== "tasks" && moduleId()} keyed>
         {(module) => (
           <ModuleView
             module={module}

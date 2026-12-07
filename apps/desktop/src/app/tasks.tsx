@@ -1,0 +1,75 @@
+import CircleCheck from "lucide-solid/icons/circle-check";
+import CircleDashed from "lucide-solid/icons/circle-dashed";
+import CircleDotDashed from "lucide-solid/icons/circle-dot-dashed";
+import CircleX from "lucide-solid/icons/circle-x";
+import Minus from "lucide-solid/icons/minus";
+import SignalHigh from "lucide-solid/icons/signal-high";
+import SignalLow from "lucide-solid/icons/signal-low";
+import SignalMedium from "lucide-solid/icons/signal-medium";
+import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import type { JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import type { Priority, TaskStatus } from "../bindings";
+
+type Icon = (props: { size?: number; class?: string }) => JSX.Element;
+
+export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClass: string }[] = [
+  { value: "todo", label: "À faire", icon: CircleDashed, colorClass: "text-muted" },
+  { value: "in_progress", label: "En cours", icon: CircleDotDashed, colorClass: "text-kind-mail" },
+  { value: "done", label: "Fait", icon: CircleCheck, colorClass: "text-kind-task" },
+  { value: "cancelled", label: "Annulé", icon: CircleX, colorClass: "text-muted" },
+];
+
+export const PRIORITIES: { value: Priority; label: string; icon: Icon; colorClass: string }[] = [
+  { value: "urgent", label: "Urgente", icon: TriangleAlert, colorClass: "text-danger" },
+  { value: "high", label: "Haute", icon: SignalHigh, colorClass: "text-text" },
+  { value: "medium", label: "Moyenne", icon: SignalMedium, colorClass: "text-text" },
+  { value: "low", label: "Basse", icon: SignalLow, colorClass: "text-muted" },
+];
+
+export const statusMeta = (status: TaskStatus | null | undefined) =>
+  STATUSES.find((entry) => entry.value === status) ?? (STATUSES[0] as (typeof STATUSES)[number]);
+
+export const priorityMeta = (priority: Priority | null | undefined) =>
+  PRIORITIES.find((entry) => entry.value === priority);
+
+export function StatusIcon(props: {
+  status: TaskStatus | null | undefined;
+  size?: number;
+}): JSX.Element {
+  const meta = () => statusMeta(props.status);
+  return (
+    <Dynamic
+      component={meta().icon}
+      size={props.size ?? 15}
+      class={`shrink-0 ${meta().colorClass}`}
+      aria-label={meta().label}
+    />
+  );
+}
+
+export function PriorityIcon(props: {
+  priority: Priority | null | undefined;
+  size?: number;
+}): JSX.Element {
+  const meta = () => priorityMeta(props.priority);
+  return (
+    <Dynamic
+      component={meta()?.icon ?? Minus}
+      size={props.size ?? 15}
+      class={`shrink-0 ${meta()?.colorClass ?? "text-muted"}`}
+      aria-label={meta()?.label ?? "Sans priorité"}
+    />
+  );
+}
+
+/** "2026-12-08" → "8 déc.", and whether it is already past. */
+export function formatDue(due: string, today = new Date()): { label: string; overdue: boolean } {
+  const [year = 0, month = 1, day = 1] = due.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return {
+    label: date.toLocaleDateString("fr-CH", { day: "numeric", month: "short" }),
+    overdue: date < startOfToday,
+  };
+}

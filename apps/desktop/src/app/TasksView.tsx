@@ -1,0 +1,137 @@
+import Kanban from "lucide-solid/icons/kanban";
+import ListIcon from "lucide-solid/icons/list";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
+import { commands } from "../bindings";
+import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
+import { dataVersion, displayTitle, ready } from "./blocks";
+import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
+import type { BlockSummary } from "./summaries";
+import { TaskBoard } from "./TaskBoard";
+import { TagPill } from "./tags";
+import { sortTasks } from "./task-order";
+import { formatDue, PriorityIcon, StatusIcon, statusMeta } from "./tasks";
+
+interface TasksViewProps {
+  paneIndex: number;
+  focused: boolean;
+}
+
+const toggleButton =
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text";
+
+export function TasksView(props: TasksViewProps): JSX.Element {
+  const [tasks] = createResource(dataVersion, () => commands.listTaskSummaries());
+  const sorted = createMemo(() => sortTasks(ready(tasks) ?? []));
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const selected = createMemo(() => {
+    const index = sorted().findIndex((task) => task.block.id === selectedId());
+    return index === -1 ? 0 : index;
+  });
+  const open = (task: BlockSummary, inNewPane: boolean) =>
+    openBlock(task.block.id, inNewPane, props.paneIndex);
+
+  createEffect(() => {
+    taskView();
+    if (tasks.state === "ready" && props.focused) {
+      queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+    }
+  });
+
+  return (
+    <div class="flex h-full min-h-0 flex-col">
+      <header class="flex items-center gap-1 border-b border-border px-3 py-1.5">
+        <button
+          type="button"
+          aria-pressed={taskView() === "list"}
+          onClick={() => setTaskView("list")}
+          class={toggleButton}
+        >
+          <ListIcon size={14} /> Liste
+        </button>
+        <button
+          type="button"
+          aria-pressed={taskView() === "board"}
+          onClick={() => setTaskView("board")}
+          class={toggleButton}
+        >
+          <Kanban size={14} /> Kanban
+        </button>
+        <span class="ml-auto flex items-center gap-1.5 text-xs text-muted">
+          <Shortcut keys="v" /> changer de vue
+        </span>
+      </header>
+      <Show when={tasks.error}>
+        <p role="alert" class="p-4 text-danger">
+          Impossible de charger les tâches.
+        </p>
+      </Show>
+      <div class="min-h-0 flex-1">
+        <Switch>
+          <Match when={taskView() === "board"}>
+            <TaskBoard tasks={sorted()} onOpen={open} />
+          </Match>
+          <Match when={taskView() === "list"}>
+            <List
+              items={sorted()}
+              label="Tâches"
+              selectedIndex={selected()}
+              onSelect={(index) => setSelectedId(sorted()[index]?.block.id ?? null)}
+              onOpen={(index, inNewPane) => {
+                const task = sorted()[index];
+                if (task) open(task, inNewPane);
+              }}
+              sectionOf={(task) => statusMeta(task.status).label}
+              empty={
+                <Show when={tasks.state === "ready"}>
+                  <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
+                    <p>Aucune tâche pour l'instant.</p>
+                    <p class="flex items-center gap-1">
+                      <Shortcut keys="c" /> pour créer
+                    </p>
+                  </div>
+                </Show>
+              }
+              renderRow={(task) => <TaskRow task={task} />}
+            />
+          </Match>
+        </Switch>
+      </div>
+    </div>
+  );
+}
+
+function TaskRow(props: { task: BlockSummary }): JSX.Element {
+  return (
+    <div class="flex w-full min-w-0 items-center gap-2.5">
+      <StatusIcon status={props.task.status} />
+      <span
+        class="truncate"
+        classList={{ "text-muted line-through": props.task.status === "cancelled" }}
+      >
+        {displayTitle(props.task.block)}
+      </span>
+      <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+        <For each={props.task.tags.slice(0, 2)}>{(tag) => <TagPill tag={tag} />}</For>
+        <Show when={props.task.due}>
+          {(due) => (
+            <span classList={{ "text-danger": formatDue(due()).overdue }}>
+              {formatDue(due()).label}
+            </span>
+          )}
+        </Show>
+        <PriorityIcon priority={props.task.priority} size={14} />
+      </span>
+    </div>
+  );
+}
