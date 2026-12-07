@@ -1,0 +1,229 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+use orbit_core::ports::{BlockRepository, LinkRepository, PropertyRepository, TagRepository};
+use orbit_core::{Block, BlockKind, DateTime, Link, Property, PropertyValue, Tag, Utc, Uuid};
+use orbit_store::{Store, StoreError};
+
+/// The store keeps millisecond precision, so fixtures must too.
+fn now() -> DateTime<Utc> {
+    DateTime::from_timestamp_millis(Utc::now().timestamp_millis()).unwrap()
+}
+
+async fn store() -> Store {
+    Store::in_memory().await.unwrap()
+}
+
+async fn insert_block(store: &Store, kind: BlockKind, title: &str) -> Block {
+    let block = Block::new(kind, title, now());
+    store.blocks().insert(&block).await.unwrap();
+    block
+}
+
+#[tokio::test]
+async fn block_round_trips() {
+    let store = store().await;
+    let block = insert_block(&store, BlockKind::Task, "Write ADR").await;
+
+    assert_eq!(store.blocks().get(block.id).await.unwrap(), Some(block));
+    assert_eq!(store.blocks().get(Uuid::now_v7()).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn update_persists_archive_and_done() {
+    let store = store().await;
+    let mut block = insert_block(&store, BlockKind::Task, "Ship").await;
+
+    block.mark_done(now());
+    block.archive(now());
+    block.rename("Shipped", now());
+    store.blocks().update(&block).await.unwrap();
+
+    assert_eq!(store.blocks().get(block.id).await.unwrap(), Some(block));
+}
+
+#[tokio::test]
+async fn update_of_missing_block_fails() {
+    let store = store().await;
+    let ghost = Block::new(BlockKind::Doc, "ghost", now());
+
+    let result = store.blocks().update(&ghost).await;
+    assert!(matches!(result, Err(StoreError::NotFound(_))));
+}
+
+#[tokio::test]
+async fn counts_blocks_by_kind() {
+    let store = store().await;
+    insert_block(&store, BlockKind::Doc, "a").await;
+    insert_block(&store, BlockKind::Doc, "b").await;
+    insert_block(&store, BlockKind::Task, "c").await;
+
+    let counts = store.blocks().count_by_kind().await.unwrap();
+    assert_eq!(counts, vec![(BlockKind::Doc, 2), (BlockKind::Task, 1)]);
+}
+
+#[tokio::test]
+async fn links_are_readable_from_both_ends() {
+    let store = store().await;
+    let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let task = insert_block(&store, BlockKind::Task, "Do it").await;
+    let link = Link::new(doc.id, task.id, "see @Do it", now()).unwrap();
+    store.links().upsert(&link).await.unwrap();
+
+    assert_eq!(
+        store.links().outgoing(doc.id).await.unwrap(),
+        vec![link.clone()]
+    );
+    assert_eq!(store.links().backlinks(task.id).await.unwrap(), vec![link]);
+    assert!(store.links().backlinks(doc.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn re_mentioning_replaces_context() {
+    let store = store().await;
+    let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let task = insert_block(&store, BlockKind::Task, "Do it").await;
+    let first = Link::new(doc.id, task.id, "first", now()).unwrap();
+    let second = Link::new(doc.id, task.id, "second", now()).unwrap();
+    store.links().upsert(&first).await.unwrap();
+    store.links().upsert(&second).await.unwrap();
+
+    let backlinks = store.links().backlinks(task.id).await.unwrap();
+    assert_eq!(backlinks.len(), 1);
+    assert_eq!(backlinks[0].context, "second");
+    assert_eq!(backlinks[0].created_at, first.created_at);
+
+    store.links().remove(doc.id, task.id).await.unwrap();
+    assert!(store.links().backlinks(task.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn deleting_a_block_cascades() {
+    let store = store().await;
+    let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let task = insert_block(&store, BlockKind::Task, "Do it").await;
+    let tag = Tag::new("work", "#3366ff").unwrap();
+    store.tags().insert(&tag).await.unwrap();
+    store.tags().attach(task.id, tag.id).await.unwrap();
+    store
+        .links()
+        .upsert(&Link::new(doc.id, task.id, "", now()).unwrap())
+        .await
+        .unwrap();
+    let priority = Property::new(task.id, "priority", PropertyValue::Number(1.0)).unwrap();
+    store.properties().set(&priority).await.unwrap();
+
+    store.blocks().delete(task.id).await.unwrap();
+
+    assert!(store.links().outgoing(doc.id).await.unwrap().is_empty());
+    assert!(store.tags().tags_of(task.id).await.unwrap().is_empty());
+    assert!(store.properties().list(task.id).await.unwrap().is_empty());
+    assert_eq!(store.tags().list().await.unwrap(), vec![tag]);
+}
+
+#[tokio::test]
+async fn links_require_existing_blocks() {
+    let store = store().await;
+    let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let dangling = Link::new(doc.id, Uuid::now_v7(), "", now()).unwrap();
+
+    assert!(store.links().upsert(&dangling).await.is_err());
+}
+
+#[tokio::test]
+async fn tags_are_shared_between_blocks() {
+    let store = store().await;
+    let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let mail = insert_block(&store, BlockKind::Mail, "Re: plan").await;
+    let work = Tag::new("work", "#3366ff").unwrap();
+    let urgent = Tag::new("urgent", "#ff3333").unwrap();
+    store.tags().insert(&work).await.unwrap();
+    store.tags().insert(&urgent).await.unwrap();
+
+    store.tags().attach(doc.id, work.id).await.unwrap();
+    store.tags().attach(doc.id, work.id).await.unwrap();
+    store.tags().attach(doc.id, urgent.id).await.unwrap();
+    store.tags().attach(mail.id, work.id).await.unwrap();
+
+    assert_eq!(
+        store.tags().tags_of(doc.id).await.unwrap(),
+        vec![urgent.clone(), work.clone()]
+    );
+    assert_eq!(
+        store.tags().tags_of(mail.id).await.unwrap(),
+        vec![work.clone()]
+    );
+
+    store.tags().detach(doc.id, urgent.id).await.unwrap();
+    assert_eq!(store.tags().tags_of(doc.id).await.unwrap(), vec![work]);
+}
+
+#[tokio::test]
+async fn tag_names_are_unique_ignoring_case() {
+    let store = store().await;
+    store
+        .tags()
+        .insert(&Tag::new("Work", "#000000").unwrap())
+        .await
+        .unwrap();
+
+    let duplicate = Tag::new("work", "#ffffff").unwrap();
+    assert!(store.tags().insert(&duplicate).await.is_err());
+}
+
+#[tokio::test]
+async fn typed_properties_round_trip() {
+    let store = store().await;
+    let task = insert_block(&store, BlockKind::Task, "Do it").await;
+    let person = insert_block(&store, BlockKind::Person, "Ada").await;
+    let properties = [
+        Property::new(task.id, "assignee", PropertyValue::Person(person.id)).unwrap(),
+        Property::new(task.id, "due", PropertyValue::Date(now())).unwrap(),
+        Property::new(task.id, "estimate", PropertyValue::Number(2.5)).unwrap(),
+        Property::new(task.id, "note", PropertyValue::Text("hi".into())).unwrap(),
+        Property::new(task.id, "priority", PropertyValue::Select("high".into())).unwrap(),
+    ];
+    for property in &properties {
+        store.properties().set(property).await.unwrap();
+    }
+
+    assert_eq!(
+        store.properties().list(task.id).await.unwrap(),
+        properties.to_vec()
+    );
+
+    let lowered = Property::new(task.id, "priority", PropertyValue::Select("low".into())).unwrap();
+    store.properties().set(&lowered).await.unwrap();
+    assert_eq!(
+        store.properties().get(task.id, "priority").await.unwrap(),
+        Some(lowered)
+    );
+
+    store
+        .properties()
+        .remove(task.id, "priority")
+        .await
+        .unwrap();
+    assert_eq!(
+        store.properties().get(task.id, "priority").await.unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn file_database_uses_wal() {
+    let dir = std::env::temp_dir().join(format!("orbit-store-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("orbit.db");
+
+    let store = Store::open(&path).await.unwrap();
+    insert_block(&store, BlockKind::Doc, "persisted").await;
+    assert!(dir.join("orbit.db-wal").exists());
+    drop(store);
+
+    let reopened = Store::open(&path).await.unwrap();
+    let counts = reopened.blocks().count_by_kind().await.unwrap();
+    assert_eq!(counts, vec![(BlockKind::Doc, 1)]);
+
+    drop(reopened);
+    std::fs::remove_dir_all(&dir).ok();
+}
