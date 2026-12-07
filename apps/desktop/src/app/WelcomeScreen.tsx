@@ -33,7 +33,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
       props.onSignedIn(user);
     } catch (failure) {
       console.error("GitHub sign-in failed", failure);
-      setError(message(failure, "La connexion GitHub a échoué."));
+      setError(message(failure, "GitHub sign-in failed."));
       setCode(null);
       setStarting(false);
     }
@@ -60,9 +60,9 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
         <div class="flex w-full max-w-sm flex-col items-center gap-6 text-center">
           <OrbitMark size={64} spin={starting()} />
           <div class="flex flex-col gap-2">
-            <h1 class="text-2xl font-semibold tracking-tight">Bienvenue dans Orbit</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">Welcome to Orbit</h1>
             <p class="text-muted">
-              Mail, docs, tâches et recherche au même endroit. Crée ton compte Orbit pour commencer.
+              Mail, docs, tasks and search in one place. Create your Orbit account to get started.
             </p>
           </div>
           <Switch>
@@ -77,31 +77,31 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
             <Match when={code()}>
               {(current) => (
                 <div class="flex w-full flex-col items-center gap-4">
-                  <p class="text-sm text-muted">Sur GitHub, entre ce code :</p>
+                  <p class="text-sm text-muted">On GitHub, enter this code:</p>
                   <div class="flex items-center gap-2">
                     <output
-                      aria-label="Code GitHub"
+                      aria-label="GitHub code"
                       class="rounded-lg border border-border bg-elev-1 px-4 py-2 font-mono text-2xl tracking-widest"
                     >
                       {current().user_code}
                     </output>
                     <button
                       type="button"
-                      aria-label="Copier le code"
+                      aria-label="Copy code"
                       class={secondary}
                       onClick={() => void copy(current().user_code)}
                     >
-                      <Copy size={14} /> {copied() ? "Copié" : "Copier"}
+                      <Copy size={14} /> {copied() ? "Copied" : "Copy"}
                     </button>
                   </div>
                   <p class="text-xs text-muted">
-                    La page {current().verification_uri} s'est ouverte dans ton navigateur.
+                    The page {current().verification_uri} opened in your browser.
                   </p>
                   <p class="text-sm" aria-live="polite">
-                    En attente de ta validation sur GitHub…
+                    Waiting for you to approve on GitHub…
                   </p>
                   <button type="button" class={secondary} onClick={() => void cancel()}>
-                    Annuler
+                    Cancel
                   </button>
                 </div>
               )}
@@ -119,17 +119,17 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
                     <Spinner /> Ouverture de GitHub…
                   </>
                 ) : (
-                  "Continuer avec GitHub"
+                  "Continue with GitHub"
                 )}
               </button>
             </Match>
           </Switch>
           <GuideLauncher id="orbit" firstTime={!configured()} />
           <p class="text-xs text-muted">
-            GitHub sert seulement à t'identifier. Tes dépôts, issues et PR se lient ensuite, à part,
-            dans Réglages › Apps, avec le compte GitHub de ton choix.
+            GitHub is only used to identify you. Your repos, issues and PRs are linked separately
+            afterwards, in Settings › Apps, with the GitHub account of your choice.
           </p>
-          <Show when={error() ?? (configured.error ? "Impossible de démarrer." : null)}>
+          <Show when={error() ?? (configured.error ? "Couldn't start." : null)}>
             {(text) => (
               <p role="alert" class="text-sm text-danger">
                 {text()}
@@ -154,15 +154,15 @@ function ClientIdForm(props: { onSaved: () => void }): JSX.Element {
       props.onSaved();
     } catch (failure) {
       console.error("set_github_client_id failed", failure);
-      setError(message(failure, "Impossible d'enregistrer."));
+      setError(message(failure, "Couldn't save."));
     }
   };
 
   return (
     <form onSubmit={save} class="flex w-full flex-col gap-3 text-left">
       <p class="text-xs text-muted">
-        Une fois : sur GitHub, Settings → Developer settings → OAuth Apps → New OAuth App, coche «
-        Enable Device Flow », puis colle ici son Client ID.
+        One-time setup: on GitHub, Settings → Developer settings → OAuth Apps → New OAuth App, tick
+        “Enable Device Flow”, then paste its Client ID here.
       </p>
       <input
         {...NO_TEXT_ASSIST}
@@ -179,7 +179,7 @@ function ClientIdForm(props: { onSaved: () => void }): JSX.Element {
         </p>
       </Show>
       <button type="submit" class={primary}>
-        Continuer
+        Continue
       </button>
     </form>
   );

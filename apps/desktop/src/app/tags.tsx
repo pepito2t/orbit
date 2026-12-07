@@ -43,7 +43,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("set_block_tags failed", failure);
-      setError("Impossible d'enregistrer les tags.");
+      setError("Couldn't save tags.");
     }
   };
 
@@ -64,7 +64,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       await refetch();
       await save([...selectedIds(), tag.id]);
     } catch (failure) {
-      setError(errorMessage(failure, "Impossible de créer le tag."));
+      setError(errorMessage(failure, "Couldn't create the tag."));
     }
   };
 
@@ -83,8 +83,8 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
           <input
             {...NO_TEXT_ASSIST}
             autofocus
-            aria-label="Chercher ou créer un tag"
-            placeholder="Chercher ou créer…"
+            aria-label="Search or create a tag"
+            placeholder="Search or create…"
             value={query()}
             onInput={(event) => {
               setQuery(event.currentTarget.value);
@@ -126,7 +126,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
               onClick={() => void create()}
               class="flex h-7 w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
             >
-              <Plus size={14} /> Créer « {query().trim()} »
+              <Plus size={14} /> Create “{query().trim()}”
             </button>
           </Show>
           <Show when={error()}>

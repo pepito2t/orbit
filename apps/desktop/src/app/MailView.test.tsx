@@ -32,7 +32,7 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
 });
 
 describe("MailView", () => {
-  it("archives with e at once, undo brings it back, and 2 shows Autres", async () => {
+  it("archives with e at once, undo brings it back, and 2 shows Other", async () => {
     const archived = new Set<string>();
     const calls: unknown[] = [];
     const boxes: unknown[] = [];
@@ -59,7 +59,7 @@ describe("MailView", () => {
 
     fireEvent.keyDown(list, { key: "e" });
     await waitFor(() => expect(calls).toEqual([true]));
-    await waitFor(() => expect(toast()?.message).toContain("Conversation archivée"));
+    await waitFor(() => expect(toast()?.message).toContain("Thread archived"));
     await waitFor(() =>
       expect(screen.queryByRole("listbox", { name: "Important" })?.textContent ?? "").not.toContain(
         "Budget Q1",
@@ -72,7 +72,7 @@ describe("MailView", () => {
     expect(calls).toEqual([true, false]);
 
     fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "2" });
-    const noise = await screen.findByRole("listbox", { name: "Autres" });
+    const noise = await screen.findByRole("listbox", { name: "Other" });
     await waitFor(() => expect(noise.textContent).toContain("Promo -50%"));
     expect(boxes).toContain("noise");
   });
@@ -97,7 +97,7 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     fireEvent.keyDown(list, { key: "m" });
-    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Autres"));
+    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Other"));
     await undoLast();
     await waitFor(() =>
       expect(calls).toEqual([
@@ -110,7 +110,7 @@ describe("MailView", () => {
   it("asks to connect an account when there is none", async () => {
     mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
     render(() => <MailView paneIndex={0} focused={false} />);
-    expect(await screen.findByRole("button", { name: "Connecter un compte" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Connect an account" })).toBeTruthy();
     expect(screen.queryByText(/archiver/)).toBeNull();
   });
 
@@ -142,7 +142,7 @@ describe("MailView", () => {
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
 
     fireEvent.keyDown(list, { key: "s" });
-    expect(await screen.findByRole("img", { name: "Étoile" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Star" })).toBeTruthy();
     await waitFor(() => expect(calls).toEqual([["star", true]]));
 
     // Swiss keyboard: "#" comes with ⌥.
@@ -151,7 +151,7 @@ describe("MailView", () => {
       altKey: true,
     });
     await waitFor(() => expect(calls).toContain("trash"));
-    await waitFor(() => expect(toast()?.message).toContain("corbeille"));
+    await waitFor(() => expect(toast()?.message).toContain("trash"));
     await undoLast();
     await waitFor(() => expect(calls).toContain("untrash"));
     await waitFor(() =>

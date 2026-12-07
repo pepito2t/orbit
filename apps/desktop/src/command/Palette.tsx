@@ -94,7 +94,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     <Dialog
       open={props.open}
       onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}
-      title="Palette de commandes"
+      title="Command palette"
       bare
       class="max-w-xl overflow-hidden"
     >
@@ -107,18 +107,18 @@ export function Palette(props: PaletteProps): JSX.Element {
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={items().length > 0 ? optionId(active()) : undefined}
-          aria-label="Rechercher une commande ou un block"
-          placeholder="Rechercher une commande ou un block…"
+          aria-label="Search for a command or a block"
+          placeholder="Search for a command or a block…"
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
           class="h-12 flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
         />
       </div>
-      <div id={listId} role="listbox" aria-label="Résultats" class="max-h-96 overflow-y-auto p-1.5">
+      <div id={listId} role="listbox" aria-label="Results" class="max-h-96 overflow-y-auto p-1.5">
         <Show
           when={items().length > 0}
-          fallback={<p class="px-3 py-6 text-center text-muted">Aucun résultat</p>}
+          fallback={<p class="px-3 py-6 text-center text-muted">No results</p>}
         >
           <For each={items()}>
             {(item, index) => (

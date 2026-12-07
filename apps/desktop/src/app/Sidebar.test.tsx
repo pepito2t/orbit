@@ -50,7 +50,7 @@ describe("Sidebar", () => {
     await screen.findByText("Livrer");
     expect(screen.queryByText("Notes")).toBeNull();
     expect(listed).toEqual(["task"]);
-    await waitFor(() => expect(screen.getByLabelText("À faire")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
   });
 
   it("lists recent mail threads under Mail", async () => {
@@ -70,7 +70,7 @@ describe("Sidebar", () => {
       </>
     ));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText("Récents")).toBeNull();
+    expect(screen.queryByText("Recent")).toBeNull();
     expect(listed).toEqual([]);
   });
 });

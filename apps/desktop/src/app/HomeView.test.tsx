@@ -53,7 +53,7 @@ describe("HomeView", () => {
       expect(screen.getByRole("listbox", { name: "Home" }).textContent).not.toContain("Livrer"),
     );
     await waitFor(() => expect(calls).toEqual(["done"]));
-    await waitFor(() => expect(toast()?.message).toContain("Tâche terminée"));
+    await waitFor(() => expect(toast()?.message).toContain("Task done"));
 
     await undoLast();
     await waitFor(() =>
@@ -70,7 +70,7 @@ describe("HomeView", () => {
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await waitFor(() => expect(reads).toEqual(["all"]));
-    fireEvent.click(screen.getByRole("button", { name: "Non lu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Unread" }));
     await waitFor(() => expect(reads).toEqual(["all", "unread"]));
   });
 });

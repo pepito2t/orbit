@@ -45,7 +45,7 @@ describe("TaskBoard", () => {
         onOpen={onOpen}
       />
     ));
-    const board = screen.getByRole("listbox", { name: "Kanban des tâches" });
+    const board = screen.getByRole("listbox", { name: "Task board" });
     const selected = () => board.querySelector('[aria-selected="true"]')?.textContent ?? "";
 
     expect(selected()).toContain("Tâche a");
@@ -64,7 +64,7 @@ describe("TaskBoard", () => {
       return null;
     });
     render(() => <TaskBoard tasks={[task("a", "todo")]} onOpen={() => {}} />);
-    const board = screen.getByRole("listbox", { name: "Kanban des tâches" });
+    const board = screen.getByRole("listbox", { name: "Task board" });
 
     fireEvent.keyDown(board, { key: "ArrowRight", shiftKey: true });
     await waitFor(() => expect(calls).toEqual([{ id: "a", status: "in_progress" }]));
@@ -78,7 +78,7 @@ describe("TaskBoard", () => {
     });
     render(() => <TaskBoard tasks={[task("a", "todo")]} onOpen={vi.fn()} />);
     const card = screen.getByRole("option", { name: /Tâche a/ });
-    const done = screen.getByRole("region", { name: "Fait" });
+    const done = screen.getByRole("region", { name: "Done" });
     const pointAt = mockPoint(done);
     fireEvent.pointerDown(card, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 300, clientY: 40, pointerId: 1 });
@@ -95,7 +95,7 @@ describe("TaskBoard", () => {
         onOpen={vi.fn()}
       />
     ));
-    expect(screen.queryByLabelText("Sans priorité")).toBeNull();
-    expect(screen.getByLabelText("Haute")).toBeTruthy();
+    expect(screen.queryByLabelText("No priority")).toBeNull();
+    expect(screen.getByLabelText("High")).toBeTruthy();
   });
 });

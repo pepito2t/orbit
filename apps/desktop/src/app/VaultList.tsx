@@ -20,7 +20,7 @@ export function VaultList(): JSX.Element {
       setError(null);
     } catch (failure) {
       console.error("add_vault failed", failure);
-      setError(errorMessage(failure, "Impossible d'ajouter ce dossier."));
+      setError(errorMessage(failure, "Couldn't add this folder."));
     }
   };
 
@@ -31,7 +31,7 @@ export function VaultList(): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_vault failed", failure);
-      setError("Impossible de retirer ce coffre.");
+      setError("Couldn't remove this vault.");
     }
   };
 
@@ -51,8 +51,8 @@ export function VaultList(): JSX.Element {
         Coffres Markdown
         <button
           type="button"
-          aria-label="Ajouter un coffre"
-          title="Ajouter un coffre (dossier Obsidian…)"
+          aria-label="Add a vault"
+          title="Add a vault (Obsidian folder…)"
           onClick={() => void add()}
           class="flex size-5 items-center justify-center rounded hover:bg-elev-2 hover:text-text"
         >
@@ -62,9 +62,7 @@ export function VaultList(): JSX.Element {
       <Show
         when={(ready(vaults) ?? []).length > 0}
         fallback={
-          <p class="px-2 text-xs text-muted">
-            Ajoute un dossier Obsidian pour éditer tes notes ici.
-          </p>
+          <p class="px-2 text-xs text-muted">Add an Obsidian folder to edit your notes here.</p>
         }
       >
         <ul>
@@ -77,7 +75,7 @@ export function VaultList(): JSX.Element {
                 </span>
                 <button
                   type="button"
-                  aria-label={`Retirer le coffre ${vault.name}`}
+                  aria-label={`Remove vault ${vault.name}`}
                   onClick={() => setToRemove(vault)}
                   class="hidden size-5 items-center justify-center rounded hover:text-text group-hover:flex focus-visible:flex"
                 >
@@ -96,10 +94,10 @@ export function VaultList(): JSX.Element {
       <Dialog
         open={toRemove() !== null}
         onOpenChange={(open) => !open && setToRemove(null)}
-        title="Retirer ce coffre ?"
+        title="Remove this vault?"
       >
         <p class="mb-4 text-muted">
-          Ses notes quittent Orbit. Les fichiers restent sur ton disque, intacts.
+          Its notes leave Orbit. The files stay on your disk, untouched.
         </p>
         <div class="flex justify-end gap-2">
           <button
@@ -107,7 +105,7 @@ export function VaultList(): JSX.Element {
             onClick={() => setToRemove(null)}
             class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
           >
-            Annuler
+            Cancel
           </button>
           <button
             type="button"
@@ -118,7 +116,7 @@ export function VaultList(): JSX.Element {
             }}
             class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
           >
-            Retirer
+            Remove
           </button>
         </div>
       </Dialog>

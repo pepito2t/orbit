@@ -26,13 +26,13 @@ const SECTION_HEIGHT = 30;
 
 /** Keys the list handles itself while focused; listed in the help screen. */
 export const LIST_KEYS = [
-  { keys: ["j", "arrowdown"], title: "Élément suivant" },
-  { keys: ["k", "arrowup"], title: "Élément précédent" },
-  { keys: ["home", "end"], title: "Premier / dernier élément" },
-  { keys: ["g g", "shift+g"], title: "Premier / dernier élément (vim)" },
-  { keys: ["ctrl+d", "ctrl+u"], title: "Une demi-page plus bas / plus haut" },
-  { keys: ["enter"], title: "Ouvrir" },
-  { keys: ["shift+enter"], title: "Ouvrir dans un nouveau split" },
+  { keys: ["j", "arrowdown"], title: "Next item" },
+  { keys: ["k", "arrowup"], title: "Previous item" },
+  { keys: ["home", "end"], title: "First / last item" },
+  { keys: ["g g", "shift+g"], title: "First / last item (vim)" },
+  { keys: ["ctrl+d", "ctrl+u"], title: "Half a page down / up" },
+  { keys: ["enter"], title: "Open" },
+  { keys: ["shift+enter"], title: "Open in a new split" },
 ];
 
 export function List<T>(props: ListProps<T>): JSX.Element {

@@ -8,8 +8,8 @@ import { SettingsDialog } from "./Settings";
 import { setSettingsOpen, setSettingsSection } from "./state";
 
 const commands: Command[] = [
-  { id: "create", title: "Créer", group: "Général", keys: ["c"], run: vi.fn() },
-  { id: "help.open", title: "Aide des raccourcis", group: "Général", keys: ["?"], run: vi.fn() },
+  { id: "create", title: "Create", group: "General", keys: ["c"], run: vi.fn() },
+  { id: "help.open", title: "Shortcuts help", group: "General", keys: ["?"], run: vi.fn() },
 ];
 
 afterEach(() => {
@@ -27,10 +27,10 @@ async function openShortcuts() {
   );
   setSettingsOpen(true);
   render(() => <SettingsDialog commands={withOverrides(commands)} />);
-  await userEvent.setup().click(await screen.findByRole("tab", { name: "Raccourcis" }));
+  await userEvent.setup().click(await screen.findByRole("tab", { name: "Shortcuts" }));
 }
 
-const editButtons = () => screen.getAllByRole("button", { name: "Modifier" });
+const editButtons = () => screen.getAllByRole("button", { name: "Edit" });
 
 describe("Settings", () => {
   it("takes focus when opened, arrows move between sections, Tab stays inside", async () => {
@@ -45,13 +45,13 @@ describe("Settings", () => {
     const behind = screen.getByRole("button", { name: "Derrière" });
     behind.focus();
     setSettingsOpen(true);
-    const first = await screen.findByRole("tab", { name: "Apparence" });
+    const first = await screen.findByRole("tab", { name: "Appearance" });
     await waitFor(() => expect(document.activeElement).toBe(first));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(document.activeElement).toBe(first);
 
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Raccourcis" }));
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Shortcuts" }));
     for (let step = 0; step < 15; step++) {
       await user.tab({ shift: step % 2 === 1 && step > 10 });
       expect(document.activeElement).not.toBe(behind);
@@ -69,7 +69,7 @@ describe("Settings", () => {
     await openShortcuts();
     fireEvent.click(editButtons()[1] as HTMLElement);
     fireEvent.keyDown(window, { key: "c", code: "KeyC" });
-    await screen.findByText(/déjà utilisé par Créer/);
+    await screen.findByText(/already used by Create/);
     expect(keysFor(commands[1] as Command)).toEqual(["?"]);
   });
 
@@ -79,7 +79,7 @@ describe("Settings", () => {
     await user.click(screen.getByRole("tab", { name: "Apps" }));
     const whatsapp = await screen.findByRole("button", { name: /WhatsApp/ });
     expect((whatsapp as HTMLButtonElement).disabled).toBe(true);
-    expect(whatsapp.textContent).toContain("Bientôt");
+    expect(whatsapp.textContent).toContain("Soon");
     expect(
       (screen.getByRole("button", { name: /^Google\s*Gmail/ }) as HTMLButtonElement).disabled,
     ).toBe(false);

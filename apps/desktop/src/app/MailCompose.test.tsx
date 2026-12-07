@@ -15,15 +15,15 @@ describe("MailCompose", () => {
     mockIPC(() => []);
     render(() => <MailCompose />);
     setComposing({ to: "", cc: "", subject: "", replyTo: null });
-    const to = await screen.findByRole("textbox", { name: "À" });
+    const to = await screen.findByRole("textbox", { name: "To" });
     await waitFor(() => expect(document.activeElement).toBe(to));
-    expect(screen.getByText("À")).toBeTruthy();
+    expect(screen.getByText("To")).toBeTruthy();
 
     const user = userEvent.setup();
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Cc" }));
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Objet" }));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Subject" }));
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message" }));
   });

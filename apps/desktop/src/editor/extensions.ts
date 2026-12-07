@@ -28,7 +28,7 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
-    Placeholder.configure({ placeholder: setup.placeholder ?? "Écris, ou tape / pour insérer…" }),
+    Placeholder.configure({ placeholder: setup.placeholder ?? "Write, or type / to insert…" }),
     Markdown,
     OrbitMention.configure({
       wikiTargets: setup.wikiTargets,

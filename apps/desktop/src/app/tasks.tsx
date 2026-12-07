@@ -16,17 +16,22 @@ import { summaryOf } from "./summaries";
 type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
 export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClass: string }[] = [
-  { value: "todo", label: "À faire", icon: CircleDashed, colorClass: "text-muted" },
-  { value: "in_progress", label: "En cours", icon: CircleDotDashed, colorClass: "text-kind-mail" },
-  { value: "done", label: "Fait", icon: CircleCheck, colorClass: "text-kind-task" },
-  { value: "cancelled", label: "Annulé", icon: CircleX, colorClass: "text-muted" },
+  { value: "todo", label: "To do", icon: CircleDashed, colorClass: "text-muted" },
+  {
+    value: "in_progress",
+    label: "In progress",
+    icon: CircleDotDashed,
+    colorClass: "text-kind-mail",
+  },
+  { value: "done", label: "Done", icon: CircleCheck, colorClass: "text-kind-task" },
+  { value: "cancelled", label: "Cancelled", icon: CircleX, colorClass: "text-muted" },
 ];
 
 export const PRIORITIES: { value: Priority; label: string; icon: Icon; colorClass: string }[] = [
-  { value: "urgent", label: "Urgente", icon: TriangleAlert, colorClass: "text-danger" },
-  { value: "high", label: "Haute", icon: SignalHigh, colorClass: "text-text" },
-  { value: "medium", label: "Moyenne", icon: SignalMedium, colorClass: "text-text" },
-  { value: "low", label: "Basse", icon: SignalLow, colorClass: "text-muted" },
+  { value: "urgent", label: "Urgent", icon: TriangleAlert, colorClass: "text-danger" },
+  { value: "high", label: "High", icon: SignalHigh, colorClass: "text-text" },
+  { value: "medium", label: "Medium", icon: SignalMedium, colorClass: "text-text" },
+  { value: "low", label: "Low", icon: SignalLow, colorClass: "text-muted" },
 ];
 
 export const statusMeta = (status: TaskStatus | null | undefined) =>
@@ -69,18 +74,18 @@ export function PriorityIcon(props: {
       component={meta()?.icon ?? Minus}
       size={props.size ?? 15}
       class={`shrink-0 ${meta()?.colorClass ?? "text-muted"}`}
-      aria-label={meta()?.label ?? "Sans priorité"}
+      aria-label={meta()?.label ?? "No priority"}
     />
   );
 }
 
-/** "2026-12-08" → "8 déc.", and whether it is already past. */
+/** "2026-12-08" → "8 Dec", and whether it is already past. */
 export function formatDue(due: string, today = new Date()): { label: string; overdue: boolean } {
   const [year = 0, month = 1, day = 1] = due.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return {
-    label: date.toLocaleDateString("fr-CH", { day: "numeric", month: "short" }),
+    label: date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
     overdue: date < startOfToday,
   };
 }

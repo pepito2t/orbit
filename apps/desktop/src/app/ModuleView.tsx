@@ -87,7 +87,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
                 <p>{meta().emptyHint}</p>
                 <Show when={meta().creates}>
                   <p class="flex items-center gap-1">
-                    <Shortcut keys="c" /> pour créer
+                    <Shortcut keys="c" /> to create
                   </p>
                 </Show>
               </div>
@@ -104,7 +104,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           )}
         />
       </section>
-      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label="Preview" class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={selectedBlock()}>{(block) => <BlockPreview block={block()} />}</Show>
       </aside>
     </div>
@@ -143,7 +143,7 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
     const last = (await commands.mailThread(block.id)).at(-1);
     if (!last) return [];
     return [
-      { label: last.outgoing ? "Moi" : personName(last.from), lines: previewLines(last.body, 8) },
+      { label: last.outgoing ? "Me" : personName(last.from), lines: previewLines(last.body, 8) },
     ];
   }
   if (block.kind === "agent_chat") {
@@ -155,7 +155,7 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
       .filter((entry) => entry.role === "assistant")
       .at(-1);
     return [
-      { label: "Toi", lines: previewLines(entries[asked]?.text ?? "", 4) },
+      { label: "You", lines: previewLines(entries[asked]?.text ?? "", 4) },
       ...(answer ? [{ label: "Agent", lines: previewLines(answer.text, 10) }] : []),
     ];
   }
@@ -175,7 +175,7 @@ export function BlockPreview(props: { block: Block }): JSX.Element {
         {meta().label}
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{displayTitle(props.block)}</h2>
-      <p class="text-xs text-muted">Modifié {relativeTime(new Date(props.block.updated_at))}</p>
+      <p class="text-xs text-muted">Edited {relativeTime(new Date(props.block.updated_at))}</p>
       <div class="flex min-h-0 flex-col gap-3 overflow-hidden">
         <For each={ready(content)}>
           {(part) => (
@@ -193,7 +193,7 @@ export function BlockPreview(props: { block: Block }): JSX.Element {
           <Shortcut keys="enter" /> Ouvrir
         </span>
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="shift+enter" /> Dans un nouveau split
+          <Shortcut keys="shift+enter" /> In a new split
         </span>
       </p>
     </div>

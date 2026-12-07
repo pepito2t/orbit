@@ -55,7 +55,7 @@ export function mentionSuggestion(options: {
         .run();
     },
     render: suggestionRenderer<BlockSummary>(
-      "Mentionner",
+      "Mention",
       (summary) => (
         <>
           {summary.block.kind === "task" ? (
@@ -67,7 +67,7 @@ export function mentionSuggestion(options: {
           <span class="text-xs text-muted">{KIND_META[summary.block.kind].label}</span>
         </>
       ),
-      "Aucun block trouvé",
+      "No block found",
     ),
   };
 }

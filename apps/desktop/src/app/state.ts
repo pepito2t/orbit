@@ -100,23 +100,23 @@ const [undoStack, setUndoStack] = createSignal<UndoEntry[]>([]);
 /** Records how to revert an action the user just made, and says so in a toast. */
 export function pushUndo(entry: UndoEntry): void {
   setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), entry]);
-  showToast(`${entry.label} · ⌘Z pour annuler`, "success");
+  showToast(`${entry.label} · ⌘Z to undo`, "success");
 }
 
 export async function undoLast(): Promise<void> {
   const last = undoStack().at(-1);
   if (!last) {
-    showToast("Rien à annuler");
+    showToast("Nothing to undo");
     return;
   }
   setUndoStack((stack) => stack.slice(0, -1));
   try {
     await last.undo();
     notifyDataChanged();
-    showToast(`Annulé : ${last.label.toLowerCase()}`);
+    showToast(`Undone: ${last.label.toLowerCase()}`);
   } catch (error) {
     console.error("undo failed", error);
-    showToast("Impossible d'annuler.", "error");
+    showToast("Couldn't undo.", "error");
   }
 }
 export const [helpOpen, setHelpOpen] = createSignal(false);

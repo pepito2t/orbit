@@ -23,17 +23,17 @@ interface Preset {
 
 const PRESETS: Preset[] = [
   {
-    label: "Gmail (mot de passe d'application)",
+    label: "Gmail (app password)",
     imap: ["imap.gmail.com", 993, "tls"],
     smtp: ["smtp.gmail.com", 465, "tls"],
-    hint: "Compte Google → Sécurité → Mots de passe des applications.",
+    hint: "Google Account → Security → App passwords.",
   },
   {
     label: "Infomaniak",
     imap: ["mail.infomaniak.com", 993, "tls"],
     smtp: ["mail.infomaniak.com", 465, "tls"],
   },
-  { label: "Autre", imap: ["", 993, "tls"], smtp: ["", 465, "tls"] },
+  { label: "Other", imap: ["", 993, "tls"], smtp: ["", 465, "tls"] },
 ];
 
 const field =
@@ -79,7 +79,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_mail_account failed", failure);
-      setError("Impossible de retirer ce compte.");
+      setError("Couldn't remove this account.");
     }
   };
 
@@ -87,7 +87,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
     <section class="flex flex-col gap-4">
       <Show
         when={accounts().length > 0}
-        fallback={<p class="text-muted">Aucun compte connecté.</p>}
+        fallback={<p class="text-muted">No accounts connected.</p>}
       >
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
@@ -112,24 +112,19 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                   >
                     {account.last_error ??
                       (account.last_sync_at
-                        ? `Synchronisé ${relativeTime(new Date(account.last_sync_at))}`
-                        : "Première synchronisation en cours…")}
+                        ? `Synced ${relativeTime(new Date(account.last_sync_at))}`
+                        : "First sync in progress…")}
                   </span>
                 </div>
                 <Show when={account.google && account.last_error}>
-                  <GoogleButton
-                    label="Reconnecter"
-                    onError={setError}
-                    email={account.email}
-                    small
-                  />
+                  <GoogleButton label="Reconnect" onError={setError} email={account.email} small />
                 </Show>
                 <Show
                   when={toRemove()?.id === account.id}
                   fallback={
                     <button
                       type="button"
-                      aria-label={`Retirer ${account.email}`}
+                      aria-label={`Remove ${account.email}`}
                       onClick={() => setToRemove(account)}
                       class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
                     >
@@ -137,9 +132,9 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                     </button>
                   }
                 >
-                  <span class="text-xs text-muted">Rien n'est supprimé sur le serveur.</span>
+                  <span class="text-xs text-muted">Nothing is deleted on the server.</span>
                   <button type="button" class={smallButton} onClick={() => setToRemove(null)}>
-                    Annuler
+                    Cancel
                   </button>
                   <button
                     type="button"
@@ -147,7 +142,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                     onClick={() => void remove(account)}
                     class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
                   >
-                    Retirer
+                    Remove
                   </button>
                 </Show>
               </li>
@@ -168,8 +163,8 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
         <OtherAccounts />
       </Show>
       <p class="text-xs text-muted">
-        Mots de passe et jetons Google restent dans le trousseau du système. Le mail n'est jamais
-        transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.
+        Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an
+        agent reads it only with the AI providers you allow.
       </p>
     </section>
   );
@@ -191,10 +186,10 @@ function GoogleButton(props: {
     try {
       await commands.connectGoogle(props.email ?? null);
       notifyDataChanged();
-      showSuccess("Compte connecté");
+      showSuccess("Account connected");
     } catch (failure) {
       console.error("connect_google failed", failure);
-      props.onError(message(failure, "La connexion Google a échoué."));
+      props.onError(message(failure, "Google sign-in failed."));
     } finally {
       setWaiting(false);
     }
@@ -214,7 +209,7 @@ function GoogleButton(props: {
       }
     >
       <span class="flex items-center gap-2 text-xs text-muted">
-        En attente de Google dans ton navigateur…
+        Waiting for Google in your browser…
         <button
           type="button"
           class={smallButton}
@@ -224,14 +219,14 @@ function GoogleButton(props: {
               .catch((failure: unknown) => console.error("cancel failed", failure))
           }
         >
-          Annuler
+          Cancel
         </button>
       </span>
     </Show>
   );
 }
 
-/** "Continuer avec Google", after the user's own Google Cloud client is filled in once. */
+/** "Continue with Google", after the user's own Google Cloud client is filled in once. */
 function GoogleSection(props: { onError: (message: string | null) => void }): JSX.Element {
   const [client, { refetch }] = createResource(() => commands.googleClientSettings());
   const [editing, setEditing] = createSignal(false);
@@ -253,7 +248,7 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
       await refetch();
     } catch (failure) {
       console.error("set_google_client failed", failure);
-      setSaveError(message(failure, "Impossible d'enregistrer."));
+      setSaveError(message(failure, "Couldn't save."));
     }
   };
 
@@ -272,24 +267,24 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
           fallback={
             <form onSubmit={save} class="flex flex-col gap-2">
               <p class="text-xs text-muted">
-                Une fois : crée un client OAuth de type « Application de bureau » dans Google Cloud
-                (Google Auth Platform → Clients), avec le scope https://mail.google.com/, puis
-                publie l'application pour que la connexion ne s'arrête pas après 7 jours.
+                One-time setup: create an OAuth client of type "Desktop app" in Google Cloud (Google
+                Auth Platform → Clients) with the scope https://mail.google.com/, then publish the
+                app so sign-in doesn't stop working after 7 days.
               </p>
               <input
                 {...NO_TEXT_ASSIST}
                 id="google-client-id"
-                aria-label="ID client Google"
-                placeholder="ID client (…apps.googleusercontent.com)"
+                aria-label="Google client ID"
+                placeholder="Client ID (…apps.googleusercontent.com)"
                 value={clientId()}
                 onInput={(event) => setClientId(event.currentTarget.value)}
                 class={field}
               />
               <input
                 type="password"
-                aria-label="Code secret client Google"
+                aria-label="Google client secret"
                 placeholder={
-                  ready(client)?.has_secret ? "Code secret client (inchangé)" : "Code secret client"
+                  ready(client)?.has_secret ? "Client secret (unchanged)" : "Client secret"
                 }
                 value={secret()}
                 onInput={(event) => setSecret(event.currentTarget.value)}
@@ -303,18 +298,18 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
               <div class="flex justify-end gap-2">
                 <Show when={configured()}>
                   <button type="button" class={smallButton} onClick={() => setEditing(false)}>
-                    Annuler
+                    Cancel
                   </button>
                 </Show>
                 <button type="submit" class={primaryButton}>
-                  Enregistrer
+                  Save
                 </button>
               </div>
             </form>
           }
         >
           <div class="flex flex-wrap items-center gap-3">
-            <GoogleButton label="Continuer avec Google" onError={props.onError} />
+            <GoogleButton label="Continue with Google" onError={props.onError} />
             <button type="button" class={smallButton} onClick={edit}>
               Identifiants Google Cloud
             </button>
@@ -352,10 +347,10 @@ function OtherAccounts(): JSX.Element {
       // Do not keep the password in memory longer than needed.
       setForm(emptyForm(PRESETS[0] as Preset));
       notifyDataChanged();
-      showSuccess("Compte connecté");
+      showSuccess("Account connected");
     } catch (failure) {
       console.error("add_mail_account failed", failure);
-      setError(message(failure, "Connexion impossible."));
+      setError(message(failure, "Couldn't connect."));
     } finally {
       setChecking(false);
     }
@@ -364,12 +359,12 @@ function OtherAccounts(): JSX.Element {
   const server = (kind: "imap" | "smtp") => (
     <fieldset class="grid grid-cols-[1fr_5rem_8rem] gap-2">
       <legend class="mb-1 text-xs text-muted">
-        {kind === "imap" ? "Réception (IMAP)" : "Envoi (SMTP)"}
+        {kind === "imap" ? "Incoming (IMAP)" : "Outgoing (SMTP)"}
       </legend>
       <input
         {...NO_TEXT_ASSIST}
-        aria-label={`Serveur ${kind.toUpperCase()}`}
-        placeholder="serveur"
+        aria-label={`Server ${kind.toUpperCase()}`}
+        placeholder="server"
         value={form()[`${kind}_host`]}
         onInput={(event) => update({ [`${kind}_host`]: event.currentTarget.value })}
         class={field}
@@ -382,7 +377,7 @@ function OtherAccounts(): JSX.Element {
         class={field}
       />
       <select
-        aria-label={`Sécurité ${kind.toUpperCase()}`}
+        aria-label={`Security ${kind.toUpperCase()}`}
         value={form()[`${kind}_security`]}
         onChange={(event) =>
           update({ [`${kind}_security`]: event.currentTarget.value as MailSecurity })
@@ -394,7 +389,7 @@ function OtherAccounts(): JSX.Element {
           <option value="starttls">STARTTLS</option>
         </Show>
         <Show when={isLocal(form()[`${kind}_host`])}>
-          <option value="plain">Aucune (local)</option>
+          <option value="plain">None (local)</option>
         </Show>
       </select>
     </fieldset>
@@ -402,7 +397,7 @@ function OtherAccounts(): JSX.Element {
 
   return (
     <div class="flex flex-col gap-2">
-      <h3 class="text-xs text-muted">Ajouter un compte</h3>
+      <h3 class="text-xs text-muted">Add an account</h3>
       <div class="flex flex-wrap gap-2">
         <For each={PRESETS}>
           {(choice) => (
@@ -417,7 +412,7 @@ function OtherAccounts(): JSX.Element {
           <form
             onSubmit={submit}
             class="flex flex-col gap-3 rounded-lg border border-border p-4"
-            aria-label={`Connecter un compte ${choice().label}`}
+            aria-label={`Connect a ${choice().label} account`}
           >
             <Show when={choice().hint}>
               <p class="text-xs text-muted">{choice().hint}</p>
@@ -426,33 +421,33 @@ function OtherAccounts(): JSX.Element {
               {...NO_TEXT_ASSIST}
               id="mail-account-email"
               type="email"
-              aria-label="Adresse"
-              placeholder="Adresse e-mail"
+              aria-label="Address"
+              placeholder="Email address"
               value={form().email}
               onInput={(event) => update({ email: event.currentTarget.value })}
               class={field}
             />
             <input
               {...NO_TEXT_ASSIST}
-              aria-label="Nom affiché"
-              placeholder="Nom affiché (optionnel)"
+              aria-label="Display name"
+              placeholder="Display name (optional)"
               value={form().name}
               onInput={(event) => update({ name: event.currentTarget.value })}
               class={field}
             />
             <input
               type="password"
-              aria-label="Mot de passe"
-              placeholder="Mot de passe"
+              aria-label="Password"
+              placeholder="Password"
               value={form().password}
               onInput={(event) => update({ password: event.currentTarget.value })}
               class={field}
             />
-            <Show when={choice().label === "Autre"}>
+            <Show when={choice().label === "Other"}>
               <input
                 {...NO_TEXT_ASSIST}
-                aria-label="Identifiant"
-                placeholder="Identifiant (si différent de l'adresse)"
+                aria-label="Username"
+                placeholder="Username (if different from the address)"
                 value={form().username}
                 onInput={(event) => update({ username: event.currentTarget.value })}
                 class={field}
@@ -471,15 +466,15 @@ function OtherAccounts(): JSX.Element {
                 onClick={() => setPreset(null)}
                 class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
               >
-                Annuler
+                Cancel
               </button>
               <button type="submit" disabled={checking()} class={primaryButton}>
                 {checking() ? (
                   <>
-                    <Spinner /> Vérification…
+                    <Spinner /> Checking…
                   </>
                 ) : (
-                  "Connecter"
+                  "Connect"
                 )}
               </button>
             </div>

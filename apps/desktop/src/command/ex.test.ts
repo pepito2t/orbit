@@ -65,14 +65,14 @@ describe("runEx", () => {
     expect(theme()).toBe("light");
     await runEx(":set theme=dark");
     expect(await runEx(":frobnicate")).toEqual({
-      message: "Pas une commande : frobnicate",
+      message: "Not a command: frobnicate",
       error: true,
     });
     expect((await runEx(":set color=red")).error).toBe(true);
   });
 
   it("refuses to close the last split", async () => {
-    expect((await runEx(":q")).message).toContain("dernier split");
+    expect((await runEx(":q")).message).toContain("last split");
   });
 });
 

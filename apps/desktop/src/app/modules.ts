@@ -31,16 +31,16 @@ export const MODULES: ModuleMeta[] = [
     goKeys: "g h",
     kind: null,
     creates: "doc",
-    emptyHint: "Rien de récent. Crée un doc ou une tâche pour commencer.",
+    emptyHint: "Nothing recent. Create a doc or a task to get started.",
   },
   {
     id: "search",
-    label: "Recherche",
+    label: "Search",
     icon: Search,
     goKeys: "/",
     kind: null,
     creates: null,
-    emptyHint: "Les blocks ouverts récemment apparaissent ici.",
+    emptyHint: "Recently opened blocks show up here.",
   },
   {
     id: "mail",
@@ -49,16 +49,16 @@ export const MODULES: ModuleMeta[] = [
     goKeys: "g m",
     kind: "mail_thread",
     creates: null,
-    emptyHint: "Aucune conversation.",
+    emptyHint: "No threads.",
   },
   {
     id: "calendar",
-    label: "Calendrier",
+    label: "Calendar",
     icon: CalendarDays,
     goKeys: "g c",
     kind: null,
     creates: null,
-    emptyHint: "Rien de prévu.",
+    emptyHint: "Nothing scheduled.",
   },
   {
     id: "docs",
@@ -67,16 +67,16 @@ export const MODULES: ModuleMeta[] = [
     goKeys: "g d",
     kind: "doc",
     creates: "doc",
-    emptyHint: "Aucun doc pour l'instant.",
+    emptyHint: "No docs yet.",
   },
   {
     id: "tasks",
-    label: "Tâches",
+    label: "Tasks",
     icon: SquareCheck,
     goKeys: "g t",
     kind: "task",
     creates: "task",
-    emptyHint: "Aucune tâche pour l'instant.",
+    emptyHint: "No tasks yet.",
   },
 ];
 
@@ -87,17 +87,17 @@ MODULES.push({
   goKeys: "g f",
   kind: null,
   creates: null,
-  emptyHint: "Rien qui t'attende.",
+  emptyHint: "Nothing waiting for you.",
 });
 
 MODULES.push({
   id: "repos",
-  label: "Dépôts",
+  label: "Repos",
   icon: FolderGit,
   goKeys: "g r",
   kind: null,
   creates: null,
-  emptyHint: "Ajoute un dépôt Git.",
+  emptyHint: "Add a Git repository.",
 });
 
 MODULES.push({
@@ -107,7 +107,7 @@ MODULES.push({
   goKeys: "g a",
   kind: "agent_chat",
   creates: null,
-  emptyHint: "Écris ce que tu veux faire.",
+  emptyHint: "Write what you want to do.",
 });
 
 export function moduleMeta(id: ModuleId): ModuleMeta {

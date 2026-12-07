@@ -61,7 +61,7 @@ async function findBlock(title: string) {
 
 async function openByTitle(title: string, inNewPane: boolean): Promise<ExResult> {
   const block = await findBlock(title);
-  if (!block) return { message: `Aucun block ne s'appelle « ${title} ».`, error: true };
+  if (!block) return { message: `No block is called “${title}”.`, error: true };
   openBlock(block.id, inNewPane);
   return {};
 }
@@ -74,7 +74,7 @@ async function createAndOpen(kind: "doc" | "task", title: string): Promise<ExRes
   const block = await ipc.createBlock(kind, title);
   notifyDataChanged();
   openBlock(block.id, false);
-  return { message: `${kind === "task" ? "Tâche" : "Doc"} créé : ${title}` };
+  return { message: `${kind === "task" ? "Task" : "Doc"} created: ${title}` };
 }
 
 function currentBlockId(): string | null {
@@ -84,23 +84,22 @@ function currentBlockId(): string | null {
 
 async function setCurrentTaskDone(): Promise<ExResult> {
   const id = currentBlockId();
-  if (!id) return { message: "Ouvre d'abord une tâche.", error: true };
+  if (!id) return { message: "Open a task first.", error: true };
   const [summary] = await ipc.blockSummaries([id]);
-  if (summary?.block.kind !== "task")
-    return { message: "Ce block n'est pas une tâche.", error: true };
+  if (summary?.block.kind !== "task") return { message: "This block is not a task.", error: true };
   const previous = summary.status ?? "todo";
   await ipc.setTaskStatus(id, "done");
   notifyDataChanged();
-  pushUndo({ label: "Tâche terminée", undo: () => ipc.setTaskStatus(id, previous) });
+  pushUndo({ label: "Task done", undo: () => ipc.setTaskStatus(id, previous) });
   return {};
 }
 
 async function archiveCurrent(): Promise<ExResult> {
   const id = currentBlockId();
-  if (!id) return { message: "Ouvre d'abord un block.", error: true };
+  if (!id) return { message: "Open a block first.", error: true };
   await ipc.setArchived(id, true);
   notifyDataChanged();
-  pushUndo({ label: "Block archivé", undo: () => ipc.setArchived(id, false) });
+  pushUndo({ label: "Block archived", undo: () => ipc.setArchived(id, false) });
   return {};
 }
 
@@ -119,7 +118,7 @@ function setOption(args: string): ExResult {
     return {};
   }
   return {
-    message: `Option inconnue : ${args} (theme=dark|light|system, sidebar, nosidebar)`,
+    message: `Unknown option: ${args} (theme=dark|light|system, sidebar, nosidebar)`,
     error: true,
   };
 }
@@ -128,15 +127,15 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["edit", "e"],
     usage: ":e <titre>",
-    description: "Ouvrir un block par son titre",
+    description: "Open a block by title",
     completesTitles: true,
     run: (args) =>
-      args ? openByTitle(args, false) : { message: "Usage : :e <titre>", error: true },
+      args ? openByTitle(args, false) : { message: "Usage: :e <title>", error: true },
   },
   ...(
     [
-      [["vsplit", "vs", "vnew"], ":vs [titre]", "Split à droite (avec ce block)", "row"],
-      [["split", "sp"], ":sp [titre]", "Split en dessous (avec ce block)", "column"],
+      [["vsplit", "vs", "vnew"], ":vs [title]", "Split to the right (with this block)", "row"],
+      [["split", "sp"], ":sp [title]", "Split below (with this block)", "column"],
     ] as const
   ).map(
     ([names, usage, description, direction]): ExCommand => ({
@@ -150,7 +149,7 @@ export const EX_COMMANDS: ExCommand[] = [
           return {};
         }
         const block = await findBlock(args);
-        if (!block) return { message: `Aucun block ne s'appelle « ${args} ».`, error: true };
+        if (!block) return { message: `No block is called “${args}”.`, error: true };
         updateLayout((current) =>
           openInNewPane(current, { type: "block", id: block.id }, direction),
         );
@@ -161,9 +160,9 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["quit", "q", "close", "clo", "wq", "x"],
     usage: ":q",
-    description: "Fermer le split",
+    description: "Close the split",
     run: () => {
-      if (layout.panes.length <= 1) return { message: "C'est le dernier split." };
+      if (layout.panes.length <= 1) return { message: "This is the last split." };
       updateLayout(closeFocused);
       return {};
     },
@@ -171,37 +170,37 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["write", "w", "wa", "wall"],
     usage: ":w",
-    description: "Enregistrer (déjà automatique)",
-    run: () => ({ message: "Tout est enregistré automatiquement." }),
+    description: "Save (already automatic)",
+    run: () => ({ message: "Everything is saved automatically." }),
   },
   {
     names: ["new", "doc", "enew"],
     usage: ":new [titre]",
-    description: "Nouveau doc",
+    description: "New doc",
     run: (args) => createAndOpen("doc", args),
   },
   {
     names: ["task", "todo"],
     usage: ":task [titre]",
-    description: "Nouvelle tâche",
+    description: "New task",
     run: (args) => createAndOpen("task", args),
   },
   {
     names: ["done"],
     usage: ":done",
-    description: "Marquer fait la tâche ouverte",
+    description: "Mark the open task as done",
     run: setCurrentTaskDone,
   },
   {
     names: ["archive"],
     usage: ":archive",
-    description: "Archiver le block ouvert",
+    description: "Archive the open block",
     run: archiveCurrent,
   },
   {
     names: ["bprevious", "bp", "bN"],
     usage: ":bp",
-    description: "Retour dans le split",
+    description: "Back in the split",
     run: () => {
       updateLayout(back);
       return {};
@@ -210,7 +209,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["bnext", "bn"],
     usage: ":bn",
-    description: "Suivant dans le split",
+    description: "Forward in the split",
     run: () => {
       updateLayout(forward);
       return {};
@@ -219,7 +218,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["find", "search", "grep"],
     usage: ":find",
-    description: "Ouvrir la recherche",
+    description: "Open search",
     run: () => {
       updateLayout((current) => navigate(current, { type: "module", module: "search" }));
       return {};
@@ -228,7 +227,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["set", "se"],
     usage: ":set theme=dark | sidebar | nosidebar",
-    description: "Changer un réglage (seul : ouvre les Réglages)",
+    description: "Change a setting (alone: opens Settings)",
     run: (args) => setOption(args),
   },
   {
@@ -243,7 +242,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["help", "h"],
     usage: ":help",
-    description: "Tous les raccourcis",
+    description: "All shortcuts",
     run: () => {
       setHelpOpen(true);
       return {};
@@ -252,7 +251,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["nohlsearch", "noh"],
     usage: ":noh",
-    description: "Rien à effacer (compatibilité vim)",
+    description: "Nothing to clear (vim compatibility)",
     run: () => ({}),
   },
 ];
@@ -265,12 +264,12 @@ export async function runEx(input: string): Promise<ExResult> {
   const parsed = parseEx(input);
   if (!parsed) return {};
   const command = findExCommand(parsed.name);
-  if (!command) return { message: `Pas une commande : ${parsed.name}`, error: true };
+  if (!command) return { message: `Not a command: ${parsed.name}`, error: true };
   try {
     return await command.run(parsed.args, parsed.bang);
   } catch (error) {
     console.error(`:${parsed.name} failed`, error);
-    return { message: `La commande :${parsed.name} a échoué.`, error: true };
+    return { message: `The command :${parsed.name} failed.`, error: true };
   }
 }
 

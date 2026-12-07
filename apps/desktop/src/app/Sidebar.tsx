@@ -56,7 +56,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
             class="flex h-8 items-center gap-2 rounded-md border border-border bg-elev-2 px-2 text-text hover:border-muted"
           >
             <Plus size={15} class="text-muted" />
-            <span class="flex-1 text-left">Nouveau</span>
+            <span class="flex-1 text-left">New</span>
             <Shortcut keys="c" />
           </button>
         )}
@@ -68,7 +68,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={hasRecents(props.module)}>
         <section class="flex min-h-0 flex-col gap-0.5">
-          <h3 class="px-2 pb-1 text-xs font-medium text-muted">Récents</h3>
+          <h3 class="px-2 pb-1 text-xs font-medium text-muted">Recent</h3>
           <Show
             when={(ready(recent) ?? []).length > 0}
             fallback={<p class="px-2 text-xs text-muted">{meta().emptyHint}</p>}

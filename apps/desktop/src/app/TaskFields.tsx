@@ -37,16 +37,16 @@ async function run(action: () => Promise<unknown>, what: string): Promise<void> 
 export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
   const id = () => props.summary.block.id;
   const setStatus = (status: TaskStatus) =>
-    run(() => commands.setTaskStatus(id(), status), "Statut non modifié.");
+    run(() => commands.setTaskStatus(id(), status), "Status not changed.");
   const setPriority = (priority: Priority | null) =>
-    run(() => commands.setTaskPriority(id(), priority), "Priorité non modifiée.");
+    run(() => commands.setTaskPriority(id(), priority), "Priority not changed.");
   const setDue = (due: string | null) =>
-    run(() => commands.setTaskDue(id(), due), "Échéance non modifiée.");
+    run(() => commands.setTaskDue(id(), due), "Due date not changed.");
 
   return (
     <div class="flex flex-wrap items-center gap-1">
       <DropdownMenu>
-        <DropdownMenu.Trigger class={fieldButton} aria-label="Statut">
+        <DropdownMenu.Trigger class={fieldButton} aria-label="Status">
           <StatusIcon status={props.summary.status} />
           <span class="text-text">{statusMeta(props.summary.status).label}</span>
         </DropdownMenu.Trigger>
@@ -65,9 +65,9 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
       </DropdownMenu>
 
       <DropdownMenu>
-        <DropdownMenu.Trigger class={fieldButton} aria-label="Priorité">
+        <DropdownMenu.Trigger class={fieldButton} aria-label="Priority">
           <PriorityIcon priority={props.summary.priority} />
-          <span>{priorityMeta(props.summary.priority)?.label ?? "Priorité"}</span>
+          <span>{priorityMeta(props.summary.priority)?.label ?? "Priority"}</span>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class={menuContent}>
@@ -84,7 +84,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
             </For>
             <DropdownMenu.Item class={menuItem} onSelect={() => void setPriority(null)}>
               <PriorityIcon priority={null} />
-              Sans priorité
+              No priority
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
@@ -92,7 +92,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
 
       <label class={`${fieldButton} relative`}>
         <Calendar size={14} />
-        <Show when={props.summary.due} fallback={<span>Échéance</span>}>
+        <Show when={props.summary.due} fallback={<span>Due date</span>}>
           {(due) => (
             <span
               classList={{
@@ -106,7 +106,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
         </Show>
         <input
           type="date"
-          aria-label="Échéance"
+          aria-label="Due date"
           value={props.summary.due ?? ""}
           onChange={(event) => void setDue(event.currentTarget.value || null)}
           class="absolute inset-0 cursor-pointer opacity-0"
@@ -115,7 +115,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
       <Show when={props.summary.due}>
         <button
           type="button"
-          aria-label="Retirer l'échéance"
+          aria-label="Remove due date"
           onClick={() => void setDue(null)}
           class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
         >

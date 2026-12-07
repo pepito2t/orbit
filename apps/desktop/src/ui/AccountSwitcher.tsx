@@ -32,8 +32,8 @@ export function AccountSwitcher(props: {
         <button
           type="button"
           aria-pressed={props.selected === null}
-          aria-label="Tous les comptes"
-          title="Tous les comptes"
+          aria-label="All accounts"
+          title="All accounts"
           onClick={() => props.onSelect(null)}
           class={`relative flex h-7 items-center rounded-full transition-opacity ${ring(props.selected === null)}`}
         >

@@ -13,9 +13,9 @@ interface TaskBoardProps {
 
 /** Keys the board handles itself; listed in the help screen. */
 export const BOARD_KEYS = [
-  { keys: ["h", "arrowleft", "l", "arrowright"], title: "Colonne précédente / suivante" },
-  { keys: ["j", "arrowdown", "k", "arrowup"], title: "Carte suivante / précédente" },
-  { keys: ["shift+arrowleft", "shift+arrowright"], title: "Déplacer la carte de statut" },
+  { keys: ["h", "arrowleft", "l", "arrowright"], title: "Previous / next column" },
+  { keys: ["j", "arrowdown", "k", "arrowup"], title: "Next / previous card" },
+  { keys: ["shift+arrowleft", "shift+arrowright"], title: "Move card to another status" },
 ];
 
 export function TaskBoard(props: TaskBoardProps): JSX.Element {
@@ -139,7 +139,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       role="listbox"
       tabIndex={0}
       data-autofocus
-      aria-label="Kanban des tâches"
+      aria-label="Task board"
       aria-activedescendant={selected() ? cardId(selected()?.block.id ?? "") : undefined}
       onKeyDown={onKeyDown}
       class="group flex h-full min-h-0 gap-3 overflow-x-auto p-3 outline-none"
@@ -222,7 +222,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       </Show>
       <Show when={moveError()}>
         <p role="alert" class="self-end text-xs text-danger">
-          Le déplacement a échoué.
+          Couldn't move the task.
         </p>
       </Show>
     </div>

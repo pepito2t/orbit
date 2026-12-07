@@ -48,7 +48,7 @@ export function MailCompose(): JSX.Element {
     const init = composing();
     if (!init || sending()) return;
     if (!accountId()) {
-      setError("Connecte d'abord un compte mail dans les Réglages.");
+      setError("Connect a mail account in Settings first.");
       return;
     }
     setSending(true);
@@ -63,11 +63,11 @@ export function MailCompose(): JSX.Element {
       });
       close();
       notifyDataChanged();
-      showToast("Message envoyé", "success");
+      showToast("Message sent", "success");
       if (!init.replyTo && thread) openBlock(thread, false);
     } catch (failure) {
       console.error("send_mail failed", failure);
-      setError(errorMessage(failure, "L'envoi a échoué."));
+      setError(errorMessage(failure, "Couldn't send."));
     } finally {
       setSending(false);
     }
@@ -77,7 +77,7 @@ export function MailCompose(): JSX.Element {
     <Dialog
       open={composing() !== null}
       onOpenChange={(open) => !open && close()}
-      title={composing()?.replyTo ? "Répondre" : "Nouveau message"}
+      title={composing()?.replyTo ? "Reply" : "New message"}
       class="max-w-2xl p-4"
     >
       <form
@@ -98,12 +98,12 @@ export function MailCompose(): JSX.Element {
             role="note"
             class="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
           >
-            Préparé par un agent : vérifie les destinataires et le texte avant d'envoyer.
+            Drafted by an agent: check the recipients and text before sending.
           </p>
         </Show>
         <Show when={(ready(accounts) ?? []).length > 1}>
           <label class={headerRow}>
-            <span class={headerLabel}>De</span>
+            <span class={headerLabel}>From</span>
             <select
               value={accountId()}
               onChange={(event) => setAccountId(event.currentTarget.value)}
@@ -116,7 +116,7 @@ export function MailCompose(): JSX.Element {
           </label>
         </Show>
         <label class={headerRow}>
-          <span class={headerLabel}>À</span>
+          <span class={headerLabel}>To</span>
           <input
             {...NO_TEXT_ASSIST}
             autofocus={!composing()?.to}
@@ -136,7 +136,7 @@ export function MailCompose(): JSX.Element {
           />
         </label>
         <label class={headerRow}>
-          <span class={headerLabel}>Objet</span>
+          <span class={headerLabel}>Subject</span>
           <input
             {...NO_TEXT_ASSIST}
             value={subject()}
@@ -148,7 +148,7 @@ export function MailCompose(): JSX.Element {
           autofocus={!!composing()?.to}
           aria-label="Message"
           rows={12}
-          placeholder="Ton message"
+          placeholder="Your message"
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           class="mt-1 resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
@@ -172,7 +172,7 @@ export function MailCompose(): JSX.Element {
                 <Spinner /> Envoi…
               </>
             ) : (
-              "Envoyer"
+              "Send"
             )}
           </button>
         </div>

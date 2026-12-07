@@ -8,13 +8,13 @@ export function StartupError(props: { message: string }): JSX.Element {
       class="flex h-full flex-col items-center justify-center gap-4 bg-bg p-10 text-center"
     >
       <OrbitMark size={32} tone="mono" class="text-muted" />
-      <h1 class="text-lg font-semibold">Orbit n'a pas pu ouvrir ton workspace</h1>
+      <h1 class="text-lg font-semibold">Orbit couldn't open your workspace</h1>
       <pre class="max-w-2xl overflow-x-auto rounded-md border border-border bg-elev-1 p-3 text-left font-mono text-xs whitespace-pre-wrap text-muted">
         {props.message}
       </pre>
       <p class="max-w-lg text-muted">
-        Vérifie les droits du dossier et l'espace disque, puis relance l'app. Le détail est aussi
-        dans les logs.
+        Check the folder permissions and disk space, then restart the app. The details are also in
+        the logs.
       </p>
     </main>
   );

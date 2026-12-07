@@ -35,10 +35,10 @@ describe("MentionPill", () => {
     render(() => <MentionPill attrs={{ id: "task-1", label: "ancien titre", wiki: null }} />);
 
     await screen.findByText("Livrer la phase 2");
-    expect(screen.getByLabelText("À faire")).toBeTruthy();
+    expect(screen.getByLabelText("To do")).toBeTruthy();
 
     status = "done";
     notifyDataChanged();
-    await waitFor(() => expect(screen.getByLabelText("Fait")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("Done")).toBeTruthy());
   });
 });

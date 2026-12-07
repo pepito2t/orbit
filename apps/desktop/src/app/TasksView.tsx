@@ -88,7 +88,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             {(message) => <ErrorState message={message()} onRetry={refetchTasks} />}
           </Match>
           <Match when={taskView() === "board" && tasks.state === "pending"}>
-            <SkeletonRows label="Tâches" />
+            <SkeletonRows label="Tasks" />
           </Match>
           <Match when={taskView() === "board"}>
             <TaskBoard tasks={sorted()} onOpen={open} />
@@ -97,7 +97,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             <List
               items={sorted()}
               {...loadState(tasks, refetchTasks)}
-              label="Tâches"
+              label="Tasks"
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(sorted()[index]?.block.id ?? null)}
               onOpen={(index, inNewPane) => {
@@ -108,9 +108,9 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               empty={
                 <Show when={tasks.state === "ready"}>
                   <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
-                    <p>Aucune tâche pour l'instant.</p>
+                    <p>No tasks yet.</p>
                     <p class="flex items-center gap-1">
-                      <Shortcut keys="c" /> pour créer
+                      <Shortcut keys="c" /> to create
                     </p>
                   </div>
                 </Show>

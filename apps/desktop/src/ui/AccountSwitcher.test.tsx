@@ -19,9 +19,9 @@ describe("AccountSwitcher", () => {
         label="Comptes"
       />
     ));
-    expect(
-      screen.getByRole("button", { name: "Tous les comptes" }).getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(screen.getByRole("button", { name: "All accounts" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
     fireEvent.click(screen.getByRole("button", { name: "thomas@boite.ch" }));
     expect(selected()).toBe("b");
     expect(screen.getByText("3")).toBeTruthy();
@@ -36,7 +36,7 @@ describe("AccountSwitcher", () => {
         label="Comptes"
       />
     ));
-    expect(screen.queryByRole("button", { name: "Tous les comptes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All accounts" })).toBeNull();
   });
 
   it("cycles with wrap-around", () => {
