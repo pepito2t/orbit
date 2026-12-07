@@ -71,6 +71,7 @@ Principes :
 - **Architecture hexagonale** : orbit-core ne dépend de rien ; les adapters (SQLite, IMAP, Claude) implémentent des traits définis dans le core.
 - **Local-first** : tout fonctionne hors-ligne ; le réseau sert à la sync mail, à l'IA et à la sync multi-appareils (Phase 3). SQLite local reste la source de vérité ; le serveur de sync échange un journal d'opérations (alimenté par le bus d'événements) et les docs Loro. Le client ne se connecte jamais directement à la base serveur.
 - **UI optimiste** : chaque action (archiver, marquer fait, changer un statut) est appliquée instantanément côté UI, persistée en arrière-plan, et annulable.
+- **Notifications** : un seul modèle de notification (source, block lié, lu/non lu, priorité) alimenté par le bus d'événements. Affichage dans un centre de notifications intégré (et le feed Home) ; envoi en notification OS (plugin Tauri `notification`) selon des règles par source, avec un mode Ne pas déranger. Le serveur de sync relaie plus tard vers les autres appareils.
 - **Événements** : toute mutation émet un événement (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consommé par l'indexeur de recherche, le feed Home et, plus tard, les routines IA.
 
 ### Modèle de données (cœur)
@@ -178,6 +179,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 - Index tantivy incrémental (titres, corps de docs, tâches, mails, messages d'agents), alimenté par le bus d'événements.
 - Recherche `/` : résultats < 50 ms sur 50k items, filtres par type et par tags (Any/All), recherche exacte entre guillemets, aperçu `l` / fermer `h`.
+- Centre de notifications (panneau + badge non lus sur le rail) : liste, marquer lu, ouvrir le block lié, règles par source (in-app seulement / OS / muet), Ne pas déranger. Notifications OS via le plugin Tauri `notification`. Premières sources : échéances de tâches.
 - Home : feed unifié groupé par temps (« Il y a quelques minutes », « Dernière heure », « Ce matin », puis par date) des éléments récents et à traiter ; `e` = fait, `f` = filtres (Non lu / Lu / Tout, type), undo.
 - ✅ Critère : bench reproductible (cargo bench ou script) qui prouve le budget de latence.
 
