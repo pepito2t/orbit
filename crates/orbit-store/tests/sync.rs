@@ -25,18 +25,24 @@ struct FakeServer {
 }
 
 impl FakeServer {
-    fn push(&mut self, change: &Change) -> Option<RemoteRecord> {
+    /// `Err`: refused, with what the server holds.
+    fn push(&mut self, change: &Change) -> Result<RemoteRecord, Option<RemoteRecord>> {
         let id = (change.entity.clone(), change.key.clone());
         let current = self.records.get(&id).cloned();
         if change.entity == "doc" {
             let server_seq = current.as_ref().map_or(0, |(_, seq)| *seq);
             if change.base_seq != Some(server_seq) {
-                return None;
+                return Err(current.map(|(data, seq)| RemoteRecord {
+                    entity: change.entity.clone(),
+                    key: change.key.clone(),
+                    data,
+                    seq,
+                }));
             }
         }
         // A partial edit of a record deleted elsewhere: the delete wins.
         if let (Some((None, seq)), Some(_), false) = (&current, &change.fields, change.full) {
-            return Some(RemoteRecord {
+            return Ok(RemoteRecord {
                 entity: change.entity.clone(),
                 key: change.key.clone(),
                 data: None,
@@ -56,7 +62,7 @@ impl FakeServer {
         };
         self.seq += 1;
         self.records.insert(id, (data.clone(), self.seq));
-        Some(RemoteRecord {
+        Ok(RemoteRecord {
             entity: change.entity.clone(),
             key: change.key.clone(),
             data,
@@ -87,7 +93,7 @@ async fn sync(store: &Store, server: &mut FakeServer) {
         let mut refused = false;
         for change in store.sync().changes(500).await.unwrap() {
             match server.push(&change) {
-                Some(record) => {
+                Ok(record) => {
                     store.sync().acknowledge(&change, &record).await.unwrap();
                     if record.data.is_none() && change.fields.is_some() {
                         store
@@ -97,7 +103,11 @@ async fn sync(store: &Store, server: &mut FakeServer) {
                             .unwrap();
                     }
                 }
-                None => refused = true,
+                Err(current) => {
+                    refused = true;
+                    let current: Vec<RemoteRecord> = current.into_iter().collect();
+                    store.sync().apply(&current).await.unwrap();
+                }
             }
         }
         let since = store.sync().cursor("test").await.unwrap();
@@ -460,4 +470,207 @@ async fn a_kind_from_a_newer_version_waits_instead_of_breaking_the_sync() {
     assert_eq!(waiting, 2);
     // Later pulls keep working.
     store.sync().apply(&[]).await.unwrap();
+}
+
+#[tokio::test]
+async fn each_pending_change_is_returned_once() {
+    let (a, _, _) = devices().await;
+    for index in 0..3 {
+        new_block(&a, BlockKind::Task, &format!("Tâche {index}")).await;
+    }
+    let found = a.sync().changes(200).await.unwrap();
+    let mut keys: Vec<&str> = found.iter().map(|change| change.key.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!((found.len(), keys.len()), (3, 3), "{found:?}");
+
+    // Held docs sorted between the blocks and the properties.
+    for index in 0..2 {
+        let doc = new_block(&a, BlockKind::Doc, &format!("Note {index}")).await;
+        a.docs()
+            .save(
+                &DocContent {
+                    block_id: doc.id,
+                    snapshot: None,
+                    markdown: "de Claude".into(),
+                    updated_at: now(),
+                },
+                &[],
+            )
+            .await
+            .unwrap();
+        let due = Property::new(doc.id, "due", PropertyValue::Text("2026-12-24".into())).unwrap();
+        a.properties().set(&due).await.unwrap();
+    }
+    let found = a.sync().changes(200).await.unwrap();
+    let mut keys: Vec<(&str, &str)> = found
+        .iter()
+        .map(|change| (change.entity.as_str(), change.key.as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(
+        (found.len(), keys.len()),
+        (7, 7),
+        "5 blocks and 2 properties, the docs held: {found:?}"
+    );
+    assert!(found.iter().all(|change| change.entity != "doc"));
+    assert_eq!(
+        a.sync().changes(4).await.unwrap().len(),
+        4,
+        "never more than asked"
+    );
+}
+
+fn fields(pairs: &[(&str, serde_json::Value)]) -> orbit_store::sync::Fields {
+    pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect()
+}
+
+fn record(entity: &str, key: &str, data: Data, seq: i64) -> RemoteRecord {
+    RemoteRecord {
+        entity: entity.into(),
+        key: key.into(),
+        data,
+        seq,
+    }
+}
+
+/// A doc block with its content and a property, as a server sends them after the block was
+/// renamed: the block last.
+fn doc_with_children(id: Uuid, first_seq: i64) -> [RemoteRecord; 3] {
+    use base64::Engine;
+    let id = id.to_string();
+    let snapshot = base64::engine::general_purpose::STANDARD.encode(fixture("base.loro"));
+    let due = serde_json::to_string(&PropertyValue::Text("2026-12-24".into())).unwrap();
+    [
+        record(
+            "doc",
+            &id,
+            Some(fields(&[
+                ("snapshot", snapshot.into()),
+                ("markdown", "Plan".into()),
+            ])),
+            first_seq,
+        ),
+        record(
+            "property",
+            &serde_json::json!([id, "due"]).to_string(),
+            Some(fields(&[("value", due.into())])),
+            first_seq + 1,
+        ),
+        record(
+            "block",
+            &id,
+            Some(fields(&[
+                ("kind", "doc".into()),
+                ("title", "Plan renommé".into()),
+                ("created_at", 1.into()),
+                ("updated_at", 2.into()),
+            ])),
+            first_seq + 2,
+        ),
+    ]
+}
+
+async fn has_doc_with_children(store: &Store, id: Uuid) -> bool {
+    store.blocks().get(id).await.unwrap().is_some()
+        && store.docs().get(id).await.unwrap().is_some()
+        && store
+            .properties()
+            .list_for_blocks(&[id])
+            .await
+            .unwrap()
+            .len()
+            == 1
+}
+
+#[tokio::test]
+async fn children_wait_for_a_block_that_arrives_after_them() {
+    let store = Store::in_memory().await.unwrap();
+    let together = Uuid::now_v7();
+    store
+        .sync()
+        .apply(&doc_with_children(together, 2))
+        .await
+        .unwrap();
+    assert!(has_doc_with_children(&store, together).await);
+
+    let apart = Uuid::now_v7();
+    for one in doc_with_children(apart, 10) {
+        store.sync().apply(&[one]).await.unwrap();
+    }
+    assert!(has_doc_with_children(&store, apart).await);
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 0);
+    assert!(
+        store.sync().changes(100).await.unwrap().is_empty(),
+        "nothing to echo back"
+    );
+
+    // Its block deleted before it ever arrived: nothing waits forever.
+    let gone = Uuid::now_v7();
+    let [doc, property, _] = doc_with_children(gone, 20);
+    store.sync().apply(&[doc, property]).await.unwrap();
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 2);
+    store
+        .sync()
+        .apply(&[record("block", &gone.to_string(), None, 30)])
+        .await
+        .unwrap();
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_deleted_block_takes_its_children_off_the_server() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Brouillon").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    let due = Property::new(doc.id, "due", PropertyValue::Text("2026-12-24".into())).unwrap();
+    a.properties().set(&due).await.unwrap();
+    let tag = Tag::new("Urgent", "#e66b5b").unwrap();
+    a.tags().insert(&tag).await.unwrap();
+    a.tags().set_block_tags(doc.id, &[tag.id]).await.unwrap();
+    let other = new_block(&a, BlockKind::Task, "Relire").await;
+    a.links()
+        .upsert(&Link::new(other.id, doc.id, "mention", now()).unwrap())
+        .await
+        .unwrap();
+    sync(&a, &mut server).await;
+
+    a.blocks().delete(doc.id).await.unwrap();
+    sync(&a, &mut server).await;
+    let id = doc.id.to_string();
+    let alive: Vec<&(String, String)> = server
+        .records
+        .iter()
+        .filter(|((_, key), (data, _))| key.contains(&id) && data.is_some())
+        .map(|(id, _)| id)
+        .collect();
+    assert!(alive.is_empty(), "{alive:?}");
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+
+    sync(&b, &mut server).await;
+    assert!(b.blocks().get(other.id).await.unwrap().is_some());
+    assert!(b.blocks().get(doc.id).await.unwrap().is_none());
+    assert_eq!(b.sync().deferred_count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn deleting_a_block_whose_doc_changed_elsewhere_still_deletes_the_doc() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Brouillon").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    write_doc(&b, doc.id, fixture("doc-b.loro"), "Le Plan").await;
+    sync(&b, &mut server).await;
+
+    // A's doc delete builds on the old version: refused, the newer one applied, sent again.
+    a.blocks().delete(doc.id).await.unwrap();
+    sync(&a, &mut server).await;
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+    let (data, _) = &server.records[&("doc".to_owned(), doc.id.to_string())];
+    assert!(data.is_none(), "the doc is a tombstone on the server");
 }

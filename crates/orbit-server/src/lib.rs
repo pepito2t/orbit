@@ -5,17 +5,18 @@ mod auth;
 mod error;
 mod records;
 
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::extract::DefaultBodyLimit;
-use axum::http::{header, HeaderValue};
+use axum::extract::{ConnectInfo, DefaultBodyLimit};
+use axum::http::{header, HeaderValue, Request};
 use axum::routing::{get, post};
 use axum::Router;
 use sqlx::PgPool;
 use tower_governor::governor::GovernorConfigBuilder;
-use tower_governor::key_extractor::SmartIpKeyExtractor;
-use tower_governor::GovernorLayer;
+use tower_governor::key_extractor::KeyExtractor;
+use tower_governor::{GovernorError, GovernorLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub use error::ApiError;
@@ -33,6 +34,8 @@ pub struct Config {
     pub github_api: String,
     pub access_ttl: Duration,
     pub refresh_ttl: Duration,
+    /// GitHub user ids allowed to sign in; `None`: any GitHub account.
+    pub allowed_github_ids: Option<Vec<i64>>,
 }
 
 #[derive(Clone)]
@@ -69,6 +72,33 @@ fn security_headers(router: Router) -> Router {
     })
 }
 
+/// The client as Traefik saw it: the last X-Forwarded-For hop, the one the proxy added (the
+/// ones before it come from the client and can be anything), else the peer address.
+#[derive(Clone, Copy)]
+struct ProxiedClientIp;
+
+impl KeyExtractor for ProxiedClientIp {
+    type Key = IpAddr;
+
+    fn extract<T>(&self, request: &Request<T>) -> Result<IpAddr, GovernorError> {
+        request
+            .headers()
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.rsplit(',').next())
+            .and_then(|hop| hop.trim().parse().ok())
+            .or_else(|| {
+                request
+                    .extensions()
+                    .get::<ConnectInfo<SocketAddr>>()
+                    .map(|peer| peer.ip())
+            })
+            .ok_or(GovernorError::UnableToExtractKey)
+    }
+}
+
 /// `rate_limit`: off in tests, where every request comes from 127.0.0.1.
 pub fn router(state: AppState, rate_limit: bool) -> Router {
     let auth = Router::new()
@@ -80,22 +110,31 @@ pub fn router(state: AppState, rate_limit: bool) -> Router {
         .route("/sync/push", post(records::push))
         .route("/sync/pull", get(records::pull));
     let (auth, api) = if rate_limit {
-        // Behind Traefik: the client address comes from X-Forwarded-For.
         let strict = GovernorConfigBuilder::default()
-            .key_extractor(SmartIpKeyExtractor)
+            .key_extractor(ProxiedClientIp)
             .per_second(6)
             .burst_size(10)
             .finish();
         let normal = GovernorConfigBuilder::default()
-            .key_extractor(SmartIpKeyExtractor)
+            .key_extractor(ProxiedClientIp)
             .per_millisecond(100)
             .burst_size(60)
             .finish();
         match (strict, normal) {
-            (Some(strict), Some(normal)) => (
-                auth.layer(GovernorLayer::new(Arc::new(strict))),
-                api.layer(GovernorLayer::new(Arc::new(normal))),
-            ),
+            (Some(strict), Some(normal)) => {
+                let limiters = [strict.limiter().clone(), normal.limiter().clone()];
+                // Otherwise every address ever seen stays in memory.
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(Duration::from_secs(60));
+                    for limiter in &limiters {
+                        limiter.retain_recent();
+                    }
+                });
+                (
+                    auth.layer(GovernorLayer::new(Arc::new(strict))),
+                    api.layer(GovernorLayer::new(Arc::new(normal))),
+                )
+            }
             _ => (auth, api),
         }
     } else {
@@ -109,4 +148,36 @@ pub fn router(state: AppState, rate_limit: bool) -> Router {
             .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
             .with_state(state),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(forwarded: &[&str], peer: Option<&str>) -> Option<IpAddr> {
+        let mut request = Request::builder();
+        for value in forwarded {
+            request = request.header("x-forwarded-for", *value);
+        }
+        let mut request = request.body(()).unwrap();
+        if let Some(peer) = peer {
+            request
+                .extensions_mut()
+                .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
+        }
+        ProxiedClientIp.extract(&request).ok()
+    }
+
+    #[test]
+    fn the_rate_limit_key_is_the_hop_the_proxy_added() {
+        let real: IpAddr = "203.0.113.7".parse().unwrap();
+        assert_eq!(
+            key(&["1.2.3.4, 203.0.113.7"], None),
+            Some(real),
+            "spoofed first hop"
+        );
+        assert_eq!(key(&["1.2.3.4", "203.0.113.7"], None), Some(real));
+        assert_eq!(key(&[], Some("203.0.113.7:5000")), Some(real), "no proxy");
+        assert_eq!(key(&[], None), None);
+    }
 }

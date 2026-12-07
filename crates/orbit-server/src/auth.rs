@@ -84,6 +84,17 @@ async fn verify_github(state: &AppState, token: &str) -> Result<GitHubUser, ApiE
     }
 }
 
+/// Accounts outside the allow-list get the same answer as a bad token.
+fn allowed(state: &AppState, github_id: i64) -> Result<(), ApiError> {
+    match &state.config.allowed_github_ids {
+        Some(ids) if !ids.contains(&github_id) => {
+            tracing::warn!("sign-in refused: GitHub account not allowed");
+            Err(ApiError::Unauthorized)
+        }
+        _ => Ok(()),
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct Claims {
     sub: Uuid,
@@ -156,12 +167,15 @@ async fn open_session(
     let (instance,): (Uuid,) = sqlx::query_as("SELECT id FROM instance")
         .fetch_one(&mut *executor)
         .await?;
+    let user = user_view(state, user).await?;
+    // Also on refresh: an account taken off the list loses access with its access token.
+    allowed(state, user.github_id)?;
     Ok(Session {
         instance,
         access_token,
         expires_in: config.access_ttl.as_secs(),
         refresh_token,
-        user: user_view(state, user).await?,
+        user,
     })
 }
 
@@ -173,6 +187,7 @@ pub async fn sign_in(
         return Err(ApiError::Invalid("access_token".into()));
     }
     let github = verify_github(&state, &request.access_token).await?;
+    allowed(&state, github.id)?;
     let (user,): (Uuid,) = sqlx::query_as(
         "INSERT INTO users (id, github_id, login, name, avatar_url) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (github_id) DO UPDATE SET login = excluded.login,

@@ -5,18 +5,17 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use orbit_store::Store;
-use orbit_sync::{sync_once, Session, SyncClient, SyncError, VaultDir};
+use orbit_sync::{sync_once, Session, SyncClient, SyncError, SyncReport, VaultDir};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::mail::secrets::Secrets;
+use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
 
 const SETTING: &str = "sync";
-pub const REFRESH_KEY: &str = "sync:refresh";
 const GITHUB_TOKEN_KEY: &str = "github:token";
 const EVERY: Duration = Duration::from_secs(30);
 /// Changes made in a burst (typing) go out together.
@@ -43,19 +42,39 @@ pub struct SyncStatus {
     pub pending: i64,
 }
 
-/// Managed state: the current session (tokens in memory) and what the last round did.
+/// One refresh token per server: a token is never sent to another one.
+fn refresh_key(url: &str) -> String {
+    format!("sync:refresh:{url}")
+}
+
+/// HTTPS, or HTTP to this machine only (a local test server): tokens never travel in clear.
+fn safe_sync_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| match url.scheme() {
+        "https" => url.host_str().is_some(),
+        "http" => matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    })
+}
+
+/// Managed state: the current session (tokens in memory, with the server they belong to) and
+/// what the last round did.
 #[derive(Default)]
 pub struct SyncState {
-    session: Mutex<Option<Session>>,
+    session: Mutex<Option<(String, Session)>>,
     status: Mutex<SyncStatus>,
 }
 
 impl SyncState {
-    fn session(&self) -> Option<Session> {
-        self.session.lock().ok().and_then(|session| session.clone())
+    fn session(&self, url: &str) -> Option<Session> {
+        self.session.lock().ok().and_then(|session| {
+            session
+                .as_ref()
+                .filter(|(server, _)| server == url)
+                .map(|(_, session)| session.clone())
+        })
     }
 
-    fn set_session(&self, session: Option<Session>) {
+    fn set_session(&self, session: Option<(String, Session)>) {
         if let Ok(mut current) = self.session.lock() {
             *current = session;
         }
@@ -89,12 +108,12 @@ async fn session(
     secrets: &dyn Secrets,
     state: &SyncState,
 ) -> Result<Session, SyncError> {
-    if let Some(session) = state.session().filter(Session::is_fresh) {
+    let url = client.base();
+    if let Some(session) = state.session(url).filter(Session::is_fresh) {
         return Ok(session);
     }
-    let keychain =
-        |error: crate::mail::secrets::SecretError| SyncError::Protocol(error.to_string());
-    let refreshed = match secrets.get(REFRESH_KEY).map_err(keychain)? {
+    let keychain = |error: SecretError| SyncError::Protocol(error.to_string());
+    let refreshed = match secrets.get(&refresh_key(url)).map_err(keychain)? {
         Some(refresh) => match client.refresh(&refresh).await {
             Ok(session) => Some(session),
             Err(SyncError::SignedOut) => None,
@@ -113,10 +132,30 @@ async fn session(
         }
     };
     secrets
-        .set(REFRESH_KEY, &session.refresh_token)
+        .set(&refresh_key(url), &session.refresh_token)
         .map_err(keychain)?;
-    state.set_session(Some(session.clone()));
+    state.set_session(Some((url.to_owned(), session.clone())));
     Ok(session)
+}
+
+/// One sync. An access token that expires during a long sync is renewed once and the sync
+/// resumed (what was done is kept: it picks up where it stopped).
+async fn sync_with_session(
+    store: &Store,
+    client: &SyncClient,
+    secrets: &dyn Secrets,
+    state: &SyncState,
+    vaults: &[VaultDir],
+) -> Result<SyncReport, SyncError> {
+    let current = session(client, secrets, state).await?;
+    match sync_once(store, client, &current, vaults).await {
+        Err(SyncError::SignedOut) => {
+            state.set_session(None);
+            let renewed = session(client, secrets, state).await?;
+            sync_once(store, client, &renewed, vaults).await
+        }
+        other => other,
+    }
 }
 
 async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
@@ -127,7 +166,6 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
     let state = app.state::<SyncState>();
     let run = async {
         let client = SyncClient::new(&url)?;
-        let session = session(&client, secrets.as_ref(), &state).await?;
         // Vault notes ride along: each mounted vault, recognised on other devices by name.
         let vaults: Vec<VaultDir> = {
             use orbit_core::ports::VaultRepository;
@@ -142,7 +180,7 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 })
                 .collect()
         };
-        match sync_once(&store, &client, &session, &vaults).await {
+        match sync_with_session(&store, &client, secrets.as_ref(), &state, &vaults).await {
             // Revoked meanwhile: forget it, the next round signs in again.
             Err(SyncError::SignedOut) => {
                 state.set_session(None);
@@ -182,9 +220,15 @@ pub fn start(app: &AppHandle) {
 /// Ends the server session too (best effort: offline, the token simply expires).
 pub async fn sign_out(store: &Store, secrets: &dyn Secrets, state: &SyncState) {
     state.set_session(None);
-    let refresh = secrets.get(REFRESH_KEY).ok().flatten();
+    // Where older versions kept the token, whatever the server.
+    if let Err(error) = secrets.delete("sync:refresh") {
+        tracing::warn!(%error, "cannot forget the old sync session");
+    }
     let setting: SyncSetting = store.setting(SETTING).await.unwrap_or_default();
-    if let (Some(refresh), Some(url)) = (refresh, setting.url) {
+    let Some(url) = setting.url else {
+        return;
+    };
+    if let Some(refresh) = secrets.get(&refresh_key(&url)).ok().flatten() {
         match SyncClient::new(&url) {
             Ok(client) => {
                 if let Err(error) = client.logout(&refresh).await {
@@ -194,7 +238,7 @@ pub async fn sign_out(store: &Store, secrets: &dyn Secrets, state: &SyncState) {
             Err(error) => tracing::warn!(%error, "cannot reach the sync server"),
         }
     }
-    if let Err(error) = secrets.delete(REFRESH_KEY) {
+    if let Err(error) = secrets.delete(&refresh_key(&url)) {
         tracing::warn!(%error, "cannot forget the sync session");
     }
 }
@@ -222,17 +266,21 @@ pub async fn sync_status(
 pub async fn set_sync_url(
     store: State<'_, Store>,
     state: State<'_, SyncState>,
+    secrets: State<'_, MailSecrets>,
     url: Option<String>,
 ) -> Result<(), CommandError> {
     let url = url
         .map(|url| url.trim().trim_end_matches('/').to_owned())
         .filter(|url| !url.is_empty());
-    if let Some(url) = &url {
-        let local = url.starts_with("http://localhost") || url.starts_with("http://127.0.0.1");
-        if !url.starts_with("https://") && !local {
-            return Err(CommandError::invalid(
-                "L'adresse du serveur doit commencer par https://.",
-            ));
+    if url.as_deref().is_some_and(|url| !safe_sync_url(url)) {
+        return Err(CommandError::invalid(
+            "L'adresse du serveur doit commencer par https://.",
+        ));
+    }
+    let previous: SyncSetting = store.setting(SETTING).await?;
+    if let Some(old) = previous.url.filter(|old| Some(old) != url.as_ref()) {
+        if let Err(error) = secrets.0.delete(&refresh_key(&old)) {
+            tracing::warn!(%error, "cannot forget the previous server's session");
         }
     }
     state.set_session(None);
@@ -247,4 +295,143 @@ pub async fn sync_now(store: State<'_, Store>) -> Result<(), CommandError> {
     mark_seen(&store).await;
     kick();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mail::secrets::MemorySecrets;
+    use axum::http::{HeaderMap, StatusCode};
+    use axum::routing::{get, post};
+    use axum::{Json, Router};
+    use serde_json::{json, Value};
+    use std::sync::Arc;
+
+    #[test]
+    fn only_https_or_this_machine_carries_tokens() {
+        for safe in [
+            "https://sync.example.com",
+            "https://sync.example.com:8443/orbit",
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://[::1]:8080",
+        ] {
+            assert!(safe_sync_url(safe), "{safe}");
+        }
+        for unsafe_url in [
+            "http://localhost.example.com",
+            "http://127.0.0.1.example.com",
+            "http://localhost@evil.example.com",
+            "http://sync.example.com",
+            "ftp://localhost",
+            "localhost:8080",
+            "https://",
+        ] {
+            assert!(!safe_sync_url(unsafe_url), "{unsafe_url}");
+        }
+    }
+
+    /// A sync server whose only valid access token is `fresh`, given for refresh token `r1`.
+    /// Remembers every refresh token it was sent.
+    async fn fake_server(seen: Arc<Mutex<Vec<String>>>) -> String {
+        let authorized = |headers: &HeaderMap| {
+            headers.get("authorization").and_then(|v| v.to_str().ok()) == Some("Bearer fresh")
+        };
+        let router = Router::new()
+            .route(
+                "/auth/refresh",
+                post(move |Json(body): Json<Value>| {
+                    let seen = seen.clone();
+                    async move {
+                        let token = body["refresh_token"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned();
+                        seen.lock().unwrap().push(token.clone());
+                        if token != "r1" {
+                            return (StatusCode::UNAUTHORIZED, Json(json!({})));
+                        }
+                        (
+                            StatusCode::OK,
+                            Json(json!({
+                                "instance": "i", "access_token": "fresh", "expires_in": 600,
+                                "refresh_token": "r2",
+                                "user": { "id": "u", "github_id": 1, "login": "thomas" }
+                            })),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/sync/pull",
+                get(move |headers: HeaderMap| async move {
+                    if authorized(&headers) {
+                        (
+                            StatusCode::OK,
+                            Json(json!({ "records": [], "more": false })),
+                        )
+                    } else {
+                        (StatusCode::UNAUTHORIZED, Json(json!({})))
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        format!("http://{address}")
+    }
+
+    fn expired_on_the_server(refresh_token: &str) -> Session {
+        Session {
+            instance: "i".into(),
+            access_token: "stale".into(),
+            expires_at: time::OffsetDateTime::now_utc() + time::Duration::hours(1),
+            refresh_token: refresh_token.into(),
+            user: serde_json::from_value(json!({ "id": "u", "github_id": 1, "login": "thomas" }))
+                .unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_access_token_expiring_mid_sync_is_renewed_once() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = fake_server(seen.clone()).await;
+        let client = SyncClient::new(&url).unwrap();
+        let store = Store::in_memory().await.unwrap();
+        assert_eq!(store.sync().pending_count().await.unwrap(), 0);
+        let secrets = MemorySecrets::default();
+        secrets.set(&refresh_key(&url), "r1").unwrap();
+        let state = SyncState::default();
+        state.set_session(Some((url.clone(), expired_on_the_server("r1"))));
+
+        sync_with_session(&store, &client, &secrets, &state, &[])
+            .await
+            .unwrap();
+        assert_eq!(
+            secrets.get(&refresh_key(&url)).unwrap().as_deref(),
+            Some("r2")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_session_of_another_server_is_never_sent() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let url = fake_server(seen.clone()).await;
+        let client = SyncClient::new(&url).unwrap();
+        let secrets = MemorySecrets::default();
+        secrets
+            .set(&refresh_key("https://old.example.com"), "r1")
+            .unwrap();
+        let state = SyncState::default();
+        let mut old = expired_on_the_server("r1");
+        old.access_token = "fresh".into();
+        state.set_session(Some(("https://old.example.com".into(), old)));
+
+        let outcome = session(&client, &secrets, &state).await;
+        assert!(matches!(outcome, Err(SyncError::SignedOut)));
+        assert!(
+            seen.lock().unwrap().is_empty(),
+            "no refresh token sent here"
+        );
+    }
 }

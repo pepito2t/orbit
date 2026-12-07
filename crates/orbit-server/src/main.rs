@@ -10,6 +10,21 @@ fn env(name: &str) -> anyhow::Result<String> {
     std::env::var(name).with_context(|| format!("{name} is not set"))
 }
 
+/// `ORBIT_ALLOWED_GITHUB_IDS`: comma-separated numeric GitHub user ids.
+fn github_ids(list: &str) -> anyhow::Result<Vec<i64>> {
+    let ids = list
+        .split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| {
+            id.parse::<i64>()
+                .with_context(|| format!("ORBIT_ALLOWED_GITHUB_IDS: {id} is not a GitHub user id"))
+        })
+        .collect::<anyhow::Result<Vec<i64>>>()?;
+    anyhow::ensure!(!ids.is_empty(), "ORBIT_ALLOWED_GITHUB_IDS is empty");
+    Ok(ids)
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -25,6 +40,13 @@ async fn main() -> anyhow::Result<()> {
         jwt_secret.len() >= 32,
         "JWT_SECRET must be at least 32 characters"
     );
+    let allowed_github_ids = match std::env::var("ORBIT_ALLOWED_GITHUB_IDS") {
+        Ok(list) => Some(github_ids(&list)?),
+        Err(_) => {
+            tracing::warn!("ORBIT_ALLOWED_GITHUB_IDS is not set: any GitHub account can sign up");
+            None
+        }
+    };
     let config = Config {
         jwt_secret: jwt_secret.into_bytes(),
         github_client_id: env("GITHUB_CLIENT_ID")?,
@@ -32,6 +54,7 @@ async fn main() -> anyhow::Result<()> {
         github_api: std::env::var("GITHUB_API").unwrap_or_else(|_| "https://api.github.com".into()),
         access_ttl: Duration::from_secs(10 * 60),
         refresh_ttl: Duration::from_secs(60 * 24 * 3600),
+        allowed_github_ids,
     };
     let pool = PgPoolOptions::new()
         .max_connections(10)

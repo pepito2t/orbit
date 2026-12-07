@@ -164,8 +164,21 @@ impl WireRecord {
 #[derive(Deserialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 enum PushResult {
-    Ok { record: WireRecord },
-    Conflict,
+    Ok {
+        record: WireRecord,
+    },
+    Conflict {
+        /// Absent from older servers.
+        #[serde(default)]
+        record: Option<WireRecord>,
+    },
+}
+
+/// What the server did with one change.
+pub(crate) enum Pushed {
+    Taken(RemoteRecord),
+    /// Built on an old version; what the server holds now, to merge before pushing again.
+    Refused(Option<RemoteRecord>),
 }
 
 #[derive(Deserialize)]
@@ -239,12 +252,8 @@ impl SyncClient {
         Ok(())
     }
 
-    /// One result per change, in order: `Some(record)` taken, `None` refused (stale doc).
-    async fn push(
-        &self,
-        access: &str,
-        changes: &[Change],
-    ) -> Result<Vec<Option<RemoteRecord>>, SyncError> {
+    /// One result per change, in order.
+    async fn push(&self, access: &str, changes: &[Change]) -> Result<Vec<Pushed>, SyncError> {
         let body: Vec<PushChange<'_>> = changes
             .iter()
             .map(|change| PushChange {
@@ -274,8 +283,10 @@ impl SyncClient {
             .results
             .into_iter()
             .map(|result| match result {
-                PushResult::Ok { record } => Some(record.into_record()),
-                PushResult::Conflict => None,
+                PushResult::Ok { record } => Pushed::Taken(record.into_record()),
+                PushResult::Conflict { record } => {
+                    Pushed::Refused(record.map(WireRecord::into_record))
+                }
             })
             .collect())
     }
@@ -347,11 +358,12 @@ pub async fn sync_once(
             if batches.is_empty() {
                 break;
             }
+            let mut current = Vec::new();
             for changes in batches {
                 let results = client.push(access, &changes).await?;
                 for (change, result) in changes.iter().zip(results) {
                     match result {
-                        Some(record) => {
+                        Pushed::Taken(record) => {
                             store.sync().acknowledge(change, &record).await?;
                             // Deleted elsewhere while edited here: the delete won, apply it.
                             if record.data.is_none() && change.fields.is_some() {
@@ -359,11 +371,16 @@ pub async fn sync_once(
                             }
                             report.pushed += 1;
                         }
-                        None => refused = true,
+                        Pushed::Refused(record) => {
+                            refused = true;
+                            current.extend(record);
+                        }
                     }
                 }
             }
             if refused {
+                // Merged now: the pull may already be past this version (a held doc).
+                store.sync().apply(&current).await?;
                 break;
             }
         }
@@ -410,6 +427,34 @@ mod tests {
             base_seq: Some(0),
             full: true,
         }
+    }
+
+    #[test]
+    fn a_conflict_carries_the_server_record_and_older_clients_still_read_it() {
+        let answer = r#"{"results":[{"status":"conflict","record":
+            {"entity":"doc","key":"b1","data":{"markdown":"x"},"seq":7}}]}"#;
+        let PushAnswer { results } = serde_json::from_str(answer).unwrap();
+        assert!(matches!(
+            &results[0],
+            PushResult::Conflict { record: Some(record) } if record.seq == 7
+        ));
+        let PushAnswer { results } =
+            serde_json::from_str(r#"{"results":[{"status":"conflict"}]}"#).unwrap();
+        assert!(matches!(&results[0], PushResult::Conflict { record: None }));
+
+        #[derive(Deserialize)]
+        #[serde(tag = "status", rename_all = "snake_case")]
+        enum OldResult {
+            Ok,
+            Conflict,
+        }
+        #[derive(Deserialize)]
+        struct OldAnswer {
+            results: Vec<OldResult>,
+        }
+        let old: OldAnswer = serde_json::from_str(answer).unwrap();
+        assert!(matches!(old.results[0], OldResult::Conflict));
+        assert!(!matches!(old.results[0], OldResult::Ok));
     }
 
     #[test]

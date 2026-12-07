@@ -61,8 +61,10 @@ pub enum PushResult {
     Ok {
         record: Record,
     },
-    /// A doc changed meanwhile: pull, merge, push again.
-    Conflict,
+    /// A doc changed meanwhile: merge `record` (what the server holds), push again.
+    Conflict {
+        record: Option<Record>,
+    },
 }
 
 #[derive(Serialize)]
@@ -113,7 +115,14 @@ pub async fn push(
         if versioned(&change.entity)
             && change.base_seq != Some(current.as_ref().map_or(0, |(seq, _)| *seq))
         {
-            results.push(PushResult::Conflict);
+            results.push(PushResult::Conflict {
+                record: current.map(|(seq, data)| Record {
+                    entity: change.entity,
+                    key: change.key,
+                    data,
+                    seq,
+                }),
+            });
             continue;
         }
         if let (Some((seq, None)), Some(_), false) = (&current, &change.fields, change.full) {

@@ -224,9 +224,10 @@ pub(crate) async fn push(
             }
             let changes: Vec<Change> = batch.iter().map(|item| item.change.clone()).collect();
             let results = client.push(access, &changes).await?;
+            let mut current = Vec::new();
             for (item, result) in batch.iter().zip(results) {
                 match result {
-                    Some(record) => {
+                    crate::Pushed::Taken(record) => {
                         let base = VaultBase {
                             hash: record.data.as_ref().and(item.hash.clone()),
                             modified_ms: item.modified_ms,
@@ -238,9 +239,13 @@ pub(crate) async fn push(
                             .await?;
                         pushed += 1;
                     }
-                    None => refused = true,
+                    crate::Pushed::Refused(record) => {
+                        refused = true;
+                        current.extend(record);
+                    }
                 }
             }
+            apply(store, std::slice::from_ref(vault), &current).await?;
         }
     }
     Ok((pushed, refused))
@@ -268,6 +273,10 @@ pub(crate) async fn apply(
             bases.insert(name.clone(), store.sync().vault_bases(&name).await?);
         }
         let base = bases.get(&name).and_then(|known| known.get(&path)).cloned();
+        if base.as_ref().is_some_and(|base| base.seq >= record.seq) {
+            // Already agreed (our own push, or a refused push's answer applied before).
+            continue;
+        }
         let full = vault.root.join(&rel);
         let local = read(&full)?;
         let local_hash = local.as_deref().map(hash);
