@@ -530,6 +530,34 @@ impl SqliteMail {
         Ok(())
     }
 
+    /// After the server renumbered `folder`: its stored messages get their new UID back, found
+    /// by Message-ID, so reconciliation, read state and stars work for them again.
+    pub async fn attach_uids(
+        &self,
+        account: Uuid,
+        folder: &str,
+        found: &[(u32, String)],
+    ) -> Result<(), StoreError> {
+        let account = account.to_string();
+        let mut transaction = self.pool.begin().await?;
+        for (server_uid, message_id) in found {
+            sqlx::query(
+                "UPDATE mail_messages SET uid = ?1
+                 WHERE account_id = ?2 AND folder = ?3 AND message_id = ?4 AND uid IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM mail_messages
+                                   WHERE account_id = ?2 AND folder = ?3 AND uid = ?1)",
+            )
+            .bind(server_uid)
+            .bind(&account)
+            .bind(folder)
+            .bind(message_id)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Oldest UID stored for this folder: the start of the range to reconcile.
     pub async fn oldest_uid(&self, account: Uuid, folder: &str) -> Result<Option<u32>, StoreError> {
         let (oldest,): (Option<i64>,) = sqlx::query_as(

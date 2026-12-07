@@ -9,7 +9,7 @@
 
 use orbit_mail::{
     append_message, batches, build_message, check_smtp, connect, fetch_batch, find_by_message_id,
-    list_messages, move_message, parse_message, send, set_seen, Address, Credential,
+    list_messages, message_ids, move_message, parse_message, send, set_seen, Address, Credential,
     FetchedMessage, ImapSession, MailError, Outgoing, Security, ServerConfig,
 };
 
@@ -117,6 +117,30 @@ async fn sends_fetches_flags_and_moves_mail() {
         .await
         .iter()
         .any(|m| m.seen && parse_message(&m.raw).unwrap().subject == subject));
+    session.logout().await.ok();
+}
+
+#[tokio::test]
+#[ignore = "needs the GreenMail container"]
+async fn reads_message_ids_without_the_bodies() {
+    let folder = format!("Ids {}", std::process::id());
+    let (_, raw) = build_message(&Outgoing {
+        from: address("alice@orbit.test"),
+        to: vec![address("bob@orbit.test")],
+        subject: "Identifiant".into(),
+        text: "Corps".into(),
+        ..Outgoing::default()
+    })
+    .unwrap();
+    let expected = parse_message(&raw).unwrap().message_id.unwrap();
+    let mut session = connect(&account("bob", 3143)).await.unwrap();
+    session.create(&folder).await.ok();
+    append_message(&mut session, &folder, &raw).await.unwrap();
+    let (_, listed) = list_messages(&mut session, &folder, 1, false).await.unwrap();
+    let uids: Vec<u32> = listed.iter().map(|m| m.uid).collect();
+    let found = message_ids(&mut session, &folder, &uids).await.unwrap();
+    assert_eq!(found, vec![(uids[0], expected)]);
+    session.delete(&folder).await.ok();
     session.logout().await.ok();
 }
 

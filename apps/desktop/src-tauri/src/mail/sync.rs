@@ -4,7 +4,7 @@
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     batches, classify, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
-    is_gmail, list_messages, move_message, normalize_subject, parse_message, restore_to_inbox,
+    is_gmail, list_messages, message_ids, move_message, normalize_subject, parse_message, restore_to_inbox,
     set_flagged, set_seen, thread_key, trash_message, Category, Credential, FetchedMessage,
     Folders, ImapSession, MailError, Security, ServerConfig,
 };
@@ -252,6 +252,9 @@ async fn sync_folder(
         cursor = None;
         from = 1;
         (validity, listed) = list_messages(session, name, 1, gmail).await?;
+        let uids: Vec<u32> = listed.iter().map(|message| message.uid).collect();
+        let found = message_ids(session, name, &uids).await?;
+        store.mail().attach_uids(account.id, name, &found).await?;
     }
     let first_sync = cursor.is_none();
     let last_uid = cursor.as_ref().map_or(0, |cursor| cursor.last_uid);

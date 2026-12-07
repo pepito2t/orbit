@@ -405,6 +405,40 @@ pub async fn fetch_batch(
     Ok(fetched)
 }
 
+const MESSAGE_ID_BATCH: usize = 500;
+
+/// The Message-ID of each of `uids` in `folder` (headers only, nothing marked read), to find
+/// stored messages again after the server renumbered the folder. Messages without one are left out.
+pub async fn message_ids(
+    session: &mut ImapSession,
+    folder: &str,
+    uids: &[u32],
+) -> Result<Vec<(u32, String)>, MailError> {
+    session.select(folder).await?;
+    let mut found = Vec::with_capacity(uids.len());
+    for chunk in uids.chunks(MESSAGE_ID_BATCH) {
+        let set = chunk
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let ids: Vec<(u32, String)> = session
+            .uid_fetch(set, "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+            .await?
+            .try_filter_map(|fetch| async move {
+                let id = fetch
+                    .header()
+                    .and_then(crate::parse_message)
+                    .and_then(|parsed| parsed.message_id);
+                Ok(fetch.uid.zip(id))
+            })
+            .try_collect()
+            .await?;
+        found.extend(ids);
+    }
+    Ok(found)
+}
+
 /// The UID of the message with this Message-ID in `folder`, to act on a message after it moved.
 pub async fn find_by_message_id(
     session: &mut ImapSession,

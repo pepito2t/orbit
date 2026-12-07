@@ -873,3 +873,34 @@ async fn mail_moved_back_to_the_inbox_elsewhere_brings_its_thread_back() {
     ingest(again).await;
     assert_eq!(shown(true).await, 1);
 }
+
+#[tokio::test]
+async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store.mail().forget_uids(account, "INBOX").await.unwrap();
+    store
+        .mail()
+        .attach_uids(account, "INBOX", &[(101, "a@x".into()), (102, "unknown@x".into())])
+        .await
+        .unwrap();
+    let read_elsewhere = ServerState {
+        uid: 101,
+        seen: true,
+        flagged: false,
+        labels: None,
+    };
+    store
+        .mail()
+        .reconcile(account, "INBOX", 1, &[read_elsewhere], true)
+        .await
+        .unwrap();
+    assert!(!store.unread_ids().await.unwrap().contains(&thread));
+    assert_eq!(store.mail().oldest_uid(account, "INBOX").await.unwrap(), Some(101));
+}
