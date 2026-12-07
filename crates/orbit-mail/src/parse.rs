@@ -1,0 +1,142 @@
+use mail_parser::MessageParser;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Address {
+    pub name: Option<String>,
+    pub address: String,
+}
+
+/// What Orbit keeps of a message.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ParsedMessage {
+    pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+    pub subject: String,
+    pub from: Option<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    /// Unix seconds from the Date header.
+    pub date: Option<i64>,
+    /// Plain text body (HTML-only mail converted to text).
+    pub text: String,
+    pub attachment_names: Vec<String>,
+    pub list_unsubscribe: bool,
+    pub list_id: bool,
+    pub precedence: Option<String>,
+    pub auto_submitted: Option<String>,
+}
+
+fn addresses(list: Option<mail_parser::AddressList<'_>>) -> Vec<Address> {
+    list.map(|list| {
+        list.mailboxes()
+            .filter_map(|mailbox| {
+                Some(Address {
+                    name: mailbox
+                        .name()
+                        .map(str::to_owned)
+                        .filter(|name| !name.is_empty()),
+                    address: mailbox.address()?.to_ascii_lowercase(),
+                })
+            })
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
+fn raw_header(message: &mail_parser::Message<'_>, name: &str) -> Option<String> {
+    let header = message.headers().get(name)?;
+    let value = String::from_utf8_lossy(header.raw_value())
+        .trim()
+        .to_owned();
+    (!value.is_empty()).then_some(value)
+}
+
+/// `None` when the bytes are not a mail message at all.
+pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
+    let message = MessageParser::default().parse(raw)?;
+    let text_list = |list: Option<mail_parser::TextList<'_>>| -> Vec<String> {
+        list.map(|list| {
+            (0..list.len())
+                .filter_map(|i| list.get(i).map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+    };
+    Some(ParsedMessage {
+        message_id: message.message_id().map(str::to_owned),
+        in_reply_to: text_list(message.in_reply_to()).into_iter().next(),
+        references: text_list(message.references()),
+        subject: message.subject().unwrap_or_default().trim().to_owned(),
+        from: addresses(message.from()).into_iter().next(),
+        to: addresses(message.to()),
+        cc: addresses(message.cc()),
+        date: message.date().map(|date| date.to_timestamp()),
+        text: message
+            .body_text(0)
+            .map(|text| text.trim().to_owned())
+            .unwrap_or_default(),
+        attachment_names: message
+            .attachments()
+            .filter_map(|part| part.attachment_name().map(str::to_owned))
+            .collect(),
+        list_unsubscribe: message.list_unsubscribe().is_some(),
+        list_id: message.list_id().is_some(),
+        precedence: raw_header(&message, "Precedence"),
+        auto_submitted: raw_header(&message, "Auto-Submitted"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const REPLY: &str = "From: Camille Rochat <Camille@Example.com>\r\n\
+To: Thomas <thomas@orbit.test>, bob@orbit.test\r\n\
+Cc: Ana <ana@orbit.test>\r\n\
+Subject: Re: Budget Q1\r\n\
+Date: Mon, 07 Dec 2026 10:00:00 +0100\r\n\
+Message-ID: <b@example.com>\r\n\
+In-Reply-To: <a@example.com>\r\n\
+References: <a@example.com>\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+Les chiffres sont prêts.\r\n";
+
+    #[test]
+    fn reads_people_threading_and_body() {
+        let message = parse_message(REPLY.as_bytes()).unwrap();
+        assert_eq!(message.subject, "Re: Budget Q1");
+        assert_eq!(
+            message.from,
+            Some(Address {
+                name: Some("Camille Rochat".into()),
+                address: "camille@example.com".into()
+            })
+        );
+        assert_eq!(message.to.len(), 2);
+        assert_eq!(message.cc[0].address, "ana@orbit.test");
+        assert_eq!(message.message_id.as_deref(), Some("b@example.com"));
+        assert_eq!(message.in_reply_to.as_deref(), Some("a@example.com"));
+        assert_eq!(message.references, vec!["a@example.com"]);
+        assert_eq!(message.date, Some(1_796_634_000));
+        assert_eq!(message.text, "Les chiffres sont prêts.");
+        assert!(!message.list_unsubscribe);
+    }
+
+    #[test]
+    fn reads_list_headers_and_html_only_bodies() {
+        let raw = "From: News <noreply@shop.example>\r\n\
+Subject: Promo\r\n\
+List-Unsubscribe: <mailto:unsub@shop.example>\r\n\
+Precedence: bulk\r\n\
+Content-Type: text/html; charset=utf-8\r\n\
+\r\n\
+<p>Hello <b>world</b></p>\r\n";
+        let message = parse_message(raw.as_bytes()).unwrap();
+        assert!(message.list_unsubscribe);
+        assert_eq!(message.precedence.as_deref(), Some("bulk"));
+        assert!(message.text.contains("Hello"));
+        assert!(!message.text.contains("<b>"));
+    }
+}
