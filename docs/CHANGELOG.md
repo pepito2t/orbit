@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 3 (début) — Compte Orbit avec GitHub
+
+Démo :
+
+1. Premier lancement : écran d'accueil, rien d'autre n'est accessible. Si l'app ne connaît pas encore l'OAuth App GitHub, elle demande une fois son Client ID.
+2. « Se connecter avec GitHub » : le navigateur ouvre github.com/login/device et Orbit affiche le code à saisir (bouton Copier). Après validation sur GitHub, Orbit s'ouvre.
+3. Le jeton reste dans le trousseau, le profil (login, nom, e-mail, avatar) dans Orbit : les lancements suivants passent directement, même hors ligne.
+4. Réglages → Compte : qui est connecté, « Se déconnecter » (les données restent).
+
 ## Phase 5 — Email
 
 Démo (app lancée) :

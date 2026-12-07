@@ -79,7 +79,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 0 | Fondations | ✅ |
 | 1 | Shell keyboard-first | ✅ |
 | 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
-| 3 | Sync multi-appareils (serveur Dokploy) | en attente d'infos (Postgres, domaine, auth) |
+| 3 | Sync multi-appareils (serveur Dokploy) | compte GitHub obligatoire ✅ ; serveur en attente (Postgres, domaine) |
 | 4 | Recherche unifiée, Home, notifications | ✅ |
 | 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
 | 6 | Calendrier (Google, Microsoft, CalDAV) | — |
