@@ -394,14 +394,14 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   }}
                   class="resize-y rounded-md border border-border bg-bg p-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
                 />
-                <div class="flex items-center gap-3 text-xs text-muted">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   <label class="flex items-center gap-1">
                     <input
                       type="checkbox"
                       checked={amend()}
                       onChange={(event) => setAmend(event.currentTarget.checked)}
                     />{" "}
-                    Amend
+                    Modifier le dernier commit
                   </label>
                   <label class="flex items-center gap-1">
                     <input
@@ -409,7 +409,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       checked={signOff()}
                       onChange={(event) => setSignOff(event.currentTarget.checked)}
                     />{" "}
-                    Sign-off
+                    Signer (Signed-off-by)
                   </label>
                   <button
                     type="submit"

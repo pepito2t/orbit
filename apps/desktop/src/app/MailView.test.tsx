@@ -32,7 +32,7 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
 });
 
 describe("MailView", () => {
-  it("archives with e at once, undo brings it back, and 2 shows Noise", async () => {
+  it("archives with e at once, undo brings it back, and 2 shows Autres", async () => {
     const archived = new Set<string>();
     const calls: unknown[] = [];
     const boxes: unknown[] = [];
@@ -53,7 +53,7 @@ describe("MailView", () => {
       return null;
     });
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Signal" });
+    const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     expect(list.textContent).not.toContain("Promo");
 
@@ -61,18 +61,18 @@ describe("MailView", () => {
     await waitFor(() => expect(calls).toEqual([true]));
     await waitFor(() => expect(toast()?.message).toContain("Conversation archivée"));
     await waitFor(() =>
-      expect(screen.queryByRole("listbox", { name: "Signal" })?.textContent ?? "").not.toContain(
+      expect(screen.queryByRole("listbox", { name: "Important" })?.textContent ?? "").not.toContain(
         "Budget Q1",
       ),
     );
     await undoLast();
     await waitFor(() =>
-      expect(screen.getByRole("listbox", { name: "Signal" }).textContent).toContain("Budget Q1"),
+      expect(screen.getByRole("listbox", { name: "Important" }).textContent).toContain("Budget Q1"),
     );
     expect(calls).toEqual([true, false]);
 
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Signal" }), { key: "2" });
-    const noise = await screen.findByRole("listbox", { name: "Noise" });
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "2" });
+    const noise = await screen.findByRole("listbox", { name: "Autres" });
     await waitFor(() => expect(noise.textContent).toContain("Promo -50%"));
     expect(boxes).toContain("noise");
   });
@@ -94,10 +94,10 @@ describe("MailView", () => {
       return null;
     });
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Signal" });
+    const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     fireEvent.keyDown(list, { key: "m" });
-    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Noise"));
+    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Autres"));
     await undoLast();
     await waitFor(() =>
       expect(calls).toEqual([
@@ -137,7 +137,7 @@ describe("MailView", () => {
       return null;
     });
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Signal" });
+    const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
 
     fireEvent.keyDown(list, { key: "s" });
@@ -145,13 +145,16 @@ describe("MailView", () => {
     await waitFor(() => expect(calls).toEqual([["star", true]]));
 
     // Swiss keyboard: "#" comes with ⌥.
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Signal" }), { key: "#", altKey: true });
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), {
+      key: "#",
+      altKey: true,
+    });
     await waitFor(() => expect(calls).toContain("trash"));
     await waitFor(() => expect(toast()?.message).toContain("corbeille"));
     await undoLast();
     await waitFor(() => expect(calls).toContain("untrash"));
     await waitFor(() =>
-      expect(screen.getByRole("listbox", { name: "Signal" }).textContent).toContain("Budget Q1"),
+      expect(screen.getByRole("listbox", { name: "Important" }).textContent).toContain("Budget Q1"),
     );
   });
 
@@ -185,7 +188,7 @@ describe("MailView", () => {
     });
     const before = JSON.stringify(layout);
     render(() => <MailView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Signal" });
+    const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     expect(calls).not.toContain("mail_thread");
 
@@ -194,10 +197,10 @@ describe("MailView", () => {
     const reader = screen.getByRole("article", { name: "Budget Q1" });
     await waitFor(() => expect(document.activeElement).toBe(reader));
     await waitFor(() => expect(calls).toContain("open_mail_thread"));
-    expect(screen.getByRole("listbox", { name: "Signal" })).toBeTruthy();
+    expect(screen.getByRole("listbox", { name: "Important" })).toBeTruthy();
     expect(JSON.stringify(layout)).toBe(before);
 
     fireEvent.keyDown(reader, { key: "Escape" });
-    expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Signal" }));
+    expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" }));
   });
 });

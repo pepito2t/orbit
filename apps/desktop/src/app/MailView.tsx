@@ -24,8 +24,8 @@ import { relativeTime, timeGroup } from "./time-groups";
 
 /** Keys of the mail list; listed in the help screen. */
 export const MAIL_KEYS = [
-  { keys: ["1"], title: "Signal" },
-  { keys: ["2"], title: "Noise" },
+  { keys: ["1"], title: "Important" },
+  { keys: ["2"], title: "Autres" },
   { keys: ["3"], title: "Archivées" },
   { keys: ["e"], title: "Archiver" },
   { keys: ["s"], title: "Étoile" },
@@ -40,8 +40,8 @@ const ACCOUNT_KEY = "orbit.mail.account";
 type Box = "signal" | "noise" | "archive";
 
 const BOXES: { value: Box; label: string; key: string }[] = [
-  { value: "signal", label: "Signal", key: "1" },
-  { value: "noise", label: "Noise", key: "2" },
+  { value: "signal", label: "Important", key: "1" },
+  { value: "noise", label: "Autres", key: "2" },
   { value: "archive", label: "Archivées", key: "3" },
 ];
 
@@ -217,7 +217,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       const previous = await commands.setSenderCategory(sender.address, target);
       notifyDataChanged();
       pushUndo({
-        label: `${sender.address} → ${target === "noise" ? "Noise" : "Signal"}`,
+        label: `${sender.address} → ${target === "noise" ? "Autres" : "Important"}`,
         undo: async () => {
           if (previous) await commands.setSenderCategory(sender.address, previous);
           else await commands.clearSenderCategory(sender.address, thread.category);
@@ -355,7 +355,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                       </>
                     }
                   >
-                    <p>{box() === "signal" ? "Inbox zéro. Rien à traiter." : "Rien ici."}</p>
+                    <p>{box() === "signal" ? "Boîte vide. Rien à traiter." : "Rien ici."}</p>
                   </Show>
                 </div>
               </Show>
