@@ -11,7 +11,11 @@ use crate::CoreError;
 pub enum PropertyValue {
     Text(String),
     Number(f64),
-    Date(#[serde(with = "time::serde::rfc3339")] OffsetDateTime),
+    Date(
+        #[serde(with = "time::serde::rfc3339")]
+        #[cfg_attr(feature = "specta", specta(type = String))]
+        OffsetDateTime,
+    ),
     Select(String),
     Person(Uuid),
 }

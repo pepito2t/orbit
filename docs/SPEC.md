@@ -71,6 +71,7 @@ Principes :
 - **Architecture hexagonale** : orbit-core ne dépend de rien ; les adapters (SQLite, IMAP, Claude) implémentent des traits définis dans le core.
 - **Local-first** : tout fonctionne hors-ligne ; le réseau sert à la sync mail, à l'IA et à la sync multi-appareils (Phase 3). SQLite local reste la source de vérité ; le serveur de sync échange un journal d'opérations (alimenté par le bus d'événements) et les docs Loro. Le client ne se connecte jamais directement à la base serveur.
 - **UI optimiste** : chaque action (archiver, marquer fait, changer un statut) est appliquée instantanément côté UI, persistée en arrière-plan, et annulable.
+- **Notifications** : un seul modèle de notification (source, block lié, lu/non lu, priorité) alimenté par le bus d'événements. Affichage dans un centre de notifications intégré (et le feed Home) ; envoi en notification OS (plugin Tauri `notification`) selon des règles par source, avec un mode Ne pas déranger. Le serveur de sync relaie plus tard vers les autres appareils.
 - **Événements** : toute mutation émet un événement (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consommé par l'indexeur de recherche, le feed Home et, plus tard, les routines IA.
 
 ### Modèle de données (cœur)
@@ -112,7 +113,7 @@ Langage visuel : sombre par défaut, quasi monochrome, dense, typographique, dan
 ```
 
 - Rail d'icônes à gauche (créer, recherche, modules), sidebar du module courant, puis contenu.
-- Onglets dans la barre de titre, avec back/forward ; fil d'Ariane en tête du contenu.
+- Barre de titre : back/forward et fil d'Ariane du split actif, recherche `⌘K`. Onglets multiples : plus tard.
 - Pattern liste + aperçu partout.
 - Splits : panneaux côte à côte dans une seule fenêtre, chacun avec son propre historique back/forward. Maximiser / fermer un split.
 - Sidebar repliable.
@@ -165,7 +166,8 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Tâches : titre, description riche, statut (Todo / En cours / Fait / Annulé), priorité, échéance, tags ; vues liste et kanban ; `c` pour créer.
 - @mentions dans tout champ riche : autocomplete multi-types, pills vivantes, aperçu au survol, création des Link, panneau References (backlinks).
 - Tags colorés partagés entre tous les types de blocks.
-- ✅ Critère : mentionner une tâche dans un doc fait apparaître le doc dans les References de la tâche, et le statut de la tâche se met à jour en direct dans la pill.
+- Coffres Markdown (Obsidian, ZenNotes…) : monter un ou plusieurs dossiers `.md` ; chaque fichier devient un block Doc, les `[[wikiliens]]` deviennent des Links (backlinks), l'édition dans Orbit réécrit le fichier, les modifications externes sont détectées (watcher). Le fichier reste la source de vérité pour ces docs.
+- ✅ Critère : mentionner une tâche dans un doc fait apparaître le doc dans les References de la tâche, et le statut de la tâche se met à jour en direct dans la pill. Un coffre Obsidian existant s'ouvre, ses wikiliens apparaissent en backlinks, et une modification faite dans Obsidian apparaît dans Orbit.
 
 ### Phase 3 — Sync multi-appareils
 
@@ -178,6 +180,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 - Index tantivy incrémental (titres, corps de docs, tâches, mails, messages d'agents), alimenté par le bus d'événements.
 - Recherche `/` : résultats < 50 ms sur 50k items, filtres par type et par tags (Any/All), recherche exacte entre guillemets, aperçu `l` / fermer `h`.
+- Centre de notifications (panneau + badge non lus sur le rail) : liste, marquer lu, ouvrir le block lié, règles par source (in-app seulement / OS / muet), Ne pas déranger. Notifications OS via le plugin Tauri `notification`. Premières sources : échéances de tâches.
 - Home : feed unifié groupé par temps (« Il y a quelques minutes », « Dernière heure », « Ce matin », puis par date) des éléments récents et à traiter ; `e` = fait, `f` = filtres (Non lu / Lu / Tout, type), undo.
 - ✅ Critère : bench reproductible (cargo bench ou script) qui prouve le budget de latence.
 
@@ -191,7 +194,14 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Notifications OS uniquement pour le Signal non lu.
 - ✅ Critère : fonctionne avec un compte IMAP standard (Infomaniak) et Gmail (mot de passe d'application) ; OAuth Gmail/Microsoft = phase ultérieure.
 
-### Phase 6 — Forges Git (GitHub / GitLab)
+### Phase 6 — Calendrier
+
+- Multi-comptes : Google, Microsoft, CalDAV (Infomaniak, iCloud, Nextcloud…). Identifiants et jetons dans le trousseau OS.
+- Vues jour / semaine / mois, agenda « à venir » dans la sidebar, création et modification d'événements, invitations (accepter / refuser).
+- Événements = blocks : mentionnables, liables aux docs, tâches et mails ; rappels via le centre de notifications.
+- ✅ Critère : un compte Google et un compte CalDAV affichés ensemble ; un événement créé dans Orbit apparaît chez le fournisseur et inversement.
+
+### Phase 7 — Forges Git (GitHub / GitLab)
 
 - Multi-comptes et multi-instances : GitHub.com, GitHub Enterprise, GitLab.com, GitLab auto-hébergé. Jetons (PAT d'abord, OAuth plus tard) dans le trousseau OS.
 - Issues, PR/MR, reviews et statuts de pipeline synchronisés comme blocks : cherchables, mentionnables, liables aux tâches.
@@ -199,7 +209,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Actions depuis Orbit : commenter, assigner, ouvrir dans le navigateur ; « Transformer en tâche ».
 - ✅ Critère : deux comptes GitHub et une instance GitLab auto-hébergée connectés en même temps ; une PR mentionnée dans un doc apparaît dans ses References avec son statut à jour.
 
-### Phase 7 — Agents IA
+### Phase 8 — Agents IA
 
 - Panneau agent (et composer « Sur quoi on travaille ? » dans Home quand rien n'est sélectionné) : Enter lance un chat, `@` référence des blocks, `/` attache une « skill » (instructions sauvegardées).
 - Client LLM multi-fournisseurs en streaming (Anthropic, compatibles OpenAI dont OpenCode Zen, Ollama…) ; clés dans le trousseau ; fournisseur et modèle configurables par agent.
@@ -210,7 +220,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 ### Backlog (ne pas implémenter sans demande)
 
-Chat/canaux d'équipe, calendrier (Google/Microsoft), appels, collaboration temps réel multi-utilisateurs (Loro + serveur de sync), CRM construit depuis les mails, routines (agents déclenchés par événements ou cron), canvas infini, apps mobiles Tauri, snippets via `;`.
+Chat/canaux d'équipe, appels, collaboration temps réel multi-utilisateurs (Loro + serveur de sync), CRM construit depuis les mails, routines (agents déclenchés par événements ou cron), canvas infini, apps mobiles Tauri, snippets via `;`.
 
 ## 6. Budgets de performance (à tester)
 

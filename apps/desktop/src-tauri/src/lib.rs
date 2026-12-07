@@ -8,7 +8,13 @@ use tauri_specta::{collect_commands, Builder};
 use tracing_subscriber::EnvFilter;
 
 fn specta_builder() -> Builder<tauri::Wry> {
-    Builder::<tauri::Wry>::new().commands(collect_commands![commands::workspace_stats])
+    Builder::<tauri::Wry>::new().commands(collect_commands![
+        commands::workspace_stats,
+        commands::list_blocks,
+        commands::search_blocks,
+        commands::get_block,
+        commands::create_block,
+    ])
 }
 
 pub fn run() -> anyhow::Result<()> {

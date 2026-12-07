@@ -33,25 +33,32 @@ pnpm bindings                   # régénère apps/desktop/src/bindings.ts
 
 ## Raccourcis
 
-Le registre global arrive en Phase 1. Disponibles aujourd'hui :
+`⌘` = Ctrl hors macOS. `?` dans l'app affiche la liste complète.
 
-| Où | Touche | Action |
-|---|---|---|
-| Liste | `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
-| Liste | `Home` / `End`, `PageUp` / `PageDown` | Début / fin, page |
-| Liste | `Entrée` | Ouvrir |
-| Dialogue | `Esc` | Fermer |
-| Menu / onglets | flèches, `Entrée` | Naviguer, valider |
+| Touche | Action |
+|---|---|
+| `⌘K` | Palette de commandes et recherche de blocks |
+| `?` | Aide des raccourcis |
+| `g h` / `g m` / `g d` / `g t` | Home / Mail / Docs / Tâches |
+| `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
+| `Entrée` / `⇧Entrée` | Ouvrir / ouvrir dans un nouveau split |
+| `c` | Créer (doc ou tâche selon le module) |
+| `⌥[` / `⌥]` | Retour / suivant dans le split |
+| `⌘\` | Nouveau split |
+| `⇧H` / `⇧L` | Split de gauche / de droite |
+| `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
+| `⌘B` | Afficher / masquer la sidebar |
 
 ## Avancement
 
 | Phase | Contenu | État |
 |---|---|---|
 | 0 | Fondations | ✅ en revue |
-| 1 | Shell keyboard-first | — |
-| 2 | Docs, tâches, @mentions | — |
+| 1 | Shell keyboard-first | ✅ en revue |
+| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | — |
 | 3 | Sync multi-appareils (serveur Dokploy) | — |
 | 4 | Recherche unifiée, Home | — |
 | 5 | Email | — |
-| 6 | Forges Git (GitHub / GitLab multi-comptes) | — |
-| 7 | Agents IA (multi-fournisseurs, MCP) | — |
+| 6 | Calendrier (Google, Microsoft, CalDAV) | — |
+| 7 | Forges Git (GitHub / GitLab multi-comptes) | — |
+| 8 | Agents IA (multi-fournisseurs, MCP) | — |

@@ -10,6 +10,12 @@
   --accent: #7c8cff;
   --accent-contrast: #0b0b0d;
   --danger: #f2555a;
+  --kind-doc: #6ea8fe;
+  --kind-task: #4cc38a;
+  --kind-mail: #f5a524;
+  --kind-agent: #b49cfc;
+  --kind-file: #9a9aa3;
+  --kind-person: #f47ab6;
 }
 
 [data-theme="light"] {
@@ -23,4 +29,10 @@
   --accent: #3d4fd6;
   --accent-contrast: #ffffff;
   --danger: #c3282e;
+  --kind-doc: #2459d6;
+  --kind-task: #157a43;
+  --kind-mail: #a35207;
+  --kind-agent: #6d3fd8;
+  --kind-file: #5c5c66;
+  --kind-person: #b3185a;
 }

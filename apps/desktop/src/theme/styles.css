@@ -26,6 +26,12 @@
   --color-accent-contrast: var(--accent-contrast);
   --color-danger: var(--danger);
   --color-transparent: transparent;
+  --color-kind-doc: var(--kind-doc);
+  --color-kind-task: var(--kind-task);
+  --color-kind-mail: var(--kind-mail);
+  --color-kind-agent: var(--kind-agent);
+  --color-kind-file: var(--kind-file);
+  --color-kind-person: var(--kind-person);
 }
 
 @layer base {

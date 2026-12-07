@@ -1,0 +1,211 @@
+import { createSignal } from "solid-js";
+
+export const IS_MAC =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+export interface Command {
+  id: string;
+  title: string;
+  group: string;
+  /** Binding strings: "mod+k", "shift+h", "g h" (sequence), "?". */
+  keys?: string[];
+  run: () => void;
+  when?: () => boolean;
+  /** Still fires while a dialog or menu is open (e.g. toggling the palette). */
+  allowInOverlay?: boolean;
+  /** Hidden from the palette (still listed in help). */
+  hideInPalette?: boolean;
+}
+
+export interface Chord {
+  mod: boolean;
+  alt: boolean;
+  shift: boolean;
+  key: string;
+}
+
+export type Binding = Chord[];
+
+const SEQUENCE_TIMEOUT_MS = 1000;
+
+const CODE_BY_KEY: Record<string, string> = {
+  "[": "BracketLeft",
+  "]": "BracketRight",
+  "\\": "Backslash",
+  "/": "Slash",
+  ";": "Semicolon",
+  ",": "Comma",
+  ".": "Period",
+  escape: "Escape",
+  enter: "Enter",
+  backspace: "Backspace",
+  arrowup: "ArrowUp",
+  arrowdown: "ArrowDown",
+  arrowleft: "ArrowLeft",
+  arrowright: "ArrowRight",
+};
+
+export function parseBinding(binding: string): Binding {
+  return binding
+    .trim()
+    .split(/\s+/)
+    .map((chord) => {
+      const parts = chord.split("+");
+      const key = (parts.pop() ?? "").toLowerCase();
+      const modifiers = new Set(parts.map((part) => part.toLowerCase()));
+      return {
+        mod: modifiers.has("mod"),
+        alt: modifiers.has("alt"),
+        shift: modifiers.has("shift"),
+        key: key === "" ? "+" : key,
+      };
+    });
+}
+
+function codeFor(key: string): string | undefined {
+  if (/^[a-z]$/.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  return CODE_BY_KEY[key];
+}
+
+/**
+ * Chords with Cmd/Ctrl/Alt match the physical key (`event.code`), because Option on macOS
+ * changes `event.key` (Option+[ types "“"). Plain keys match the typed character, so "?"
+ * works on any layout.
+ */
+export function matchesChord(event: KeyboardEvent, chord: Chord, isMac = IS_MAC): boolean {
+  const modPressed = isMac ? event.metaKey : event.ctrlKey;
+  const otherCtrlMeta = isMac ? event.ctrlKey : event.metaKey;
+  if (otherCtrlMeta || modPressed !== chord.mod || event.altKey !== chord.alt) return false;
+
+  if (chord.mod || chord.alt) {
+    return event.shiftKey === chord.shift && event.code === codeFor(chord.key);
+  }
+
+  const typed = event.key.toLowerCase();
+  const isSymbol = chord.key.length === 1 && !/[a-z0-9]/.test(chord.key);
+  if (isSymbol) return typed === chord.key;
+  return event.shiftKey === chord.shift && typed === chord.key;
+}
+
+function hasModifier(chord: Chord): boolean {
+  return chord.mod || chord.alt;
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
+export function isOverlayOpen(): boolean {
+  return document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]') !== null;
+}
+
+const SYMBOLS_MAC: Record<string, string> = { mod: "⌘", alt: "⌥", shift: "⇧" };
+const SYMBOLS_OTHER: Record<string, string> = { mod: "Ctrl", alt: "Alt", shift: "Shift" };
+const KEY_LABELS: Record<string, string> = {
+  escape: "Esc",
+  enter: "↵",
+  backspace: "⌫",
+  arrowup: "↑",
+  arrowdown: "↓",
+  arrowleft: "←",
+  arrowright: "→",
+  home: "Home",
+  end: "End",
+  pageup: "PgUp",
+  pagedown: "PgDn",
+};
+
+/** Each chord as the list of key caps to draw, e.g. "mod+k" → [["⌘", "K"]]. */
+export function formatBinding(binding: string, isMac = IS_MAC): string[][] {
+  const symbols = isMac ? SYMBOLS_MAC : SYMBOLS_OTHER;
+  return parseBinding(binding).map((chord) => {
+    const caps: string[] = [];
+    if (chord.mod) caps.push(symbols.mod ?? "");
+    if (chord.alt) caps.push(symbols.alt ?? "");
+    if (chord.shift) caps.push(symbols.shift ?? "");
+    caps.push(KEY_LABELS[chord.key] ?? chord.key.toUpperCase());
+    return caps;
+  });
+}
+
+interface KeymapOptions {
+  isMac?: boolean;
+  timeoutMs?: number;
+}
+
+export function createKeymap(commands: () => readonly Command[], options: KeymapOptions = {}) {
+  const isMac = options.isMac ?? IS_MAC;
+  const timeoutMs = options.timeoutMs ?? SEQUENCE_TIMEOUT_MS;
+  const [pending, setPending] = createSignal<{ chord: Chord; at: number } | null>(null);
+
+  const candidates = (event: KeyboardEvent) => {
+    const overlay = isOverlayOpen();
+    const editable = isEditable(event.target);
+    return commands()
+      .filter((command) => (command.when ? command.when() : true))
+      .filter((command) => !overlay || command.allowInOverlay)
+      .flatMap((command) =>
+        (command.keys ?? []).map((keys) => ({ command, binding: parseBinding(keys) })),
+      )
+      .filter(({ binding }) => !(overlay || editable) || binding.every(hasModifier));
+  };
+
+  const run = (event: KeyboardEvent, command: Command) => {
+    event.preventDefault();
+    setPending(null);
+    command.run();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (["Shift", "Meta", "Control", "Alt"].includes(event.key)) return;
+    const options = candidates(event);
+
+    const started = pending();
+    if (started && Date.now() - started.at <= timeoutMs) {
+      const second = options.find(
+        ({ binding }) =>
+          binding.length === 2 &&
+          sameChord(binding[0], started.chord) &&
+          binding[1] !== undefined &&
+          matchesChord(event, binding[1], isMac),
+      );
+      if (second) {
+        run(event, second.command);
+        return;
+      }
+    }
+    setPending(null);
+
+    const single = options.find(
+      ({ binding }) => binding.length === 1 && binding[0] && matchesChord(event, binding[0], isMac),
+    );
+    if (single) {
+      run(event, single.command);
+      return;
+    }
+
+    const prefix = options.find(
+      ({ binding }) => binding.length === 2 && binding[0] && matchesChord(event, binding[0], isMac),
+    );
+    if (prefix?.binding[0]) {
+      event.preventDefault();
+      setPending({ chord: prefix.binding[0], at: Date.now() });
+    }
+  };
+
+  return { handleKeyDown, pending: () => pending()?.chord ?? null };
+}
+
+function sameChord(a: Chord | undefined, b: Chord): boolean {
+  return (
+    a !== undefined && a.key === b.key && a.mod === b.mod && a.alt === b.alt && a.shift === b.shift
+  );
+}

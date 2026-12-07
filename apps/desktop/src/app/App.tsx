@@ -1,162 +1,129 @@
-import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import orbitMarkDark from "../assets/orbit-mark-dark.svg";
-import orbitMarkLight from "../assets/orbit-mark-light.svg";
-import { commands, type WorkspaceStats } from "../bindings";
-import { theme, toggleTheme } from "../theme/theme";
-import { Dialog } from "../ui/Dialog";
+import {
+  createEffect,
+  createResource,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { commands as ipc } from "../bindings";
+import { Palette } from "../command/Palette";
+import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
+import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
-import { List } from "../ui/List";
-import { Menu } from "../ui/Menu";
-import { Pill } from "../ui/Pill";
-import { Tabs } from "../ui/Tabs";
-
-const MODULES = [
-  { label: "Home", keys: ["G", "H"] },
-  { label: "Mail", keys: ["G", "M"] },
-  { label: "Docs", keys: ["G", "D"] },
-  { label: "Tâches", keys: ["G", "T"] },
-];
-
-const STATUSES = ["Todo", "En cours", "Fait"];
-
-interface DemoItem {
-  title: string;
-  status: string;
-}
-
-const DEMO_ITEMS: DemoItem[] = Array.from({ length: 10_000 }, (_, index) => ({
-  title: `Élément de démonstration ${index + 1}`,
-  status: STATUSES[index % STATUSES.length] ?? "Todo",
-}));
-
-async function loadStats(): Promise<WorkspaceStats | null> {
-  try {
-    return await commands.workspaceStats();
-  } catch (error) {
-    // Also lands here in a plain browser (`vite dev`), where there is no Tauri backend.
-    console.warn("workspace_stats failed", error);
-    return null;
-  }
-}
+import { type Block, dataVersion } from "./blocks";
+import { CreateDialog } from "./CreateDialog";
+import { appCommands } from "./commands";
+import { HelpDialog } from "./HelpDialog";
+import { navigate, openInNewPane } from "./layout";
+import { moduleForKind } from "./modules";
+import { PaneView } from "./PaneView";
+import { Rail } from "./Rail";
+import { Sidebar } from "./Sidebar";
+import {
+  activeRoute,
+  focusPaneElement,
+  layout,
+  paletteOpen,
+  setPaletteOpen,
+  sidebarOpen,
+  updateLayout,
+} from "./state";
+import { Titlebar } from "./Titlebar";
 
 export function App(): JSX.Element {
-  const [selected, setSelected] = createSignal(0);
-  const [dialogOpen, setDialogOpen] = createSignal(false);
-  const [stats] = createResource(loadStats);
-  const selectedItem = () => DEMO_ITEMS[selected()];
+  const commands = appCommands();
+  const keymap = createKeymap(() => commands);
+
+  onMount(() => {
+    const onKeyDown = (event: KeyboardEvent) => keymap.handleKeyDown(event);
+    const onRestoreFocus = () => focusPaneElement();
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
+    onCleanup(() => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
+    });
+  });
+
+  const routeKey = () => {
+    const route = activeRoute();
+    return route?.type === "block" ? `block:${route.id}` : `module:${route?.module ?? ""}`;
+  };
+
+  createEffect(
+    on([() => layout.focused, () => layout.panes.length, routeKey], () => {
+      queueMicrotask(() => {
+        if (!isOverlayOpen()) focusPaneElement();
+      });
+    }),
+  );
+
+  const [activeBlock] = createResource(
+    () => {
+      const route = activeRoute();
+      return route?.type === "block" ? { id: route.id, version: dataVersion() } : false;
+    },
+    ({ id }) => ipc.getBlock(id),
+  );
+
+  const activeModule = () => {
+    const route = activeRoute();
+    if (route?.type === "module") return route.module;
+    const block = activeBlock();
+    return block ? moduleForKind(block.kind) : "home";
+  };
+
+  const visiblePanes = () =>
+    layout.maximized ? layout.panes.filter((_, index) => index === layout.focused) : layout.panes;
+
+  const openBlock = (block: Block, inNewPane: boolean) =>
+    updateLayout((current) => {
+      const target = { type: "block" as const, id: block.id };
+      return inNewPane ? openInNewPane(current, target) : navigate(current, target);
+    });
 
   return (
-    <div class="flex h-full">
-      <nav
-        aria-label="Modules"
-        class="flex w-56 shrink-0 flex-col border-r border-border bg-elev-1 p-2"
-      >
-        <div class="mb-3 flex items-center gap-2 px-2 pt-1 text-sm font-semibold tracking-tight">
-          <img
-            src={theme() === "dark" ? orbitMarkDark : orbitMarkLight}
-            alt=""
-            class="h-5 w-auto"
-          />
-          Orbit
+    <div class="flex h-full flex-col bg-bg">
+      <Titlebar block={activeRoute()?.type === "block" ? activeBlock() : null} />
+      <div class="flex min-h-0 flex-1">
+        <Rail activeModule={activeModule()} />
+        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1">
+          <Show when={sidebarOpen()}>
+            <Sidebar module={activeModule()} />
+          </Show>
+          <main class="flex min-w-0 flex-1 bg-bg">
+            <For each={visiblePanes()}>
+              {(pane) => (
+                <PaneView pane={pane} index={layout.panes.findIndex((p) => p.id === pane.id)} />
+              )}
+            </For>
+          </main>
         </div>
-        <ul class="flex flex-col gap-px">
-          <For each={MODULES}>
-            {(module) => (
-              <li class="flex h-8 items-center justify-between rounded px-2 text-muted">
-                <span>{module.label}</span>
-                <span class="flex gap-0.5">
-                  <For each={module.keys}>{(key) => <Kbd>{key}</Kbd>}</For>
-                </span>
-              </li>
-            )}
-          </For>
-        </ul>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          class="mt-auto flex h-8 items-center justify-between rounded px-2 text-muted hover:bg-elev-2 hover:text-text"
-        >
-          <span>Thème {theme() === "dark" ? "sombre" : "clair"}</span>
-          <Kbd>{theme() === "dark" ? "☾" : "☀"}</Kbd>
-        </button>
-      </nav>
+      </div>
 
-      <section aria-label="Liste" class="w-96 shrink-0 border-r border-border">
-        <List
-          items={DEMO_ITEMS}
-          label="Éléments de démonstration"
-          selectedIndex={selected()}
-          onSelect={setSelected}
-          onOpen={() => setDialogOpen(true)}
-          renderRow={(item) => (
-            <div class="flex w-full items-center justify-between gap-2">
-              <span class="truncate">{item.title}</span>
-              <span class="shrink-0 text-xs text-muted">{item.status}</span>
-            </div>
-          )}
-        />
-      </section>
+      <Show when={keymap.pending()}>
+        {(chord) => (
+          <div
+            role="status"
+            class="fixed right-4 bottom-4 flex items-center gap-1.5 rounded-md border border-border bg-elev-2 px-2 py-1 text-xs text-muted shadow-lg"
+          >
+            <For each={formatBinding(chord().key)[0]}>{(cap) => <Kbd>{cap}</Kbd>}</For>
+            <span>…</span>
+          </div>
+        )}
+      </Show>
 
-      <main class="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
-        <header class="flex items-center justify-between">
-          <h1 class="truncate text-base font-medium">{selectedItem()?.title}</h1>
-          <Menu
-            triggerLabel="Actions"
-            items={[
-              { label: "Ouvrir", shortcut: "↵", onSelect: () => setDialogOpen(true) },
-              { label: "Marquer fait", shortcut: "E", onSelect: () => {} },
-              { label: "Supprimer", shortcut: "⌫", danger: true, onSelect: () => {} },
-            ]}
-          />
-        </header>
-
-        <p class="text-muted">
-          Lié à <Pill icon="◇" label="Plan de lancement" meta="Doc" /> et{" "}
-          <Pill icon="○" label="Préparer la démo" meta={selectedItem()?.status} />
-        </p>
-
-        <Tabs
-          label="Sections"
-          items={[
-            {
-              value: "workspace",
-              label: "Workspace",
-              content: (
-                <Show
-                  when={stats()}
-                  fallback={<p class="text-muted">Backend indisponible (navigateur seul).</p>}
-                >
-                  {(data) => (
-                    <p>
-                      {data().total} blocks dans la base locale{" "}
-                      <span class="text-muted">
-                        (
-                        {data()
-                          .by_kind.map((k) => `${k.kind}: ${k.count}`)
-                          .join(", ") || "vide"}
-                        )
-                      </span>
-                    </p>
-                  )}
-                </Show>
-              ),
-            },
-            {
-              value: "keys",
-              label: "Raccourcis",
-              content: (
-                <p class="text-muted">
-                  <Kbd>J</Kbd> <Kbd>K</Kbd> naviguer · <Kbd>↵</Kbd> ouvrir · <Kbd>Esc</Kbd> fermer
-                </p>
-              ),
-            },
-          ]}
-        />
-      </main>
-
-      <Dialog open={dialogOpen()} onOpenChange={setDialogOpen} title={selectedItem()?.title ?? ""}>
-        <p class="text-muted">Statut : {selectedItem()?.status}</p>
-      </Dialog>
+      <Palette
+        open={paletteOpen()}
+        onOpenChange={setPaletteOpen}
+        commands={() => commands}
+        onOpenBlock={openBlock}
+      />
+      <HelpDialog commands={commands} />
+      <CreateDialog />
     </div>
   );
 }

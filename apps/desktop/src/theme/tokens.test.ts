@@ -27,21 +27,40 @@ const AA_PAIRS: [foreground: string, background: string][] = [
   ["danger", "bg"],
 ];
 
+const ICON_PAIRS: [foreground: string, background: string][] = [
+  "kind-doc",
+  "kind-task",
+  "kind-mail",
+  "kind-agent",
+  "kind-file",
+  "kind-person",
+].flatMap((kind): [string, string][] => [
+  [kind, "bg"],
+  [kind, "bg-elev-1"],
+]);
+
+function expectContrast(palette: Palette, pairs: [string, string][], minimum: number): void {
+  for (const [foreground, background] of pairs) {
+    const fg = palette[foreground];
+    const bg = palette[background];
+    expect(fg, `--${foreground}`).toBeDefined();
+    expect(bg, `--${background}`).toBeDefined();
+    expect(
+      contrastRatio(fg ?? "", bg ?? ""),
+      `${foreground} on ${background}`,
+    ).toBeGreaterThanOrEqual(minimum);
+  }
+}
+
 describe("theme tokens", () => {
   const palettes = parsePalettes(readFileSync(new URL("./tokens.css", import.meta.url), "utf8"));
 
   it.each(["dark", "light"] as const)("%s theme meets WCAG AA for text pairs", (name) => {
-    const palette = palettes[name];
-    for (const [foreground, background] of AA_PAIRS) {
-      const fg = palette[foreground];
-      const bg = palette[background];
-      expect(fg, `--${foreground}`).toBeDefined();
-      expect(bg, `--${background}`).toBeDefined();
-      expect(
-        contrastRatio(fg ?? "", bg ?? ""),
-        `${foreground} on ${background}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+    expectContrast(palettes[name], AA_PAIRS, 4.5);
+  });
+
+  it.each(["dark", "light"] as const)("%s theme icon colors reach 3:1", (name) => {
+    expectContrast(palettes[name], ICON_PAIRS, 3);
   });
 
   it("both themes define the same tokens", () => {

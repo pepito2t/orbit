@@ -1,0 +1,71 @@
+import Plus from "lucide-solid/icons/plus";
+import { createResource, For, type JSX, Show } from "solid-js";
+import { commands } from "../bindings";
+import { Shortcut } from "../ui/Shortcut";
+import { BlockIcon, dataVersion, displayTitle } from "./blocks";
+import { type ModuleId, navigate } from "./layout";
+import { moduleMeta } from "./modules";
+import { setCreateKind, updateLayout } from "./state";
+
+const RECENT_LIMIT = 12;
+
+export function Sidebar(props: { module: ModuleId }): JSX.Element {
+  const meta = () => moduleMeta(props.module);
+  const [recent] = createResource(
+    () => ({ kind: meta().kind, version: dataVersion(), mail: props.module === "mail" }),
+    async ({ kind, mail }) => (mail ? [] : commands.listBlocks(kind, RECENT_LIMIT)),
+  );
+
+  return (
+    <aside
+      aria-label={`Sidebar ${meta().label}`}
+      class="flex w-60 shrink-0 flex-col gap-3 border-r border-border px-2 py-3"
+    >
+      <div class="flex items-center justify-between px-2">
+        <h2 class="text-sm font-semibold">{meta().label}</h2>
+        <Shortcut keys={meta().goKeys} />
+      </div>
+
+      <Show when={meta().creates}>
+        {(kind) => (
+          <button
+            type="button"
+            onClick={() => setCreateKind(kind())}
+            class="flex h-8 items-center gap-2 rounded-md border border-border bg-elev-2 px-2 text-text hover:border-muted"
+          >
+            <Plus size={15} class="text-muted" />
+            <span class="flex-1 text-left">Nouveau</span>
+            <Shortcut keys="c" />
+          </button>
+        )}
+      </Show>
+
+      <section class="flex min-h-0 flex-col gap-0.5">
+        <h3 class="px-2 pb-1 text-xs font-medium text-muted">Récents</h3>
+        <Show
+          when={(recent() ?? []).length > 0}
+          fallback={<p class="px-2 text-xs text-muted">{meta().emptyHint}</p>}
+        >
+          <ul class="flex flex-col gap-px overflow-y-auto">
+            <For each={recent()}>
+              {(block) => (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLayout((current) => navigate(current, { type: "block", id: block.id }))
+                    }
+                    class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
+                  >
+                    <BlockIcon kind={block.kind} size={14} />
+                    <span class="truncate">{displayTitle(block)}</span>
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </section>
+    </aside>
+  );
+}

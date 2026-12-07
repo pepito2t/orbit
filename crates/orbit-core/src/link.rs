@@ -12,6 +12,7 @@ pub struct Link {
     pub target: Uuid,
     pub context: String,
     #[serde(with = "time::serde::rfc3339")]
+    #[cfg_attr(feature = "specta", specta(type = String))]
     pub created_at: OffsetDateTime,
 }
 
