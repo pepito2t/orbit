@@ -201,3 +201,58 @@ fn pushes_to_a_remote_and_pulls_fast_forward_only() {
         Err(orbit_git::GitError::NotARepository(_))
     ));
 }
+
+#[test]
+fn stages_single_lines_of_a_crlf_file() {
+    let dir = repo();
+    sh(&dir, &["config", "core.autocrlf", "false"]);
+    std::fs::write(dir.join("win.txt"), "un\r\ndeux\r\nquatre\r\n").unwrap();
+    sh(&dir, &["add", "win.txt"]);
+    sh(&dir, &["commit", "--quiet", "-m", "CRLF"]);
+    std::fs::write(dir.join("win.txt"), "un\r\nDEUX\r\ntrois\r\nquatre\r\n").unwrap();
+    let git = Repo::open(&dir).unwrap();
+    let diff = git.diff("win.txt", false, false).unwrap();
+    git.apply_to_index(&diff, 0, &[3], false).unwrap();
+    assert_eq!(
+        sh(&dir, &["show", ":win.txt"]),
+        "un\r\ndeux\r\ntrois\r\nquatre\r\n"
+    );
+}
+
+#[test]
+fn accented_paths_are_not_quoted() {
+    let dir = repo();
+    sh(&dir, &["config", "core.quotePath", "true"]);
+    std::fs::write(dir.join("café.md"), "a\n").unwrap();
+    sh(&dir, &["add", "café.md"]);
+    sh(&dir, &["commit", "--quiet", "-m", "Café"]);
+    std::fs::write(dir.join("café.md"), "a\nb\n").unwrap();
+    let git = Repo::open(&dir).unwrap();
+    assert_eq!(git.diff("café.md", false, false).unwrap().path, "café.md");
+    let head = git.log(1, false).unwrap()[0].id.clone();
+    assert_eq!(git.commit_diff(&head).unwrap()[0].path, "café.md");
+    let diff = git.diff("café.md", false, false).unwrap();
+    git.apply_to_index(&diff, 0, &[1], false).unwrap();
+    assert_eq!(sh(&dir, &["show", ":café.md"]), "a\nb\n");
+}
+
+#[test]
+fn stages_part_of_a_deleted_file() {
+    let dir = repo();
+    std::fs::remove_file(dir.join("plan.md")).unwrap();
+    let git = Repo::open(&dir).unwrap();
+    let diff = git.diff("plan.md", false, false).unwrap();
+    git.apply_to_index(&diff, 0, &[0], false).unwrap();
+    assert_eq!(sh(&dir, &["show", ":plan.md"]), "deux\nquatre\n");
+}
+
+#[test]
+fn unstages_part_of_a_new_file() {
+    let dir = repo();
+    std::fs::write(dir.join("notes.md"), "a\nb\nc\n").unwrap();
+    sh(&dir, &["add", "notes.md"]);
+    let git = Repo::open(&dir).unwrap();
+    let staged = git.diff("notes.md", true, false).unwrap();
+    git.apply_to_index(&staged, 0, &[1], true).unwrap();
+    assert_eq!(sh(&dir, &["show", ":notes.md"]), "a\nc\n");
+}

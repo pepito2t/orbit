@@ -10,7 +10,7 @@ use orbit_ai::{
     ToolKind, ToolSpec,
 };
 use orbit_core::ports::BlockRepository;
-use orbit_core::{BlockKind, Uuid};
+use orbit_core::{Block, BlockKind, Uuid};
 use orbit_mcp::OrbitServer;
 use orbit_store::agents::create_chat;
 use orbit_store::Store;
@@ -74,10 +74,24 @@ pub struct ClientClock {
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct PendingCall {
+    /// Made here, not the provider's call id: that one may be empty or reused.
     pub id: String,
     pub name: String,
     /// The arguments as the model sent them, shown as is.
     pub input: String,
+    /// Title of the block the call changes (update_task, append_to_doc).
+    pub target: Option<String>,
+}
+
+impl PendingCall {
+    fn new(name: &str, input: &Value, target: Option<String>) -> Self {
+        PendingCall {
+            id: Uuid::now_v7().to_string(),
+            name: name.to_owned(),
+            input: pretty(input),
+            target,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -144,6 +158,30 @@ impl AgentState {
             .lock()
             .map_err(|_| CommandError::internal("agent state poisoned"))?;
         Ok(work(&mut runs))
+    }
+
+    /// Holds a writing call until the user answers; `None` when the run is gone.
+    fn ask(&self, chat: Uuid, call: PendingCall) -> Option<oneshot::Receiver<bool>> {
+        let (sender, receiver) = oneshot::channel();
+        self.with(|runs| {
+            let run = runs.get_mut(&chat)?;
+            run.pending.insert(call.id.clone(), (call, sender));
+            Some(receiver)
+        })
+        .ok()
+        .flatten()
+    }
+
+    fn answer(&self, chat: Uuid, call_id: &str, approve: bool) -> Result<(), CommandError> {
+        let pending = self.with(|runs| {
+            runs.get_mut(&chat)
+                .and_then(|run| run.pending.remove(call_id))
+        })?;
+        let (_, sender) = pending
+            .ok_or_else(|| CommandError::invalid("Cette demande n'attend plus de réponse."))?;
+        // The run may have been cancelled meanwhile: nothing is waiting, nothing to do.
+        let _ = sender.send(approve);
+        Ok(())
     }
 }
 
@@ -380,16 +418,7 @@ pub async fn answer_agent_call(
     call_id: String,
     approve: bool,
 ) -> Result<(), CommandError> {
-    let chat = parse_chat(&chat_id)?;
-    let sender = state.with(|runs| {
-        runs.get_mut(&chat)
-            .and_then(|run| run.pending.remove(&call_id))
-    })?;
-    let (_, sender) =
-        sender.ok_or_else(|| CommandError::invalid("Cette demande n'attend plus de réponse."))?;
-    // The run may have been cancelled meanwhile: nothing is waiting, nothing to do.
-    let _ = sender.send(approve);
-    Ok(())
+    state.answer(parse_chat(&chat_id)?, &call_id, approve)
 }
 
 #[tauri::command]
@@ -492,6 +521,7 @@ async fn run_message(
         .into_iter()
         .find(|config| config.id == saved.provider_id)
         .ok_or("Le fournisseur de cette conversation a été supprimé.")?;
+    still_allowed(saved.reads_mail, saved.reads_calendar, &config)?;
     let key = app
         .state::<MailSecrets>()
         .0
@@ -544,6 +574,71 @@ async fn run_message(
         orbit_ai::AiError::Cancelled => "Arrêté.".to_owned(),
         other => other.to_string(),
     })
+}
+
+/// A chat's rights are fixed at creation (its tools sign the model's thinking): a right the
+/// user withdrew since then ends the chat instead of changing its tools.
+fn still_allowed(
+    chat_mail: bool,
+    chat_calendar: bool,
+    config: &ProviderConfig,
+) -> Result<(), String> {
+    if (chat_mail && !config.reads_mail) || (chat_calendar && !config.reads_calendar) {
+        return Err("Ce fournisseur n'a plus accès au mail ou au calendrier : \
+                    commence une nouvelle conversation."
+            .into());
+    }
+    Ok(())
+}
+
+/// What an `@` block says, quoted to the model; what this provider may not read is withheld.
+async fn quoted_body(
+    store: &Store,
+    server: &OrbitServer,
+    block: &Block,
+    reads_mail: bool,
+    reads_calendar: bool,
+) -> String {
+    let id = block.id;
+    match block.kind {
+        BlockKind::MailThread | BlockKind::Mail if !reads_mail => {
+            "(mail non partagé avec ce fournisseur)".to_owned()
+        }
+        // A chat may quote mail and events it read.
+        BlockKind::AgentChat if !(reads_mail && reads_calendar) => {
+            "(conversation non partagée avec ce fournisseur)".to_owned()
+        }
+        BlockKind::MailThread => store.mail().thread_text(id).await.unwrap_or_default(),
+        // MCP's read_block refuses mail: quote the conversation the message belongs to.
+        BlockKind::Mail => match store.mail().message(id).await {
+            Ok(mail) => store
+                .mail()
+                .thread_text(mail.thread_id)
+                .await
+                .unwrap_or_default(),
+            Err(_) => String::new(),
+        },
+        BlockKind::AgentChat => store.agents().chat_text(id).await.unwrap_or_default(),
+        _ => server
+            .call("read_block", json!({ "id": id.to_string() }))
+            .await
+            .unwrap_or_default(),
+    }
+}
+
+/// The block a writing call targets, named on the confirmation card.
+async fn target_title(store: &Store, name: &str, input: &Value) -> Option<String> {
+    if !matches!(name, "update_task" | "append_to_doc") {
+        return None;
+    }
+    let id = Uuid::parse_str(text_arg(input, "id")?).ok()?;
+    store
+        .blocks()
+        .get(id)
+        .await
+        .ok()
+        .flatten()
+        .map(|block| block.title)
 }
 
 /// The same for every request of every chat: the system prompt is part of what signs the
@@ -800,20 +895,14 @@ impl AppTools {
             let Ok(Some(block)) = self.store.blocks().get(id).await else {
                 continue;
             };
-            let body = match block.kind {
-                BlockKind::MailThread | BlockKind::Mail if !self.reads_mail => {
-                    "(mail non partagé avec ce fournisseur)".to_owned()
-                }
-                BlockKind::MailThread => {
-                    self.store.mail().thread_text(id).await.unwrap_or_default()
-                }
-                BlockKind::AgentChat => self.store.agents().chat_text(id).await.unwrap_or_default(),
-                _ => self
-                    .server
-                    .call("read_block", json!({ "id": id.to_string() }))
-                    .await
-                    .unwrap_or_default(),
-            };
+            let body = quoted_body(
+                &self.store,
+                &self.server,
+                &block,
+                self.reads_mail,
+                self.reads_calendar,
+            )
+            .await;
             let body: String = body.chars().take(MAX_CONTEXT_CHARS).collect();
             quoted.push_str(&format!(
                 "<block id=\"{id}\" kind=\"{}\" title=\"{}\">\n{body}\n</block>\n",
@@ -1007,26 +1096,11 @@ impl ToolHost for AppTools {
         }
     }
 
-    async fn confirm(&self, call_id: &str, name: &str, input: &Value) -> bool {
-        let call = PendingCall {
-            id: call_id.to_owned(),
-            name: name.to_owned(),
-            input: pretty(input),
-        };
-        let (sender, receiver) = oneshot::channel();
-        let registered =
-            self.app
-                .state::<AgentState>()
-                .with(|runs| match runs.get_mut(&self.chat) {
-                    Some(run) => {
-                        run.pending.insert(call.id.clone(), (call.clone(), sender));
-                        true
-                    }
-                    None => false,
-                });
-        if !matches!(registered, Ok(true)) {
+    async fn confirm(&self, _call_id: &str, name: &str, input: &Value) -> bool {
+        let call = PendingCall::new(name, input, target_title(&self.store, name, input).await);
+        let Some(receiver) = self.app.state::<AgentState>().ask(self.chat, call.clone()) else {
             return false;
-        }
+        };
         let mut asking = event(self.chat, AgentEventKind::Confirm);
         asking.call = Some(call);
         emit(&self.app, asking);
@@ -1084,6 +1158,168 @@ mod tests {
         assert_eq!(shown[0].text, "Résume");
         assert_eq!(shown[2].tool.as_deref(), Some("create_task"));
         assert!(shown[2].error);
+    }
+
+    fn provider(reads_mail: bool, reads_calendar: bool) -> ProviderConfig {
+        ProviderConfig {
+            id: "p".into(),
+            label: "P".into(),
+            kind: ProviderKind::Anthropic,
+            base_url: "https://api.anthropic.com".into(),
+            model: "m".into(),
+            reads_mail,
+            reads_calendar,
+        }
+    }
+
+    #[test]
+    fn a_right_withdrawn_after_the_chat_started_ends_the_chat() {
+        let refused = still_allowed(true, false, &provider(false, true)).unwrap_err();
+        assert!(refused.contains("nouvelle conversation"), "{refused}");
+        assert!(still_allowed(false, true, &provider(true, false)).is_err());
+        assert!(still_allowed(true, true, &provider(true, true)).is_ok());
+        assert!(still_allowed(false, false, &provider(false, false)).is_ok());
+    }
+
+    async fn mail_in(store: &Store, body: &str) -> orbit_store::mail::Ingested {
+        use orbit_store::mail::{Endpoint, IncomingMail, MailAccount, MailAddress};
+        let endpoint = || Endpoint {
+            host: "mail.orbit.test".into(),
+            port: 993,
+            security: "tls".into(),
+        };
+        let account = MailAccount {
+            id: Uuid::now_v7(),
+            name: "Thomas".into(),
+            email: "me@orbit.test".into(),
+            username: "me@orbit.test".into(),
+            imap: endpoint(),
+            smtp: endpoint(),
+            created_at: OffsetDateTime::now_utc(),
+            last_sync_at: None,
+            last_error: None,
+            auth: "password".into(),
+            avatar: None,
+            scopes: String::new(),
+        };
+        store.mail().add_account(&account).await.unwrap();
+        let address = |address: &str| MailAddress {
+            name: None,
+            address: address.into(),
+        };
+        let mail = IncomingMail {
+            folder: None,
+            uid: None,
+            message_id: Some("<1@orbit.test>".into()),
+            thread_key: "budget".into(),
+            thread_title: "Budget".into(),
+            subject: "Budget".into(),
+            from: address("camille@orbit.test"),
+            to: vec![address("me@orbit.test")],
+            cc: Vec::new(),
+            references: Vec::new(),
+            sent_at: OffsetDateTime::now_utc(),
+            body: body.into(),
+            attachments: Vec::new(),
+            truncated: false,
+            seen: false,
+            outgoing: false,
+            category: "signal".into(),
+            flagged: false,
+            labels: Vec::new(),
+        };
+        store
+            .mail()
+            .ingest(account.id, &mail)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn quoted_chats_and_mail_follow_the_provider_rights() {
+        let store = Store::in_memory().await.unwrap();
+        let server = OrbitServer::new(store.clone());
+        let chat = create_chat(&store, "Résumé", "p", "m", true, true)
+            .await
+            .unwrap();
+        store
+            .agents()
+            .save_history(
+                chat,
+                &[json!({ "role": "assistant", "content": "Camille : salaire 9000" })],
+            )
+            .await
+            .unwrap();
+        let chat = store.blocks().get(chat).await.unwrap().unwrap();
+        for (mail, calendar) in [(false, true), (true, false)] {
+            let body = quoted_body(&store, &server, &chat, mail, calendar).await;
+            assert!(!body.contains("salaire"), "{mail} {calendar}: {body}");
+        }
+        assert!(quoted_body(&store, &server, &chat, true, true)
+            .await
+            .contains("salaire"));
+
+        let ingested = mail_in(&store, "Le budget est validé.").await;
+        let message = Block {
+            id: ingested.message_id,
+            ..Block::new(BlockKind::Mail, "Budget", OffsetDateTime::now_utc())
+        };
+        store.blocks().insert(&message).await.unwrap();
+        assert!(quoted_body(&store, &server, &message, true, true)
+            .await
+            .contains("budget est validé"));
+        assert!(!quoted_body(&store, &server, &message, false, true)
+            .await
+            .contains("budget"));
+    }
+
+    #[tokio::test]
+    async fn the_confirmation_names_the_block_a_call_changes() {
+        let store = Store::in_memory().await.unwrap();
+        let task =
+            orbit_store::workspace::create_block(&store, BlockKind::Task, "Valider le budget")
+                .await
+                .unwrap();
+        let input = json!({ "id": task.id.to_string(), "status": "done" });
+        assert_eq!(
+            target_title(&store, "update_task", &input).await.as_deref(),
+            Some("Valider le budget")
+        );
+        assert_eq!(target_title(&store, "create_task", &input).await, None);
+        assert_eq!(
+            target_title(&store, "append_to_doc", &json!({ "id": "nope" })).await,
+            None
+        );
+    }
+
+    #[test]
+    fn each_confirmation_is_answered_by_its_own_id() {
+        let state = AgentState::default();
+        let chat = Uuid::now_v7();
+        state
+            .with(|runs| {
+                runs.insert(
+                    chat,
+                    Run {
+                        cancel: Arc::new(Notify::new()),
+                        pending: HashMap::new(),
+                    },
+                )
+            })
+            .unwrap();
+        // Two calls the provider sent without ids: they must not overwrite each other.
+        let first = PendingCall::new("create_task", &json!({ "title": "A" }), None);
+        let second = PendingCall::new("create_task", &json!({ "title": "B" }), None);
+        let mut first_answer = state.ask(chat, first.clone()).unwrap();
+        let mut second_answer = state.ask(chat, second).unwrap();
+        state.answer(chat, &first.id, true).unwrap();
+        assert_eq!(first_answer.try_recv(), Ok(true));
+        assert!(second_answer.try_recv().is_err(), "still waiting");
+        assert!(
+            state.answer(chat, &first.id, true).is_err(),
+            "answered once"
+        );
     }
 
     #[test]

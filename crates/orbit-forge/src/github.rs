@@ -3,7 +3,8 @@
 use serde::Deserialize;
 
 use crate::{
-    check, http, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement, ItemKind,
+    check, http, optional_ci, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement,
+    ItemKind,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -216,7 +217,7 @@ impl GitHub {
             .filter(|item| item.kind == ItemKind::PullRequest)
             .take(CI_LOOKUPS)
         {
-            item.ci = self.ci(&item.repo, item.number).await?;
+            item.ci = optional_ci(self.ci(&item.repo, item.number).await)?;
         }
         Ok(items)
     }
@@ -322,7 +323,7 @@ impl GitHub {
                 pull.state.unwrap_or(item.state)
             };
             if item.state == "open" || item.state == "draft" {
-                item.ci = self.ci(repo, number).await?;
+                item.ci = optional_ci(self.ci(repo, number).await)?;
             }
         }
         Ok(item)

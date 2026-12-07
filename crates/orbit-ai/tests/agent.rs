@@ -410,3 +410,164 @@ async fn a_stream_cut_before_its_end_runs_nothing() {
     assert!(host.asked.lock().unwrap().is_empty());
     assert!(host.tasks.lock().unwrap().is_empty());
 }
+
+/// Accepts connections and never answers.
+async fn silent_server() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    format!("http://{address}")
+}
+
+#[tokio::test]
+async fn stop_interrupts_a_request_that_never_gets_an_answer() {
+    let base = silent_server().await;
+    for provider in [
+        Provider::Anthropic(Anthropic::new(&base, "sk-test", "m").unwrap()),
+        Provider::OpenAi(OpenAiCompatible::new(&format!("{base}/v1"), None, "m").unwrap()),
+    ] {
+        let cancel = Arc::new(Notify::new());
+        let stopper = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            stopper.notify_one();
+        });
+        let host = Host::new(true);
+        let mut history = Vec::new();
+        provider.push_user(&mut history, "Bonjour");
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            run_agent(
+                &provider,
+                &host,
+                "system",
+                &mut history,
+                Limits::default(),
+                &cancel,
+            ),
+        )
+        .await
+        .expect("Stop must end the run");
+        assert!(matches!(result, Err(orbit_ai::AiError::Cancelled)));
+    }
+}
+
+#[tokio::test]
+async fn a_redirect_is_refused_and_the_key_never_follows_it() {
+    let followed = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen = followed.clone();
+    let elsewhere = {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let record = move |headers: axum::http::HeaderMap| {
+            let seen = seen.clone();
+            async move {
+                seen.lock().unwrap().push(format!("{headers:?}"));
+                ""
+            }
+        };
+        tokio::spawn(async move {
+            axum::serve(listener, Router::new().fallback(record))
+                .await
+                .unwrap()
+        });
+        format!("http://{address}")
+    };
+    let redirect = move || {
+        let target = format!("{elsewhere}/v1/messages");
+        async move {
+            (
+                axum::http::StatusCode::TEMPORARY_REDIRECT,
+                [(axum::http::header::LOCATION, target)],
+            )
+        }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            Router::new().route("/v1/messages", post(redirect)),
+        )
+        .await
+        .unwrap()
+    });
+    let provider = Provider::Anthropic(
+        Anthropic::new(&format!("http://{address}"), "sk-secret", "m").unwrap(),
+    );
+    let host = Host::new(true);
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Bonjour");
+    let result = run_agent(
+        &provider,
+        &host,
+        "system",
+        &mut history,
+        Limits::default(),
+        &Notify::new(),
+    )
+    .await;
+    assert!(
+        matches!(&result, Err(orbit_ai::AiError::Api(message)) if message.contains("redirection")),
+        "{result:?}"
+    );
+    assert!(
+        followed.lock().unwrap().is_empty(),
+        "nothing reached the other host"
+    );
+}
+
+#[tokio::test]
+async fn openai_calls_without_an_id_get_one_that_their_results_match() {
+    let chunk = |delta: Value, finish: Option<&str>| json!({ "choices": [{ "delta": delta, "finish_reason": finish }] });
+    let as_sse = |events: &[Value]| {
+        events
+            .iter()
+            .map(|e| format!("data: {e}\n\n"))
+            .collect::<String>()
+            + "data: [DONE]\n\n"
+    };
+    let first = [chunk(
+        json!({ "tool_calls": [
+            { "index": 0, "function": { "name": "search_mail", "arguments": "{}" } },
+            { "index": 1, "function": { "name": "search_mail", "arguments": "{}" } }
+        ] }),
+        Some("tool_calls"),
+    )];
+    let done = [chunk(json!({ "content": "Rien." }), Some("stop"))];
+    let script = Script::default();
+    *script.turns.lock().unwrap() = vec![as_sse(&first), as_sse(&done)];
+    let base = serve(script.clone(), "/v1/chat/completions").await;
+    let provider =
+        Provider::OpenAi(OpenAiCompatible::new(&format!("{base}/v1"), None, "llama").unwrap());
+    let host = Host::new(true);
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Cherche.");
+    run_agent(
+        &provider,
+        &host,
+        "system",
+        &mut history,
+        Limits::default(),
+        &Notify::new(),
+    )
+    .await
+    .unwrap();
+    let ids: Vec<&str> = history[1]["tool_calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| call["id"].as_str().unwrap())
+        .collect();
+    assert!(
+        ids.iter().all(|id| !id.is_empty()) && ids[0] != ids[1],
+        "{ids:?}"
+    );
+    assert_eq!(history[2]["tool_call_id"], ids[0]);
+    assert_eq!(history[3]["tool_call_id"], ids[1]);
+}

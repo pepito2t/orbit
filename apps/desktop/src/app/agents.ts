@@ -66,7 +66,7 @@ const quote = (input: Record<string, unknown>, key: string) =>
   typeof input[key] === "string" ? ` « ${input[key]} »` : "";
 
 /** What a writing tool is about to do, in words (the raw arguments are shown below it). */
-export function describeCall(name: string, input: string): string {
+export function describeCall(name: string, input: string, target?: string | null): string {
   let args: Record<string, unknown> = {};
   try {
     args = JSON.parse(input) as Record<string, unknown>;
@@ -77,11 +77,11 @@ export function describeCall(name: string, input: string): string {
     case "create_task":
       return `Créer la tâche${quote(args, "title")}`;
     case "update_task":
-      return "Modifier une tâche";
+      return target ? `Modifier la tâche « ${target} »` : "Modifier une tâche";
     case "create_doc":
       return `Créer le doc${quote(args, "title")}`;
     case "append_to_doc":
-      return "Ajouter du texte à un doc";
+      return target ? `Ajouter du texte à « ${target} »` : "Ajouter du texte à un doc";
     case "draft_email": {
       const to = Array.isArray(args.to) ? args.to.join(", ") : String(args.to ?? "");
       return `Préparer un mail à ${to}`;

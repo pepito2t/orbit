@@ -238,7 +238,7 @@ fn diff_view(file: FileDiff) -> DiffView {
                             LineKind::NoNewline => "no_newline",
                         }
                         .into(),
-                        text: line.text.clone(),
+                        text: line.text.trim_end_matches('\r').to_owned(),
                     })
                     .collect(),
             })
@@ -307,7 +307,13 @@ pub async fn git_stage_lines(
     repo: String,
     selection: LineSelection,
 ) -> Result<(), CommandError> {
-    let path = registered(&store, &repo).await?;
+    stage_lines(registered(&store, &repo).await?, selection).await
+}
+
+async fn stage_lines(path: PathBuf, selection: LineSelection) -> Result<(), CommandError> {
+    if !is_inside(&selection.file) {
+        return Err(CommandError::invalid("Chemin hors du dépôt."));
+    }
     with_repo(path, move |repo| {
         let diff = repo.diff(&selection.file, selection.staged, selection.untracked)?;
         let index = selection.hunk as usize;
@@ -494,6 +500,23 @@ mod tests {
         assert!(!super::is_inside("/etc/passwd"));
         assert!(!super::is_inside("../secret"));
         assert!(!super::is_inside("a/../../b"));
+    }
+
+    #[tokio::test]
+    async fn line_staging_refuses_paths_outside_the_repository() {
+        let selection = super::LineSelection {
+            file: "../secret.txt".into(),
+            staged: false,
+            untracked: true,
+            hunk: 0,
+            hunk_signature: String::new(),
+            lines: vec![0],
+        };
+        let refused = super::stage_lines(std::env::temp_dir(), selection).await;
+        assert!(
+            matches!(&refused, Err(crate::error::CommandError::Invalid { message }) if message.contains("hors du dépôt")),
+            "{refused:?}"
+        );
     }
 
     #[test]

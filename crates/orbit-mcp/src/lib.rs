@@ -293,38 +293,57 @@ impl OrbitServer {
         workspace::touch(&self.store, id).await.map_err(fail)
     }
 
-    async fn apply_task_fields(
-        &self,
-        id: Uuid,
-        status: Option<&str>,
-        priority: Option<&str>,
-        due: Option<&str>,
-    ) -> Result<(), String> {
-        if let Some(status) = status {
-            let status: TaskStatus = parse_choice("status", status, STATUSES)?;
+    async fn apply_task_fields(&self, id: Uuid, fields: TaskFields) -> Result<(), String> {
+        if let Some(status) = fields.status {
             workspace::set_task_status(&self.store, id, status)
                 .await
                 .map_err(fail)?;
         }
-        if let Some(priority) = priority {
-            let priority = match priority.trim() {
-                "none" | "" => None,
-                other => Some(parse_choice::<Priority>("priority", other, PRIORITIES)?),
-            };
+        if let Some(priority) = fields.priority {
             workspace::set_task_priority(&self.store, id, priority)
                 .await
                 .map_err(fail)?;
         }
-        if let Some(due) = due {
-            let date = match due.trim() {
-                "none" | "" => None,
-                other => Some(parse_due_date(other).map_err(fail)?),
-            };
-            workspace::set_task_due(&self.store, id, date)
+        if let Some(due) = fields.due {
+            workspace::set_task_due(&self.store, id, due)
                 .await
                 .map_err(fail)?;
         }
         Ok(())
+    }
+}
+
+/// Task fields checked before anything is written: a bad one leaves no half-made task.
+/// `Some(None)` clears the field.
+struct TaskFields {
+    status: Option<TaskStatus>,
+    priority: Option<Option<Priority>>,
+    due: Option<Option<time::Date>>,
+}
+
+impl TaskFields {
+    fn parse(
+        status: Option<&str>,
+        priority: Option<&str>,
+        due: Option<&str>,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            status: status
+                .map(|status| parse_choice("status", status, STATUSES))
+                .transpose()?,
+            priority: priority
+                .map(|priority| match priority.trim() {
+                    "none" | "" => Ok(None),
+                    other => parse_choice("priority", other, PRIORITIES).map(Some),
+                })
+                .transpose()?,
+            due: due
+                .map(|due| match due.trim() {
+                    "none" | "" => Ok(None),
+                    other => parse_due_date(other).map(Some).map_err(fail),
+                })
+                .transpose()?,
+        })
     }
 }
 
@@ -366,17 +385,12 @@ impl OrbitServer {
             }
             .map_err(fail)?
         } else {
-            let found = self
-                .store
+            // Private kinds and the kind filter in SQL, before the LIMIT, or mail crowds out docs.
+            self.store
                 .blocks()
-                .search_title(&args.query, MAX_LIMIT)
+                .search_title_without_mail(&args.query, kind, limit)
                 .await
-                .map_err(fail)?;
-            found
-                .into_iter()
-                .filter(|block| kind.is_none_or(|kind| block.kind == kind))
-                .take(limit as usize)
-                .collect()
+                .map_err(fail)?
         };
         let shared = blocks
             .into_iter()
@@ -481,16 +495,15 @@ impl OrbitServer {
         if args.title.trim().is_empty() {
             return Err("title cannot be empty".into());
         }
-        let task = workspace::create_block(&self.store, BlockKind::Task, &args.title)
-            .await
-            .map_err(fail)?;
-        self.apply_task_fields(
-            task.id,
+        let fields = TaskFields::parse(
             args.status.as_deref(),
             args.priority.as_deref(),
             args.due.as_deref(),
-        )
-        .await?;
+        )?;
+        let task = workspace::create_block(&self.store, BlockKind::Task, &args.title)
+            .await
+            .map_err(fail)?;
+        self.apply_task_fields(task.id, fields).await?;
         if let Some(description) = args.description.filter(|text| !text.trim().is_empty()) {
             self.save_markdown(task.id, description).await?;
         }
@@ -510,18 +523,17 @@ impl OrbitServer {
         if task.kind != BlockKind::Task {
             return Err(format!("{id} is a {}, not a task", task.kind));
         }
+        let fields = TaskFields::parse(
+            args.status.as_deref(),
+            args.priority.as_deref(),
+            args.due.as_deref(),
+        )?;
         if let Some(title) = args.title.as_deref() {
             workspace::rename(&self.store, id, title)
                 .await
                 .map_err(fail)?;
         }
-        self.apply_task_fields(
-            id,
-            args.status.as_deref(),
-            args.priority.as_deref(),
-            args.due.as_deref(),
-        )
-        .await?;
+        self.apply_task_fields(id, fields).await?;
         json(&BlockOut::from(self.summary(id).await?))
     }
 
@@ -594,7 +606,12 @@ pub struct ToolDescription {
     pub writes: bool,
 }
 
-const WRITING_TOOLS: [&str; 4] = ["create_task", "update_task", "create_doc", "append_to_doc"];
+/// Everything else counts as a write: a new tool asks the user until it is listed here.
+const READING_TOOLS: [&str; 3] = ["search_blocks", "read_block", "list_tasks"];
+
+fn writes(tool: &str) -> bool {
+    !READING_TOOLS.contains(&tool)
+}
 
 impl OrbitServer {
     /// The tools this server offers, for an in-app agent that calls them directly.
@@ -603,7 +620,7 @@ impl OrbitServer {
             .list_all()
             .into_iter()
             .map(|tool| ToolDescription {
-                writes: WRITING_TOOLS.contains(&tool.name.as_ref()),
+                writes: writes(&tool.name),
                 name: tool.name.into_owned(),
                 description: tool
                     .description
@@ -642,5 +659,15 @@ impl ServerHandler for OrbitServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("orbit", env!("CARGO_PKG_VERSION")))
             .with_instructions(INSTRUCTIONS)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_listed_tools_count_as_reads() {
+        assert!(!super::writes("search_blocks"));
+        assert!(super::writes("create_task"));
+        assert!(super::writes("delete_block"), "an unknown tool asks first");
     }
 }

@@ -289,3 +289,68 @@ async fn in_app_callers_get_the_same_tools_and_checks() {
         .await
         .is_err());
 }
+
+#[tokio::test]
+async fn a_bad_field_leaves_no_half_made_task() {
+    let mut client = connect().await;
+    let error = client
+        .call(
+            "create_task",
+            json!({"title": "Facture", "priority": "high", "due": "12.12.2026"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.contains("YYYY-MM-DD"), "{error}");
+    let found = client
+        .call("search_blocks", json!({"query": "facture"}))
+        .await
+        .unwrap();
+    assert_eq!(found, json!([]), "nothing created before the error");
+
+    let task = client
+        .call("create_task", json!({"title": "Facture"}))
+        .await
+        .unwrap();
+    let error = client
+        .call(
+            "update_task",
+            json!({"id": task["id"], "title": "Renommée", "status": "later"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.contains("todo"), "{error}");
+    let read = client
+        .call("read_block", json!({"id": task["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(read["title"], "Facture", "not renamed either");
+}
+
+#[tokio::test]
+async fn mail_matching_a_search_does_not_hide_the_docs() {
+    use orbit_core::ports::BlockRepository;
+    use orbit_core::{Block, BlockKind, OffsetDateTime};
+    let store = Store::in_memory().await.unwrap();
+    let earlier = OffsetDateTime::now_utc() - time::Duration::days(1);
+    let doc = Block::new(BlockKind::Doc, "Budget 2027", earlier);
+    store.blocks().insert(&doc).await.unwrap();
+    for n in 0..3 {
+        let mail = Block::new(
+            BlockKind::MailThread,
+            format!("Budget mail {n}"),
+            OffsetDateTime::now_utc(),
+        );
+        store.blocks().insert(&mail).await.unwrap();
+    }
+    let mut client = connect_to(store).await;
+    let found = client
+        .call("search_blocks", json!({"query": "budget", "limit": 1}))
+        .await
+        .unwrap();
+    assert_eq!(found[0]["id"], json!(doc.id.to_string()));
+    let docs = client
+        .call("search_blocks", json!({"query": "budget", "kind": "doc"}))
+        .await
+        .unwrap();
+    assert_eq!(docs.as_array().unwrap().len(), 1);
+}

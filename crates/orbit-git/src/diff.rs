@@ -82,7 +82,8 @@ fn path_after(line: &str, prefix: &str) -> Option<String> {
 /// Parses `git diff` / `git show` output, one entry per file.
 pub fn parse_diff(output: &str) -> Vec<FileDiff> {
     let mut files: Vec<FileDiff> = Vec::new();
-    for line in output.lines() {
+    // Split on '\n' only: a CRLF file's '\r' belongs to its lines, or patches stop applying.
+    for line in output.strip_suffix('\n').unwrap_or(output).split('\n') {
         if line.starts_with("diff --git ") {
             files.push(FileDiff {
                 header: vec![line.to_owned()],
@@ -201,21 +202,32 @@ pub fn partial_patch(
     if changes == 0 {
         return None;
     }
+    // With context kept, the file exists on both sides: part of a new or deleted file is a
+    // plain modification, never a creation or a deletion.
+    let keeps_context = body.iter().any(|line| line.starts_with(' '));
     let mut patch: Vec<String> = file
         .header
         .iter()
         .filter(|line| !line.starts_with("index "))
-        .cloned()
+        .filter(|line| {
+            !(keeps_context
+                && (line.starts_with("new file mode ") || line.starts_with("deleted file mode ")))
+        })
+        .map(|line| match line.as_str() {
+            "--- /dev/null" if keeps_context => format!("--- a/{}", file.path),
+            "+++ /dev/null" if keeps_context => format!("+++ b/{}", file.path),
+            _ => line.clone(),
+        })
         .collect();
-    // A new file starts at line 0 on the old side and line 1 on the new one.
-    let new_start = if hunk.old_start == 0 {
+    // A new file starts at line 0 on the old side, but a side with lines starts at 1.
+    let old_start = if hunk.old_start == 0 && old_count > 0 {
         1
     } else {
         hunk.old_start
     };
+    let new_start = old_start.max(1);
     patch.push(format!(
-        "@@ -{},{old_count} +{new_start},{new_count} @@",
-        hunk.old_start
+        "@@ -{old_start},{old_count} +{new_start},{new_count} @@"
     ));
     patch.extend(body);
     Some(patch.join("\n") + "\n")

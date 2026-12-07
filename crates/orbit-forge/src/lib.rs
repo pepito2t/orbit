@@ -17,13 +17,6 @@ pub use gitlab::GitLab;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ForgeKind {
-    GitHub,
-    GitLab,
-}
-
 #[derive(Debug, thiserror::Error)]
 pub enum ForgeError {
     #[error("the token was refused")]
@@ -111,14 +104,16 @@ pub fn item_id(host: &str, repo: &str, kind: ItemKind, number: i64) -> Uuid {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, name.as_bytes())
 }
 
-/// An instance address, https only (a token must never travel in clear).
+/// An instance address, https only (a token must never travel in clear), except a server on
+/// this machine.
 pub fn checked_base(url: &str) -> Result<String, ForgeError> {
     let url = url.trim().trim_end_matches('/');
-    let local = url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
-    if url.starts_with("https://") || local {
-        Ok(url.to_owned())
-    } else {
-        Err(ForgeError::InsecureUrl)
+    let parsed = reqwest::Url::parse(url).map_err(|_| ForgeError::InsecureUrl)?;
+    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    match parsed.scheme() {
+        "https" => Ok(url.to_owned()),
+        "http" if local => Ok(url.to_owned()),
+        _ => Err(ForgeError::InsecureUrl),
     }
 }
 
@@ -127,7 +122,19 @@ pub(crate) fn http() -> Result<reqwest::Client, ForgeError> {
         .timeout(TIMEOUT)
         // GitHub refuses requests without a User-Agent.
         .user_agent("Orbit")
+        // reqwest would forward `PRIVATE-TOKEN` to wherever a redirect points.
+        .redirect(reqwest::redirect::Policy::none())
         .build()?)
+}
+
+/// CI is a detail: a token not allowed to read it (403) must not stop the rest of the sync.
+pub(crate) fn optional_ci(
+    ci: Result<Option<CiState>, ForgeError>,
+) -> Result<Option<CiState>, ForgeError> {
+    match ci {
+        Err(ForgeError::Protocol(_) | ForgeError::MissingScopes(_)) => Ok(None),
+        other => other,
+    }
 }
 
 /// Maps an error answer, honouring rate limits (GitHub and GitLab use the same headers).
@@ -155,6 +162,9 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
     }
     Err(match status.as_u16() {
         401 => ForgeError::Unauthorized,
+        300..=399 => ForgeError::Protocol(format!(
+            "{status} : redirection refusée, vérifie l'adresse de l'instance"
+        )),
         other => ForgeError::Protocol(format!("{other}")),
     })
 }
@@ -192,5 +202,15 @@ mod tests {
             checked_base("http://git.example.ch"),
             Err(ForgeError::InsecureUrl)
         ));
+        assert!(checked_base("http://localhost:8080/api/v4").is_ok());
+        assert!(checked_base("http://[::1]:8080").is_ok());
+        for sneaky in [
+            "http://localhost.evil.com",
+            "http://127.0.0.1.evil.com",
+            "http://localhost@git.example.ch",
+            "http://127.0.0.1:80@git.example.ch",
+        ] {
+            assert!(checked_base(sneaky).is_err(), "{sneaky}");
+        }
     }
 }

@@ -431,6 +431,8 @@ fn command(at: &Path, args: &[&str]) -> Command {
     command
         .arg("-C")
         .arg(at)
+        // Paths as they are (`café.md`), not octal-escaped in quotes.
+        .args(["-c", "core.quotePath=false"])
         .args(args)
         // Never wait for a password on a terminal nobody sees.
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -486,39 +488,47 @@ fn git_allowing(at: &Path, args: &[&str], accepted: &[i32]) -> Result<String, Gi
     run(command(at, args), None, accepted)
 }
 
-/// Runs in a thread so a hung network can be abandoned after `NETWORK_TIMEOUT`.
 fn network(at: &Path, args: &[&str]) -> Result<(), GitError> {
-    let mut child = command(at, args)
-        .spawn()
-        .map_err(|error| GitError::Failed {
-            message: error.to_string(),
-        })?;
-    let deadline = std::time::Instant::now() + NETWORK_TIMEOUT;
+    run_with_timeout(command(at, args), NETWORK_TIMEOUT)
+}
+
+/// Gives up after `timeout` (a hung network). stdout is discarded and stderr drained as it
+/// comes: a full pipe would block the child until the timeout.
+fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<(), GitError> {
+    let failed = |error: std::io::Error| GitError::Failed {
+        message: error.to_string(),
+    };
+    let mut child = command.stdout(Stdio::null()).spawn().map_err(failed)?;
+    let (sender, errors) = std::sync::mpsc::channel();
+    let stderr = child.stderr.take();
+    std::thread::spawn(move || {
+        use std::io::Read;
+        let mut text = Vec::new();
+        if let Some(mut stderr) = stderr {
+            // A read error still leaves what was read: that is the best message there is.
+            let _ = stderr.read_to_end(&mut text);
+        }
+        // The receiver is gone when the command already timed out.
+        let _ = sender.send(String::from_utf8_lossy(&text).trim().to_owned());
+    });
+    let deadline = std::time::Instant::now() + timeout;
     loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if status.success() {
-                    return Ok(());
-                }
-                let mut message = String::new();
-                if let Some(mut stderr) = child.stderr.take() {
-                    use std::io::Read;
-                    let _ = stderr.read_to_string(&mut message);
-                }
+        match child.try_wait().map_err(failed)? {
+            Some(status) if status.success() => return Ok(()),
+            // A helper (ssh) may keep stderr open after git exits: don't wait on it forever.
+            Some(_) => {
                 return Err(GitError::Failed {
-                    message: message.trim().to_owned(),
-                });
-            }
-            Ok(None) if std::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                return Err(GitError::TimedOut);
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(error) => {
-                return Err(GitError::Failed {
-                    message: error.to_string(),
+                    message: errors
+                        .recv_timeout(Duration::from_secs(5))
+                        .unwrap_or_default(),
                 })
             }
+            None if std::time::Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(GitError::TimedOut);
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
         }
     }
 }
@@ -555,5 +565,37 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         assert_eq!(log[0].parents, ["bbb", "ccc"]);
         assert_eq!(log[0].refs, ["HEAD -> main", "origin/main"]);
         assert!(log[1].parents.is_empty() && log[1].refs.is_empty());
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command
+            .args(["-c", script])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_beyond_the_pipe_buffer_does_not_stall_a_network_command() {
+        let script = "head -c 300000 /dev/zero | tr '\\0' o; head -c 300000 /dev/zero | tr '\\0' e >&2; exit 3";
+        match run_with_timeout(shell(script), Duration::from_secs(10)) {
+            Err(GitError::Failed { message }) => assert_eq!(message.len(), 300_000),
+            other => panic!("{other:?}"),
+        }
+        assert!(run_with_timeout(shell("exit 0"), Duration::from_secs(10)).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hung_command_is_killed_at_the_deadline() {
+        let started = std::time::Instant::now();
+        assert!(matches!(
+            run_with_timeout(shell("sleep 30"), Duration::from_millis(200)),
+            Err(GitError::TimedOut)
+        ));
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 }

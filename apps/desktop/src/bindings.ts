@@ -189,7 +189,7 @@ export type AgentEvent_Deserialize = {
 	chat_id: string,
 	kind: AgentEventKind,
 	text?: string | null,
-	call?: PendingCall | null,
+	call?: PendingCall_Deserialize | null,
 	draft?: MailDraft | null,
 };
 
@@ -197,7 +197,7 @@ export type AgentEvent_Serialize = {
 	chat_id: string,
 	kind: AgentEventKind,
 	text: string | null,
-	call: PendingCall | null,
+	call: PendingCall_Serialize | null,
 	draft: MailDraft | null,
 };
 
@@ -383,7 +383,7 @@ export type ChatView_Deserialize = {
 	model: string,
 	entries: ChatEntry_Deserialize[],
 	running: boolean,
-	pending: PendingCall[],
+	pending: PendingCall_Deserialize[],
 };
 
 export type ChatView_Serialize = {
@@ -393,7 +393,7 @@ export type ChatView_Serialize = {
 	model: string,
 	entries: ChatEntry_Serialize[],
 	running: boolean,
-	pending: PendingCall[],
+	pending: PendingCall_Serialize[],
 };
 
 /**  The user's clock, from the UI: the model needs "today" to read "this week". */
@@ -966,11 +966,26 @@ export type OrbitUser_Serialize = {
 	avatar: string | null,
 };
 
-export type PendingCall = {
+export type PendingCall = PendingCall_Serialize | PendingCall_Deserialize;
+
+export type PendingCall_Deserialize = {
+	/**  Made here, not the provider's call id: that one may be empty or reused. */
 	id: string,
 	name: string,
 	/**  The arguments as the model sent them, shown as is. */
 	input: string,
+	/**  Title of the block the call changes (update_task, append_to_doc). */
+	target?: string | null,
+};
+
+export type PendingCall_Serialize = {
+	/**  Made here, not the provider's call id: that one may be empty or reused. */
+	id: string,
+	name: string,
+	/**  The arguments as the model sent them, shown as is. */
+	input: string,
+	/**  Title of the block the call changes (update_task, append_to_doc). */
+	target: string | null,
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";

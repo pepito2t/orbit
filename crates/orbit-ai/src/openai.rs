@@ -4,7 +4,7 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 
 use crate::sse::SseReader;
-use crate::{checked_base, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
+use crate::{checked_base, http, send, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
 
 /// No `Debug`: holds the API key.
 pub struct OpenAiCompatible {
@@ -28,7 +28,7 @@ impl OpenAiCompatible {
             base: checked_base(base)?,
             key: key.map(str::to_owned).filter(|key| !key.is_empty()),
             model: model.to_owned(),
-            http: reqwest::Client::builder().build()?,
+            http: http()?,
         })
     }
 
@@ -53,7 +53,7 @@ impl OpenAiCompatible {
         if let Some(key) = &self.key {
             request = request.bearer_auth(key);
         }
-        let response = request.send().await?;
+        let response = send(request, cancel).await?;
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
@@ -122,6 +122,10 @@ impl OpenAiCompatible {
             }
         }
         let mut stop = stop.ok_or_else(|| AiError::Network("réponse interrompue".into()))?;
+        // Some local servers send no call id: results must still match their call.
+        for call in partial.iter_mut().filter(|call| call.id.is_empty()) {
+            call.id = format!("call_{}", uuid::Uuid::now_v7().simple());
+        }
         let calls: Vec<ToolCall> = partial
             .iter()
             .map(|call| ToolCall {

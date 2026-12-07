@@ -3,7 +3,8 @@
 use serde::Deserialize;
 
 use crate::{
-    check, http, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement, ItemKind,
+    check, http, optional_ci, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement,
+    ItemKind,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -198,27 +199,28 @@ impl GitLab {
             .filter(|(item, _)| item.kind == ItemKind::PullRequest)
             .take(CI_LOOKUPS)
         {
-            let detail: WireMergeRequest = check(
-                self.get(&format!(
-                    "/projects/{project}/merge_requests/{}",
-                    item.number
-                ))
-                .send()
-                .await?,
-            )
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))?;
-            item.ci = detail
-                .head_pipeline
-                .map(|pipeline| match pipeline.status.as_str() {
-                    "success" => CiState::Success,
-                    "failed" | "canceled" => CiState::Failure,
-                    _ => CiState::Pending,
-                });
+            item.ci = optional_ci(self.pipeline(*project, item.number).await)?;
         }
         Ok(items.into_iter().map(|(item, _)| item).collect())
+    }
+
+    async fn pipeline(&self, project: i64, iid: i64) -> Result<Option<CiState>, ForgeError> {
+        let detail: WireMergeRequest = check(
+            self.get(&format!("/projects/{project}/merge_requests/{iid}"))
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        Ok(detail
+            .head_pipeline
+            .map(|pipeline| match pipeline.status.as_str() {
+                "success" => CiState::Success,
+                "failed" | "canceled" => CiState::Failure,
+                _ => CiState::Pending,
+            }))
     }
 }
 
