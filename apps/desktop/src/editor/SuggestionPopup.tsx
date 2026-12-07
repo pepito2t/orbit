@@ -2,6 +2,7 @@ import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { render } from "solid-js/web";
+import { t } from "../i18n";
 
 interface PopupState<T> {
   items: T[];
@@ -66,12 +67,12 @@ export function suggestionRenderer<T>(
           () => (
             <div
               role="listbox"
-              aria-label={label}
+              aria-label={t(label)}
               class="w-72 overflow-hidden rounded-md border border-border bg-elev-1 p-1 shadow-lg animate-pop-in"
             >
               <Show
                 when={state().items.length > 0}
-                fallback={<p class="px-2 py-1.5 text-xs text-muted">{empty}</p>}
+                fallback={<p class="px-2 py-1.5 text-xs text-muted">{t(empty)}</p>}
               >
                 <For each={state().items}>
                   {(item, index) => (

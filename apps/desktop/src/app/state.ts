@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import type { BlockKind } from "../bindings";
+import { t } from "../i18n";
 import { isOverlayOpen } from "../keymap/keymap";
 import { notifyDataChanged } from "./blocks";
 import { errorMessage } from "./errors";
@@ -100,23 +101,23 @@ const [undoStack, setUndoStack] = createSignal<UndoEntry[]>([]);
 /** Records how to revert an action the user just made, and says so in a toast. */
 export function pushUndo(entry: UndoEntry): void {
   setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), entry]);
-  showToast(`${entry.label} · ⌘Z to undo`, "success");
+  showToast(t("{label} · ⌘Z to undo", { label: entry.label }), "success");
 }
 
 export async function undoLast(): Promise<void> {
   const last = undoStack().at(-1);
   if (!last) {
-    showToast("Nothing to undo");
+    showToast(t("Nothing to undo"));
     return;
   }
   setUndoStack((stack) => stack.slice(0, -1));
   try {
     await last.undo();
     notifyDataChanged();
-    showToast(`Undone: ${last.label.toLowerCase()}`);
+    showToast(t("Undone: {label}", { label: last.label.toLowerCase() }));
   } catch (error) {
     console.error("undo failed", error);
-    showToast("Couldn't undo.", "error");
+    showToast(t("Couldn't undo."), "error");
   }
 }
 export const [helpOpen, setHelpOpen] = createSignal(false);

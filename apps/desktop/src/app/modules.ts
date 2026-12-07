@@ -9,6 +9,7 @@ import Search from "lucide-solid/icons/search";
 import SquareCheck from "lucide-solid/icons/square-check";
 import type { JSX } from "solid-js";
 import type { BlockKind } from "../bindings";
+import { t } from "../i18n";
 import type { ModuleId } from "./layout";
 
 interface ModuleMeta {
@@ -26,88 +27,124 @@ interface ModuleMeta {
 export const MODULES: ModuleMeta[] = [
   {
     id: "home",
-    label: "Home",
+    get label() {
+      return t("Home");
+    },
     icon: House,
     goKeys: "g h",
     kind: null,
     creates: "doc",
-    emptyHint: "Nothing recent. Create a doc or a task to get started.",
+    get emptyHint() {
+      return t("Nothing recent. Create a doc or a task to get started.");
+    },
   },
   {
     id: "search",
-    label: "Search",
+    get label() {
+      return t("Search");
+    },
     icon: Search,
     goKeys: "/",
     kind: null,
     creates: null,
-    emptyHint: "Recently opened blocks show up here.",
+    get emptyHint() {
+      return t("Recently opened blocks show up here.");
+    },
   },
   {
     id: "mail",
-    label: "Mail",
+    get label() {
+      return t("Mail");
+    },
     icon: Mail,
     goKeys: "g m",
     kind: "mail_thread",
     creates: null,
-    emptyHint: "No threads.",
+    get emptyHint() {
+      return t("No threads.");
+    },
   },
   {
     id: "calendar",
-    label: "Calendar",
+    get label() {
+      return t("Calendar");
+    },
     icon: CalendarDays,
     goKeys: "g c",
     kind: null,
     creates: null,
-    emptyHint: "Nothing scheduled.",
+    get emptyHint() {
+      return t("Nothing scheduled.");
+    },
   },
   {
     id: "docs",
-    label: "Docs",
+    get label() {
+      return t("Docs");
+    },
     icon: FileText,
     goKeys: "g d",
     kind: "doc",
     creates: "doc",
-    emptyHint: "No docs yet.",
+    get emptyHint() {
+      return t("No docs yet.");
+    },
   },
   {
     id: "tasks",
-    label: "Tasks",
+    get label() {
+      return t("Tasks");
+    },
     icon: SquareCheck,
     goKeys: "g t",
     kind: "task",
     creates: "task",
-    emptyHint: "No tasks yet.",
+    get emptyHint() {
+      return t("No tasks yet.");
+    },
   },
 ];
 
 MODULES.push({
   id: "forges",
-  label: "Forges",
+  get label() {
+    return t("Forges");
+  },
   icon: GitPullRequest,
   goKeys: "g f",
   kind: null,
   creates: null,
-  emptyHint: "Nothing waiting for you.",
+  get emptyHint() {
+    return t("Nothing waiting for you.");
+  },
 });
 
 MODULES.push({
   id: "repos",
-  label: "Repos",
+  get label() {
+    return t("Repos");
+  },
   icon: FolderGit,
   goKeys: "g r",
   kind: null,
   creates: null,
-  emptyHint: "Add a Git repository.",
+  get emptyHint() {
+    return t("Add a Git repository.");
+  },
 });
 
 MODULES.push({
   id: "agents",
-  label: "Agents",
+  get label() {
+    return t("Agents");
+  },
   icon: Bot,
   goKeys: "g a",
   kind: "agent_chat",
   creates: null,
-  emptyHint: "Write what you want to do.",
+  get emptyHint() {
+    return t("Write what you want to do.");
+  },
 });
 
 export function moduleMeta(id: ModuleId): ModuleMeta {

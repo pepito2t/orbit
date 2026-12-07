@@ -1,5 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
 import { createMemo, createUniqueId, For, type JSX, Match, Show, Switch } from "solid-js";
+import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "./Feedback";
 
 interface ListProps<T> {
@@ -26,13 +27,48 @@ const SECTION_HEIGHT = 30;
 
 /** Keys the list handles itself while focused; listed in the help screen. */
 export const LIST_KEYS = [
-  { keys: ["j", "arrowdown"], title: "Next item" },
-  { keys: ["k", "arrowup"], title: "Previous item" },
-  { keys: ["home", "end"], title: "First / last item" },
-  { keys: ["g g", "shift+g"], title: "First / last item (vim)" },
-  { keys: ["ctrl+d", "ctrl+u"], title: "Half a page down / up" },
-  { keys: ["enter"], title: "Open" },
-  { keys: ["shift+enter"], title: "Open in a new split" },
+  {
+    keys: ["j", "arrowdown"],
+    get title() {
+      return t("Next item");
+    },
+  },
+  {
+    keys: ["k", "arrowup"],
+    get title() {
+      return t("Previous item");
+    },
+  },
+  {
+    keys: ["home", "end"],
+    get title() {
+      return t("First / last item");
+    },
+  },
+  {
+    keys: ["g g", "shift+g"],
+    get title() {
+      return t("First / last item (vim)");
+    },
+  },
+  {
+    keys: ["ctrl+d", "ctrl+u"],
+    get title() {
+      return t("Half a page down / up");
+    },
+  },
+  {
+    keys: ["enter"],
+    get title() {
+      return t("Open");
+    },
+  },
+  {
+    keys: ["shift+enter"],
+    get title() {
+      return t("Open in a new split");
+    },
+  },
 ];
 
 export function List<T>(props: ListProps<T>): JSX.Element {

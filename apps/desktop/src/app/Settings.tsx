@@ -13,6 +13,7 @@ import {
   commands as ipc,
   type NotificationSettings_Serialize as NotificationSettings,
 } from "../bindings";
+import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import {
   chordFromEvent,
@@ -57,7 +58,7 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
     <Dialog
       open={settingsOpen()}
       onOpenChange={setSettingsOpen}
-      title="Settings"
+      title={t("Settings")}
       class="flex h-[80vh] max-w-4xl flex-col p-5"
     >
       <Tabs
@@ -78,7 +79,7 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
                 class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-muted hover:text-text data-[selected]:bg-elev-2 data-[selected]:text-text"
               >
                 <Dynamic component={section.icon} size={15} />
-                {section.label}
+                {t(section.label)}
               </Tabs.Trigger>
             )}
           </For>
@@ -109,17 +110,40 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
 }
 
 const THEMES: { value: ThemePreference; label: string }[] = [
+  { value: "system", label: "System" },
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
-  { value: "system", label: "System" },
+];
+
+const LANGUAGES: { value: LanguageChoice; label: string }[] = [
+  { value: "system", label: "Automatic" },
+  { value: "en", label: "English" },
+  { value: "fr", label: "Français" },
 ];
 
 function AppearanceSettings(): JSX.Element {
   return (
     <section class="flex flex-col gap-3">
-      <h3 class="font-medium">Theme</h3>
+      <h3 class="font-medium">{t("Language")}</h3>
       <fieldset class="flex gap-2">
-        <legend class="sr-only">Theme</legend>
+        <legend class="sr-only">{t("Language")}</legend>
+        <For each={LANGUAGES}>
+          {(option) => (
+            <button
+              type="button"
+              aria-pressed={languageChoice() === option.value}
+              onClick={() => setLanguage(option.value)}
+              class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
+            >
+              {option.value === "system" ? t(option.label) : option.label}
+            </button>
+          )}
+        </For>
+      </fieldset>
+      <p class="text-xs text-muted">{t("“Automatic” follows your computer’s language.")}</p>
+      <h3 class="mt-2 font-medium">{t("Theme")}</h3>
+      <fieldset class="flex gap-2">
+        <legend class="sr-only">{t("Theme")}</legend>
         <For each={THEMES}>
           {(option) => (
             <button
@@ -128,12 +152,12 @@ function AppearanceSettings(): JSX.Element {
               onClick={() => applyTheme(option.value)}
               class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
             >
-              {option.label}
+              {t(option.label)}
             </button>
           )}
         </For>
       </fieldset>
-      <p class="text-xs text-muted">“System” follows your OS light / dark setting.</p>
+      <p class="text-xs text-muted">{t("“System” follows your OS light / dark setting.")}</p>
     </section>
   );
 }
@@ -151,7 +175,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
   onCleanup(() => stopRecording?.());
 
   const conflictWith = (id: string, binding: string) => {
-    if (RESERVED.has(binding)) return "list navigation";
+    if (RESERVED.has(binding)) return t("list navigation");
     return props.commands.find(
       (command) => command.id !== id && (keysFor(command) ?? []).includes(binding),
     )?.title;
@@ -169,7 +193,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
       if (!binding) return;
       const taken = conflictWith(command.id, binding);
       if (taken) {
-        setMessage(`“${binding}” is already used by ${taken}.`);
+        setMessage(t("“{binding}” is already used by {taken}.", { binding, taken }));
         return;
       }
       setShortcut(command.id, [binding]);
@@ -207,14 +231,15 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
   return (
     <section class="flex flex-col gap-3">
       <div class="flex items-center justify-between">
-        <h3 class="font-medium">Raccourcis clavier</h3>
+        <h3 class="font-medium">{t("Keyboard shortcuts")}</h3>
         <button type="button" class={smallButton} onClick={() => resetAllShortcuts()}>
-          <RotateCcw size={12} /> Reset all
+          <RotateCcw size={12} /> {t("Reset all")}
         </button>
       </div>
       <p class="text-xs text-muted">
-        Click “Edit”, then type the new combination, or two letters for a sequence (e.g. g then h).
-        Esc cancels. These settings are specific to this device.
+        {t(
+          "Click “Edit”, then type the new combination, or two letters for a sequence (e.g. g then h). Esc cancels. These settings are specific to this device.",
+        )}
       </p>
       <Show when={message()}>
         <p role="alert" class="text-xs text-danger">
@@ -234,7 +259,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
                   </span>
                 }
               >
-                <span class="text-xs text-accent">Type the shortcut…</span>
+                <span class="text-xs text-accent">{t("Type the shortcut…")}</span>
               </Show>
               <button
                 type="button"
@@ -242,13 +267,13 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
                 onClick={() => record(command)}
                 disabled={recording() !== null}
               >
-                Edit
+                {t("Edit")}
               </button>
               <Show when={isCustomized(command.id)}>
                 <button
                   type="button"
                   class={smallButton}
-                  aria-label={`Reset ${command.title}`}
+                  aria-label={t("Reset {title}", { title: command.title })}
                   onClick={() => resetShortcut(command.id)}
                 >
                   <RotateCcw size={12} />
@@ -269,10 +294,11 @@ function DataSettings(): JSX.Element {
       <Show when={ready(info)}>
         {(current) => (
           <>
-            <CopyBlock label="Database (SQLite)" text={current().database_path} />
+            <CopyBlock label={t("Database (SQLite)")} text={current().database_path} />
             <p class="text-xs text-muted">
-              The database stays on this device; to back it up, copy this file while the app is
-              closed. Sync (Settings › Account) never sends mail or agent conversations.
+              {t(
+                "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.",
+              )}
             </p>
             <div class={card}>
               <p>Orbit {current().version}</p>
@@ -319,7 +345,7 @@ function NotificationSettingsPanel(): JSX.Element {
       setError(null);
     } catch (failure) {
       console.error("set_notification_settings failed", failure);
-      setError("Couldn't save these settings.");
+      setError(t("Couldn't save these settings."));
     }
   };
 
@@ -331,20 +357,20 @@ function NotificationSettingsPanel(): JSX.Element {
             <For each={SOURCES}>
               {(source) => (
                 <div class="flex flex-col gap-2">
-                  <h3 class="font-medium">{source.title}</h3>
-                  <p class="text-xs text-muted">{source.hint}</p>
+                  <h3 class="font-medium">{t(source.title)}</h3>
+                  <p class="text-xs text-muted">{t(source.hint)}</p>
                   <fieldset class="flex flex-wrap gap-2">
-                    <legend class="sr-only">{source.title}</legend>
+                    <legend class="sr-only">{t(source.title)}</legend>
                     <For each={DELIVERIES}>
                       {(option) => (
                         <button
                           type="button"
                           aria-pressed={current()[source.key] === option.value}
-                          title={option.hint}
+                          title={t(option.hint)}
                           onClick={() => void save({ ...current(), [source.key]: option.value })}
                           class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
                         >
-                          {option.label}
+                          {t(option.label)}
                         </button>
                       )}
                     </For>
@@ -361,7 +387,9 @@ function NotificationSettingsPanel(): JSX.Element {
                 }
                 class="accent-[var(--accent)]"
               />
-              Do not disturb: no system notifications (the notification center still receives them)
+              {t(
+                "Do not disturb: no system notifications (the notification center still receives them)",
+              )}
             </label>
             <div>
               <button
@@ -370,17 +398,17 @@ function NotificationSettingsPanel(): JSX.Element {
                 onClick={() =>
                   ipc.sendTestNotification().catch((failure: unknown) => {
                     console.error("test notification failed", failure);
-                    setError("The test notification failed.");
+                    setError(t("The test notification failed."));
                   })
                 }
               >
-                <Bell size={12} /> Send a test notification
+                <Bell size={12} /> {t("Send a test notification")}
               </button>
             </div>
           </>
         )}
       </Show>
-      <Show when={error() ?? (settings.error ? "Couldn't read settings." : null)}>
+      <Show when={error() ?? (settings.error ? t("Couldn't read settings.") : null)}>
         {(message) => (
           <p role="alert" class="text-xs text-danger">
             {message()}

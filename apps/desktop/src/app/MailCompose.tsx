@@ -1,5 +1,6 @@
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
@@ -48,7 +49,7 @@ export function MailCompose(): JSX.Element {
     const init = composing();
     if (!init || sending()) return;
     if (!accountId()) {
-      setError("Connect a mail account in Settings first.");
+      setError(t("Connect a mail account in Settings first."));
       return;
     }
     setSending(true);
@@ -63,11 +64,11 @@ export function MailCompose(): JSX.Element {
       });
       close();
       notifyDataChanged();
-      showToast("Message sent", "success");
+      showToast(t("Message sent"), "success");
       if (!init.replyTo && thread) openBlock(thread, false);
     } catch (failure) {
       console.error("send_mail failed", failure);
-      setError(errorMessage(failure, "Couldn't send."));
+      setError(errorMessage(failure, t("Couldn't send.")));
     } finally {
       setSending(false);
     }
@@ -77,7 +78,7 @@ export function MailCompose(): JSX.Element {
     <Dialog
       open={composing() !== null}
       onOpenChange={(open) => !open && close()}
-      title={composing()?.replyTo ? "Reply" : "New message"}
+      title={composing()?.replyTo ? t("Reply") : t("New message")}
       class="max-w-2xl p-4"
     >
       <form
@@ -98,12 +99,12 @@ export function MailCompose(): JSX.Element {
             role="note"
             class="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
           >
-            Drafted by an agent: check the recipients and text before sending.
+            {t("Drafted by an agent: check the recipients and text before sending.")}
           </p>
         </Show>
         <Show when={(ready(accounts) ?? []).length > 1}>
           <label class={headerRow}>
-            <span class={headerLabel}>From</span>
+            <span class={headerLabel}>{t("From")}</span>
             <select
               value={accountId()}
               onChange={(event) => setAccountId(event.currentTarget.value)}
@@ -116,11 +117,11 @@ export function MailCompose(): JSX.Element {
           </label>
         </Show>
         <label class={headerRow}>
-          <span class={headerLabel}>To</span>
+          <span class={headerLabel}>{t("To")}</span>
           <input
             {...NO_TEXT_ASSIST}
             autofocus={!composing()?.to}
-            placeholder="nom@exemple.com, …"
+            placeholder={t("name@example.com, …")}
             value={to()}
             onInput={(event) => setTo(event.currentTarget.value)}
             class={`${headerInput} placeholder:text-muted`}
@@ -136,7 +137,7 @@ export function MailCompose(): JSX.Element {
           />
         </label>
         <label class={headerRow}>
-          <span class={headerLabel}>Subject</span>
+          <span class={headerLabel}>{t("Subject")}</span>
           <input
             {...NO_TEXT_ASSIST}
             value={subject()}
@@ -146,9 +147,9 @@ export function MailCompose(): JSX.Element {
         </label>
         <textarea
           autofocus={!!composing()?.to}
-          aria-label="Message"
+          aria-label={t("Message")}
           rows={12}
-          placeholder="Your message"
+          placeholder={t("Your message")}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           class="mt-1 resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
@@ -160,7 +161,7 @@ export function MailCompose(): JSX.Element {
         </Show>
         <div class="flex items-center justify-end gap-3 text-xs text-muted">
           <span class="flex items-center gap-1.5">
-            <Shortcut keys="mod+enter" /> Envoyer
+            <Shortcut keys="mod+enter" /> {t("Send")}
           </span>
           <button
             type="submit"
@@ -169,10 +170,10 @@ export function MailCompose(): JSX.Element {
           >
             {sending() ? (
               <>
-                <Spinner /> Envoi…
+                <Spinner /> {t("Sending…")}
               </>
             ) : (
-              "Send"
+              t("Send")
             )}
           </button>
         </div>

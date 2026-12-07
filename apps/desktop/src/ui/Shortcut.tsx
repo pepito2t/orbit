@@ -1,4 +1,5 @@
 import { For, type JSX, Show } from "solid-js";
+import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { Kbd } from "./Kbd";
 
@@ -9,7 +10,7 @@ export function Shortcut(props: { keys: string }): JSX.Element {
         {(chord, index) => (
           <>
             <Show when={index() > 0}>
-              <span class="px-0.5 text-[10px] text-muted">then</span>
+              <span class="px-0.5 text-[10px] text-muted">{t("then")}</span>
             </Show>
             <For each={chord}>{(cap) => <Kbd>{cap}</Kbd>}</For>
           </>

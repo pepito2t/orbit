@@ -8,6 +8,7 @@ import {
   Show,
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
+import { t } from "../i18n";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
@@ -27,14 +28,39 @@ import { relativeTime, timeGroup } from "./time-groups";
 
 /** Keys the Home feed handles itself; listed in the help screen. */
 export const HOME_KEYS = [
-  { keys: ["e"], title: "Done (task) or archive (everything else)" },
-  { keys: ["f"], title: "Filters" },
+  {
+    keys: ["e"],
+    get title() {
+      return t("Done (task) or archive (everything else)");
+    },
+  },
+  {
+    keys: ["f"],
+    get title() {
+      return t("Filters");
+    },
+  },
 ];
 
 const READ_STATES: { value: ReadState; label: string }[] = [
-  { value: "unread", label: "Unread" },
-  { value: "read", label: "Read" },
-  { value: "all", label: "All" },
+  {
+    value: "unread",
+    get label() {
+      return t("Unread");
+    },
+  },
+  {
+    value: "read",
+    get label() {
+      return t("Read");
+    },
+  },
+  {
+    value: "all",
+    get label() {
+      return t("All");
+    },
+  },
 ];
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
@@ -97,7 +123,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       if (block.kind === "task") {
         await commands.setTaskStatus(block.id, "done");
         pushUndo({
-          label: "Task done",
+          label: t("Task done"),
           undo: async () => {
             await commands.setTaskStatus(block.id, status ?? "todo");
             setHiddenState(block.id, false);
@@ -107,7 +133,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         // Also moves the mail to Archive on the server.
         await commands.archiveMailThread(block.id, true);
         pushUndo({
-          label: "Thread archived",
+          label: t("Thread archived"),
           undo: async () => {
             await commands.archiveMailThread(block.id, false);
             setHiddenState(block.id, false);
@@ -116,7 +142,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       } else {
         await commands.setArchived(block.id, true);
         pushUndo({
-          label: `${KIND_META[block.kind].label} archived`,
+          label: t("{kind} archived", { kind: t(KIND_META[block.kind].label) }),
           undo: async () => {
             await commands.setArchived(block.id, false);
             setHiddenState(block.id, false);
@@ -127,7 +153,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     } catch (error) {
       console.error("complete failed", error);
       setHiddenState(block.id, false);
-      showToast("That didn't work; nothing changed.", "error");
+      showToast(t("That didn't work; nothing changed."), "error");
     }
   };
 
@@ -154,14 +180,14 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   return (
     <div class="flex h-full min-h-0">
       <section
-        aria-label="Home"
+        aria-label={t("Home")}
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
       >
         <div
           ref={filters}
           role="toolbar"
-          aria-label="Filters"
+          aria-label={t("Filters")}
           class="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2"
         >
           <For each={READ_STATES}>
@@ -185,7 +211,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 onClick={() => toggleKind(kind)}
                 class={chip}
               >
-                {SHORT_LABELS[kind] ?? KIND_META[kind].label}
+                {t(SHORT_LABELS[kind] ?? KIND_META[kind].label)}
               </button>
             )}
           </For>
@@ -194,7 +220,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           <List
             items={items()}
             {...loadState(feed, refetchFeed)}
-            label="Home"
+            label={t("Home")}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
             onOpen={(index, inNewPane) => {
@@ -205,9 +231,9 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             empty={
               <Show when={feed.state === "ready"}>
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <p>All caught up. Nothing new here.</p>
+                  <p>{t("All caught up. Nothing new here.")}</p>
                   <p class="flex items-center gap-1">
-                    <Shortcut keys="c" /> to create
+                    <Shortcut keys="c" /> {t("to create")}
                   </p>
                 </div>
               </Show>
@@ -220,7 +246,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 >
                   <span
                     role="img"
-                    aria-label="Unread"
+                    aria-label={t("Unread")}
                     class="size-1.5 shrink-0 rounded-full bg-accent"
                   />
                 </Show>
@@ -243,18 +269,18 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         <Show when={items().length > 0}>
           <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
             <span class="flex items-center gap-1">
-              <Shortcut keys="e" /> fait
+              <Shortcut keys="e" /> {t("done")}
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="f" /> filtres
+              <Shortcut keys="f" /> {t("filters")}
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="mod+z" /> annuler
+              <Shortcut keys="mod+z" /> {t("undo")}
             </span>
           </p>
         </Show>
       </section>
-      <aside aria-label="Preview" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>{(item) => <BlockPreview block={item().summary.block} />}</Show>
       </aside>
     </div>

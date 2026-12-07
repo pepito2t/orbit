@@ -1,5 +1,6 @@
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog";
 import { createComputed, type JSX, Show, untrack } from "solid-js";
+import { t } from "../i18n";
 import { Kbd } from "./Kbd";
 
 /** Fired when a closing dialog's opener is gone; the shell answers by focusing the active pane. */
@@ -64,8 +65,8 @@ export function Dialog(props: DialogProps): JSX.Element {
                   {props.title}
                 </DialogPrimitive.Title>
                 <DialogPrimitive.CloseButton class="flex items-center gap-1 text-muted hover:text-text">
-                  <span class="sr-only">Close</span>
-                  <Kbd>Esc</Kbd>
+                  <span class="sr-only">{t("Close")}</span>
+                  <Kbd>{t("Esc")}</Kbd>
                 </DialogPrimitive.CloseButton>
               </div>
             </Show>

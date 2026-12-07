@@ -3,6 +3,7 @@ import Calendar from "lucide-solid/icons/calendar";
 import X from "lucide-solid/icons/x";
 import { For, type JSX, Show } from "solid-js";
 import { commands, type Priority, type TaskStatus } from "../bindings";
+import { t } from "../i18n";
 import { notifyDataChanged } from "./blocks";
 import { showError } from "./state";
 import type { BlockSummary } from "./summaries";
@@ -37,16 +38,16 @@ async function run(action: () => Promise<unknown>, what: string): Promise<void> 
 export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
   const id = () => props.summary.block.id;
   const setStatus = (status: TaskStatus) =>
-    run(() => commands.setTaskStatus(id(), status), "Status not changed.");
+    run(() => commands.setTaskStatus(id(), status), t("Status not changed."));
   const setPriority = (priority: Priority | null) =>
-    run(() => commands.setTaskPriority(id(), priority), "Priority not changed.");
+    run(() => commands.setTaskPriority(id(), priority), t("Priority not changed."));
   const setDue = (due: string | null) =>
-    run(() => commands.setTaskDue(id(), due), "Due date not changed.");
+    run(() => commands.setTaskDue(id(), due), t("Due date not changed."));
 
   return (
     <div class="flex flex-wrap items-center gap-1">
       <DropdownMenu>
-        <DropdownMenu.Trigger class={fieldButton} aria-label="Status">
+        <DropdownMenu.Trigger class={fieldButton} aria-label={t("Status")}>
           <StatusIcon status={props.summary.status} />
           <span class="text-text">{statusMeta(props.summary.status).label}</span>
         </DropdownMenu.Trigger>
@@ -65,9 +66,9 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
       </DropdownMenu>
 
       <DropdownMenu>
-        <DropdownMenu.Trigger class={fieldButton} aria-label="Priority">
+        <DropdownMenu.Trigger class={fieldButton} aria-label={t("Priority")}>
           <PriorityIcon priority={props.summary.priority} />
-          <span>{priorityMeta(props.summary.priority)?.label ?? "Priority"}</span>
+          <span>{priorityMeta(props.summary.priority)?.label ?? t("Priority")}</span>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class={menuContent}>
@@ -84,7 +85,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
             </For>
             <DropdownMenu.Item class={menuItem} onSelect={() => void setPriority(null)}>
               <PriorityIcon priority={null} />
-              No priority
+              {t("No priority")}
             </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
@@ -92,7 +93,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
 
       <label class={`${fieldButton} relative`}>
         <Calendar size={14} />
-        <Show when={props.summary.due} fallback={<span>Due date</span>}>
+        <Show when={props.summary.due} fallback={<span>{t("Due date")}</span>}>
           {(due) => (
             <span
               classList={{
@@ -106,7 +107,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
         </Show>
         <input
           type="date"
-          aria-label="Due date"
+          aria-label={t("Due date")}
           value={props.summary.due ?? ""}
           onChange={(event) => void setDue(event.currentTarget.value || null)}
           class="absolute inset-0 cursor-pointer opacity-0"
@@ -115,7 +116,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
       <Show when={props.summary.due}>
         <button
           type="button"
-          aria-label="Remove due date"
+          aria-label={t("Remove due date")}
           onClick={() => void setDue(null)}
           class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
         >

@@ -3,6 +3,7 @@ import ArrowRight from "lucide-solid/icons/arrow-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Search from "lucide-solid/icons/search";
 import { type JSX, Show } from "solid-js";
+import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { OrbitMark } from "../ui/OrbitMark";
 import { Shortcut } from "../ui/Shortcut";
@@ -38,8 +39,8 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         class={navButton}
-        aria-label="Back"
-        title="Back"
+        aria-label={t("Back")}
+        title={t("Back")}
         disabled={!canGoBack()}
         onClick={() => updateLayout(back)}
       >
@@ -48,15 +49,18 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         class={navButton}
-        aria-label="Next"
-        title="Next"
+        aria-label={t("Next")}
+        title={t("Next")}
         disabled={!canGoForward()}
         onClick={() => updateLayout(forward)}
       >
         <ArrowRight size={15} />
       </button>
 
-      <nav aria-label="Breadcrumb" class="pointer-events-none flex min-w-0 items-center gap-1.5">
+      <nav
+        aria-label={t("Breadcrumb")}
+        class="pointer-events-none flex min-w-0 items-center gap-1.5"
+      >
         <span class="text-muted">{moduleLabel()}</span>
         <Show when={activeRoute()?.type === "block" && props.block}>
           {(block) => (
@@ -75,19 +79,19 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         class="ml-auto flex h-7 w-64 items-center gap-2 rounded-md border border-border bg-elev-1 px-2 text-muted hover:border-muted"
       >
         <Search size={14} />
-        <span class="flex-1 text-left">Search or run…</span>
+        <span class="flex-1 text-left">{t("Search or run…")}</span>
         <Shortcut keys="mod+k" />
       </button>
       <button
         type="button"
-        aria-label="Agent"
+        aria-label={t("Agent")}
         aria-pressed={panelOpen()}
-        title="Agent (⌘J)"
+        title={t("Agent (⌘J)")}
         onClick={toggleAgentPanel}
         class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
       >
         <OrbitMark size={14} tone="mono" />
-        <span class="text-xs">Agent</span>
+        <span class="text-xs">{t("Agent")}</span>
       </button>
     </header>
   );

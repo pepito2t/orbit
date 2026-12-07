@@ -6,6 +6,7 @@ import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
 import { For, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { theme, toggleTheme } from "../theme/theme";
 import { creatableKind } from "./commands";
@@ -16,10 +17,10 @@ import { setCreateKind, setHelpOpen, setPaletteOpen, setSettingsOpen, updateLayo
 
 const label = (title: string, keys?: string) =>
   keys
-    ? `${title} (${formatBinding(keys)
+    ? `${t(title)} (${formatBinding(keys)
         .map((chord) => chord.join(""))
         .join(" ")})`
-    : title;
+    : t(title);
 
 interface RailButtonProps {
   title: string;
@@ -48,7 +49,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   const activeModule = () => props.activeModule;
 
   return (
-    <nav aria-label="Modules" class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
+    <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
       <RailButton title="Create" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={18} />
       </RailButton>

@@ -3,6 +3,7 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Vault } from "../bindings";
+import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
@@ -20,7 +21,7 @@ export function VaultList(): JSX.Element {
       setError(null);
     } catch (failure) {
       console.error("add_vault failed", failure);
-      setError(errorMessage(failure, "Couldn't add this folder."));
+      setError(errorMessage(failure, t("Couldn't add this folder.")));
     }
   };
 
@@ -31,7 +32,7 @@ export function VaultList(): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_vault failed", failure);
-      setError("Couldn't remove this vault.");
+      setError(t("Couldn't remove this vault."));
     }
   };
 
@@ -48,11 +49,11 @@ export function VaultList(): JSX.Element {
       classList={{ "ring-2 ring-accent": dropHover() !== null && dropHover() === zone }}
     >
       <h3 class="flex items-center justify-between px-2 pb-1 text-xs font-medium text-muted">
-        Coffres Markdown
+        {t("Markdown vaults")}
         <button
           type="button"
-          aria-label="Add a vault"
-          title="Add a vault (Obsidian folder…)"
+          aria-label={t("Add a vault")}
+          title={t("Add a vault (Obsidian folder…)")}
           onClick={() => void add()}
           class="flex size-5 items-center justify-center rounded hover:bg-elev-2 hover:text-text"
         >
@@ -62,7 +63,9 @@ export function VaultList(): JSX.Element {
       <Show
         when={(ready(vaults) ?? []).length > 0}
         fallback={
-          <p class="px-2 text-xs text-muted">Add an Obsidian folder to edit your notes here.</p>
+          <p class="px-2 text-xs text-muted">
+            {t("Add an Obsidian folder to edit your notes here.")}
+          </p>
         }
       >
         <ul>
@@ -75,7 +78,7 @@ export function VaultList(): JSX.Element {
                 </span>
                 <button
                   type="button"
-                  aria-label={`Remove vault ${vault.name}`}
+                  aria-label={t("Remove vault {name}", { name: vault.name })}
                   onClick={() => setToRemove(vault)}
                   class="hidden size-5 items-center justify-center rounded hover:text-text group-hover:flex focus-visible:flex"
                 >
@@ -94,10 +97,10 @@ export function VaultList(): JSX.Element {
       <Dialog
         open={toRemove() !== null}
         onOpenChange={(open) => !open && setToRemove(null)}
-        title="Remove this vault?"
+        title={t("Remove this vault?")}
       >
         <p class="mb-4 text-muted">
-          Its notes leave Orbit. The files stay on your disk, untouched.
+          {t("Its notes leave Orbit. The files stay on your disk, untouched.")}
         </p>
         <div class="flex justify-end gap-2">
           <button
@@ -105,7 +108,7 @@ export function VaultList(): JSX.Element {
             onClick={() => setToRemove(null)}
             class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -116,7 +119,7 @@ export function VaultList(): JSX.Element {
             }}
             class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
           >
-            Remove
+            {t("Remove")}
           </button>
         </div>
       </Dialog>

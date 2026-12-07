@@ -1,4 +1,5 @@
 import { type JSX, Show } from "solid-js";
+import { t } from "../i18n";
 import { AgentsView } from "./AgentsView";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
@@ -34,7 +35,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
     <section
       data-pane-index={props.index}
       tabIndex={-1}
-      aria-label={`Split ${props.index + 1}`}
+      aria-label={t("Split {number}", { number: props.index + 1 })}
       data-focused={focused() && multiple() ? "" : undefined}
       onFocusIn={(event) => {
         if (!focused()) updateLayout((current) => focusPane(current, props.index));

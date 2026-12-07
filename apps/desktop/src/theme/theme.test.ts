@@ -1,7 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyTheme, theme, toggleTheme } from "./theme";
 
 describe("theme", () => {
+  it("follows the computer when no choice was saved", async () => {
+    localStorage.removeItem("orbit.theme");
+    vi.resetModules();
+    const fresh = await import("./theme");
+    expect(fresh.themePreference()).toBe("system");
+    localStorage.setItem("orbit.theme", "light");
+    vi.resetModules();
+    expect((await import("./theme")).themePreference()).toBe("light");
+  });
+
   it("applies the theme to the document and persists it", () => {
     applyTheme("light");
     expect(theme()).toBe("light");

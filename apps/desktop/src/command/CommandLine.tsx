@@ -1,5 +1,6 @@
 import { createEffect, createSignal, type JSX, on, Show } from "solid-js";
 import { exOpen, focusPaneElement, setExOpen, showToast } from "../app/state";
+import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { completeEx, runEx } from "./ex";
 
@@ -81,14 +82,14 @@ export function CommandLine(): JSX.Element {
         <input
           ref={input}
           {...NO_TEXT_ASSIST}
-          aria-label="Command line"
+          aria-label={t("Command line")}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           onKeyDown={(event) => void onKeyDown(event)}
           onBlur={() => exOpen() && setExOpen(false)}
           class="flex-1 bg-transparent text-text outline-none"
         />
-        <span class="text-xs text-muted">Tab complete · ↑↓ history · Esc close</span>
+        <span class="text-xs text-muted">{t("Tab complete · ↑↓ history · Esc close")}</span>
       </div>
     </Show>
   );

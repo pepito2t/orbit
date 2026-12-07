@@ -1,5 +1,6 @@
 import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands, type SearchResult } from "../bindings";
+import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -97,8 +98,8 @@ export function SearchView(props: SearchViewProps): JSX.Element {
           {...NO_TEXT_ASSIST}
           ref={input}
           data-autofocus
-          aria-label="Search"
-          placeholder="Search titles, content and tags… “quotes” for an exact phrase"
+          aria-label={t("Search")}
+          placeholder={t("Search titles, content and tags… “quotes” for an exact phrase")}
           value={query()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
@@ -157,9 +158,9 @@ export function SearchView(props: SearchViewProps): JSX.Element {
                 type="button"
                 onClick={() => setAllTags(!allTags())}
                 class="h-6 rounded-full px-2 text-xs text-accent"
-                title="Switch between “any tag” and “all tags”"
+                title={t("Switch between “any tag” and “all tags”")}
               >
-                {allTags() ? "All of these tags" : "Any of these tags"}
+                {allTags() ? t("All of these tags") : t("Any of these tags")}
               </button>
             </Show>
           </Show>
@@ -168,15 +169,20 @@ export function SearchView(props: SearchViewProps): JSX.Element {
 
       <Show when={found.error}>
         <p role="alert" class="p-4 text-danger">
-          Search failed.
+          {t("Search failed.")}
         </p>
       </Show>
       <div class="flex min-h-0 flex-1">
-        <section ref={results} aria-label="Results" onKeyDown={onResultsKey} class="min-w-0 flex-1">
+        <section
+          ref={results}
+          aria-label={t("Results")}
+          onKeyDown={onResultsKey}
+          class="min-w-0 flex-1"
+        >
           <List
             items={items()}
             {...loadState(found, refetchFound)}
-            label="Search results"
+            label={t("Search results")}
             rowHeight={56}
             selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
             onSelect={setSelected}
@@ -186,14 +192,17 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             }}
             empty={
               <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                <Show when={query().trim()} fallback={<p>Type to search your whole workspace.</p>}>
+                <Show
+                  when={query().trim()}
+                  fallback={<p>{t("Type to search your whole workspace.")}</p>}
+                >
                   <Show when={found.state === "ready"}>
-                    <p>No results.</p>
+                    <p>{t("No results.")}</p>
                   </Show>
                 </Show>
                 <p class="flex items-center gap-1.5 text-xs">
-                  <Shortcut keys="arrowdown" /> results · <Shortcut keys="l" /> preview ·{" "}
-                  <Shortcut keys="h" /> close preview
+                  <Shortcut keys="arrowdown" /> {t("results")} · <Shortcut keys="l" />{" "}
+                  {t("preview")} · <Shortcut keys="h" /> {t("close preview")}
                 </p>
               </div>
             }
@@ -226,7 +235,7 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
   );
   return (
     <aside
-      aria-label="Preview"
+      aria-label={t("Preview")}
       class="flex w-[45%] min-w-72 flex-col gap-3 overflow-y-auto border-l border-border p-6"
     >
       <div class="flex items-center gap-2 text-xs text-muted">
@@ -235,14 +244,14 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
       </div>
       <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
       <p class="text-sm whitespace-pre-wrap text-muted">
-        {(ready(doc) ?? "").slice(0, 4000) || "No content."}
+        {(ready(doc) ?? "").slice(0, 4000) || t("No content.")}
       </p>
       <p class="mt-auto flex items-center gap-3 text-xs text-muted">
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="enter" /> Ouvrir
+          <Shortcut keys="enter" /> {t("Open")}
         </span>
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="h" /> Fermer
+          <Shortcut keys="h" /> {t("Close")}
         </span>
       </p>
     </aside>
