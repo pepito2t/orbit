@@ -202,7 +202,7 @@ async fn home_feed_shows_open_work_with_unread_state() {
     use orbit_store::workspace::{home_feed, set_archived, set_task_status, ReadFilter};
     let store = Store::in_memory().await.unwrap();
     let doc = block(&store, BlockKind::Doc, "Plan").await;
-    let task = block(&store, BlockKind::Task, "Ship").await;
+    block(&store, BlockKind::Task, "Ship").await;
     let done = block(&store, BlockKind::Task, "Done").await;
     let archived = block(&store, BlockKind::Doc, "Old").await;
     set_task_status(&store, done.id, TaskStatus::Done)
