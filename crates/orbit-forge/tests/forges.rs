@@ -199,3 +199,86 @@ async fn rate_limits_say_when_to_come_back() {
         other => panic!("{:?}", other.map(|user| user.login)),
     }
 }
+
+#[tokio::test]
+async fn ci_a_token_cannot_read_leaves_the_rest_of_the_inbox() {
+    let forbidden = || async { (StatusCode::FORBIDDEN, Json(json!({}))) };
+    let search = || async {
+        Json(json!({ "items": [issue("orbit/app", 12, "Sync", true, "2026-12-07T10:00:00Z")] }))
+    };
+    let pull = || async { Json(json!({ "head": { "sha": "abc" } })) };
+    let github = serve(
+        Router::new()
+            .route("/search/issues", get(search))
+            .route("/repos/{owner}/{name}/pulls/{number}", get(pull))
+            .route(
+                "/repos/{owner}/{name}/commits/{sha}/check-runs",
+                get(forbidden),
+            ),
+    )
+    .await;
+    let items = GitHub::new(&github, "github_pat_fine")
+        .unwrap()
+        .inbox("thomas")
+        .await
+        .unwrap();
+    assert_eq!((items.len(), items[0].ci), (1, None));
+
+    let mrs = || async {
+        Json(
+            json!([{ "iid": 5, "project_id": 42, "title": "MR", "state": "opened", "draft": false,
+                      "web_url": "https://git.example.ch/ops/infra/-/merge_requests/5",
+                      "updated_at": "2026-12-07T11:00:00Z", "author": { "username": "thomas" }, "labels": [] }]),
+        )
+    };
+    let gitlab = serve(
+        Router::new()
+            .route("/merge_requests", get(mrs))
+            .route("/issues", get(|| async { Json(json!([])) }))
+            .route("/projects/{project}/merge_requests/{iid}", get(forbidden)),
+    )
+    .await;
+    let items = GitLab::new(&gitlab, "glpat")
+        .unwrap()
+        .inbox("thomas")
+        .await
+        .unwrap();
+    assert_eq!(items[0].ci, None);
+}
+
+#[tokio::test]
+async fn a_redirect_is_refused_and_the_token_never_follows_it() {
+    let leaked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let seen = leaked.clone();
+    let elsewhere = serve(Router::new().fallback(move |headers: HeaderMap| {
+        let seen = seen.clone();
+        async move {
+            seen.lock().unwrap().push(format!("{headers:?}"));
+            Json(json!({}))
+        }
+    }))
+    .await;
+    let redirecting = serve(Router::new().route(
+        "/user",
+        get(move || {
+            let target = format!("{elsewhere}/user");
+            async move {
+                (
+                    StatusCode::TEMPORARY_REDIRECT,
+                    [(axum::http::header::LOCATION, target)],
+                )
+            }
+        }),
+    ))
+    .await;
+    let result = GitLab::new(&redirecting, "glpat-secret")
+        .unwrap()
+        .user()
+        .await;
+    assert!(
+        matches!(&result, Err(ForgeError::Protocol(message)) if message.contains("redirection")),
+        "{:?}",
+        result.map(|user| user.login)
+    );
+    assert!(leaked.lock().unwrap().is_empty());
+}
