@@ -1,5 +1,15 @@
 # Changelog
 
+
+## Phase 8 — Agents IA
+
+À essayer :
+
+1. Réglages › IA et agents : ajoute un fournisseur (Anthropic, OpenAI, OpenCode Zen ou Ollama en local), son modèle et sa clé. Coche « Autoriser la lecture de mes mails » si l'agent doit lire le mail.
+2. Home, rien de sélectionné : « Sur quoi on travaille ? ». Écris « Résume les mails de la semaine de Camille et crée les tâches correspondantes », `Entrée`.
+3. L'agent cherche et lit sans demander ; chaque tâche à créer s'affiche avec ses arguments : `y` accepte, `n` refuse (rien n'est écrit, l'agent s'arrête).
+4. `@` dans le message référence un block, `/` en début de message ajoute une skill (Réglages › IA › Skills). `g a` : toutes les conversations ; chacune est un block, cherchable.
+5. « Prépare une réponse à Camille » : le compositeur s'ouvre, marqué « préparé par un agent ». L'agent n'envoie jamais rien.
 ## Phase 7 — Forges GitHub / GitLab
 
 Démo :

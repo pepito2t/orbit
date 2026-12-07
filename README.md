@@ -52,7 +52,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `e` / `f` / `⌘Z` (Home) | Fait ou archiver / filtres / annuler |
 | `g n` | Notifications |
 | `?` | Aide des raccourcis |
-| `g h` / `g m` / `g c` / `g d` / `g t` / `g f` / `g r` | Home / Mail / Calendrier / Docs / Tâches / Forges / Dépôts |
+| `g h` / `g m` / `g c` / `g d` / `g t` / `g f` / `g r` / `g a` | Home / Mail / Calendrier / Docs / Tâches / Forges / Dépôts / Agents |
 | `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
 | `Entrée` / `⇧Entrée` | Ouvrir / ouvrir dans un nouveau split |
 | `c` | Créer (doc ou tâche selon le module) |
@@ -84,4 +84,4 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
 | 6 | Calendrier Google (agenda, création, rappels) | livré, à essayer avec ton compte (Microsoft, CalDAV à venir) |
 | 7 | Forges GitHub / GitLab multi-comptes, client Git local | livré (jetons personnels ; rebase, stash, blame à venir) |
-| 8 | Agents IA (multi-fournisseurs, MCP) | — |
+| 8 | Agents IA multi-fournisseurs, outils avec confirmation | livré (MCP mail/calendrier à décider) |
