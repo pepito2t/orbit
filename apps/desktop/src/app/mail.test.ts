@@ -37,9 +37,7 @@ describe("replyTo", () => {
 
   it("answers the Reply-To address when the sender set one", () => {
     const reply_to = [{ name: "Support", address: "help@x.ch" }];
-    expect(replyTo(message({ reply_to }), false, ["me@orbit.test"]).to).toBe(
-      "Support <help@x.ch>",
-    );
+    expect(replyTo(message({ reply_to }), false, ["me@orbit.test"]).to).toBe("Support <help@x.ch>");
   });
 
   it("quotes a sender name holding a comma so the list still splits", () => {
