@@ -55,7 +55,7 @@ fn event(id: &str, start: i64, end: i64) -> EventRow {
         link: None,
         mine: true,
         response: None,
-        recurring: false,
+        extras: Default::default(),
     }
 }
 

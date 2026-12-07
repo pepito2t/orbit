@@ -92,9 +92,60 @@ async fn fake_google(seen: Seen) -> String {
             }
         }
     };
+    let invitation = Arc::new(Mutex::new(json!({
+        "id": "inv", "summary": "Revue", "organizer": { "email": "camille@x.com", "organizer": true },
+        "start": { "dateTime": "2026-12-10T10:00:00Z" }, "end": { "dateTime": "2026-12-10T11:00:00Z" },
+        "hangoutLink": "https://meet.google.com/abc-defg-hij",
+        "reminders": { "useDefault": false, "overrides": [{ "method": "popup", "minutes": 15 }] },
+        "transparency": "transparent", "colorId": "5", "visibility": "private",
+        "attendees": [
+            { "email": "camille@x.com", "organizer": true, "responseStatus": "accepted" },
+            { "email": "me@x.com", "self": true, "responseStatus": "needsAction" },
+            { "email": "luc@x.com", "displayName": "Luc", "responseStatus": "tentative" }
+        ]
+    })));
+    let one = {
+        let invitation = invitation.clone();
+        move |Path((_calendar, id)): Path<(String, String)>| {
+            let invitation = invitation.clone();
+            async move {
+                if id == "inv" {
+                    (StatusCode::OK, Json(invitation.lock().unwrap().clone()))
+                } else {
+                    (StatusCode::NOT_FOUND, Json(json!({ "error": {} })))
+                }
+            }
+        }
+    };
+    let patch_one = {
+        let seen = seen.clone();
+        let invitation = invitation.clone();
+        move |Path((_calendar, _id)): Path<(String, String)>,
+              Query(query): Query<HashMap<String, String>>,
+              Json(body): Json<Value>| {
+            let seen = seen.clone();
+            let invitation = invitation.clone();
+            async move {
+                seen.lock().unwrap().push(format!(
+                    "patch sendUpdates={} {}",
+                    query.get("sendUpdates").cloned().unwrap_or_default(),
+                    body
+                ));
+                let mut current = invitation.lock().unwrap();
+                for (key, value) in body.as_object().unwrap() {
+                    current[key] = value.clone();
+                }
+                Json(current.clone())
+            }
+        }
+    };
     let app = Router::new()
         .route("/users/me/calendarList", get(list))
-        .route("/calendars/{calendar}/events", get(events).post(create));
+        .route("/calendars/{calendar}/events", get(events).post(create))
+        .route(
+            "/calendars/{calendar}/events/{id}",
+            get(one).patch(patch_one),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -140,7 +191,7 @@ async fn reads_calendars_and_events_across_pages() {
     );
     assert!(!events[1].mine);
     assert_eq!(events[2].response.as_deref(), Some("declined"));
-    assert!(events[2].recurring);
+    assert_eq!(events[2].series_id.as_deref(), Some("e4"));
     assert!(
         seen.lock().unwrap()[0].contains("fr.ch#holiday@group")
             && seen.lock().unwrap()[0].contains("single=true")
@@ -170,15 +221,13 @@ async fn creates_events_without_sending_invitations() {
         api: fake_google(seen.clone()).await,
     })
     .unwrap();
-    let all_day = EventInput {
-        title: "Vacances".into(),
-        description: None,
-        location: None,
-        start: When::Date(date!(2026 - 12 - 28)),
-        end: When::Date(date!(2026 - 12 - 31)),
-    };
+    let all_day = EventInput::simple(
+        "Vacances",
+        When::Date(date!(2026 - 12 - 28)),
+        When::Date(date!(2026 - 12 - 31)),
+    );
     let created = client
-        .create("good", "primary@gmail.com", &all_day)
+        .create("good", "primary@gmail.com", &all_day, false)
         .await
         .unwrap();
     assert_eq!(created.start, When::Date(date!(2026 - 12 - 28)));
@@ -193,7 +242,121 @@ async fn creates_events_without_sending_invitations() {
         ..all_day
     };
     assert!(client
-        .create("good", "primary@gmail.com", &empty)
+        .create("good", "primary@gmail.com", &empty, false)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn guests_are_invited_only_when_asked_and_meet_reminders_repeat_are_sent() {
+    let seen = Seen::default();
+    let client = CalendarClient::new(&Endpoints {
+        api: fake_google(seen.clone()).await,
+    })
+    .unwrap();
+    let mut input = EventInput::simple(
+        "Point hebdo",
+        When::At(datetime!(2026-12-14 09:00 +01:00)),
+        When::At(datetime!(2026-12-14 09:30 +01:00)),
+    );
+    input.attendees = vec!["camille@x.com".into()];
+    input.add_meet = true;
+    input.recurrence = Some(vec!["RRULE:FREQ=WEEKLY;BYDAY=MO".into()]);
+    input.reminders = Some(vec![10, 60]);
+    input.busy = false;
+    input.color_id = Some("7".into());
+    client
+        .create("good", "primary@gmail.com", &input, true)
+        .await
+        .unwrap();
+    let request = seen.lock().unwrap().last().cloned().unwrap();
+    assert!(request.contains("sendUpdates=all"), "{request}");
+    let body: Value = serde_json::from_str(
+        request
+            .split_once(' ')
+            .unwrap()
+            .1
+            .split_once(' ')
+            .unwrap()
+            .1
+            .split_once(' ')
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert_eq!(body["attendees"], json!([{ "email": "camille@x.com" }]));
+    assert_eq!(
+        body["conferenceData"]["createRequest"]["conferenceSolutionKey"]["type"],
+        "hangoutsMeet"
+    );
+    assert_eq!(body["recurrence"], json!(["RRULE:FREQ=WEEKLY;BYDAY=MO"]));
+    assert_eq!(body["reminders"]["overrides"][1]["minutes"], 60);
+    assert_eq!(body["transparency"], "transparent");
+
+    client
+        .create("good", "primary@gmail.com", &input, false)
+        .await
+        .unwrap();
+    assert!(seen
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .contains("sendUpdates=none"));
+
+    input.attendees = vec!["pas une adresse".into()];
+    assert!(client
+        .create("good", "primary@gmail.com", &input, true)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
+async fn answering_an_invitation_changes_only_my_answer() {
+    let seen = Seen::default();
+    let client = CalendarClient::new(&Endpoints {
+        api: fake_google(seen.clone()).await,
+    })
+    .unwrap();
+    let event = client
+        .get("good", "primary@gmail.com", "inv")
+        .await
+        .unwrap();
+    assert_eq!(
+        event.meet.as_deref(),
+        Some("https://meet.google.com/abc-defg-hij")
+    );
+    assert_eq!(event.reminders, Some(vec![15]));
+    assert!(!event.busy && event.private);
+    assert_eq!(event.color_id.as_deref(), Some("5"));
+    assert_eq!(event.attendees.len(), 3);
+    assert!(event.attendees[0].organizer && event.attendees[1].is_self);
+    assert_eq!(event.attendees[2].name.as_deref(), Some("Luc"));
+
+    let answered = client
+        .respond("good", "primary@gmail.com", "inv", "accepted")
+        .await
+        .unwrap();
+    assert_eq!(answered.response.as_deref(), Some("accepted"));
+    let others: Vec<String> = answered
+        .attendees
+        .iter()
+        .filter(|a| !a.is_self)
+        .map(|a| a.response.clone())
+        .collect();
+    assert_eq!(
+        others,
+        ["accepted", "tentative"],
+        "the others' answers are untouched"
+    );
+    assert!(seen
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .contains("sendUpdates=all"));
+    assert!(client
+        .respond("good", "primary@gmail.com", "inv", "peut-être")
         .await
         .is_err());
 }

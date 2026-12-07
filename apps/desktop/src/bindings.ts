@@ -6,9 +6,9 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
-	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView[]>("ai_providers", undefined, options),
+	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView_Serialize[]>("ai_providers", undefined, options),
 	/**  Adds or updates a provider; `key` replaces the stored one when given. */
-	saveAiProvider: (config: ProviderConfig, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProviderConfig>("save_ai_provider", { config, key }, options),
+	saveAiProvider: (config: ProviderConfig_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProviderConfig_Serialize>("save_ai_provider", { config, key }, options),
 	removeAiProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_ai_provider", { id }, options),
 	agentSkills: (options?: InvokeOptions) => __TAURI_INVOKE<Skill[]>("agent_skills", undefined, options),
 	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
@@ -117,9 +117,13 @@ export const commands = {
 	 */
 	events: (from: string, to: string, fromDay: string, toDay: string, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events", { from, to, fromDay, toDay, account }, options),
 	syncCalendarNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_calendar_now", undefined, options),
-	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("create_event", { calendar, draft }, options),
-	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("update_event", { calendar, id, draft }, options),
-	deleteEvent: (calendar: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { calendar, id }, options),
+	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_event", { calendar, draft }, options),
+	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, scope: EventScope, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { calendar, id, draft, scope }, options),
+	deleteEvent: (calendar: string, id: string, scope: EventScope, notify: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { calendar, id, scope, notify }, options),
+	/**  The whole series an occurrence belongs to, with its repetition rule, for editing. */
+	eventSeries: (calendar: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("event_series", { calendar, id }, options),
+	/**  Answers an invitation: "accepted", "tentative" or "declined". */
+	respondEvent: (calendar: string, id: string, response: string, scope: EventScope, options?: InvokeOptions) => __TAURI_INVOKE<null>("respond_event", { calendar, id, response, scope }, options),
 	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),
 	/**  Checks the token (and its permissions) before saving anything. */
 	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
@@ -191,6 +195,24 @@ export type AppInfo = {
 	database_path: string,
 	/**  The binary to launch with `--mcp --db <database_path>`. */
 	executable_path: string,
+};
+
+export type AttendeeView = AttendeeView_Serialize | AttendeeView_Deserialize;
+
+export type AttendeeView_Deserialize = {
+	email: string,
+	name?: string | null,
+	response: string,
+	organizer: boolean,
+	is_self: boolean,
+};
+
+export type AttendeeView_Serialize = {
+	email: string,
+	name: string | null,
+	response: string,
+	organizer: boolean,
+	is_self: boolean,
 };
 
 export type Backlink = Backlink_Serialize | Backlink_Deserialize;
@@ -486,6 +508,18 @@ export type EventDraft_Deserialize = {
 	all_day: boolean,
 	start: string,
 	end: string,
+	/**  Guests' addresses. */
+	attendees: string[],
+	/**  Email the guests about this change (only if there are guests). */
+	notify: boolean,
+	add_meet: boolean,
+	/**  One `RRULE:…` line, or `None` for no repetition. */
+	repeat?: string | null,
+	/**  Minutes before; `None`: the calendar's default reminders. */
+	reminders?: number[] | null,
+	busy: boolean,
+	color_id?: string | null,
+	private: boolean,
 };
 
 /**
@@ -499,7 +533,22 @@ export type EventDraft_Serialize = {
 	all_day: boolean,
 	start: string,
 	end: string,
+	/**  Guests' addresses. */
+	attendees: string[],
+	/**  Email the guests about this change (only if there are guests). */
+	notify: boolean,
+	add_meet: boolean,
+	/**  One `RRULE:…` line, or `None` for no repetition. */
+	repeat: string | null,
+	/**  Minutes before; `None`: the calendar's default reminders. */
+	reminders: number[] | null,
+	busy: boolean,
+	color_id: string | null,
+	private: boolean,
 };
+
+/**  What a change on a recurring event applies to. */
+export type EventScope = "occurrence" | "series";
 
 export type EventView = EventView_Serialize | EventView_Deserialize;
 
@@ -523,6 +572,19 @@ export type EventView_Deserialize = {
 	editable: boolean,
 	declined: boolean,
 	recurring: boolean,
+	/**  The series this is an occurrence of (to edit or answer the whole series). */
+	series_id?: string | null,
+	/**  The user's answer when invited to someone else's event. */
+	response?: string | null,
+	attendees: AttendeeView_Deserialize[],
+	meet?: string | null,
+	reminders?: number[] | null,
+	busy: boolean,
+	/**  Google's event color "1"–"11"; `None`: the calendar's. */
+	color_id?: string | null,
+	private: boolean,
+	/**  The repetition rule: only on a series fetched for editing. */
+	repeat?: string | null,
 };
 
 export type EventView_Serialize = {
@@ -545,6 +607,19 @@ export type EventView_Serialize = {
 	editable: boolean,
 	declined: boolean,
 	recurring: boolean,
+	/**  The series this is an occurrence of (to edit or answer the whole series). */
+	series_id: string | null,
+	/**  The user's answer when invited to someone else's event. */
+	response: string | null,
+	attendees: AttendeeView_Serialize[],
+	meet: string | null,
+	reminders: number[] | null,
+	busy: boolean,
+	/**  Google's event color "1"–"11"; `None`: the calendar's. */
+	color_id: string | null,
+	private: boolean,
+	/**  The repetition rule: only on a series fetched for editing. */
+	repeat: string | null,
 };
 
 export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
@@ -870,7 +945,9 @@ export type PendingCall = {
 
 export type Priority = "low" | "medium" | "high" | "urgent";
 
-export type ProviderConfig = {
+export type ProviderConfig = ProviderConfig_Serialize | ProviderConfig_Deserialize;
+
+export type ProviderConfig_Deserialize = {
 	id: string,
 	label: string,
 	kind: ProviderKind,
@@ -878,14 +955,35 @@ export type ProviderConfig = {
 	model: string,
 	/**  Mail is sent to this provider only if the user allowed it. */
 	reads_mail: boolean,
+	/**  Same for calendar events. */
+	reads_calendar?: boolean,
+};
+
+export type ProviderConfig_Serialize = {
+	id: string,
+	label: string,
+	kind: ProviderKind,
+	base_url: string,
+	model: string,
+	/**  Mail is sent to this provider only if the user allowed it. */
+	reads_mail: boolean,
+	/**  Same for calendar events. */
+	reads_calendar: boolean,
 };
 
 export type ProviderKind = "anthropic" | 
 /**  OpenAI, OpenCode Zen, Ollama, LM Studio… (Chat Completions). */
 "open_ai";
 
-export type ProviderView = {
-	config: ProviderConfig,
+export type ProviderView = ProviderView_Serialize | ProviderView_Deserialize;
+
+export type ProviderView_Deserialize = {
+	config: ProviderConfig_Deserialize,
+	has_key: boolean,
+};
+
+export type ProviderView_Serialize = {
+	config: ProviderConfig_Serialize,
 	has_key: boolean,
 };
 

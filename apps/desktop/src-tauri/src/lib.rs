@@ -105,6 +105,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             calendar::create_event,
             calendar::update_event,
             calendar::delete_event,
+            calendar::event_series,
+            calendar::respond_event,
             forge::forge_accounts,
             forge::add_forge_account,
             forge::remove_forge_account,

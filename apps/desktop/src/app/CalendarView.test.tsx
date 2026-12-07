@@ -31,7 +31,16 @@ const event = (id: string, title: string, editable: boolean): EventView => ({
   link: null,
   editable,
   declined: false,
-  recurring: !editable,
+  recurring: false,
+  series_id: null,
+  response: editable ? null : "needsAction",
+  attendees: [],
+  meet: null,
+  reminders: null,
+  busy: true,
+  color_id: null,
+  private: false,
+  repeat: null,
 });
 
 describe("CalendarView", () => {
@@ -66,6 +75,7 @@ describe("CalendarView", () => {
       if (command === "events")
         return [event("e1", "Point budget", true), event("e2", "Hebdo", false)];
       if (command === "delete_event") deleted.push(args);
+      if (command === "respond_event") deleted.push(["respond", args]);
       return null;
     });
     render(() => <CalendarView paneIndex={0} focused={false} />);
@@ -79,7 +89,21 @@ describe("CalendarView", () => {
 
     fireEvent.keyDown(list, { key: "#", altKey: true });
     fireEvent.click(await screen.findByRole("button", { name: "Supprimer" }));
-    await waitFor(() => expect(deleted).toEqual([{ calendar: "cal", id: "e1" }]));
+    await waitFor(() =>
+      expect(deleted).toEqual([{ calendar: "cal", id: "e1", scope: "occurrence", notify: true }]),
+    );
+
+    // The invitation: y answers yes, e does not open the editor.
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "e" });
+    expect(editingEvent()).toBeNull();
+    fireEvent.keyDown(list, { key: "y" });
+    await waitFor(() =>
+      expect(deleted.at(-1)).toEqual([
+        "respond",
+        { calendar: "cal", id: "e2", response: "accepted", scope: "occurrence" },
+      ]),
+    );
   });
 
   it("asks to reconnect Google when the calendar permission is missing", async () => {

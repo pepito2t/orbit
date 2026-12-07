@@ -1,0 +1,161 @@
+import { createMemo, For, type JSX, Show } from "solid-js";
+import type { EventView } from "../bindings";
+import { eventColor, localDay, localTime } from "./calendar";
+
+const HOUR = 44;
+const dayName = new Intl.DateTimeFormat("fr-CH", { weekday: "short", day: "numeric" });
+
+/** Monday of the week containing `day`, local midnight. */
+export function weekStart(day: Date): Date {
+  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start;
+}
+
+interface Placed {
+  event: EventView;
+  top: number;
+  height: number;
+}
+
+// shortcut: overlapping events are drawn over each other; split them into columns if it gets crowded.
+/** Timed events of one day, positioned by their local start and end (clipped to the day). */
+export function placeDay(events: readonly EventView[], day: Date): Placed[] {
+  const dayStart = day.getTime();
+  const dayEnd = dayStart + 24 * 3_600_000;
+  return events
+    .filter((event) => !event.all_day && event.start && event.end)
+    .map((event) => ({
+      event,
+      from: Math.max(new Date(event.start as string).getTime(), dayStart),
+      to: Math.min(new Date(event.end as string).getTime(), dayEnd),
+    }))
+    .filter((entry) => entry.to > entry.from)
+    .map((entry) => ({
+      event: entry.event,
+      top: ((entry.from - dayStart) / 3_600_000) * HOUR,
+      height: Math.max(((entry.to - entry.from) / 3_600_000) * HOUR, 18),
+    }));
+}
+
+/** All-day events covering `day` (end date exclusive). */
+function allDayOn(events: readonly EventView[], day: string): EventView[] {
+  return events.filter(
+    (event) =>
+      event.all_day &&
+      event.start_date &&
+      event.end_date &&
+      event.start_date <= day &&
+      day < event.end_date,
+  );
+}
+
+/** A week as seven columns of hours. Click an empty slot to create an event there. */
+export function CalendarWeek(props: {
+  events: readonly EventView[];
+  start: Date;
+  selectedKey: string | null;
+  keyOf: (event: EventView) => string;
+  onSelect: (event: EventView) => void;
+  onOpen: (event: EventView) => void;
+  onCreate: (day: string, time: string) => void;
+}): JSX.Element {
+  const days = createMemo(() =>
+    Array.from({ length: 7 }, (_, index) => {
+      const day = new Date(props.start);
+      day.setDate(day.getDate() + index);
+      return day;
+    }),
+  );
+  const today = localDay(new Date());
+  let scroller: HTMLDivElement | undefined;
+  queueMicrotask(() => scroller?.scrollTo({ top: HOUR * 7 }));
+
+  const eventButton = (event: EventView, style: JSX.CSSProperties, compact: boolean) => (
+    <button
+      type="button"
+      aria-pressed={props.selectedKey === props.keyOf(event)}
+      onClick={(click) => {
+        click.stopPropagation();
+        props.onSelect(event);
+      }}
+      onDblClick={() => props.onOpen(event)}
+      title={event.title}
+      style={{ ...style, "border-color": eventColor(event) }}
+      class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
+      classList={{ "opacity-50 line-through": event.declined }}
+    >
+      <span class="font-medium">{event.title || "(sans titre)"}</span>
+      <Show when={!compact && event.start}>
+        {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
+      </Show>
+    </button>
+  );
+
+  return (
+    <div class="flex min-h-0 flex-1 flex-col">
+      <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-xs">
+        <span />
+        <For each={days()}>
+          {(day) => (
+            <div class="flex min-w-0 flex-col gap-0.5 border-l border-border p-1">
+              <span classList={{ "font-semibold text-accent": localDay(day) === today }}>
+                {dayName.format(day)}
+              </span>
+              <For each={allDayOn(props.events, localDay(day))}>
+                {(event) => eventButton(event, { height: "18px" }, true)}
+              </For>
+            </div>
+          )}
+        </For>
+      </div>
+      <div ref={scroller} class="min-h-0 flex-1 overflow-y-auto">
+        <div class="grid grid-cols-[3rem_repeat(7,1fr)]" style={{ height: `${HOUR * 24}px` }}>
+          <div class="relative">
+            <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
+              {(hour) => (
+                <span
+                  class="absolute right-1 text-[10px] text-muted"
+                  style={{ top: `${hour * HOUR - 6}px` }}
+                >
+                  {hour === 0 ? "" : `${hour}:00`}
+                </span>
+              )}
+            </For>
+          </div>
+          <For each={days()}>
+            {(day) => (
+              // biome-ignore lint/a11y/noStaticElementInteractions: a mouse shortcut; keyboard users create with `c`.
+              // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users create with `c` from the agenda.
+              <div
+                class="relative border-l border-border bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_43px,var(--border)_43px,var(--border)_44px)]"
+                onClick={(click) => {
+                  const offset = click.offsetY;
+                  const minutes = Math.floor((offset / HOUR) * 2) * 30;
+                  const time = `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+                  props.onCreate(localDay(day), time);
+                }}
+              >
+                <For each={placeDay(props.events, day)}>
+                  {(placed) =>
+                    eventButton(
+                      placed.event,
+                      {
+                        position: "absolute",
+                        top: `${placed.top}px`,
+                        height: `${placed.height}px`,
+                        left: "2px",
+                        right: "2px",
+                      },
+                      placed.height < 34,
+                    )
+                  }
+                </For>
+              </div>
+            )}
+          </For>
+        </div>
+      </div>
+    </div>
+  );
+}

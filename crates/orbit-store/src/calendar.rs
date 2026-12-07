@@ -45,7 +45,45 @@ pub struct EventRow {
     pub link: Option<String>,
     pub mine: bool,
     pub response: Option<String>,
-    pub recurring: bool,
+    pub extras: EventExtras,
+}
+
+/// What an event says beyond its time and place.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct EventExtras {
+    /// The recurring event this one is an occurrence of.
+    pub series_id: Option<String>,
+    pub attendees: Vec<StoredAttendee>,
+    pub meet: Option<String>,
+    /// Minutes before; `None`: the calendar's default reminders.
+    pub reminders: Option<Vec<u32>>,
+    pub busy: bool,
+    pub color_id: Option<String>,
+    pub private: bool,
+}
+
+impl Default for EventExtras {
+    fn default() -> Self {
+        EventExtras {
+            series_id: None,
+            attendees: Vec::new(),
+            meet: None,
+            reminders: None,
+            busy: true,
+            color_id: None,
+            private: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct StoredAttendee {
+    pub email: String,
+    pub name: Option<String>,
+    pub response: String,
+    pub organizer: bool,
+    pub is_self: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +129,7 @@ struct EventSqlRow {
     link: Option<String>,
     mine: i64,
     response: Option<String>,
-    recurring: i64,
+    extras_json: String,
 }
 
 impl EventSqlRow {
@@ -116,7 +154,7 @@ impl EventSqlRow {
                 link: self.link,
                 mine: self.mine != 0,
                 response: self.response,
-                recurring: self.recurring != 0,
+                extras: serde_json::from_str(&self.extras_json)?,
             },
         })
     }
@@ -128,7 +166,7 @@ macro_rules! event_query {
             "SELECT e.calendar_id, c.name AS calendar_name, c.color AS calendar_color,
                     c.account_id, c.writable, e.remote_id, e.title, e.description, e.location,
                     e.start_at, e.end_at, e.all_day, e.start_date, e.end_date, e.status, e.link,
-                    e.mine, e.response, e.recurring
+                    e.mine, e.response, e.extras_json
              FROM events e JOIN calendars c ON c.id = e.calendar_id ",
             $rest
         )
@@ -275,6 +313,18 @@ impl SqliteCalendar {
         Ok(())
     }
 
+    /// Every stored occurrence of a series.
+    pub async fn remove_series(&self, calendar: Uuid, series_id: &str) -> Result<(), StoreError> {
+        sqlx::query(
+            "DELETE FROM events WHERE calendar_id = ? AND json_extract(extras_json, '$.series_id') = ?",
+        )
+        .bind(calendar.to_string())
+        .bind(series_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn event(&self, calendar: Uuid, remote_id: &str) -> Result<StoredEvent, StoreError> {
         let row: Option<EventSqlRow> =
             sqlx::query_as(event_query!("WHERE e.calendar_id = ? AND e.remote_id = ?"))
@@ -344,14 +394,15 @@ async fn insert_event(
 ) -> Result<(), StoreError> {
     sqlx::query(
         "INSERT INTO events (calendar_id, remote_id, title, description, location, start_at,
-             end_at, all_day, start_date, end_date, status, link, mine, response, recurring)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             end_at, all_day, start_date, end_date, status, link, mine, response, recurring, extras_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (calendar_id, remote_id) DO UPDATE SET title = excluded.title,
              description = excluded.description, location = excluded.location,
              start_at = excluded.start_at, end_at = excluded.end_at, all_day = excluded.all_day,
              start_date = excluded.start_date, end_date = excluded.end_date,
              status = excluded.status, link = excluded.link, mine = excluded.mine,
-             response = excluded.response, recurring = excluded.recurring",
+             response = excluded.response, recurring = excluded.recurring,
+             extras_json = excluded.extras_json",
     )
     .bind(calendar)
     .bind(&event.remote_id)
@@ -367,7 +418,8 @@ async fn insert_event(
     .bind(&event.link)
     .bind(event.mine)
     .bind(&event.response)
-    .bind(event.recurring)
+    .bind(event.extras.series_id.is_some())
+    .bind(serde_json::to_string(&event.extras)?)
     .execute(&mut **transaction)
     .await?;
     Ok(())

@@ -7,6 +7,7 @@ import {
   formFor,
   listDay,
   nextSlot,
+  repeatOf,
   timeRange,
   toDraft,
 } from "./calendar";
@@ -29,6 +30,15 @@ const event = (overrides: Partial<EventView>): EventView => ({
   editable: true,
   declined: false,
   recurring: false,
+  series_id: null,
+  response: null,
+  attendees: [],
+  meet: null,
+  reminders: null,
+  busy: true,
+  color_id: null,
+  private: false,
+  repeat: null,
   ...overrides,
 });
 
@@ -94,5 +104,29 @@ describe("calendar helpers", () => {
     const draft = toDraft(form);
     expect(new Date(draft.start).getHours()).toBe(14);
     expect(new Date(draft.end).getTime() - new Date(draft.start).getTime()).toBe(3_600_000);
+  });
+
+  it("turns guests, repetition and reminders into the draft", () => {
+    const form = formFor({ day: "2026-12-14", time: "09:00" }, now);
+    expect(form.start).toBe("09:00");
+    const draft = toDraft({
+      ...form,
+      title: "Hebdo",
+      guests: "camille@x.com, luc@x.com;",
+      repeat: "weekdays",
+      reminders: [10],
+      colorId: "7",
+    });
+    expect(draft.attendees).toEqual(["camille@x.com", "luc@x.com"]);
+    expect(draft.repeat).toBe("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
+    expect(draft.reminders).toEqual([10]);
+    expect(repeatOf("RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=4")).toBe("custom");
+    const kept = toDraft({
+      ...form,
+      title: "x",
+      repeat: "custom",
+      rule: "RRULE:FREQ=WEEKLY;COUNT=4",
+    });
+    expect(kept.repeat).toBe("RRULE:FREQ=WEEKLY;COUNT=4");
   });
 });

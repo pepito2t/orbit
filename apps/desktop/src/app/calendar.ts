@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { EventDraft, EventView } from "../bindings";
+import type { EventDraft, EventScope, EventView } from "../bindings";
 
 /** What the event window opens with; `null` keeps it closed. */
 export interface EventEditing {
@@ -10,6 +10,76 @@ export interface EventEditing {
   event?: EventView;
   /** New event on this day (YYYY-MM-DD). */
   day?: string;
+  /** New event at this local time (HH:MM). */
+  time?: string;
+  /** A recurring event: change this occurrence or the whole series. */
+  scope?: EventScope;
+  /** The occurrence the change starts from (the form may show its series). */
+  occurrenceId?: string;
+}
+
+/** Google's event colors, by `colorId`. */
+export const EVENT_COLORS: Record<string, { name: string; hex: string }> = {
+  "1": { name: "Lavande", hex: "#7986cb" },
+  "2": { name: "Sauge", hex: "#33b679" },
+  "3": { name: "Raisin", hex: "#8e24aa" },
+  "4": { name: "Flamant", hex: "#e67c73" },
+  "5": { name: "Banane", hex: "#f6bf26" },
+  "6": { name: "Mandarine", hex: "#f4511e" },
+  "7": { name: "Paon", hex: "#039be5" },
+  "8": { name: "Graphite", hex: "#616161" },
+  "9": { name: "Myrtille", hex: "#3f51b5" },
+  "10": { name: "Basilic", hex: "#0b8043" },
+  "11": { name: "Tomate", hex: "#d50000" },
+};
+
+/** An event's own color, else its calendar's. */
+export function eventColor(event: EventView): string {
+  return (event.color_id && EVENT_COLORS[event.color_id]?.hex) || event.color || "var(--accent)";
+}
+
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom";
+
+const RULES: Record<Exclude<Repeat, "none" | "custom">, string> = {
+  daily: "RRULE:FREQ=DAILY",
+  weekdays: "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+  weekly: "RRULE:FREQ=WEEKLY",
+  monthly: "RRULE:FREQ=MONTHLY",
+  yearly: "RRULE:FREQ=YEARLY",
+};
+
+export const REPEAT_LABELS: Record<Repeat, string> = {
+  none: "Ne se répète pas",
+  daily: "Tous les jours",
+  weekdays: "Du lundi au vendredi",
+  weekly: "Toutes les semaines",
+  monthly: "Tous les mois",
+  yearly: "Tous les ans",
+  custom: "Règle personnalisée (inchangée)",
+};
+
+/** The menu choice for a rule from Google; anything else is kept as is. */
+export function repeatOf(rule: string | null): Repeat {
+  if (!rule) return "none";
+  const found = Object.entries(RULES).find(([, known]) => known === rule);
+  return (found?.[0] as Repeat | undefined) ?? "custom";
+}
+
+export const REMINDER_CHOICES = [0, 5, 10, 15, 30, 60, 120, 1440];
+
+export function reminderLabel(minutes: number): string {
+  if (minutes === 0) return "Au début";
+  if (minutes % 1440 === 0) return `${minutes / 1440} j avant`;
+  if (minutes % 60 === 0) return `${minutes / 60} h avant`;
+  return `${minutes} min avant`;
+}
+
+/** Splits typed guests ("a@x.com, b@x.com; c@x.com") into addresses. */
+export function guestList(text: string): string[] {
+  return text
+    .split(/[\s,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
 export const [editingEvent, setEditingEvent] = createSignal<EventEditing | null>(null);
@@ -88,6 +158,18 @@ export interface EventForm {
   lastDay: string;
   location: string;
   description: string;
+  /** Guests, as typed. */
+  guests: string;
+  notify: boolean;
+  addMeet: boolean;
+  repeat: Repeat;
+  /** The rule as Google has it, kept when the choice stays "custom". */
+  rule: string | null;
+  /** `null`: the calendar's default reminders. */
+  reminders: number[] | null;
+  busy: boolean;
+  colorId: string | null;
+  private: boolean;
 }
 
 /** Local form fields → what the backend takes. Timed: instants in UTC (RFC 3339). */
@@ -110,6 +192,33 @@ export function toDraft(form: EventForm): EventDraft {
     all_day: form.allDay,
     start: form.allDay ? form.day : at(form.day, form.start),
     end: form.allDay ? form.lastDay || form.day : at(form.lastDay || form.day, form.end),
+    attendees: guestList(form.guests),
+    notify: form.notify,
+    add_meet: form.addMeet,
+    repeat:
+      form.repeat === "none" ? null : form.repeat === "custom" ? form.rule : RULES[form.repeat],
+    reminders: form.reminders,
+    busy: form.busy,
+    color_id: form.colorId,
+    private: form.private,
+  };
+}
+
+/** The extra fields of an existing event, or a new one's defaults. */
+function extrasOf(event: EventView | undefined) {
+  return {
+    guests: (event?.attendees ?? [])
+      .filter((person) => !person.is_self)
+      .map((person) => person.email)
+      .join(", "),
+    notify: true,
+    addMeet: false,
+    repeat: repeatOf(event?.repeat ?? null),
+    rule: event?.repeat ?? null,
+    reminders: event?.reminders ?? null,
+    busy: event?.busy ?? true,
+    colorId: event?.color_id ?? null,
+    private: event?.private ?? false,
   };
 }
 
@@ -128,6 +237,7 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
       lastDay: last,
       location: event.location ?? "",
       description: event.description ?? "",
+      ...extrasOf(event),
     };
   }
   if (event?.start && event.end) {
@@ -142,11 +252,16 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
       lastDay: localDay(end),
       location: event.location ?? "",
       description: event.description ?? "",
+      ...extrasOf(event),
     };
   }
   const slot = nextSlot(now);
   const day = editing.day ?? localDay(slot);
-  const startAt = editing.day && editing.day !== localDay(now) ? new Date(`${day}T09:00`) : slot;
+  const startAt = editing.time
+    ? new Date(`${day}T${editing.time}`)
+    : editing.day && editing.day !== localDay(now)
+      ? new Date(`${day}T09:00`)
+      : slot;
   return {
     title: "",
     allDay: false,
@@ -156,5 +271,6 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
     lastDay: day,
     location: "",
     description: "",
+    ...extrasOf(undefined),
   };
 }

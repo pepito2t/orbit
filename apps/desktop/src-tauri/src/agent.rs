@@ -47,6 +47,9 @@ pub struct ProviderConfig {
     pub model: String,
     /// Mail is sent to this provider only if the user allowed it.
     pub reads_mail: bool,
+    /// Same for calendar events.
+    #[serde(default)]
+    pub reads_calendar: bool,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -340,7 +343,15 @@ pub async fn start_agent_chat(
     if title.trim().is_empty() {
         return Err(CommandError::invalid("Écris d'abord un message."));
     }
-    let id = create_chat(&store, &title, &config.id, &config.model, config.reads_mail).await?;
+    let id = create_chat(
+        &store,
+        &title,
+        &config.id,
+        &config.model,
+        config.reads_mail,
+        config.reads_calendar,
+    )
+    .await?;
     send(app, id, message, context, skill, clock).await?;
     Ok(id.to_string())
 }
@@ -509,6 +520,7 @@ async fn run_message(
         server: OrbitServer::new(store.clone()),
         chat,
         reads_mail: saved.reads_mail,
+        reads_calendar: saved.reads_calendar,
         offset: UtcOffset::from_whole_seconds(clock.offset_minutes.saturating_mul(60))
             .unwrap_or(UtcOffset::UTC),
         cancel: cancel.clone(),
@@ -680,11 +692,13 @@ struct AppTools {
     server: OrbitServer,
     chat: Uuid,
     reads_mail: bool,
+    reads_calendar: bool,
     offset: UtcOffset,
     cancel: Arc<Notify>,
 }
 
 const MAIL_TOOLS: [&str; 2] = ["search_mail", "read_mail_thread"];
+const CALENDAR_TOOLS: [&str; 1] = ["list_events"];
 
 fn own_tools() -> Vec<(ToolSpec, ToolKind)> {
     let spec = |name: &str, description: &str, schema: Value| ToolSpec {
@@ -760,6 +774,12 @@ fn json_text(value: &impl Serialize) -> Result<String, String> {
 }
 
 impl AppTools {
+    /// Mail and calendar tools exist only where the user allowed them for this chat.
+    fn allows(&self, tool: &str) -> bool {
+        (self.reads_mail || !MAIL_TOOLS.contains(&tool))
+            && (self.reads_calendar || !CALENDAR_TOOLS.contains(&tool))
+    }
+
     fn start_of(&self, date: Date) -> OffsetDateTime {
         PrimitiveDateTime::new(date, Time::MIDNIGHT).assume_offset(self.offset)
     }
@@ -952,7 +972,7 @@ impl ToolHost for AppTools {
         let own = own_tools()
             .into_iter()
             .map(|(spec, _)| spec)
-            .filter(|spec| self.reads_mail || !MAIL_TOOLS.contains(&spec.name.as_str()));
+            .filter(|spec| self.allows(&spec.name));
         shared.chain(own).collect()
     }
 
@@ -967,7 +987,7 @@ impl ToolHost for AppTools {
                 ToolKind::Read
             });
         }
-        if !self.reads_mail && MAIL_TOOLS.contains(&name) {
+        if !self.allows(name) {
             return None;
         }
         own_tools()

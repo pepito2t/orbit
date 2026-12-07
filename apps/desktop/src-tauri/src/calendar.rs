@@ -7,7 +7,7 @@ use std::time::Duration;
 use orbit_calendar::{CalendarClient, CalendarError, Endpoints, Event, EventInput, When};
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::Credential;
-use orbit_store::calendar::{CalendarInfo, EventRow, StoredEvent};
+use orbit_store::calendar::{CalendarInfo, EventExtras, EventRow, StoredAttendee, StoredEvent};
 use orbit_store::mail::MailAccount;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,25 @@ pub fn row(event: Event) -> EventRow {
         link: event.link,
         mine: event.mine,
         response: event.response,
-        recurring: event.recurring,
+        extras: EventExtras {
+            series_id: event.series_id,
+            attendees: event
+                .attendees
+                .into_iter()
+                .map(|person| StoredAttendee {
+                    email: person.email,
+                    name: person.name,
+                    response: person.response,
+                    organizer: person.organizer,
+                    is_self: person.is_self,
+                })
+                .collect(),
+            meet: event.meet,
+            reminders: event.reminders,
+            busy: event.busy,
+            color_id: event.color_id,
+            private: event.private,
+        },
     }
 }
 
@@ -299,6 +317,28 @@ pub struct EventView {
     pub editable: bool,
     pub declined: bool,
     pub recurring: bool,
+    /// The series this is an occurrence of (to edit or answer the whole series).
+    pub series_id: Option<String>,
+    /// The user's answer when invited to someone else's event.
+    pub response: Option<String>,
+    pub attendees: Vec<AttendeeView>,
+    pub meet: Option<String>,
+    pub reminders: Option<Vec<u32>>,
+    pub busy: bool,
+    /// Google's event color "1"–"11"; `None`: the calendar's.
+    pub color_id: Option<String>,
+    pub private: bool,
+    /// The repetition rule: only on a series fetched for editing.
+    pub repeat: Option<String>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct AttendeeView {
+    pub email: String,
+    pub name: Option<String>,
+    pub response: String,
+    pub organizer: bool,
+    pub is_self: bool,
 }
 
 fn instant(ms: i64) -> Option<String> {
@@ -321,9 +361,29 @@ impl From<StoredEvent> for EventView {
             start_date: event.start_date,
             end_date: event.end_date,
             link: event.link,
-            editable: event.mine && stored.writable && !event.recurring,
+            editable: event.mine && stored.writable,
             declined: event.response.as_deref() == Some("declined"),
-            recurring: event.recurring,
+            recurring: event.extras.series_id.is_some(),
+            series_id: event.extras.series_id,
+            response: if event.mine { None } else { event.response },
+            attendees: event
+                .extras
+                .attendees
+                .into_iter()
+                .map(|person| AttendeeView {
+                    email: person.email,
+                    name: person.name,
+                    response: person.response,
+                    organizer: person.organizer,
+                    is_self: person.is_self,
+                })
+                .collect(),
+            meet: event.extras.meet,
+            reminders: event.extras.reminders,
+            busy: event.extras.busy,
+            color_id: event.extras.color_id,
+            private: event.extras.private,
+            repeat: None,
             id: event.remote_id,
             title: event.title,
             description: event.description,
@@ -438,9 +498,30 @@ pub struct EventDraft {
     pub all_day: bool,
     pub start: String,
     pub end: String,
+    /// Guests' addresses.
+    pub attendees: Vec<String>,
+    /// Email the guests about this change (only if there are guests).
+    pub notify: bool,
+    pub add_meet: bool,
+    /// One `RRULE:…` line, or `None` for no repetition.
+    pub repeat: Option<String>,
+    /// Minutes before; `None`: the calendar's default reminders.
+    pub reminders: Option<Vec<u32>>,
+    pub busy: bool,
+    pub color_id: Option<String>,
+    pub private: bool,
 }
 
-fn input(draft: &EventDraft) -> Result<EventInput, CommandError> {
+/// What a change on a recurring event applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum EventScope {
+    Occurrence,
+    Series,
+}
+
+/// `with_repeat`: false for one occurrence of a series, which has no rule of its own.
+fn input(draft: &EventDraft, with_repeat: bool) -> Result<EventInput, CommandError> {
     let invalid = || CommandError::invalid("Dates invalides.");
     let (start, end) = if draft.all_day {
         let format = time::macros::format_description!("[year]-[month]-[day]");
@@ -467,12 +548,38 @@ fn input(draft: &EventDraft) -> Result<EventInput, CommandError> {
             .map(|text| text.trim().to_owned())
             .filter(|text| !text.is_empty())
     };
+    let attendees: Vec<String> = draft
+        .attendees
+        .iter()
+        .map(|email| email.trim().to_owned())
+        .filter(|email| !email.is_empty())
+        .collect();
+    if let Some(wrong) = attendees
+        .iter()
+        .find(|email| !email.contains('@') || email.contains(char::is_whitespace))
+    {
+        return Err(CommandError::invalid(format!("Adresse invalide : {wrong}")));
+    }
+    let repeat = clean(&draft.repeat);
+    if repeat
+        .as_deref()
+        .is_some_and(|rule| !rule.starts_with("RRULE:FREQ="))
+    {
+        return Err(CommandError::invalid("Répétition invalide."));
+    }
     Ok(EventInput {
         title: draft.title.trim().to_owned(),
         description: clean(&draft.description),
         location: clean(&draft.location),
         start,
         end,
+        attendees,
+        add_meet: draft.add_meet,
+        recurrence: with_repeat.then(|| repeat.into_iter().collect()),
+        reminders: draft.reminders.clone(),
+        busy: draft.busy,
+        color_id: draft.color_id.clone(),
+        private: draft.private,
     })
 }
 
@@ -489,6 +596,10 @@ fn offline(error: CalendarError) -> CommandError {
         }
         CalendarError::NotFound => {
             CommandError::invalid("Cet événement n'existe plus dans Google Agenda.")
+        }
+        CalendarError::NotInvited => CommandError::invalid("Tu n'es pas invité à cet événement."),
+        CalendarError::Protocol(detail) if detail.starts_with("invalid guest") => {
+            CommandError::invalid("Une adresse d'invité est invalide.")
         }
         other => CommandError::internal(other),
     }
@@ -516,6 +627,22 @@ async fn calendar_and_token(
     Ok((found, token))
 }
 
+/// Stores what Google answered. A series itself is not a row (its occurrences are): the
+/// calendar is synced again instead.
+async fn keep(store: &Store, calendar: Uuid, event: Event) -> Result<(), CommandError> {
+    if event.recurrence.is_empty() {
+        store.calendar().put_event(calendar, &row(event)).await?;
+    } else {
+        kick();
+    }
+    mark_seen(store).await;
+    Ok(())
+}
+
+fn client() -> Result<CalendarClient, CommandError> {
+    CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn create_event(
@@ -523,32 +650,71 @@ pub async fn create_event(
     store: State<'_, Store>,
     calendar: Uuid,
     draft: EventDraft,
-) -> Result<EventView, CommandError> {
-    let event = input(&draft)?;
+) -> Result<(), CommandError> {
+    let event = input(&draft, true)?;
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
-    let created = client
-        .create(&token, &found.remote_id, &event)
+    let created = client()?
+        .create(
+            &token,
+            &found.remote_id,
+            &event,
+            draft.notify && !event.attendees.is_empty(),
+        )
         .await
         .map_err(offline)?;
-    let created = row(created);
-    store.calendar().put_event(found.id, &created).await?;
-    mark_seen(&store).await;
-    Ok(store
-        .calendar()
-        .event(found.id, &created.remote_id)
-        .await?
-        .into())
+    keep(&store, found.id, created).await
+}
+
+/// The Google id a change goes to: the occurrence itself, or its series.
+fn target(stored: &StoredEvent, scope: EventScope) -> String {
+    match (scope, &stored.event.extras.series_id) {
+        (EventScope::Series, Some(series)) => series.clone(),
+        _ => stored.event.remote_id.clone(),
+    }
 }
 
 async fn own_event(store: &Store, calendar: Uuid, id: &str) -> Result<StoredEvent, CommandError> {
     let stored = store.calendar().event(calendar, id).await?;
-    if !stored.event.mine || stored.event.recurring {
+    if !stored.event.mine {
         return Err(CommandError::invalid(
-            "Seuls tes propres événements (non récurrents) se modifient depuis Orbit.",
+            "Seuls tes propres événements se modifient ; réponds aux invitations.",
         ));
     }
     Ok(stored)
+}
+
+/// The whole series an occurrence belongs to, with its repetition rule, for editing.
+#[tauri::command]
+#[specta::specta]
+pub async fn event_series(
+    app: AppHandle,
+    store: State<'_, Store>,
+    calendar: Uuid,
+    id: String,
+) -> Result<EventView, CommandError> {
+    let stored = own_event(&store, calendar, &id).await?;
+    let series = stored
+        .event
+        .extras
+        .series_id
+        .clone()
+        .ok_or_else(|| CommandError::invalid("Cet événement ne se répète pas."))?;
+    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let master = client()?
+        .get(&token, &found.remote_id, &series)
+        .await
+        .map_err(offline)?;
+    let repeat = master
+        .recurrence
+        .iter()
+        .find(|line| line.starts_with("RRULE:"))
+        .cloned();
+    let mut view = EventView::from(StoredEvent {
+        event: row(master),
+        ..stored
+    });
+    view.repeat = repeat;
+    Ok(view)
 }
 
 #[tauri::command]
@@ -559,22 +725,53 @@ pub async fn update_event(
     calendar: Uuid,
     id: String,
     draft: EventDraft,
-) -> Result<EventView, CommandError> {
-    let event = input(&draft)?;
-    own_event(&store, calendar, &id).await?;
+    scope: EventScope,
+) -> Result<(), CommandError> {
+    let stored = own_event(&store, calendar, &id).await?;
+    let whole = scope == EventScope::Series || stored.event.extras.series_id.is_none();
+    let event = input(&draft, whole)?;
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
-    let updated = row(client
-        .update(&token, &found.remote_id, &id, &event)
+    let updated = client()?
+        .update(
+            &token,
+            &found.remote_id,
+            &target(&stored, scope),
+            &event,
+            draft.notify && !event.attendees.is_empty(),
+        )
         .await
-        .map_err(offline)?);
-    store.calendar().put_event(found.id, &updated).await?;
-    mark_seen(&store).await;
-    Ok(store
-        .calendar()
-        .event(found.id, &updated.remote_id)
-        .await?
-        .into())
+        .map_err(offline)?;
+    if scope == EventScope::Series && stored.event.extras.series_id.is_some() {
+        kick();
+        mark_seen(&store).await;
+        return Ok(());
+    }
+    keep(&store, found.id, updated).await
+}
+
+/// Answers an invitation: "accepted", "tentative" or "declined".
+#[tauri::command]
+#[specta::specta]
+pub async fn respond_event(
+    app: AppHandle,
+    store: State<'_, Store>,
+    calendar: Uuid,
+    id: String,
+    response: String,
+    scope: EventScope,
+) -> Result<(), CommandError> {
+    let stored = store.calendar().event(calendar, &id).await?;
+    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let answered = client()?
+        .respond(&token, &found.remote_id, &target(&stored, scope), &response)
+        .await
+        .map_err(offline)?;
+    if scope == EventScope::Series && stored.event.extras.series_id.is_some() {
+        kick();
+        mark_seen(&store).await;
+        return Ok(());
+    }
+    keep(&store, found.id, answered).await
 }
 
 #[tauri::command]
@@ -584,15 +781,25 @@ pub async fn delete_event(
     store: State<'_, Store>,
     calendar: Uuid,
     id: String,
+    scope: EventScope,
+    notify: bool,
 ) -> Result<(), CommandError> {
-    own_event(&store, calendar, &id).await?;
+    let stored = own_event(&store, calendar, &id).await?;
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
-    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
-    match client.delete(&token, &found.remote_id, &id).await {
+    let notify = notify && !stored.event.extras.attendees.is_empty();
+    match client()?
+        .delete(&token, &found.remote_id, &target(&stored, scope), notify)
+        .await
+    {
         Ok(()) | Err(CalendarError::NotFound) => {}
         Err(error) => return Err(offline(error)),
     }
-    store.calendar().remove_event(found.id, &id).await?;
+    match (scope, &stored.event.extras.series_id) {
+        (EventScope::Series, Some(series)) => {
+            store.calendar().remove_series(found.id, series).await?
+        }
+        _ => store.calendar().remove_event(found.id, &id).await?,
+    }
     mark_seen(&store).await;
     Ok(())
 }
@@ -611,21 +818,51 @@ mod tests {
             all_day,
             start: start.into(),
             end: end.into(),
+            attendees: vec![" camille@x.com ".into(), "".into()],
+            notify: false,
+            add_meet: false,
+            repeat: Some("RRULE:FREQ=WEEKLY".into()),
+            reminders: None,
+            busy: true,
+            color_id: None,
+            private: false,
         }
     }
 
     #[test]
+    fn an_occurrence_carries_no_repetition_and_guests_are_cleaned() {
+        let event = input(&draft(true, "2026-12-28", "2026-12-28"), false).unwrap();
+        assert_eq!(event.recurrence, None);
+        assert_eq!(event.attendees, ["camille@x.com"]);
+        let series = input(&draft(true, "2026-12-28", "2026-12-28"), true).unwrap();
+        assert_eq!(
+            series.recurrence,
+            Some(vec!["RRULE:FREQ=WEEKLY".to_owned()])
+        );
+        let mut wrong = draft(true, "2026-12-28", "2026-12-28");
+        wrong.attendees = vec!["camille".into()];
+        assert!(input(&wrong, true).is_err());
+        wrong.attendees.clear();
+        wrong.repeat = Some("FREQ=DAILY;X".into());
+        assert!(input(&wrong, true).is_err());
+    }
+
+    fn input_for_test(draft: &EventDraft) -> Result<EventInput, CommandError> {
+        input(draft, true)
+    }
+
+    #[test]
     fn all_day_events_end_the_day_after_the_last_day() {
-        let event = input(&draft(true, "2026-12-28", "2026-12-30")).unwrap();
+        let event = input_for_test(&draft(true, "2026-12-28", "2026-12-30")).unwrap();
         assert_eq!(event.start, When::Date(time::macros::date!(2026 - 12 - 28)));
         assert_eq!(event.end, When::Date(time::macros::date!(2026 - 12 - 31)));
         assert_eq!(event.description, None, "blank text is dropped");
-        assert!(input(&draft(true, "2026-12-30", "2026-12-28")).is_err());
+        assert!(input_for_test(&draft(true, "2026-12-30", "2026-12-28")).is_err());
     }
 
     #[test]
     fn timed_events_keep_their_offset_and_must_end_after_they_start() {
-        let event = input(&draft(
+        let event = input_for_test(&draft(
             false,
             "2026-12-08T14:00:00+01:00",
             "2026-12-08T15:00:00+01:00",
@@ -635,12 +872,12 @@ mod tests {
             event.start,
             When::At(time::macros::datetime!(2026-12-08 13:00 UTC))
         );
-        assert!(input(&draft(
+        assert!(input_for_test(&draft(
             false,
             "2026-12-08T15:00:00+01:00",
             "2026-12-08T15:00:00+01:00"
         ))
         .is_err());
-        assert!(input(&draft(false, "demain", "après")).is_err());
+        assert!(input_for_test(&draft(false, "demain", "après")).is_err());
     }
 }

@@ -17,6 +17,7 @@ pub struct AgentChat {
     pub model: String,
     /// Fixed for the chat's life, like the model: it decides the tool list.
     pub reads_mail: bool,
+    pub reads_calendar: bool,
     pub history: Vec<Value>,
     pub created_at: OffsetDateTime,
 }
@@ -26,6 +27,7 @@ struct ChatRow {
     provider_id: String,
     model: String,
     reads_mail: i64,
+    reads_calendar: i64,
     history: String,
     created_at: i64,
 }
@@ -42,7 +44,7 @@ impl SqliteAgents {
 
     pub async fn chat(&self, id: Uuid) -> Result<Option<AgentChat>, StoreError> {
         let row: Option<ChatRow> = sqlx::query_as(
-            "SELECT provider_id, model, reads_mail, history, created_at FROM agent_chats WHERE block_id = ?",
+            "SELECT provider_id, model, reads_mail, reads_calendar, history, created_at FROM agent_chats WHERE block_id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -53,6 +55,7 @@ impl SqliteAgents {
                 provider_id: row.provider_id,
                 model: row.model,
                 reads_mail: row.reads_mail != 0,
+                reads_calendar: row.reads_calendar != 0,
                 history: serde_json::from_str(&row.history)?,
                 created_at: from_millis(row.created_at)?,
             })
@@ -83,16 +86,18 @@ impl SqliteAgents {
         provider_id: &str,
         model: &str,
         reads_mail: bool,
+        reads_calendar: bool,
         created_at: OffsetDateTime,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO agent_chats (block_id, provider_id, model, reads_mail, history, created_at)
-             VALUES (?, ?, ?, ?, '[]', ?)",
+            "INSERT INTO agent_chats (block_id, provider_id, model, reads_mail, reads_calendar, history, created_at)
+             VALUES (?, ?, ?, ?, ?, '[]', ?)",
         )
         .bind(id.to_string())
         .bind(provider_id)
         .bind(model)
         .bind(reads_mail)
+        .bind(reads_calendar)
         .bind(to_millis(created_at))
         .execute(&self.pool)
         .await?;
@@ -116,11 +121,19 @@ pub async fn create_chat(
     provider_id: &str,
     model: &str,
     reads_mail: bool,
+    reads_calendar: bool,
 ) -> Result<Uuid, StoreError> {
     let block = workspace::create_block(store, BlockKind::AgentChat, title).await?;
     store
         .agents()
-        .insert(block.id, provider_id, model, reads_mail, block.created_at)
+        .insert(
+            block.id,
+            provider_id,
+            model,
+            reads_mail,
+            reads_calendar,
+            block.created_at,
+        )
         .await?;
     Ok(block.id)
 }

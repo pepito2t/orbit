@@ -435,7 +435,7 @@ async fn agent_chats_stay_on_their_device() {
     let b = device(&client, &token_b).await;
     let task = Block::new(BlockKind::Task, "Valider le budget", now());
     a.store.blocks().insert(&task).await.unwrap();
-    let chat = orbit_store::agents::create_chat(&a.store, "Mails de Camille", "p", "m", true)
+    let chat = orbit_store::agents::create_chat(&a.store, "Mails de Camille", "p", "m", true, true)
         .await
         .unwrap();
     a.store

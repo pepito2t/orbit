@@ -24,6 +24,9 @@ pub enum CalendarError {
     ApiDisabled,
     #[error("not found")]
     NotFound,
+    /// Answering an event the user is not a guest of.
+    #[error("not invited to this event")]
+    NotInvited,
     #[error("network error: {0}")]
     Network(String),
     #[error("unexpected answer: {0}")]
@@ -90,8 +93,34 @@ pub struct Event {
     pub mine: bool,
     /// The user's answer when invited: "accepted", "declined", "tentative", "needsAction".
     pub response: Option<String>,
-    pub recurring: bool,
+    /// Id of the recurring event this one is an occurrence of.
+    pub series_id: Option<String>,
+    /// Only on a series itself (`RRULE:…` lines); occurrences carry none.
+    pub recurrence: Vec<String>,
+    pub attendees: Vec<Attendee>,
+    /// Google Meet address.
+    pub meet: Option<String>,
+    /// Minutes before the start; `None`: the calendar's default reminders.
+    pub reminders: Option<Vec<u32>>,
+    /// Shown as busy (false: free).
+    pub busy: bool,
+    /// Google's event color, "1" to "11"; `None`: the calendar's color.
+    pub color_id: Option<String>,
+    pub private: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attendee {
+    pub email: String,
+    pub name: Option<String>,
+    /// "accepted", "declined", "tentative" or "needsAction".
+    pub response: String,
+    pub organizer: bool,
+    pub is_self: bool,
+}
+
+/// An invitation answer.
+pub const RESPONSES: [&str; 3] = ["accepted", "tentative", "declined"];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,11 +148,43 @@ impl WireTime {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct WirePerson {
     #[serde(default, rename = "self")]
     is_self: bool,
-    #[serde(rename = "responseStatus")]
     response_status: Option<String>,
+    email: Option<String>,
+    display_name: Option<String>,
+    #[serde(default)]
+    organizer: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireEntryPoint {
+    entry_point_type: Option<String>,
+    uri: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireConference {
+    #[serde(default)]
+    entry_points: Vec<WireEntryPoint>,
+}
+
+#[derive(Deserialize)]
+struct WireReminder {
+    minutes: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WireReminders {
+    #[serde(default)]
+    use_default: bool,
+    #[serde(default)]
+    overrides: Vec<WireReminder>,
 }
 
 #[derive(Deserialize)]
@@ -141,6 +202,14 @@ struct WireEvent {
     #[serde(default)]
     attendees: Vec<WirePerson>,
     recurring_event_id: Option<String>,
+    #[serde(default)]
+    recurrence: Vec<String>,
+    hangout_link: Option<String>,
+    conference_data: Option<WireConference>,
+    reminders: Option<WireReminders>,
+    transparency: Option<String>,
+    color_id: Option<String>,
+    visibility: Option<String>,
 }
 
 impl WireEvent {
@@ -158,6 +227,39 @@ impl WireEvent {
             .iter()
             .find(|person| person.is_self)
             .and_then(|person| person.response_status.clone());
+        let video = self.conference_data.as_ref().and_then(|conference| {
+            conference
+                .entry_points
+                .iter()
+                .find(|point| point.entry_point_type.as_deref() == Some("video"))
+                .and_then(|point| point.uri.clone())
+        });
+        let reminders = match &self.reminders {
+            Some(reminders) if !reminders.use_default => Some(
+                reminders
+                    .overrides
+                    .iter()
+                    .map(|reminder| reminder.minutes)
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let attendees = self
+            .attendees
+            .iter()
+            .filter_map(|person| {
+                Some(Attendee {
+                    email: person.email.clone()?,
+                    name: person.display_name.clone(),
+                    response: person
+                        .response_status
+                        .clone()
+                        .unwrap_or_else(|| "needsAction".into()),
+                    organizer: person.organizer,
+                    is_self: person.is_self,
+                })
+            })
+            .collect();
         Ok(Some(Event {
             start: start.parse()?,
             end: end.parse()?,
@@ -168,7 +270,14 @@ impl WireEvent {
             link: self.html_link,
             mine,
             response,
-            recurring: self.recurring_event_id.is_some(),
+            series_id: self.recurring_event_id,
+            recurrence: self.recurrence,
+            attendees,
+            meet: video.or(self.hangout_link),
+            reminders,
+            busy: self.transparency.as_deref() != Some("transparent"),
+            color_id: self.color_id,
+            private: self.visibility.as_deref() == Some("private"),
             id: self.id,
         }))
     }
@@ -242,6 +351,46 @@ pub struct EventInput {
     pub location: Option<String>,
     pub start: When,
     pub end: When,
+    /// Guests' addresses (the whole list: it replaces the current one).
+    pub attendees: Vec<String>,
+    /// Adds a Google Meet link if the event has none.
+    pub add_meet: bool,
+    /// `RRULE:…` lines; `None` leaves the repetition as it is (an occurrence has none to set).
+    pub recurrence: Option<Vec<String>>,
+    /// Minutes before; `None`: the calendar's default reminders.
+    pub reminders: Option<Vec<u32>>,
+    pub busy: bool,
+    pub color_id: Option<String>,
+    pub private: bool,
+}
+
+impl EventInput {
+    /// A plain event: no guests, default reminders, busy.
+    pub fn simple(title: &str, start: When, end: When) -> Self {
+        EventInput {
+            title: title.to_owned(),
+            description: None,
+            location: None,
+            start,
+            end,
+            attendees: Vec::new(),
+            add_meet: false,
+            recurrence: None,
+            reminders: None,
+            busy: true,
+            color_id: None,
+            private: false,
+        }
+    }
+}
+
+/// Who Google emails about a change: guests only when the user chose to tell them.
+fn send_updates(notify: bool) -> &'static str {
+    if notify {
+        "all"
+    } else {
+        "none"
+    }
 }
 
 /// Both fields always sent, one of them `null`: a PATCH that turns a timed event into an
@@ -273,13 +422,70 @@ fn body(input: &EventInput) -> Result<serde_json::Value, CalendarError> {
     if input.title.trim().is_empty() {
         return Err(CalendarError::Protocol("empty title".into()));
     }
-    Ok(serde_json::json!({
+    if let Some(email) = input.attendees.iter().find(|email| !is_address(email)) {
+        return Err(CalendarError::Protocol(format!(
+            "invalid guest address {email}"
+        )));
+    }
+    if input
+        .reminders
+        .as_ref()
+        .is_some_and(|minutes| minutes.len() > 5 || minutes.iter().any(|m| *m > 40_320))
+    {
+        return Err(CalendarError::Protocol(
+            "at most 5 reminders, 4 weeks before at most".into(),
+        ));
+    }
+    if input
+        .color_id
+        .as_deref()
+        .is_some_and(|id| !(1..=11).map(|n| n.to_string()).any(|known| known == id))
+    {
+        return Err(CalendarError::Protocol("unknown color".into()));
+    }
+    let mut body = serde_json::json!({
         "summary": input.title.trim(),
         "description": input.description,
         "location": input.location,
         "start": wire_time(input.start)?,
         "end": wire_time(input.end)?,
-    }))
+        "attendees": input.attendees.iter().map(|email| serde_json::json!({ "email": email.trim() })).collect::<Vec<_>>(),
+        "reminders": match &input.reminders {
+            None => serde_json::json!({ "useDefault": true }),
+            Some(minutes) => serde_json::json!({
+                "useDefault": false,
+                "overrides": minutes.iter().map(|m| serde_json::json!({ "method": "popup", "minutes": m })).collect::<Vec<_>>(),
+            }),
+        },
+        "transparency": if input.busy { "opaque" } else { "transparent" },
+        "colorId": input.color_id,
+        "visibility": if input.private { "private" } else { "default" },
+    });
+    if let Some(recurrence) = &input.recurrence {
+        if recurrence.iter().any(|line| !line.starts_with("RRULE:")) {
+            return Err(CalendarError::Protocol(
+                "repetition must be RRULE lines".into(),
+            ));
+        }
+        body["recurrence"] = serde_json::json!(recurrence);
+    }
+    if input.add_meet {
+        let request_id = format!("orbit-{}", OffsetDateTime::now_utc().unix_timestamp_nanos());
+        body["conferenceData"] = serde_json::json!({
+            "createRequest": { "requestId": request_id, "conferenceSolutionKey": { "type": "hangoutsMeet" } }
+        });
+    }
+    Ok(body)
+}
+
+fn is_address(email: &str) -> bool {
+    let email = email.trim();
+    match email.split_once('@') {
+        Some((user, domain)) => {
+            !user.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace)
+        }
+        None => false,
+    }
 }
 
 pub struct CalendarClient {
@@ -384,12 +590,13 @@ impl CalendarClient {
         }
     }
 
-    /// Creates an event. No invitation is ever sent (`sendUpdates=none`, no guests).
+    /// Creates an event. Guests are emailed only with `notify`.
     pub async fn create(
         &self,
         token: &str,
         calendar: &str,
         input: &EventInput,
+        notify: bool,
     ) -> Result<Event, CalendarError> {
         let request = self
             .http
@@ -399,45 +606,109 @@ impl CalendarClient {
                 encode(calendar)
             ))
             .bearer_auth(token)
-            .query(&[("sendUpdates", "none")])
+            .query(&[
+                ("sendUpdates", send_updates(notify)),
+                ("conferenceDataVersion", "1"),
+            ])
             .json(&body(input)?);
         self.event_answer(request).await
     }
 
+    /// Changes an event: an occurrence of a series by its own id, the whole series by its id.
     pub async fn update(
         &self,
         token: &str,
         calendar: &str,
         id: &str,
         input: &EventInput,
+        notify: bool,
     ) -> Result<Event, CalendarError> {
         let request = self
             .http
-            .patch(format!(
-                "{}/calendars/{}/events/{}",
-                self.api,
-                encode(calendar),
-                encode(id)
-            ))
+            .patch(self.event_url(calendar, id))
             .bearer_auth(token)
-            .query(&[("sendUpdates", "none")])
+            .query(&[
+                ("sendUpdates", send_updates(notify)),
+                ("conferenceDataVersion", "1"),
+            ])
             .json(&body(input)?);
         self.event_answer(request).await
     }
 
-    pub async fn delete(&self, token: &str, calendar: &str, id: &str) -> Result<(), CalendarError> {
+    /// One event as it is now (a series itself, with its repetition rule).
+    pub async fn get(&self, token: &str, calendar: &str, id: &str) -> Result<Event, CalendarError> {
         let request = self
             .http
-            .delete(format!(
-                "{}/calendars/{}/events/{}",
-                self.api,
-                encode(calendar),
-                encode(id)
-            ))
+            .get(self.event_url(calendar, id))
+            .bearer_auth(token);
+        self.event_answer(request).await
+    }
+
+    /// Answers an invitation; the organizer is told.
+    pub async fn respond(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        response: &str,
+    ) -> Result<Event, CalendarError> {
+        if !RESPONSES.contains(&response) {
+            return Err(CalendarError::Protocol(format!(
+                "unknown response {response}"
+            )));
+        }
+        // Attendees are replaced as a whole: start from the current list, change only ours.
+        let mut current: serde_json::Value = check(
+            self.http
+                .get(self.event_url(calendar, id))
+                .bearer_auth(token)
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| CalendarError::Protocol(error.to_string()))?;
+        let attendees = current["attendees"]
+            .as_array_mut()
+            .ok_or(CalendarError::NotInvited)?;
+        let me = attendees
+            .iter_mut()
+            .find(|person| person["self"] == true)
+            .ok_or(CalendarError::NotInvited)?;
+        me["responseStatus"] = serde_json::Value::String(response.to_owned());
+        let request = self
+            .http
+            .patch(self.event_url(calendar, id))
             .bearer_auth(token)
-            .query(&[("sendUpdates", "none")]);
+            .query(&[("sendUpdates", "all")])
+            .json(&serde_json::json!({ "attendees": attendees }));
+        self.event_answer(request).await
+    }
+
+    pub async fn delete(
+        &self,
+        token: &str,
+        calendar: &str,
+        id: &str,
+        notify: bool,
+    ) -> Result<(), CalendarError> {
+        let request = self
+            .http
+            .delete(self.event_url(calendar, id))
+            .bearer_auth(token)
+            .query(&[("sendUpdates", send_updates(notify))]);
         check(request.send().await?).await?;
         Ok(())
+    }
+
+    fn event_url(&self, calendar: &str, id: &str) -> String {
+        format!(
+            "{}/calendars/{}/events/{}",
+            self.api,
+            encode(calendar),
+            encode(id)
+        )
     }
 
     async fn event_answer(&self, request: reqwest::RequestBuilder) -> Result<Event, CalendarError> {

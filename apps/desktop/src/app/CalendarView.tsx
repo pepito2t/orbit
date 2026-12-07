@@ -1,6 +1,7 @@
 import ExternalLink from "lucide-solid/icons/external-link";
 import MapPin from "lucide-solid/icons/map-pin";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Video from "lucide-solid/icons/video";
 import {
   createEffect,
   createMemo,
@@ -10,15 +11,17 @@ import {
   type JSX,
   Show,
 } from "solid-js";
-import { commands, type EventView } from "../bindings";
+import { commands, type EventScope, type EventView } from "../bindings";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { CalendarWeek, weekStart } from "./CalendarWeek";
 import {
   agendaOrder,
   dayLabel,
+  eventColor,
   eventDay,
   listDay,
   localDay,
@@ -34,7 +37,18 @@ export const CALENDAR_KEYS = [
   { keys: ["e"], title: "Modifier (tes événements)" },
   { keys: ["#"], title: "Supprimer (tes événements)" },
   { keys: ["]", "["], title: "Compte suivant / précédent" },
+  { keys: ["w"], title: "Agenda / Semaine" },
+  { keys: ["←", "→"], title: "Semaine précédente / suivante (vue Semaine)" },
+  { keys: ["y", "m", "n"], title: "Répondre oui / peut-être / non à une invitation" },
 ];
+
+const VIEW_KEY = "orbit.calendar.view";
+const RESPONSE_LABELS: Record<string, string> = {
+  accepted: "Oui",
+  tentative: "Peut-être",
+  declined: "Non",
+  needsAction: "Pas répondu",
+};
 
 const ACCOUNT_KEY = "orbit.calendar.account";
 const DAYS_AHEAD = 30;
@@ -65,12 +79,27 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     () => ({ account: activeAccount(), version: dataVersion() }),
     ({ account }) => commands.calendars(account),
   );
+  const [view, setViewState] = createSignal<"agenda" | "week">(
+    localStorage.getItem(VIEW_KEY) === "week" ? "week" : "agenda",
+  );
+  const setView = (next: "agenda" | "week") => {
+    setViewState(next);
+    localStorage.setItem(VIEW_KEY, next);
+  };
+  const [week, setWeek] = createSignal(weekStart(new Date()));
+  const moveWeek = (step: number) => {
+    const next = new Date(week());
+    next.setDate(next.getDate() + 7 * step);
+    setWeek(next);
+  };
   const [events] = createResource(
-    () => ({ account: activeAccount(), version: dataVersion() }),
-    ({ account }) => {
+    () => ({ account: activeAccount(), version: dataVersion(), view: view(), week: week() }),
+    ({ account, view, week }) => {
       const now = new Date();
-      const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + DAYS_AHEAD);
+      const from =
+        view === "week" ? week : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const span = view === "week" ? 7 : DAYS_AHEAD;
+      const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + span);
       return commands.events(
         from.toISOString(),
         to.toISOString(),
@@ -89,6 +118,60 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  const [scopeAsk, setScopeAsk] = createSignal<{
+    event: EventView;
+    then: (scope: EventScope) => void;
+    title: string;
+  } | null>(null);
+  /** Recurring events ask first whether the change is for this occurrence or the series. */
+  const withScope = (event: EventView, title: string, then: (scope: EventScope) => void) => {
+    if (event.recurring) setScopeAsk({ event, then, title });
+    else then("occurrence");
+  };
+  const edit = (event: EventView) => {
+    if (!event.editable) {
+      showToast(
+        event.response ? "Invitation : réponds avec y / m / n." : "Calendrier en lecture seule.",
+      );
+      return;
+    }
+    withScope(event, "Modifier", (scope) => {
+      if (scope === "occurrence") {
+        setEditingEvent({ event, calendarId: event.calendar_id, scope });
+        return;
+      }
+      commands
+        .eventSeries(event.calendar_id, event.id)
+        .then((series) =>
+          setEditingEvent({
+            event: series,
+            calendarId: event.calendar_id,
+            scope,
+            occurrenceId: event.id,
+          }),
+        )
+        .catch((failure: unknown) =>
+          showToast((failure as { message?: string }).message ?? "Série introuvable.", "error"),
+        );
+    });
+  };
+  const respond = (event: EventView, response: string) => {
+    if (!event.response) {
+      showToast("Ce n'est pas une invitation.");
+      return;
+    }
+    withScope(event, RESPONSE_LABELS[response] ?? "Répondre", (scope) => {
+      commands
+        .respondEvent(event.calendar_id, event.id, response, scope)
+        .then(() => {
+          notifyDataChanged();
+          showToast(`Réponse envoyée : ${RESPONSE_LABELS[response]}`);
+        })
+        .catch((failure: unknown) =>
+          showToast((failure as { message?: string }).message ?? "Réponse impossible.", "error"),
+        );
+    });
+  };
   const needsPermission = () => (ready(accounts) ?? []).length > 0 && enabled().length === 0;
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.enabled && entry.error);
 
@@ -98,15 +181,24 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   });
 
   const [toDelete, setToDelete] = createSignal<EventView | null>(null);
+  const [deleteScope, setDeleteScope] = createSignal<EventScope>("occurrence");
+  const [notifyGuests, setNotifyGuests] = createSignal(true);
   const askDelete = (event: EventView) => {
-    if (event.editable) setToDelete(event);
-    else showToast("Seuls tes propres événements (non récurrents) se suppriment depuis Orbit.");
+    if (!event.editable) {
+      showToast(
+        "Seuls tes propres événements se suppriment ; pour une invitation, réponds non (n).",
+      );
+      return;
+    }
+    setDeleteScope("occurrence");
+    setNotifyGuests(true);
+    setToDelete(event);
   };
 
   const remove = async (event: EventView) => {
     setToDelete(null);
     try {
-      await commands.deleteEvent(event.calendar_id, event.id);
+      await commands.deleteEvent(event.calendar_id, event.id, deleteScope(), notifyGuests());
       notifyDataChanged();
       showToast("Événement supprimé");
     } catch (failure) {
@@ -117,8 +209,9 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
-    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox")
+    if (!(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select"))
       return;
+    if (view() === "agenda" && event.target.getAttribute("role") !== "listbox") return;
     const chosen = current();
     if (event.key === "c") {
       setEditingEvent({
@@ -126,8 +219,13 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         accountId: activeAccount() ?? undefined,
       });
     } else if (event.key === "e" && chosen) {
-      if (chosen.editable) setEditingEvent({ event: chosen, calendarId: chosen.calendar_id });
-      else showToast("Seuls tes propres événements (non récurrents) se modifient depuis Orbit.");
+      edit(chosen);
+    } else if (event.key === "w") {
+      setView(view() === "week" ? "agenda" : "week");
+    } else if (view() === "week" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      moveWeek(event.key === "ArrowLeft" ? -1 : 1);
+    } else if ((event.key === "y" || event.key === "m" || event.key === "n") && chosen?.response) {
+      respond(chosen, { y: "accepted", m: "tentative", n: "declined" }[event.key] as string);
     } else if ((event.key === "#" || event.key === "Backspace") && chosen) {
       askDelete(chosen);
     } else if (event.key === "]" || event.key === "[") {
@@ -143,7 +241,8 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       <section
         aria-label="Calendrier"
         onKeyDown={onKeyDown}
-        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="flex min-w-0 flex-1 flex-col border-r border-border"
+        classList={{ "@3xl:max-w-lg": view() === "agenda" }}
       >
         <Show when={switchable().length > 1}>
           <div class="border-b border-border px-3 py-2">
@@ -184,6 +283,45 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               </button>
             )}
           </For>
+          <div class="ml-auto flex items-center gap-1">
+            <Show when={view() === "week"}>
+              <button
+                type="button"
+                aria-label="Semaine précédente"
+                onClick={() => moveWeek(-1)}
+                class={chip}
+              >
+                ←
+              </button>
+              <button type="button" onClick={() => setWeek(weekStart(new Date()))} class={chip}>
+                Aujourd'hui
+              </button>
+              <button
+                type="button"
+                aria-label="Semaine suivante"
+                onClick={() => moveWeek(1)}
+                class={chip}
+              >
+                →
+              </button>
+            </Show>
+            <button
+              type="button"
+              aria-pressed={view() === "agenda"}
+              onClick={() => setView("agenda")}
+              class={chip}
+            >
+              Agenda
+            </button>
+            <button
+              type="button"
+              aria-pressed={view() === "week"}
+              onClick={() => setView("week")}
+              class={chip}
+            >
+              Semaine
+            </button>
+          </div>
           <button
             type="button"
             aria-label="Synchroniser maintenant"
@@ -194,7 +332,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                 .then(() => showToast("Synchronisation lancée"))
                 .catch((failure: unknown) => console.error("sync_calendar_now failed", failure))
             }
-            class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+            class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
             <RefreshCw size={13} />
           </button>
@@ -206,7 +344,20 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             </p>
           )}
         </For>
-        <div class="min-h-0 flex-1">
+        <Show when={view() === "week"}>
+          <CalendarWeek
+            events={ready(events) ?? []}
+            start={week()}
+            selectedKey={current() ? keyOf(current() as EventView) : null}
+            keyOf={keyOf}
+            onSelect={(event) => setSelectedId(keyOf(event))}
+            onOpen={edit}
+            onCreate={(day, time) =>
+              setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
+            }
+          />
+        </Show>
+        <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
           <List
             items={items()}
             label="Agenda"
@@ -218,7 +369,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             }}
             onOpen={(index) => {
               const event = items()[index];
-              if (event?.editable) setEditingEvent({ event, calendarId: event.calendar_id });
+              if (event) edit(event);
             }}
             sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
             empty={
@@ -267,14 +418,80 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         </p>
       </section>
       <aside aria-label="Détails" class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>{(event) => <EventDetails event={event()} />}</Show>
+        <Show when={current()}>
+          {(event) => (
+            <EventDetails event={event()} onRespond={(response) => respond(event(), response)} />
+          )}
+        </Show>
       </aside>
+      <Dialog
+        open={scopeAsk() !== null}
+        onOpenChange={(open) => !open && setScopeAsk(null)}
+        title={`${scopeAsk()?.title ?? ""} : événement récurrent`}
+      >
+        <div class="flex justify-end gap-2">
+          <button
+            type="button"
+            autofocus
+            onClick={() => {
+              const ask = scopeAsk();
+              setScopeAsk(null);
+              ask?.then("occurrence");
+            }}
+            class="h-8 rounded-md border border-border px-3 hover:text-text"
+          >
+            Cette occurrence
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const ask = scopeAsk();
+              setScopeAsk(null);
+              ask?.then("series");
+            }}
+            class="h-8 rounded-md bg-accent px-3 text-accent-contrast"
+          >
+            Toute la série
+          </button>
+        </div>
+      </Dialog>
       <Dialog
         open={toDelete() !== null}
         onOpenChange={(open) => !open && setToDelete(null)}
         title="Supprimer cet événement ?"
       >
-        <p class="mb-4 text-muted">« {toDelete()?.title} » disparaît aussi de Google Agenda.</p>
+        <p class="mb-3 text-muted">« {toDelete()?.title} » disparaît aussi de Google Agenda.</p>
+        <Show when={toDelete()?.recurring}>
+          <fieldset class="mb-3 flex gap-1.5">
+            <legend class="sr-only">Portée</legend>
+            <button
+              type="button"
+              aria-pressed={deleteScope() === "occurrence"}
+              onClick={() => setDeleteScope("occurrence")}
+              class={chip}
+            >
+              Cette occurrence
+            </button>
+            <button
+              type="button"
+              aria-pressed={deleteScope() === "series"}
+              onClick={() => setDeleteScope("series")}
+              class={chip}
+            >
+              Toute la série
+            </button>
+          </fieldset>
+        </Show>
+        <Show when={(toDelete()?.attendees.length ?? 0) > 0}>
+          <label class="mb-3 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={notifyGuests()}
+              onChange={(event) => setNotifyGuests(event.currentTarget.checked)}
+            />
+            Prévenir les invités de l'annulation
+          </label>
+        </Show>
         <div class="flex justify-end gap-2">
           <button
             type="button"
@@ -306,10 +523,7 @@ function EventRow(props: { event: EventView }): JSX.Element {
       class="flex w-full min-w-0 items-center gap-3 py-1"
       classList={{ "opacity-50": props.event.declined }}
     >
-      <span
-        class="h-8 w-1 shrink-0 rounded-full"
-        style={{ background: props.event.color ?? "var(--accent)" }}
-      />
+      <span class="h-8 w-1 shrink-0 rounded-full" style={{ background: eventColor(props.event) }} />
       <span class="w-24 shrink-0 text-xs text-muted tabular-nums">{timeRange(props.event)}</span>
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate" classList={{ "line-through": props.event.declined }}>
@@ -323,7 +537,10 @@ function EventRow(props: { event: EventView }): JSX.Element {
   );
 }
 
-function EventDetails(props: { event: EventView }): JSX.Element {
+function EventDetails(props: {
+  event: EventView;
+  onRespond: (response: string) => void;
+}): JSX.Element {
   return (
     <div class="flex w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
@@ -333,6 +550,8 @@ function EventDetails(props: { event: EventView }): JSX.Element {
         />
         {props.event.calendar_name}
         <Show when={props.event.recurring}> · récurrent</Show>
+        <Show when={!props.event.busy}> · disponible</Show>
+        <Show when={props.event.private}> · privé</Show>
         <Show when={props.event.declined}> · refusé</Show>
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{props.event.title || "(sans titre)"}</h2>
@@ -343,6 +562,64 @@ function EventDetails(props: { event: EventView }): JSX.Element {
         <p class="flex items-center gap-1.5 text-sm text-muted">
           <MapPin size={13} /> {props.event.location}
         </p>
+      </Show>
+      <Show when={props.event.meet}>
+        {(meet) => (
+          <button
+            type="button"
+            onClick={() => openExternal(meet())}
+            class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"
+          >
+            <Video size={14} /> Rejoindre Google Meet
+          </button>
+        )}
+      </Show>
+      <Show when={props.event.response}>
+        {(response) => (
+          <fieldset class="flex flex-wrap items-center gap-1.5">
+            <legend class="mb-1 text-xs text-muted">Tu participes ?</legend>
+            <For each={["accepted", "tentative", "declined"]}>
+              {(answer) => (
+                <button
+                  type="button"
+                  aria-pressed={response() === answer}
+                  onClick={() => props.onRespond(answer)}
+                  class={chip}
+                >
+                  {RESPONSE_LABELS[answer]}{" "}
+                  <Shortcut
+                    keys={answer === "accepted" ? "y" : answer === "tentative" ? "m" : "n"}
+                  />
+                </button>
+              )}
+            </For>
+          </fieldset>
+        )}
+      </Show>
+      <Show when={props.event.attendees.length > 0}>
+        <div class="flex flex-col gap-1 text-sm">
+          <p class="text-xs text-muted">{props.event.attendees.length} participants</p>
+          <For each={props.event.attendees}>
+            {(person) => (
+              <p class="flex items-center gap-2">
+                <span class="truncate">{person.name ?? person.email}</span>
+                <Show when={person.organizer}>
+                  <span class="text-xs text-muted">organisateur</span>
+                </Show>
+                <span
+                  class="ml-auto shrink-0 text-xs"
+                  classList={{
+                    "text-accent": person.response === "accepted",
+                    "text-danger": person.response === "declined",
+                    "text-muted": person.response !== "accepted" && person.response !== "declined",
+                  }}
+                >
+                  {RESPONSE_LABELS[person.response] ?? person.response}
+                </span>
+              </p>
+            )}
+          </For>
+        </div>
       </Show>
       <Show when={props.event.description}>
         <p class="whitespace-pre-wrap leading-relaxed">{props.event.description}</p>

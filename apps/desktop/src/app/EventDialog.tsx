@@ -4,9 +4,23 @@ import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
-import { type EventForm, editingEvent, formFor, setEditingEvent, toDraft } from "./calendar";
+import {
+  EVENT_COLORS,
+  type EventForm,
+  editingEvent,
+  formFor,
+  guestList,
+  REMINDER_CHOICES,
+  REPEAT_LABELS,
+  type Repeat,
+  reminderLabel,
+  setEditingEvent,
+  toDraft,
+} from "./calendar";
 import { showToast } from "./state";
 
+const chip =
+  "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
 const field =
   "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
 
@@ -49,8 +63,14 @@ export function EventDialog(): JSX.Element {
     setSaving(true);
     try {
       const draft = toDraft(form());
-      if (editing.event) await commands.updateEvent(calendarId(), editing.event.id, draft);
-      else await commands.createEvent(calendarId(), draft);
+      if (editing.event) {
+        await commands.updateEvent(
+          calendarId(),
+          editing.occurrenceId ?? editing.event.id,
+          draft,
+          editing.scope ?? "occurrence",
+        );
+      } else await commands.createEvent(calendarId(), draft);
       close();
       notifyDataChanged();
       showToast(editing.event ? "Événement modifié" : "Événement créé");
@@ -66,8 +86,14 @@ export function EventDialog(): JSX.Element {
     <Dialog
       open={editingEvent() !== null}
       onOpenChange={(open) => !open && close()}
-      title={editingEvent()?.event ? "Modifier l'événement" : "Nouvel événement"}
-      class="max-w-lg"
+      title={
+        editingEvent()?.scope === "series"
+          ? "Modifier toute la série"
+          : editingEvent()?.event
+            ? "Modifier l'événement"
+            : "Nouvel événement"
+      }
+      class="max-h-[90vh] max-w-lg overflow-y-auto"
     >
       <form
         onSubmit={(event) => {
@@ -184,7 +210,130 @@ export function EventDialog(): JSX.Element {
           onInput={(event) => update({ description: event.currentTarget.value })}
           class="resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
-        <p class="text-xs text-muted">Aucune invitation n'est envoyée depuis Orbit.</p>
+        <input
+          {...NO_TEXT_ASSIST}
+          aria-label="Invités"
+          placeholder="Invités : adresses séparées par des virgules"
+          value={form().guests}
+          onInput={(event) => update({ guests: event.currentTarget.value })}
+          class={field}
+        />
+        <Show when={guestList(form().guests).length > 0}>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form().notify}
+              onChange={(event) => update({ notify: event.currentTarget.checked })}
+              class="accent-[var(--accent)]"
+            />
+            Envoyer l'invitation par mail aux invités
+          </label>
+        </Show>
+        <Show
+          when={editingEvent()?.event?.meet}
+          fallback={
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={form().addMeet}
+                onChange={(event) => update({ addMeet: event.currentTarget.checked })}
+                class="accent-[var(--accent)]"
+              />
+              Ajouter une visio Google Meet
+            </label>
+          }
+        >
+          {(meet) => <p class="truncate text-xs text-muted">Google Meet : {meet()}</p>}
+        </Show>
+        <Show when={editingEvent()?.scope !== "occurrence" || !editingEvent()?.event?.recurring}>
+          <select
+            aria-label="Répétition"
+            value={form().repeat}
+            onChange={(event) => update({ repeat: event.currentTarget.value as Repeat })}
+            class={field}
+          >
+            <For each={Object.entries(REPEAT_LABELS)}>
+              {([value, label]) => (
+                <Show when={value !== "custom" || form().rule}>
+                  <option value={value}>{label}</option>
+                </Show>
+              )}
+            </For>
+          </select>
+        </Show>
+        <fieldset class="flex flex-wrap items-center gap-1.5">
+          <legend class="mb-1 text-xs text-muted">Rappels</legend>
+          <button
+            type="button"
+            aria-pressed={form().reminders === null}
+            onClick={() => update({ reminders: null })}
+            class={chip}
+          >
+            Par défaut
+          </button>
+          <For each={REMINDER_CHOICES}>
+            {(minutes) => (
+              <button
+                type="button"
+                aria-pressed={form().reminders?.includes(minutes) ?? false}
+                onClick={() => {
+                  const current = form().reminders ?? [];
+                  const next = current.includes(minutes)
+                    ? current.filter((value) => value !== minutes)
+                    : [...current, minutes].sort((a, b) => a - b).slice(0, 5);
+                  update({ reminders: next });
+                }}
+                class={chip}
+              >
+                {reminderLabel(minutes)}
+              </button>
+            )}
+          </For>
+        </fieldset>
+        <div class="flex flex-wrap items-center gap-3 text-sm">
+          <select
+            aria-label="Disponibilité"
+            value={form().busy ? "busy" : "free"}
+            onChange={(event) => update({ busy: event.currentTarget.value === "busy" })}
+            class={field}
+          >
+            <option value="busy">Occupé</option>
+            <option value="free">Disponible</option>
+          </select>
+          <select
+            aria-label="Visibilité"
+            value={form().private ? "private" : "default"}
+            onChange={(event) => update({ private: event.currentTarget.value === "private" })}
+            class={field}
+          >
+            <option value="default">Visibilité par défaut</option>
+            <option value="private">Privé</option>
+          </select>
+        </div>
+        <fieldset class="flex flex-wrap items-center gap-1.5">
+          <legend class="mb-1 text-xs text-muted">Couleur</legend>
+          <button
+            type="button"
+            aria-pressed={form().colorId === null}
+            aria-label="Couleur du calendrier"
+            title="Couleur du calendrier"
+            onClick={() => update({ colorId: null })}
+            class="size-5 rounded-full border border-border aria-pressed:ring-2 aria-pressed:ring-accent"
+          />
+          <For each={Object.entries(EVENT_COLORS)}>
+            {([id, color]) => (
+              <button
+                type="button"
+                aria-pressed={form().colorId === id}
+                aria-label={color.name}
+                title={color.name}
+                onClick={() => update({ colorId: id })}
+                style={{ background: color.hex }}
+                class="size-5 rounded-full aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-1"
+              />
+            )}
+          </For>
+        </fieldset>
         <Show when={error()}>
           <p role="alert" class="text-xs text-danger">
             {error()}
