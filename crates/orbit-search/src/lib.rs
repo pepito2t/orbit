@@ -35,6 +35,13 @@ pub enum SearchError {
     Poisoned,
 }
 
+impl SearchError {
+    /// Another process (a second Orbit window) holds the index writer.
+    pub fn is_locked(&self) -> bool {
+        matches!(self, Self::Index(tantivy::TantivyError::LockFailure(..)))
+    }
+}
+
 /// What gets indexed for one block.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IndexedBlock {
@@ -175,16 +182,6 @@ impl SearchIndex {
         Ok(())
     }
 
-    /// Empties the index, before rebuilding it from the database.
-    pub fn clear(&self) -> Result<(), SearchError> {
-        let mut writer = self.writer.lock().map_err(|_| SearchError::Poisoned)?;
-        writer.delete_all_documents()?;
-        writer.commit()?;
-        drop(writer);
-        self.reader.reload()?;
-        Ok(())
-    }
-
     pub fn search(&self, query: &SearchQuery) -> Result<Vec<SearchHit>, SearchError> {
         let Some(text_query) = self.text_query(&query.text) else {
             return Ok(Vec::new());
@@ -248,6 +245,8 @@ impl SearchIndex {
     /// prefix, so results appear while typing. `"Quoted text"` must match as a phrase.
     fn text_query(&self, text: &str) -> Option<Box<dyn Query>> {
         let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+        // French and typographic quotes, as the search placeholder suggests, delimit phrases too.
+        let text = text.replace(['«', '»', '“', '”'], "\"");
         let parts: Vec<&str> = text.split('"').collect();
         for (index, part) in parts.iter().enumerate() {
             let words = self.tokens(part);
@@ -415,6 +414,24 @@ mod tests {
             vec!["Réunion équipe"]
         );
         assert!(titles(&index, text("\"recrutement et budget\"")).is_empty());
+        for quoted in ["« budget et recrutement »", "“budget et recrutement”"] {
+            assert_eq!(
+                titles(&index, text(quoted)),
+                vec!["Réunion équipe"],
+                "{quoted}"
+            );
+        }
+        assert!(titles(&index, text("« recrutement et budget »")).is_empty());
+    }
+
+    #[test]
+    fn a_second_writer_on_the_same_folder_reports_a_lock() {
+        let dir = std::env::temp_dir().join(format!("orbit-index-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let _live = SearchIndex::open(&dir).unwrap();
+        let second = SearchIndex::open(&dir).err().unwrap();
+        assert!(second.is_locked(), "{second}");
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
