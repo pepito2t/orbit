@@ -123,7 +123,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   let zone: HTMLElement | undefined;
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
-    if (target.closest("textarea, input")) return;
+    // The dialogs are portalled, but their keys still bubble here through Solid's tree.
+    if (target.closest('textarea, input, [role="dialog"]')) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const keys: Record<string, () => void> = {
       "1": () => setGitPlace({ kind: "changes" }),

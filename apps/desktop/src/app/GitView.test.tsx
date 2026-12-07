@@ -108,6 +108,8 @@ describe("Repos module", () => {
     fireEvent.keyDown(sidebar, { key: "Enter" });
     const merge = await screen.findByText("Merge feature into main");
     expect(screen.getByText("Switch to feature")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Actions" }), { key: "p" });
+    expect(calls.some((call) => (call as [string])[0] === "git_remote")).toBe(false);
     fireEvent.click(merge);
     await waitFor(() =>
       expect(calls).toContainEqual([
