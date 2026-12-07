@@ -188,6 +188,7 @@ pub async fn connect_google(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     google_state: State<'_, GoogleState>,
+    login_hint: Option<String>,
 ) -> Result<MailAccountView, CommandError> {
     let client = google_client(&store, secrets.0.as_ref())
         .await?
@@ -201,7 +202,13 @@ pub async fn connect_google(
             .open_url(url, None::<&str>)
             .map_err(|error| error.to_string())
     };
-    let signed = google::sign_in(&Endpoints::google(), &client, open, &google_state.cancel)
+    let signed = google::sign_in(
+        &Endpoints::google(),
+        &client,
+        login_hint.as_deref(),
+        open,
+        &google_state.cancel,
+    )
         .await
         .map_err(|error| match error {
             GoogleError::Cancelled => CommandError::invalid("Connexion annulée."),

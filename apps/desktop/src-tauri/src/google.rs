@@ -14,6 +14,7 @@ use tokio::sync::Notify;
 /// Full IMAP/SMTP access to Gmail, plus who signed in.
 pub const SCOPES: &str = "https://mail.google.com/ openid email profile";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PICTURE_BYTES: usize = 512 * 1024;
 
@@ -168,8 +169,9 @@ pub fn authorize_url(
     redirect: &str,
     state: &str,
     code_challenge: &str,
+    login_hint: Option<&str>,
 ) -> Result<String, GoogleError> {
-    let url = reqwest::Url::parse_with_params(
+    let mut url = reqwest::Url::parse_with_params(
         &endpoints.authorize,
         &[
             ("client_id", client_id),
@@ -185,6 +187,10 @@ pub fn authorize_url(
         ],
     )
     .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+    if let Some(email) = login_hint {
+        // Reconnecting: preselect the account, so another address is not added by mistake.
+        url.query_pairs_mut().append_pair("login_hint", email);
+    }
     Ok(url.into())
 }
 
@@ -235,7 +241,11 @@ async fn read_path(stream: &mut TcpStream) -> std::io::Result<String> {
 async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, GoogleError> {
     loop {
         let (mut stream, _) = listener.accept().await?;
-        let path = read_path(&mut stream).await?;
+        // Browsers open spare connections that never send anything: give up on those quickly
+        // so the real redirect is not stuck behind one.
+        let Ok(Ok(path)) = tokio::time::timeout(READ_TIMEOUT, read_path(&mut stream)).await else {
+            continue;
+        };
         let url = reqwest::Url::parse(&format!("http://127.0.0.1{path}"))
             .map_err(|error| GoogleError::Protocol(error.to_string()))?;
         let param = |name: &str| {
@@ -252,7 +262,10 @@ async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, Go
             return Err(GoogleError::Denied(error));
         }
         if let Some(code) = param("code") {
-            respond(&mut stream, "200 OK", DONE_PAGE).await?;
+            // The code is what matters; a browser that closed the tab early changes nothing.
+            if let Err(error) = respond(&mut stream, "200 OK", DONE_PAGE).await {
+                tracing::debug!(%error, "could not show the sign-in done page");
+            }
             return Ok(code);
         }
         respond(&mut stream, "400 Bad Request", "").await?;
@@ -288,6 +301,7 @@ async fn picture_data(url: &str) -> Option<String> {
 pub async fn sign_in(
     endpoints: &Endpoints,
     client: &Client,
+    login_hint: Option<&str>,
     open: impl FnOnce(&str) -> Result<(), String>,
     cancel: &Notify,
 ) -> Result<SignedIn, GoogleError> {
@@ -301,6 +315,7 @@ pub async fn sign_in(
         &redirect,
         &state,
         &challenge(&verifier),
+        login_hint,
     )?;
     open(&url)
         .map_err(|error| GoogleError::Protocol(format!("cannot open the browser: {error}")))?;
@@ -427,9 +442,15 @@ mod tests {
         assert_eq!(get("code_challenge_method"), "S256");
         assert_eq!(get("access_type"), "offline");
         assert_eq!(get("scope"), SCOPES);
+        assert!(url.query_pairs().all(|(k, _)| k != "login_hint"));
         let redirect = get("redirect_uri");
         let state = get("state");
         tokio::spawn(async move {
+            // A spare connection that never sends anything, as browsers do.
+            let port = redirect.rsplit(':').next().unwrap().to_owned();
+            let _idle = TcpStream::connect(format!("127.0.0.1:{port}"))
+                .await
+                .unwrap();
             let http = reqwest::Client::new();
             let _ = http.get(format!("{redirect}/favicon.ico")).send().await;
             let answer = if approve {
@@ -456,6 +477,7 @@ mod tests {
         let signed = sign_in(
             &endpoints(&base),
             &client(),
+            None,
             |url| browser(url, true),
             &Notify::new(),
         )
@@ -477,6 +499,7 @@ mod tests {
         let denied = sign_in(
             &endpoints(&base),
             &client(),
+            None,
             |url| browser(url, false),
             &Notify::new(),
         )
@@ -485,11 +508,25 @@ mod tests {
 
         let cancel = Notify::new();
         cancel.notify_one();
-        let cancelled = sign_in(&endpoints(&base), &client(), |_| Ok(()), &cancel).await;
+        let cancelled = sign_in(&endpoints(&base), &client(), None, |_| Ok(()), &cancel).await;
         assert!(matches!(cancelled, Err(GoogleError::Cancelled)));
 
         let revoked = refresh(&endpoints(&base), &client(), "1//old").await;
         assert!(matches!(revoked, Err(GoogleError::Revoked)));
+    }
+
+    #[test]
+    fn reconnect_preselects_the_account() {
+        let url = authorize_url(
+            &Endpoints::google(),
+            "id",
+            "http://127.0.0.1:1",
+            "st",
+            "ch",
+            Some("me@gmail.com"),
+        )
+        .unwrap();
+        assert!(url.contains("login_hint=me%40gmail.com"));
     }
 
     #[test]

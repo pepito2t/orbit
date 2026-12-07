@@ -114,7 +114,8 @@ describe("MailView", () => {
     expect(await screen.findByRole("img", { name: "Étoile" })).toBeTruthy();
     await waitFor(() => expect(calls).toEqual([["star", true]]));
 
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Signal" }), { key: "#" });
+    // Swiss keyboard: "#" comes with ⌥.
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Signal" }), { key: "#", altKey: true });
     await waitFor(() => expect(calls).toContain("trash"));
     await waitFor(() => expect(toast()?.message).toContain("corbeille"));
     await undoLast();

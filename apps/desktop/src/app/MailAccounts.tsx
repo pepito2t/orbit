@@ -112,7 +112,12 @@ export function MailAccounts(): JSX.Element {
                   </span>
                 </div>
                 <Show when={account.google && account.last_error}>
-                  <GoogleButton label="Reconnecter" onError={setError} small />
+                  <GoogleButton
+                    label="Reconnecter"
+                    onError={setError}
+                    email={account.email}
+                    small
+                  />
                 </Show>
                 <Show
                   when={toRemove()?.id === account.id}
@@ -166,6 +171,8 @@ function GoogleButton(props: {
   label: string;
   onError: (message: string | null) => void;
   small?: boolean;
+  /** Reconnecting this address: Google preselects it. */
+  email?: string;
 }): JSX.Element {
   const [waiting, setWaiting] = createSignal(false);
 
@@ -173,7 +180,7 @@ function GoogleButton(props: {
     setWaiting(true);
     props.onError(null);
     try {
-      await commands.connectGoogle();
+      await commands.connectGoogle(props.email ?? null);
       notifyDataChanged();
     } catch (failure) {
       console.error("connect_google failed", failure);

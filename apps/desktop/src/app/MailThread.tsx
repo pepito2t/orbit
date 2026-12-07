@@ -110,7 +110,9 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
+    if (isEditable(event.target)) return;
+    // "#" is typed with ⌥ on Swiss and French Mac keyboards: let it through.
+    if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
     const run: Record<string, () => void> = {
       r: () => reply(false),
       R: () => reply(true),

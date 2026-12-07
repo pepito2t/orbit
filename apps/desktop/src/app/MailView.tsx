@@ -25,7 +25,7 @@ export const MAIL_KEYS = [
   { keys: ["3"], title: "Archivées" },
   { keys: ["e"], title: "Archiver" },
   { keys: ["s"], title: "Étoile" },
-  { keys: ["#"], title: "Corbeille" },
+  { keys: ["#"], title: "Corbeille (ou ⌫)" },
   { keys: ["m"], title: "Classer l'expéditeur dans l'autre onglet" },
   { keys: ["c"], title: "Nouveau message" },
 ];
@@ -114,6 +114,10 @@ export function MailView(props: MailViewProps): JSX.Element {
 
   const [starOverride, setStarOverride] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const isStarred = (thread: ThreadView) => starOverride().get(thread.id) ?? thread.starred;
+  // Fresh data from the store (a star changed on the phone) replaces local guesses.
+  createEffect(() => {
+    if (threads.state === "ready") setStarOverride(new Map());
+  });
 
   const toggleStar = async (thread: ThreadView) => {
     const starred = !isStarred(thread);
@@ -183,7 +187,8 @@ export function MailView(props: MailViewProps): JSX.Element {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // "#" is typed with ⌥ on Swiss and French Mac keyboards: let it through.
+    if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
       return;
     }
@@ -197,7 +202,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       void refile(thread);
     } else if (event.key === "s" && thread) {
       void toggleStar(thread);
-    } else if (event.key === "#" && thread) {
+    } else if ((event.key === "#" || event.key === "Backspace") && thread) {
       void trash(thread);
     } else if (event.key === "c") {
       setComposing({ to: "", cc: "", subject: "", replyTo: null });

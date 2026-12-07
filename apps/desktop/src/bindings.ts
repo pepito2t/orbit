@@ -79,7 +79,7 @@ export const commands = {
 	 *  created, or, if this address is already in Orbit (app password, expired sign-in), switched
 	 *  to Google in place: its conversations stay.
 	 */
-	connectGoogle: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", undefined, options),
+	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 };
 

@@ -229,14 +229,55 @@ fn has_flag(fetch: &async_imap::types::Fetch, wanted: async_imap::types::Flag<'_
     fetch.flags().any(|flag| flag == wanted)
 }
 
-/// Gmail labels, with IMAP quoting undone: the parser keeps `"\\Inbox"` escaped.
+/// Gmail labels for display: IMAP quoting undone (the parser keeps `"\\Inbox"` escaped) and
+/// accents decoded (labels come in modified UTF-7, like folder names).
 fn labels(fetch: &async_imap::types::Fetch) -> Option<Vec<String>> {
     fetch.gmail_labels().map(|labels| {
         labels
             .iter()
-            .map(|label| label.replace("\\\\", "\\").replace("\\\"", "\""))
+            .map(|label| decode_modified_utf7(&label.replace("\\\\", "\\").replace("\\\"", "\"")))
             .collect()
     })
+}
+
+/// RFC 3501 modified UTF-7: `&AOk-` is "é", `&-` is "&". Anything malformed is kept as is.
+pub fn decode_modified_utf7(text: &str) -> String {
+    use base64::Engine;
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('-') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let chunk = &after[..end];
+        if chunk.is_empty() {
+            out.push('&');
+        } else {
+            let decoded = base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(chunk.replace(',', "/"))
+                .ok()
+                .filter(|bytes| bytes.len() % 2 == 0)
+                .and_then(|bytes| {
+                    let units: Vec<u16> = bytes
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|pair| u16::from_be_bytes(*pair))
+                        .collect();
+                    String::from_utf16(&units).ok()
+                });
+            match decoded {
+                Some(decoded) => out.push_str(&decoded),
+                None => out.push_str(&rest[start..start + 1 + end + 1]),
+            }
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Gmail announces its extensions (labels, categories): everything Gmail-specific is gated on it.
@@ -536,7 +577,9 @@ mod tests {
 * LIST (\\Drafts \\HasNoChildren) \"/\" \"[Gmail]/Brouillons\"\r\n";
 
     /// Answers LOGIN, AUTHENTICATE XOAUTH2 (accepting only `token`) and LIST like Gmail.
-    async fn fake_gmail<S>(stream: S, token: &'static str)
+    type CommandLog = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    async fn fake_gmail<S>(stream: S, token: &'static str, log: CommandLog)
     where
         S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
     {
@@ -546,6 +589,7 @@ mod tests {
         writer.write_all(b"* OK Gimap ready\r\n").await.unwrap();
         while let Ok(Some(line)) = lines.next_line().await {
             let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+            log.lock().unwrap().push(command.to_owned());
             let reply = if command.starts_with("AUTHENTICATE XOAUTH2") {
                 writer.write_all(b"+ \r\n").await.unwrap();
                 let sent = lines.next_line().await.unwrap().unwrap_or_default();
@@ -592,14 +636,16 @@ mod tests {
         }
     }
 
-    async fn fake_gmail_on_port(token: &'static str) -> u16 {
+    async fn fake_gmail_on_port(token: &'static str) -> (u16, CommandLog) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        let log = CommandLog::default();
+        let shared = log.clone();
         tokio::spawn(async move {
             let (stream, _) = listener.accept().await.unwrap();
-            fake_gmail(stream, token).await;
+            fake_gmail(stream, token, shared).await;
         });
-        port
+        (port, log)
     }
 
     fn google(port: u16, token: &str) -> ServerConfig {
@@ -614,14 +660,14 @@ mod tests {
 
     #[tokio::test]
     async fn signs_in_with_an_oauth_token() {
-        let port = fake_gmail_on_port("ya29.good").await;
+        let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
         assert_eq!(find_folders(&mut session).await.unwrap().inbox, "INBOX");
     }
 
     #[tokio::test]
     async fn reads_gmail_stars_labels_and_categories() {
-        let port = fake_gmail_on_port("ya29.good").await;
+        let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
         assert!(is_gmail(&mut session).await.unwrap());
         let (validity, listed) = list_messages(&mut session, "INBOX", 1, true).await.unwrap();
@@ -644,9 +690,51 @@ mod tests {
         assert_eq!(noise, std::collections::HashSet::from([7]));
     }
 
+    #[test]
+    fn decodes_accented_gmail_labels() {
+        assert_eq!(
+            decode_modified_utf7("Messages envoy&AOk-s"),
+            "Messages envoyés"
+        );
+        assert_eq!(decode_modified_utf7("R&AOk-sum&AOk-"), "Résumé");
+        assert_eq!(decode_modified_utf7("A&-B"), "A&B");
+        assert_eq!(decode_modified_utf7("Clients"), "Clients");
+        assert_eq!(decode_modified_utf7("bad&zz"), "bad&zz");
+    }
+
+    #[tokio::test]
+    async fn on_gmail_trash_and_unarchive_only_copy() {
+        let (port, log) = fake_gmail_on_port("ya29.good").await;
+        let mut session = connect(&google(port, "ya29.good")).await.unwrap();
+        trash_message(&mut session, "INBOX", 7, "[Gmail]/Trash")
+            .await
+            .unwrap();
+        restore_to_inbox(&mut session, "[Gmail]/All Mail", 7, "INBOX")
+            .await
+            .unwrap();
+        set_flagged(&mut session, "INBOX", 7, true).await.unwrap();
+        let commands = log.lock().unwrap().clone();
+        assert_eq!(
+            commands
+                .iter()
+                .filter(|c| c.starts_with("UID COPY 7"))
+                .count(),
+            2
+        );
+        assert!(commands
+            .iter()
+            .any(|c| c.starts_with("UID STORE 7 +FLAGS.SILENT (\\Flagged)")));
+        for forbidden in ["MOVE", "EXPUNGE", "Deleted"] {
+            assert!(
+                commands.iter().all(|c| !c.contains(forbidden)),
+                "{forbidden} sent to Gmail: {commands:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn a_refused_token_fails_cleanly_instead_of_hanging() {
-        let port = fake_gmail_on_port("ya29.good").await;
+        let (port, _) = fake_gmail_on_port("ya29.good").await;
         let attempt = tokio::time::timeout(
             std::time::Duration::from_secs(5),
             connect(&google(port, "ya29.expired")),
@@ -659,7 +747,7 @@ mod tests {
     #[tokio::test]
     async fn finds_localized_gmail_folders_by_attribute() {
         let (client_side, server_side) = tokio::io::duplex(16 * 1024);
-        tokio::spawn(fake_gmail(server_side, "unused"));
+        tokio::spawn(fake_gmail(server_side, "unused", CommandLog::default()));
         let stream: Box<dyn Io> = Box::new(client_side);
         let mut client = async_imap::Client::new(stream);
         client.read_response().await.unwrap();

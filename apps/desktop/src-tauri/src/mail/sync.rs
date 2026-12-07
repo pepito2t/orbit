@@ -356,14 +356,18 @@ async fn store_message(
         address: String::new(),
     });
     let outgoing = role == "sent" || from.address.eq_ignore_ascii_case(&account.email);
-    // The user's rule for this sender wins, then Gmail's category, then header heuristics.
+    // The user's rule for this sender wins, then Gmail's category or the header heuristics.
     // (A conversation the user wrote in stays Signal: the store enforces that.)
     let category = match store.mail().sender_rule(&from.address).await? {
         Some(rule) => rule,
-        None => gmail_category
-            .unwrap_or_else(|| classify(&parsed))
-            .as_str()
-            .to_owned(),
+        // Either Gmail or the headers saying Noise is enough: Gmail's category search can
+        // miss a message, and a newsletter must not land in Signal for that.
+        None => match (gmail_category, classify(&parsed)) {
+            (Some(Category::Noise), _) | (_, Category::Noise) => Category::Noise,
+            _ => Category::Signal,
+        }
+        .as_str()
+        .to_owned(),
     };
     let sent_at = parsed
         .date
@@ -474,6 +478,7 @@ mod tests {
         // Gmail-shaped names: spaces and brackets must survive quoting in every command.
         admin.create("[Gmail]/All Mail").await.ok();
         admin.create("[Gmail]/Sent Mail").await.ok();
+        admin.create("Trash").await.ok();
         // Another test may have made an "Archive" folder: use whichever Orbit picks.
         let archive_folder = find_folders(&mut admin).await.unwrap().archive.unwrap();
 
@@ -549,6 +554,34 @@ mod tests {
             .unwrap();
         sync_account(&store, &account, &secret()).await.unwrap();
         assert!(find_by_message_id(&mut admin, "INBOX", &relance_id)
+            .await
+            .unwrap()
+            .is_some());
+
+        // Starred in Orbit: the server gets the flag.
+        store
+            .mail()
+            .set_thread_starred(relance, true)
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let uid = find_by_message_id(&mut admin, "INBOX", &relance_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let (_, listed) = list_messages(&mut admin, "INBOX", uid, false)
+            .await
+            .unwrap();
+        assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
+
+        // Trashed in Orbit: moved to the server's Trash.
+        store.mail().trash_thread(relance).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(find_by_message_id(&mut admin, "INBOX", &relance_id)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(find_by_message_id(&mut admin, "Trash", &relance_id)
             .await
             .unwrap()
             .is_some());
