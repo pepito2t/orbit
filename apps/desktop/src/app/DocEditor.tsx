@@ -92,8 +92,32 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     setSaveState("reloaded");
   };
 
+  /**
+   * A newer version of an Orbit doc (another device, through sync): merged into the open
+   * CRDT, so text typed here and not yet saved stays. Returns false when it cannot be
+   * merged (no snapshot: Markdown written by Claude), and the caller reloads instead.
+   */
+  const absorb = async (payload: DocPayload_Serialize): Promise<boolean> => {
+    if (!editor || !loroDoc || payload.vault || !payload.snapshot) return false;
+    loroDoc.import(new Uint8Array(payload.snapshot));
+    version = payload.version;
+    // Let the Loro binding redraw before reading the merged text.
+    await Promise.resolve();
+    setSaveState("reloaded");
+    // The stored Markdown lags after a merge: save the merged text.
+    if (editor.getMarkdown() !== payload.markdown) {
+      lastSaved = payload.markdown;
+      clearTimeout(timer);
+      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+    } else {
+      lastSaved = payload.markdown;
+    }
+    return true;
+  };
+
   const reloadFromDisk = async () => {
-    showPayload(await commands.getDoc(props.blockId));
+    const payload = await commands.getDoc(props.blockId);
+    if (!(await absorb(payload))) showPayload(payload);
   };
 
   const save = async () => {
@@ -183,6 +207,11 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       (payload) => {
         const incoming = payload.vault ? payload.vault.modified_ms : payload.version;
         if (!editor || incoming === version) return;
+        // Orbit docs merge: nothing typed here is lost, unsaved or not.
+        if (!payload.vault && payload.snapshot && loroDoc) {
+          void absorb(payload);
+          return;
+        }
         // Real unsaved edits here win for now; their save will be refused and reload this text.
         if (editor.getMarkdown() !== lastSaved) return;
         clearTimeout(timer);

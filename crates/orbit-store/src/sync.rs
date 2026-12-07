@@ -108,6 +108,9 @@ async fn block_is_synced(
 enum Local {
     Missing,
     Skip,
+    /// Must be synced but cannot be sent yet: an Orbit doc written as Markdown only
+    /// (Claude through MCP). It stays pending until the editor rebuilds its CRDT.
+    Hold,
     Fields(Fields),
 }
 
@@ -194,8 +197,8 @@ async fn read_local(
                     .await?;
             return Ok(match row {
                 None => Local::Missing,
-                // Vault notes have no snapshot: their file is the truth.
-                Some((None, _)) => Local::Skip,
+                // Vault notes were filtered out above; no snapshot here means Markdown only.
+                Some((None, _)) => Local::Hold,
                 Some((Some(snapshot), markdown)) => {
                     let mut fields = Fields::new();
                     fields.insert("snapshot".into(), Value::String(STANDARD.encode(snapshot)));
@@ -297,6 +300,7 @@ impl SqliteSync {
         for (entity, key, version) in entries {
             let base = base_of(&mut transaction, &entity, &key).await?;
             let change = match read_local(&mut transaction, &entity, &key).await? {
+                Local::Hold => continue,
                 Local::Skip => None,
                 // Deleted before ever reaching the server: nothing to tell it.
                 Local::Missing if base.as_ref().is_none_or(|(data, _)| data.is_none()) => None,
@@ -544,8 +548,14 @@ impl SqliteSync {
                     .await?;
             }
             (DOC, Some(fields)) => {
-                self.apply_doc(transaction, &record.key, &fields, pending)
+                let taken = self
+                    .apply_doc(transaction, &record.key, &fields, pending)
                     .await?;
+                if !taken {
+                    // Not taken: keep the old base, so this side's next push is refused and
+                    // merged instead of overwriting the server's version.
+                    return Ok(());
+                }
             }
             _ => {}
         }
@@ -650,9 +660,9 @@ impl SqliteSync {
         id: &str,
         fields: &Fields,
         pending: bool,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         if !block_is_synced(transaction, id).await? {
-            return Ok(());
+            return Ok(true);
         }
         let remote = STANDARD
             .decode(text(fields, "snapshot").unwrap_or_default())
@@ -669,6 +679,9 @@ impl SqliteSync {
             Some((Some(local), markdown)) if pending => {
                 (merge_snapshots(&local, &remote)?, markdown)
             }
+            // Written as Markdown only (Claude through MCP) and not sent yet: never replace it.
+            // Opening it rebuilds the CRDT, and the next push is merged with this version.
+            Some((None, _)) if pending => return Ok(false),
             _ => (remote, remote_markdown.to_owned()),
         };
         sqlx::query(
@@ -682,7 +695,7 @@ impl SqliteSync {
         .bind(to_millis(OffsetDateTime::now_utc()))
         .execute(&mut **transaction)
         .await?;
-        Ok(())
+        Ok(true)
     }
 
     /// Where the last pull stopped, for this server. Another server starts from zero.

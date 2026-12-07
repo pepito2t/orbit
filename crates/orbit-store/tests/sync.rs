@@ -345,3 +345,34 @@ async fn a_delete_wins_over_an_edit_made_meanwhile() {
     assert!(a.blocks().get(task.id).await.unwrap().is_none());
     assert!(b.blocks().get(task.id).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn text_claude_wrote_is_never_replaced_by_a_pull() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Plan").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    // On B, Claude appends through MCP: Markdown only, no CRDT yet.
+    b.docs()
+        .save(
+            &DocContent {
+                block_id: doc.id,
+                snapshot: None,
+                markdown: "Plan\n\nNote de Claude".into(),
+                updated_at: now(),
+            },
+            &[],
+        )
+        .await
+        .unwrap();
+    write_doc(&a, doc.id, fixture("doc-a.loro"), "Plan de lancement").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    let on_b = b.docs().get(doc.id).await.unwrap().unwrap();
+    assert_eq!(
+        on_b.markdown, "Plan\n\nNote de Claude",
+        "kept until the editor merges it"
+    );
+}

@@ -138,4 +138,59 @@ describe("DocEditor with outside writes", () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(saves).toBe(0);
   });
+
+  it("merges a version from another device into the open doc", async () => {
+    // The doc as both devices had it, then another device adds a paragraph.
+    const base = new LoroDoc();
+    const first = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc: base, wikiTargets: new Map() }),
+    });
+    first.commands.setContent("Plan de lancement", { contentType: "markdown" });
+    base.commit();
+    const basePayload = {
+      snapshot: Array.from(base.export({ mode: "snapshot" })),
+      markdown: first.getMarkdown(),
+      vault: null,
+      version: 1000,
+    };
+    first.destroy();
+    const other = LoroDoc.fromSnapshot(new Uint8Array(basePayload.snapshot));
+    const second = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc: other, wikiTargets: new Map() }),
+    });
+    second.commands.setContent("Plan de lancement\n\nAjouté sur le portable", {
+      contentType: "markdown",
+    });
+    other.commit();
+    const remote = {
+      snapshot: Array.from(other.export({ mode: "snapshot" })),
+      // The store keeps the old Markdown after a merge: the editor must save the new one.
+      markdown: basePayload.markdown,
+      vault: null,
+      version: 2000,
+    };
+    second.destroy();
+
+    const saved: { markdown: string; version: number | null }[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { markdown, expectedModifiedMs } = args as {
+          markdown: string;
+          expectedModifiedMs: number | null;
+        };
+        saved.push({ markdown, version: expectedModifiedMs });
+        return 3000;
+      }
+      return command === "block_summaries" ? [] : null;
+    });
+    const [payload, setPayload] = createSignal(basePayload);
+    render(() => <DocEditor blockId={A} payload={payload()} />);
+    const content = await screen.findByLabelText("Contenu");
+    setPayload(remote);
+    await waitFor(() => expect(content.textContent).toContain("Ajouté sur le portable"));
+    await waitFor(() => expect(saved.at(-1)?.markdown).toContain("Ajouté sur le portable"));
+    expect(saved.at(-1)?.version).toBe(2000);
+  });
 });
