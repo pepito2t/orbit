@@ -337,7 +337,7 @@ async fn mail_matching_a_search_does_not_hide_the_docs() {
     for n in 0..3 {
         let mail = Block::new(
             BlockKind::MailThread,
-            &format!("Budget mail {n}"),
+            format!("Budget mail {n}"),
             OffsetDateTime::now_utc(),
         );
         store.blocks().insert(&mail).await.unwrap();
