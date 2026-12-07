@@ -33,11 +33,15 @@ fn temp(label: &str) -> PathBuf {
     dir
 }
 
-fn rand_suffix() -> u128 {
-    std::time::SystemTime::now()
+/// Unique per test run: the clock alone collides when tests start in the same microsecond.
+fn rand_suffix() -> String {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
-        .as_nanos()
+        .as_nanos();
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{nanos}-{n}")
 }
 
 /// A repository with a commit, its own identity, and no hooks or signing from the machine.
