@@ -1152,13 +1152,35 @@ impl SqliteMail {
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {
+        self.pending_after(account, 0, -1).await
+    }
+
+    /// The first change waiting after pending id `after`, read fresh: an action sent earlier in
+    /// the same pass may have moved its message.
+    pub async fn next_pending(
+        &self,
+        account: Uuid,
+        after: i64,
+    ) -> Result<Option<PendingAction>, StoreError> {
+        Ok(self.pending_after(account, after, 1).await?.pop())
+    }
+
+    /// `limit` -1: all of them.
+    async fn pending_after(
+        &self,
+        account: Uuid,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<PendingAction>, StoreError> {
         let rows: Vec<PendingRow> = sqlx::query_as(
             "SELECT p.id, p.message_id AS message, p.action, m.folder, m.uid,
                         m.message_id AS header_id
                  FROM mail_pending p JOIN mail_messages m ON m.id = p.message_id
-                 WHERE m.account_id = ? ORDER BY p.id",
+                 WHERE m.account_id = ? AND p.id > ? ORDER BY p.id LIMIT ?",
         )
         .bind(account.to_string())
+        .bind(after)
+        .bind(limit)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()

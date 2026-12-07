@@ -122,8 +122,8 @@ async fn uid_of(
 }
 
 /// Sends the changes made in Orbit since the last pass. An action that can no longer apply
-/// (message gone, no Archive folder, server without MOVE) is dropped; a network error stops
-/// the pass so the action is retried next time.
+/// (message gone, folder renamed or deleted, no Archive folder, server without MOVE) is dropped;
+/// a network error stops the pass so the action is retried next time.
 async fn send_pending(
     store: &Store,
     session: &mut ImapSession,
@@ -131,7 +131,9 @@ async fn send_pending(
     folders: &Folders,
 ) -> Result<Option<String>, SyncError> {
     let mut warning = None;
-    for action in store.mail().pending(account).await? {
+    let mut after = 0;
+    while let Some(action) = store.mail().next_pending(account, after).await? {
+        after = action.id;
         // Archived from another device: Orbit does not know where it went; Archive is likeliest.
         let folder = action.folder.clone().or_else(|| {
             (action.action == ACTION_UNARCHIVE)
@@ -142,67 +144,76 @@ async fn send_pending(
             store.mail().finish_pending(&action, None).await?;
             continue;
         };
-        let target = match action.action.as_str() {
-            ACTION_ARCHIVE => folders.archive.as_deref(),
-            ACTION_UNARCHIVE => Some(folders.inbox.as_str()),
-            ACTION_TRASH => folders.trash.as_deref(),
-            _ => None,
-        };
-        let result = match (action.action.as_str(), target) {
-            (ACTION_SEEN, _) => match action.uid {
-                Some(uid) => set_seen(session, &folder, uid, true).await.map(|()| None),
-                None => Ok(None),
-            },
-            (ACTION_STAR | ACTION_UNSTAR, _) => match action.uid {
-                Some(uid) => set_flagged(session, &folder, uid, action.action == ACTION_STAR)
-                    .await
-                    .map(|()| None),
-                None => Ok(None),
-            },
-            (ACTION_TRASH, Some(target)) => match uid_of(session, &action, &folder).await? {
-                Some(uid) => trash_message(session, &folder, uid, target)
-                    .await
-                    .map(|()| Some(target)),
-                None => Ok(None),
-            },
-            (ACTION_TRASH, None) => {
-                warning =
-                    Some("Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.".into());
-                Ok(None)
-            }
-            (ACTION_ARCHIVE, Some(target)) => match uid_of(session, &action, &folder).await? {
-                Some(uid) => move_message(session, &folder, uid, target)
-                    .await
-                    .map(|()| Some(target)),
-                None => Ok(None),
-            },
-            (ACTION_UNARCHIVE, Some(target)) => match uid_of(session, &action, &folder).await? {
-                Some(uid) => restore_to_inbox(session, &folder, uid, target)
-                    .await
-                    .map(|()| Some(target)),
-                None => Ok(None),
-            },
-            (ACTION_ARCHIVE, None) => {
-                warning = Some(
-                    "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.".into(),
-                );
-                Ok(None)
-            }
-            (other, _) => {
-                tracing::warn!(action = other, "mail action dropped: nowhere to apply it");
-                Ok(None)
-            }
-        };
-        match result {
+        match apply(session, &action, &folder, folders, &mut warning).await {
             Ok(moved_to) => store.mail().finish_pending(&action, moved_to).await?,
-            Err(MailError::Unsupported(reason)) => {
-                tracing::warn!(%reason, "mail action dropped");
+            Err(error) if error.is_refused() || matches!(error, MailError::Unsupported(_)) => {
+                tracing::warn!(%error, action = %action.action, "mail action dropped");
                 store.mail().finish_pending(&action, None).await?;
             }
             Err(error) => return Err(error.into()),
         }
     }
     Ok(warning)
+}
+
+/// Applies one action on the server. Returns the folder the message moved to, if it moved.
+async fn apply<'a>(
+    session: &mut ImapSession,
+    action: &PendingAction,
+    folder: &str,
+    folders: &'a Folders,
+    warning: &mut Option<String>,
+) -> Result<Option<&'a str>, MailError> {
+    let target = match action.action.as_str() {
+        ACTION_ARCHIVE => folders.archive.as_deref(),
+        ACTION_UNARCHIVE => Some(folders.inbox.as_str()),
+        ACTION_TRASH => folders.trash.as_deref(),
+        _ => None,
+    };
+    match (action.action.as_str(), target) {
+        (ACTION_SEEN, _) => match uid_of(session, action, folder).await? {
+            Some(uid) => set_seen(session, folder, uid, true).await.map(|()| None),
+            None => Ok(None),
+        },
+        (ACTION_STAR | ACTION_UNSTAR, _) => match uid_of(session, action, folder).await? {
+            Some(uid) => set_flagged(session, folder, uid, action.action == ACTION_STAR)
+                .await
+                .map(|()| None),
+            None => Ok(None),
+        },
+        (ACTION_TRASH, Some(target)) => match uid_of(session, action, folder).await? {
+            Some(uid) => trash_message(session, folder, uid, target)
+                .await
+                .map(|()| Some(target)),
+            None => Ok(None),
+        },
+        (ACTION_TRASH, None) => {
+            *warning = Some("Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.".into());
+            Ok(None)
+        }
+        (ACTION_ARCHIVE, Some(target)) => match uid_of(session, action, folder).await? {
+            Some(uid) => move_message(session, folder, uid, target)
+                .await
+                .map(|()| Some(target)),
+            None => Ok(None),
+        },
+        (ACTION_UNARCHIVE, Some(target)) => match uid_of(session, action, folder).await? {
+            Some(uid) => restore_to_inbox(session, folder, uid, target)
+                .await
+                .map(|()| Some(target)),
+            None => Ok(None),
+        },
+        (ACTION_ARCHIVE, None) => {
+            *warning = Some(
+                "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.".into(),
+            );
+            Ok(None)
+        }
+        (other, _) => {
+            tracing::warn!(action = other, "mail action dropped: nowhere to apply it");
+            Ok(None)
+        }
+    }
 }
 
 async fn sync_folder(
@@ -452,6 +463,116 @@ mod tests {
     async fn archived(store: &Store, id: Uuid) -> bool {
         use orbit_core::ports::BlockRepository;
         store.blocks().get(id).await.unwrap().unwrap().is_archived()
+    }
+
+    /// Alice's mailbox: Bob's is used by the test above, and both run at once.
+    async fn alice() -> (Store, MailAccount) {
+        let store = Store::in_memory().await.unwrap();
+        let account = MailAccount {
+            id: Uuid::now_v7(),
+            name: "Alice".into(),
+            email: "alice@orbit.test".into(),
+            username: "alice@orbit.test".into(),
+            imap: local(3143),
+            smtp: local(3025),
+            created_at: OffsetDateTime::now_utc(),
+            last_sync_at: None,
+            last_error: None,
+            auth: "password".into(),
+            avatar: None,
+            scopes: String::new(),
+        };
+        store.mail().add_account(&account).await.unwrap();
+        (store, account)
+    }
+
+    async fn thread_titled(store: &Store, subject: &str, archived: bool) -> Option<Uuid> {
+        store
+            .mail()
+            .threads("signal", archived, None, 500)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|thread| thread.subject == subject)
+            .map(|thread| thread.id)
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the GreenMail container"]
+    async fn an_action_on_a_vanished_folder_does_not_block_new_mail() {
+        let run = std::process::id();
+        let (store, account) = alice().await;
+        let stale = IncomingMail {
+            folder: Some(format!("Disparu {run}")),
+            uid: Some(1),
+            message_id: Some(format!("disparu-{run}@orbit.test")),
+            thread_key: format!("disparu-{run}"),
+            thread_title: "Disparu".into(),
+            subject: "Disparu".into(),
+            from: MailAddress {
+                name: None,
+                address: "camille@orbit.test".into(),
+            },
+            to: Vec::new(),
+            cc: Vec::new(),
+            references: Vec::new(),
+            sent_at: OffsetDateTime::now_utc(),
+            body: String::new(),
+            attachments: Vec::new(),
+            truncated: false,
+            seen: true,
+            outgoing: false,
+            category: "signal".into(),
+            flagged: false,
+            labels: Vec::new(),
+        };
+        let thread = store
+            .mail()
+            .ingest(account.id, &stale)
+            .await
+            .unwrap()
+            .unwrap()
+            .thread_id;
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+
+        let subject = format!("Toujours là {run}");
+        deliver("alice@orbit.test", &subject).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+        assert!(thread_titled(&store, &subject, false).await.is_some());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the GreenMail container"]
+    async fn a_star_after_an_archive_in_the_same_pass_reaches_the_moved_message() {
+        let run = std::process::id();
+        let (store, account) = alice().await;
+        let config = server_config(&account.imap, &account.username, &secret());
+        let mut admin = connect(&config).await.unwrap();
+        admin.create("Archive").await.ok();
+        let archive = find_folders(&mut admin).await.unwrap().archive.unwrap();
+
+        let subject = format!("Étoile {run}");
+        deliver("alice@orbit.test", &subject).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = thread_titled(&store, &subject, false).await.unwrap();
+        store.mail().set_thread_archived(thread, true).await.unwrap();
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+
+        let message_id = store.mail().thread_messages(thread).await.unwrap()[0]
+            .message_id
+            .clone()
+            .unwrap();
+        let uid = find_by_message_id(&mut admin, &archive, &message_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let (_, listed) = list_messages(&mut admin, &archive, uid, false).await.unwrap();
+        assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
+        admin.logout().await.ok();
     }
 
     #[tokio::test]

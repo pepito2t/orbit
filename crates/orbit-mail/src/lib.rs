@@ -94,6 +94,13 @@ pub enum MailError {
     Unsupported(String),
 }
 
+impl MailError {
+    /// The server answered NO (a folder renamed or gone…): that command failed, the session is fine.
+    pub fn is_refused(&self) -> bool {
+        matches!(self, MailError::Imap(async_imap::error::Error::No(_)))
+    }
+}
+
 pub(crate) fn is_loopback(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]")
 }
@@ -101,6 +108,15 @@ pub(crate) fn is_loopback(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_no_answer_counts_as_refused() {
+        let no = MailError::Imap(async_imap::error::Error::No("[NONEXISTENT] Unknown".into()));
+        assert!(no.is_refused());
+        let closed = MailError::Imap(async_imap::error::Error::ConnectionLost);
+        assert!(!closed.is_refused());
+        assert!(!MailError::Login("refused".into()).is_refused());
+    }
 
     #[test]
     fn debug_output_hides_the_password() {
