@@ -48,6 +48,9 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | Touche | Action |
 |---|---|
 | `⌘K` | Palette de commandes et recherche de blocks |
+| `/` | Recherche plein texte (`l` aperçu, `h` fermer) |
+| `e` / `f` / `⌘Z` (Home) | Fait ou archiver / filtres / annuler |
+| `g n` | Notifications |
 | `?` | Aide des raccourcis |
 | `g h` / `g m` / `g d` / `g t` | Home / Mail / Docs / Tâches |
 | `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
@@ -71,9 +74,9 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 |---|---|---|
 | 0 | Fondations | ✅ |
 | 1 | Shell keyboard-first | ✅ |
-| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ en revue |
-| 3 | Sync multi-appareils (serveur Dokploy) | — |
-| 4 | Recherche unifiée, Home | — |
+| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
+| 3 | Sync multi-appareils (serveur Dokploy) | en attente d'infos (Postgres, domaine, auth) |
+| 4 | Recherche unifiée, Home, notifications | ✅ en revue |
 | 5 | Email | — |
 | 6 | Calendrier (Google, Microsoft, CalDAV) | — |
 | 7 | Forges Git (GitHub / GitLab multi-comptes) | — |

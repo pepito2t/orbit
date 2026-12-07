@@ -1,5 +1,21 @@
 # Changelog
 
+## Phase 4 — Recherche unifiée, Home, notifications
+
+Démo (`pnpm dev`) :
+
+1. `/` ouvre la recherche dans le split actif. Tape (les résultats suivent la frappe, sans tenir compte des accents) ; `"…"` cherche une phrase exacte ; filtre par type ou par tag (au moins un / tous).
+2. `↓` passe aux résultats, `l` ouvre l'aperçu du contenu, `h` le ferme, `Entrée` ouvre.
+3. Home : le fil du travail ouvert, avec un point pour ce qui est non lu. `e` termine une tâche (ou archive un doc), `⌘Z` annule, `f` donne le focus aux filtres (Non lu / Lu / Tout, types).
+4. Mets une échéance à aujourd'hui sur une tâche : après 9 h, une notification arrive (système et centre). La cloche du rail affiche le nombre de non-lues ; `g n` ouvre le panneau, `Entrée` ouvre la tâche.
+5. Réglages → Notifications : Système / Dans Orbit / Muet, Ne pas déranger, notification de test.
+
+Livré :
+
+- `orbit-search` (tantivy) et bench reproductible : `cargo bench -p orbit-search`, **p95 = 4 ms sur 50 000 blocks** (budget 50 ms) (ADR 0011).
+- Indexation incrémentale par triggers SQL, qui couvre l'app, la synchro des coffres et le serveur MCP.
+- Home actionnable avec lu / non lu, mise à jour optimiste et annulation ; centre de notifications et rappels d'échéance (ADR 0012).
+
 ## Phase 2 — Docs, tâches, @mentions, coffres Markdown
 
 Démo (`pnpm dev`) :
