@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::changes::mark_seen;
 use crate::error::CommandError;
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -205,6 +206,7 @@ pub async fn save_doc(
     store.docs().save(&content, &links).await?;
     block.updated_at = now;
     store.blocks().update(&block).await?;
+    mark_seen(&store).await;
     Ok(written_ms)
 }
 
@@ -296,6 +298,7 @@ pub async fn import_markdown(
         updated_at: now,
     };
     store.docs().save(&content, &links).await?;
+    mark_seen(&store).await;
     Ok(Some(block))
 }
 

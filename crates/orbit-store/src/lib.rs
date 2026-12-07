@@ -67,6 +67,14 @@ impl Store {
         Ok(Self { pool })
     }
 
+    /// Grows on every write to the workspace, whichever process made it.
+    pub async fn change_version(&self) -> Result<i64, StoreError> {
+        let (version,): (i64,) = sqlx::query_as("SELECT version FROM change_counter WHERE id = 1")
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(version)
+    }
+
     pub fn blocks(&self) -> SqliteBlocks {
         SqliteBlocks::new(self.pool.clone())
     }

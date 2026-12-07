@@ -2498,6 +2498,7 @@ dependencies = [
  "notify",
  "orbit-core",
  "orbit-docs",
+ "orbit-mcp",
  "orbit-store",
  "serde",
  "serde_json",

@@ -321,3 +321,24 @@ async fn reopening_backfills_search_titles_of_older_rows() {
     drop(reopened);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn every_write_bumps_the_change_version() {
+    let store = store().await;
+    let start = store.change_version().await.unwrap();
+    let mut block = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let after_insert = store.change_version().await.unwrap();
+    assert!(after_insert > start);
+
+    block.rename("Plan v2", now());
+    store.blocks().update(&block).await.unwrap();
+    assert!(store.change_version().await.unwrap() > after_insert);
+
+    let before_read = store.change_version().await.unwrap();
+    store.blocks().list(None, 10).await.unwrap();
+    assert_eq!(
+        store.change_version().await.unwrap(),
+        before_read,
+        "reads do not count"
+    );
+}

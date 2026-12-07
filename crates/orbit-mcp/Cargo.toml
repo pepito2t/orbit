@@ -14,11 +14,12 @@ schemars = "1"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-std"] }
+time.workspace = true
+tokio = { workspace = true, features = ["fs", "io-std"] }
 tracing.workspace = true
 
 [dev-dependencies]
-time.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [lints]
 workspace = true

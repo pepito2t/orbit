@@ -1,0 +1,217 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)] // Test helpers are not `#[test]` fns.
+
+use orbit_mcp::OrbitServer;
+use orbit_store::Store;
+use rmcp::ServiceExt;
+use serde_json::{json, Value};
+use tokio::io::{
+    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
+};
+
+/// A fake MCP client speaking raw JSON-RPC lines, as Claude Code does over stdio.
+struct Client {
+    writer: WriteHalf<DuplexStream>,
+    lines: Lines<BufReader<ReadHalf<DuplexStream>>>,
+    next_id: u64,
+}
+
+impl Client {
+    async fn send(&mut self, message: Value) {
+        let mut line = message.to_string();
+        line.push('\n');
+        self.writer.write_all(line.as_bytes()).await.unwrap();
+    }
+
+    async fn request(&mut self, method: &str, params: Value) -> Value {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+            .await;
+        loop {
+            let line = self
+                .lines
+                .next_line()
+                .await
+                .unwrap()
+                .expect("server closed");
+            let message: Value = serde_json::from_str(&line).unwrap();
+            if message["id"] == json!(id) {
+                return message;
+            }
+        }
+    }
+
+    /// Calls a tool and returns its text result parsed as JSON, or the error text.
+    async fn call(&mut self, tool: &str, arguments: Value) -> Result<Value, String> {
+        let response = self
+            .request("tools/call", json!({"name": tool, "arguments": arguments}))
+            .await;
+        let result = &response["result"];
+        let text = result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if result["isError"] == json!(true) {
+            Err(text)
+        } else {
+            Ok(serde_json::from_str(&text).unwrap())
+        }
+    }
+}
+
+async fn connect() -> Client {
+    let store = Store::in_memory().await.unwrap();
+    let (client_side, server_side) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let running = OrbitServer::new(store).serve(server_side).await.unwrap();
+        let _ = running.waiting().await;
+    });
+    let (reader, writer) = tokio::io::split(client_side);
+    let mut client = Client {
+        writer,
+        lines: BufReader::new(reader).lines(),
+        next_id: 0,
+    };
+    let init = client
+        .request(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"}
+            }),
+        )
+        .await;
+    assert_eq!(init["result"]["serverInfo"]["name"], "orbit");
+    assert!(init["result"]["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("orbit://block/"));
+    client
+        .send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        .await;
+    client
+}
+
+#[tokio::test]
+async fn lists_every_tool() {
+    let mut client = connect().await;
+    let tools = client.request("tools/list", json!({})).await;
+    let mut names: Vec<&str> = tools["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "append_to_doc",
+            "create_doc",
+            "create_task",
+            "list_tasks",
+            "read_block",
+            "search_blocks",
+            "update_task"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn creates_tasks_and_docs_and_follows_mentions() {
+    let mut client = connect().await;
+
+    let task = client
+        .call(
+            "create_task",
+            json!({"title": "Préparer la démo", "priority": "high", "due": "2026-12-12"}),
+        )
+        .await
+        .unwrap();
+    let task_id = task["id"].as_str().unwrap().to_owned();
+    assert_eq!(task["status"], "todo");
+    assert_eq!(task["priority"], "high");
+    assert_eq!(task["due"], "2026-12-12");
+
+    let doc = client
+        .call(
+            "create_doc",
+            json!({
+                "title": "Plan de la semaine",
+                "markdown": format!("Lundi : [Préparer la démo](orbit://block/{task_id}).")
+            }),
+        )
+        .await
+        .unwrap();
+    let doc_id = doc["id"].as_str().unwrap().to_owned();
+
+    let read = client
+        .call("read_block", json!({"id": task_id}))
+        .await
+        .unwrap();
+    assert_eq!(read["backlinks"][0]["id"], json!(doc_id));
+    assert_eq!(read["backlinks"][0]["context"], "Lundi : Préparer la démo.");
+
+    let found = client
+        .call("search_blocks", json!({"query": "preparer"}))
+        .await
+        .unwrap();
+    assert_eq!(found[0]["id"], json!(task_id));
+
+    let updated = client
+        .call(
+            "update_task",
+            json!({"id": task_id, "status": "done", "priority": "none"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated["status"], "done");
+    assert!(updated.get("priority").is_none());
+    let open = client.call("list_tasks", json!({})).await.unwrap();
+    assert_eq!(open, json!([]));
+
+    client
+        .call(
+            "append_to_doc",
+            json!({"id": doc_id, "markdown": "Mardi : revue."}),
+        )
+        .await
+        .unwrap();
+    let doc = client
+        .call("read_block", json!({"id": doc_id}))
+        .await
+        .unwrap();
+    assert!(doc["markdown"]
+        .as_str()
+        .unwrap()
+        .ends_with("Mardi : revue."));
+    assert_eq!(
+        doc["mentions"][0]["id"],
+        json!(task_id),
+        "earlier mentions survive the append"
+    );
+}
+
+#[tokio::test]
+async fn explains_bad_input_instead_of_failing_silently() {
+    let mut client = connect().await;
+    let error = client
+        .call("create_task", json!({"title": "X", "status": "later"}))
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("todo, in_progress, done, cancelled"),
+        "{error}"
+    );
+    let error = client
+        .call("read_block", json!({"id": "nope"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("not a block id"), "{error}");
+    let error = client
+        .call("create_task", json!({"title": "X", "due": "12.12.2026"}))
+        .await
+        .unwrap_err();
+    assert!(error.contains("YYYY-MM-DD"), "{error}");
+}

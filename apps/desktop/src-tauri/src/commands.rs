@@ -3,6 +3,7 @@ use orbit_core::{parse_due_date, Block, BlockKind, BlockSummary, Priority, Tag, 
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Manager, State};
 
+use crate::changes::mark_seen;
 use crate::error::CommandError;
 
 /// Set when the workspace database could not be opened; the UI shows it instead of the shell.
@@ -53,7 +54,9 @@ pub async fn create_block(
     kind: BlockKind,
     title: String,
 ) -> Result<Block, CommandError> {
-    Ok(workspace::create_block(&store, kind, &title).await?)
+    let block = workspace::create_block(&store, kind, &title).await?;
+    mark_seen(&store).await;
+    Ok(block)
 }
 
 #[tauri::command]
@@ -71,7 +74,9 @@ pub async fn rename_block(
     if title.trim().is_empty() {
         return Err(CommandError::invalid("Le titre ne peut pas être vide."));
     }
-    Ok(workspace::rename(&store, id, &title).await?)
+    let block = workspace::rename(&store, id, &title).await?;
+    mark_seen(&store).await;
+    Ok(block)
 }
 
 #[tauri::command]
@@ -103,7 +108,9 @@ pub async fn set_task_status(
     id: Uuid,
     status: TaskStatus,
 ) -> Result<(), CommandError> {
-    Ok(workspace::set_task_status(&store, id, status).await?)
+    workspace::set_task_status(&store, id, status).await?;
+    mark_seen(&store).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -113,7 +120,9 @@ pub async fn set_task_priority(
     id: Uuid,
     priority: Option<Priority>,
 ) -> Result<(), CommandError> {
-    Ok(workspace::set_task_priority(&store, id, priority).await?)
+    workspace::set_task_priority(&store, id, priority).await?;
+    mark_seen(&store).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -124,7 +133,9 @@ pub async fn set_task_due(
     due: Option<String>,
 ) -> Result<(), CommandError> {
     let date = due.as_deref().map(parse_due_date).transpose()?;
-    Ok(workspace::set_task_due(&store, id, date).await?)
+    workspace::set_task_due(&store, id, date).await?;
+    mark_seen(&store).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -154,6 +165,7 @@ pub async fn create_tag(
         )));
     }
     store.tags().insert(&tag).await?;
+    mark_seen(&store).await;
     Ok(tag)
 }
 
@@ -165,5 +177,7 @@ pub async fn set_block_tags(
     tags: Vec<Uuid>,
 ) -> Result<(), CommandError> {
     store.tags().set_block_tags(id, &tags).await?;
-    Ok(workspace::touch(&store, id).await?)
+    workspace::touch(&store, id).await?;
+    mark_seen(&store).await;
+    Ok(())
 }

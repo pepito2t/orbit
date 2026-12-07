@@ -1,3 +1,4 @@
+mod changes;
 mod commands;
 mod docs;
 mod error;
@@ -48,6 +49,44 @@ fn open_store(app: &tauri::App) -> anyhow::Result<Store> {
     Ok(store)
 }
 
+/// `orbit-desktop --mcp --db <path>`: serves the workspace to an MCP client over stdio
+/// instead of opening the window. Returns the process exit code.
+pub fn run_mcp(args: &[String]) -> i32 {
+    // stdout carries the MCP protocol: logs must go to stderr.
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
+        )
+        .init();
+    let Some(db_path) = args
+        .iter()
+        .position(|arg| arg == "--db")
+        .and_then(|at| args.get(at + 1))
+    else {
+        tracing::error!("usage: orbit-desktop --mcp --db <path to orbit.db>");
+        return 2;
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(%error, "cannot start the async runtime");
+            return 1;
+        }
+    };
+    match runtime.block_on(orbit_mcp::serve_stdio(std::path::Path::new(db_path))) {
+        Ok(()) => 0,
+        Err(error) => {
+            tracing::error!("{error}");
+            1
+        }
+    }
+}
+
 pub fn run() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -67,6 +106,7 @@ pub fn run() -> anyhow::Result<()> {
                 Ok(store) => {
                     app.manage(store);
                     vaults::start(app.handle());
+                    changes::start_polling(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

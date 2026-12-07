@@ -16,6 +16,7 @@ tauri-build.workspace = true
 anyhow.workspace = true
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-docs.workspace = true
+orbit-mcp = { path = "../../../crates/orbit-mcp" }
 orbit-store.workspace = true
 notify.workspace = true
 serde.workspace = true

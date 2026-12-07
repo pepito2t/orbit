@@ -31,7 +31,7 @@ pub fn extract_links(markdown: &str) -> Vec<MarkdownLink> {
         if in_fence {
             continue;
         }
-        let context = shorten(line.trim());
+        let context = shorten(&readable(line.trim()));
         links.extend(
             wiki_targets(line)
                 .chain(block_targets(line))
@@ -59,6 +59,26 @@ fn block_targets(line: &str) -> impl Iterator<Item = LinkTarget> + '_ {
         let id = rest.get(..36)?;
         Uuid::parse_str(id).ok().map(LinkTarget::Block)
     })
+}
+
+/// `[Label](orbit://block/<id>)` → `Label`, so References show a sentence, not Markdown.
+fn readable(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(url_at) = rest.find(&format!("]({BLOCK_URL}")) {
+        let Some(label_at) = rest[..url_at].rfind('[') else {
+            break;
+        };
+        let after_url = &rest[url_at + 2..];
+        let Some(close) = after_url.find(')') else {
+            break;
+        };
+        out.push_str(&rest[..label_at]);
+        out.push_str(&rest[label_at + 1..url_at]);
+        rest = &after_url[close + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn shorten(text: &str) -> String {
@@ -105,6 +125,13 @@ mod tests {
     fn ignores_code_blocks_and_broken_syntax() {
         let markdown = "```\n[[Inside code]]\n```\n[[Open\n[[ ]] and [[Real]]";
         assert_eq!(targets(markdown), vec![LinkTarget::Wiki("Real".into())]);
+    }
+
+    #[test]
+    fn context_shows_labels_instead_of_orbit_urls() {
+        let id = Uuid::now_v7();
+        let links = extract_links(&format!("Voir [Plan](orbit://block/{id}) et [[Notes]]."));
+        assert_eq!(links[0].context, "Voir Plan et [[Notes]].");
     }
 
     #[test]

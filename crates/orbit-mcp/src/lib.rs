@@ -1,1 +1,569 @@
-//! MCP server exposing the workspace (Claude Code, opencode…) — Phase 8.
+//! MCP server exposing the Orbit workspace to Claude Code, Claude Desktop, opencode…
+//!
+//! It opens the same SQLite file as the app (WAL lets both write); the app notices the changes
+//! through the store's change counter.
+
+use std::path::{Path, PathBuf};
+
+use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
+use orbit_core::{
+    parse_due_date, Block, BlockKind, BlockSummary, DocContent, Link, OffsetDateTime, Priority,
+    TaskStatus, Uuid,
+};
+use orbit_docs::{extract_links, write_atomic, LinkTarget};
+use orbit_store::{workspace, Store, StoreError};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
+use rmcp::{tool, tool_handler, tool_router, ServerHandler, ServiceExt};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+const DEFAULT_LIMIT: u32 = 20;
+const MAX_LIMIT: u32 = 100;
+
+const INSTRUCTIONS: &str = "Orbit is the user's personal workspace: docs, tasks and notes from \
+Markdown vaults (Obsidian…). Find blocks with search_blocks, read one with read_block (body, task \
+fields, backlinks). To mention a block inside Markdown you write, use [Title](orbit://block/<id>): \
+Orbit turns it into a live mention and a backlink. Dates are YYYY-MM-DD. Statuses: todo, \
+in_progress, done, cancelled. Priorities: low, medium, high, urgent.";
+
+#[derive(Debug, Error)]
+pub enum ServeError {
+    #[error("no Orbit workspace at {0}: open Orbit once, or check the --db path")]
+    MissingDatabase(PathBuf),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("MCP transport failed: {0}")]
+    Transport(String),
+}
+
+/// Serves MCP over stdin/stdout until the client disconnects.
+pub async fn serve_stdio(db_path: &Path) -> Result<(), ServeError> {
+    // Never create an empty workspace by mistake: a wrong path must fail loudly.
+    if !db_path.exists() {
+        return Err(ServeError::MissingDatabase(db_path.to_path_buf()));
+    }
+    let store = Store::open(db_path).await?;
+    let running = OrbitServer::new(store)
+        .serve(rmcp::transport::stdio())
+        .await
+        .map_err(|error| ServeError::Transport(error.to_string()))?;
+    running
+        .waiting()
+        .await
+        .map_err(|error| ServeError::Transport(error.to_string()))?;
+    Ok(())
+}
+
+#[derive(Clone)]
+pub struct OrbitServer {
+    store: Store,
+    tool_router: ToolRouter<Self>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SearchArgs {
+    /// Words from the title; accents and case are ignored. Empty: most recent blocks.
+    #[serde(default)]
+    pub query: String,
+    /// Only this kind: doc, task, mail_thread, mail, agent_chat, file, person.
+    pub kind: Option<String>,
+    /// Maximum results (default 20, at most 100).
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct IdArgs {
+    /// Block id, as returned by search_blocks or list_tasks.
+    pub id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ListTasksArgs {
+    /// Only this status: todo, in_progress, done, cancelled. Default: every open task.
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateTaskArgs {
+    pub title: String,
+    /// Markdown description; may mention blocks with [Title](orbit://block/<id>).
+    pub description: Option<String>,
+    /// todo (default), in_progress, done, cancelled.
+    pub status: Option<String>,
+    /// low, medium, high, urgent.
+    pub priority: Option<String>,
+    /// Due date, YYYY-MM-DD.
+    pub due: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateTaskArgs {
+    pub id: String,
+    pub title: Option<String>,
+    /// todo, in_progress, done, cancelled.
+    pub status: Option<String>,
+    /// low, medium, high, urgent, or "none" to clear it.
+    pub priority: Option<String>,
+    /// YYYY-MM-DD, or "none" to clear it.
+    pub due: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateDocArgs {
+    pub title: String,
+    /// Markdown body; may mention blocks with [Title](orbit://block/<id>).
+    #[serde(default)]
+    pub markdown: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AppendArgs {
+    pub id: String,
+    /// Markdown added at the end of the doc or task description.
+    pub markdown: String,
+}
+
+#[derive(Debug, Serialize)]
+struct BlockOut {
+    id: Uuid,
+    kind: BlockKind,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<TaskStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    priority: Option<Priority>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
+    updated_at: String,
+}
+
+impl From<BlockSummary> for BlockOut {
+    fn from(summary: BlockSummary) -> Self {
+        Self {
+            id: summary.block.id,
+            kind: summary.block.kind,
+            title: summary.block.title,
+            status: summary.status,
+            priority: summary.priority,
+            due: summary.due,
+            tags: summary.tags.into_iter().map(|tag| tag.name).collect(),
+            updated_at: rfc3339(summary.block.updated_at),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct LinkOut {
+    id: Uuid,
+    kind: BlockKind,
+    title: String,
+    context: String,
+}
+
+#[derive(Debug, Serialize)]
+struct BlockDetail {
+    #[serde(flatten)]
+    block: BlockOut,
+    created_at: String,
+    in_vault: bool,
+    markdown: String,
+    /// Blocks that mention this one.
+    backlinks: Vec<LinkOut>,
+    /// Blocks this one mentions.
+    mentions: Vec<LinkOut>,
+}
+
+fn rfc3339(time: OffsetDateTime) -> String {
+    time.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_else(|_| time.to_string())
+}
+
+/// Tool errors go back to the model as text it can act on; details are also logged.
+fn fail(error: impl std::fmt::Display) -> String {
+    tracing::warn!(%error, "MCP tool failed");
+    error.to_string()
+}
+
+fn parse_id(text: &str) -> Result<Uuid, String> {
+    Uuid::parse_str(text.trim()).map_err(|_| format!("`{text}` is not a block id"))
+}
+
+fn parse_choice<T: std::str::FromStr>(field: &str, text: &str, allowed: &str) -> Result<T, String> {
+    text.trim()
+        .parse()
+        .map_err(|_| format!("invalid {field} `{text}`; use one of: {allowed}"))
+}
+
+const KINDS: &str = "doc, task, mail_thread, mail, agent_chat, file, person";
+const STATUSES: &str = "todo, in_progress, done, cancelled";
+const PRIORITIES: &str = "low, medium, high, urgent";
+
+fn json(value: &impl Serialize) -> Result<String, String> {
+    serde_json::to_string_pretty(value).map_err(fail)
+}
+
+impl OrbitServer {
+    pub fn new(store: Store) -> Self {
+        Self {
+            store,
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    async fn summaries(&self, blocks: Vec<Block>) -> Result<Vec<BlockOut>, String> {
+        Ok(workspace::summarize(&self.store, blocks)
+            .await
+            .map_err(fail)?
+            .into_iter()
+            .map(BlockOut::from)
+            .collect())
+    }
+
+    async fn summary(&self, id: Uuid) -> Result<BlockSummary, String> {
+        let block = workspace::existing(&self.store, id).await.map_err(fail)?;
+        workspace::summarize(&self.store, vec![block])
+            .await
+            .map_err(fail)?
+            .pop()
+            .ok_or_else(|| format!("block {id} not found"))
+    }
+
+    /// Where a vault note lives on disk, if this block is one.
+    async fn vault_path(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<(PathBuf, orbit_core::VaultFile)>, String> {
+        let Some(file) = self.store.vaults().file_of_block(id).await.map_err(fail)? else {
+            return Ok(None);
+        };
+        let vaults = self.store.vaults().list().await.map_err(fail)?;
+        let vault = vaults
+            .iter()
+            .find(|vault| vault.id == file.vault_id)
+            .ok_or("vault of this note is missing")?;
+        Ok(Some((Path::new(&vault.path).join(&file.rel_path), file)))
+    }
+
+    async fn markdown_of(&self, id: Uuid) -> Result<String, String> {
+        if let Some((path, _)) = self.vault_path(id).await? {
+            return tokio::fs::read_to_string(&path).await.map_err(fail);
+        }
+        Ok(self
+            .store
+            .docs()
+            .get(id)
+            .await
+            .map_err(fail)?
+            .map(|content| content.markdown)
+            .unwrap_or_default())
+    }
+
+    /// Links an Orbit doc's Markdown makes, through `orbit://block/<id>` links.
+    fn block_links(source: Uuid, markdown: &str, now: OffsetDateTime) -> Vec<Link> {
+        extract_links(markdown)
+            .into_iter()
+            .filter_map(|link| match link.target {
+                LinkTarget::Block(target) => Link::new(source, target, link.context, now).ok(),
+                LinkTarget::Wiki(_) => None,
+            })
+            .collect()
+    }
+
+    /// Stores Markdown as the body of an Orbit doc. Without a Loro snapshot, the app rebuilds
+    /// the editor state from this Markdown the next time the doc is opened.
+    async fn save_markdown(&self, id: Uuid, markdown: String) -> Result<(), String> {
+        let now = OffsetDateTime::now_utc();
+        let links = Self::block_links(id, &markdown, now);
+        let content = DocContent {
+            block_id: id,
+            snapshot: None,
+            markdown,
+            updated_at: now,
+        };
+        self.store
+            .docs()
+            .save(&content, &links)
+            .await
+            .map_err(fail)?;
+        workspace::touch(&self.store, id).await.map_err(fail)
+    }
+
+    async fn apply_task_fields(
+        &self,
+        id: Uuid,
+        status: Option<&str>,
+        priority: Option<&str>,
+        due: Option<&str>,
+    ) -> Result<(), String> {
+        if let Some(status) = status {
+            let status: TaskStatus = parse_choice("status", status, STATUSES)?;
+            workspace::set_task_status(&self.store, id, status)
+                .await
+                .map_err(fail)?;
+        }
+        if let Some(priority) = priority {
+            let priority = match priority.trim() {
+                "none" | "" => None,
+                other => Some(parse_choice::<Priority>("priority", other, PRIORITIES)?),
+            };
+            workspace::set_task_priority(&self.store, id, priority)
+                .await
+                .map_err(fail)?;
+        }
+        if let Some(due) = due {
+            let date = match due.trim() {
+                "none" | "" => None,
+                other => Some(parse_due_date(other).map_err(fail)?),
+            };
+            workspace::set_task_due(&self.store, id, date)
+                .await
+                .map_err(fail)?;
+        }
+        Ok(())
+    }
+}
+
+#[tool_router(router = tool_router)]
+impl OrbitServer {
+    #[tool(
+        description = "Find docs, tasks and notes by title (accents and case ignored). Returns \
+        id, kind, title and task fields. An empty query lists the most recent blocks."
+    )]
+    pub async fn search_blocks(
+        &self,
+        Parameters(args): Parameters<SearchArgs>,
+    ) -> Result<String, String> {
+        let limit = args.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+        let kind = args
+            .kind
+            .as_deref()
+            .map(|kind| parse_choice::<BlockKind>("kind", kind, KINDS))
+            .transpose()?;
+        let blocks = if args.query.trim().is_empty() {
+            self.store.blocks().list(kind, limit).await.map_err(fail)?
+        } else {
+            let found = self
+                .store
+                .blocks()
+                .search_title(&args.query, MAX_LIMIT)
+                .await
+                .map_err(fail)?;
+            found
+                .into_iter()
+                .filter(|block| kind.is_none_or(|kind| block.kind == kind))
+                .take(limit as usize)
+                .collect()
+        };
+        json(&self.summaries(blocks).await?)
+    }
+
+    #[tool(
+        description = "Read one block: its Markdown body, task fields, tags, the blocks that \
+        mention it (backlinks, with the sentence) and the blocks it mentions."
+    )]
+    pub async fn read_block(&self, Parameters(args): Parameters<IdArgs>) -> Result<String, String> {
+        let id = parse_id(&args.id)?;
+        let summary = self.summary(id).await?;
+        let markdown = self.markdown_of(id).await?;
+        let backlinks = self.store.links().backlinks(id).await.map_err(fail)?;
+        let outgoing = self.store.links().outgoing(id).await.map_err(fail)?;
+        let related_ids: Vec<Uuid> = backlinks
+            .iter()
+            .map(|link| link.source)
+            .chain(outgoing.iter().map(|link| link.target))
+            .collect();
+        let related = self
+            .store
+            .blocks()
+            .get_many(&related_ids)
+            .await
+            .map_err(fail)?;
+        let describe = |id: Uuid, context: String| {
+            related
+                .iter()
+                .find(|block| block.id == id)
+                .map(|block| LinkOut {
+                    id,
+                    kind: block.kind,
+                    title: block.title.clone(),
+                    context,
+                })
+        };
+        let detail = BlockDetail {
+            created_at: rfc3339(summary.block.created_at),
+            in_vault: summary.in_vault,
+            markdown,
+            backlinks: backlinks
+                .into_iter()
+                .filter_map(|link| describe(link.source, link.context))
+                .collect(),
+            mentions: outgoing
+                .into_iter()
+                .filter_map(|link| describe(link.target, link.context))
+                .collect(),
+            block: BlockOut::from(summary),
+        };
+        json(&detail)
+    }
+
+    #[tool(
+        description = "List tasks with status, priority, due date and tags. Without a status \
+        filter, returns every open task (todo and in_progress)."
+    )]
+    pub async fn list_tasks(
+        &self,
+        Parameters(args): Parameters<ListTasksArgs>,
+    ) -> Result<String, String> {
+        let wanted = args
+            .status
+            .as_deref()
+            .map(|status| parse_choice::<TaskStatus>("status", status, STATUSES))
+            .transpose()?;
+        let tasks = self
+            .store
+            .blocks()
+            .list(Some(BlockKind::Task), 10_000)
+            .await
+            .map_err(fail)?;
+        let summaries = workspace::summarize(&self.store, tasks)
+            .await
+            .map_err(fail)?;
+        let matching: Vec<BlockOut> = summaries
+            .into_iter()
+            .filter(|task| {
+                let status = task.status.unwrap_or(TaskStatus::Todo);
+                wanted.map_or(!status.is_closed(), |wanted| status == wanted)
+            })
+            .map(BlockOut::from)
+            .collect();
+        json(&matching)
+    }
+
+    #[tool(
+        description = "Create a task. Returns it with its id. The description is Markdown and \
+        may mention other blocks with [Title](orbit://block/<id>)."
+    )]
+    pub async fn create_task(
+        &self,
+        Parameters(args): Parameters<CreateTaskArgs>,
+    ) -> Result<String, String> {
+        if args.title.trim().is_empty() {
+            return Err("title cannot be empty".into());
+        }
+        let task = workspace::create_block(&self.store, BlockKind::Task, &args.title)
+            .await
+            .map_err(fail)?;
+        self.apply_task_fields(
+            task.id,
+            args.status.as_deref(),
+            args.priority.as_deref(),
+            args.due.as_deref(),
+        )
+        .await?;
+        if let Some(description) = args.description.filter(|text| !text.trim().is_empty()) {
+            self.save_markdown(task.id, description).await?;
+        }
+        json(&BlockOut::from(self.summary(task.id).await?))
+    }
+
+    #[tool(
+        description = "Change a task's title, status, priority or due date. Only the fields you \
+        pass change; use \"none\" to clear priority or due."
+    )]
+    pub async fn update_task(
+        &self,
+        Parameters(args): Parameters<UpdateTaskArgs>,
+    ) -> Result<String, String> {
+        let id = parse_id(&args.id)?;
+        let task = workspace::existing(&self.store, id).await.map_err(fail)?;
+        if task.kind != BlockKind::Task {
+            return Err(format!("{id} is a {}, not a task", task.kind));
+        }
+        if let Some(title) = args.title.as_deref() {
+            workspace::rename(&self.store, id, title)
+                .await
+                .map_err(fail)?;
+        }
+        self.apply_task_fields(
+            id,
+            args.status.as_deref(),
+            args.priority.as_deref(),
+            args.due.as_deref(),
+        )
+        .await?;
+        json(&BlockOut::from(self.summary(id).await?))
+    }
+
+    #[tool(description = "Create a doc with a Markdown body. Returns it with its id.")]
+    pub async fn create_doc(
+        &self,
+        Parameters(args): Parameters<CreateDocArgs>,
+    ) -> Result<String, String> {
+        if args.title.trim().is_empty() {
+            return Err("title cannot be empty".into());
+        }
+        let doc = workspace::create_block(&self.store, BlockKind::Doc, &args.title)
+            .await
+            .map_err(fail)?;
+        if !args.markdown.trim().is_empty() {
+            self.save_markdown(doc.id, args.markdown).await?;
+        }
+        json(&BlockOut::from(self.summary(doc.id).await?))
+    }
+
+    #[tool(
+        description = "Append Markdown at the end of a doc or task description. For a note from \
+        a Markdown vault, the text is appended to the file itself."
+    )]
+    pub async fn append_to_doc(
+        &self,
+        Parameters(args): Parameters<AppendArgs>,
+    ) -> Result<String, String> {
+        let id = parse_id(&args.id)?;
+        let block = workspace::existing(&self.store, id).await.map_err(fail)?;
+        if !matches!(block.kind, BlockKind::Doc | BlockKind::Task) {
+            return Err(format!(
+                "{id} is a {}; only docs and tasks have a body",
+                block.kind
+            ));
+        }
+        let addition = args.markdown.trim();
+        if addition.is_empty() {
+            return Err("nothing to append".into());
+        }
+        if let Some((path, _)) = self.vault_path(id).await? {
+            // A plain text append: the rest of the note stays byte for byte as it was. The
+            // app's vault watcher then refreshes the cache and resolves any [[wikilinks]].
+            let current = tokio::fs::read_to_string(&path).await.map_err(fail)?;
+            let updated = format!("{}\n\n{addition}\n", current.trim_end());
+            tokio::task::spawn_blocking(move || write_atomic(&path, &updated))
+                .await
+                .map_err(fail)?
+                .map_err(fail)?;
+            workspace::touch(&self.store, id).await.map_err(fail)?;
+        } else {
+            let current = self.markdown_of(id).await?;
+            let updated = if current.trim().is_empty() {
+                addition.to_owned()
+            } else {
+                format!("{}\n\n{addition}", current.trim_end())
+            };
+            self.save_markdown(id, updated).await?;
+        }
+        json(&BlockOut::from(self.summary(id).await?))
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+impl ServerHandler for OrbitServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("orbit", env!("CARGO_PKG_VERSION")))
+            .with_instructions(INSTRUCTIONS)
+    }
+}

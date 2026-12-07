@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::mpsc;
 
+use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stem_index};
 use crate::error::CommandError;
 
@@ -160,6 +161,7 @@ pub fn start(app: &AppHandle) {
 async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
     match sync_vault(store, vault).await {
         Ok(true) => {
+            mark_seen(store).await;
             if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
                 tracing::warn!(%error, "cannot notify the UI");
             }
@@ -244,6 +246,7 @@ pub async fn add_vault(
         .await
         .map_err(|error| CommandError::internal(format!("{error:#}")))?;
     watch(&app, vault.clone());
+    mark_seen(&store).await;
     Ok(Some(vault))
 }
 
@@ -258,7 +261,9 @@ pub async fn remove_vault(
     if let Ok(mut watchers) = watchers.0.lock() {
         watchers.remove(&id);
     }
-    Ok(store.vaults().remove(id).await?)
+    store.vaults().remove(id).await?;
+    mark_seen(&store).await;
+    Ok(())
 }
 
 #[cfg(test)]
