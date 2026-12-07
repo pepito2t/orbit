@@ -11,6 +11,7 @@ import {
   splitFocused,
   toggleMaximize,
 } from "./layout";
+import { setComposing } from "./mail";
 import { MODULES, moduleMeta } from "./modules";
 import {
   activeRoute,
@@ -159,6 +160,20 @@ export function appCommands(): Command[] {
       title: "Nouvelle tâche",
       group: "Général",
       run: () => setCreateKind("task"),
+    },
+    {
+      id: "mail.compose",
+      title: "Nouveau message",
+      group: "Mail",
+      run: () => setComposing({ to: "", cc: "", subject: "", replyTo: null }),
+    },
+    {
+      id: "mail.sync",
+      title: "Synchroniser le mail",
+      group: "Mail",
+      run: () => {
+        ipc.syncMailNow().catch((error: unknown) => console.error("sync_mail_now failed", error));
+      },
     },
     ...goCommands,
     {

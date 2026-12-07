@@ -1,0 +1,160 @@
+import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { commands } from "../bindings";
+import { Dialog } from "../ui/Dialog";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { Shortcut } from "../ui/Shortcut";
+import { notifyDataChanged, ready } from "./blocks";
+import { composing, setComposing } from "./mail";
+import { openBlock, showToast } from "./state";
+
+const field =
+  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
+
+/** New mail or reply. `⌘↵` sends; the conversation opens once it is sent. */
+export function MailCompose(): JSX.Element {
+  const [accounts] = createResource(
+    () => composing() !== null,
+    async (open) => (open ? commands.mailAccounts() : []),
+  );
+  const [accountId, setAccountId] = createSignal("");
+  const [to, setTo] = createSignal("");
+  const [cc, setCc] = createSignal("");
+  const [subject, setSubject] = createSignal("");
+  const [text, setText] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  const [sending, setSending] = createSignal(false);
+
+  createEffect(() => {
+    const init = composing();
+    if (!init) return;
+    setTo(init.to);
+    setCc(init.cc);
+    setSubject(init.subject);
+    setText("");
+    setError(null);
+    setAccountId(init.accountId ?? "");
+  });
+  createEffect(() => {
+    const first = ready(accounts)?.[0];
+    if (!accountId() && first) setAccountId(first.id);
+  });
+
+  const close = () => setComposing(null);
+
+  const submit = async () => {
+    const init = composing();
+    if (!init || sending()) return;
+    if (!accountId()) {
+      setError("Connecte d'abord un compte mail dans les Réglages.");
+      return;
+    }
+    setSending(true);
+    try {
+      const thread = await commands.sendMail({
+        account_id: accountId(),
+        to: to(),
+        cc: cc(),
+        subject: subject(),
+        text: text(),
+        reply_to: init.replyTo,
+      });
+      close();
+      notifyDataChanged();
+      showToast("Message envoyé");
+      if (!init.replyTo) openBlock(thread, false);
+    } catch (failure) {
+      console.error("send_mail failed", failure);
+      setError((failure as { message?: string }).message ?? "L'envoi a échoué.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={composing() !== null}
+      onOpenChange={(open) => !open && close()}
+      title={composing()?.replyTo ? "Répondre" : "Nouveau message"}
+      class="max-w-2xl"
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            void submit();
+          }
+        }}
+        class="flex flex-col gap-2"
+      >
+        <Show when={(ready(accounts) ?? []).length > 1}>
+          <label class="flex items-center gap-2 text-xs text-muted">
+            De
+            <select
+              value={accountId()}
+              onChange={(event) => setAccountId(event.currentTarget.value)}
+              class={`${field} flex-1`}
+            >
+              <For each={ready(accounts)}>
+                {(account) => <option value={account.id}>{account.email}</option>}
+              </For>
+            </select>
+          </label>
+        </Show>
+        <input
+          {...NO_TEXT_ASSIST}
+          autofocus={!composing()?.to}
+          aria-label="À"
+          placeholder="À"
+          value={to()}
+          onInput={(event) => setTo(event.currentTarget.value)}
+          class={field}
+        />
+        <input
+          {...NO_TEXT_ASSIST}
+          aria-label="Cc"
+          placeholder="Cc"
+          value={cc()}
+          onInput={(event) => setCc(event.currentTarget.value)}
+          class={field}
+        />
+        <input
+          {...NO_TEXT_ASSIST}
+          aria-label="Objet"
+          placeholder="Objet"
+          value={subject()}
+          onInput={(event) => setSubject(event.currentTarget.value)}
+          class={field}
+        />
+        <textarea
+          autofocus={!!composing()?.to}
+          aria-label="Message"
+          rows={12}
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+          class="resize-y rounded-md border border-border bg-bg p-2.5 text-text focus:border-accent focus:outline-none"
+        />
+        <Show when={error()}>
+          <p role="alert" class="text-xs text-danger">
+            {error()}
+          </p>
+        </Show>
+        <div class="flex items-center justify-end gap-3 text-xs text-muted">
+          <span class="flex items-center gap-1.5">
+            <Shortcut keys="mod+enter" /> Envoyer
+          </span>
+          <button
+            type="submit"
+            disabled={sending()}
+            class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+          >
+            {sending() ? "Envoi…" : "Envoyer"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

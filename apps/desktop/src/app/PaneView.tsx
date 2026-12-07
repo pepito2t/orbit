@@ -2,6 +2,7 @@ import { type JSX, Show } from "solid-js";
 import { BlockView } from "./BlockView";
 import { HomeView } from "./HomeView";
 import { currentRoute, focusPane, type Pane } from "./layout";
+import { MailView } from "./MailView";
 import { ModuleView } from "./ModuleView";
 import { SearchView } from "./SearchView";
 import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
@@ -47,9 +48,16 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "search"}>
         <SearchView paneIndex={props.index} />
       </Show>
+      <Show when={moduleId() === "mail"}>
+        <MailView paneIndex={props.index} focused={focused()} />
+      </Show>
       <Show
         when={
-          moduleId() !== "home" && moduleId() !== "tasks" && moduleId() !== "search" && moduleId()
+          moduleId() !== "home" &&
+          moduleId() !== "tasks" &&
+          moduleId() !== "search" &&
+          moduleId() !== "mail" &&
+          moduleId()
         }
         keyed
       >

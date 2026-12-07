@@ -1,0 +1,39 @@
+import { createSignal } from "solid-js";
+import type { AddressView, MailView } from "../bindings";
+
+/** What the composer opens with; `null` keeps it closed. */
+export interface ComposeInit {
+  accountId?: string;
+  to: string;
+  cc: string;
+  subject: string;
+  replyTo: string | null;
+}
+
+export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
+
+export function personName(address: AddressView): string {
+  return address.name?.trim() || address.address;
+}
+
+export function formatAddress(address: AddressView): string {
+  return address.name?.trim() ? `${address.name} <${address.address}>` : address.address;
+}
+
+function withPrefix(subject: string): string {
+  return /^re\s*:/i.test(subject.trim()) ? subject.trim() : `Re: ${subject.trim()}`;
+}
+
+/** Answers the sender (or, for my own message, its recipients); "all" keeps everyone in copy. */
+export function replyTo(message: MailView, all: boolean, myAddresses: string[]): ComposeInit {
+  const mine = (address: AddressView) => myAddresses.includes(address.address.toLowerCase());
+  const to = message.outgoing ? message.to.filter((a) => !mine(a)) : [message.from];
+  const cc = all ? [...message.to, ...message.cc].filter((a) => !mine(a) && !to.includes(a)) : [];
+  return {
+    accountId: message.account_id,
+    to: to.map(formatAddress).join(", "),
+    cc: cc.map(formatAddress).join(", "),
+    subject: withPrefix(message.subject),
+    replyTo: message.id,
+  };
+}

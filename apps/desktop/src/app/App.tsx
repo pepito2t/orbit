@@ -21,6 +21,7 @@ import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
 import { HelpDialog } from "./HelpDialog";
+import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
 import { NotificationsDialog, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
@@ -156,6 +157,7 @@ export function App(): JSX.Element {
       <NotificationsDialog />
       <CommandLine />
       <CreateDialog />
+      <MailCompose />
     </div>
   );
 }

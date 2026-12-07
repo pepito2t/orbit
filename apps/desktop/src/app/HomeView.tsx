@@ -34,7 +34,7 @@ const READ_STATES: { value: ReadState; label: string }[] = [
   { value: "read", label: "Lu" },
   { value: "all", label: "Tout" },
 ];
-const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail", "person", "agent_chat"];
+const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 
 const chip =
   "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
@@ -90,6 +90,16 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           label: "Tâche terminée",
           undo: async () => {
             await commands.setTaskStatus(block.id, status ?? "todo");
+            setHiddenState(block.id, false);
+          },
+        });
+      } else if (block.kind === "mail_thread") {
+        // Also moves the mail to Archive on the server.
+        await commands.archiveMailThread(block.id, true);
+        pushUndo({
+          label: "Conversation archivée",
+          undo: async () => {
+            await commands.archiveMailThread(block.id, false);
             setHiddenState(block.id, false);
           },
         });

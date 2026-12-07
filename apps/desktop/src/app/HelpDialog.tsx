@@ -5,6 +5,8 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { HOME_KEYS } from "./HomeView";
+import { THREAD_KEYS } from "./MailThread";
+import { MAIL_KEYS } from "./MailView";
 import { helpOpen, setHelpOpen } from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
 
@@ -30,6 +32,8 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
     EX_COMMANDS.map((command) => ({ title: command.description, keys: [], usage: command.usage })),
   );
   groups.set("Home", HOME_KEYS);
+  groups.set("Mail", MAIL_KEYS);
+  groups.set("Conversation", THREAD_KEYS);
   return [...groups];
 }
 

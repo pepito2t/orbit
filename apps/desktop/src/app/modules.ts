@@ -45,7 +45,7 @@ export const MODULES: ModuleMeta[] = [
     goKeys: "g m",
     kind: "mail_thread",
     creates: null,
-    emptyHint: "Le mail arrive en Phase 5.",
+    emptyHint: "Aucune conversation.",
   },
   {
     id: "docs",

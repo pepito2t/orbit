@@ -1,0 +1,324 @@
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Show,
+} from "solid-js";
+import { commands, type MailCategory, type ThreadView } from "../bindings";
+import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
+import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { setComposing } from "./mail";
+import { focusPaneIfIdle, openBlock, pushUndo, setSettingsOpen, showToast } from "./state";
+import { relativeTime, timeGroup } from "./time-groups";
+
+/** Keys of the mail list; listed in the help screen. */
+export const MAIL_KEYS = [
+  { keys: ["1"], title: "Signal" },
+  { keys: ["2"], title: "Noise" },
+  { keys: ["3"], title: "Archivées" },
+  { keys: ["e"], title: "Archiver" },
+  { keys: ["m"], title: "Classer l'expéditeur dans l'autre onglet" },
+  { keys: ["c"], title: "Nouveau message" },
+];
+
+type Box = "signal" | "noise" | "archive";
+
+const BOXES: { value: Box; label: string; key: string }[] = [
+  { value: "signal", label: "Signal", key: "1" },
+  { value: "noise", label: "Noise", key: "2" },
+  { value: "archive", label: "Archivées", key: "3" },
+];
+
+const chip =
+  "flex h-6 items-center gap-1.5 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+
+interface MailViewProps {
+  paneIndex: number;
+  focused: boolean;
+}
+
+export function MailView(props: MailViewProps): JSX.Element {
+  const [box, setBox] = createSignal<Box>("signal");
+  const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+
+  const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
+  const [threads] = createResource(
+    () => ({ box: box(), version: dataVersion() }),
+    async ({ box }) => {
+      // Archived mail of both categories: Signal first is rarely what one looks for, so merge.
+      if (box !== "archive") return commands.mailThreads(box, false);
+      const [signal, noise] = await Promise.all([
+        commands.mailThreads("signal", true),
+        commands.mailThreads("noise", true),
+      ]);
+      return [...signal, ...noise].sort((a, b) => b.last_at.localeCompare(a.last_at));
+    },
+  );
+  const items = createMemo(() => (ready(threads) ?? []).filter((t) => !hidden().has(t.id)));
+  const selected = createMemo(() => {
+    const index = items().findIndex((thread) => thread.id === selectedId());
+    return index === -1 ? 0 : index;
+  });
+  const current = () => items()[selected()];
+  const errors = () => (ready(accounts) ?? []).filter((account) => account.last_error);
+
+  createEffect(() => {
+    if (threads.state === "ready" && props.focused) {
+      queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+    }
+  });
+
+  const hide = (id: string, value: boolean) => {
+    const next = new Set(hidden());
+    if (value) next.add(id);
+    else next.delete(id);
+    setHidden(next);
+  };
+
+  const moveAway = (thread: ThreadView) => {
+    const next = items()[selected() + 1] ?? items()[selected() - 1];
+    setSelectedId(next?.id ?? null);
+    hide(thread.id, true);
+  };
+
+  const archive = async (thread: ThreadView) => {
+    const archived = box() !== "archive";
+    moveAway(thread);
+    try {
+      await commands.archiveMailThread(thread.id, archived);
+      notifyDataChanged();
+      pushUndo({
+        label: archived ? "Conversation archivée" : "Conversation remise dans la boîte",
+        undo: async () => {
+          await commands.archiveMailThread(thread.id, !archived);
+          hide(thread.id, false);
+          notifyDataChanged();
+        },
+      });
+    } catch (failure) {
+      console.error("archive_mail_thread failed", failure);
+      hide(thread.id, false);
+      showToast("L'archivage a échoué ; rien n'a changé.", "error");
+    }
+  };
+
+  const refile = async (thread: ThreadView) => {
+    const messages = await commands.mailThread(thread.id);
+    const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
+    if (!sender) {
+      showToast("Pas d'expéditeur à classer dans cette conversation.");
+      return;
+    }
+    const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
+    moveAway(thread);
+    try {
+      await commands.setSenderCategory(sender.address, target);
+      notifyDataChanged();
+      pushUndo({
+        label: `${sender.address} → ${target === "noise" ? "Noise" : "Signal"}`,
+        undo: async () => {
+          await commands.setSenderCategory(sender.address, thread.category);
+          hide(thread.id, false);
+          notifyDataChanged();
+        },
+      });
+    } catch (failure) {
+      console.error("set_sender_category failed", failure);
+      hide(thread.id, false);
+      showToast("Impossible de reclasser cet expéditeur.", "error");
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
+      return;
+    }
+    const thread = current();
+    const tab = BOXES.find((entry) => entry.key === event.key);
+    if (tab) {
+      setBox(tab.value);
+    } else if (event.key === "e" && thread) {
+      void archive(thread);
+    } else if (event.key === "m" && thread) {
+      void refile(thread);
+    } else if (event.key === "c") {
+      setComposing({ to: "", cc: "", subject: "", replyTo: null });
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
+
+  const syncNow = () =>
+    commands
+      .syncMailNow()
+      .then(() => showToast("Synchronisation lancée"))
+      .catch((failure: unknown) => console.error("sync_mail_now failed", failure));
+
+  return (
+    <div class="flex h-full min-h-0">
+      <section
+        aria-label="Mail"
+        onKeyDown={onKeyDown}
+        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+      >
+        <div
+          role="toolbar"
+          aria-label="Boîtes"
+          class="flex items-center gap-1.5 border-b border-border px-3 py-2"
+        >
+          <For each={BOXES}>
+            {(entry) => (
+              <button
+                type="button"
+                aria-pressed={box() === entry.value}
+                onClick={() => setBox(entry.value)}
+                class={chip}
+              >
+                {entry.label}
+              </button>
+            )}
+          </For>
+          <button
+            type="button"
+            aria-label="Synchroniser maintenant"
+            title="Synchroniser maintenant"
+            onClick={() => void syncNow()}
+            class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+          >
+            <RefreshCw size={13} />
+          </button>
+        </div>
+        <For each={errors()}>
+          {(account) => (
+            <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
+              {account.email} : {account.last_error}
+            </p>
+          )}
+        </For>
+        <Show when={threads.error}>
+          <p role="alert" class="p-4 text-danger">
+            Impossible de charger les conversations.
+          </p>
+        </Show>
+        <div class="min-h-0 flex-1">
+          <List
+            items={items()}
+            label={BOXES.find((entry) => entry.value === box())?.label ?? "Mail"}
+            rowHeight={56}
+            selectedIndex={selected()}
+            onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
+            onOpen={(index, inNewPane) => {
+              const thread = items()[index];
+              if (thread) openBlock(thread.id, inNewPane, props.paneIndex);
+            }}
+            sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
+            empty={
+              <Show when={threads.state === "ready" && accounts.state === "ready"}>
+                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                  <Show
+                    when={(ready(accounts) ?? []).length > 0}
+                    fallback={
+                      <>
+                        <p>Aucun compte mail connecté.</p>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsOpen(true)}
+                          class="h-8 rounded-md border border-border px-3 hover:text-text"
+                        >
+                          Connecter un compte
+                        </button>
+                      </>
+                    }
+                  >
+                    <p>{box() === "signal" ? "Inbox zéro. Rien à traiter." : "Rien ici."}</p>
+                  </Show>
+                </div>
+              </Show>
+            }
+            renderRow={(thread) => <ThreadRow thread={thread} />}
+          />
+        </div>
+        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+          <span class="flex items-center gap-1">
+            <Shortcut keys="e" /> archiver
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="m" /> reclasser
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="c" /> écrire
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="1" />
+            <Shortcut keys="2" />
+            <Shortcut keys="3" /> onglets
+          </span>
+        </p>
+      </section>
+      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
+        <Show when={current()}>{(thread) => <ThreadPreview thread={thread()} />}</Show>
+      </aside>
+    </div>
+  );
+}
+
+function ThreadRow(props: { thread: ThreadView }): JSX.Element {
+  const unread = () => props.thread.unread > 0;
+  return (
+    <div class="flex w-full min-w-0 items-start gap-2.5 py-1">
+      <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-1.5 shrink-0" />}>
+        <span
+          role="img"
+          aria-label="Non lu"
+          class="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
+        />
+      </Show>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex min-w-0 items-baseline gap-2">
+          <span class="truncate" classList={{ "font-medium": unread() }}>
+            {props.thread.people.join(", ") || "Moi"}
+          </span>
+          <Show when={props.thread.messages > 1}>
+            <span class="shrink-0 text-xs text-muted">{props.thread.messages}</span>
+          </Show>
+          <span class="ml-auto shrink-0 text-xs text-muted">
+            {relativeTime(new Date(props.thread.last_at))}
+          </span>
+        </div>
+        <div class="truncate text-xs text-muted">
+          <span class="text-text" classList={{ "font-medium": unread() }}>
+            {props.thread.subject}
+          </span>{" "}
+          — {props.thread.snippet}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ThreadPreview(props: { thread: ThreadView }): JSX.Element {
+  return (
+    <div class="flex w-full flex-col gap-4 p-8">
+      <div class="text-xs text-muted">{props.thread.account_email}</div>
+      <h2 class="text-xl font-semibold tracking-tight">{props.thread.subject}</h2>
+      <p class="text-sm text-muted">{props.thread.people.join(", ") || "Moi"}</p>
+      <p class="line-clamp-6 leading-relaxed">{props.thread.snippet}</p>
+      <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys="enter" /> Ouvrir
+        </span>
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys="shift+enter" /> Dans un nouveau split
+        </span>
+      </p>
+    </div>
+  );
+}

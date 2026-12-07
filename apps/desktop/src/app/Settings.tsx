@@ -5,6 +5,7 @@ import Copy from "lucide-solid/icons/copy";
 import Database from "lucide-solid/icons/database";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import Keyboard from "lucide-solid/icons/keyboard";
+import Mail from "lucide-solid/icons/mail";
 import Palette from "lucide-solid/icons/palette";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createResource, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
@@ -28,6 +29,7 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { ready } from "./blocks";
+import { MailAccounts } from "./MailAccounts";
 import { setSettingsOpen, settingsOpen } from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
 import { VaultList } from "./VaultList";
@@ -35,6 +37,7 @@ import { VaultList } from "./VaultList";
 const SECTIONS = [
   { value: "appearance", label: "Apparence", icon: Palette },
   { value: "shortcuts", label: "Raccourcis", icon: Keyboard },
+  { value: "mail", label: "Mail", icon: Mail },
   { value: "notifications", label: "Notifications", icon: Bell },
   { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
   { value: "claude", label: "Claude (MCP)", icon: Bot },
@@ -74,6 +77,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           </Tabs.Content>
           <Tabs.Content value="shortcuts">
             <ShortcutSettings commands={props.commands} />
+          </Tabs.Content>
+          <Tabs.Content value="mail">
+            <MailAccounts />
           </Tabs.Content>
           <Tabs.Content value="notifications">
             <NotificationSettingsPanel />
@@ -373,6 +379,19 @@ const DELIVERIES: { value: Delivery; label: string; hint: string }[] = [
   { value: "muted", label: "Muet", hint: "Rien" },
 ];
 
+const SOURCES: { key: "task_due" | "mail"; title: string; hint: string }[] = [
+  {
+    key: "task_due",
+    title: "Échéances des tâches",
+    hint: "Le jour de l'échéance à 9 h, et tout de suite pour une échéance dépassée.",
+  },
+  {
+    key: "mail",
+    title: "Nouveaux mails",
+    hint: "Seulement le Signal non lu ; le Noise ne notifie jamais.",
+  },
+];
+
 function NotificationSettingsPanel(): JSX.Element {
   const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
   const [error, setError] = createSignal<string | null>(null);
@@ -393,28 +412,30 @@ function NotificationSettingsPanel(): JSX.Element {
       <Show when={ready(settings)}>
         {(current) => (
           <>
-            <div class="flex flex-col gap-2">
-              <h3 class="font-medium">Échéances des tâches</h3>
-              <p class="text-xs text-muted">
-                Le jour de l'échéance à 9 h, et tout de suite pour une échéance dépassée.
-              </p>
-              <fieldset class="flex flex-wrap gap-2">
-                <legend class="sr-only">Échéances des tâches</legend>
-                <For each={DELIVERIES}>
-                  {(option) => (
-                    <button
-                      type="button"
-                      aria-pressed={current().task_due === option.value}
-                      title={option.hint}
-                      onClick={() => void save({ ...current(), task_due: option.value })}
-                      class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
-                    >
-                      {option.label}
-                    </button>
-                  )}
-                </For>
-              </fieldset>
-            </div>
+            <For each={SOURCES}>
+              {(source) => (
+                <div class="flex flex-col gap-2">
+                  <h3 class="font-medium">{source.title}</h3>
+                  <p class="text-xs text-muted">{source.hint}</p>
+                  <fieldset class="flex flex-wrap gap-2">
+                    <legend class="sr-only">{source.title}</legend>
+                    <For each={DELIVERIES}>
+                      {(option) => (
+                        <button
+                          type="button"
+                          aria-pressed={current()[source.key] === option.value}
+                          title={option.hint}
+                          onClick={() => void save({ ...current(), [source.key]: option.value })}
+                          class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
+                        >
+                          {option.label}
+                        </button>
+                      )}
+                    </For>
+                  </fieldset>
+                </div>
+              )}
+            </For>
             <label class="flex items-center gap-2">
               <input
                 type="checkbox"
