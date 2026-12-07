@@ -50,7 +50,7 @@ export const commands = {
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
 	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
 	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
-	mailThreads: (category: MailCategory, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { category, archived }, options),
+	mailThreads: (category: MailCategory, archived: boolean, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { category, archived, account }, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),

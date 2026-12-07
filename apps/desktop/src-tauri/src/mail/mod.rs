@@ -448,10 +448,11 @@ pub async fn mail_threads(
     store: State<'_, Store>,
     category: MailCategory,
     archived: bool,
+    account: Option<Uuid>,
 ) -> Result<Vec<ThreadView>, CommandError> {
     store
         .mail()
-        .threads(category.as_str(), archived, THREAD_LIMIT)
+        .threads(category.as_str(), archived, account, THREAD_LIMIT)
         .await?
         .into_iter()
         .map(|thread| {

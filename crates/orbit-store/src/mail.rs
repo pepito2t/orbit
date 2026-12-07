@@ -778,10 +778,12 @@ impl SqliteMail {
     }
 
     /// Conversations of one category, newest first: in the inbox, or archived.
+    /// `account`: only this account's conversations; `None` for every account.
     pub async fn threads(
         &self,
         category: &str,
         archived: bool,
+        account: Option<Uuid>,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
@@ -806,11 +808,14 @@ impl SqliteMail {
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
                  WHERE t.category = ? AND (b.archived_at IS NOT NULL) = ? AND t.trashed = 0
+                   AND (? IS NULL OR t.account_id = ?)
                  ORDER BY t.last_at DESC
                  LIMIT ?",
         )
         .bind(category)
         .bind(archived)
+        .bind(account.map(|id| id.to_string()))
+        .bind(account.map(|id| id.to_string()))
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;

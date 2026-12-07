@@ -103,7 +103,11 @@ async fn replies_join_their_thread_and_duplicates_are_skipped() {
     let block = store.blocks().get(first.thread_id).await.unwrap().unwrap();
     assert_eq!(block.kind, BlockKind::MailThread);
     assert_eq!(block.title, "Budget");
-    let threads = store.mail().threads("signal", false, 10).await.unwrap();
+    let threads = store
+        .mail()
+        .threads("signal", false, None, 10)
+        .await
+        .unwrap();
     assert_eq!(threads.len(), 1);
     assert_eq!(threads[0].messages, 2);
     assert_eq!(threads[0].unread, 2);
@@ -209,14 +213,14 @@ async fn archiving_queues_a_move_and_undo_cancels_it() {
         .unwrap();
     assert!(store
         .mail()
-        .threads("signal", false, 10)
+        .threads("signal", false, None, 10)
         .await
         .unwrap()
         .is_empty());
     assert_eq!(
         store
             .mail()
-            .threads("signal", true, 10)
+            .threads("signal", true, None, 10)
             .await
             .unwrap()
             .len(),
@@ -372,7 +376,11 @@ async fn sender_rules_refile_existing_threads_except_conversations() {
             .as_deref(),
         Some("noise")
     );
-    let noise = store.mail().threads("noise", false, 10).await.unwrap();
+    let noise = store
+        .mail()
+        .threads("noise", false, None, 10)
+        .await
+        .unwrap();
     assert_eq!(noise.len(), 1);
     assert_eq!(
         store
@@ -455,7 +463,7 @@ async fn stars_and_labels_follow_both_sides() {
     let summary = |store: Store| async move {
         store
             .mail()
-            .threads("signal", false, 10)
+            .threads("signal", false, None, 10)
             .await
             .unwrap()
             .remove(0)
@@ -536,14 +544,14 @@ async fn trash_hides_everywhere_and_undo_works_until_sync() {
     store.mail().trash_thread(thread).await.unwrap();
     assert!(store
         .mail()
-        .threads("signal", false, 10)
+        .threads("signal", false, None, 10)
         .await
         .unwrap()
         .is_empty());
     assert!(
         store
             .mail()
-            .threads("signal", true, 10)
+            .threads("signal", true, None, 10)
             .await
             .unwrap()
             .is_empty(),
@@ -556,7 +564,7 @@ async fn trash_hides_everywhere_and_undo_works_until_sync() {
     assert_eq!(
         store
             .mail()
-            .threads("signal", false, 10)
+            .threads("signal", false, None, 10)
             .await
             .unwrap()
             .len(),
@@ -575,4 +583,29 @@ async fn trash_hides_everywhere_and_undo_works_until_sync() {
         !store.mail().untrash_thread(thread).await.unwrap(),
         "already in the server's trash"
     );
+}
+
+#[tokio::test]
+async fn threads_can_be_listed_for_one_account() {
+    let (store, account) = setup().await;
+    store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .mail()
+            .threads("signal", false, Some(account), 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(store
+        .mail()
+        .threads("signal", false, Some(Uuid::now_v7()), 10)
+        .await
+        .unwrap()
+        .is_empty());
 }

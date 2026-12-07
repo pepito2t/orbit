@@ -10,6 +10,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type MailCategory, type ThreadView } from "../bindings";
+import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -28,7 +29,10 @@ export const MAIL_KEYS = [
   { keys: ["#"], title: "Corbeille (ou ⌫)" },
   { keys: ["m"], title: "Classer l'expéditeur dans l'autre onglet" },
   { keys: ["c"], title: "Nouveau message" },
+  { keys: ["]", "["], title: "Compte suivant / précédent" },
 ];
+
+const ACCOUNT_KEY = "orbit.mail.account";
 
 type Box = "signal" | "noise" | "archive";
 
@@ -52,14 +56,30 @@ export function MailView(props: MailViewProps): JSX.Element {
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
+  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
+  const setAccount = (id: string | null) => {
+    setAccountState(id);
+    if (id) localStorage.setItem(ACCOUNT_KEY, id);
+    else localStorage.removeItem(ACCOUNT_KEY);
+  };
+  const switchable = (): SwitchableAccount[] =>
+    (ready(accounts) ?? []).map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      detail: entry.email,
+      avatar: entry.avatar,
+    }));
+  // An account removed meanwhile: back to all.
+  const activeAccount = () =>
+    switchable().some((entry) => entry.id === account()) ? account() : null;
   const [threads] = createResource(
-    () => ({ box: box(), version: dataVersion() }),
-    async ({ box }) => {
+    () => ({ box: box(), account: activeAccount(), version: dataVersion() }),
+    async ({ box, account }) => {
       // Archived mail of both categories: Signal first is rarely what one looks for, so merge.
-      if (box !== "archive") return commands.mailThreads(box, false);
+      if (box !== "archive") return commands.mailThreads(box, false, account);
       const [signal, noise] = await Promise.all([
-        commands.mailThreads("signal", true),
-        commands.mailThreads("noise", true),
+        commands.mailThreads("signal", true, account),
+        commands.mailThreads("noise", true, account),
       ]);
       return [...signal, ...noise].sort((a, b) => b.last_at.localeCompare(a.last_at));
     },
@@ -205,7 +225,15 @@ export function MailView(props: MailViewProps): JSX.Element {
     } else if ((event.key === "#" || event.key === "Backspace") && thread) {
       void trash(thread);
     } else if (event.key === "c") {
-      setComposing({ to: "", cc: "", subject: "", replyTo: null });
+      setComposing({
+        accountId: activeAccount() ?? undefined,
+        to: "",
+        cc: "",
+        subject: "",
+        replyTo: null,
+      });
+    } else if (event.key === "]" || event.key === "[") {
+      setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
     } else {
       return;
     }
@@ -225,6 +253,16 @@ export function MailView(props: MailViewProps): JSX.Element {
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
+        <Show when={switchable().length > 1}>
+          <div class="border-b border-border px-3 py-2">
+            <AccountSwitcher
+              accounts={switchable()}
+              selected={activeAccount()}
+              onSelect={setAccount}
+              label="Comptes mail"
+            />
+          </div>
+        </Show>
         <div
           role="toolbar"
           aria-label="Boîtes"
