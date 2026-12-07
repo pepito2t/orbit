@@ -25,18 +25,24 @@ struct FakeServer {
 }
 
 impl FakeServer {
-    fn push(&mut self, change: &Change) -> Option<RemoteRecord> {
+    /// `Err`: refused, with what the server holds.
+    fn push(&mut self, change: &Change) -> Result<RemoteRecord, Option<RemoteRecord>> {
         let id = (change.entity.clone(), change.key.clone());
         let current = self.records.get(&id).cloned();
         if change.entity == "doc" {
             let server_seq = current.as_ref().map_or(0, |(_, seq)| *seq);
             if change.base_seq != Some(server_seq) {
-                return None;
+                return Err(current.map(|(data, seq)| RemoteRecord {
+                    entity: change.entity.clone(),
+                    key: change.key.clone(),
+                    data,
+                    seq,
+                }));
             }
         }
         // A partial edit of a record deleted elsewhere: the delete wins.
         if let (Some((None, seq)), Some(_), false) = (&current, &change.fields, change.full) {
-            return Some(RemoteRecord {
+            return Ok(RemoteRecord {
                 entity: change.entity.clone(),
                 key: change.key.clone(),
                 data: None,
@@ -56,7 +62,7 @@ impl FakeServer {
         };
         self.seq += 1;
         self.records.insert(id, (data.clone(), self.seq));
-        Some(RemoteRecord {
+        Ok(RemoteRecord {
             entity: change.entity.clone(),
             key: change.key.clone(),
             data,
@@ -87,7 +93,7 @@ async fn sync(store: &Store, server: &mut FakeServer) {
         let mut refused = false;
         for change in store.sync().changes(500).await.unwrap() {
             match server.push(&change) {
-                Some(record) => {
+                Ok(record) => {
                     store.sync().acknowledge(&change, &record).await.unwrap();
                     if record.data.is_none() && change.fields.is_some() {
                         store
@@ -97,7 +103,11 @@ async fn sync(store: &Store, server: &mut FakeServer) {
                             .unwrap();
                     }
                 }
-                None => refused = true,
+                Err(current) => {
+                    refused = true;
+                    let current: Vec<RemoteRecord> = current.into_iter().collect();
+                    store.sync().apply(&current).await.unwrap();
+                }
             }
         }
         let since = store.sync().cursor("test").await.unwrap();

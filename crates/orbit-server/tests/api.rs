@@ -280,6 +280,11 @@ async fn fields_merge_docs_refuse_stale_pushes_and_users_never_see_each_other() 
     )
     .await;
     assert_eq!(stale["results"][0]["status"], "conflict");
+    assert_eq!(
+        stale["results"][0]["record"],
+        json!({ "entity": "doc", "key": "b1", "data": { "snapshot": "AA" }, "seq": doc_seq }),
+        "what to merge before pushing again"
+    );
     let (_, fresh) = push(&alice, json!([{ "entity": "doc", "key": "b1", "fields": { "snapshot": "CC" }, "base_seq": doc_seq }])).await;
     assert_eq!(fresh["results"][0]["status"], "ok");
 

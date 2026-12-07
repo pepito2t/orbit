@@ -372,7 +372,13 @@ async fn vault_notes_travel_and_nothing_is_lost() {
             && texts.iter().any(|t| t.contains("Version B")),
         "{on_a:?}"
     );
-    assert!(on_a.iter().any(|(path, _)| path.contains("(conflit)")));
+    assert_eq!(
+        on_a.iter()
+            .filter(|(path, _)| path.contains("(conflit"))
+            .count(),
+        1,
+        "one conflict copy, not one per time the other version was seen: {on_a:?}"
+    );
 
     // Deleted on A: moved to B's trash, not destroyed.
     std::fs::remove_file(va.root.join("Projets/Plan.md")).unwrap();
@@ -485,4 +491,100 @@ async fn agent_chats_stay_on_their_device() {
     a.store.blocks().delete(chat).await.unwrap();
     sync(&a, &client).await;
     assert_eq!(a.store.sync().pending_count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_doc_claude_wrote_merges_once_the_editor_rebuilds_it() {
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+    let plan = Block::new(BlockKind::Doc, "Plan", now());
+    a.store.blocks().insert(&plan).await.unwrap();
+    write_doc(&a.store, plan.id, fixture("base.loro")).await;
+    sync(&a, &client).await;
+    sync(&b, &client).await;
+
+    // On B, Claude writes Markdown only; A edits the doc meanwhile, B holds its version.
+    b.store
+        .docs()
+        .save(
+            &DocContent {
+                block_id: plan.id,
+                snapshot: None,
+                markdown: "Plan\n\nNote de Claude".into(),
+                updated_at: now(),
+            },
+            &[],
+        )
+        .await
+        .unwrap();
+    write_doc(&a.store, plan.id, fixture("doc-a.loro")).await;
+    sync(&a, &client).await;
+    sync(&b, &client).await;
+
+    // B's editor rebuilds the CRDT from the Markdown.
+    write_doc(&b.store, plan.id, fixture("doc-b.loro")).await;
+    sync(&b, &client).await;
+    sync(&a, &client).await;
+    for store in [&a.store, &b.store] {
+        let content = store.docs().get(plan.id).await.unwrap().unwrap();
+        assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
+        assert!(store.sync().changes(100).await.unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_vault_added_again_gets_what_changed_meanwhile() {
+    use orbit_core::ports::VaultRepository;
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+    let (va, vb) = (vault("a"), vault("b"));
+    let mount = |store: Store| {
+        let vb = vb.clone();
+        async move {
+            let vault = orbit_core::Vault {
+                id: Uuid::now_v7(),
+                path: vb.root.to_string_lossy().into_owned(),
+                name: vb.name.clone(),
+            };
+            store.vaults().insert(&vault).await.unwrap();
+            vault.id
+        }
+    };
+    let round = |device: &Device, vaults: Vec<orbit_sync::VaultDir>| {
+        let (store, session, client) =
+            (device.store.clone(), device.session.clone(), client.clone());
+        async move { sync_once(&store, &client, &session, &vaults).await.unwrap() }
+    };
+
+    let mounted = mount(b.store.clone()).await;
+    edit(&va, "Plan.md", "# Plan\n");
+    round(&a, vec![va.clone()]).await;
+    round(&b, vec![vb.clone()]).await;
+    assert_eq!(files(&vb), vec![("Plan.md".into(), "# Plan\n".into())]);
+
+    // B removes the vault and keeps syncing; A edits the note meanwhile.
+    b.store.vaults().remove(mounted).await.unwrap();
+    edit(&va, "Plan.md", "# Plan\n\nÉtape 1\n");
+    round(&a, vec![va.clone()]).await;
+    round(&b, Vec::new()).await;
+
+    // Same folder, same name: A's edit arrives (beside B's copy, which nothing says is old).
+    mount(b.store.clone()).await;
+    round(&b, vec![vb.clone()]).await;
+    let on_b = files(&vb);
+    assert!(
+        on_b.iter()
+            .any(|(path, text)| path == "Plan (conflit).md" && text.contains("Étape 1")),
+        "{on_b:?}"
+    );
+    round(&a, vec![va.clone()]).await;
+    round(&b, vec![vb.clone()]).await;
+    assert_eq!(files(&va), files(&vb));
+    for dir in [&va, &vb] {
+        std::fs::remove_dir_all(&dir.root).ok();
+    }
 }
