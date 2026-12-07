@@ -1,6 +1,7 @@
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands, type Skill } from "../bindings";
+import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { lastProvider, rememberProvider } from "./agents";
@@ -158,13 +159,13 @@ export function AgentComposer(props: {
                 onClick={() => openApps("ai")}
                 class="self-start text-xs text-accent hover:underline"
               >
-                Add an AI provider in Settings to get started.
+                {t("Add an AI provider in Settings to get started.")}
               </button>
             </Show>
           }
         >
           <fieldset class="flex flex-wrap items-center gap-1.5">
-            <legend class="sr-only">Provider</legend>
+            <legend class="sr-only">{t("Provider")}</legend>
             <For each={ready(providers)}>
               {(entry) => (
                 <button
@@ -192,7 +193,7 @@ export function AgentComposer(props: {
                 /{name()}
                 <button
                   type="button"
-                  aria-label={`Remove skill ${name()}`}
+                  aria-label={t("Remove skill {name}", { name: name() })}
                   onClick={() => setSkill(null)}
                 >
                   <X size={11} />
@@ -207,7 +208,7 @@ export function AgentComposer(props: {
                 <span class="max-w-40 truncate">{displayTitle(block)}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${displayTitle(block)}`}
+                  aria-label={t("Remove {title}", { title: displayTitle(block) })}
                   onClick={() =>
                     setContext((current) => current.filter((entry) => entry.id !== block.id))
                   }
@@ -223,7 +224,7 @@ export function AgentComposer(props: {
         <textarea
           ref={field}
           {...NO_TEXT_ASSIST}
-          aria-label="Message to the agent"
+          aria-label={t("Message to the agent")}
           placeholder={props.placeholder}
           rows={2}
           autofocus={props.autofocus}
@@ -238,7 +239,7 @@ export function AgentComposer(props: {
         <Show when={options().length > 0}>
           <div
             role="listbox"
-            aria-label={picker()?.kind === "block" ? "Blocks" : "Skills"}
+            aria-label={picker()?.kind === "block" ? t("Blocks") : t("Skills")}
             class="absolute bottom-full left-0 z-20 mb-1 w-80 overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
           >
             <For each={options()}>
@@ -264,7 +265,8 @@ export function AgentComposer(props: {
         </Show>
       </div>
       <p class="text-xs text-muted">
-        <kbd>@</kbd> references a block · <kbd>/</kbd> adds a skill · <kbd>⇧↵</kbd> new line
+        <kbd>@</kbd> {t("references a block")} · <kbd>/</kbd> {t("adds a skill")} · <kbd>⇧↵</kbd>{" "}
+        {t("new line")}
       </p>
     </div>
   );

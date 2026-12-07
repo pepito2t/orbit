@@ -1,5 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { createSignal, onCleanup } from "solid-js";
+import { t } from "../i18n";
 import { showToast } from "./state";
 
 type OnDrop = (paths: string[]) => void;
@@ -36,7 +37,7 @@ export function handleDrop(paths: string[], x: number, y: number): void {
   const zone = zoneAt(x, y);
   const onDrop = zone ? zones.get(zone) : undefined;
   if (onDrop) onDrop(paths);
-  else showToast("Drop it on an area that accepts it (mail, doc, agent, vaults, repos).");
+  else showToast(t("Drop it on an area that accepts it (mail, doc, agent, vaults, repos)."));
 }
 
 export async function listenToDrops(): Promise<() => void> {

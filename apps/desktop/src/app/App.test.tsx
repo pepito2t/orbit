@@ -79,6 +79,8 @@ beforeAll(() => {
       case "list_vaults":
       case "list_tags":
         return [];
+      case "set_locale":
+        return null;
       case "plugin:event|listen":
         return 1;
       case "plugin:event|unlisten":

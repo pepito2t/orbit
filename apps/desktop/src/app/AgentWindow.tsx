@@ -1,6 +1,7 @@
 import { emit, listen } from "@tauri-apps/api/event";
 import { type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { AgentPanel } from "./AgentPanel";
 import {
   DOCK_EVENT,
@@ -18,7 +19,7 @@ export function AgentWindow(): JSX.Element {
   const close = () => {
     commands
       .closeAgentWindow()
-      .catch((error: unknown) => showError(error, "Couldn't close the window."));
+      .catch((error: unknown) => showError(error, t("Couldn't close the window.")));
   };
   onMount(() => {
     const stops = [

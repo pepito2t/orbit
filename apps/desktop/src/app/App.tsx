@@ -19,6 +19,7 @@ import {
 import { commands as ipc } from "../bindings";
 import { CommandLine } from "../command/CommandLine";
 import { Palette } from "../command/Palette";
+import { locale, t } from "../i18n";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
@@ -64,11 +65,16 @@ import {
 import { Titlebar } from "./Titlebar";
 
 export function App(): JSX.Element {
-  const baseCommands = appCommands();
   // User-chosen shortcuts apply everywhere: keymap, palette, help.
-  const commands = createMemo(() => withOverrides(baseCommands));
+  const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
+
+  createEffect(() => {
+    ipc
+      .setLocale(locale())
+      .catch((error: unknown) => console.warn("cannot save the language", error));
+  });
 
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => keymap.handleKeyDown(event);
@@ -225,7 +231,7 @@ export function App(): JSX.Element {
             <Show when={current().tone === "error"}>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t("Close")}
                 onClick={dismissToast}
                 class="-mr-1 shrink-0 text-muted hover:text-text"
               >

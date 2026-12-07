@@ -11,6 +11,70 @@ use crate::error::CommandError;
 
 pub(crate) const SETTINGS_KEY: &str = "notifications";
 const LIST_LIMIT: u32 = 200;
+const LOCALE_KEY: &str = "locale";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Locale {
+    En,
+    Fr,
+}
+
+impl Locale {
+    fn parse(code: &str) -> Option<Self> {
+        match code {
+            "en" => Some(Self::En),
+            "fr" => Some(Self::Fr),
+            _ => None,
+        }
+    }
+}
+
+/// The few texts Rust puts in system notifications; anything else stays English.
+pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
+    if locale == Locale::En {
+        return english;
+    }
+    match english {
+        "Due today" => "Échéance aujourd'hui",
+        "Overdue" => "Échéance dépassée",
+        "System notifications are working." => "Les notifications système fonctionnent.",
+        "Now" => "Maintenant",
+        _ => english,
+    }
+}
+
+pub(crate) fn minutes_away(locale: Locale, minutes: i64) -> String {
+    match locale {
+        Locale::En => format!("In {minutes} min"),
+        Locale::Fr => format!("Dans {minutes} min"),
+    }
+}
+
+pub(crate) fn new_mail_summary(locale: Locale, count: usize) -> String {
+    match locale {
+        Locale::En => format!("{count} new messages"),
+        Locale::Fr => format!("{count} nouveaux messages"),
+    }
+}
+
+pub(crate) async fn locale(store: &Store) -> Locale {
+    match store.setting::<String>(LOCALE_KEY).await {
+        Ok(code) => Locale::parse(&code).unwrap_or(Locale::En),
+        Err(error) => {
+            tracing::warn!(%error, "cannot read the language");
+            Locale::En
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_locale(store: State<'_, Store>, locale: String) -> Result<(), CommandError> {
+    if Locale::parse(&locale).is_none() {
+        return Err(CommandError::invalid("Unknown language."));
+    }
+    Ok(store.set_setting(LOCALE_KEY, &locale).await?)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -106,10 +170,13 @@ pub async fn notify_task_due(
     let Some(task) = store.blocks().get(id).await? else {
         return Ok(false);
     };
-    let title = match state {
-        DueState::Today => "Due today",
-        DueState::Overdue => "Overdue",
-    };
+    let title = tr(
+        locale(&store).await,
+        match state {
+            DueState::Today => "Due today",
+            DueState::Overdue => "Overdue",
+        },
+    );
     let created = store
         .notifications()
         .create_once(
@@ -128,8 +195,12 @@ pub async fn notify_task_due(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn send_test_notification(app: AppHandle) -> Result<(), CommandError> {
-    show_system(&app, "Orbit", "System notifications are working.");
+pub async fn send_test_notification(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<(), CommandError> {
+    let body = tr(locale(&store).await, "System notifications are working.");
+    show_system(&app, "Orbit", body);
     Ok(())
 }
 
@@ -172,4 +243,19 @@ pub async fn mark_notifications_read(
     id: Option<Uuid>,
 ) -> Result<(), CommandError> {
     Ok(store.notifications().mark_read(id).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notification_texts_follow_the_language() {
+        assert_eq!(tr(Locale::En, "Overdue"), "Overdue");
+        assert_eq!(tr(Locale::Fr, "Overdue"), "Échéance dépassée");
+        assert_eq!(tr(Locale::Fr, "Unlisted"), "Unlisted");
+        assert_eq!(minutes_away(Locale::Fr, 5), "Dans 5 min");
+        assert_eq!(new_mail_summary(Locale::En, 4), "4 new messages");
+        assert_eq!(Locale::parse("de"), None);
+    }
 }

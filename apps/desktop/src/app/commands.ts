@@ -1,4 +1,5 @@
 import { commands as ipc } from "../bindings";
+import { t } from "../i18n";
 import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
 import { toggleTheme } from "../theme/theme";
 import { toggleAgentPanel } from "./agents";
@@ -73,7 +74,7 @@ export function creatableKind() {
 export function appCommands(): Command[] {
   const goCommands: Command[] = MODULES.map((module) => ({
     id: `go.${module.id}`,
-    title: `Go to ${module.label}`,
+    title: t("Go to {label}", { label: t(module.label) }),
     group: "Navigation",
     keys: [module.goKeys],
     run: thenRefocus(() =>
@@ -156,7 +157,8 @@ export function appCommands(): Command[] {
       keys: ["c"],
       // In Mail's reading pane, "c" belongs to the mail keys (new message).
       when: () =>
-        creatableKind() !== null && !document.activeElement?.closest('[aria-label="Reading"]'),
+        creatableKind() !== null &&
+        !document.activeElement?.closest(`[aria-label="${t("Reading")}"]`),
       run: () => setCreateKind(creatableKind()),
     },
     {
@@ -182,7 +184,7 @@ export function appCommands(): Command[] {
       title: "Sync mail",
       group: "Mail",
       run: () => {
-        ipc.syncMailNow().catch((error: unknown) => showError(error, "Couldn't sync mail."));
+        ipc.syncMailNow().catch((error: unknown) => showError(error, t("Couldn't sync mail.")));
       },
     },
     ...goCommands,
@@ -231,10 +233,10 @@ export function appCommands(): Command[] {
     },
     ...(
       [
-        ["left", "Left split", "h"],
-        ["down", "Split below", "j"],
-        ["up", "Split above", "k"],
-        ["right", "Right split", "l"],
+        ["left", t("Left split"), "h"],
+        ["down", t("Split below"), "j"],
+        ["up", t("Split above"), "k"],
+        ["right", t("Right split"), "l"],
       ] as const
     ).map(
       ([direction, title, key]): Command => ({
@@ -285,7 +287,7 @@ export function appCommands(): Command[] {
               updateLayout((current) => navigate(current, { type: "module", module: "docs" }));
             }
           })
-          .catch(reportFailure("Couldn't add the vault."));
+          .catch(reportFailure(t("Couldn't add the vault.")));
       },
     },
     {
@@ -301,7 +303,7 @@ export function appCommands(): Command[] {
               openBlock(block.id, false);
             }
           })
-          .catch(reportFailure("Couldn't import Markdown."));
+          .catch(reportFailure(t("Couldn't import Markdown.")));
       },
     },
     {
@@ -312,7 +314,7 @@ export function appCommands(): Command[] {
       run: () => {
         const route = activeRoute();
         if (route?.type === "block")
-          ipc.exportMarkdown(route.id).catch(reportFailure("Couldn't export Markdown."));
+          ipc.exportMarkdown(route.id).catch(reportFailure(t("Couldn't export Markdown.")));
       },
     },
     {
@@ -330,10 +332,14 @@ export function appCommands(): Command[] {
       group: "Development",
       run: () => {
         createDemoBlocks().catch((error: unknown) =>
-          showError(error, "Couldn't create the demo data."),
+          showError(error, t("Couldn't create the demo data.")),
         );
       },
     });
   }
-  return commands;
+  return commands.map((command) => ({
+    ...command,
+    title: t(command.title),
+    group: t(command.group),
+  }));
 }

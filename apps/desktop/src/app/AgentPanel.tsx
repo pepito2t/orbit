@@ -5,6 +5,7 @@ import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { OrbitMark } from "../ui/OrbitMark";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer } from "./AgentComposer";
@@ -41,11 +42,11 @@ export function AgentPanel(props: {
     return current ? [current.id] : [];
   };
   const title = () =>
-    (ready(chats) ?? []).find((chat) => chat.id === panelChat())?.title ?? "New conversation";
+    (ready(chats) ?? []).find((chat) => chat.id === panelChat())?.title ?? t("New conversation");
 
   return (
     <aside
-      aria-label="Agent"
+      aria-label={t("Agent")}
       class="flex h-full min-h-0 w-full flex-col bg-bg"
       classList={{ "border-l border-border": !props.floating }}
     >
@@ -67,12 +68,12 @@ export function AgentPanel(props: {
           <Show when={picking()}>
             <div
               role="listbox"
-              aria-label="Conversations"
+              aria-label={t("Conversations")}
               class="absolute top-full left-0 z-30 mt-1 max-h-72 w-72 overflow-y-auto rounded-md border border-border bg-elev-1 py-1 shadow-lg"
             >
               <For
                 each={ready(chats)}
-                fallback={<p class="px-3 py-2 text-xs text-muted">No conversations.</p>}
+                fallback={<p class="px-3 py-2 text-xs text-muted">{t("No conversations.")}</p>}
               >
                 {(chat) => (
                   <div
@@ -100,8 +101,8 @@ export function AgentPanel(props: {
         </div>
         <button
           type="button"
-          aria-label="New conversation"
-          title="New conversation"
+          aria-label={t("New conversation")}
+          title={t("New conversation")}
           class={iconButton}
           onClick={() => setPanelChat(null)}
         >
@@ -112,8 +113,8 @@ export function AgentPanel(props: {
           fallback={
             <button
               type="button"
-              aria-label="Detach into a floating window"
-              title="Detach into a floating window"
+              aria-label={t("Detach into a floating window")}
+              title={t("Detach into a floating window")}
               class={iconButton}
               onClick={() => props.onDetach?.()}
             >
@@ -123,8 +124,8 @@ export function AgentPanel(props: {
         >
           <button
             type="button"
-            aria-label="Dock back in Orbit"
-            title="Dock back in Orbit"
+            aria-label={t("Dock back in Orbit")}
+            title={t("Dock back in Orbit")}
             class={iconButton}
             onClick={() => props.onDock?.()}
           >
@@ -133,8 +134,8 @@ export function AgentPanel(props: {
         </Show>
         <button
           type="button"
-          aria-label="Close agent"
-          title="Close (⌘J)"
+          aria-label={t("Close agent")}
+          title={t("Close (⌘J)")}
           class={iconButton}
           onClick={() => props.onClose()}
         >
@@ -145,12 +146,12 @@ export function AgentPanel(props: {
         {(current) => (
           <div class="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted">
             <Eye size={12} class="shrink-0" />
-            <span class="shrink-0">On screen:</span>
-            <span class="truncate text-text">{current().title || "(untitled)"}</span>
+            <span class="shrink-0">{t("On screen:")}</span>
+            <span class="truncate text-text">{current().title || t("(untitled)")}</span>
             <button
               type="button"
-              aria-label="Don't send what's on screen"
-              title="Don't send it to the agent"
+              aria-label={t("Don't send what's on screen")}
+              title={t("Don't send it to the agent")}
               onClick={() => setDismissed(current().id)}
               class="ml-auto shrink-0 rounded p-0.5 hover:bg-elev-2 hover:text-text"
             >
@@ -166,10 +167,10 @@ export function AgentPanel(props: {
           fallback={
             <div class="flex h-full flex-col justify-end gap-3">
               <p class="text-sm text-muted">
-                Ask for anything: the agent sees what is open and searches your workspace.
+                {t("Ask for anything: the agent sees what is open and searches your workspace.")}
               </p>
               <AgentComposer
-                placeholder="What are we working on?"
+                placeholder={t("What are we working on?")}
                 chooseProvider
                 autofocus
                 onSend={async (message) => {

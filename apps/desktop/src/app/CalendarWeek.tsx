@@ -1,9 +1,11 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 import type { EventView } from "../bindings";
+import { intlLocale, t } from "../i18n";
 import { eventColor, localDay, localTime } from "./calendar";
 
 const HOUR = 44;
-const dayName = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric" });
+const dayName = (day: Date) =>
+  new Intl.DateTimeFormat(intlLocale(), { weekday: "short", day: "numeric" }).format(day);
 
 /** Monday of the week containing `day`, local midnight. */
 export function weekStart(day: Date): Date {
@@ -107,7 +109,7 @@ export function CalendarWeek(props: {
       class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
       classList={{ "opacity-50 line-through": event.declined }}
     >
-      <span class="font-medium">{event.title || "(untitled)"}</span>
+      <span class="font-medium">{event.title || t("(untitled)")}</span>
       <Show when={!compact && event.start}>
         {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
       </Show>
@@ -119,7 +121,7 @@ export function CalendarWeek(props: {
       data-week
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the week takes the keys (j/k, ←/→, Enter) like the agenda list.
       tabIndex={0}
-      aria-label="Week"
+      aria-label={t("Week")}
       class="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
     >
       <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-xs">
@@ -128,7 +130,7 @@ export function CalendarWeek(props: {
           {(day) => (
             <div class="flex min-w-0 flex-col gap-0.5 border-l border-border p-1">
               <span classList={{ "font-semibold text-accent": localDay(day) === today }}>
-                {dayName.format(day)}
+                {dayName(day)}
               </span>
               <For each={allDayOn(props.events, localDay(day))}>
                 {(event) => eventButton(event, { height: "18px" }, true)}

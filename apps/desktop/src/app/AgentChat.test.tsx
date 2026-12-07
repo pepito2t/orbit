@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChatView } from "../bindings";
+import { setLanguage } from "../i18n";
 import { AgentChat } from "./AgentChat";
 import { describeCall, handleAgentEvent } from "./agents";
 import { composing, setComposing } from "./mail";
 
 afterEach(() => {
+  setLanguage("system");
   clearMocks();
   setComposing(null);
 });
@@ -55,6 +57,19 @@ describe("AgentChat", () => {
 
     fireEvent.keyDown(card, { key: "y" });
     await waitFor(() => expect(answers).toEqual([{ chatId: "c1", callId: "t2", approve: true }]));
+  });
+
+  it("speaks French when the language is switched", async () => {
+    mockIPC((command) =>
+      command === "agent_chat" ? view : command === "agent_skills" ? [] : null,
+    );
+    setLanguage("fr");
+    render(() => <AgentChat id="c1" />);
+    const card = await screen.findByRole("alertdialog", { name: "Action à confirmer" });
+    expect(card.textContent).toContain("Créer la tâche « Valider le budget »");
+    expect(describeCall("create_doc", "{}")).toBe("Créer un doc");
+    setLanguage("en");
+    expect(describeCall("create_doc", "{}")).toBe("Create doc");
   });
 
   it("opens an agent's draft in the composer, marked, never sent", () => {

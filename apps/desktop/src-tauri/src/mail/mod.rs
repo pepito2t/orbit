@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::notifications::{self, Delivery, NotificationSettings};
+use crate::notifications::{self, Delivery, Locale, NotificationSettings};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
 use sync::{server_config, sync_account, NewMail};
@@ -149,7 +149,7 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
         }
     }
     if settings.mail == Delivery::System && !settings.do_not_disturb {
-        for (title, body) in banners(created) {
+        for (title, body) in banners(created, notifications::locale(store).await) {
             notifications::show_system(app, &title, &body);
         }
     }
@@ -159,11 +159,11 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
 const MAX_MAIL_BANNERS: usize = 3;
 
 /// System banners for the mail a pass announced, as (title, body).
-fn banners(created: Vec<(String, String)>) -> Vec<(String, String)> {
+fn banners(created: Vec<(String, String)>, locale: Locale) -> Vec<(String, String)> {
     if created.len() > MAX_MAIL_BANNERS {
         vec![(
             "Mail".into(),
-            format!("{} nouveaux messages", created.len()),
+            notifications::new_mail_summary(locale, created.len()),
         )]
     } else {
         created
@@ -847,12 +847,16 @@ mod tests {
                 .map(|index| (format!("Camille {index}"), "Budget".to_owned()))
                 .collect()
         };
-        assert_eq!(banners(mails(3)), mails(3));
+        assert_eq!(banners(mails(3), Locale::En), mails(3));
         assert_eq!(
-            banners(mails(150)),
+            banners(mails(150), Locale::En),
+            vec![("Mail".to_owned(), "150 new messages".to_owned())]
+        );
+        assert_eq!(
+            banners(mails(150), Locale::Fr),
             vec![("Mail".to_owned(), "150 nouveaux messages".to_owned())]
         );
-        assert!(banners(Vec::new()).is_empty());
+        assert!(banners(Vec::new(), Locale::En).is_empty());
     }
 
     #[test]

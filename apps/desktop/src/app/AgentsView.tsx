@@ -1,5 +1,6 @@
 import { createResource, createSignal, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { List } from "../ui/List";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
@@ -28,7 +29,7 @@ export async function startChat(message: AgentMessage): Promise<string | null> {
       clock(),
     );
   } catch (failure) {
-    showToast(errorMessage(failure, "The agent couldn't start."), "error");
+    showToast(errorMessage(failure, t("The agent couldn't start.")), "error");
     return null;
   }
 }
@@ -45,12 +46,12 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
   return (
     <div class="flex h-full min-h-0">
       <section
-        aria-label="Agents"
+        aria-label={t("Agents")}
         class="flex w-80 min-w-0 shrink-0 flex-col border-r border-border"
       >
         <div class="border-b border-border p-3">
           <AgentComposer
-            placeholder="What are we working on?"
+            placeholder={t("What are we working on?")}
             chooseProvider
             onSend={async (message) => {
               const id = await startChat(message);
@@ -63,7 +64,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
           <List
             items={ready(chats) ?? []}
             {...loadState(chats, refetchChats)}
-            label="Conversations"
+            label={t("Conversations")}
             selectedIndex={selected()}
             onSelect={(index) => {
               setSelected(index);
@@ -73,7 +74,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
               const chat = ready(chats)?.[index];
               if (chat) openBlock(chat.id, inNewPane, props.paneIndex);
             }}
-            empty={<p class="p-4 text-sm text-muted">No conversations.</p>}
+            empty={<p class="p-4 text-sm text-muted">{t("No conversations.")}</p>}
             renderRow={(chat) => (
               <div class="flex w-full min-w-0 items-center gap-2">
                 <span class="truncate">{displayTitle(chat)}</span>
@@ -85,12 +86,14 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
           />
         </div>
       </section>
-      <section aria-label="Open conversation" class="min-w-0 flex-1 overflow-auto p-5">
+      <section aria-label={t("Open conversation")} class="min-w-0 flex-1 overflow-auto p-5">
         <Show
           when={current()}
           keyed
           fallback={
-            <p class="text-muted">Say what you want to do. The agent searches your workspace.</p>
+            <p class="text-muted">
+              {t("Say what you want to do. The agent searches your workspace.")}
+            </p>
           }
         >
           {(id) => <AgentChat id={id} />}

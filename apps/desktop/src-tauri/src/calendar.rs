@@ -235,6 +235,7 @@ async fn remind(app: &AppHandle, store: &Store) {
     if settings.events == Delivery::Muted {
         return;
     }
+    let locale = notifications::locale(store).await;
     let now = OffsetDateTime::now_utc();
     let upcoming = match store
         .calendar()
@@ -251,9 +252,9 @@ async fn remind(app: &AppHandle, store: &Store) {
         let event = &stored.event;
         let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
         let title = if minutes <= 1 {
-            "Now".to_owned()
+            notifications::tr(locale, "Now").to_owned()
         } else {
-            format!("In {minutes} min")
+            notifications::minutes_away(locale, minutes)
         };
         let body = match &event.location {
             Some(place) if !place.is_empty() => format!("{} · {place}", event.title),

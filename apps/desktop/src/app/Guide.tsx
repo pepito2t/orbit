@@ -4,6 +4,7 @@ import CirclePlay from "lucide-solid/icons/circle-play";
 import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createSignal, For, type JSX, Show } from "solid-js";
+import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { openExternal } from "./ForgeView";
 import { GuideScene } from "./GuideScene";
@@ -49,7 +50,7 @@ export function GuideDialog(): JSX.Element {
     <Dialog
       open={guide() !== undefined}
       onOpenChange={(open) => !open && close()}
-      title={guide()?.title ?? "Guide"}
+      title={t(guide()?.title ?? "Guide")}
       nested
       class="max-w-3xl p-5"
     >
@@ -70,10 +71,14 @@ export function GuideDialog(): JSX.Element {
             </div>
             <div class="guide-enter flex min-w-0 flex-1 flex-col gap-3">
               <p class="text-xs text-muted">
-                Step {stepIndex() + 1} of {count()} · ≈ {guide()?.minutes} min in total
+                {t("Step {current} of {total} · ≈ {minutes} min in total", {
+                  current: stepIndex() + 1,
+                  total: count(),
+                  minutes: guide()?.minutes ?? 0,
+                })}
               </p>
-              <h3 class="text-lg font-semibold tracking-tight">{current.title}</h3>
-              <p class="leading-relaxed">{current.body}</p>
+              <h3 class="text-lg font-semibold tracking-tight">{t(current.title)}</h3>
+              <p class="leading-relaxed">{t(current.body)}</p>
               <Show when={current.links?.length || current.copy}>
                 <div class="flex flex-wrap gap-2">
                   <For each={current.links}>
@@ -83,7 +88,7 @@ export function GuideDialog(): JSX.Element {
                         onClick={() => openExternal(link.url)}
                         class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:border-accent"
                       >
-                        <ExternalLink size={13} /> {link.label}
+                        <ExternalLink size={13} /> {t(link.label)}
                       </button>
                     )}
                   </For>
@@ -94,21 +99,24 @@ export function GuideDialog(): JSX.Element {
                         onClick={() => void copy(toCopy().text)}
                         class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:border-accent"
                       >
-                        <Copy size={13} /> {copied() ? "Copied" : toCopy().label}
+                        <Copy size={13} /> {copied() ? t("Copied") : t(toCopy().label)}
                       </button>
                     )}
                   </Show>
                 </div>
               </Show>
               <div class="mt-auto flex items-center gap-3 pt-2">
-                <div class="flex gap-1.5" role="tablist" aria-label="Steps">
+                <div class="flex gap-1.5" role="tablist" aria-label={t("Steps")}>
                   <For each={guide()?.steps}>
                     {(entry, index) => (
                       <button
                         type="button"
                         role="tab"
                         aria-selected={index() === stepIndex()}
-                        aria-label={`Step ${index() + 1}: ${entry.title}`}
+                        aria-label={t("Step {number}: {title}", {
+                          number: index() + 1,
+                          title: t(entry.title),
+                        })}
                         onClick={() => go(index())}
                         class="h-1.5 w-1.5 rounded-full bg-elev-2 transition-all aria-selected:w-5 aria-selected:bg-accent"
                       />
@@ -117,7 +125,7 @@ export function GuideDialog(): JSX.Element {
                 </div>
                 <button
                   type="button"
-                  aria-label="Previous step"
+                  aria-label={t("Previous step")}
                   disabled={stepIndex() === 0}
                   onClick={() => go(stepIndex() - 1)}
                   class="ml-auto flex size-8 items-center justify-center rounded-md border border-border text-muted hover:text-text disabled:opacity-40"
@@ -130,7 +138,7 @@ export function GuideDialog(): JSX.Element {
                   onClick={next}
                   class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-accent-contrast"
                 >
-                  {last() ? "Let's go" : "Next"} <ArrowRight size={14} />
+                  {last() ? t("Let's go") : t("Next")} <ArrowRight size={14} />
                 </button>
               </div>
             </div>
@@ -155,7 +163,7 @@ export function GuideLauncher(props: { id: string; firstTime: boolean }): JSX.El
               onClick={() => openGuide(props.id)}
               class="inline-flex w-fit items-center gap-1.5 text-xs text-accent hover:underline"
             >
-              <CirclePlay size={13} /> Replay the step-by-step guide
+              <CirclePlay size={13} /> {t("Replay the step-by-step guide")}
             </button>
           }
         >
@@ -168,9 +176,12 @@ export function GuideLauncher(props: { id: string; firstTime: boolean }): JSX.El
               <CirclePlay size={18} />
             </span>
             <span class="flex flex-col">
-              <span class="font-medium">First time connecting? Follow the guide</span>
+              <span class="font-medium">{t("First time connecting? Follow the guide")}</span>
               <span class="text-xs text-muted">
-                {found().steps.length} animated steps · ≈ {found().minutes} min
+                {t("{count} animated steps · ≈ {minutes} min", {
+                  count: found().steps.length,
+                  minutes: found().minutes,
+                })}
               </span>
             </span>
           </button>

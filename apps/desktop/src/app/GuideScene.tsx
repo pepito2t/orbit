@@ -6,6 +6,7 @@ import Lock from "lucide-solid/icons/lock";
 import MousePointer2 from "lucide-solid/icons/mouse-pointer-2";
 import ShieldCheck from "lucide-solid/icons/shield-check";
 import { For, type JSX, Match, Switch } from "solid-js";
+import { t } from "../i18n";
 import { OrbitMark } from "../ui/OrbitMark";
 import type { Scene } from "./guides";
 
@@ -60,7 +61,7 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
             {(crumb, index) => (
               <>
                 <span classList={{ "font-medium text-text": index() === props.crumbs.length - 1 }}>
-                  {crumb}
+                  {t(crumb)}
                 </span>
                 {index() < props.crumbs.length - 1 ? <span>›</span> : null}
               </>
@@ -72,7 +73,7 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
         <span class="h-2 w-2/3 rounded bg-elev-2" />
         <div class="relative mt-1 self-end">
           <span class="guide-pulse block rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-contrast">
-            {props.button}
+            {t(props.button)}
           </span>
           <MousePointer2
             size={22}
@@ -92,7 +93,7 @@ function KeyIntoKeychain(props: { label: string }): JSX.Element {
         class={`flex w-36 flex-col gap-2 p-3 ${surface}`}
         style={{ transform: "translateZ(10px)" }}
       >
-        <span class="text-[10px] text-muted">{props.label}</span>
+        <span class="text-[10px] text-muted">{t(props.label)}</span>
         <span class="font-mono text-sm tracking-widest">••••••••</span>
       </div>
       <div class="relative">
@@ -101,7 +102,7 @@ function KeyIntoKeychain(props: { label: string }): JSX.Element {
           style={{ transform: "translateZ(30px)" }}
         >
           <Lock size={26} class="text-accent" />
-          <span class="text-[10px] text-muted">Trousseau</span>
+          <span class="text-[10px] text-muted">{t("Keychain")}</span>
         </div>
         <KeyRound size={26} class="guide-key absolute top-8 left-9 text-accent" />
       </div>
@@ -118,7 +119,7 @@ function DeviceCode(props: { code: string }): JSX.Element {
           class={`absolute inset-0 flex flex-col items-center justify-center gap-1 ${surface}`}
           style={{ "backface-visibility": "hidden" }}
         >
-          <span class="text-[10px] text-muted">Code à saisir</span>
+          <span class="text-[10px] text-muted">{t("Code to enter")}</span>
           <span class="font-mono text-2xl font-semibold tracking-[0.2em]">{props.code}</span>
         </div>
         <div
@@ -126,7 +127,7 @@ function DeviceCode(props: { code: string }): JSX.Element {
           style={{ "backface-visibility": "hidden", transform: "rotateY(180deg)" }}
         >
           <ShieldCheck size={30} class="text-accent" />
-          <span class="text-xs">Autorisé</span>
+          <span class="text-xs">{t("Authorized")}</span>
         </div>
       </div>
     </div>
@@ -192,7 +193,7 @@ function Toggle(props: { label: string }): JSX.Element {
       <span class="guide-switch relative block h-6 w-11 rounded-full border border-border">
         <span class="guide-knob absolute top-0.5 left-0.5 block size-[18px] rounded-full bg-white shadow" />
       </span>
-      <span class="text-sm">{props.label}</span>
+      <span class="text-sm">{t(props.label)}</span>
     </div>
   );
 }
@@ -216,7 +217,7 @@ function Done(props: { label: string }): JSX.Element {
             <Check size={16} stroke-width={3} />
           </span>
         </span>
-        <span class="text-xs font-medium">{props.label}</span>
+        <span class="text-xs font-medium">{t(props.label)}</span>
       </div>
     </div>
   );

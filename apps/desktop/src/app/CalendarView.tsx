@@ -12,6 +12,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
+import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
@@ -35,13 +36,48 @@ import { focusPaneIfIdle, showError, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
 export const CALENDAR_KEYS = [
-  { keys: ["c"], title: "New event" },
-  { keys: ["e"], title: "Edit (your events)" },
-  { keys: ["#"], title: "Delete (your events)" },
-  { keys: ["]", "["], title: "Next / previous account" },
-  { keys: ["w"], title: "Agenda / Week" },
-  { keys: ["←", "→"], title: "Previous / next week (Week view)" },
-  { keys: ["y", "m", "n"], title: "Reply yes / maybe / no to an invitation" },
+  {
+    keys: ["c"],
+    get title() {
+      return t("New event");
+    },
+  },
+  {
+    keys: ["e"],
+    get title() {
+      return t("Edit (your events)");
+    },
+  },
+  {
+    keys: ["#"],
+    get title() {
+      return t("Delete (your events)");
+    },
+  },
+  {
+    keys: ["]", "["],
+    get title() {
+      return t("Next / previous account");
+    },
+  },
+  {
+    keys: ["w"],
+    get title() {
+      return t("Agenda / Week");
+    },
+  },
+  {
+    keys: ["←", "→"],
+    get title() {
+      return t("Previous / next week (Week view)");
+    },
+  },
+  {
+    keys: ["y", "m", "n"],
+    get title() {
+      return t("Reply yes / maybe / no to an invitation");
+    },
+  },
 ];
 
 const VIEW_KEY = "orbit.calendar.view";
@@ -143,10 +179,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   };
   const edit = (event: EventView) => {
     if (!event.editable) {
-      showToast(event.response ? "Invitation: reply with y / m / n." : "Read-only calendar.");
+      showToast(event.response ? t("Invitation: reply with y / m / n.") : t("Read-only calendar."));
       return;
     }
-    withScope(event, "Edit", (scope) => {
+    withScope(event, t("Edit"), (scope) => {
       if (scope === "occurrence") {
         setEditingEvent({ event, calendarId: event.calendar_id, scope });
         return;
@@ -162,24 +198,27 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           }),
         )
         .catch((failure: unknown) =>
-          showToast(errorMessage(failure, "Couldn't find the series."), "error"),
+          showToast(errorMessage(failure, t("Couldn't find the series.")), "error"),
         );
     });
   };
   const respond = (event: EventView, response: string) => {
     if (!event.response) {
-      showToast("This isn't an invitation.");
+      showToast(t("This isn't an invitation."));
       return;
     }
-    withScope(event, RESPONSE_LABELS[response] ?? "Reply", (scope) => {
+    withScope(event, t(RESPONSE_LABELS[response] ?? "Reply"), (scope) => {
       commands
         .respondEvent(event.calendar_id, event.id, response, scope)
         .then(() => {
           notifyDataChanged();
-          showToast(`Reply sent: ${RESPONSE_LABELS[response]}`, "success");
+          showToast(
+            t("Reply sent: {answer}", { answer: t(RESPONSE_LABELS[response] ?? response) }),
+            "success",
+          );
         })
         .catch((failure: unknown) =>
-          showToast(errorMessage(failure, "Couldn't send the reply."), "error"),
+          showToast(errorMessage(failure, t("Couldn't send the reply.")), "error"),
         );
     });
   };
@@ -196,7 +235,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   const [notifyGuests, setNotifyGuests] = createSignal(true);
   const askDelete = (event: EventView) => {
     if (!event.editable) {
-      showToast("You can only delete your own events; for an invitation, reply no (n).");
+      showToast(t("You can only delete your own events; for an invitation, reply no (n)."));
       return;
     }
     setDeleteScope("occurrence");
@@ -209,10 +248,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     try {
       await commands.deleteEvent(event.calendar_id, event.id, deleteScope(), notifyGuests());
       notifyDataChanged();
-      showToast("Event deleted", "success");
+      showToast(t("Event deleted"), "success");
     } catch (failure) {
       console.error("delete_event failed", failure);
-      showToast(errorMessage(failure, "Couldn't delete."), "error");
+      showToast(errorMessage(failure, t("Couldn't delete.")), "error");
     }
   };
 
@@ -255,7 +294,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     <div class="flex h-full min-h-0">
       <section
         ref={root}
-        aria-label="Calendar"
+        aria-label={t("Calendar")}
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border"
         classList={{ "@3xl:max-w-lg": view() === "agenda" }}
@@ -266,13 +305,13 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               accounts={switchable()}
               selected={activeAccount()}
               onSelect={setAccount}
-              label="Google accounts"
+              label={t("Google accounts")}
             />
           </div>
         </Show>
         <div
           role="toolbar"
-          aria-label="Calendars"
+          aria-label={t("Calendars")}
           class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"
         >
           <For each={ready(calendars)}>
@@ -280,13 +319,13 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               <button
                 type="button"
                 aria-pressed={calendar.selected}
-                title={calendar.selected ? "Hide" : "Show"}
+                title={calendar.selected ? t("Hide") : t("Show")}
                 onClick={() =>
                   commands
                     .setCalendarShown(calendar.id, !calendar.selected)
                     .then(notifyDataChanged)
                     .catch((failure: unknown) =>
-                      showError(failure, "Couldn't change this calendar."),
+                      showError(failure, t("Couldn't change this calendar.")),
                     )
                 }
                 class={chip}
@@ -302,11 +341,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           <div class="ml-auto flex items-center gap-1">
             <Show when={view() === "week"}>
               <Show when={!canMoveWeek(-1) || !canMoveWeek(1)}>
-                <span class="text-xs text-muted">Synced from 7 days back to 60 ahead</span>
+                <span class="text-xs text-muted">{t("Synced from 7 days back to 60 ahead")}</span>
               </Show>
               <button
                 type="button"
-                aria-label="Previous week"
+                aria-label={t("Previous week")}
                 disabled={!canMoveWeek(-1)}
                 onClick={() => moveWeek(-1)}
                 class={`${chip} disabled:opacity-40`}
@@ -314,11 +353,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                 ←
               </button>
               <button type="button" onClick={() => setWeek(weekStart(new Date()))} class={chip}>
-                Today
+                {t("Today")}
               </button>
               <button
                 type="button"
-                aria-label="Next week"
+                aria-label={t("Next week")}
                 disabled={!canMoveWeek(1)}
                 onClick={() => moveWeek(1)}
                 class={`${chip} disabled:opacity-40`}
@@ -332,7 +371,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               onClick={() => setView("agenda")}
               class={chip}
             >
-              Agenda
+              {t("Agenda")}
             </button>
             <button
               type="button"
@@ -340,18 +379,18 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               onClick={() => setView("week")}
               class={chip}
             >
-              Week
+              {t("Week")}
             </button>
           </div>
           <button
             type="button"
-            aria-label="Sync now"
-            title="Sync now"
+            aria-label={t("Sync now")}
+            title={t("Sync now")}
             onClick={() =>
               commands
                 .syncCalendarNow()
-                .then(() => showToast("Sync started"))
-                .catch((failure: unknown) => showError(failure, "Couldn't sync."))
+                .then(() => showToast(t("Sync started")))
+                .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
             }
             class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -382,7 +421,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           <List
             items={items()}
             {...loadState(events, refetchEvents)}
-            label="Agenda"
+            label={t("Agenda")}
             rowHeight={48}
             selectedIndex={selected()}
             onSelect={(index) => {
@@ -403,22 +442,22 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                       <>
                         <p>
                           {needsPermission()
-                            ? "Reconnect your Google account to allow calendar access."
-                            : "Connect a Google account to see your agenda."}
+                            ? t("Reconnect your Google account to allow calendar access.")
+                            : t("Connect a Google account to see your agenda.")}
                         </p>
                         <button
                           type="button"
                           onClick={() => openApps("google")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Open Google in Apps
+                          {t("Open Google in Apps")}
                         </button>
                       </>
                     }
                   >
-                    <p>Nothing planned for the next {DAYS_AHEAD} days.</p>
+                    <p>{t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}</p>
                     <p class="flex items-center gap-1">
-                      <Shortcut keys="c" /> to create
+                      <Shortcut keys="c" /> {t("to create")}
                     </p>
                   </Show>
                 </div>
@@ -430,20 +469,20 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         <Show when={(ready(accounts) ?? []).length > 0 && !needsPermission()}>
           <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
             <span class="flex items-center gap-1">
-              <Shortcut keys="c" /> create
+              <Shortcut keys="c" /> {t("create")}
             </span>
             <Show when={items().length > 0}>
               <span class="flex items-center gap-1">
-                <Shortcut keys="e" /> edit
+                <Shortcut keys="e" /> {t("edit")}
               </span>
               <span class="flex items-center gap-1">
-                <Shortcut keys="#" /> delete
+                <Shortcut keys="#" /> {t("delete")}
               </span>
             </Show>
           </p>
         </Show>
       </section>
-      <aside aria-label="Details" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label={t("Details")} class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
           {(event) => (
             <EventDetails event={event()} onRespond={(response) => respond(event(), response)} />
@@ -453,7 +492,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       <Dialog
         open={scopeAsk() !== null}
         onOpenChange={(open) => !open && setScopeAsk(null)}
-        title={`${scopeAsk()?.title ?? ""} : recurring event`}
+        title={t("{action}: recurring event", { action: scopeAsk()?.title ?? "" })}
       >
         <div class="flex justify-end gap-2">
           <button
@@ -466,7 +505,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             }}
             class="h-8 rounded-md border border-border px-3 hover:text-text"
           >
-            This occurrence
+            {t("This occurrence")}
           </button>
           <button
             type="button"
@@ -477,28 +516,30 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             }}
             class="h-8 rounded-md bg-accent px-3 text-accent-contrast"
           >
-            Whole series
+            {t("Whole series")}
           </button>
         </div>
       </Dialog>
       <Dialog
         open={toDelete() !== null}
         onOpenChange={(open) => !open && setToDelete(null)}
-        title="Delete this event?"
+        title={t("Delete this event?")}
       >
         <p class="mb-3 text-muted">
-          “{toDelete()?.title}” will also disappear from Google Calendar.
+          {t("“{title}” will also disappear from Google Calendar.", {
+            title: toDelete()?.title ?? "",
+          })}
         </p>
         <Show when={toDelete()?.recurring}>
           <fieldset class="mb-3 flex gap-1.5">
-            <legend class="sr-only">Scope</legend>
+            <legend class="sr-only">{t("Scope")}</legend>
             <button
               type="button"
               aria-pressed={deleteScope() === "occurrence"}
               onClick={() => setDeleteScope("occurrence")}
               class={chip}
             >
-              This occurrence
+              {t("This occurrence")}
             </button>
             <button
               type="button"
@@ -506,7 +547,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               onClick={() => setDeleteScope("series")}
               class={chip}
             >
-              Whole series
+              {t("Whole series")}
             </button>
           </fieldset>
         </Show>
@@ -517,7 +558,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               checked={notifyGuests()}
               onChange={(event) => setNotifyGuests(event.currentTarget.checked)}
             />
-            Notify guests of the cancellation
+            {t("Notify guests of the cancellation")}
           </label>
         </Show>
         <div class="flex justify-end gap-2">
@@ -526,7 +567,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             onClick={() => setToDelete(null)}
             class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
           >
-            Cancel
+            {t("Cancel")}
           </button>
           <button
             type="button"
@@ -537,7 +578,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             }}
             class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
           >
-            Delete
+            {t("Delete")}
           </button>
         </div>
       </Dialog>
@@ -555,7 +596,7 @@ function EventRow(props: { event: EventView }): JSX.Element {
       <span class="w-24 shrink-0 text-xs text-muted tabular-nums">{timeRange(props.event)}</span>
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate" classList={{ "line-through": props.event.declined }}>
-          {props.event.title || "(untitled)"}
+          {props.event.title || t("(untitled)")}
         </span>
         <Show when={props.event.location}>
           <span class="truncate text-xs text-muted">{props.event.location}</span>
@@ -577,12 +618,12 @@ function EventDetails(props: {
           style={{ background: props.event.color ?? "var(--accent)" }}
         />
         {props.event.calendar_name}
-        <Show when={props.event.recurring}> · recurring</Show>
-        <Show when={!props.event.busy}> · free</Show>
-        <Show when={props.event.private}> · private</Show>
-        <Show when={props.event.declined}> · declined</Show>
+        <Show when={props.event.recurring}> · {t("recurring")}</Show>
+        <Show when={!props.event.busy}> · {t("free")}</Show>
+        <Show when={props.event.private}> · {t("private")}</Show>
+        <Show when={props.event.declined}> · {t("declined")}</Show>
       </div>
-      <h2 class="text-xl font-semibold tracking-tight">{props.event.title || "(untitled)"}</h2>
+      <h2 class="text-xl font-semibold tracking-tight">{props.event.title || t("(untitled)")}</h2>
       <p class="text-sm">
         {dayLabel(eventDay(props.event), new Date())} · {timeRange(props.event)}
       </p>
@@ -598,14 +639,14 @@ function EventDetails(props: {
             onClick={() => openExternal(meet())}
             class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"
           >
-            <Video size={14} /> Join Google Meet
+            <Video size={14} /> {t("Join Google Meet")}
           </button>
         )}
       </Show>
       <Show when={props.event.response}>
         {(response) => (
           <fieldset class="flex flex-wrap items-center gap-1.5">
-            <legend class="mb-1 text-xs text-muted">Are you going?</legend>
+            <legend class="mb-1 text-xs text-muted">{t("Are you going?")}</legend>
             <For each={["accepted", "tentative", "declined"]}>
               {(answer) => (
                 <button
@@ -614,7 +655,7 @@ function EventDetails(props: {
                   onClick={() => props.onRespond(answer)}
                   class={chip}
                 >
-                  {RESPONSE_LABELS[answer]}{" "}
+                  {t(RESPONSE_LABELS[answer] ?? answer)}{" "}
                   <Shortcut
                     keys={answer === "accepted" ? "y" : answer === "tentative" ? "m" : "n"}
                   />
@@ -626,13 +667,15 @@ function EventDetails(props: {
       </Show>
       <Show when={props.event.attendees.length > 0}>
         <div class="flex flex-col gap-1 text-sm">
-          <p class="text-xs text-muted">{props.event.attendees.length} guests</p>
+          <p class="text-xs text-muted">
+            {t("{count} guests", { count: props.event.attendees.length })}
+          </p>
           <For each={props.event.attendees}>
             {(person) => (
               <p class="flex items-center gap-2">
                 <span class="truncate">{person.name ?? person.email}</span>
                 <Show when={person.organizer}>
-                  <span class="text-xs text-muted">organizer</span>
+                  <span class="text-xs text-muted">{t("organizer")}</span>
                 </Show>
                 <span
                   class="ml-auto shrink-0 text-xs"
@@ -642,7 +685,7 @@ function EventDetails(props: {
                     "text-muted": person.response !== "accepted" && person.response !== "declined",
                   }}
                 >
-                  {RESPONSE_LABELS[person.response] ?? person.response}
+                  {t(RESPONSE_LABELS[person.response] ?? person.response)}
                 </span>
               </p>
             )}
@@ -655,7 +698,7 @@ function EventDetails(props: {
       <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <Show when={props.event.editable}>
           <span class="flex items-center gap-1.5">
-            <Shortcut keys="e" /> Edit
+            <Shortcut keys="e" /> {t("Edit")}
           </span>
         </Show>
         <Show when={props.event.link}>
@@ -665,7 +708,7 @@ function EventDetails(props: {
               onClick={() => openExternal(link())}
               class="flex items-center gap-1 hover:text-text"
             >
-              <ExternalLink size={12} /> Open in Google Calendar
+              <ExternalLink size={12} /> {t("Open in Google Calendar")}
             </button>
           )}
         </Show>

@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
 import type { DiffView } from "../bindings";
+import { t } from "../i18n";
 
 /** One line of the diff, addressed by hunk and index within the hunk. */
 export interface LineRef {
@@ -106,12 +107,12 @@ export function GitDiff(props: {
     >
       <Show
         when={props.diff}
-        fallback={<p class="p-6 font-sans text-sm text-muted">Pick a file.</p>}
+        fallback={<p class="p-6 font-sans text-sm text-muted">{t("Pick a file.")}</p>}
       >
         {(diff) => (
           <Show
             when={!diff().binary}
-            fallback={<p class="p-6 font-sans text-sm text-muted">Binary file.</p>}
+            fallback={<p class="p-6 font-sans text-sm text-muted">{t("Binary file.")}</p>}
           >
             <For each={diff().hunks}>
               {(hunk, h) => (

@@ -10,6 +10,7 @@ import {
   Switch,
 } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
+import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
@@ -80,22 +81,22 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     <div class="h-full overflow-y-auto">
       <Show when={summary.error}>
         <ErrorState
-          message={errorMessage(summary.error, "Couldn't load this block.")}
+          message={errorMessage(summary.error, t("Couldn't load this block."))}
           onRetry={notifyDataChanged}
         />
       </Show>
       <Show when={summary.state === "pending"}>
         <div class="mx-auto w-full max-w-3xl px-8 py-10">
-          <SkeletonText label="Block" lines={7} />
+          <SkeletonText label={t("Block")} lines={7} />
         </div>
       </Show>
       <Show when={summary.state === "ready" && ready(summary) === null}>
         <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
           <p tabIndex={-1} data-autofocus class="outline-none">
-            This block no longer exists.
+            {t("This block no longer exists.")}
           </p>
           <p class="flex items-center gap-1.5 text-xs">
-            <Shortcut keys="alt+[" /> to go back
+            <Shortcut keys="alt+[" /> {t("to go back")}
           </p>
         </div>
       </Show>
@@ -116,8 +117,14 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             <Title block={current().block} renamable={!current().in_vault} />
             <Show when={current().block.kind !== "mail_thread"}>
               <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-                <span>Created {relativeTime(new Date(current().block.created_at))}</span>
-                <span>Edited {relativeTime(new Date(current().block.updated_at))}</span>
+                <span>
+                  {t("Created {time}", {
+                    time: relativeTime(new Date(current().block.created_at)),
+                  })}
+                </span>
+                <span>
+                  {t("Edited {time}", { time: relativeTime(new Date(current().block.updated_at)) })}
+                </span>
               </div>
               <Switch
                 fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}
@@ -141,7 +148,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                         when={current().block.kind === "agent_chat"}
                         fallback={
                           <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-                            This kind of block is coming in a later phase.
+                            {t("This kind of block is coming in a later phase.")}
                           </div>
                         }
                       >
@@ -159,11 +166,11 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             >
               <Show when={doc.error}>
                 <p role="alert" class="text-danger">
-                  Couldn't open the content.
+                  {t("Couldn't open the content.")}
                 </p>
               </Show>
               <Show when={doc.state === "pending"}>
-                <SkeletonText label="Content" />
+                <SkeletonText label={t("Content")} />
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
@@ -172,7 +179,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                     payload={payload()}
                     placeholder={
                       current().block.kind === "task"
-                        ? "Description… type @ to mention, / to insert"
+                        ? t("Description… type @ to mention, / to insert")
                         : undefined
                     }
                   />
@@ -206,7 +213,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         notifyDataChanged();
       } catch (failure) {
         console.error("rename_block failed", failure);
-        setError(errorMessage(failure, "Couldn't rename."));
+        setError(errorMessage(failure, t("Couldn't rename.")));
       }
     }
     queueMicrotask(() => heading?.focus());
@@ -221,7 +228,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             ref={heading}
             tabIndex={-1}
             data-autofocus
-            title={props.renamable ? "Enter to rename · ↓ to write" : "↓ to write"}
+            title={props.renamable ? t("Enter to rename · ↓ to write") : t("↓ to write")}
             onKeyDown={(event) => {
               if (event.key === "Enter" && props.renamable) {
                 event.preventDefault();
@@ -245,7 +252,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
       >
         <input
           {...NO_TEXT_ASSIST}
-          aria-label="Title"
+          aria-label={t("Title")}
           value={props.block.title}
           ref={(input) =>
             queueMicrotask(() => {

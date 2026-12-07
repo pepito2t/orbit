@@ -1,6 +1,7 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { AiSettings } from "./AiSettings";
 import { AI_PRESETS, presetOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
@@ -212,8 +213,10 @@ function AppPanel(props: { id: string }): JSX.Element {
     case "git":
       return (
         <p class="text-muted">
-          Add repos in the Repos module (<kbd>g r</kbd>, "+" button). Git uses your usual
-          configuration: SSH keys, signing, hooks.
+          {t(
+            'Add repos in the Repos module ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
+            { keys: "g r" },
+          )}
         </p>
       );
     default:
@@ -254,15 +257,18 @@ export function AppsSettings(): JSX.Element {
     <Show
       when={opened()}
       fallback={
-        <section aria-label="Apps" class="flex flex-col gap-5">
+        <section aria-label={t("Apps")} class="flex flex-col gap-5">
           <p class="text-muted">
-            The apps you link to Orbit. They are separate from your Orbit account: linking GitHub
-            here gives access to your issues and PRs, not your identity.
+            {t(
+              "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.",
+            )}
           </p>
           <For each={CATEGORIES}>
             {(category) => (
               <div class="flex flex-col gap-2">
-                <h3 class="text-xs font-medium tracking-wide text-muted uppercase">{category}</h3>
+                <h3 class="text-xs font-medium tracking-wide text-muted uppercase">
+                  {t(category)}
+                </h3>
                 <div class="grid grid-cols-2 gap-2">
                   <For each={APPS.filter((app) => app.category === category)}>
                     {(app) => (
@@ -275,19 +281,19 @@ export function AppsSettings(): JSX.Element {
                         <Tile app={app} />
                         <span class="flex min-w-0 flex-1 flex-col">
                           <span class="flex items-center gap-2 font-medium">
-                            {app.name}
+                            {t(app.name)}
                             <Show when={app.soon}>
                               <span class="rounded-full bg-elev-2 px-1.5 text-[10px] font-normal text-muted">
-                                Soon
+                                {t("Soon")}
                               </span>
                             </Show>
                             <Show when={(ready(linked)?.[app.id] ?? 0) > 0}>
                               <span class="rounded-full border border-accent px-1.5 text-[10px] font-normal text-accent">
-                                {ready(linked)?.[app.id]} linked
+                                {t("{count} linked", { count: ready(linked)?.[app.id] ?? 0 })}
                               </span>
                             </Show>
                           </span>
-                          <span class="truncate text-xs text-muted">{app.tagline}</span>
+                          <span class="truncate text-xs text-muted">{t(app.tagline)}</span>
                         </span>
                       </button>
                     )}
@@ -296,24 +302,24 @@ export function AppsSettings(): JSX.Element {
               </div>
             )}
           </For>
-          <p class="text-xs text-muted">More apps are coming with the marketplace.</p>
+          <p class="text-xs text-muted">{t("More apps are coming with the marketplace.")}</p>
         </section>
       }
     >
       {(app) => (
-        <section aria-label={app().name} class="flex flex-col gap-4">
+        <section aria-label={t(app().name)} class="flex flex-col gap-4">
           <button
             type="button"
             onClick={() => setOpenedApp(null)}
             class="inline-flex w-fit items-center gap-1.5 text-xs text-muted hover:text-text"
           >
-            <ArrowLeft size={12} /> Apps
+            <ArrowLeft size={12} /> {t("Apps")}
           </button>
           <div class="flex items-center gap-3">
             <Tile app={app()} size={40} />
             <div>
-              <h3 class="font-medium">{app().name}</h3>
-              <p class="text-xs text-muted">{app().tagline}</p>
+              <h3 class="font-medium">{t(app().name)}</h3>
+              <p class="text-xs text-muted">{t(app().tagline)}</p>
             </div>
           </div>
           <GuideLauncher

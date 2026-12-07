@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import type { EventDraft, EventScope, EventView } from "../bindings";
+import { intlLocale, t } from "../i18n";
 
 /** What the event window opens with; `null` keeps it closed. */
 export interface EventEditing {
@@ -68,10 +69,11 @@ export function repeatOf(rule: string | null): Repeat {
 export const REMINDER_CHOICES = [0, 5, 10, 15, 30, 60, 120, 1440];
 
 export function reminderLabel(minutes: number): string {
-  if (minutes === 0) return "At start";
-  if (minutes % 1440 === 0) return `${minutes / 1440} ${minutes === 1440 ? "day" : "days"} before`;
-  if (minutes % 60 === 0) return `${minutes / 60} h before`;
-  return `${minutes} min before`;
+  if (minutes === 0) return t("At start");
+  if (minutes === 1440) return t("{count} day before", { count: 1 });
+  if (minutes % 1440 === 0) return t("{count} days before", { count: minutes / 1440 });
+  if (minutes % 60 === 0) return t("{count} h before", { count: minutes / 60 });
+  return t("{count} min before", { count: minutes });
 }
 
 /** Splits typed guests ("a@x.com, b@x.com; c@x.com") into addresses. */
@@ -119,24 +121,23 @@ export function agendaOrder(events: readonly EventView[], today: string): EventV
   });
 }
 
-const dayFormat = new Intl.DateTimeFormat("en-GB", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
-
 export function dayLabel(day: string, now: Date): string {
   const today = localDay(now);
   const tomorrow = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  if (day === today) return "Today";
-  if (day === tomorrow) return "Tomorrow";
+  if (day === today) return t("Today");
+  if (day === tomorrow) return t("Tomorrow");
   const [year, month, date] = day.split("-").map(Number);
+  const dayFormat = new Intl.DateTimeFormat(intlLocale(), {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
   const label = dayFormat.format(new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
 export function timeRange(event: EventView): string {
-  if (event.all_day || !event.start || !event.end) return "All day";
+  if (event.all_day || !event.start || !event.end) return t("All day");
   return `${localTime(new Date(event.start))} – ${localTime(new Date(event.end))}`;
 }
 

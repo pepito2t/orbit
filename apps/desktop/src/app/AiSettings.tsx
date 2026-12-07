@@ -1,6 +1,7 @@
 import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ProviderConfig, type Skill } from "../bindings";
+import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
@@ -49,10 +50,11 @@ function Providers(props: { preset?: string }): JSX.Element {
     try {
       const found = await commands.aiModels(config, key() || null);
       setModels(found);
-      if (found.length === 0) showToast("This provider doesn't list any models: type the name in.");
+      if (found.length === 0)
+        showToast(t("This provider doesn't list any models: type the name in."));
       else if (!config.model && found[0]) update({ model: found[0] });
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't load the model list."), "error");
+      showToast(errorMessage(failure, t("Couldn't load the model list.")), "error");
     } finally {
       setLoadingModels(false);
     }
@@ -71,9 +73,9 @@ function Providers(props: { preset?: string }): JSX.Element {
       setForm(null);
       setKey("");
       await refetch();
-      showToast("Provider saved", "success");
+      showToast(t("Provider saved"), "success");
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't save."), "error");
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
     } finally {
       setBusy(false);
     }
@@ -83,17 +85,18 @@ function Providers(props: { preset?: string }): JSX.Element {
       await commands.removeAiProvider(id);
       await refetch();
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't delete."), "error");
+      showToast(errorMessage(failure, t("Couldn't delete.")), "error");
     }
   };
 
   return (
     <div class="flex flex-col gap-3">
       <div>
-        <h3 class="font-medium">AI providers</h3>
+        <h3 class="font-medium">{t("AI providers")}</h3>
         <p class="mt-1 text-muted">
-          Agents call the chosen provider from this computer; keys stay in the system keychain. What
-          the agent reads (docs, tasks, and mail if you allow it) is sent to that provider.
+          {t(
+            "Agents call the chosen provider from this computer; keys stay in the system keychain. What the agent reads (docs, tasks, and mail if you allow it) is sent to that provider.",
+          )}
         </p>
       </div>
       <For each={ready(providers)}>
@@ -103,17 +106,17 @@ function Providers(props: { preset?: string }): JSX.Element {
               <p class="font-medium">{entry.config.label}</p>
               <p class="truncate text-xs text-muted">
                 {entry.config.model} · {entry.config.base_url}
-                {entry.config.reads_mail ? " · reads mail" : ""}
-                {entry.config.reads_calendar ? " · reads calendar" : ""}
-                {entry.has_key ? "" : " · no key"}
+                {entry.config.reads_mail ? ` · ${t("reads mail")}` : ""}
+                {entry.config.reads_calendar ? ` · ${t("reads calendar")}` : ""}
+                {entry.has_key ? "" : ` · ${t("no key")}`}
               </p>
             </div>
             <button type="button" class={smallButton} onClick={() => setForm({ ...entry.config })}>
-              Edit
+              {t("Edit")}
             </button>
             <button
               type="button"
-              aria-label={`Delete ${entry.config.label}`}
+              aria-label={t("Delete {name}", { name: entry.config.label })}
               class={smallButton}
               onClick={() => void remove(entry.config.id)}
             >
@@ -136,7 +139,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                     setForm(blank(preset));
                   }}
                 >
-                  + {preset.label}
+                  + {t(preset.label)}
                 </button>
               )}
             </For>
@@ -152,7 +155,7 @@ function Providers(props: { preset?: string }): JSX.Element {
             }}
           >
             <label class="flex flex-col gap-1 text-xs text-muted">
-              Name
+              {t("Name")}
               <input
                 {...NO_TEXT_ASSIST}
                 class={field}
@@ -161,7 +164,7 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
             </label>
             <label class="flex flex-col gap-1 text-xs text-muted">
-              API address
+              {t("API address")}
               <input
                 {...NO_TEXT_ASSIST}
                 class={field}
@@ -171,7 +174,10 @@ function Providers(props: { preset?: string }): JSX.Element {
             </label>
             <label class="flex flex-col gap-1 text-xs text-muted">
               <span class="flex items-center justify-between gap-2">
-                <span>API key {current().id ? "(leave empty to keep the current one)" : ""}</span>
+                <span>
+                  {t("API key")}
+                  {current().id ? ` ${t("(leave empty to keep the current one)")}` : ""}
+                </span>
                 <Show when={keyUrl()}>
                   {(url) => (
                     <button
@@ -179,7 +185,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                       class="text-accent hover:underline"
                       onClick={() => openExternal(url())}
                     >
-                      Create a key ↗
+                      {t("Create a key ↗")}
                     </button>
                   )}
                 </Show>
@@ -193,14 +199,14 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
             </label>
             <div class="flex flex-col gap-1 text-xs text-muted">
-              <label for="ai-model">Model</label>
+              <label for="ai-model">{t("Model")}</label>
               <div class="flex gap-2">
                 <input
                   {...NO_TEXT_ASSIST}
                   id="ai-model"
                   list="ai-models"
                   class={`${field} min-w-0 flex-1`}
-                  placeholder="Load the list or type the model name"
+                  placeholder={t("Load the list or type the model name")}
                   value={current().model}
                   onInput={(event) => update({ model: event.currentTarget.value })}
                 />
@@ -213,11 +219,15 @@ function Providers(props: { preset?: string }): JSX.Element {
                   disabled={loadingModels()}
                   onClick={() => void loadModels()}
                 >
-                  {loadingModels() ? "Loading…" : "Load models"}
+                  {loadingModels() ? t("Loading…") : t("Load models")}
                 </button>
               </div>
               <Show when={models().length > 0}>
-                <span>{models().length} models available: pick one from the field's list.</span>
+                <span>
+                  {t("{count} models available: pick one from the field's list.", {
+                    count: models().length,
+                  })}
+                </span>
               </Show>
             </div>
             <label class="flex items-start gap-2 text-sm">
@@ -228,10 +238,11 @@ function Providers(props: { preset?: string }): JSX.Element {
                 onChange={(event) => update({ reads_mail: event.currentTarget.checked })}
               />
               <span>
-                Allow reading my mail
+                {t("Allow reading my mail")}
                 <span class="block text-xs text-muted">
-                  Mail the agent searches or reads is sent to this provider. Without this box, the
-                  agent has no mail tool.
+                  {t(
+                    "Mail the agent searches or reads is sent to this provider. Without this box, the agent has no mail tool.",
+                  )}
                 </span>
               </span>
             </label>
@@ -243,19 +254,20 @@ function Providers(props: { preset?: string }): JSX.Element {
                 onChange={(event) => update({ reads_calendar: event.currentTarget.checked })}
               />
               <span>
-                Allow reading my calendar
+                {t("Allow reading my calendar")}
                 <span class="block text-xs text-muted">
-                  Events the agent looks at are sent to this provider. Without this box, the agent
-                  has no calendar tool.
+                  {t(
+                    "Events the agent looks at are sent to this provider. Without this box, the agent has no calendar tool.",
+                  )}
                 </span>
               </span>
             </label>
             <div class="flex gap-2">
               <button type="submit" disabled={busy()} class={primaryButton}>
-                Save
+                {t("Save")}
               </button>
               <button type="button" class={smallButton} onClick={() => setForm(null)}>
-                Cancel
+                {t("Cancel")}
               </button>
             </div>
           </form>
@@ -273,18 +285,18 @@ function Skills(): JSX.Element {
   const save = async () => {
     try {
       await commands.saveAgentSkills(list());
-      showToast("Skills saved", "success");
+      showToast(t("Skills saved"), "success");
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't save."), "error");
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
     }
   };
 
   return (
     <div class="flex flex-col gap-3">
       <div>
-        <h3 class="font-medium">Skills</h3>
+        <h3 class="font-medium">{t("Skills")}</h3>
         <p class="mt-1 text-muted">
-          Saved instructions, added to a message with <kbd>/name</kbd>.
+          {t("Saved instructions, added to a message with")} <kbd>/name</kbd>.
         </p>
       </div>
       <For each={list()}>
@@ -293,15 +305,15 @@ function Skills(): JSX.Element {
             <div class="flex gap-2">
               <input
                 {...NO_TEXT_ASSIST}
-                aria-label="Skill name"
-                placeholder="name"
+                aria-label={t("Skill name")}
+                placeholder={t("name")}
                 class={`${field} flex-1`}
                 value={skill.name}
                 onChange={(event) => change(index(), { name: event.currentTarget.value })}
               />
               <button
                 type="button"
-                aria-label={`Delete skill ${skill.name}`}
+                aria-label={t("Delete skill {name}", { name: skill.name })}
                 class={smallButton}
                 onClick={() => mutate(list().filter((_, at) => at !== index()))}
               >
@@ -309,7 +321,7 @@ function Skills(): JSX.Element {
               </button>
             </div>
             <textarea
-              aria-label="Instructions"
+              aria-label={t("Instructions")}
               rows={3}
               class="rounded-md border border-border bg-bg p-2 text-sm focus:border-accent focus:outline-none"
               value={skill.instructions}
@@ -324,10 +336,10 @@ function Skills(): JSX.Element {
           class={smallButton}
           onClick={() => mutate([...list(), { name: "", instructions: "" }])}
         >
-          + Skill
+          {t("+ Skill")}
         </button>
         <button type="button" class={smallButton} onClick={() => void save()}>
-          Save skills
+          {t("Save skills")}
         </button>
       </div>
     </div>

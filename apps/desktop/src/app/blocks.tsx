@@ -10,6 +10,7 @@ import User from "lucide-solid/icons/user";
 import { createSignal, type JSX, type Resource } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { Block_Serialize, BlockKind } from "../bindings";
+import { t } from "../i18n";
 import { errorMessage } from "./errors";
 
 export type Block = Block_Serialize;
@@ -23,15 +24,69 @@ interface KindMeta {
 }
 
 export const KIND_META: Record<BlockKind, KindMeta> = {
-  doc: { label: "Doc", icon: FileText, colorClass: "text-kind-doc" },
-  task: { label: "Task", icon: CircleCheck, colorClass: "text-kind-task" },
-  mail_thread: { label: "Mail thread", icon: Inbox, colorClass: "text-kind-mail" },
-  mail: { label: "Mail", icon: Mail, colorClass: "text-kind-mail" },
-  agent_chat: { label: "Agent", icon: Bot, colorClass: "text-kind-agent" },
-  file: { label: "File", icon: Paperclip, colorClass: "text-kind-file" },
-  person: { label: "Person", icon: User, colorClass: "text-kind-person" },
-  issue: { label: "Issue", icon: CircleDot, colorClass: "text-kind-forge" },
-  pull_request: { label: "Pull request", icon: GitPullRequest, colorClass: "text-kind-forge" },
+  doc: {
+    get label() {
+      return t("Doc");
+    },
+    icon: FileText,
+    colorClass: "text-kind-doc",
+  },
+  task: {
+    get label() {
+      return t("Task");
+    },
+    icon: CircleCheck,
+    colorClass: "text-kind-task",
+  },
+  mail_thread: {
+    get label() {
+      return t("Mail thread");
+    },
+    icon: Inbox,
+    colorClass: "text-kind-mail",
+  },
+  mail: {
+    get label() {
+      return t("Mail");
+    },
+    icon: Mail,
+    colorClass: "text-kind-mail",
+  },
+  agent_chat: {
+    get label() {
+      return t("Agent");
+    },
+    icon: Bot,
+    colorClass: "text-kind-agent",
+  },
+  file: {
+    get label() {
+      return t("File");
+    },
+    icon: Paperclip,
+    colorClass: "text-kind-file",
+  },
+  person: {
+    get label() {
+      return t("Person");
+    },
+    icon: User,
+    colorClass: "text-kind-person",
+  },
+  issue: {
+    get label() {
+      return t("Issue");
+    },
+    icon: CircleDot,
+    colorClass: "text-kind-forge",
+  },
+  pull_request: {
+    get label() {
+      return t("Pull request");
+    },
+    icon: GitPullRequest,
+    colorClass: "text-kind-forge",
+  },
 };
 
 export function BlockIcon(props: { kind: BlockKind; size?: number }): JSX.Element {
@@ -54,7 +109,7 @@ export const notifyDataChanged = (): void => {
   setDataVersion((version) => version + 1);
 };
 
-export const displayTitle = (block: Pick<Block, "title">): string => block.title || "Untitled";
+export const displayTitle = (block: Pick<Block, "title">): string => block.title || t("Untitled");
 
 /**
  * Reading a failed Solid resource throws, which would take the whole view down with it.
@@ -64,7 +119,7 @@ export const displayTitle = (block: Pick<Block, "title">): string => block.title
 export function loadState(resource: Resource<unknown>, retry: () => void) {
   return {
     loading: resource.state === "pending",
-    error: resource.error ? errorMessage(resource.error, "Couldn't load.") : null,
+    error: resource.error ? errorMessage(resource.error, t("Couldn't load.")) : null,
     onRetry: retry,
   };
 }

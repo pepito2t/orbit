@@ -69,6 +69,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             indexer::search,
             notifications::notification_settings,
             notifications::set_notification_settings,
+            notifications::set_locale,
             notifications::notify_task_due,
             notifications::send_test_notification,
             notifications::list_notifications,

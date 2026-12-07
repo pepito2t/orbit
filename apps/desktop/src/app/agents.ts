@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { AgentEvent, ClientClock } from "../bindings";
+import { t } from "../i18n";
 import { setComposing } from "./mail";
 import { showToast } from "./state";
 
@@ -43,7 +44,7 @@ export function handleAgentEvent(event: AgentEvent): void {
       }
       return;
     case "error":
-      showToast(event.text ?? "The agent failed.", "error");
+      showToast(event.text ?? t("The agent failed."), "error");
       break;
     case "done":
       if (event.text) showToast(event.text);
@@ -62,9 +63,6 @@ export function listenToAgents(): Promise<() => void> {
   return listen<AgentEvent>("agent-event", (message) => handleAgentEvent(message.payload));
 }
 
-const quote = (input: Record<string, unknown>, key: string) =>
-  typeof input[key] === "string" ? ` “${input[key]}”` : "";
-
 /** What a writing tool is about to do, in words (the raw arguments are shown below it). */
 export function describeCall(name: string, input: string, target?: string | null): string {
   let args: Record<string, unknown> = {};
@@ -75,16 +73,20 @@ export function describeCall(name: string, input: string, target?: string | null
   }
   switch (name) {
     case "create_task":
-      return `Create task${quote(args, "title")}`;
+      return typeof args.title === "string"
+        ? t("Create task “{title}”", { title: args.title })
+        : t("Create task");
     case "update_task":
-      return target ? `Update task “${target}”` : "Update a task";
+      return target ? t("Update task “{title}”", { title: target }) : t("Update a task");
     case "create_doc":
-      return `Create doc${quote(args, "title")}`;
+      return typeof args.title === "string"
+        ? t("Create doc “{title}”", { title: args.title })
+        : t("Create doc");
     case "append_to_doc":
-      return target ? `Add text to “${target}”` : "Add text to a doc";
+      return target ? t("Add text to “{title}”", { title: target }) : t("Add text to a doc");
     case "draft_email": {
       const to = Array.isArray(args.to) ? args.to.join(", ") : String(args.to ?? "");
-      return `Draft an email to ${to}`;
+      return t("Draft an email to {to}", { to });
     }
     default:
       return name;

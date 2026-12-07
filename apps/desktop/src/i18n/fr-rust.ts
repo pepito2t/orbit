@@ -1,2 +1,132 @@
 /** French texts for messages that come from the Rust side (errors shown in the app). */
-export const FR_RUST: Readonly<Record<string, string>> = {};
+export const FR_RUST: Readonly<Record<string, string>> = {
+  'Copy the "Client ID" of your GitHub OAuth App.':
+    "Copie le « Client ID » de ton OAuth App GitHub.",
+  "Sign-in cancelled.": "Connexion annulée.",
+  "The code expired: start again.": "Le code a expiré : recommence.",
+  "Access denied on GitHub.": "Accès refusé sur GitHub.",
+  "GitHub unreachable: check your internet connection.":
+    "GitHub injoignable : vérifie ta connexion internet.",
+  'GitHub rejects this Client ID: check it and tick "Enable Device Flow" in the OAuth App.':
+    "GitHub refuse ce Client ID : vérifie-le et coche « Enable Device Flow » dans l'OAuth App.",
+  "Enter the GitHub Client ID first.": "Renseigne d'abord le Client ID GitHub.",
+  "GitHub Client ID missing.": "Client ID GitHub manquant.",
+  "No sign-in in progress.": "Aucune connexion en cours.",
+  "This request no longer awaits an answer.": "Cette demande n'attend plus de réponse.",
+  "Unknown conversation.": "Conversation inconnue.",
+  "Name and model are required.": "Nom et modèle sont requis.",
+  "An https address is required (or a server on this computer).":
+    "Adresse https requise (ou un serveur sur cet ordinateur).",
+  "Key refused by the provider.": "Clé refusée par le fournisseur.",
+  "Provider removed": "Fournisseur supprimé",
+  "Choose a provider in Settings.": "Choisis un fournisseur dans les Réglages.",
+  "Write a message first.": "Écris d'abord un message.",
+  "The agent is still replying: wait or stop it.": "L'agent répond encore : attends ou arrête-le.",
+  "Stopped: too many steps for a single message.": "Arrêté : trop d'étapes pour un seul message.",
+  "Internal error: see the logs.": "Erreur interne : voir les journaux.",
+  "Conversation not found.": "Conversation introuvable.",
+  "This conversation's provider was removed.":
+    "Le fournisseur de cette conversation a été supprimé.",
+  "API key missing: see Settings › AI.": "Clé API manquante : voir Réglages › IA.",
+  "Stopped.": "Arrêté.",
+  "The calendar needs a Google sign-in.": "Le calendrier demande une connexion Google.",
+  "Calendar permission missing: reconnect Google.":
+    "Autorisation calendrier manquante : reconnecte Google.",
+  'Enable "Google Calendar API" in your Google Cloud project.':
+    "Active « Google Calendar API » dans ton projet Google Cloud.",
+  "Google session expired, will retry soon.": "Session Google expirée, nouvel essai bientôt.",
+  "Google Calendar unreachable.": "Google Agenda injoignable.",
+  "Google Calendar error.": "Erreur de Google Agenda.",
+  Now: "Maintenant",
+  "Invalid date.": "Date invalide.",
+  "Invalid dates.": "Dates invalides.",
+  "The end is before the start.": "La fin précède le début.",
+  "The end must be after the start.": "La fin doit suivre le début.",
+  "Give the event a title.": "Donne un titre à l'événement.",
+  "Invalid repeat rule.": "Répétition invalide.",
+  "Offline: the event wasn't saved.": "Hors ligne : l'événement n'a pas été enregistré.",
+  "This event no longer exists in Google Calendar.":
+    "Cet événement n'existe plus dans Google Agenda.",
+  "You aren't invited to this event.": "Tu n'es pas invité à cet événement.",
+  "A guest address is invalid.": "Une adresse d'invité est invalide.",
+  "Unknown time zone: a repeating event needs one.":
+    "Fuseau horaire inconnu : un événement répété en a besoin.",
+  "This calendar is read-only.": "Ce calendrier est en lecture seule.",
+  "You can only edit your own events; reply to invitations instead.":
+    "Seuls tes propres événements se modifient ; réponds aux invitations.",
+  "This event doesn't repeat.": "Cet événement ne se répète pas.",
+  "Rename the file in your vault: its name is the title.":
+    "Renomme le fichier dans ton coffre : son nom est le titre.",
+  "The title can't be empty.": "Le titre ne peut pas être vide.",
+  "Drop the file again.": "Dépose le fichier à nouveau.",
+  "Token refused: replace it in Settings.": "Jeton refusé : remplace-le dans les Réglages.",
+  "Rate limit reached, will retry later.": "Limite d'appels atteinte, reprise plus tard.",
+  "Non-https address refused.": "Adresse non https refusée.",
+  "Forge unreachable.": "Forge injoignable.",
+  "Unexpected response from the forge.": "Réponse inattendue de la forge.",
+  "Token not found: reconnect the account.": "Jeton introuvable : reconnecte le compte.",
+  "Keychain unavailable.": "Trousseau inaccessible.",
+  "The comment is empty.": "Le commentaire est vide.",
+  "GitLab comments are coming soon.": "Les commentaires GitLab arrivent bientôt.",
+  "This block is neither an issue nor a PR.": "Ce block n'est ni une issue ni une PR.",
+  "This repository isn't in Orbit.": "Ce dépôt n'est pas dans Orbit.",
+  "This folder isn't a Git repository.": "Ce dossier n'est pas un dépôt Git.",
+  "Git isn't installed on this computer.": "Git n'est pas installé sur cet ordinateur.",
+  "The Git server isn't responding.": "Le serveur Git ne répond pas.",
+  "Path outside the repository.": "Chemin hors du dépôt.",
+  "The file changed in the meantime: try again.": "Le fichier a changé entre-temps : réessaie.",
+  "Invalid commit id.": "Identifiant de commit invalide.",
+  "Invalid branch name.": "Nom de branche invalide.",
+  "Only web addresses can be opened.": "Seules les adresses web s'ouvrent.",
+  "Credentials not found: reconnect the account.":
+    "Identifiants introuvables : reconnecte le compte.",
+  "Google settings unreadable.": "Réglages Google illisibles.",
+  "Google Cloud credentials missing in Settings.":
+    "Identifiants Google Cloud manquants dans les Réglages.",
+  'Google sign-in expired: click "Reconnect".':
+    "Connexion Google expirée : clique « Reconnecter ».",
+  "Google unreachable, will retry on the next sync.":
+    "Google injoignable, nouvel essai à la prochaine synchro.",
+  "The client secret is empty.": "Le code secret client est vide.",
+  "Enter the Google Cloud client ID and secret first.":
+    "Renseigne d'abord l'identifiant et le secret client Google Cloud.",
+  "Timed out: try again.": "Délai dépassé : réessaie.",
+  "Access denied in Google.": "Accès refusé dans Google.",
+  "Google didn't grant lasting access: remove Orbit from your Google account, then try again.":
+    "Google n'a pas donné d'accès durable : retire Orbit de ton compte Google puis réessaie.",
+  "Credentials refused by the server.": "Identifiants refusés par le serveur.",
+  "Encrypted connection failed (TLS).": "Connexion chiffrée impossible (TLS).",
+  "Unencrypted connection refused.": "Connexion non chiffrée refusée.",
+  "The outgoing server (SMTP) refused the connection.":
+    "Le serveur d'envoi (SMTP) a refusé la connexion.",
+  "IMAP server error.": "Erreur du serveur IMAP.",
+  "Local error during sync.": "Erreur locale pendant la synchronisation.",
+  "Sync took too long, will retry later.": "Synchronisation trop longue, réessai plus tard.",
+  "Already in the server's trash: restore it from Gmail.":
+    "Déjà dans la corbeille du serveur : restaure-le depuis Gmail.",
+  "Invalid address.": "Adresse invalide.",
+  "Add at least one recipient.": "Ajoute au moins un destinataire.",
+  "This block isn't a conversation.": "Ce block n'est pas une conversation.",
+  "No Trash folder on the server: deleted in Orbit only.":
+    "Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.",
+  "No Archive folder on the server: archived in Orbit only.":
+    "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.",
+  "Due today": "Échéance aujourd'hui",
+  Overdue: "Échéance dépassée",
+  "System notifications are working.": "Les notifications système fonctionnent.",
+  "Session expired: sign in with GitHub again.": "Session expirée : reconnecte-toi avec GitHub.",
+  "Sync server unreachable.": "Serveur de synchronisation injoignable.",
+  "Unexpected server response.": "Réponse inattendue du serveur.",
+  "The server address must start with https://.":
+    "L'adresse du serveur doit commencer par https://.",
+  "Drop a folder, not a file.": "Dépose un dossier, pas un fichier.",
+  "This folder is already a vault.": "Ce dossier est déjà un coffre.",
+  "The provider refused to answer.": "Le fournisseur a refusé de répondre.",
+  "Reply cut off (length limit).": "Réponse coupée (limite de longueur).",
+  "Cancelled: the app was closed before the reply.":
+    "Annulé : l'app a été fermée avant la réponse.",
+  "No changed line selected.": "Aucune ligne modifiée sélectionnée.",
+  "The commit message is empty.": "Le message de commit est vide.",
+  "Detached HEAD: nothing to push.": "HEAD détachée : rien à pousser.",
+  " (conflict)": " (conflit)",
+};

@@ -1,6 +1,7 @@
 import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ForgeKind } from "../bindings";
+import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
@@ -49,10 +50,10 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       setKind(null);
       setToken("");
       notifyDataChanged();
-      showSuccess("Account connected");
+      showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("add_forge_account failed", failure);
-      setError(errorMessage(failure, "Token rejected."));
+      setError(errorMessage(failure, t("Token rejected.")));
     } finally {
       setChecking(false);
     }
@@ -64,7 +65,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_forge_account failed", failure);
-      setError("Couldn't remove this account.");
+      setError(t("Couldn't remove this account."));
     }
   };
 
@@ -72,7 +73,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     <section class="flex flex-col gap-3">
       <Show
         when={accounts().length > 0}
-        fallback={<p class="text-muted">No work account connected.</p>}
+        fallback={<p class="text-muted">{t("No work account connected.")}</p>}
       >
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
@@ -92,13 +93,16 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                   >
                     {account.last_error ??
                       (account.last_sync_at
-                        ? `Synced ${relativeTime(new Date(account.last_sync_at))}`
-                        : "First sync…")}
+                        ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })
+                        : t("First sync…"))}
                   </span>
                 </div>
                 <button
                   type="button"
-                  aria-label={`Remove ${account.login} (${account.host})`}
+                  aria-label={t("Remove {login} ({host})", {
+                    login: account.login,
+                    host: account.host,
+                  })}
                   onClick={() => void remove(account.id)}
                   class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
                 >
@@ -112,12 +116,12 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       <div class="flex gap-2">
         <Show when={props.only !== "gitlab"}>
           <button type="button" class={smallButton} onClick={() => open("github")}>
-            + GitHub account
+            {t("+ GitHub account")}
           </button>
         </Show>
         <Show when={props.only !== "github"}>
           <button type="button" class={smallButton} onClick={() => open("gitlab")}>
-            + GitLab account
+            {t("+ GitLab account")}
           </button>
         </Show>
       </div>
@@ -125,17 +129,17 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         {(chosen) => (
           <form
             onSubmit={submit}
-            aria-label={`Connect ${chosen() === "github" ? "GitHub" : "GitLab"}`}
+            aria-label={chosen() === "github" ? t("Connect GitHub") : t("Connect GitLab")}
             class="flex flex-col gap-2 rounded-lg border border-border p-4"
           >
-            <p class="text-xs text-muted">{HINTS[chosen()]}</p>
+            <p class="text-xs text-muted">{t(HINTS[chosen()])}</p>
             <input
               {...NO_TEXT_ASSIST}
-              aria-label="Instance"
+              aria-label={t("Instance")}
               placeholder={
                 chosen() === "github"
-                  ? "Empty for github.com, otherwise https://ghe.your-company.com"
-                  : "Empty for gitlab.com, otherwise https://git.your-domain.com"
+                  ? t("Empty for github.com, otherwise https://ghe.your-company.com")
+                  : t("Empty for gitlab.com, otherwise https://git.your-domain.com")
               }
               value={instance()}
               onInput={(event) => setInstance(event.currentTarget.value)}
@@ -144,8 +148,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
             <input
               id="forge-token"
               type="password"
-              aria-label="Token"
-              placeholder="Personal access token"
+              aria-label={t("Token")}
+              placeholder={t("Personal access token")}
               value={token()}
               onInput={(event) => setToken(event.currentTarget.value)}
               class={field}
@@ -161,7 +165,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                 class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
                 onClick={() => setKind(null)}
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="submit"
@@ -170,10 +174,10 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
               >
                 {checking() ? (
                   <>
-                    <Spinner /> Checking…
+                    <Spinner /> {t("Checking…")}
                   </>
                 ) : (
-                  "Connect"
+                  t("Connect")
                 )}
               </button>
             </div>
@@ -181,8 +185,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         )}
       </Show>
       <p class="text-xs text-muted">
-        Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it
-        to.
+        {t(
+          "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.",
+        )}
       </p>
     </section>
   );

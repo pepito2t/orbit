@@ -1,5 +1,6 @@
 import { createResource, createSignal, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { SkeletonText, Spinner } from "../ui/Feedback";
 import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
@@ -26,10 +27,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     try {
       await commands.commentOnForgeItem(props.id, comment());
       setComment("");
-      showToast("Comment posted", "success");
+      showToast(t("Comment posted"), "success");
     } catch (failure) {
       console.error("comment failed", failure);
-      showToast(errorMessage(failure, "Couldn't post the comment."), "error");
+      showToast(errorMessage(failure, t("Couldn't post the comment.")), "error");
     } finally {
       setSending(false);
     }
@@ -41,22 +42,27 @@ export function ForgePanel(props: { id: string }): JSX.Element {
       fallback={
         <Show
           when={item.state !== "pending"}
-          fallback={<SkeletonText label="Pull request" lines={3} />}
+          fallback={<SkeletonText label={t("Pull request")} lines={3} />}
         >
           <p class="rounded-lg border border-dashed border-border p-4 text-muted">
-            Connect the GitHub / GitLab account for this repo to see its status on this device.
+            {t(
+              "Connect the GitHub / GitLab account for this repo to see its status on this device.",
+            )}
           </p>
         </Show>
       }
     >
       {(known) => (
-        <section aria-label="Status" class="flex flex-col gap-3 rounded-lg border border-border">
+        <section
+          aria-label={t("Status")}
+          class="flex flex-col gap-3 rounded-lg border border-border"
+        >
           <ForgeDetails item={known()} gitlab={gitlab()} />
           <Show when={!gitlab()}>
             <div class="flex flex-col gap-2 border-t border-border p-4">
               <textarea
-                aria-label="Comment"
-                placeholder="Comment on GitHub…"
+                aria-label={t("Comment")}
+                placeholder={t("Comment on GitHub…")}
                 rows={3}
                 value={comment()}
                 onInput={(event) => setComment(event.currentTarget.value)}
@@ -77,10 +83,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                 >
                   {sending() ? (
                     <>
-                      <Spinner /> Posting…
+                      <Spinner /> {t("Posting…")}
                     </>
                   ) : (
-                    "Comment"
+                    t("Comment")
                   )}
                 </button>
               </div>

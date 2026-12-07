@@ -2,6 +2,7 @@ import LogOut from "lucide-solid/icons/log-out";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createEffect, createResource, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
@@ -22,18 +23,18 @@ export function AccountSettings(): JSX.Element {
       window.location.reload();
     } catch (failure) {
       console.error("sign_out failed", failure);
-      setError("Couldn't sign out.");
+      setError(t("Couldn't sign out."));
     }
   };
 
   return (
     <section class="flex flex-col gap-4">
       <div>
-        <h3 class="font-medium">Your Orbit account</h3>
+        <h3 class="font-medium">{t("Your Orbit account")}</h3>
         <p class="mt-1 text-muted">
-          Your identity in Orbit, and sync between your devices. It is created with GitHub, which
-          only shares your profile and email address: to work with your repos, issues and PRs, link
-          an account in Apps.
+          {t(
+            "Your identity in Orbit, and sync between your devices. It is created with GitHub, which only shares your profile and email address: to work with your repos, issues and PRs, link an account in Apps.",
+          )}
         </p>
       </div>
       <Show when={ready(user)}>
@@ -43,7 +44,7 @@ export function AccountSettings(): JSX.Element {
             <div class="flex min-w-0 flex-1 flex-col">
               <span class="truncate font-medium">{current().name ?? current().login}</span>
               <span class="truncate text-xs text-muted">
-                Signed in with GitHub (@{current().login})
+                {t("Signed in with GitHub (@{login})", { login: current().login })}
                 {current().email ? ` · ${current().email}` : ""}
               </span>
             </div>
@@ -52,7 +53,7 @@ export function AccountSettings(): JSX.Element {
               onClick={() => void signOut()}
               class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-muted hover:text-text"
             >
-              <LogOut size={14} /> Sign out
+              <LogOut size={14} /> {t("Sign out")}
             </button>
           </div>
         )}
@@ -62,7 +63,7 @@ export function AccountSettings(): JSX.Element {
         onClick={() => openApps("github")}
         class="w-fit text-xs text-accent hover:underline"
       >
-        Link a work GitHub account in Apps →
+        {t("Link a work GitHub account in Apps →")}
       </button>
       <SyncSettings />
       <Show when={error()}>
@@ -94,25 +95,25 @@ function SyncSettings(): JSX.Element {
       await refetch();
     } catch (failure) {
       console.error("set_sync_url failed", failure);
-      setError(errorMessage(failure, "Address rejected."));
+      setError(errorMessage(failure, t("Address rejected.")));
     }
   };
 
   return (
     <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
-      <h3 class="font-medium">Sync between devices</h3>
+      <h3 class="font-medium">{t("Sync between devices")}</h3>
       <GuideLauncher id="sync" firstTime={!ready(status)?.url} />
       <form onSubmit={save} class="flex gap-2">
         <input
           {...NO_TEXT_ASSIST}
-          aria-label="Server address"
-          placeholder="https://sync.your-domain.com (empty: this device only)"
+          aria-label={t("Server address")}
+          placeholder={t("https://sync.your-domain.com (empty: this device only)")}
           value={url()}
           onInput={(event) => setUrl(event.currentTarget.value)}
           class="h-8 flex-1 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <button type="submit" class={smallButton}>
-          Save
+          {t("Save")}
         </button>
       </form>
       <Show when={ready(status)}>
@@ -126,13 +127,15 @@ function SyncSettings(): JSX.Element {
               }}
             >
               {!current().url
-                ? "Off: everything stays on this device."
+                ? t("Off: everything stays on this device.")
                 : (current().last_error ??
                   (current().last_sync_at
-                    ? `Synced ${relativeTime(new Date(current().last_sync_at as string))}`
-                    : "First sync…"))}
+                    ? t("Synced {when}", {
+                        when: relativeTime(new Date(current().last_sync_at as string)),
+                      })
+                    : t("First sync…")))}
               {current().url && (current().pending ?? 0) > 0
-                ? ` · ${current().pending} pending`
+                ? ` · ${t("{count} pending", { count: current().pending ?? 0 })}`
                 : null}
             </span>
             <Show when={current().url}>
@@ -143,10 +146,10 @@ function SyncSettings(): JSX.Element {
                   commands
                     .syncNow()
                     .then(() => setTimeout(() => void refetch(), 2500))
-                    .catch((failure: unknown) => showError(failure, "Couldn't sync."))
+                    .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
                 }
               >
-                <RefreshCw size={13} /> Sync now
+                <RefreshCw size={13} /> {t("Sync now")}
               </button>
             </Show>
           </div>
@@ -158,8 +161,9 @@ function SyncSettings(): JSX.Element {
         </p>
       </Show>
       <p class="text-xs text-muted">
-        Docs, tasks, tags and links sync; mail and settings stay on each device. When edits collide,
-        the last one sent wins field by field; docs merge without loss.
+        {t(
+          "Docs, tasks, tags and links sync; mail and settings stay on each device. When edits collide, the last one sent wins field by field; docs merge without loss.",
+        )}
       </p>
     </div>
   );

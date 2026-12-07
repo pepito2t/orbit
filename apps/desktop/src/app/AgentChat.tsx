@@ -1,5 +1,6 @@
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, commands, type PendingCall } from "../bindings";
+import { t } from "../i18n";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { Shortcut } from "../ui/Shortcut";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
@@ -24,7 +25,7 @@ export function AgentChat(props: {
     try {
       await commands.answerAgentCall(props.id, call.id, approve);
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't send the answer."), "error");
+      showToast(errorMessage(failure, t("Couldn't send the answer.")), "error");
     }
   };
   const send = async (message: AgentMessage): Promise<boolean> => {
@@ -38,7 +39,7 @@ export function AgentChat(props: {
       );
       return true;
     } catch (failure) {
-      showToast(errorMessage(failure, "Couldn't send."), "error");
+      showToast(errorMessage(failure, t("Couldn't send.")), "error");
       return false;
     }
   };
@@ -53,13 +54,13 @@ export function AgentChat(props: {
   };
 
   return (
-    <section aria-label="Conversation" class="flex flex-col gap-4" onKeyDown={onKeyDown}>
+    <section aria-label={t("Conversation")} class="flex flex-col gap-4" onKeyDown={onKeyDown}>
       <Show when={chat.state === "pending"}>
-        <SkeletonText label="Conversation" />
+        <SkeletonText label={t("Conversation")} />
       </Show>
       <Show when={chat.error}>
         <ErrorState
-          message={errorMessage(chat.error, "Couldn't read the conversation.")}
+          message={errorMessage(chat.error, t("Couldn't read the conversation."))}
           onRetry={refetch}
         />
       </Show>
@@ -79,7 +80,7 @@ export function AgentChat(props: {
               {(call) => (
                 <div
                   role="alertdialog"
-                  aria-label="Action to confirm"
+                  aria-label={t("Action to confirm")}
                   class="flex flex-col gap-2 rounded-lg border border-accent/50 bg-accent/5 p-3"
                 >
                   <p class="font-medium">{describeCall(call.name, call.input, call.target)}</p>
@@ -93,14 +94,14 @@ export function AgentChat(props: {
                       onClick={() => void answer(call, true)}
                       class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-xs text-accent-contrast"
                     >
-                      Accept <Shortcut keys="y" />
+                      {t("Accept")} <Shortcut keys="y" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void answer(call, false)}
                       class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
                     >
-                      Decline <Shortcut keys="n" />
+                      {t("Decline")} <Shortcut keys="n" />
                     </button>
                   </div>
                 </div>
@@ -109,18 +110,18 @@ export function AgentChat(props: {
             <Show when={view().running}>
               <div class="flex items-center gap-2 text-xs text-muted">
                 <span class="flex items-center gap-1.5">
-                  <Spinner /> The agent is working…
+                  <Spinner /> {t("The agent is working…")}
                 </span>
                 <button
                   type="button"
                   onClick={() => void commands.cancelAgent(props.id)}
                   class="rounded border border-border px-2 py-0.5 hover:text-text"
                 >
-                  Stop
+                  {t("Stop")}
                 </button>
               </div>
             </Show>
-            <AgentComposer placeholder="Reply…" busy={view().running} onSend={send} />
+            <AgentComposer placeholder={t("Reply…")} busy={view().running} onSend={send} />
           </>
         )}
       </Show>
@@ -137,7 +138,7 @@ function Entry(props: { entry: ChatEntry }): JSX.Element {
           <details class="text-xs text-muted">
             <summary class="cursor-default" classList={{ "text-danger": props.entry.error }}>
               {props.entry.tool}
-              {props.entry.error ? " — declined or failed" : ""}
+              {props.entry.error ? t(" — declined or failed") : ""}
             </summary>
             <pre class="mt-1 max-h-48 overflow-auto rounded bg-elev-2 p-2">{props.entry.input}</pre>
             <Show when={props.entry.text}>

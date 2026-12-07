@@ -12,6 +12,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type ForgeItemView } from "../bindings";
+import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -39,8 +40,8 @@ export function CiBadge(props: { ci?: string | null }): JSX.Element {
       {(ci) => (
         <span
           role="img"
-          aria-label={CI_LABELS[ci()] ?? ci()}
-          title={CI_LABELS[ci()] ?? ci()}
+          aria-label={t(CI_LABELS[ci()] ?? ci())}
+          title={t(CI_LABELS[ci()] ?? ci())}
           class={`size-2 shrink-0 rounded-full ${tone()}`}
         />
       )}
@@ -51,7 +52,7 @@ export function CiBadge(props: { ci?: string | null }): JSX.Element {
 export function openExternal(url: string): void {
   commands.openExternal(url).catch((failure: unknown) => {
     console.error("open_external failed", failure);
-    showToast("Couldn't open the link.", "error");
+    showToast(t("Couldn't open the link."), "error");
   });
 }
 
@@ -62,7 +63,7 @@ export async function itemToTask(id: string): Promise<void> {
     openBlock(task.id, true);
   } catch (failure) {
     console.error("forge_item_to_task failed", failure);
-    showToast("Couldn't create the task.", "error");
+    showToast(t("Couldn't create the task."), "error");
   }
 }
 
@@ -127,7 +128,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
   return (
     <div class="flex h-full min-h-0">
       <section
-        aria-label="Forges"
+        aria-label={t("Forges")}
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
@@ -136,17 +137,17 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
             accounts={switchable()}
             selected={activeAccount()}
             onSelect={setAccount}
-            label="GitHub / GitLab accounts"
+            label={t("GitHub / GitLab accounts")}
           />
           <button
             type="button"
-            aria-label="Sync now"
-            title="Sync now"
+            aria-label={t("Sync now")}
+            title={t("Sync now")}
             onClick={() =>
               commands
                 .syncForgesNow()
-                .then(() => showToast("Sync started"))
-                .catch((failure: unknown) => showError(failure, "Couldn't sync."))
+                .then(() => showToast(t("Sync started")))
+                .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
             }
             class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -164,7 +165,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
           <List
             items={items()}
             {...loadState(inbox, refetchInbox)}
-            label="Forges"
+            label={t("Forges")}
             rowHeight={52}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
@@ -172,7 +173,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
               const item = items()[index];
               if (item) openBlock(item.block_id, inNewPane, props.paneIndex);
             }}
-            sectionOf={(item) => INVOLVEMENT_LABELS[item.involvement] ?? "Other"}
+            sectionOf={(item) => t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")}
             empty={
               <Show when={inbox.state === "ready" && accounts.state === "ready"}>
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
@@ -180,18 +181,18 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
                     when={(ready(accounts) ?? []).length > 0}
                     fallback={
                       <>
-                        <p>Connect GitHub or GitLab to see your PRs and issues.</p>
+                        <p>{t("Connect GitHub or GitLab to see your PRs and issues.")}</p>
                         <button
                           type="button"
                           onClick={() => openApps("github")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Link GitHub or GitLab in Apps
+                          {t("Link GitHub or GitLab in Apps")}
                         </button>
                       </>
                     }
                   >
-                    <p>Nothing waiting for you. Nice work.</p>
+                    <p>{t("Nothing waiting for you. Nice work.")}</p>
                   </Show>
                 </div>
               </Show>
@@ -201,17 +202,17 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
         </div>
         <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
           <span class="flex items-center gap-1">
-            <Shortcut keys="enter" /> open
+            <Shortcut keys="enter" /> {t("open")}
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="o" /> browser
+            <Shortcut keys="o" /> {t("browser")}
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="t" /> task
+            <Shortcut keys="t" /> {t("task")}
           </span>
         </p>
       </section>
-      <aside aria-label="Preview" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
           {(item) => <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />}
         </Show>
@@ -234,7 +235,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
           <CiBadge ci={props.item.ci} />
           <Show when={props.item.state === "draft"}>
             <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
-              draft
+              {t("draft")}
             </span>
           </Show>
         </span>
@@ -253,10 +254,10 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
       <div class="flex items-center gap-2 text-xs text-muted">
         {reference(props.item, props.gitlab)} · {props.item.state}
         <CiBadge ci={props.item.ci} />
-        <Show when={props.item.ci}>{(ci) => <span>{CI_LABELS[ci()]}</span>}</Show>
+        <Show when={props.item.ci}>{(ci) => <span>{t(CI_LABELS[ci()] ?? ci())}</span>}</Show>
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{props.item.title}</h2>
-      <p class="text-sm text-muted">by {props.item.author}</p>
+      <p class="text-sm text-muted">{t("by {author}", { author: props.item.author })}</p>
       <Show when={props.item.labels.length > 0}>
         <ul class="flex flex-wrap gap-1.5">
           <For each={props.item.labels}>
@@ -272,14 +273,14 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
           onClick={() => openExternal(props.item.url)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          <ExternalLink size={12} /> Open <Shortcut keys="o" />
+          <ExternalLink size={12} /> {t("Open")} <Shortcut keys="o" />
         </button>
         <button
           type="button"
           onClick={() => void itemToTask(props.item.block_id)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          Task <Shortcut keys="t" />
+          {t("Task")} <Shortcut keys="t" />
         </button>
       </div>
     </div>
