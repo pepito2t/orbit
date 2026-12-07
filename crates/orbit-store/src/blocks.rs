@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::codec::{from_millis, parse_uuid, to_millis};
+use crate::codec::{from_millis, ids_json, parse_uuid, to_millis};
 use crate::StoreError;
 
 #[derive(Clone)]
@@ -114,6 +114,17 @@ impl BlockRepository for SqliteBlocks {
         .await?
         .map(BlockRow::into_block)
         .transpose()
+    }
+
+    async fn get_many(&self, ids: &[Uuid]) -> Result<Vec<Block>, StoreError> {
+        let rows: Vec<BlockRow> = sqlx::query_as(
+            "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+             FROM blocks WHERE id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(ids_json(ids))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(BlockRow::into_block).collect()
     }
 
     async fn update(&self, block: &Block) -> Result<(), StoreError> {

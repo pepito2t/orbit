@@ -12,4 +12,6 @@ pub enum CoreError {
     EmptyPropertyKey,
     #[error("unknown block kind `{0}`")]
     UnknownBlockKind(String),
+    #[error("unknown value `{0}`")]
+    UnknownValue(String),
 }

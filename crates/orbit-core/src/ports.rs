@@ -7,7 +7,7 @@
 
 use std::future::Future;
 
-use crate::{Block, BlockKind, Link, Property, Tag, Uuid};
+use crate::{Block, BlockKind, DocContent, Link, Property, Tag, Uuid, Vault, VaultFile};
 
 pub trait BlockRepository {
     /// `'static` lets the error cross task boundaries; `Send + Sync` lets it cross threads.
@@ -15,6 +15,11 @@ pub trait BlockRepository {
 
     fn insert(&self, block: &Block) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn get(&self, id: Uuid) -> impl Future<Output = Result<Option<Block>, Self::Error>> + Send;
+    /// Blocks among `ids` that exist, in no particular order.
+    fn get_many(
+        &self,
+        ids: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Block>, Self::Error>> + Send;
     fn update(&self, block: &Block) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn delete(&self, id: Uuid) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Non-archived blocks, most recently updated first; `kind: None` means every kind.
@@ -65,6 +70,17 @@ pub trait TagRepository {
         tag: Uuid,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn tags_of(&self, block: Uuid) -> impl Future<Output = Result<Vec<Tag>, Self::Error>> + Send;
+    /// `(block, tag)` pairs for every block in `blocks`.
+    fn tags_for_blocks(
+        &self,
+        blocks: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<(Uuid, Tag)>, Self::Error>> + Send;
+    /// Replaces the block's tags with exactly `tags`.
+    fn set_block_tags(
+        &self,
+        block: Uuid,
+        tags: &[Uuid],
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 pub trait PropertyRepository {
@@ -77,9 +93,48 @@ pub trait PropertyRepository {
         key: &str,
     ) -> impl Future<Output = Result<Option<Property>, Self::Error>> + Send;
     fn list(&self, block: Uuid) -> impl Future<Output = Result<Vec<Property>, Self::Error>> + Send;
+    fn list_for_blocks(
+        &self,
+        blocks: &[Uuid],
+    ) -> impl Future<Output = Result<Vec<Property>, Self::Error>> + Send;
     fn remove(
         &self,
         block: Uuid,
         key: &str,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+pub trait DocRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        block: Uuid,
+    ) -> impl Future<Output = Result<Option<DocContent>, Self::Error>> + Send;
+    /// Saves the body and replaces the block's outgoing links in one transaction.
+    /// Links to blocks that no longer exist are skipped.
+    fn save(
+        &self,
+        content: &DocContent,
+        links: &[Link],
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+pub trait VaultRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn insert(&self, vault: &Vault) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn list(&self) -> impl Future<Output = Result<Vec<Vault>, Self::Error>> + Send;
+    /// Removes the vault and the doc blocks mirroring its files (the files stay on disk).
+    fn remove(&self, id: Uuid) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn files(
+        &self,
+        vault: Uuid,
+    ) -> impl Future<Output = Result<Vec<VaultFile>, Self::Error>> + Send;
+    fn file_of_block(
+        &self,
+        block: Uuid,
+    ) -> impl Future<Output = Result<Option<VaultFile>, Self::Error>> + Send;
+    fn upsert_file(&self, file: &VaultFile)
+        -> impl Future<Output = Result<(), Self::Error>> + Send;
 }

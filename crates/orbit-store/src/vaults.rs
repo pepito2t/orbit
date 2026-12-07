@@ -1,0 +1,110 @@
+use orbit_core::ports::VaultRepository;
+use orbit_core::{Uuid, Vault, VaultFile};
+use sqlx::SqlitePool;
+
+use crate::codec::parse_uuid;
+use crate::StoreError;
+
+#[derive(Clone)]
+pub struct SqliteVaults {
+    pool: SqlitePool,
+}
+
+impl SqliteVaults {
+    pub(crate) fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+fn into_file(
+    (block_id, vault_id, rel_path, modified_ms): (String, String, String, i64),
+) -> Result<VaultFile, StoreError> {
+    Ok(VaultFile {
+        block_id: parse_uuid(&block_id)?,
+        vault_id: parse_uuid(&vault_id)?,
+        rel_path,
+        modified_ms,
+    })
+}
+
+impl VaultRepository for SqliteVaults {
+    type Error = StoreError;
+
+    async fn insert(&self, vault: &Vault) -> Result<(), StoreError> {
+        sqlx::query("INSERT INTO vaults (id, path, name) VALUES (?, ?, ?)")
+            .bind(vault.id.to_string())
+            .bind(&vault.path)
+            .bind(&vault.name)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn list(&self) -> Result<Vec<Vault>, StoreError> {
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT id, path, name FROM vaults ORDER BY name")
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter()
+            .map(|(id, path, name)| {
+                Ok(Vault {
+                    id: parse_uuid(&id)?,
+                    path,
+                    name,
+                })
+            })
+            .collect()
+    }
+
+    async fn remove(&self, id: Uuid) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query(
+            "DELETE FROM blocks WHERE id IN (SELECT block_id FROM vault_files WHERE vault_id = ?)",
+        )
+        .bind(id.to_string())
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query("DELETE FROM vaults WHERE id = ?")
+            .bind(id.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    async fn files(&self, vault: Uuid) -> Result<Vec<VaultFile>, StoreError> {
+        let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
+            "SELECT block_id, vault_id, rel_path, modified_ms FROM vault_files WHERE vault_id = ?",
+        )
+        .bind(vault.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(into_file).collect()
+    }
+
+    async fn file_of_block(&self, block: Uuid) -> Result<Option<VaultFile>, StoreError> {
+        let row: Option<(String, String, String, i64)> = sqlx::query_as(
+            "SELECT block_id, vault_id, rel_path, modified_ms FROM vault_files WHERE block_id = ?",
+        )
+        .bind(block.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(into_file).transpose()
+    }
+
+    async fn upsert_file(&self, file: &VaultFile) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO vault_files (block_id, vault_id, rel_path, modified_ms) VALUES (?, ?, ?, ?)
+             ON CONFLICT (block_id) DO UPDATE SET
+                 rel_path = excluded.rel_path,
+                 modified_ms = excluded.modified_ms",
+        )
+        .bind(file.block_id.to_string())
+        .bind(file.vault_id.to_string())
+        .bind(&file.rel_path)
+        .bind(file.modified_ms)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+}

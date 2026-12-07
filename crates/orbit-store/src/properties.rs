@@ -2,7 +2,7 @@ use orbit_core::ports::PropertyRepository;
 use orbit_core::{Property, Uuid};
 use sqlx::SqlitePool;
 
-use crate::codec::parse_uuid;
+use crate::codec::{ids_json, parse_uuid};
 use crate::StoreError;
 
 #[derive(Clone)]
@@ -66,6 +66,17 @@ impl PropertyRepository for SqliteProperties {
             "SELECT block_id, key, value FROM properties WHERE block_id = ? ORDER BY key",
         )
         .bind(block.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(PropertyRow::into_property).collect()
+    }
+
+    async fn list_for_blocks(&self, blocks: &[Uuid]) -> Result<Vec<Property>, StoreError> {
+        let rows: Vec<PropertyRow> = sqlx::query_as(
+            "SELECT block_id, key, value FROM properties
+             WHERE block_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(ids_json(blocks))
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(PropertyRow::into_property).collect()

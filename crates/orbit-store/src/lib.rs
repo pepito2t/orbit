@@ -2,10 +2,12 @@
 
 mod blocks;
 mod codec;
+mod docs;
 mod error;
 mod links;
 mod properties;
 mod tags;
+mod vaults;
 
 use std::path::Path;
 use std::str::FromStr;
@@ -16,10 +18,12 @@ use sqlx::sqlite::{
 };
 
 pub use blocks::SqliteBlocks;
+pub use docs::SqliteDocs;
 pub use error::StoreError;
 pub use links::SqliteLinks;
 pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
+pub use vaults::SqliteVaults;
 
 /// Handle to the workspace database. Cloning is cheap: the pool is reference-counted.
 #[derive(Clone)]
@@ -76,5 +80,13 @@ impl Store {
 
     pub fn properties(&self) -> SqliteProperties {
         SqliteProperties::new(self.pool.clone())
+    }
+
+    pub fn docs(&self) -> SqliteDocs {
+        SqliteDocs::new(self.pool.clone())
+    }
+
+    pub fn vaults(&self) -> SqliteVaults {
+        SqliteVaults::new(self.pool.clone())
     }
 }

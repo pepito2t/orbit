@@ -15,6 +15,13 @@ pub(crate) fn from_millis(millis: i64) -> Result<OffsetDateTime, StoreError> {
         .map_err(|_| StoreError::Corrupt(format!("timestamp {millis}")))
 }
 
+/// A JSON array of ids, read in SQL with `IN (SELECT value FROM json_each(?))`:
+/// SQLite has no array parameters.
+pub(crate) fn ids_json(ids: &[Uuid]) -> String {
+    let quoted: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+    format!("[{}]", quoted.join(","))
+}
+
 pub(crate) fn parse_uuid(text: &str) -> Result<Uuid, StoreError> {
     Uuid::parse_str(text).map_err(|_| StoreError::Corrupt(format!("uuid `{text}`")))
 }

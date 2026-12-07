@@ -1,0 +1,124 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+use orbit_core::ports::{
+    BlockRepository, DocRepository, LinkRepository, PropertyRepository, TagRepository,
+    VaultRepository,
+};
+use orbit_core::{
+    Block, BlockKind, DocContent, Link, OffsetDateTime, Property, PropertyValue, Tag, Uuid, Vault,
+    VaultFile,
+};
+use orbit_store::Store;
+
+fn now() -> OffsetDateTime {
+    let nanos = OffsetDateTime::now_utc().unix_timestamp_nanos();
+    OffsetDateTime::from_unix_timestamp_nanos(nanos / 1_000_000 * 1_000_000).unwrap()
+}
+
+async fn block(store: &Store, kind: BlockKind, title: &str) -> Block {
+    let block = Block::new(kind, title, now());
+    store.blocks().insert(&block).await.unwrap();
+    block
+}
+
+fn content(block: &Block, markdown: &str, snapshot: Option<Vec<u8>>) -> DocContent {
+    DocContent {
+        block_id: block.id,
+        snapshot,
+        markdown: markdown.into(),
+        updated_at: now(),
+    }
+}
+
+#[tokio::test]
+async fn saving_a_doc_replaces_its_outgoing_links() {
+    let store = Store::in_memory().await.unwrap();
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let task = block(&store, BlockKind::Task, "Ship").await;
+    let other = block(&store, BlockKind::Task, "Test").await;
+    let link = |target: &Block| Link::new(doc.id, target.id, "see", now()).unwrap();
+
+    let first = content(&doc, "see @Ship and @Test", Some(vec![1, 2, 3]));
+    store.docs().save(&first, &[link(&task), link(&other)]).await.unwrap();
+    assert_eq!(store.docs().get(doc.id).await.unwrap(), Some(first));
+    assert_eq!(store.links().outgoing(doc.id).await.unwrap().len(), 2);
+
+    let second = content(&doc, "only @Ship now", Some(vec![4]));
+    store.docs().save(&second, &[link(&task)]).await.unwrap();
+    let outgoing = store.links().outgoing(doc.id).await.unwrap();
+    assert_eq!(outgoing.iter().map(|l| l.target).collect::<Vec<_>>(), vec![task.id]);
+    assert!(store.links().backlinks(other.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn saving_skips_links_to_missing_blocks() {
+    let store = Store::in_memory().await.unwrap();
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let gone = Link::new(doc.id, Uuid::now_v7(), "", now()).unwrap();
+
+    store.docs().save(&content(&doc, "", None), &[gone]).await.unwrap();
+    assert!(store.links().outgoing(doc.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reads_properties_tags_and_blocks_in_batches() {
+    let store = Store::in_memory().await.unwrap();
+    let a = block(&store, BlockKind::Task, "A").await;
+    let b = block(&store, BlockKind::Task, "B").await;
+    let c = block(&store, BlockKind::Task, "C").await;
+    let urgent = Tag::new("urgent", "#ff0000").unwrap();
+    let work = Tag::new("work", "#0000ff").unwrap();
+    store.tags().insert(&urgent).await.unwrap();
+    store.tags().insert(&work).await.unwrap();
+    store.tags().set_block_tags(a.id, &[urgent.id, work.id]).await.unwrap();
+    store.tags().set_block_tags(b.id, &[work.id]).await.unwrap();
+    store.tags().set_block_tags(a.id, &[work.id]).await.unwrap();
+    let status = |block: &Block, value: &str| {
+        Property::new(block.id, "status", PropertyValue::Select(value.into())).unwrap()
+    };
+    store.properties().set(&status(&a, "done")).await.unwrap();
+    store.properties().set(&status(&c, "todo")).await.unwrap();
+
+    let mut found = store.blocks().get_many(&[a.id, b.id, Uuid::now_v7()]).await.unwrap();
+    found.sort_by_key(|block| block.id);
+    assert_eq!(found, vec![a.clone(), b.clone()]);
+
+    let properties = store.properties().list_for_blocks(&[a.id, b.id]).await.unwrap();
+    assert_eq!(properties, vec![status(&a, "done")]);
+
+    let mut tags = store.tags().tags_for_blocks(&[a.id, b.id, c.id]).await.unwrap();
+    tags.sort_by_key(|(block, _)| *block);
+    assert_eq!(tags, vec![(a.id, work.clone()), (b.id, work)]);
+}
+
+#[tokio::test]
+async fn vaults_track_files_and_removing_one_deletes_its_docs() {
+    let store = Store::in_memory().await.unwrap();
+    let vault = Vault {
+        id: Uuid::now_v7(),
+        path: "/notes".into(),
+        name: "notes".into(),
+    };
+    store.vaults().insert(&vault).await.unwrap();
+    let note = block(&store, BlockKind::Doc, "Plan").await;
+    let own_doc = block(&store, BlockKind::Doc, "Orbit doc").await;
+    let mut file = VaultFile {
+        block_id: note.id,
+        vault_id: vault.id,
+        rel_path: "Projets/Plan.md".into(),
+        modified_ms: 1,
+    };
+    store.vaults().upsert_file(&file).await.unwrap();
+    file.modified_ms = 2;
+    store.vaults().upsert_file(&file).await.unwrap();
+
+    assert_eq!(store.vaults().list().await.unwrap(), vec![vault.clone()]);
+    assert_eq!(store.vaults().files(vault.id).await.unwrap(), vec![file.clone()]);
+    assert_eq!(store.vaults().file_of_block(note.id).await.unwrap(), Some(file));
+    assert_eq!(store.vaults().file_of_block(own_doc.id).await.unwrap(), None);
+
+    store.vaults().remove(vault.id).await.unwrap();
+    assert!(store.vaults().list().await.unwrap().is_empty());
+    assert_eq!(store.blocks().get(note.id).await.unwrap(), None);
+    assert!(store.blocks().get(own_doc.id).await.unwrap().is_some());
+}
