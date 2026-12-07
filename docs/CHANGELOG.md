@@ -4,9 +4,9 @@
 
 Démo (app lancée) :
 
-1. Réglages (`⌘,`) → Mail → « + Gmail » : adresse et mot de passe d'application. Orbit vérifie IMAP et SMTP avant d'enregistrer ; le mot de passe va dans le trousseau du système.
+1. Réglages (`⌘,`) → Mail : une fois, l'ID et le secret de ton client Google Cloud, puis « Continuer avec Google » (le navigateur s'ouvre). Le jeton va dans le trousseau du système. Le mot de passe d'application reste possible dans « Autres méthodes ».
 2. `g m` : la boîte, avec les onglets Signal / Noise / Archivées (`1` `2` `3`). Les newsletters et notifications arrivent dans Noise.
-3. `e` archive (aussi sur le serveur, `⌘Z` annule), `m` reclasse l'expéditeur dans l'autre onglet, `c` écrit un message.
+3. `e` archive (aussi sur le serveur, `⌘Z` annule), `s` étoile, `#` corbeille, `m` reclasse l'expéditeur dans l'autre onglet, `c` écrit un message. Les libellés Gmail et les avatars s'affichent sur chaque ligne ; les catégories Gmail (Promotions, Réseaux sociaux…) vont dans Noise.
 4. `Entrée` ouvre la conversation (marquée lue ici et sur le serveur) : `r` répond, `⇧R` répond à tous, `⌘↵` envoie, `t` crée une tâche liée.
 5. Un mail lu ou archivé sur ton téléphone l'est aussi dans Orbit à la synchro suivante (toutes les 2 minutes, ou le bouton de synchro).
 6. Un nouveau mail Signal non lu notifie (Réglages → Notifications → Nouveaux mails).

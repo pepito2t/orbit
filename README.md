@@ -67,7 +67,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
 | `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |
 | `Entrée` (sur le titre) | Renommer |
-| `1` `2` `3`, `e`, `m`, `c` (Mail) | Signal / Noise / Archivées, archiver, reclasser l'expéditeur, écrire |
+| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Signal / Noise / Archivées, archiver, étoile, corbeille, reclasser l'expéditeur, écrire |
 | `r` / `⇧R`, `t` (conversation) | Répondre / à tous, transformer en tâche |
 | `v` (Tâches) | Liste / kanban |
 | `h` `j` `k` `l`, `⇧←` / `⇧→` (kanban) | Naviguer, déplacer la carte |
@@ -81,7 +81,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
 | 3 | Sync multi-appareils (serveur Dokploy) | en attente d'infos (Postgres, domaine, auth) |
 | 4 | Recherche unifiée, Home, notifications | ✅ |
-| 5 | Email (IMAP/SMTP, Signal / Noise) | livré, à confirmer avec un vrai compte Gmail (OAuth Google, IDLE, snooze à venir) |
+| 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
 | 6 | Calendrier (Google, Microsoft, CalDAV) | — |
 | 7 | Forges Git (GitHub / GitLab multi-comptes) | — |
 | 8 | Agents IA (multi-fournisseurs, MCP) | — |

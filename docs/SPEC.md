@@ -28,10 +28,10 @@ Développeur solo. Connaît bien TypeScript, Python, Bash et apprend Rust. Comme
 | Recherche plein texte | tantivy | Objectif < 50 ms |
 | Documents collaboratifs | ProseMirror/Tiptap (core, sans React) + Loro (CRDT, crate Rust loro + loro-crdt côté JS) | Édition riche + sync/merge futurs |
 | Listes longues | @tanstack/solid-virtual | 60 fps sur 10k+ items |
-| Email | async-imap + lettre (SMTP) + mail-parser ; OAuth Gmail/Microsoft en phase ultérieure | IMAP d'abord (compatible Infomaniak, Gmail, etc.) |
+| Email | async-imap + lettre (SMTP) + mail-parser ; connexion Google (OAuth, XOAUTH2) | IMAP (Gmail en priorité, Infomaniak et autres compatibles) |
 | Secrets | crate keyring (trousseau de l'OS) | Jamais de mot de passe/token en clair dans SQLite |
 | IA | Multi-fournisseurs derrière un port `LlmProvider` : adapter Anthropic natif + adapter compatible OpenAI (OpenRouter, Ollama, LM Studio, Mistral, OpenCode Zen…), via reqwest + streaming SSE ; serveur MCP via le SDK Rust officiel rmcp | Aucun fournisseur imposé ; agents avec accès aux données locales |
-| Sync serveur | Axum + Postgres, déployé sur Dokploy (Traefik, HTTPS, auth OIDC) | Multi-appareils ; SQLite local reste la référence |
+| Sync serveur | Axum + Postgres, déployé sur Dokploy (Traefik, HTTPS, connexion des utilisateurs avec GitHub) | Multi-appareils ; SQLite local reste la référence |
 | Qualité | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
 | CI | GitHub Actions, matrice macOS / Windows / Ubuntu, build tauri build | |
 
@@ -176,7 +176,8 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 ### Phase 3 — Sync multi-appareils
 
-- Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS, auth OIDC.
+- Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS.
+- **Comptes Orbit : connexion avec GitHub** (OAuth App GitHub, flux navigateur + PKCE comme pour Google). Le serveur vérifie l'identité GitHub, émet ses propres jetons courts (≤ 15 min) avec rotation du jeton de rafraîchissement ; chaque utilisateur ne voit que ses données.
 - Journal d'opérations local (mutations issues du bus d'événements), push/pull incrémental, résolution des conflits documentée en ADR ; docs synchronisés via Loro.
 - L'app reste 100 % fonctionnelle hors-ligne ; la sync reprend à la reconnexion.
 - **Orbit Cloud pour les vaults** : les notes restent des fichiers `.md` sur chaque machine (source de vérité locale, Obsidian continue de marcher) ; leur contenu est aussi poussé vers la base hébergée et redescendu sur les autres appareils, qui réécrivent le fichier. Un vault se synchronise sans Dropbox/iCloud/Git.
@@ -198,7 +199,8 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Composer avec choix de l'adresse d'envoi ; @mention d'une personne = ajout en CC ; @mention d'un doc = insertion d'un lien.
 - « Transformer en tâche » (le mail devient la source liée de la tâche).
 - Notifications OS uniquement pour le Signal non lu.
-- ✅ Critère : fonctionne avec un compte IMAP standard (Infomaniak) et Gmail (mot de passe d'application) ; OAuth Gmail/Microsoft = phase ultérieure.
+- Gmail complet : connexion Google (OAuth), étoiles synchronisées, libellés, catégories Gmail (Promotions, Réseaux sociaux, Notifications, Forums) = Noise, corbeille, avatars.
+- ✅ Critère : fonctionne avec Gmail (connexion Google ou mot de passe d'application) et un compte IMAP standard (Infomaniak) ; OAuth Microsoft = phase ultérieure.
 
 ### Phase 6 — Calendrier
 
