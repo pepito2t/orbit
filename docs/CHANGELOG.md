@@ -1,13 +1,15 @@
 # Changelog
 
-## Phase 3 (début) — Compte Orbit avec GitHub
+## Phase 3 — Compte GitHub et synchronisation multi-appareils
 
 Démo :
 
 1. Premier lancement : écran d'accueil, rien d'autre n'est accessible. Si l'app ne connaît pas encore l'OAuth App GitHub, elle demande une fois son Client ID.
 2. « Se connecter avec GitHub » : le navigateur ouvre github.com/login/device et Orbit affiche le code à saisir (bouton Copier). Après validation sur GitHub, Orbit s'ouvre.
 3. Le jeton reste dans le trousseau, le profil (login, nom, e-mail, avatar) dans Orbit : les lancements suivants passent directement, même hors ligne.
-4. Réglages → Compte : qui est connecté, « Se déconnecter » (les données restent).
+4. Réglages → Compte : qui est connecté, « Se déconnecter » (les données restent, la session serveur est révoquée).
+5. Réglages → Compte → Synchronisation : l'adresse du serveur (`orbit-server`). Docs, tâches, tags, liens et notes de coffres se synchronisent ; deux appareils qui modifient hors ligne convergent (`cargo test -p orbit-sync -- --ignored`, avec Postgres local).
+6. Serveur : `crates/orbit-server` (Dockerfile, config Traefik dans `deploy/traefik/`). ADR 0014.
 
 ## Phase 5 — Email
 
