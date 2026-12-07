@@ -136,7 +136,9 @@ async fn reads_message_ids_without_the_bodies() {
     let mut session = connect(&account("bob", 3143)).await.unwrap();
     session.create(&folder).await.ok();
     append_message(&mut session, &folder, &raw).await.unwrap();
-    let (_, listed) = list_messages(&mut session, &folder, 1, false).await.unwrap();
+    let (_, listed) = list_messages(&mut session, &folder, 1, false)
+        .await
+        .unwrap();
     let uids: Vec<u32> = listed.iter().map(|m| m.uid).collect();
     let found = message_ids(&mut session, &folder, &uids).await.unwrap();
     assert_eq!(found, vec![(uids[0], expected)]);

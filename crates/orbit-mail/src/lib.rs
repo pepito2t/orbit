@@ -10,8 +10,9 @@ mod thread;
 pub use classify::{classify, Category};
 pub use imap::{
     append_message, batches, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
-    is_gmail, list_messages, message_ids, move_message, restore_to_inbox, set_flagged, set_seen, trash_message,
-    xoauth2_payload, FetchedMessage, Folders, ImapSession, RemoteMessage, MAX_MESSAGE_BYTES,
+    is_gmail, list_messages, message_ids, move_message, restore_to_inbox, set_flagged, set_seen,
+    trash_message, xoauth2_payload, FetchedMessage, Folders, ImapSession, RemoteMessage,
+    MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
 pub use smtp::{build_message, check_smtp, send, Outgoing};

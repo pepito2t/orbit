@@ -161,7 +161,10 @@ const MAX_MAIL_BANNERS: usize = 3;
 /// System banners for the mail a pass announced, as (title, body).
 fn banners(created: Vec<(String, String)>) -> Vec<(String, String)> {
     if created.len() > MAX_MAIL_BANNERS {
-        vec![("Mail".into(), format!("{} nouveaux messages", created.len()))]
+        vec![(
+            "Mail".into(),
+            format!("{} nouveaux messages", created.len()),
+        )]
     } else {
         created
     }

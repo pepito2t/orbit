@@ -751,7 +751,11 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
         .finish_pending(&sending, Some("Trash"))
         .await
         .unwrap();
-    assert_eq!(inbox(false).await, 0, "in the server's trash: shown trashed again");
+    assert_eq!(
+        inbox(false).await,
+        0,
+        "in the server's trash: shown trashed again"
+    );
     assert_eq!(inbox(true).await, 0);
     assert!(store.mail().pending(account).await.unwrap().is_empty());
     assert!(!store.mail().untrash_thread(trashed).await.unwrap());
@@ -779,7 +783,11 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
     assert_eq!(back[0].action, ACTION_UNARCHIVE);
     assert_eq!(back[0].folder.as_deref(), Some("Archive"));
     assert_eq!(inbox(false).await, 1);
-    store.mail().finish_pending(&back[0], Some("INBOX")).await.unwrap();
+    store
+        .mail()
+        .finish_pending(&back[0], Some("INBOX"))
+        .await
+        .unwrap();
 
     // Undone then redone before the server answered: nothing more to send.
     store
@@ -888,7 +896,11 @@ async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
     store.mail().forget_uids(account, "INBOX").await.unwrap();
     store
         .mail()
-        .attach_uids(account, "INBOX", &[(101, "a@x".into()), (102, "unknown@x".into())])
+        .attach_uids(
+            account,
+            "INBOX",
+            &[(101, "a@x".into()), (102, "unknown@x".into())],
+        )
         .await
         .unwrap();
     let read_elsewhere = ServerState {
@@ -903,7 +915,10 @@ async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
         .await
         .unwrap();
     assert!(!store.unread_ids().await.unwrap().contains(&thread));
-    assert_eq!(store.mail().oldest_uid(account, "INBOX").await.unwrap(), Some(101));
+    assert_eq!(
+        store.mail().oldest_uid(account, "INBOX").await.unwrap(),
+        Some(101)
+    );
 }
 
 #[tokio::test]
@@ -926,9 +941,17 @@ async fn clearing_a_sender_rule_forgets_it_and_refiles_the_threads() {
         .clear_sender_rule("camille@x.com", "signal")
         .await
         .unwrap();
-    assert_eq!(store.mail().sender_rule("camille@x.com").await.unwrap(), None);
     assert_eq!(
-        store.mail().thread_category(thread).await.unwrap().as_deref(),
+        store.mail().sender_rule("camille@x.com").await.unwrap(),
+        None
+    );
+    assert_eq!(
+        store
+            .mail()
+            .thread_category(thread)
+            .await
+            .unwrap()
+            .as_deref(),
         Some("signal")
     );
 }

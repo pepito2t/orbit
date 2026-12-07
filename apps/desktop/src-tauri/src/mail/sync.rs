@@ -4,9 +4,9 @@
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     batches, classify, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
-    is_gmail, list_messages, message_ids, move_message, normalize_subject, parse_message, restore_to_inbox,
-    set_flagged, set_seen, thread_key, trash_message, Category, Credential, FetchedMessage,
-    Folders, ImapSession, MailError, Security, ServerConfig,
+    is_gmail, list_messages, message_ids, move_message, normalize_subject, parse_message,
+    restore_to_inbox, set_flagged, set_seen, thread_key, trash_message, Category, Credential,
+    FetchedMessage, Folders, ImapSession, MailError, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ServerState,
@@ -563,7 +563,11 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         sync_account(&store, &account, &secret()).await.unwrap();
         let thread = thread_titled(&store, &subject, false).await.unwrap();
-        store.mail().set_thread_archived(thread, true).await.unwrap();
+        store
+            .mail()
+            .set_thread_archived(thread, true)
+            .await
+            .unwrap();
         store.mail().set_thread_starred(thread, true).await.unwrap();
         sync_account(&store, &account, &secret()).await.unwrap();
 
@@ -575,7 +579,9 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, listed) = list_messages(&mut admin, &archive, uid, false).await.unwrap();
+        let (_, listed) = list_messages(&mut admin, &archive, uid, false)
+            .await
+            .unwrap();
         assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
         admin.logout().await.ok();
     }
