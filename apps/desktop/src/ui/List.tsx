@@ -1,5 +1,6 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createMemo, createUniqueId, For, type JSX, Show } from "solid-js";
+import { createMemo, createUniqueId, For, type JSX, Match, Show, Switch } from "solid-js";
+import { ErrorState, SkeletonRows } from "./Feedback";
 
 interface ListProps<T> {
   items: readonly T[];
@@ -11,6 +12,11 @@ interface ListProps<T> {
   sectionOf?: (item: T) => string;
   empty?: JSX.Element;
   rowHeight?: number;
+  /** First load: grey rows instead of the empty state. */
+  loading?: boolean;
+  /** Loading failed: the message and a retry button instead of the rows. */
+  error?: string | null;
+  onRetry?: () => void;
 }
 
 type Row = { type: "section"; label: string } | { type: "item"; index: number };
@@ -31,7 +37,19 @@ export const LIST_KEYS = [
 
 export function List<T>(props: ListProps<T>): JSX.Element {
   return (
-    <Show when={props.items.length > 0} fallback={props.empty}>
+    <Show
+      when={props.items.length > 0}
+      fallback={
+        <Switch fallback={props.empty}>
+          <Match when={props.error}>
+            {(message) => <ErrorState message={message()} onRetry={props.onRetry} />}
+          </Match>
+          <Match when={props.loading}>
+            <SkeletonRows label={props.label} rowHeight={props.rowHeight} />
+          </Match>
+        </Switch>
+      }
+    >
       <ListBody {...props} />
     </Show>
   );

@@ -6,6 +6,8 @@ import { Avatar } from "../ui/Avatar";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
+import { errorMessage } from "./errors";
+import { showError } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Who is signed in. Signing out returns to the welcome screen; the workspace stays. */
@@ -91,7 +93,7 @@ function SyncSettings(): JSX.Element {
       await refetch();
     } catch (failure) {
       console.error("set_sync_url failed", failure);
-      setError((failure as { message?: string }).message ?? "Adresse refusée.");
+      setError(errorMessage(failure, "Adresse refusée."));
     }
   };
 
@@ -139,7 +141,7 @@ function SyncSettings(): JSX.Element {
                   commands
                     .syncNow()
                     .then(() => setTimeout(() => void refetch(), 2500))
-                    .catch((failure: unknown) => console.error("sync_now failed", failure))
+                    .catch((failure: unknown) => showError(failure, "Synchronisation impossible."))
                 }
               >
                 <RefreshCw size={13} /> Synchroniser

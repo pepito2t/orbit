@@ -4,6 +4,7 @@ import X from "lucide-solid/icons/x";
 import { For, type JSX, Show } from "solid-js";
 import { commands, type Priority, type TaskStatus } from "../bindings";
 import { notifyDataChanged } from "./blocks";
+import { showError } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TagPicker } from "./tags";
 import {
@@ -28,7 +29,7 @@ async function run(action: () => Promise<unknown>, what: string): Promise<void> 
     await action();
     notifyDataChanged();
   } catch (error) {
-    console.error(`${what} failed`, error);
+    showError(error, what);
   }
 }
 
@@ -36,10 +37,11 @@ async function run(action: () => Promise<unknown>, what: string): Promise<void> 
 export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
   const id = () => props.summary.block.id;
   const setStatus = (status: TaskStatus) =>
-    run(() => commands.setTaskStatus(id(), status), "set_task_status");
+    run(() => commands.setTaskStatus(id(), status), "Statut non modifié.");
   const setPriority = (priority: Priority | null) =>
-    run(() => commands.setTaskPriority(id(), priority), "set_task_priority");
-  const setDue = (due: string | null) => run(() => commands.setTaskDue(id(), due), "set_task_due");
+    run(() => commands.setTaskPriority(id(), priority), "Priorité non modifiée.");
+  const setDue = (due: string | null) =>
+    run(() => commands.setTaskDue(id(), due), "Échéance non modifiée.");
 
   return (
     <div class="flex flex-wrap items-center gap-1">

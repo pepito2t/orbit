@@ -1,9 +1,11 @@
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { Dialog } from "../ui/Dialog";
+import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { composing, setComposing } from "./mail";
 import { openBlock, showToast } from "./state";
 
@@ -60,11 +62,11 @@ export function MailCompose(): JSX.Element {
       });
       close();
       notifyDataChanged();
-      showToast("Message envoyé");
+      showToast("Message envoyé", "success");
       if (!init.replyTo && thread) openBlock(thread, false);
     } catch (failure) {
       console.error("send_mail failed", failure);
-      setError((failure as { message?: string }).message ?? "L'envoi a échoué.");
+      setError(errorMessage(failure, "L'envoi a échoué."));
     } finally {
       setSending(false);
     }
@@ -159,7 +161,13 @@ export function MailCompose(): JSX.Element {
             disabled={sending()}
             class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
           >
-            {sending() ? "Envoi…" : "Envoyer"}
+            {sending() ? (
+              <>
+                <Spinner /> Envoi…
+              </>
+            ) : (
+              "Envoyer"
+            )}
           </button>
         </div>
       </form>

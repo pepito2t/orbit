@@ -26,6 +26,7 @@ import {
   setSettingsOpen,
   setSidebarOpen,
   setTaskView,
+  showError,
   taskView,
   undoLast,
   updateLayout,
@@ -53,7 +54,7 @@ async function createDemoBlocks(): Promise<void> {
 }
 
 function reportFailure(what: string) {
-  return (error: unknown) => console.error(`${what} failed`, error);
+  return (error: unknown) => showError(error, what);
 }
 
 /** Commands that move around must also bring focus back when nothing actually changed. */
@@ -172,7 +173,9 @@ export function appCommands(): Command[] {
       title: "Synchroniser le mail",
       group: "Mail",
       run: () => {
-        ipc.syncMailNow().catch((error: unknown) => console.error("sync_mail_now failed", error));
+        ipc
+          .syncMailNow()
+          .catch((error: unknown) => showError(error, "Synchronisation du mail impossible."));
       },
     },
     ...goCommands,
@@ -275,7 +278,7 @@ export function appCommands(): Command[] {
               updateLayout((current) => navigate(current, { type: "module", module: "docs" }));
             }
           })
-          .catch(reportFailure("add_vault"));
+          .catch(reportFailure("Ajout du coffre impossible."));
       },
     },
     {
@@ -291,7 +294,7 @@ export function appCommands(): Command[] {
               openBlock(block.id, false);
             }
           })
-          .catch(reportFailure("import_markdown"));
+          .catch(reportFailure("Import Markdown impossible."));
       },
     },
     {
@@ -302,7 +305,7 @@ export function appCommands(): Command[] {
       run: () => {
         const route = activeRoute();
         if (route?.type === "block")
-          ipc.exportMarkdown(route.id).catch(reportFailure("export_markdown"));
+          ipc.exportMarkdown(route.id).catch(reportFailure("Export Markdown impossible."));
       },
     },
     {
@@ -319,7 +322,9 @@ export function appCommands(): Command[] {
       title: "Créer des données de démo",
       group: "Développement",
       run: () => {
-        createDemoBlocks().catch((error: unknown) => console.error("Demo data failed", error));
+        createDemoBlocks().catch((error: unknown) =>
+          showError(error, "Données de démo impossibles."),
+        );
       },
     });
   }

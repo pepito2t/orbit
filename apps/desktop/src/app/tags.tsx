@@ -8,6 +8,7 @@ import { fuzzyFilter } from "../command/fuzzy";
 import { TAG_COLORS } from "../theme/tag-colors";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 
 export function TagPill(props: { tag: Tag }): JSX.Element {
   return (
@@ -63,8 +64,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       await refetch();
       await save([...selectedIds(), tag.id]);
     } catch (failure) {
-      const message = (failure as { message?: string }).message;
-      setError(message ?? "Impossible de créer le tag.");
+      setError(errorMessage(failure, "Impossible de créer le tag."));
     }
   };
 

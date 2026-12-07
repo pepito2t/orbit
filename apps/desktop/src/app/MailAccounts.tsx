@@ -7,8 +7,10 @@ import {
   type NewMailAccount,
 } from "../bindings";
 import { Avatar } from "../ui/Avatar";
+import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { relativeTime } from "./time-groups";
 
 interface Preset {
@@ -58,8 +60,7 @@ function emptyForm(preset: Preset): NewMailAccount {
   };
 }
 
-const message = (failure: unknown, fallback: string) =>
-  (failure as { message?: string }).message ?? fallback;
+const message = errorMessage;
 
 /** Connected mail accounts. Passwords and Google tokens go to the system keychain only. */
 /** Mail accounts; `part` keeps only Google ones (Gmail + Agenda) or only the others (IMAP). */
@@ -470,7 +471,13 @@ function OtherAccounts(): JSX.Element {
                 Annuler
               </button>
               <button type="submit" disabled={checking()} class={primaryButton}>
-                {checking() ? "Vérification…" : "Connecter"}
+                {checking() ? (
+                  <>
+                    <Spinner /> Vérification…
+                  </>
+                ) : (
+                  "Connecter"
+                )}
               </button>
             </div>
           </form>

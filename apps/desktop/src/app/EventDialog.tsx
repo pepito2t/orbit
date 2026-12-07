@@ -1,6 +1,7 @@
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { Dialog } from "../ui/Dialog";
+import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
@@ -17,6 +18,7 @@ import {
   setEditingEvent,
   toDraft,
 } from "./calendar";
+import { errorMessage } from "./errors";
 import { showToast } from "./state";
 
 const chip =
@@ -73,10 +75,10 @@ export function EventDialog(): JSX.Element {
       } else await commands.createEvent(calendarId(), draft);
       close();
       notifyDataChanged();
-      showToast(editing.event ? "Événement modifié" : "Événement créé");
+      showToast(editing.event ? "Événement modifié" : "Événement créé", "success");
     } catch (failure) {
       console.error("event save failed", failure);
-      setError((failure as { message?: string }).message ?? "Enregistrement impossible.");
+      setError(errorMessage(failure, "Enregistrement impossible."));
     } finally {
       setSaving(false);
     }
@@ -348,7 +350,13 @@ export function EventDialog(): JSX.Element {
             disabled={saving()}
             class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
           >
-            {saving() ? "Enregistrement…" : "Enregistrer"}
+            {saving() ? (
+              <>
+                <Spinner /> Enregistrement…
+              </>
+            ) : (
+              "Enregistrer"
+            )}
           </button>
         </div>
       </form>

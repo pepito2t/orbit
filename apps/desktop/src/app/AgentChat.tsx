@@ -1,17 +1,16 @@
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, commands, type PendingCall } from "../bindings";
+import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { Shortcut } from "../ui/Shortcut";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
 import { agentVersion, clock, describeCall, streams } from "./agents";
 import { ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { showToast } from "./state";
-
-const errorText = (failure: unknown, fallback: string) =>
-  (failure as { message?: string }).message ?? fallback;
 
 /** A conversation with an agent. Model text is shown as plain text, never as HTML. */
 export function AgentChat(props: { id: string }): JSX.Element {
-  const [chat] = createResource(
+  const [chat, { refetch }] = createResource(
     () => ({ id: props.id, version: agentVersion() }),
     ({ id }) => commands.agentChat(id),
   );
@@ -21,7 +20,7 @@ export function AgentChat(props: { id: string }): JSX.Element {
     try {
       await commands.answerAgentCall(props.id, call.id, approve);
     } catch (failure) {
-      showToast(errorText(failure, "Réponse impossible."), "error");
+      showToast(errorMessage(failure, "Réponse impossible."), "error");
     }
   };
   const send = async (message: AgentMessage): Promise<boolean> => {
@@ -35,7 +34,7 @@ export function AgentChat(props: { id: string }): JSX.Element {
       );
       return true;
     } catch (failure) {
-      showToast(errorText(failure, "Envoi impossible."), "error");
+      showToast(errorMessage(failure, "Envoi impossible."), "error");
       return false;
     }
   };
@@ -51,6 +50,15 @@ export function AgentChat(props: { id: string }): JSX.Element {
 
   return (
     <section aria-label="Conversation" class="flex flex-col gap-4" onKeyDown={onKeyDown}>
+      <Show when={chat.state === "pending"}>
+        <SkeletonText label="Conversation" />
+      </Show>
+      <Show when={chat.error}>
+        <ErrorState
+          message={errorMessage(chat.error, "Conversation illisible.")}
+          onRetry={refetch}
+        />
+      </Show>
       <Show when={ready(chat)}>
         {(view) => (
           <>
@@ -96,7 +104,9 @@ export function AgentChat(props: { id: string }): JSX.Element {
             </For>
             <Show when={view().running}>
               <div class="flex items-center gap-2 text-xs text-muted">
-                <span class="animate-pulse">L'agent travaille…</span>
+                <span class="flex items-center gap-1.5">
+                  <Spinner /> L'agent travaille…
+                </span>
                 <button
                   type="button"
                   onClick={() => void commands.cancelAgent(props.id)}

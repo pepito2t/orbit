@@ -17,7 +17,7 @@ import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
-import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CalendarWeek, weekStart } from "./CalendarWeek";
 import {
   agendaOrder,
@@ -29,8 +29,9 @@ import {
   setEditingEvent,
   timeRange,
 } from "./calendar";
+import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
-import { focusPaneIfIdle, showToast } from "./state";
+import { focusPaneIfIdle, showError, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
 export const CALENDAR_KEYS = [
@@ -152,7 +153,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           }),
         )
         .catch((failure: unknown) =>
-          showToast((failure as { message?: string }).message ?? "Série introuvable.", "error"),
+          showToast(errorMessage(failure, "Série introuvable."), "error"),
         );
     });
   };
@@ -166,10 +167,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         .respondEvent(event.calendar_id, event.id, response, scope)
         .then(() => {
           notifyDataChanged();
-          showToast(`Réponse envoyée : ${RESPONSE_LABELS[response]}`);
+          showToast(`Réponse envoyée : ${RESPONSE_LABELS[response]}`, "success");
         })
         .catch((failure: unknown) =>
-          showToast((failure as { message?: string }).message ?? "Réponse impossible.", "error"),
+          showToast(errorMessage(failure, "Réponse impossible."), "error"),
         );
     });
   };
@@ -201,10 +202,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     try {
       await commands.deleteEvent(event.calendar_id, event.id, deleteScope(), notifyGuests());
       notifyDataChanged();
-      showToast("Événement supprimé");
+      showToast("Événement supprimé", "success");
     } catch (failure) {
       console.error("delete_event failed", failure);
-      showToast((failure as { message?: string }).message ?? "Suppression impossible.", "error");
+      showToast(errorMessage(failure, "Suppression impossible."), "error");
     }
   };
 
@@ -271,7 +272,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                     .setCalendarShown(calendar.id, !calendar.selected)
                     .then(notifyDataChanged)
                     .catch((failure: unknown) =>
-                      console.error("set_calendar_shown failed", failure),
+                      showError(failure, "Impossible de changer ce calendrier."),
                     )
                 }
                 class={chip}
@@ -331,7 +332,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               commands
                 .syncCalendarNow()
                 .then(() => showToast("Synchronisation lancée"))
-                .catch((failure: unknown) => console.error("sync_calendar_now failed", failure))
+                .catch((failure: unknown) => showError(failure, "Synchronisation impossible."))
             }
             class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -361,6 +362,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
           <List
             items={items()}
+            {...loadState(events)}
             label="Agenda"
             rowHeight={48}
             selectedIndex={selected()}

@@ -3,6 +3,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ProviderConfig, type ProviderKind, type Skill } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { showToast } from "./state";
 
 interface Preset {
@@ -51,9 +52,6 @@ const smallButton =
 const primaryButton =
   "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
 
-const errorText = (failure: unknown, fallback: string) =>
-  (failure as { message?: string }).message ?? fallback;
-
 const blank = (preset: Preset): ProviderConfig => ({
   id: "",
   label: preset.label,
@@ -90,9 +88,9 @@ function Providers(): JSX.Element {
       setForm(null);
       setKey("");
       await refetch();
-      showToast("Fournisseur enregistré");
+      showToast("Fournisseur enregistré", "success");
     } catch (failure) {
-      showToast(errorText(failure, "Enregistrement impossible."), "error");
+      showToast(errorMessage(failure, "Enregistrement impossible."), "error");
     } finally {
       setBusy(false);
     }
@@ -102,7 +100,7 @@ function Providers(): JSX.Element {
       await commands.removeAiProvider(id);
       await refetch();
     } catch (failure) {
-      showToast(errorText(failure, "Suppression impossible."), "error");
+      showToast(errorMessage(failure, "Suppression impossible."), "error");
     }
   };
 
@@ -255,9 +253,9 @@ function Skills(): JSX.Element {
   const save = async () => {
     try {
       await commands.saveAgentSkills(list());
-      showToast("Skills enregistrées");
+      showToast("Skills enregistrées", "success");
     } catch (failure) {
-      showToast(errorText(failure, "Enregistrement impossible."), "error");
+      showToast(errorMessage(failure, "Enregistrement impossible."), "error");
     }
   };
 

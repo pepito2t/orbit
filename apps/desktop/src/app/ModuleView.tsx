@@ -2,7 +2,15 @@ import { createEffect, createMemo, createResource, createSignal, type JSX, Show 
 import { commands } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { type Block, BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
+import {
+  type Block,
+  BlockIcon,
+  dataVersion,
+  displayTitle,
+  KIND_META,
+  loadState,
+  ready,
+} from "./blocks";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
 import { focusPaneIfIdle } from "./state";
@@ -44,13 +52,9 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
         aria-label={meta().label}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
       >
-        <Show when={blocks.error}>
-          <p role="alert" class="p-4 text-danger">
-            Impossible de charger la liste.
-          </p>
-        </Show>
         <List
           items={items()}
+          {...loadState(blocks)}
           label={meta().label}
           selectedIndex={selected()}
           onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}

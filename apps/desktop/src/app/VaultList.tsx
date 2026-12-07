@@ -5,6 +5,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Vault } from "../bindings";
 import { Dialog } from "../ui/Dialog";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 
 /** Mounted Markdown folders, in the Docs sidebar. */
 export function VaultList(): JSX.Element {
@@ -18,7 +19,7 @@ export function VaultList(): JSX.Element {
       setError(null);
     } catch (failure) {
       console.error("add_vault failed", failure);
-      setError((failure as { message?: string }).message ?? "Impossible d'ajouter ce dossier.");
+      setError(errorMessage(failure, "Impossible d'ajouter ce dossier."));
     }
   };
 

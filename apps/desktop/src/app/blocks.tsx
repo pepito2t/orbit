@@ -10,6 +10,7 @@ import User from "lucide-solid/icons/user";
 import { createSignal, type JSX, type Resource } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { Block_Serialize, BlockKind } from "../bindings";
+import { errorMessage } from "./errors";
 
 export type Block = Block_Serialize;
 
@@ -59,6 +60,15 @@ export const displayTitle = (block: Pick<Block, "title">): string => block.title
  * Reading a failed Solid resource throws, which would take the whole view down with it.
  * Views show `resource.error` themselves and read the value through this.
  */
+/** A list's loading and error states: grey rows on first load, a message and a retry button. */
+export function loadState(resource: Resource<unknown>, retry: () => void = notifyDataChanged) {
+  return {
+    loading: resource.state === "pending",
+    error: resource.error ? errorMessage(resource.error, "Chargement impossible.") : null,
+    onRetry: retry,
+  };
+}
+
 export function ready<T>(resource: Resource<T>): T | undefined {
   return resource.error ? undefined : resource();
 }

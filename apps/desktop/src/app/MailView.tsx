@@ -15,7 +15,8 @@ import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
-import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { setComposing } from "./mail";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
@@ -166,10 +167,7 @@ export function MailView(props: MailViewProps): JSX.Element {
             hide(thread.id, false);
             notifyDataChanged();
           } catch (failure) {
-            showToast(
-              (failure as { message?: string }).message ?? "Annulation impossible.",
-              "error",
-            );
+            showToast(errorMessage(failure, "Annulation impossible."), "error");
           }
         },
       });
@@ -298,14 +296,10 @@ export function MailView(props: MailViewProps): JSX.Element {
             </p>
           )}
         </For>
-        <Show when={threads.error}>
-          <p role="alert" class="p-4 text-danger">
-            Impossible de charger les conversations.
-          </p>
-        </Show>
         <div class="min-h-0 flex-1">
           <List
             items={items()}
+            {...loadState(threads)}
             label={BOXES.find((entry) => entry.value === box())?.label ?? "Mail"}
             rowHeight={56}
             selectedIndex={selected()}

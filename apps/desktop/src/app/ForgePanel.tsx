@@ -1,6 +1,8 @@
 import { createResource, createSignal, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { SkeletonText, Spinner } from "../ui/Feedback";
 import { dataVersion, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { ForgeDetails } from "./ForgeView";
 import { showToast } from "./state";
 
@@ -24,10 +26,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     try {
       await commands.commentOnForgeItem(props.id, comment());
       setComment("");
-      showToast("Commentaire publié");
+      showToast("Commentaire publié", "success");
     } catch (failure) {
       console.error("comment failed", failure);
-      showToast((failure as { message?: string }).message ?? "Commentaire non publié.", "error");
+      showToast(errorMessage(failure, "Commentaire non publié."), "error");
     } finally {
       setSending(false);
     }
@@ -37,9 +39,14 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     <Show
       when={ready(item)}
       fallback={
-        <p class="rounded-lg border border-dashed border-border p-4 text-muted">
-          Connecte le compte GitHub / GitLab de ce dépôt pour voir son état sur cet appareil.
-        </p>
+        <Show
+          when={item.state !== "pending"}
+          fallback={<SkeletonText label="Pull request" lines={3} />}
+        >
+          <p class="rounded-lg border border-dashed border-border p-4 text-muted">
+            Connecte le compte GitHub / GitLab de ce dépôt pour voir son état sur cet appareil.
+          </p>
+        </Show>
       }
     >
       {(known) => (
@@ -68,7 +75,13 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                   onClick={() => void send()}
                   class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
                 >
-                  {sending() ? "Publication…" : "Commenter"}
+                  {sending() ? (
+                    <>
+                      <Spinner /> Publication…
+                    </>
+                  ) : (
+                    "Commenter"
+                  )}
                 </button>
               </div>
             </div>

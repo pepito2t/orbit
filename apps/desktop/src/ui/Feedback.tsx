@@ -1,0 +1,83 @@
+import CircleAlert from "lucide-solid/icons/circle-x";
+import LoaderCircle from "lucide-solid/icons/loader-circle";
+import { For, type JSX, Show } from "solid-js";
+
+/** A small turning circle for work in progress; announced once by its label. */
+export function Spinner(props: { size?: number; label?: string }): JSX.Element {
+  return (
+    <LoaderCircle
+      size={props.size ?? 14}
+      class="shrink-0 animate-spin motion-reduce:animate-none"
+      aria-label={props.label}
+      aria-hidden={props.label ? undefined : "true"}
+      role={props.label ? "img" : undefined}
+    />
+  );
+}
+
+/** Grey bars in the shape of list rows, while a list loads for the first time. */
+export function SkeletonRows(props: {
+  rows?: number;
+  rowHeight?: number;
+  label: string;
+}): JSX.Element {
+  const widths = ["w-3/5", "w-2/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
+  return (
+    <div role="status" aria-label={`Chargement : ${props.label}`} class="flex flex-col px-3 py-1">
+      <For each={Array.from({ length: props.rows ?? 8 }, (_, index) => index)}>
+        {(index) => (
+          <div class="flex items-center gap-2.5" style={{ height: `${props.rowHeight ?? 32}px` }}>
+            <span class="size-3.5 shrink-0 animate-pulse rounded bg-elev-2 motion-reduce:animate-none" />
+            <span
+              class={`h-3 animate-pulse rounded bg-elev-2 motion-reduce:animate-none ${widths[index % widths.length]}`}
+            />
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** Grey lines in the shape of a page, while a document or conversation loads. */
+export function SkeletonText(props: { lines?: number; label: string }): JSX.Element {
+  return (
+    <div
+      role="status"
+      aria-label={`Chargement : ${props.label}`}
+      class="flex flex-col gap-2.5 py-2"
+    >
+      <For each={Array.from({ length: props.lines ?? 5 }, (_, index) => index)}>
+        {(index) => (
+          <span
+            class="h-3 animate-pulse rounded bg-elev-2 motion-reduce:animate-none"
+            style={{ width: `${[92, 78, 85, 60, 70][index % 5]}%` }}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
+
+/** What went wrong, and a way to try again. */
+export function ErrorState(props: { message: string; onRetry?: () => void }): JSX.Element {
+  return (
+    <div
+      role="alert"
+      class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center"
+    >
+      <CircleAlert size={18} class="text-danger" />
+      <p class="text-sm">{props.message}</p>
+      <Show when={props.onRetry}>
+        {(retry) => (
+          <button
+            type="button"
+            onClick={() => retry()()}
+            class="h-7 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
+          >
+            Réessayer
+          </button>
+        )}
+      </Show>
+    </div>
+  );
+}

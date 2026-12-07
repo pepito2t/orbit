@@ -13,7 +13,7 @@ import {
 import { commands, type NotificationView } from "../bindings";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
-import { dataVersion, ready } from "./blocks";
+import { dataVersion, loadState, ready } from "./blocks";
 import { dueReminders } from "./reminders";
 import {
   bumpNotifications,
@@ -133,6 +133,7 @@ export function NotificationsDialog(): JSX.Element {
       <div ref={listArea} class="min-h-0 flex-1">
         <List
           items={items()}
+          {...loadState(list)}
           label="Notifications"
           rowHeight={52}
           selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}

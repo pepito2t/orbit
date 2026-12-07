@@ -8,8 +8,10 @@ import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands, type MailView } from "../bindings";
 import { isEditable } from "../keymap/keymap";
+import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { back } from "./layout";
 import { personName, replyTo, setComposing } from "./mail";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
@@ -170,9 +172,13 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
         </ul>
       </Show>
       <Show when={messages.error}>
-        <p role="alert" class="text-danger">
-          Impossible de lire cette conversation.
-        </p>
+        <ErrorState
+          message={errorMessage(messages.error, "Impossible de lire cette conversation.")}
+          onRetry={notifyDataChanged}
+        />
+      </Show>
+      <Show when={messages.state === "pending"}>
+        <SkeletonText label="Conversation" lines={6} />
       </Show>
       <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
     </section>

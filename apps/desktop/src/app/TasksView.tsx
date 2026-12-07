@@ -12,9 +12,10 @@ import {
   Switch,
 } from "solid-js";
 import { commands } from "../bindings";
+import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { dataVersion, displayTitle, ready } from "./blocks";
+import { dataVersion, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
 import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
@@ -71,19 +72,21 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           <Shortcut keys="v" /> changer de vue
         </span>
       </header>
-      <Show when={tasks.error}>
-        <p role="alert" class="p-4 text-danger">
-          Impossible de charger les tâches.
-        </p>
-      </Show>
       <div class="min-h-0 flex-1">
         <Switch>
+          <Match when={taskView() === "board" && loadState(tasks).error}>
+            {(message) => <ErrorState message={message()} onRetry={notifyDataChanged} />}
+          </Match>
+          <Match when={taskView() === "board" && tasks.state === "pending"}>
+            <SkeletonRows label="Tâches" />
+          </Match>
           <Match when={taskView() === "board"}>
             <TaskBoard tasks={sorted()} onOpen={open} />
           </Match>
           <Match when={taskView() === "list"}>
             <List
               items={sorted()}
+              {...loadState(tasks)}
               label="Tâches"
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(sorted()[index]?.block.id ?? null)}

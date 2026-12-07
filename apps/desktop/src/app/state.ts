@@ -3,6 +3,7 @@ import { createStore, reconcile, unwrap } from "solid-js/store";
 import type { BlockKind } from "../bindings";
 import { isOverlayOpen } from "../keymap/keymap";
 import { notifyDataChanged } from "./blocks";
+import { errorMessage } from "./errors";
 import {
   currentRoute,
   focusedPane,
@@ -60,17 +61,33 @@ export const [paletteOpen, setPaletteOpen] = createSignal(false);
 
 export interface Toast {
   message: string;
-  tone: "info" | "error";
+  tone: "info" | "success" | "error";
 }
 const [toast, setToast] = createSignal<Toast | null>(null);
 
 export { toast };
 
+/** Errors stay long enough to be read; successes go quickly. */
+const TOAST_MS: Record<Toast["tone"], number> = { success: 3000, info: 4000, error: 8000 };
+
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function showToast(message: string, tone: Toast["tone"] = "info"): void {
   clearTimeout(toastTimer);
   setToast({ message, tone });
-  toastTimer = setTimeout(() => setToast(null), 4000);
+  toastTimer = setTimeout(() => setToast(null), TOAST_MS[tone]);
+}
+
+export function dismissToast(): void {
+  clearTimeout(toastTimer);
+  setToast(null);
+}
+
+export const showSuccess = (message: string): void => showToast(message, "success");
+
+/** Shows what went wrong in words the user can act on; the details go to the console. */
+export function showError(failure: unknown, fallback: string): void {
+  console.error(fallback, failure);
+  showToast(errorMessage(failure, fallback), "error");
 }
 
 interface UndoEntry {
@@ -83,7 +100,7 @@ const [undoStack, setUndoStack] = createSignal<UndoEntry[]>([]);
 /** Records how to revert an action the user just made, and says so in a toast. */
 export function pushUndo(entry: UndoEntry): void {
   setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), entry]);
-  showToast(`${entry.label} · ⌘Z pour annuler`);
+  showToast(`${entry.label} · ⌘Z pour annuler`, "success");
 }
 
 export async function undoLast(): Promise<void> {

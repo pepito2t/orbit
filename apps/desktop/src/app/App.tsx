@@ -1,14 +1,20 @@
 import { listen } from "@tauri-apps/api/event";
+import CircleCheck from "lucide-solid/icons/circle-check";
+import CircleX from "lucide-solid/icons/circle-x";
+import Info from "lucide-solid/icons/info";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createMemo,
   createResource,
   For,
   type JSX,
+  Match,
   on,
   onCleanup,
   onMount,
   Show,
+  Switch,
 } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { CommandLine } from "../command/CommandLine";
@@ -33,6 +39,7 @@ import { Sidebar } from "./Sidebar";
 import { SplitTree } from "./SplitTree";
 import {
   activeRoute,
+  dismissToast,
   focusPaneElement,
   layout,
   openBlock,
@@ -140,15 +147,37 @@ export function App(): JSX.Element {
       <Show when={toast()}>
         {(current) => (
           <div
-            role="status"
-            aria-live="polite"
-            class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-md border border-border bg-elev-2 px-3 py-1.5 text-xs shadow-lg"
+            role={current().tone === "error" ? "alert" : "status"}
+            aria-live={current().tone === "error" ? "assertive" : "polite"}
+            class="fixed bottom-4 left-1/2 z-50 flex max-w-md -translate-x-1/2 animate-pop-in items-start gap-2 rounded-md border bg-elev-2 px-3 py-2 text-xs shadow-lg"
             classList={{
-              "text-danger": current().tone === "error",
-              "text-text": current().tone === "info",
+              "border-danger/60": current().tone === "error",
+              "border-accent/60": current().tone === "success",
+              "border-border": current().tone === "info",
             }}
           >
-            {current().message}
+            <Switch>
+              <Match when={current().tone === "success"}>
+                <CircleCheck size={14} class="shrink-0 text-accent" aria-hidden="true" />
+              </Match>
+              <Match when={current().tone === "error"}>
+                <CircleX size={14} class="shrink-0 text-danger" aria-hidden="true" />
+              </Match>
+              <Match when={current().tone === "info"}>
+                <Info size={14} class="shrink-0 text-muted" aria-hidden="true" />
+              </Match>
+            </Switch>
+            <span class="text-text">{current().message}</span>
+            <Show when={current().tone === "error"}>
+              <button
+                type="button"
+                aria-label="Fermer"
+                onClick={dismissToast}
+                class="-mr-1 shrink-0 text-muted hover:text-text"
+              >
+                <X size={14} />
+              </button>
+            </Show>
           </div>
         )}
       </Show>

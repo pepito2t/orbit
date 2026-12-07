@@ -16,9 +16,9 @@ import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/Acc
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
-import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CI_LABELS, INVOLVEMENT_LABELS, inboxOrder, reference } from "./forges";
-import { focusPaneIfIdle, openBlock, showToast } from "./state";
+import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Keys of the forge inbox; listed in the help screen. */
@@ -138,7 +138,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
               commands
                 .syncForgesNow()
                 .then(() => showToast("Synchronisation lancée"))
-                .catch((failure: unknown) => console.error("sync_forges_now failed", failure))
+                .catch((failure: unknown) => showError(failure, "Synchronisation impossible."))
             }
             class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -155,6 +155,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
         <div class="min-h-0 flex-1">
           <List
             items={items()}
+            {...loadState(inbox)}
             label="Forges"
             rowHeight={52}
             selectedIndex={selected()}

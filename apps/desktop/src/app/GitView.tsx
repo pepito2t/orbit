@@ -9,9 +9,11 @@ import {
   Show,
 } from "solid-js";
 import { commands, type DiffView, type FileView, type RemoteAction } from "../bindings";
+import { SkeletonText, Spinner } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { ready } from "./blocks";
+import { loadState, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
 import { focusPaneIfIdle, showToast } from "./state";
@@ -44,9 +46,6 @@ const LETTER: Record<string, string> = {
   copied: "C",
   type_changed: "T",
 };
-
-const errorText = (failure: unknown, fallback: string) =>
-  (failure as { message?: string }).message ?? fallback;
 
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [version, setVersion] = createSignal(0);
@@ -121,10 +120,10 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     try {
       await work();
       refresh();
-      if (done) showToast(done);
+      if (done) showToast(done, "success");
     } catch (failure) {
       console.error(`${label} failed`, failure);
-      showToast(errorText(failure, `${label} : échec.`), "error");
+      showToast(errorMessage(failure, `${label} : échec.`), "error");
     } finally {
       setBusy(null);
     }
@@ -177,7 +176,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         setRepo(added.path);
       }
     } catch (failure) {
-      showToast(errorText(failure, "Ce dossier n'est pas un dépôt Git."), "error");
+      showToast(errorMessage(failure, "Ce dossier n'est pas un dépôt Git."), "error");
     }
   };
 
@@ -232,7 +231,13 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <Show when={current().upstream}>
                 ↑{current().ahead} ↓{current().behind}
               </Show>
-              <Show when={busy()}>{(label) => <span>{label()}…</span>}</Show>
+              <Show when={busy()}>
+                {(label) => (
+                  <span class="flex items-center gap-1">
+                    <Spinner size={12} /> {label()}…
+                  </span>
+                )}
+              </Show>
             </span>
           )}
         </Show>
@@ -281,6 +286,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <section class="flex min-w-0 flex-1 flex-col border-r border-border">
                 <List
                   items={ready(log) ?? []}
+                  {...loadState(log)}
                   label="Historique"
                   selectedIndex={commitIndex()}
                   onSelect={setCommitIndex}
@@ -303,6 +309,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 />
               </section>
               <section class="min-w-0 flex-1 overflow-auto">
+                <Show when={commitDiff.state === "pending"}>
+                  <div class="p-3">
+                    <SkeletonText label="Diff du commit" lines={8} />
+                  </div>
+                </Show>
                 <For each={ready(commitDiff)}>
                   {(file) => (
                     <div class="border-b border-border">
@@ -320,6 +331,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <div class="min-h-0 flex-1">
                 <List
                   items={rows()}
+                  {...loadState(status)}
                   label="Fichiers modifiés"
                   selectedIndex={selected()}
                   onSelect={setSelected}
@@ -397,6 +409,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               </form>
             </section>
             <section class="min-w-0 flex-1">
+              <Show when={diff.state === "pending"}>
+                <div class="p-3">
+                  <SkeletonText label="Diff" lines={8} />
+                </div>
+              </Show>
               <GitDiff
                 diff={ready(diff) ?? null}
                 staged={current()?.staged ?? false}

@@ -3,7 +3,7 @@ import { type BlockKind, commands, type SearchResult } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
-import { BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
+import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import { back } from "./layout";
 import { openBlock, updateLayout } from "./state";
 
@@ -178,6 +178,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
         >
           <List
             items={items()}
+            {...loadState(found)}
             label="Résultats de recherche"
             rowHeight={56}
             selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}

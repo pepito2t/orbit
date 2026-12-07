@@ -10,6 +10,7 @@ import {
   Switch,
 } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
+import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { AgentChat } from "./AgentChat";
@@ -21,6 +22,7 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
+import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
 import { MailThread } from "./MailThread";
 import { References } from "./References";
@@ -75,9 +77,15 @@ export function BlockView(props: BlockViewProps): JSX.Element {
   return (
     <div class="h-full overflow-y-auto">
       <Show when={summary.error}>
-        <p role="alert" class="p-8 text-danger">
-          Impossible de charger ce block.
-        </p>
+        <ErrorState
+          message={errorMessage(summary.error, "Impossible de charger ce block.")}
+          onRetry={notifyDataChanged}
+        />
+      </Show>
+      <Show when={summary.state === "pending"}>
+        <div class="mx-auto w-full max-w-3xl px-8 py-10">
+          <SkeletonText label="Block" lines={7} />
+        </div>
       </Show>
       <Show when={summary.state === "ready" && ready(summary) === null}>
         <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
@@ -148,6 +156,9 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                   Impossible d'ouvrir le contenu.
                 </p>
               </Show>
+              <Show when={doc.state === "pending"}>
+                <SkeletonText label="Contenu" />
+              </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
                   <DocEditor
@@ -186,7 +197,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         notifyDataChanged();
       } catch (failure) {
         console.error("rename_block failed", failure);
-        setError((failure as { message?: string }).message ?? "Impossible de renommer.");
+        setError(errorMessage(failure, "Impossible de renommer."));
       }
     }
     queueMicrotask(() => heading?.focus());

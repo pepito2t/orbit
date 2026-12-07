@@ -17,6 +17,7 @@ import {
   dataVersion,
   displayTitle,
   KIND_META,
+  loadState,
   notifyDataChanged,
   ready,
 } from "./blocks";
@@ -182,14 +183,10 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             )}
           </For>
         </div>
-        <Show when={feed.error}>
-          <p role="alert" class="p-4 text-danger">
-            Impossible de charger le fil.
-          </p>
-        </Show>
         <div class="min-h-0 flex-1">
           <List
             items={items()}
+            {...loadState(feed)}
             label="Home"
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}

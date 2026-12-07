@@ -2,8 +2,10 @@ import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ForgeKind } from "../bindings";
 import { Avatar } from "../ui/Avatar";
+import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { relativeTime } from "./time-groups";
 
 const field =
@@ -48,7 +50,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("add_forge_account failed", failure);
-      setError((failure as { message?: string }).message ?? "Jeton refusé.");
+      setError(errorMessage(failure, "Jeton refusé."));
     } finally {
       setChecking(false);
     }
@@ -164,7 +166,13 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                 disabled={checking() || !token().trim()}
                 class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
               >
-                {checking() ? "Vérification…" : "Connecter"}
+                {checking() ? (
+                  <>
+                    <Spinner /> Vérification…
+                  </>
+                ) : (
+                  "Connecter"
+                )}
               </button>
             </div>
           </form>

@@ -4,15 +4,16 @@ import orbitMarkDark from "../assets/orbit-mark-dark.svg";
 import orbitMarkLight from "../assets/orbit-mark-light.svg";
 import { commands, type DeviceCodeView, type OrbitUser } from "../bindings";
 import { theme } from "../theme/theme";
+import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { errorMessage } from "./errors";
 
 const primary =
   "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-5 font-medium text-accent-contrast disabled:opacity-60";
 const secondary =
   "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-muted hover:text-text";
 
-const message = (failure: unknown, fallback: string) =>
-  (failure as { message?: string }).message ?? fallback;
+const message = errorMessage;
 
 /** First screen: nothing else opens until the user signs in with GitHub. */
 export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }): JSX.Element {
@@ -114,7 +115,13 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
                 disabled={starting()}
                 onClick={() => void signIn()}
               >
-                {starting() ? "Ouverture de GitHub…" : "Continuer avec GitHub"}
+                {starting() ? (
+                  <>
+                    <Spinner /> Ouverture de GitHub…
+                  </>
+                ) : (
+                  "Continuer avec GitHub"
+                )}
               </button>
             </Match>
           </Switch>

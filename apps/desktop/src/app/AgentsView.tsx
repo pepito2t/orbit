@@ -4,7 +4,8 @@ import { List } from "../ui/List";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
 import { agentVersion, clock } from "./agents";
-import { dataVersion, displayTitle, ready } from "./blocks";
+import { dataVersion, displayTitle, loadState, ready } from "./blocks";
+import { errorMessage } from "./errors";
 import { openBlock, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -27,7 +28,7 @@ export async function startChat(message: AgentMessage): Promise<string | null> {
       clock(),
     );
   } catch (failure) {
-    showToast((failure as { message?: string }).message ?? "L'agent n'a pas pu démarrer.", "error");
+    showToast(errorMessage(failure, "L'agent n'a pas pu démarrer."), "error");
     return null;
   }
 }
@@ -61,6 +62,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
         <div class="min-h-0 flex-1">
           <List
             items={ready(chats) ?? []}
+            {...loadState(chats)}
             label="Conversations"
             selectedIndex={selected()}
             onSelect={(index) => {
