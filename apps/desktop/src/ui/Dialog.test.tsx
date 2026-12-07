@@ -28,4 +28,14 @@ describe("Dialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
+
+  it("lays a nested dialog's overlay over the dialog below it", () => {
+    render(() => (
+      <Dialog open nested onOpenChange={() => {}} title="Guide">
+        <p>Body</p>
+      </Dialog>
+    ));
+    const overlay = screen.getByRole("dialog").parentElement?.previousElementSibling;
+    expect(overlay?.className).toContain("z-50");
+  });
 });

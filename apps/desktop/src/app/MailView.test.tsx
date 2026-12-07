@@ -203,5 +203,14 @@ describe("MailView", () => {
 
     fireEvent.keyDown(reader, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" }));
+
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "Enter" });
+    const again = await screen.findByRole("article", { name: "Budget Q1" });
+    fireEvent.keyDown(again, { key: "e" });
+    await waitFor(() => expect(calls).toContain("archive_mail_thread"));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" })),
+    );
+    expect(JSON.stringify(layout)).toBe(before);
   });
 });
