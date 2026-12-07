@@ -8,9 +8,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orbit_mail::{
-    append_message, build_message, connect, fetch_since, move_message, parse_message, send,
-    set_seen, Address, Outgoing, Security, ServerConfig,
+    append_message, batches, build_message, check_smtp, connect, fetch_batch, find_by_message_id,
+    list_messages, move_message, parse_message, send, set_seen, Address, FetchedMessage,
+    ImapSession, MailError, Outgoing, Security, ServerConfig,
 };
+
+async fn fetch_all(session: &mut ImapSession, folder: &str) -> Vec<FetchedMessage> {
+    let (_, listed) = list_messages(session, folder, 1).await.unwrap();
+    let mut all = Vec::new();
+    for batch in batches(&listed) {
+        all.extend(fetch_batch(session, folder, &batch).await.unwrap());
+    }
+    all
+}
 
 fn account(user: &str, port: u16) -> ServerConfig {
     ServerConfig {
@@ -41,13 +51,14 @@ async fn sends_fetches_flags_and_moves_mail() {
         ..Outgoing::default()
     })
     .unwrap();
+    check_smtp(&account("alice", 3025)).await.unwrap();
     send(&account("alice", 3025), message).await.unwrap();
 
     let mut session = connect(&account("bob", 3143)).await.unwrap();
     let mut found = None;
     for _ in 0..20 {
-        let (_, messages) = fetch_since(&mut session, "INBOX", 0).await.unwrap();
-        found = messages
+        found = fetch_all(&mut session, "INBOX")
+            .await
             .into_iter()
             .find(|m| parse_message(&m.raw).is_some_and(|p| p.subject == subject));
         if found.is_some() {
@@ -57,35 +68,53 @@ async fn sends_fetches_flags_and_moves_mail() {
     }
     let fetched = found.expect("message delivered");
     assert!(!fetched.seen, "fetching must not mark the message read");
-    let (_, newer) = fetch_since(&mut session, "INBOX", fetched.uid)
+    assert!(!fetched.truncated);
+    let (_, newer) = list_messages(&mut session, "INBOX", fetched.uid + 1)
         .await
         .unwrap();
     assert!(
         newer.iter().all(|m| m.uid > fetched.uid),
-        "incremental fetch skips seen UIDs"
+        "listing from a UID skips older ones, even with the N:* quirk"
     );
 
     set_seen(&mut session, "INBOX", fetched.uid, true)
         .await
         .unwrap();
-    let (_, again) = fetch_since(&mut session, "INBOX", fetched.uid - 1)
+    let (_, listed) = list_messages(&mut session, "INBOX", fetched.uid)
         .await
         .unwrap();
-    assert!(again.iter().any(|m| m.uid == fetched.uid && m.seen));
+    assert!(listed
+        .iter()
+        .any(|m| m.uid == fetched.uid && m.seen && m.size > 0));
 
+    let message_id = parse_message(&fetched.raw).unwrap().message_id.unwrap();
     session.create("Archive").await.ok();
     move_message(&mut session, "INBOX", fetched.uid, "Archive")
         .await
         .unwrap();
-    let (_, archived) = fetch_since(&mut session, "Archive", 0).await.unwrap();
-    assert!(archived
-        .iter()
-        .any(|m| parse_message(&m.raw).unwrap().subject == subject));
+    let (_, inbox) = list_messages(&mut session, "INBOX", fetched.uid)
+        .await
+        .unwrap();
+    assert!(
+        inbox.iter().all(|m| m.uid != fetched.uid),
+        "gone from the inbox"
+    );
+    let archived_uid = find_by_message_id(&mut session, "Archive", &message_id)
+        .await
+        .unwrap()
+        .expect("found by Message-ID after the move");
+    move_message(&mut session, "Archive", archived_uid, "INBOX")
+        .await
+        .unwrap();
+    assert!(find_by_message_id(&mut session, "INBOX", &message_id)
+        .await
+        .unwrap()
+        .is_some());
 
     session.create("Sent").await.ok();
     append_message(&mut session, "Sent", &raw).await.unwrap();
-    let (_, sent) = fetch_since(&mut session, "Sent", 0).await.unwrap();
-    assert!(sent
+    assert!(fetch_all(&mut session, "Sent")
+        .await
         .iter()
         .any(|m| m.seen && parse_message(&m.raw).unwrap().subject == subject));
     session.logout().await.ok();
@@ -107,4 +136,37 @@ async fn refuses_plain_text_to_remote_hosts() {
         matches!(error, orbit_mail::MailError::PlainTextRefused(_)),
         "{error}"
     );
+}
+
+/// TLS against real providers, with bogus credentials: the handshake must succeed and only the
+/// login fail. `cargo test -p orbit-mail -- --ignored tls` (needs the network).
+#[tokio::test]
+#[ignore = "needs the network"]
+async fn tls_handshakes_with_real_servers() {
+    let config = |host: &str, port: u16, security: Security| ServerConfig {
+        host: host.into(),
+        port,
+        security,
+        username: "orbit-tls-check@invalid.example".into(),
+        password: "not-a-password".into(),
+    };
+    for host in ["imap.gmail.com", "mail.infomaniak.com"] {
+        let error = connect(&config(host, 993, Security::Tls)).await.err();
+        assert!(
+            matches!(error, Some(MailError::Login(_))),
+            "{host}: {error:?}"
+        );
+    }
+    for (port, security) in [(465, Security::Tls), (587, Security::StartTls)] {
+        let error = check_smtp(&config("smtp.gmail.com", port, security))
+            .await
+            .err();
+        let text = error.as_ref().map(ToString::to_string).unwrap_or_default();
+        assert!(
+            matches!(error, Some(MailError::Smtp(_)))
+                && !text.to_lowercase().contains("tls")
+                && !text.contains("certificate"),
+            "smtp.gmail.com:{port}: {text}"
+        );
+    }
 }

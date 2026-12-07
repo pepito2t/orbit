@@ -9,14 +9,16 @@ mod thread;
 
 pub use classify::{classify, Category};
 pub use imap::{
-    append_message, connect, fetch_since, find_folders, move_message, set_seen, FetchedMessage,
-    Folders, ImapSession,
+    append_message, batches, connect, fetch_batch, find_by_message_id, find_folders, list_messages,
+    move_message, set_seen, FetchedMessage, Folders, ImapSession, RemoteMessage, MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
-pub use smtp::{build_message, send, Outgoing};
+pub use smtp::{build_message, check_smtp, send, Outgoing};
 pub use thread::{normalize_subject, thread_key};
 
 use thiserror::Error;
+
+pub(crate) const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// How to reach a server. Plain text is refused unless the host is this machine (test servers).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,13 +31,25 @@ pub enum Security {
     Plain,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServerConfig {
     pub host: String,
     pub port: u16,
     pub security: Security,
     pub username: String,
     pub password: String,
+}
+
+impl std::fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("security", &self.security)
+            .field("username", &self.username)
+            .field("password", &"<redacted>")
+            .finish()
+    }
 }
 
 #[derive(Debug, Error)]
@@ -58,10 +72,27 @@ pub enum MailError {
     Build(String),
     #[error("sending failed: {0}")]
     Smtp(String),
-    #[error("no such folder on the server: {0}")]
-    MissingFolder(String),
+    #[error("not supported by this server: {0}")]
+    Unsupported(String),
 }
 
 pub(crate) fn is_loopback(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn debug_output_hides_the_password() {
+        let config = ServerConfig {
+            host: "imap.example.com".into(),
+            port: 993,
+            security: Security::Tls,
+            username: "me".into(),
+            password: "hunter2".into(),
+        };
+        assert!(!format!("{config:?}").contains("hunter2"));
+    }
 }

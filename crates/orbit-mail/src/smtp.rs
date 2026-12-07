@@ -4,7 +4,7 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::parse::Address;
-use crate::{is_loopback, MailError, Security, ServerConfig};
+use crate::{is_loopback, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
 
 /// A message to send. `in_reply_to` / `references` keep a reply in its conversation.
 #[derive(Debug, Clone, Default)]
@@ -61,9 +61,12 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     Ok((message, raw))
 }
 
-/// Submits the message: implicit TLS (465) or STARTTLS (587); plain text only to localhost.
-pub async fn send(config: &ServerConfig, message: Message) -> Result<(), MailError> {
-    let smtp_error = |error: lettre::transport::smtp::Error| MailError::Smtp(error.to_string());
+fn smtp_error(error: lettre::transport::smtp::Error) -> MailError {
+    MailError::Smtp(error.to_string())
+}
+
+/// Implicit TLS (465) or STARTTLS (587); plain text only to localhost.
+fn transport(config: &ServerConfig) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailError> {
     let builder = match config.security {
         Security::Tls => {
             AsyncSmtpTransport::<Tokio1Executor>::relay(&config.host).map_err(smtp_error)?
@@ -77,15 +80,32 @@ pub async fn send(config: &ServerConfig, message: Message) -> Result<(), MailErr
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.host)
         }
     };
-    let mut builder = builder.port(config.port);
+    let mut builder = builder.port(config.port).timeout(Some(CONNECT_TIMEOUT));
     if !config.username.is_empty() {
         builder = builder.credentials(Credentials::new(
             config.username.clone(),
             config.password.clone(),
         ));
     }
-    builder.build().send(message).await.map_err(smtp_error)?;
+    Ok(builder.build())
+}
+
+pub async fn send(config: &ServerConfig, message: Message) -> Result<(), MailError> {
+    transport(config)?.send(message).await.map_err(smtp_error)?;
     Ok(())
+}
+
+/// Connects, negotiates TLS and logs in, without sending anything.
+pub async fn check_smtp(config: &ServerConfig) -> Result<(), MailError> {
+    if transport(config)?
+        .test_connection()
+        .await
+        .map_err(smtp_error)?
+    {
+        Ok(())
+    } else {
+        Err(MailError::Smtp("the server closed the connection".into()))
+    }
 }
 
 #[cfg(test)]

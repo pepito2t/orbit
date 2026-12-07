@@ -1,6 +1,5 @@
 use std::fmt::Debug;
 use std::sync::Arc;
-use std::time::Duration;
 
 use async_imap::types::NameAttribute;
 use futures::TryStreamExt;
@@ -11,9 +10,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{self, ClientConfig};
 use tokio_rustls::TlsConnector;
 
-use crate::{is_loopback, MailError, Security, ServerConfig};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+use crate::{is_loopback, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
 
 /// Any byte stream async-imap can run on (TLS or, for local test servers, plain TCP).
 pub trait Io: AsyncRead + AsyncWrite + Unpin + Send + Debug {}
@@ -162,51 +159,159 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
     })
 }
 
+/// A message as listed on the server, without its content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoteMessage {
+    pub uid: u32,
+    pub seen: bool,
+    pub size: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchedMessage {
     pub uid: u32,
     pub seen: bool,
     pub raw: Vec<u8>,
+    /// Too big to download: `raw` holds only the headers.
+    pub truncated: bool,
 }
 
-/// Messages of `folder` with a UID above `after_uid`, oldest first, without marking them read.
-/// Returns the folder's UIDVALIDITY: when it changes, earlier UIDs mean nothing anymore.
-pub async fn fetch_since(
+/// Bigger messages are kept as headers only (attachments are not downloaded yet).
+pub const MAX_MESSAGE_BYTES: u32 = 10 * 1024 * 1024;
+const MAX_BATCH_BYTES: u32 = 16 * 1024 * 1024;
+const MAX_BATCH_MESSAGES: usize = 25;
+
+fn is_seen(fetch: &async_imap::types::Fetch) -> bool {
+    fetch
+        .flags()
+        .any(|flag| matches!(flag, async_imap::types::Flag::Seen))
+}
+
+/// Every message of `folder` with a UID of at least `from_uid`: flags and size only, so it is
+/// cheap enough to run on each sync to notice mail read, moved or deleted from another device.
+/// Also returns the folder's UIDVALIDITY: when it changes, earlier UIDs mean nothing anymore.
+pub async fn list_messages(
     session: &mut ImapSession,
     folder: &str,
-    after_uid: u32,
-) -> Result<(u32, Vec<FetchedMessage>), MailError> {
+    from_uid: u32,
+) -> Result<(u32, Vec<RemoteMessage>), MailError> {
     let mailbox = session.select(folder).await?;
     let validity = mailbox.uid_validity.unwrap_or(0);
     if mailbox.exists == 0 {
         return Ok((validity, Vec::new()));
     }
-    let range = format!("{}:*", after_uid.saturating_add(1));
-    let mut fetched: Vec<FetchedMessage> = session
-        .uid_fetch(&range, "(UID FLAGS BODY.PEEK[])")
+    let mut messages: Vec<RemoteMessage> = session
+        .uid_fetch(format!("{}:*", from_uid.max(1)), "(UID FLAGS RFC822.SIZE)")
         .await?
         .try_filter_map(|fetch| async move {
-            let Some(uid) = fetch.uid else {
-                return Ok(None);
-            };
-            let seen = fetch
-                .flags()
-                .any(|flag| matches!(flag, async_imap::types::Flag::Seen));
-            Ok(fetch.body().map(|raw| FetchedMessage {
+            Ok(fetch.uid.map(|uid| RemoteMessage {
                 uid,
-                seen,
-                raw: raw.to_vec(),
+                seen: is_seen(&fetch),
+                size: fetch.size.unwrap_or(0),
             }))
         })
         .try_collect()
         .await?;
-    // "N:*" always returns the newest message, even when its UID is below N.
-    fetched.retain(|message| message.uid > after_uid);
-    fetched.sort_by_key(|message| message.uid);
-    Ok((validity, fetched))
+    // "N:*" always includes the newest message, even when its UID is below N.
+    messages.retain(|message| message.uid >= from_uid);
+    messages.sort_by_key(|message| message.uid);
+    Ok((validity, messages))
 }
 
-/// Moves one message; uses MOVE when the server has it, else copy + delete.
+/// Splits messages into download batches small enough to hold in memory at once.
+pub fn batches(messages: &[RemoteMessage]) -> Vec<Vec<RemoteMessage>> {
+    let mut batches: Vec<Vec<RemoteMessage>> = Vec::new();
+    let mut bytes = 0u32;
+    for message in messages {
+        let size = message.size.min(MAX_MESSAGE_BYTES);
+        let full = batches.last().is_none_or(|batch| {
+            batch.len() >= MAX_BATCH_MESSAGES || bytes.saturating_add(size) > MAX_BATCH_BYTES
+        });
+        if full {
+            batches.push(Vec::new());
+            bytes = 0;
+        }
+        bytes = bytes.saturating_add(size);
+        if let Some(batch) = batches.last_mut() {
+            batch.push(*message);
+        }
+    }
+    batches
+}
+
+fn uid_set(messages: &[RemoteMessage]) -> String {
+    messages
+        .iter()
+        .map(|message| message.uid.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Downloads one batch without marking anything read. Oversized messages come as headers only.
+pub async fn fetch_batch(
+    session: &mut ImapSession,
+    folder: &str,
+    batch: &[RemoteMessage],
+) -> Result<Vec<FetchedMessage>, MailError> {
+    session.select(folder).await?;
+    let (small, big): (Vec<RemoteMessage>, Vec<RemoteMessage>) = batch
+        .iter()
+        .partition(|message| message.size <= MAX_MESSAGE_BYTES);
+    let mut fetched = Vec::with_capacity(batch.len());
+    for (part, query, truncated) in [
+        (small, "(UID FLAGS BODY.PEEK[])", false),
+        (big, "(UID FLAGS BODY.PEEK[HEADER])", true),
+    ] {
+        if part.is_empty() {
+            continue;
+        }
+        let messages: Vec<FetchedMessage> = session
+            .uid_fetch(uid_set(&part), query)
+            .await?
+            .try_filter_map(|fetch| async move {
+                let Some(uid) = fetch.uid else {
+                    return Ok(None);
+                };
+                let raw = if truncated {
+                    fetch.header()
+                } else {
+                    fetch.body()
+                };
+                Ok(raw.map(|raw| FetchedMessage {
+                    uid,
+                    seen: is_seen(&fetch),
+                    raw: raw.to_vec(),
+                    truncated,
+                }))
+            })
+            .try_collect()
+            .await?;
+        fetched.extend(messages);
+    }
+    fetched.sort_by_key(|message| message.uid);
+    Ok(fetched)
+}
+
+/// The UID of the message with this Message-ID in `folder`, to act on a message after it moved.
+pub async fn find_by_message_id(
+    session: &mut ImapSession,
+    folder: &str,
+    message_id: &str,
+) -> Result<Option<u32>, MailError> {
+    let id = message_id.trim_matches(['<', '>']);
+    if id.is_empty() || id.contains(['"', '\\', '\r', '\n']) {
+        return Ok(None);
+    }
+    session.select(folder).await?;
+    let found = session
+        .uid_search(format!("HEADER Message-ID \"<{id}>\""))
+        .await?;
+    Ok(found.into_iter().max())
+}
+
+/// Moves one message: MOVE when the server has it, else copy + delete of that UID only
+/// (UIDPLUS). A plain EXPUNGE would also erase mail other clients flagged deleted, so a server
+/// with neither extension is refused.
 pub async fn move_message(
     session: &mut ImapSession,
     from: &str,
@@ -214,17 +319,25 @@ pub async fn move_message(
     to: &str,
 ) -> Result<(), MailError> {
     session.select(from).await?;
-    let can_move = session.capabilities().await?.has_str("MOVE");
-    if can_move {
+    let capabilities = session.capabilities().await?;
+    if capabilities.has_str("MOVE") {
         session.uid_mv(uid.to_string(), to).await?;
-    } else {
+    } else if capabilities.has_str("UIDPLUS") {
         session.uid_copy(uid.to_string(), to).await?;
         session
             .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Deleted)")
             .await?
             .try_collect::<Vec<_>>()
             .await?;
-        session.expunge().await?.try_collect::<Vec<_>>().await?;
+        session
+            .uid_expunge(uid.to_string())
+            .await?
+            .try_collect::<Vec<_>>()
+            .await?;
+    } else {
+        return Err(MailError::Unsupported(
+            "the server supports neither MOVE nor UIDPLUS".into(),
+        ));
     }
     Ok(())
 }
@@ -257,4 +370,35 @@ pub async fn append_message(
 ) -> Result<(), MailError> {
     session.append(folder, Some("(\\Seen)"), None, raw).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn message(uid: u32, size: u32) -> RemoteMessage {
+        RemoteMessage {
+            uid,
+            seen: false,
+            size,
+        }
+    }
+
+    #[test]
+    fn batches_stay_small() {
+        let many: Vec<RemoteMessage> = (1..=60).map(|uid| message(uid, 1000)).collect();
+        let sizes: Vec<usize> = batches(&many).iter().map(Vec::len).collect();
+        assert_eq!(sizes, vec![25, 25, 10]);
+
+        let heavy = [
+            message(1, 9_000_000),
+            message(2, 9_000_000),
+            message(3, 500_000_000),
+            message(4, 1_000_000),
+        ];
+        let sizes: Vec<usize> = batches(&heavy).iter().map(Vec::len).collect();
+        // Two 9 MB messages never share a batch; an oversized one counts as the 10 MB cap.
+        assert_eq!(sizes, vec![1, 1, 2]);
+        assert!(batches(&[]).is_empty());
+    }
 }
