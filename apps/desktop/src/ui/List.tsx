@@ -22,6 +22,12 @@ interface ListProps<T> {
 
 type Row = { type: "section"; label: string } | { type: "item"; index: number };
 
+function sameRow(a: Row | undefined, b: Row | undefined): boolean {
+  if (a?.type === "section" && b?.type === "section") return a.label === b.label;
+  if (a?.type === "item" && b?.type === "item") return a.index === b.index;
+  return a === b;
+}
+
 const DEFAULT_ROW_HEIGHT = 32;
 const SECTION_HEIGHT = 30;
 
@@ -223,13 +229,20 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         <For each={virtualizer.getVirtualItems()}>
           {(virtualRow) => {
-            const row = layout().rows[virtualRow.index];
-            return row
-              ? renderRow(row, () => ({
-                  height: `${virtualRow.size}px`,
-                  transform: `translateY(${virtualRow.start}px)`,
-                }))
-              : null;
+            // A section label changes with the language and the clock while the virtual row stays.
+            const row = createMemo(() => layout().rows[virtualRow.index], undefined, {
+              equals: sameRow,
+            });
+            return (
+              <Show when={row()} keyed>
+                {(current) =>
+                  renderRow(current, () => ({
+                    height: `${virtualRow.size}px`,
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }))
+                }
+              </Show>
+            );
           }}
         </For>
       </div>

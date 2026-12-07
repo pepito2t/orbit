@@ -89,6 +89,24 @@ describe("List", () => {
     expect(selected()).toBe(2);
   });
 
+  it("relabels a section in place when its label changes", () => {
+    const [prefix, setPrefix] = createSignal("Group");
+    render(() => (
+      <List
+        items={["a1", "a2"]}
+        label="Grouped"
+        selectedIndex={0}
+        onSelect={() => {}}
+        sectionOf={() => `${prefix()} A`}
+        renderRow={(item) => <span>{item}</span>}
+      />
+    ));
+    expect(screen.getByText("Group A")).toBeTruthy();
+    setPrefix("Groupe");
+    expect(screen.getByText("Groupe A")).toBeTruthy();
+    expect(screen.queryByText("Group A")).toBeNull();
+  });
+
   it("shows the empty state when there are no items", () => {
     render(() => (
       <List
