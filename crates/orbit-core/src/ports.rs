@@ -17,6 +17,18 @@ pub trait BlockRepository {
     fn get(&self, id: Uuid) -> impl Future<Output = Result<Option<Block>, Self::Error>> + Send;
     fn update(&self, block: &Block) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn delete(&self, id: Uuid) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    /// Non-archived blocks, most recently updated first; `kind: None` means every kind.
+    fn list(
+        &self,
+        kind: Option<BlockKind>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Block>, Self::Error>> + Send;
+    /// Case-insensitive substring match on titles, most recently updated first.
+    fn search_title(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Block>, Self::Error>> + Send;
     fn count_by_kind(
         &self,
     ) -> impl Future<Output = Result<Vec<(BlockKind, u32)>, Self::Error>> + Send;
