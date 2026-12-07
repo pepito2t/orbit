@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 use tokio::sync::mpsc;
 
 use crate::changes::mark_seen;
-use crate::docs::{resolve_links, stem_index};
+use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 
 /// Event the UI listens to: data changed outside a command (a note edited in Obsidian…).
@@ -28,13 +28,67 @@ const DEBOUNCE: Duration = Duration::from_millis(400);
 pub struct VaultWatchers(Mutex<HashMap<Uuid, RecommendedWatcher>>);
 
 fn time_from_ms(millis: i64) -> OffsetDateTime {
-    OffsetDateTime::from_unix_timestamp_nanos(i128::from(millis) * 1_000_000)
-        .unwrap_or_else(|_| OffsetDateTime::now_utc())
+    orbit_store::from_millis(millis).unwrap_or_else(|_| OffsetDateTime::now_utc())
 }
 
 fn stem_of(rel_path: &str) -> String {
     let name = rel_path.rsplit('/').next().unwrap_or(rel_path);
     name.strip_suffix(".md").unwrap_or(name).to_owned()
+}
+
+/// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
+fn is_evicted(root: &Path, rel_path: &str) -> bool {
+    let (dir, name) = rel_path.rsplit_once('/').unwrap_or(("", rel_path));
+    root.join(dir).join(format!(".{name}.icloud")).exists()
+}
+
+/// Reads the files whose time changed. One unreadable file (permissions, bad encoding, deleted
+/// since the scan) is skipped: it keeps its old time, so the next sync tries it again.
+fn read_changed(
+    root: &Path,
+    scanned: &[ScannedFile],
+    known_times: &HashMap<String, i64>,
+) -> Vec<(ScannedFile, String)> {
+    scanned
+        .iter()
+        .filter(|file| known_times.get(&file.rel_path) != Some(&file.modified_ms))
+        .filter_map(
+            |file| match std::fs::read_to_string(root.join(&file.rel_path)) {
+                Ok(text) => Some((file.clone(), text)),
+                Err(error) => {
+                    tracing::warn!(%error, path = %file.rel_path, "vault note skipped");
+                    None
+                }
+            },
+        )
+        .collect()
+}
+
+/// New files whose content is exactly one removed note's, and no other new file's: a rename
+/// or a move (Obsidian), mapped new path → old file. Ambiguous or empty content is not paired.
+fn pair_moves<'a>(
+    removed: &[&'a VaultFile],
+    added: &[(&str, &str)],
+    cached: &HashMap<Uuid, String>,
+) -> HashMap<String, &'a VaultFile> {
+    let mut removed_by_text: HashMap<&str, Vec<&'a VaultFile>> = HashMap::new();
+    for file in removed {
+        if let Some(text) = cached.get(&file.block_id).filter(|text| !text.is_empty()) {
+            removed_by_text.entry(text).or_default().push(file);
+        }
+    }
+    let mut added_by_text: HashMap<&str, usize> = HashMap::new();
+    for (_, text) in added {
+        *added_by_text.entry(text).or_default() += 1;
+    }
+    added
+        .iter()
+        .filter(|(_, text)| added_by_text.get(text) == Some(&1))
+        .filter_map(|(path, text)| match removed_by_text.get(text)?.as_slice() {
+            [only] => Some(((*path).to_owned(), *only)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Brings the database in line with the vault folder. Returns true if anything changed.
@@ -54,47 +108,66 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .iter()
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
-    let (scanned, changed) = tokio::task::spawn_blocking(move || {
+    let (scanned, changed, evicted) = tokio::task::spawn_blocking(move || {
         let scanned = scan_markdown_files(&scan_root)?;
-        let changed: Vec<(ScannedFile, String)> = scanned
-            .iter()
-            .filter(|file| known_times.get(&file.rel_path) != Some(&file.modified_ms))
-            .map(|file| {
-                let text = std::fs::read_to_string(scan_root.join(&file.rel_path))?;
-                Ok((file.clone(), text))
-            })
-            .collect::<std::io::Result<_>>()?;
-        Ok::<_, std::io::Error>((scanned, changed))
+        let changed = read_changed(&scan_root, &scanned, &known_times);
+        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
+        let evicted: HashSet<String> = known_times
+            .into_keys()
+            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
+            .collect();
+        Ok::<_, std::io::Error>((scanned, changed, evicted))
     })
     .await??;
 
-    let on_disk: Vec<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
+    let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
     let removed: Vec<&VaultFile> = known
         .values()
-        .filter(|file| !on_disk.contains(&file.rel_path.as_str()))
+        .filter(|file| !on_disk.contains(file.rel_path.as_str()))
+        .filter(|file| !evicted.contains(&file.rel_path))
         .collect();
-    for file in &removed {
+    let added: Vec<(&str, &str)> = changed
+        .iter()
+        .filter(|(file, _)| !known.contains_key(&file.rel_path))
+        .map(|(file, text)| (file.rel_path.as_str(), text.as_str()))
+        .collect();
+    let cached = if removed.is_empty() && added.is_empty() {
+        HashMap::new()
+    } else {
+        store.vaults().cached_markdown(vault.id).await?
+    };
+    let moves = pair_moves(&removed, &added, &cached);
+    let moved: HashSet<Uuid> = moves.values().map(|file| file.block_id).collect();
+    let mut deleted = false;
+    for file in removed
+        .iter()
+        .filter(|file| !moved.contains(&file.block_id))
+    {
         store.blocks().delete(file.block_id).await?;
+        deleted = true;
     }
 
-    let mut added = false;
+    let mut added_any = false;
     let mut updated = Vec::new();
     for (scanned_file, text) in changed {
         let modified = time_from_ms(scanned_file.modified_ms);
-        let block_id = match known.get(&scanned_file.rel_path) {
-            Some(file) => {
-                if let Some(mut block) = store.blocks().get(file.block_id).await? {
-                    block.updated_at = modified;
-                    store.blocks().update(&block).await?;
-                }
-                file.block_id
-            }
-            None => {
-                let block = Block::new(BlockKind::Doc, stem_of(&scanned_file.rel_path), modified);
-                store.blocks().insert(&block).await?;
-                added = true;
-                block.id
-            }
+        let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
+            store.blocks().touch(file.block_id, modified).await?;
+            file.block_id
+        } else if let Some(old) = moves.get(&scanned_file.rel_path) {
+            // Same block under its new name: tags, properties, links and read state stay.
+            let title = stem_of(&scanned_file.rel_path);
+            store
+                .blocks()
+                .set_title(old.block_id, &title, modified)
+                .await?;
+            added_any = true;
+            old.block_id
+        } else {
+            let block = Block::new(BlockKind::Doc, stem_of(&scanned_file.rel_path), modified);
+            store.blocks().insert(&block).await?;
+            added_any = true;
+            block.id
         };
         store
             .vaults()
@@ -108,25 +181,12 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         updated.push((block_id, text));
     }
 
-    // A new or deleted file can complete or break `[[links]]` in notes that did not change.
-    let relink_everything = added || !removed.is_empty();
-    let stems = stem_index(store, vault.id)
-        .await
-        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let files = store.vaults().files(vault.id).await?;
+    let stems = stems_of(&files);
     let now = OffsetDateTime::now_utc();
-    let mut to_link = updated;
-    if relink_everything {
-        for file in store.vaults().files(vault.id).await? {
-            if to_link.iter().any(|(id, _)| *id == file.block_id) {
-                continue;
-            }
-            if let Some(content) = store.docs().get(file.block_id).await? {
-                to_link.push((file.block_id, content.markdown));
-            }
-        }
-    }
-    let changed_anything = !to_link.is_empty() || !removed.is_empty();
-    for (block_id, markdown) in to_link {
+    let changed_anything = !updated.is_empty() || deleted;
+    let mut rewritten = HashSet::with_capacity(updated.len());
+    for (block_id, markdown) in updated {
         let links = resolve_links(block_id, &markdown, &stems, now);
         let content = DocContent {
             block_id,
@@ -135,6 +195,28 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
             updated_at: now,
         };
         store.docs().save(&content, &links).await?;
+        rewritten.insert(block_id);
+    }
+
+    // A new, renamed or deleted file can complete or break `[[links]]` in notes that did not
+    // change: only their link rows are rewritten, and only when their targets differ.
+    if added_any || deleted {
+        let current = store.vaults().link_targets(vault.id).await?;
+        let no_links = HashSet::new();
+        for file in files.iter().filter(|f| !rewritten.contains(&f.block_id)) {
+            let Some(markdown) = cached.get(&file.block_id) else {
+                continue;
+            };
+            let links = resolve_links(file.block_id, markdown, &stems, now);
+            let targets: HashSet<Uuid> = links
+                .iter()
+                .map(|link| link.target)
+                .filter(|target| *target != file.block_id)
+                .collect();
+            if current.get(&file.block_id).unwrap_or(&no_links) != &targets {
+                store.docs().replace_links(file.block_id, &links).await?;
+            }
+        }
     }
     Ok(changed_anything)
 }
@@ -336,6 +418,132 @@ mod tests {
         std::fs::remove_file(dir.join("Projets/Plan.md")).unwrap();
         assert!(sync_vault(&store, &vault).await.unwrap());
         assert_eq!(titles(&store).await, vec!["Accueil"]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    async fn mounted(files: &[(&str, &[u8])]) -> (PathBuf, Store, Vault) {
+        let dir = std::env::temp_dir().join(format!("orbit-sync-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(dir.join("Projets")).unwrap();
+        for (path, text) in files {
+            std::fs::write(dir.join(path), text).unwrap();
+        }
+        let store = Store::in_memory().await.unwrap();
+        let vault = Vault {
+            id: Uuid::now_v7(),
+            path: dir.to_string_lossy().into_owned(),
+            name: "notes".into(),
+        };
+        store.vaults().insert(&vault).await.unwrap();
+        sync_vault(&store, &vault).await.unwrap();
+        (dir, store, vault)
+    }
+
+    async fn block_at(store: &Store, vault: &Vault, rel_path: &str) -> Option<Uuid> {
+        let files = store.vaults().files(vault.id).await.unwrap();
+        files
+            .iter()
+            .find(|file| file.rel_path == rel_path)
+            .map(|file| file.block_id)
+    }
+
+    #[tokio::test]
+    async fn renaming_or_moving_a_note_keeps_its_block() {
+        use orbit_core::ports::TagRepository;
+        let (dir, store, vault) =
+            mounted(&[("Plan.md", b"Le plan"), ("Accueil.md", b"Voir [[Plan]]")]).await;
+        let plan = block_at(&store, &vault, "Plan.md").await.unwrap();
+        let tag = orbit_core::Tag::new("Projet", "#e66b5b").unwrap();
+        store.tags().insert(&tag).await.unwrap();
+        store.tags().attach(plan, tag.id).await.unwrap();
+
+        std::fs::rename(dir.join("Plan.md"), dir.join("Projets/Feuille de route.md")).unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        assert_eq!(
+            block_at(&store, &vault, "Projets/Feuille de route.md").await,
+            Some(plan)
+        );
+        let block = store.blocks().get(plan).await.unwrap().unwrap();
+        assert_eq!(block.title, "Feuille de route");
+        assert_eq!(store.tags().tags_of(plan).await.unwrap().len(), 1);
+        assert!(
+            store.links().backlinks(plan).await.unwrap().is_empty(),
+            "[[Plan]] no longer resolves"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn ambiguous_or_evicted_notes_are_not_paired_nor_deleted() {
+        let (dir, store, vault) = mounted(&[("A.md", b"same"), ("B.md", b"same")]).await;
+        let a = block_at(&store, &vault, "A.md").await.unwrap();
+        std::fs::rename(dir.join("A.md"), dir.join("C.md")).unwrap();
+        // iCloud evicted B: only its placeholder is left.
+        std::fs::rename(dir.join("B.md"), dir.join(".B.md.icloud")).unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        assert!(
+            block_at(&store, &vault, "B.md").await.is_some(),
+            "evicted, not deleted"
+        );
+        assert_eq!(
+            block_at(&store, &vault, "C.md").await,
+            Some(a),
+            "only A left"
+        );
+
+        std::fs::write(dir.join("D.md"), "dup").unwrap();
+        std::fs::write(dir.join("E.md"), "dup").unwrap();
+        sync_vault(&store, &vault).await.unwrap();
+        let d = block_at(&store, &vault, "D.md").await.unwrap();
+        std::fs::rename(dir.join("D.md"), dir.join("F.md")).unwrap();
+        std::fs::rename(dir.join("E.md"), dir.join("G.md")).unwrap();
+        sync_vault(&store, &vault).await.unwrap();
+        assert!(
+            store.blocks().get(d).await.unwrap().is_none(),
+            "two candidates: not paired"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn adding_a_note_leaves_the_other_notes_untouched() {
+        let (dir, store, vault) =
+            mounted(&[("Accueil.md", b"Voir [[Plan]]"), ("Autre.md", b"Rien")]).await;
+        let accueil = block_at(&store, &vault, "Accueil.md").await.unwrap();
+        let autre = block_at(&store, &vault, "Autre.md").await.unwrap();
+        let before = |id| {
+            let store = store.clone();
+            async move {
+                let block = store.blocks().get(id).await.unwrap().unwrap();
+                let doc = store.docs().get(id).await.unwrap().unwrap();
+                (block.updated_at, doc.updated_at)
+            }
+        };
+        let accueil_times = before(accueil).await;
+        let autre_times = before(autre).await;
+        while !store.take_index_queue(500).await.unwrap().is_empty() {}
+
+        std::thread::sleep(Duration::from_millis(5));
+        std::fs::write(dir.join("Plan.md"), "# Plan").unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        assert_eq!(before(accueil).await, accueil_times);
+        assert_eq!(before(autre).await, autre_times);
+        let plan = block_at(&store, &vault, "Plan.md").await.unwrap();
+        assert_eq!(store.links().backlinks(plan).await.unwrap().len(), 1);
+        assert_eq!(store.take_index_queue(500).await.unwrap(), vec![plan]);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_note_is_skipped_not_fatal() {
+        let (dir, store, vault) = mounted(&[("Bon.md", b"ok"), ("Casse.md", &[0xff, 0xfe])]).await;
+        assert!(block_at(&store, &vault, "Bon.md").await.is_some());
+        assert!(block_at(&store, &vault, "Casse.md").await.is_none());
+        std::fs::write(dir.join("Casse.md"), "réparé").unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        assert!(
+            block_at(&store, &vault, "Casse.md").await.is_some(),
+            "retried"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }
