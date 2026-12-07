@@ -5,6 +5,7 @@ mod codec;
 mod docs;
 mod error;
 mod links;
+pub mod mail;
 mod notifications;
 mod properties;
 mod tags;
@@ -23,6 +24,7 @@ pub use blocks::SqliteBlocks;
 pub use docs::SqliteDocs;
 pub use error::StoreError;
 pub use links::SqliteLinks;
+pub use mail::SqliteMail;
 pub use notifications::{Notification, SqliteNotifications};
 pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
@@ -181,6 +183,10 @@ impl Store {
 
     pub fn docs(&self) -> SqliteDocs {
         SqliteDocs::new(self.pool.clone())
+    }
+
+    pub fn mail(&self) -> SqliteMail {
+        SqliteMail::new(self.pool.clone())
     }
 
     pub fn vaults(&self) -> SqliteVaults {

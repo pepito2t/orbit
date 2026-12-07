@@ -1,0 +1,374 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+use orbit_core::ports::BlockRepository;
+use orbit_core::{BlockKind, OffsetDateTime, Uuid};
+use orbit_store::mail::{
+    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, ACTION_ARCHIVE, ACTION_SEEN,
+};
+use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
+use orbit_store::Store;
+
+async fn setup() -> (Store, Uuid) {
+    let store = Store::in_memory().await.unwrap();
+    let endpoint = |host: &str| Endpoint {
+        host: host.into(),
+        port: 993,
+        security: "tls".into(),
+    };
+    let account = MailAccount {
+        id: Uuid::now_v7(),
+        name: "Thomas".into(),
+        email: "me@orbit.test".into(),
+        username: "me@orbit.test".into(),
+        imap: endpoint("imap.orbit.test"),
+        smtp: endpoint("smtp.orbit.test"),
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+    };
+    store.mail().add_account(&account).await.unwrap();
+    for (role, name) in [("inbox", "INBOX"), ("archive", "Archive")] {
+        let cursor = FolderCursor {
+            name: name.into(),
+            uid_validity: 1,
+            last_uid: 0,
+        };
+        store
+            .mail()
+            .set_folder(account.id, role, &cursor)
+            .await
+            .unwrap();
+    }
+    (store, account.id)
+}
+
+fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail {
+    IncomingMail {
+        folder: Some("INBOX".into()),
+        uid: Some(uid),
+        message_id: Some(id.into()),
+        thread_key: key.into(),
+        thread_title: "Budget".into(),
+        subject: "Budget".into(),
+        from: MailAddress {
+            name: None,
+            address: from.into(),
+        },
+        to: vec![MailAddress {
+            name: None,
+            address: "me@orbit.test".into(),
+        }],
+        cc: Vec::new(),
+        references: Vec::new(),
+        sent_at: OffsetDateTime::from_unix_timestamp(1_796_634_000 + minutes * 60).unwrap(),
+        body: format!("message {id}"),
+        attachments: Vec::new(),
+        truncated: false,
+        seen: false,
+        outgoing: false,
+        category: "signal".into(),
+    }
+}
+
+#[tokio::test]
+async fn replies_join_their_thread_and_duplicates_are_skipped() {
+    let (store, account) = setup().await;
+    let first = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap();
+    let reply = store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "a@x", "ana@x.com", 5))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(first.new_thread);
+    assert!(!reply.new_thread);
+    assert_eq!(reply.thread_id, first.thread_id);
+    assert!(store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "a@x", "ana@x.com", 5))
+        .await
+        .unwrap()
+        .is_none());
+
+    let block = store.blocks().get(first.thread_id).await.unwrap().unwrap();
+    assert_eq!(block.kind, BlockKind::MailThread);
+    assert_eq!(block.title, "Budget");
+    let threads = store.mail().threads("signal", false, 10).await.unwrap();
+    assert_eq!(threads.len(), 1);
+    assert_eq!(threads[0].messages, 2);
+    assert_eq!(threads[0].unread, 2);
+    assert_eq!(threads[0].people, vec!["camille@x.com", "ana@x.com"]);
+    assert_eq!(threads[0].snippet, "message b@x");
+    assert_eq!(
+        store
+            .mail()
+            .thread_messages(first.thread_id)
+            .await
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn read_state_follows_the_seen_flag_and_noise_stays_out_of_home() {
+    let (store, account) = setup().await;
+    let mut seen = mail(1, "a@x", "a@x", "camille@x.com", 0);
+    seen.seen = true;
+    let read_thread = store
+        .mail()
+        .ingest(account, &seen)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let unread_thread = store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "b@x", "ana@x.com", 1))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let mut promo = mail(3, "c@x", "c@x", "news@shop.com", 2);
+    promo.category = "noise".into();
+    let noise_thread = store
+        .mail()
+        .ingest(account, &promo)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+
+    let unread = store.unread_ids().await.unwrap();
+    assert!(
+        !unread.contains(&read_thread),
+        "mail already read elsewhere is not unread"
+    );
+    assert!(unread.contains(&unread_thread));
+
+    let home: Vec<Uuid> = home_feed(&store, ReadFilter::All, &[], 50)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(s, _)| s.block.id)
+        .collect();
+    assert!(home.contains(&unread_thread));
+    assert!(!home.contains(&noise_thread), "Noise never reaches Home");
+
+    assert_eq!(
+        store.mail().mark_thread_seen(unread_thread).await.unwrap(),
+        1
+    );
+    assert!(!store.unread_ids().await.unwrap().contains(&unread_thread));
+    let pending = store.mail().pending(account).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].action, ACTION_SEEN);
+    assert_eq!(pending[0].uid, Some(2));
+}
+
+#[tokio::test]
+async fn archiving_queues_a_move_and_undo_cancels_it() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    assert!(store
+        .mail()
+        .threads("signal", false, 10)
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        store
+            .mail()
+            .threads("signal", true, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let pending = store.mail().pending(account).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].action, ACTION_ARCHIVE);
+
+    store
+        .mail()
+        .set_thread_archived(thread, false)
+        .await
+        .unwrap();
+    assert!(
+        store.mail().pending(account).await.unwrap().is_empty(),
+        "undo before sync: nothing to send"
+    );
+
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    let archive = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .finish_pending(&archive, Some("Archive"))
+        .await
+        .unwrap();
+    store
+        .mail()
+        .set_thread_archived(thread, false)
+        .await
+        .unwrap();
+    let back = store.mail().pending(account).await.unwrap();
+    assert_eq!(back.len(), 1, "undo after sync moves it back from Archive");
+    assert_eq!(back[0].folder.as_deref(), Some("Archive"));
+    assert_eq!(back[0].uid, None);
+}
+
+#[tokio::test]
+async fn reconcile_applies_changes_made_on_other_devices() {
+    let (store, account) = setup().await;
+    let kept = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let moved = store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "b@x", "ana@x.com", 1))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let waiting = store
+        .mail()
+        .ingest(account, &mail(3, "c@x", "c@x", "leo@x.com", 2))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    // Read in Orbit, not sent yet: the server listing must not undo it.
+    store.mail().mark_thread_seen(waiting).await.unwrap();
+
+    // Another device read message 1 and archived message 2; message 3 still unread there.
+    store
+        .mail()
+        .reconcile(account, "INBOX", 1, &[(1, true), (3, false)], true)
+        .await
+        .unwrap();
+
+    let unread = store.unread_ids().await.unwrap();
+    assert!(!unread.contains(&kept));
+    assert!(!unread.contains(&waiting));
+    assert!(store
+        .blocks()
+        .get(moved)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_archived());
+    assert!(!store
+        .blocks()
+        .get(kept)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_archived());
+
+    // New mail in an archived conversation brings it back.
+    store
+        .mail()
+        .ingest(account, &mail(4, "d@x", "b@x", "ana@x.com", 3))
+        .await
+        .unwrap();
+    assert!(!store
+        .blocks()
+        .get(moved)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_archived());
+}
+
+#[tokio::test]
+async fn sender_rules_refile_existing_threads_except_conversations() {
+    let (store, account) = setup().await;
+    store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "Deals@Shop.com", 0))
+        .await
+        .unwrap();
+    let mut answered = mail(2, "b@x", "b@x", "deals@shop.com", 1);
+    answered.outgoing = false;
+    let conversation = store
+        .mail()
+        .ingest(account, &answered)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let mut mine = mail(3, "c@x", "b@x", "me@orbit.test", 2);
+    mine.outgoing = true;
+    store.mail().ingest(account, &mine).await.unwrap();
+
+    store
+        .mail()
+        .set_sender_rule("DEALS@shop.com", "noise")
+        .await
+        .unwrap();
+    assert_eq!(
+        store
+            .mail()
+            .sender_rule("deals@shop.com")
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("noise")
+    );
+    let noise = store.mail().threads("noise", false, 10).await.unwrap();
+    assert_eq!(noise.len(), 1);
+    assert_eq!(
+        store
+            .mail()
+            .thread_category(conversation)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("signal")
+    );
+}
+
+#[tokio::test]
+async fn mail_text_is_indexed_and_removing_an_account_removes_its_threads() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let (sources, _) = take_index_batch(&store, 100).await.unwrap();
+    let source = sources.iter().find(|s| s.block.id == thread).unwrap();
+    assert!(source.body.contains("camille@x.com"));
+    assert!(source.body.contains("message a@x"));
+
+    store.mail().remove_account(account).await.unwrap();
+    assert!(store.blocks().get(thread).await.unwrap().is_none());
+    assert!(store.mail().accounts().await.unwrap().is_empty());
+}

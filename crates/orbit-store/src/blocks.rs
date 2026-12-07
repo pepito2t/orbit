@@ -177,6 +177,9 @@ impl BlockRepository for SqliteBlocks {
                     "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
                      FROM blocks
                      WHERE archived_at IS NULL
+                       -- Noise mail (newsletters, receipts) stays in the Mail module.
+                       AND NOT EXISTS (SELECT 1 FROM mail_threads t
+                                       WHERE t.block_id = blocks.id AND t.category = 'noise')
                      ORDER BY updated_at DESC, id DESC
                      LIMIT ?",
                 )

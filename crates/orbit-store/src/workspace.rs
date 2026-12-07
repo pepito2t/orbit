@@ -186,12 +186,16 @@ pub async fn take_index_batch(
             removed.push(block.id);
             continue;
         }
-        let body = store
-            .docs()
-            .get(block.id)
-            .await?
-            .map(|content| content.markdown)
-            .unwrap_or_default();
+        let body = if block.kind == BlockKind::MailThread {
+            store.mail().thread_text(block.id).await?
+        } else {
+            store
+                .docs()
+                .get(block.id)
+                .await?
+                .map(|content| content.markdown)
+                .unwrap_or_default()
+        };
         let tags = tags
             .iter()
             .filter(|(id, _)| *id == block.id)
