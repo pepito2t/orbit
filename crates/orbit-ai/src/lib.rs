@@ -4,6 +4,7 @@
 
 pub mod agent;
 mod anthropic;
+mod models;
 mod openai;
 pub mod sse;
 
@@ -14,6 +15,7 @@ use tokio::sync::Notify;
 
 pub use agent::{run_agent, Limits, Outcome, ToolHost, ToolKind};
 pub use anthropic::Anthropic;
+pub use models::{list_models, Dialect};
 pub use openai::OpenAiCompatible;
 
 #[derive(Debug, thiserror::Error)]

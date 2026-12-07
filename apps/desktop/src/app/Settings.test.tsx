@@ -63,9 +63,9 @@ describe("Settings", () => {
     const whatsapp = await screen.findByRole("button", { name: /WhatsApp/ });
     expect((whatsapp as HTMLButtonElement).disabled).toBe(true);
     expect(whatsapp.textContent).toContain("Bientôt");
-    expect((screen.getByRole("button", { name: /^G.*Google/ }) as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(
+      (screen.getByRole("button", { name: /^Google\s*Gmail/ }) as HTMLButtonElement).disabled,
+    ).toBe(false);
     await user.click(screen.getByRole("button", { name: /Claude et clients MCP/ }));
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',

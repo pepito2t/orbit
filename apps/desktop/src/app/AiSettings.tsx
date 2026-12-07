@@ -1,49 +1,12 @@
 import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { commands, type ProviderConfig, type ProviderKind, type Skill } from "../bindings";
+import { commands, type ProviderConfig, type Skill } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { openExternal } from "./ForgeView";
 import { showToast } from "./state";
-
-interface Preset {
-  label: string;
-  kind: ProviderKind;
-  base_url: string;
-  model: string;
-  needsKey: boolean;
-}
-
-const PRESETS: Preset[] = [
-  {
-    label: "Anthropic",
-    kind: "anthropic",
-    base_url: "https://api.anthropic.com",
-    model: "claude-opus-5-5",
-    needsKey: true,
-  },
-  {
-    label: "OpenAI",
-    kind: "open_ai",
-    base_url: "https://api.openai.com/v1",
-    model: "",
-    needsKey: true,
-  },
-  {
-    label: "OpenCode Zen",
-    kind: "open_ai",
-    base_url: "https://opencode.ai/zen/v1",
-    model: "",
-    needsKey: true,
-  },
-  {
-    label: "Ollama (local)",
-    kind: "open_ai",
-    base_url: "http://localhost:11434/v1",
-    model: "",
-    needsKey: false,
-  },
-];
 
 const field =
   "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
@@ -52,9 +15,9 @@ const smallButton =
 const primaryButton =
   "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
 
-const blank = (preset: Preset): ProviderConfig => ({
+const blank = (preset: AiPreset): ProviderConfig => ({
   id: "",
-  label: preset.label,
+  label: preset.id === "custom" ? "" : preset.label,
   kind: preset.kind,
   base_url: preset.base_url,
   model: preset.model,
@@ -62,19 +25,40 @@ const blank = (preset: Preset): ProviderConfig => ({
   reads_calendar: false,
 });
 
-export function AiSettings(): JSX.Element {
+/** `preset`: opened from that provider's tile in Apps — its form opens directly. */
+export function AiSettings(props: { preset?: string }): JSX.Element {
   return (
     <section class="flex flex-col gap-6">
-      <Providers />
+      <Providers preset={props.preset} />
       <Skills />
     </section>
   );
 }
 
-function Providers(): JSX.Element {
+function Providers(props: { preset?: string }): JSX.Element {
   const [providers, { refetch }] = createResource(() => commands.aiProviders());
-  const [form, setForm] = createSignal<ProviderConfig | null>(null);
+  const initial = AI_PRESETS.find((preset) => preset.id === props.preset);
+  const [form, setForm] = createSignal<ProviderConfig | null>(initial ? blank(initial) : null);
   const [key, setKey] = createSignal("");
+  const [models, setModels] = createSignal<string[]>([]);
+  const [loadingModels, setLoadingModels] = createSignal(false);
+  const loadModels = async () => {
+    const config = form();
+    if (!config) return;
+    setLoadingModels(true);
+    try {
+      const found = await commands.aiModels(config, key() || null);
+      setModels(found);
+      if (found.length === 0)
+        showToast("Ce fournisseur ne liste aucun modèle : saisis-le à la main.");
+      else if (!config.model && found[0]) update({ model: found[0] });
+    } catch (failure) {
+      showToast(errorMessage(failure, "Liste des modèles indisponible."), "error");
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+  const keyUrl = () => presetOf(form()?.base_url ?? "")?.keyUrl;
   const [busy, setBusy] = createSignal(false);
   const update = (change: Partial<ProviderConfig>) =>
     setForm((current) => (current ? { ...current, ...change } : current));
@@ -144,9 +128,16 @@ function Providers(): JSX.Element {
         when={form()}
         fallback={
           <div class="flex flex-wrap gap-1.5">
-            <For each={PRESETS}>
+            <For each={AI_PRESETS}>
               {(preset) => (
-                <button type="button" class={smallButton} onClick={() => setForm(blank(preset))}>
+                <button
+                  type="button"
+                  class={smallButton}
+                  onClick={() => {
+                    setModels([]);
+                    setForm(blank(preset));
+                  }}
+                >
                   + {preset.label}
                 </button>
               )}
@@ -181,17 +172,20 @@ function Providers(): JSX.Element {
               />
             </label>
             <label class="flex flex-col gap-1 text-xs text-muted">
-              Modèle
-              <input
-                {...NO_TEXT_ASSIST}
-                class={field}
-                placeholder="ex. claude-opus-5-5, gpt-…, llama3.1"
-                value={current().model}
-                onInput={(event) => update({ model: event.currentTarget.value })}
-              />
-            </label>
-            <label class="flex flex-col gap-1 text-xs text-muted">
-              Clé API {current().id ? "(laisser vide pour garder l'actuelle)" : ""}
+              <span class="flex items-center justify-between gap-2">
+                <span>Clé API {current().id ? "(laisser vide pour garder l'actuelle)" : ""}</span>
+                <Show when={keyUrl()}>
+                  {(url) => (
+                    <button
+                      type="button"
+                      class="text-accent hover:underline"
+                      onClick={() => openExternal(url())}
+                    >
+                      Créer une clé ↗
+                    </button>
+                  )}
+                </Show>
+              </span>
               <input
                 {...NO_TEXT_ASSIST}
                 type="password"
@@ -200,6 +194,34 @@ function Providers(): JSX.Element {
                 onInput={(event) => setKey(event.currentTarget.value)}
               />
             </label>
+            <div class="flex flex-col gap-1 text-xs text-muted">
+              <label for="ai-model">Modèle</label>
+              <div class="flex gap-2">
+                <input
+                  {...NO_TEXT_ASSIST}
+                  id="ai-model"
+                  list="ai-models"
+                  class={`${field} min-w-0 flex-1`}
+                  placeholder="Charge la liste ou saisis le nom du modèle"
+                  value={current().model}
+                  onInput={(event) => update({ model: event.currentTarget.value })}
+                />
+                <datalist id="ai-models">
+                  <For each={models()}>{(model) => <option value={model} />}</For>
+                </datalist>
+                <button
+                  type="button"
+                  class={smallButton}
+                  disabled={loadingModels()}
+                  onClick={() => void loadModels()}
+                >
+                  {loadingModels() ? "Chargement…" : "Charger les modèles"}
+                </button>
+              </div>
+              <Show when={models().length > 0}>
+                <span>{models().length} modèles disponibles : choisis dans la liste du champ.</span>
+              </Show>
+            </div>
             <label class="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"

@@ -269,6 +269,42 @@ pub async fn save_ai_provider(
     Ok(config)
 }
 
+/// The models a provider offers. `key`: typed in the form; otherwise the saved one.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_models(
+    secrets: State<'_, MailSecrets>,
+    config: ProviderConfig,
+    key: Option<String>,
+) -> Result<Vec<String>, CommandError> {
+    let key = match key
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty())
+    {
+        Some(key) => Some(key),
+        None if !config.id.is_empty() => secrets
+            .0
+            .get(&secret_key(&config.id))
+            .map_err(CommandError::internal)?,
+        None => None,
+    };
+    let dialect = match config.kind {
+        ProviderKind::Anthropic => orbit_ai::Dialect::Anthropic,
+        ProviderKind::OpenAi => orbit_ai::Dialect::OpenAi,
+    };
+    orbit_ai::list_models(dialect, &config.base_url, key.as_deref())
+        .await
+        .map_err(|error| match error {
+            orbit_ai::AiError::Unauthorized => {
+                CommandError::invalid("Clé refusée par le fournisseur.")
+            }
+            orbit_ai::AiError::InsecureUrl => {
+                CommandError::invalid("Adresse https requise (ou un serveur sur cet ordinateur).")
+            }
+            other => CommandError::invalid(format!("Liste des modèles indisponible : {other}")),
+        })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn remove_ai_provider(

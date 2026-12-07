@@ -9,6 +9,8 @@ export const commands = {
 	openAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_agent_window", undefined, options),
 	closeAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_agent_window", undefined, options),
 	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView_Serialize[]>("ai_providers", undefined, options),
+	/**  The models a provider offers. `key`: typed in the form; otherwise the saved one. */
+	aiModels: (config: ProviderConfig_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ai_models", { config, key }, options),
 	/**  Adds or updates a provider; `key` replaces the stored one when given. */
 	saveAiProvider: (config: ProviderConfig_Deserialize, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProviderConfig_Serialize>("save_ai_provider", { config, key }, options),
 	removeAiProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_ai_provider", { id }, options),

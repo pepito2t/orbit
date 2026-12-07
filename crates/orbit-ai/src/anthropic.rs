@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::sse::SseReader;
 use crate::{checked_base, http, send, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
 
-const VERSION: &str = "2026-10-21";
+pub(crate) const VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 16_000;
 
 /// No `Debug`: holds the API key.

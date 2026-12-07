@@ -10,7 +10,7 @@ afterEach(() => clearMocks());
 describe("connection guides", () => {
   it("exist for every app that can be linked, and end on a success", () => {
     for (const app of APPS.filter((entry) => !entry.soon)) {
-      const guide = GUIDES[app.id];
+      const guide = GUIDES[app.guide ?? app.id];
       expect(guide, app.id).toBeTruthy();
       expect(guide?.steps.length, app.id).toBeGreaterThanOrEqual(2);
       expect(guide?.steps.at(-1)?.scene.kind, app.id).toBe("done");

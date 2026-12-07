@@ -31,6 +31,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             windows::open_agent_window,
             windows::close_agent_window,
             agent::ai_providers,
+            agent::ai_models,
             agent::save_ai_provider,
             agent::remove_ai_provider,
             agent::agent_skills,

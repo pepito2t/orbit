@@ -2,6 +2,7 @@ import ArrowLeft from "lucide-solid/icons/arrow-left";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { AiSettings } from "./AiSettings";
+import { AI_PRESETS, presetOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
 import { ClaudeSettings } from "./ClaudeSettings";
 import { ForgeAccounts } from "./ForgeAccounts";
@@ -19,6 +20,8 @@ export interface AppEntry {
   category: "Communication" | "Développement" | "IA" | "Notes et fichiers";
   /** Not built yet: shown greyed with « Bientôt ». */
   soon?: boolean;
+  /** The connection guide, when it is shared with other apps. */
+  guide?: string;
 }
 
 /**
@@ -60,12 +63,23 @@ export const APPS: AppEntry[] = [
     color: "#f05032",
     category: "Développement",
   },
+  ...AI_PRESETS.map(
+    (preset): AppEntry => ({
+      id: `ai-${preset.id}`,
+      name: preset.id === "custom" ? "Autre fournisseur IA" : preset.label,
+      tagline: preset.needsKey ? "Modèles par clé API" : "Modèles sur cet ordinateur, sans clé",
+      color: preset.color,
+      category: "IA",
+      guide: "ai",
+    }),
+  ),
   {
-    id: "ai",
-    name: "Fournisseurs IA",
-    tagline: "Anthropic, OpenAI, OpenCode Zen, Ollama",
-    color: "#d97757",
+    id: "pi",
+    name: "pi",
+    tagline: "L'agent de code pi branché sur Orbit",
+    color: "#0f766e",
     category: "IA",
+    soon: true,
   },
   {
     id: "mcp",
@@ -181,6 +195,7 @@ function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
 }
 
 function AppPanel(props: { id: string }): JSX.Element {
+  if (props.id.startsWith("ai-")) return <AiSettings preset={props.id.slice(3)} />;
   switch (props.id) {
     case "google":
       return <MailAccounts part="google" />;
@@ -190,8 +205,6 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <ForgeAccounts only="github" />;
     case "gitlab":
       return <ForgeAccounts only="gitlab" />;
-    case "ai":
-      return <AiSettings />;
     case "mcp":
       return <ClaudeSettings />;
     case "vaults":
@@ -222,7 +235,16 @@ export function AppsSettings(): JSX.Element {
       imap: mail.filter((account) => !account.google).length,
       github: forges.filter((account) => account.kind === "github").length,
       gitlab: forges.filter((account) => account.kind === "gitlab").length,
-      ai: providers.length,
+      ...Object.fromEntries(
+        AI_PRESETS.map((preset) => [
+          `ai-${preset.id}`,
+          providers.filter((entry) =>
+            preset.id === "custom"
+              ? presetOf(entry.config.base_url) === undefined
+              : presetOf(entry.config.base_url)?.id === preset.id,
+          ).length,
+        ]),
+      ),
       vaults: vaults.length,
     } as Record<string, number>;
   });
@@ -295,7 +317,10 @@ export function AppsSettings(): JSX.Element {
               <p class="text-xs text-muted">{app().tagline}</p>
             </div>
           </div>
-          <GuideLauncher id={app().id} firstTime={(ready(linked)?.[app().id] ?? 0) === 0} />
+          <GuideLauncher
+            id={app().guide ?? app().id}
+            firstTime={(ready(linked)?.[app().id] ?? 0) === 0}
+          />
           <AppPanel id={app().id} />
         </section>
       )}
