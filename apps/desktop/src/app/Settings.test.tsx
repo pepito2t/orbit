@@ -83,7 +83,7 @@ describe("Settings", () => {
     expect(
       (screen.getByRole("button", { name: /^Google\s*Gmail/ }) as HTMLButtonElement).disabled,
     ).toBe(false);
-    await user.click(screen.getByRole("button", { name: /Claude et clients MCP/ }));
+    await user.click(screen.getByRole("button", { name: /Claude and MCP clients/ }));
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
     );

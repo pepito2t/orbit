@@ -41,6 +41,6 @@ describe("loading and error states", () => {
     );
     expect(toast()).toEqual({ message: "Le push a été refusé : pull d'abord.", tone: "error" });
     showError({ kind: "Internal" }, "Push impossible.");
-    expect(toast()?.message).toMatch(/^Push impossible\. Erreur interne/);
+    expect(toast()?.message).toMatch(/^Push impossible\. Internal error/);
   });
 });

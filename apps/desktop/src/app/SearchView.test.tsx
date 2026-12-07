@@ -56,9 +56,9 @@ describe("SearchView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Task" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
     // Mail is indexed as threads: the filter must ask for that kind.
-    fireEvent.click(screen.getByRole("button", { name: "Fil de mails" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task", "mail_thread"] }));
-    fireEvent.click(screen.getByRole("button", { name: "Fil de mails" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
