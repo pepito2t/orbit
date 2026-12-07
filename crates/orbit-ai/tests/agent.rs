@@ -385,3 +385,28 @@ async fn openai_compatible_streams_tool_arguments_and_reports_broken_ones() {
         .unwrap()
         .starts_with("Error: invalid JSON"));
 }
+
+#[tokio::test]
+async fn a_stream_cut_before_its_end_runs_nothing() {
+    let script = Script::default();
+    let whole = anthropic_turn(None, "", &[("t1", "create_task", json!({ "title": "x" }))]);
+    // Everything up to the tool call, then the connection drops (no message_delta).
+    let cut = whole[..whole.find("event: message_delta").unwrap()].to_owned();
+    *script.turns.lock().unwrap() = vec![cut];
+    let provider = anthropic(&script).await;
+    let host = Host::new(true);
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Crée une tâche");
+    let result = run_agent(
+        &provider,
+        &host,
+        "system",
+        &mut history,
+        Limits::default(),
+        &Notify::new(),
+    )
+    .await;
+    assert!(result.is_err());
+    assert!(host.asked.lock().unwrap().is_empty());
+    assert!(host.tasks.lock().unwrap().is_empty());
+}

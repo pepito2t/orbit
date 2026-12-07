@@ -425,3 +425,64 @@ async fn moving_to_an_empty_server_sends_everything_again() {
     assert_eq!(arrived.kind, BlockKind::Task);
     assert_eq!(arrived.title, "Préparer le budget Q1");
 }
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn agent_chats_stay_on_their_device() {
+    use orbit_core::ports::LinkRepository;
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+    let task = Block::new(BlockKind::Task, "Valider le budget", now());
+    a.store.blocks().insert(&task).await.unwrap();
+    let chat = orbit_store::agents::create_chat(&a.store, "Mails de Camille", "p", "m", true)
+        .await
+        .unwrap();
+    a.store
+        .agents()
+        .save_history(
+            chat,
+            &[json!({ "role": "user", "content": "corps d'un mail" })],
+        )
+        .await
+        .unwrap();
+    let tag = Tag::new("Agent", "#5b8def").unwrap();
+    a.store.tags().insert(&tag).await.unwrap();
+    a.store
+        .tags()
+        .set_block_tags(chat, &[tag.id])
+        .await
+        .unwrap();
+    a.store
+        .links()
+        .upsert(&orbit_core::Link::new(chat, task.id, "mail", now()).unwrap())
+        .await
+        .unwrap();
+
+    sync(&a, &client).await;
+    sync(&b, &client).await;
+    let on_b: Vec<BlockKind> = b
+        .store
+        .blocks()
+        .list(None, 100)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|block| block.kind)
+        .collect();
+    assert_eq!(
+        on_b,
+        [BlockKind::Task],
+        "the chat, its tag link and its mention stay on A"
+    );
+    assert!(b.store.links().backlinks(task.id).await.unwrap().is_empty());
+    assert_eq!(
+        a.store.sync().pending_count().await.unwrap(),
+        0,
+        "nothing stuck in the outbox"
+    );
+
+    a.store.blocks().delete(chat).await.unwrap();
+    sync(&a, &client).await;
+    assert_eq!(a.store.sync().pending_count().await.unwrap(), 0);
+}

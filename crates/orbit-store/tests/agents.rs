@@ -10,9 +10,15 @@ use serde_json::json;
 #[tokio::test]
 async fn a_chat_keeps_its_history_verbatim_and_its_words_are_searchable() {
     let store = Store::in_memory().await.unwrap();
-    let id = create_chat(&store, "Mails de Camille", "anthropic", "claude-opus-5-5")
-        .await
-        .unwrap();
+    let id = create_chat(
+        &store,
+        "Mails de Camille",
+        "anthropic",
+        "claude-opus-5-5",
+        true,
+    )
+    .await
+    .unwrap();
     assert_eq!(
         store.blocks().get(id).await.unwrap().unwrap().kind,
         BlockKind::AgentChat
@@ -31,6 +37,7 @@ async fn a_chat_keeps_its_history_verbatim_and_its_words_are_searchable() {
     let chat = store.agents().chat(id).await.unwrap().unwrap();
     assert_eq!(chat.history, history);
     assert_eq!(chat.model, "claude-opus-5-5");
+    assert!(chat.reads_mail);
 
     let (sources, _) = take_index_batch(&store, 100).await.unwrap();
     let body = &sources

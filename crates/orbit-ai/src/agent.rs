@@ -111,8 +111,9 @@ pub async fn run_agent(
                 _ => Outcome::Answered(turn.text),
             });
         }
-        if matches!(turn.stop, Stop::MaxTokens | Stop::Refusal) {
-            // A cut or declined turn may carry a truncated call: answer, never run it.
+        if turn.stop != Stop::ToolUse {
+            // Only a turn that ended to call tools runs them; a cut or declined one may carry
+            // a truncated call: answer it, never run it.
             let skipped: Vec<ToolOutcome> = turn
                 .calls
                 .iter()

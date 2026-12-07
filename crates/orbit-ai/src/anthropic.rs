@@ -81,7 +81,8 @@ impl Anthropic {
 
         let mut blocks: Vec<Value> = Vec::new();
         let mut partial_json: Vec<String> = Vec::new();
-        let mut stop = Stop::Other("unfinished".into());
+        // Stays `None` if the stream breaks before saying why it stopped.
+        let mut stop: Option<Stop> = None;
         let mut reader = SseReader::default();
         let mut stream = response.bytes_stream();
         loop {
@@ -131,13 +132,15 @@ impl Anthropic {
                         }
                     }
                     "message_delta" => {
-                        stop = match data["delta"]["stop_reason"].as_str().unwrap_or_default() {
-                            "end_turn" | "stop_sequence" => Stop::EndTurn,
-                            "tool_use" => Stop::ToolUse,
-                            "max_tokens" => Stop::MaxTokens,
-                            "refusal" => Stop::Refusal,
-                            other => Stop::Other(other.to_owned()),
-                        };
+                        stop = Some(
+                            match data["delta"]["stop_reason"].as_str().unwrap_or_default() {
+                                "end_turn" | "stop_sequence" => Stop::EndTurn,
+                                "tool_use" => Stop::ToolUse,
+                                "max_tokens" => Stop::MaxTokens,
+                                "refusal" => Stop::Refusal,
+                                other => Stop::Other(other.to_owned()),
+                            },
+                        );
                     }
                     "error" => {
                         return Err(AiError::Api(
@@ -152,6 +155,7 @@ impl Anthropic {
             }
         }
 
+        let stop = stop.ok_or_else(|| AiError::Network("réponse interrompue".into()))?;
         let mut calls = Vec::new();
         let mut text = String::new();
         for (index, block) in blocks.iter_mut().enumerate() {

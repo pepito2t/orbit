@@ -68,7 +68,8 @@ impl OpenAiCompatible {
         }
         let mut text = String::new();
         let mut partial: Vec<PartialCall> = Vec::new();
-        let mut stop = Stop::Other("unfinished".into());
+        // Stays `None` if the stream breaks before saying why it stopped.
+        let mut stop: Option<Stop> = None;
         let mut reader = SseReader::default();
         let mut stream = response.bytes_stream();
         'read: loop {
@@ -110,16 +111,17 @@ impl OpenAiCompatible {
                     }
                 }
                 if let Some(reason) = choice["finish_reason"].as_str() {
-                    stop = match reason {
+                    stop = Some(match reason {
                         "stop" => Stop::EndTurn,
                         "tool_calls" | "function_call" => Stop::ToolUse,
                         "length" => Stop::MaxTokens,
                         "content_filter" => Stop::Refusal,
                         other => Stop::Other(other.to_owned()),
-                    };
+                    });
                 }
             }
         }
+        let mut stop = stop.ok_or_else(|| AiError::Network("réponse interrompue".into()))?;
         let calls: Vec<ToolCall> = partial
             .iter()
             .map(|call| ToolCall {

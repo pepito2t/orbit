@@ -83,13 +83,12 @@ pub struct ToolOutcome {
 /// https only, except a server on this machine (Ollama, LM Studio).
 pub fn checked_base(url: &str) -> Result<String, AiError> {
     let url = url.trim().trim_end_matches('/');
-    let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-        .iter()
-        .any(|prefix| url.starts_with(prefix));
-    if url.starts_with("https://") || local {
-        Ok(url.to_owned())
-    } else {
-        Err(AiError::InsecureUrl)
+    let parsed = reqwest::Url::parse(url).map_err(|_| AiError::InsecureUrl)?;
+    let local = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    match parsed.scheme() {
+        "https" => Ok(url.to_owned()),
+        "http" if local => Ok(url.to_owned()),
+        _ => Err(AiError::InsecureUrl),
     }
 }
 
@@ -169,5 +168,8 @@ mod tests {
         assert!(super::checked_base("https://api.anthropic.com/").is_ok());
         assert!(super::checked_base("http://localhost:11434/v1").is_ok());
         assert!(super::checked_base("http://example.com/v1").is_err());
+        assert!(super::checked_base("http://localhost.example.com/v1").is_err());
+        assert!(super::checked_base("http://127.0.0.1.evil.com").is_err());
+        assert!(super::checked_base("http://[::1]:11434/v1").is_ok());
     }
 }
