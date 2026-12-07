@@ -5,7 +5,7 @@ import { notifyDataChanged } from "./blocks";
 import {
   back,
   closeFocused,
-  focusPane,
+  focusDirection,
   forward,
   navigate,
   splitFocused,
@@ -192,25 +192,34 @@ export function appCommands(): Command[] {
     },
     {
       id: "split.new",
-      title: "Nouveau split",
+      title: "Nouveau split à droite",
       group: "Splits",
-      keys: ["mod+\\", "ctrl+w v", "ctrl+w s"],
-      run: () => updateLayout(splitFocused),
+      keys: ["mod+\\", "ctrl+w v"],
+      run: () => updateLayout((current) => splitFocused(current, "row")),
     },
     {
-      id: "split.focusLeft",
-      title: "Split de gauche",
+      id: "split.below",
+      title: "Nouveau split en dessous",
       group: "Splits",
-      keys: ["shift+h", "ctrl+w h"],
-      run: thenRefocus(() => updateLayout((current) => focusPane(current, current.focused - 1))),
+      keys: ["mod+shift+\\", "ctrl+w s"],
+      run: () => updateLayout((current) => splitFocused(current, "column")),
     },
-    {
-      id: "split.focusRight",
-      title: "Split de droite",
-      group: "Splits",
-      keys: ["shift+l", "ctrl+w l"],
-      run: thenRefocus(() => updateLayout((current) => focusPane(current, current.focused + 1))),
-    },
+    ...(
+      [
+        ["left", "Split de gauche", "h"],
+        ["down", "Split du dessous", "j"],
+        ["up", "Split du dessus", "k"],
+        ["right", "Split de droite", "l"],
+      ] as const
+    ).map(
+      ([direction, title, key]): Command => ({
+        id: `split.focus.${direction}`,
+        title,
+        group: "Splits",
+        keys: [`shift+${key}`, `ctrl+w ${key}`],
+        run: thenRefocus(() => updateLayout((current) => focusDirection(current, direction))),
+      }),
+    ),
     {
       id: "split.maximize",
       title: "Maximiser / restaurer le split",

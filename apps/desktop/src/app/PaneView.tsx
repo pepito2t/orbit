@@ -36,7 +36,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
         // A click on blank space focuses the pane itself; hand focus to its list or title.
         if (event.target === event.currentTarget) focusPaneElement(props.index);
       }}
-      class="@container relative flex min-w-0 flex-1 flex-col border-l border-border outline-none first:border-l-0 data-[focused]:before:absolute data-[focused]:before:inset-x-0 data-[focused]:before:top-0 data-[focused]:before:h-0.5 data-[focused]:before:bg-accent"
+      class="@container relative flex min-w-0 flex-1 flex-col outline-none data-[focused]:before:absolute data-[focused]:before:inset-x-0 data-[focused]:before:top-0 data-[focused]:before:h-0.5 data-[focused]:before:bg-accent"
     >
       <Show when={moduleId() === "tasks"}>
         <TasksView paneIndex={props.index} focused={focused()} />

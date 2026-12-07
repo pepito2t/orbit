@@ -3,6 +3,7 @@ import {
   back,
   closeFocused,
   currentRoute,
+  focusDirection,
   focusPane,
   forward,
   initialLayout,
@@ -80,11 +81,11 @@ describe("layout panes", () => {
     expect(routeOf(back(layout), 1)).toEqual(docs);
   });
 
-  it("reuses the last pane once four are open", () => {
+  it("reuses the last pane once six are open", () => {
     let layout = initialLayout();
-    for (const id of ["a", "b", "c", "d", "e"]) layout = openInNewPane(layout, block(id));
-    expect(layout.panes).toHaveLength(4);
-    expect(routeOf(layout)).toEqual(block("e"));
+    for (const id of ["a", "b", "c", "d", "e", "f", "g"]) layout = openInNewPane(layout, block(id));
+    expect(layout.panes).toHaveLength(6);
+    expect(routeOf(layout)).toEqual(block("g"));
   });
 
   it("closes the focused pane, focuses a neighbour, never closes the last one", () => {
@@ -129,5 +130,56 @@ describe("parseLayout", () => {
     expect(parsed.panes).toEqual([{ id: "p1", history: [docs], index: 0 }]);
     expect(parsed.focused).toBe(0);
     expect(parsed.maximized).toBe(false);
+  });
+});
+
+describe("split tree", () => {
+  const ids = (layout: Layout) => layout.panes.map((pane) => pane.id);
+  const shape = (node: Layout["tree"]): unknown =>
+    node.type === "pane" ? "pane" : { [node.direction]: node.children.map(shape) };
+
+  it("splits side by side or stacked, and nests", () => {
+    let layout = splitFocused(initialLayout(), "row");
+    expect(shape(layout.tree)).toEqual({ row: ["pane", "pane"] });
+    layout = splitFocused(layout, "column");
+    expect(shape(layout.tree)).toEqual({ row: ["pane", { column: ["pane", "pane"] }] });
+    layout = splitFocused(layout, "column");
+    expect(shape(layout.tree)).toEqual({ row: ["pane", { column: ["pane", "pane", "pane"] }] });
+  });
+
+  it("collapses a split left with one pane when closing", () => {
+    let layout = splitFocused(splitFocused(initialLayout(), "row"), "column");
+    layout = closeFocused(layout);
+    expect(shape(layout.tree)).toEqual({ row: ["pane", "pane"] });
+    layout = closeFocused(layout);
+    expect(shape(layout.tree)).toBe("pane");
+    expect(layout.panes).toHaveLength(1);
+  });
+
+  it("moves focus by direction, like Ctrl-w h/j/k/l", () => {
+    // [ A | B ]
+    //     [ C ]
+    let layout = splitFocused(initialLayout(), "row");
+    layout = splitFocused(layout, "column");
+    const [a, b, c] = ids(layout);
+    const focusedId = (l: Layout) => l.panes[l.focused]?.id;
+    expect(focusedId(layout)).toBe(c);
+    expect(focusedId(focusDirection(layout, "up"))).toBe(b);
+    expect(focusedId(focusDirection(layout, "left"))).toBe(a);
+    expect(focusedId(focusDirection(layout, "right"))).toBe(c);
+    const fromA = focusDirection(layout, "left");
+    expect(focusedId(focusDirection(fromA, "right"))).toBe(b);
+    expect(focusDirection(fromA, "down").focused).toBe(fromA.focused);
+  });
+
+  it("round-trips the tree and lays out old saved layouts side by side", () => {
+    const layout = splitFocused(splitFocused(initialLayout(), "row"), "column");
+    expect(parseLayout(JSON.parse(JSON.stringify(layout)))).toEqual(layout);
+
+    const old = { panes: layout.panes, focused: 0, maximized: false };
+    expect(shape(parseLayout(old).tree)).toEqual({ row: ["pane", "pane", "pane"] });
+
+    const broken = { ...JSON.parse(JSON.stringify(layout)), tree: { type: "pane", id: "ghost" } };
+    expect(shape(parseLayout(broken).tree)).toEqual({ row: ["pane", "pane", "pane"] });
   });
 });

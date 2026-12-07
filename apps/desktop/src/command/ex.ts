@@ -1,5 +1,5 @@
 import { notifyDataChanged } from "../app/blocks";
-import { back, closeFocused, forward, navigate, splitFocused } from "../app/layout";
+import { back, closeFocused, forward, navigate, openInNewPane, splitFocused } from "../app/layout";
 import {
   activeRoute,
   layout,
@@ -133,17 +133,31 @@ export const EX_COMMANDS: ExCommand[] = [
     run: (args) =>
       args ? openByTitle(args, false) : { message: "Usage : :e <titre>", error: true },
   },
-  {
-    names: ["vsplit", "vs", "split", "sp"],
-    usage: ":vs [titre]",
-    description: "Nouveau split (avec ce block)",
-    completesTitles: true,
-    run: (args) => {
-      if (args) return openByTitle(args, true);
-      updateLayout(splitFocused);
-      return {};
-    },
-  },
+  ...(
+    [
+      [["vsplit", "vs", "vnew"], ":vs [titre]", "Split à droite (avec ce block)", "row"],
+      [["split", "sp"], ":sp [titre]", "Split en dessous (avec ce block)", "column"],
+    ] as const
+  ).map(
+    ([names, usage, description, direction]): ExCommand => ({
+      names: [...names],
+      usage,
+      description,
+      completesTitles: true,
+      run: async (args) => {
+        if (!args) {
+          updateLayout((current) => splitFocused(current, direction));
+          return {};
+        }
+        const block = await findBlock(args);
+        if (!block) return { message: `Aucun block ne s'appelle « ${args} ».`, error: true };
+        updateLayout((current) =>
+          openInNewPane(current, { type: "block", id: block.id }, direction),
+        );
+        return {};
+      },
+    }),
+  ),
   {
     names: ["quit", "q", "close", "clo", "wq", "x"],
     usage: ":q",

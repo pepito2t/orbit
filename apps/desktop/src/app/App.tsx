@@ -27,6 +27,7 @@ import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { SplitTree } from "./SplitTree";
 import {
   activeRoute,
   focusPaneElement,
@@ -96,9 +97,6 @@ export function App(): JSX.Element {
     return block ? moduleForKind(block.kind) : "home";
   };
 
-  const visiblePanes = () =>
-    layout.maximized ? layout.panes.filter((_, index) => index === layout.focused) : layout.panes;
-
   return (
     <div class="flex h-full flex-col bg-bg">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
@@ -109,11 +107,12 @@ export function App(): JSX.Element {
             <Sidebar module={activeModule()} />
           </Show>
           <main class="flex min-w-0 flex-1 bg-bg">
-            <For each={visiblePanes()}>
-              {(pane) => (
-                <PaneView pane={pane} index={layout.panes.findIndex((p) => p.id === pane.id)} />
-              )}
-            </For>
+            <Show
+              when={layout.maximized && layout.panes[layout.focused]}
+              fallback={<SplitTree node={layout.tree} />}
+            >
+              {(pane) => <PaneView pane={pane()} index={layout.focused} />}
+            </Show>
           </main>
         </div>
       </div>
