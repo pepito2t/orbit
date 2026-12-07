@@ -78,7 +78,7 @@ export function AgentChat(props: { id: string }): JSX.Element {
                   aria-label="Action à confirmer"
                   class="flex flex-col gap-2 rounded-lg border border-accent/50 bg-accent/5 p-3"
                 >
-                  <p class="font-medium">{describeCall(call.name, call.input)}</p>
+                  <p class="font-medium">{describeCall(call.name, call.input, call.target)}</p>
                   <pre class="max-h-60 overflow-auto rounded bg-elev-2 p-2 text-xs">
                     {call.input}
                   </pre>

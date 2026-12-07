@@ -27,7 +27,14 @@ const view: ChatView = {
       error: false,
     },
   ],
-  pending: [{ id: "t2", name: "create_task", input: '{\n  "title": "Valider le budget"\n}' }],
+  pending: [
+    {
+      id: "t2",
+      name: "create_task",
+      input: '{\n  "title": "Valider le budget"\n}',
+      target: null,
+    },
+  ],
 };
 
 describe("AgentChat", () => {
@@ -71,5 +78,13 @@ describe("AgentChat", () => {
       "Préparer un mail à a@x.com, b@x.com",
     );
     expect(describeCall("create_doc", "not json")).toBe("Créer le doc");
+  });
+
+  it("names the block a change targets", () => {
+    expect(describeCall("update_task", '{"id":"x"}', "Valider le budget")).toBe(
+      "Modifier la tâche « Valider le budget »",
+    );
+    expect(describeCall("append_to_doc", '{"id":"x"}', "Plan")).toBe("Ajouter du texte à « Plan »");
+    expect(describeCall("update_task", '{"id":"x"}', null)).toBe("Modifier une tâche");
   });
 });
