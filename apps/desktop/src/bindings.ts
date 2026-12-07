@@ -6,6 +6,18 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
+	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView[]>("ai_providers", undefined, options),
+	/**  Adds or updates a provider; `key` replaces the stored one when given. */
+	saveAiProvider: (config: ProviderConfig, key: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProviderConfig>("save_ai_provider", { config, key }, options),
+	removeAiProvider: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_ai_provider", { id }, options),
+	agentSkills: (options?: InvokeOptions) => __TAURI_INVOKE<Skill[]>("agent_skills", undefined, options),
+	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
+	agentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("agent_chat", { id }, options),
+	/**  Starts a chat with its first message; returns its id at once, the answer streams in events. */
+	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock }, options),
+	sendAgentMessage: (chatId: string, message: string, context: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, skill, clock }, options),
+	answerAgentCall: (chatId: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_agent_call", { chatId, callId, approve }, options),
+	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
@@ -153,6 +165,26 @@ export type AddressView_Serialize = {
 	address: string,
 };
 
+export type AgentEvent = AgentEvent_Serialize | AgentEvent_Deserialize;
+
+export type AgentEventKind = "text" | "confirm" | "changed" | "draft" | "done" | "error";
+
+export type AgentEvent_Deserialize = {
+	chat_id: string,
+	kind: AgentEventKind,
+	text?: string | null,
+	call?: PendingCall | null,
+	draft?: MailDraft | null,
+};
+
+export type AgentEvent_Serialize = {
+	chat_id: string,
+	kind: AgentEventKind,
+	text: string | null,
+	call: PendingCall | null,
+	draft: MailDraft | null,
+};
+
 /**  What the Settings screen shows about this install, and what an MCP client needs to start it. */
 export type AppInfo = {
 	version: string,
@@ -286,6 +318,55 @@ export type CalendarView_Serialize = {
 	primary: boolean,
 	writable: boolean,
 	selected: boolean,
+};
+
+export type ChatEntry = ChatEntry_Serialize | ChatEntry_Deserialize;
+
+export type ChatEntry_Deserialize = {
+	/**  "user", "assistant" or "tool". */
+	role: string,
+	text: string,
+	tool?: string | null,
+	input?: string | null,
+	error: boolean,
+};
+
+export type ChatEntry_Serialize = {
+	/**  "user", "assistant" or "tool". */
+	role: string,
+	text: string,
+	tool: string | null,
+	input: string | null,
+	error: boolean,
+};
+
+export type ChatView = ChatView_Serialize | ChatView_Deserialize;
+
+export type ChatView_Deserialize = {
+	id: string,
+	title: string,
+	provider: string,
+	model: string,
+	entries: ChatEntry_Deserialize[],
+	running: boolean,
+	pending: PendingCall[],
+};
+
+export type ChatView_Serialize = {
+	id: string,
+	title: string,
+	provider: string,
+	model: string,
+	entries: ChatEntry_Serialize[],
+	running: boolean,
+	pending: PendingCall[],
+};
+
+/**  The user's clock, from the UI: the model needs "today" to read "this week". */
+export type ClientClock = {
+	today: string,
+	zone: string,
+	offset_minutes: number,
 };
 
 /**  What the UI sees when a command fails. Internal details stay in the logs. */
@@ -638,6 +719,13 @@ export type MailAccountView_Serialize = {
 
 export type MailCategory = "signal" | "noise";
 
+export type MailDraft = {
+	to: string,
+	cc: string,
+	subject: string,
+	body: string,
+};
+
 export type MailSecurity = "tls" | "starttls" | "plain";
 
 export type MailView = MailView_Serialize | MailView_Deserialize;
@@ -773,7 +861,33 @@ export type OrbitUser_Serialize = {
 	avatar: string | null,
 };
 
+export type PendingCall = {
+	id: string,
+	name: string,
+	/**  The arguments as the model sent them, shown as is. */
+	input: string,
+};
+
 export type Priority = "low" | "medium" | "high" | "urgent";
+
+export type ProviderConfig = {
+	id: string,
+	label: string,
+	kind: ProviderKind,
+	base_url: string,
+	model: string,
+	/**  Mail is sent to this provider only if the user allowed it. */
+	reads_mail: boolean,
+};
+
+export type ProviderKind = "anthropic" | 
+/**  OpenAI, OpenCode Zen, Ollama, LM Studio… (Chat Completions). */
+"open_ai";
+
+export type ProviderView = {
+	config: ProviderConfig,
+	has_key: boolean,
+};
 
 export type ReadState = "unread" | "read" | "all";
 
@@ -790,6 +904,11 @@ export type SearchResult = {
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
+};
+
+export type Skill = {
+	name: string,
+	instructions: string,
 };
 
 export type StatusView = StatusView_Serialize | StatusView_Deserialize;

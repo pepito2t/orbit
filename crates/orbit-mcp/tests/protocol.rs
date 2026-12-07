@@ -250,3 +250,42 @@ async fn mail_is_never_shared() {
         .await;
     assert!(read.unwrap_err().contains("not shared"));
 }
+
+#[tokio::test]
+async fn in_app_callers_get_the_same_tools_and_checks() {
+    let store = orbit_store::Store::in_memory().await.unwrap();
+    let tools = orbit_mcp::OrbitServer::tools();
+    assert_eq!(tools.len(), 7);
+    let create = tools
+        .iter()
+        .find(|tool| tool.name == "create_task")
+        .unwrap();
+    assert!(create.writes);
+    assert_eq!(create.schema["type"], "object");
+    assert!(
+        !tools
+            .iter()
+            .find(|tool| tool.name == "search_blocks")
+            .unwrap()
+            .writes
+    );
+
+    let server = orbit_mcp::OrbitServer::new(store);
+    let made = server
+        .call(
+            "create_task",
+            serde_json::json!({ "title": "Valider le budget" }),
+        )
+        .await
+        .unwrap();
+    assert!(made.contains("Valider le budget"));
+    let wrong = server
+        .call("create_task", serde_json::json!({ "titre": 3 }))
+        .await
+        .unwrap_err();
+    assert!(wrong.starts_with("invalid input"));
+    assert!(server
+        .call("send_mail", serde_json::json!({}))
+        .await
+        .is_err());
+}

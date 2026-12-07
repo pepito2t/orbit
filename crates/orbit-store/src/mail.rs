@@ -872,6 +872,38 @@ impl SqliteMail {
             .into_mail()
     }
 
+    /// Messages matching a sender (name or address, any case), a period and words in the
+    /// subject or body, newest first; trashed conversations left out.
+    pub async fn search_messages(
+        &self,
+        from: Option<&str>,
+        since: Option<OffsetDateTime>,
+        until: Option<OffsetDateTime>,
+        text: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<StoredMail>, StoreError> {
+        let rows: Vec<MessageRow> = sqlx::query_as(
+            "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
+                    m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
+                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json
+             FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
+             WHERE t.trashed = 0
+               AND (?1 IS NULL OR instr(lower(coalesce(m.from_name, '') || ' ' || m.from_address), lower(?1)) > 0)
+               AND (?2 IS NULL OR m.sent_at >= ?2)
+               AND (?3 IS NULL OR m.sent_at < ?3)
+               AND (?4 IS NULL OR instr(lower(m.subject || ' ' || m.body), lower(?4)) > 0)
+             ORDER BY m.sent_at DESC, m.id LIMIT ?5",
+        )
+        .bind(from.map(str::trim).filter(|value| !value.is_empty()))
+        .bind(since.map(to_millis))
+        .bind(until.map(to_millis))
+        .bind(text.map(str::trim).filter(|value| !value.is_empty()))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(MessageRow::into_mail).collect()
+    }
+
     pub async fn thread_category(&self, thread: Uuid) -> Result<Option<String>, StoreError> {
         let row: Option<(String,)> =
             sqlx::query_as("SELECT category FROM mail_threads WHERE block_id = ?")

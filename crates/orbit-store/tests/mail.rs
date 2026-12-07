@@ -610,3 +610,59 @@ async fn threads_can_be_listed_for_one_account() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn messages_are_found_by_sender_period_and_words() {
+    let (store, account) = setup().await;
+    let mut camille = mail(1, "c1@x", "c1@x", "Camille.Roy@x.com", 0);
+    camille.from.name = Some("Camille Roy".into());
+    camille.body = "Le budget est à valider".into();
+    store.mail().ingest(account, &camille).await.unwrap();
+    store
+        .mail()
+        .ingest(
+            account,
+            &mail(2, "c2@x", "c2@x", "camille.roy@x.com", 60 * 24 * 10),
+        )
+        .await
+        .unwrap();
+    store
+        .mail()
+        .ingest(account, &mail(3, "o@x", "o@x", "other@x.com", 5))
+        .await
+        .unwrap();
+    let at = |minutes: i64| {
+        Some(OffsetDateTime::from_unix_timestamp(1_796_634_000 + minutes * 60).unwrap())
+    };
+
+    let by_name = store
+        .mail()
+        .search_messages(Some("camille"), None, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(by_name.len(), 2, "name or address, any case");
+    let week = store
+        .mail()
+        .search_messages(Some("CAMILLE"), at(-1), at(60 * 24 * 7), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        week.iter()
+            .map(|m| m.message_id.clone().unwrap())
+            .collect::<Vec<_>>(),
+        ["c1@x"]
+    );
+    let words = store
+        .mail()
+        .search_messages(None, None, None, Some("BUDGET est"), 10)
+        .await
+        .unwrap();
+    assert_eq!(words.len(), 1);
+    store.mail().trash_thread(week[0].thread_id).await.unwrap();
+    assert!(store
+        .mail()
+        .search_messages(None, None, None, Some("budget est"), 10)
+        .await
+        .unwrap()
+        .is_empty());
+}

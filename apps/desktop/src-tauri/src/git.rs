@@ -29,6 +29,18 @@ async fn registered(store: &Store, path: &str) -> Result<PathBuf, CommandError> 
         .ok_or_else(|| CommandError::invalid("Ce dépôt n'est pas dans Orbit."))
 }
 
+/// A path relative to the repository that stays inside it (`--no-index` would read anything).
+fn is_inside(file: &str) -> bool {
+    let path = std::path::Path::new(file);
+    !file.is_empty()
+        && path.components().all(|part| {
+            matches!(
+                part,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        })
+}
+
 fn git_error(error: GitError) -> CommandError {
     match error {
         // git's own words: what to do is in them (conflict, rejected push…).
@@ -241,6 +253,9 @@ pub async fn git_diff(
     untracked: bool,
 ) -> Result<DiffView, CommandError> {
     let path = registered(&store, &repo).await?;
+    if !is_inside(&file) {
+        return Err(CommandError::invalid("Chemin hors du dépôt."));
+    }
     Ok(diff_view(
         with_repo(path, move |repo| repo.diff(&file, staged, untracked)).await?,
     ))
@@ -467,6 +482,14 @@ pub async fn git_remote(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn diff_paths_stay_inside_the_repository() {
+        assert!(super::is_inside("src/main.rs"));
+        assert!(!super::is_inside("/etc/passwd"));
+        assert!(!super::is_inside("../secret"));
+        assert!(!super::is_inside("a/../../b"));
+    }
+
     #[test]
     fn branch_names_cannot_smuggle_options() {
         assert!(super::valid_branch("feature/sync"));

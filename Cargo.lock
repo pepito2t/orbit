@@ -4050,6 +4050,7 @@ dependencies = [
  "base64 0.22.1",
  "keyring",
  "notify",
+ "orbit-ai",
  "orbit-calendar",
  "orbit-core",
  "orbit-docs",

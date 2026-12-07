@@ -88,7 +88,7 @@ impl SqliteBlocks {
         let rows: Vec<BlockRow> = sqlx::query_as(
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
-             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread')
+             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat')
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )

@@ -1,0 +1,140 @@
+//! Agent chats. The block (kind `agent_chat`) makes a chat searchable and mentionable; the
+//! provider-native history lives here and is replayed as is. Never synced, never shared with
+//! MCP: tool results quote mail.
+
+use orbit_core::{BlockKind, OffsetDateTime, Uuid};
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::codec::{from_millis, to_millis};
+use crate::{workspace, Store, StoreError};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentChat {
+    pub block_id: Uuid,
+    /// Fixed for the chat's life: a history only makes sense to the provider that wrote it.
+    pub provider_id: String,
+    pub model: String,
+    pub history: Vec<Value>,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(sqlx::FromRow)]
+struct ChatRow {
+    provider_id: String,
+    model: String,
+    history: String,
+    created_at: i64,
+}
+
+#[derive(Clone)]
+pub struct SqliteAgents {
+    pool: SqlitePool,
+}
+
+impl SqliteAgents {
+    pub(crate) fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    pub async fn chat(&self, id: Uuid) -> Result<Option<AgentChat>, StoreError> {
+        let row: Option<ChatRow> = sqlx::query_as(
+            "SELECT provider_id, model, history, created_at FROM agent_chats WHERE block_id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(AgentChat {
+                block_id: id,
+                provider_id: row.provider_id,
+                model: row.model,
+                history: serde_json::from_str(&row.history)?,
+                created_at: from_millis(row.created_at)?,
+            })
+        })
+        .transpose()
+    }
+
+    pub async fn save_history(&self, id: Uuid, history: &[Value]) -> Result<(), StoreError> {
+        let now = to_millis(OffsetDateTime::now_utc());
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("UPDATE agent_chats SET history = ? WHERE block_id = ?")
+            .bind(serde_json::to_string(history)?)
+            .bind(id.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("UPDATE blocks SET updated_at = ? WHERE id = ?")
+            .bind(now)
+            .bind(id.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    async fn insert(
+        &self,
+        id: Uuid,
+        provider_id: &str,
+        model: &str,
+        created_at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO agent_chats (block_id, provider_id, model, history, created_at)
+             VALUES (?, ?, ?, '[]', ?)",
+        )
+        .bind(id.to_string())
+        .bind(provider_id)
+        .bind(model)
+        .bind(to_millis(created_at))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The words of the conversation (not tool results), for search.
+    pub async fn chat_text(&self, id: Uuid) -> Result<String, StoreError> {
+        Ok(self
+            .chat(id)
+            .await?
+            .map(|chat| conversation_text(&chat.history))
+            .unwrap_or_default())
+    }
+}
+
+/// Creates the chat's block and its empty history.
+pub async fn create_chat(
+    store: &Store,
+    title: &str,
+    provider_id: &str,
+    model: &str,
+) -> Result<Uuid, StoreError> {
+    let block = workspace::create_block(store, BlockKind::AgentChat, title).await?;
+    store
+        .agents()
+        .insert(block.id, provider_id, model, block.created_at)
+        .await?;
+    Ok(block.id)
+}
+
+/// Visible text of user and assistant messages, in both wire formats.
+pub fn conversation_text(history: &[Value]) -> String {
+    let mut text = Vec::new();
+    for message in history {
+        if !matches!(message["role"].as_str(), Some("user" | "assistant")) {
+            continue;
+        }
+        match &message["content"] {
+            Value::String(words) => text.push(words.clone()),
+            Value::Array(blocks) => text.extend(
+                blocks
+                    .iter()
+                    .filter(|block| block["type"] == "text")
+                    .filter_map(|block| block["text"].as_str().map(str::to_owned)),
+            ),
+            _ => {}
+        }
+    }
+    text.join("\n")
+}

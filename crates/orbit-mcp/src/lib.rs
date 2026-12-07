@@ -330,7 +330,11 @@ impl OrbitServer {
 
 /// Mail stays on this machine: Claude never reads it through MCP.
 fn is_private(kind: BlockKind) -> bool {
-    matches!(kind, BlockKind::MailThread | BlockKind::Mail)
+    // Agent chats quote mail and other private text.
+    matches!(
+        kind,
+        BlockKind::MailThread | BlockKind::Mail | BlockKind::AgentChat
+    )
 }
 
 const PRIVATE_MAIL: &str = "mail is not shared with MCP clients";
@@ -578,6 +582,57 @@ impl OrbitServer {
             self.save_markdown(id, updated).await?;
         }
         json(&BlockOut::from(self.summary(id).await?))
+    }
+}
+
+/// A tool as described to MCP clients: name, description, JSON Schema of its input.
+pub struct ToolDescription {
+    pub name: String,
+    pub description: String,
+    pub schema: serde_json::Value,
+    /// Changes the workspace (an in-app agent asks the user first).
+    pub writes: bool,
+}
+
+const WRITING_TOOLS: [&str; 4] = ["create_task", "update_task", "create_doc", "append_to_doc"];
+
+impl OrbitServer {
+    /// The tools this server offers, for an in-app agent that calls them directly.
+    pub fn tools() -> Vec<ToolDescription> {
+        Self::tool_router()
+            .list_all()
+            .into_iter()
+            .map(|tool| ToolDescription {
+                writes: WRITING_TOOLS.contains(&tool.name.as_ref()),
+                name: tool.name.into_owned(),
+                description: tool
+                    .description
+                    .map(|text| text.into_owned())
+                    .unwrap_or_default(),
+                schema: serde_json::Value::Object((*tool.input_schema).clone()),
+            })
+            .collect()
+    }
+
+    /// Runs a tool by name, its input checked against the tool's argument type.
+    pub async fn call(&self, name: &str, input: serde_json::Value) -> Result<String, String> {
+        fn args<T: serde::de::DeserializeOwned>(
+            input: serde_json::Value,
+        ) -> Result<Parameters<T>, String> {
+            serde_json::from_value(input)
+                .map(Parameters)
+                .map_err(|error| format!("invalid input: {error}"))
+        }
+        match name {
+            "search_blocks" => self.search_blocks(args(input)?).await,
+            "read_block" => self.read_block(args(input)?).await,
+            "list_tasks" => self.list_tasks(args(input)?).await,
+            "create_task" => self.create_task(args(input)?).await,
+            "update_task" => self.update_task(args(input)?).await,
+            "create_doc" => self.create_doc(args(input)?).await,
+            "append_to_doc" => self.append_to_doc(args(input)?).await,
+            other => Err(format!("unknown tool {other}")),
+        }
     }
 }
 

@@ -188,6 +188,8 @@ pub async fn take_index_batch(
         }
         let body = if block.kind == BlockKind::MailThread {
             store.mail().thread_text(block.id).await?
+        } else if block.kind == BlockKind::AgentChat {
+            store.agents().chat_text(block.id).await?
         } else {
             store
                 .docs()

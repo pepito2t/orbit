@@ -299,9 +299,8 @@ async fn an_open_call_is_closed_before_continuing_and_the_turn_cap_holds() {
         json!({ "role": "user", "content": [{ "type": "text", "text": "Crée une tâche" }] }),
         json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "open", "name": "create_task", "input": { "title": "x" } }] }),
     ];
+    assert!(provider.close_dangling(&mut history));
     provider.push_user(&mut history, "Finalement non.");
-    // push_user merged into nothing (last is assistant): it added a user turn after the open call.
-    history.remove(2);
     let limits = Limits {
         max_iterations: 3,
         ..Limits::default()
@@ -319,6 +318,10 @@ async fn an_open_call_is_closed_before_continuing_and_the_turn_cap_holds() {
     assert_eq!(outcome, Outcome::IterationCap);
     let first = &script.requests.lock().unwrap()[0];
     assert_eq!(first["messages"][2]["content"][0]["tool_use_id"], "open");
+    assert_eq!(
+        first["messages"][2]["content"][1]["text"], "Finalement non.",
+        "one user turn: the results, then the words"
+    );
     assert!(
         host.tasks.lock().unwrap().is_empty(),
         "the open write was never run"

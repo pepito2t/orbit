@@ -133,6 +133,25 @@ impl Provider {
         }
     }
 
+    /// Answers calls left open (the app quit while a confirmation was shown) as cancelled, so
+    /// the history is valid again. Call it before adding the user's next words.
+    pub fn close_dangling(&self, history: &mut Vec<Value>) -> bool {
+        let open = self.dangling(history);
+        if open.is_empty() {
+            return false;
+        }
+        let closed: Vec<ToolOutcome> = open
+            .into_iter()
+            .map(|id| ToolOutcome {
+                id,
+                content: "Annulé : l'app a été fermée avant la réponse.".into(),
+                is_error: true,
+            })
+            .collect();
+        self.push_results(history, &closed);
+        true
+    }
+
     /// Tool calls of the last assistant turn that never got a result (the app quit while a
     /// confirmation was open). The provider refuses such a history: answer them first.
     pub fn dangling(&self, history: &[Value]) -> Vec<String> {

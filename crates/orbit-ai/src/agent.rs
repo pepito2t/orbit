@@ -93,14 +93,7 @@ pub async fn run_agent(
     limits: Limits,
     cancel: &Notify,
 ) -> Result<Outcome, AiError> {
-    // A call left open (the app quit while asking) makes the history invalid: close it.
-    let open = provider.dangling(history);
-    if !open.is_empty() {
-        let closed: Vec<ToolOutcome> = open
-            .iter()
-            .map(|id| error(id, "Annulé : l'app a été fermée avant la réponse."))
-            .collect();
-        provider.push_results(history, &closed);
+    if provider.close_dangling(history) {
         host.saved(history).await;
     }
     let specs = host.specs();
