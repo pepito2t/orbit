@@ -49,3 +49,8 @@ const normalize = (markdown: string) => markdown.replace(/\r\n/g, "\n").trimEnd(
 export function roundTripsExactly(original: string, rewritten: string): boolean {
   return normalize(original) === normalize(rewritten);
 }
+
+/** The editor writes `\n`; a note read with CRLF line endings is written back with them. */
+export function withLineEnding(markdown: string, lineEnding: string): string {
+  return lineEnding === "\r\n" ? markdown.replace(/\r?\n/g, "\r\n") : markdown;
+}

@@ -442,6 +442,11 @@ export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;
 export type DocPayload_Deserialize = {
 	/**  Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc. */
 	snapshot?: number[] | null,
+	/**
+	 *  Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
+	 *  editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+	 */
+	base_snapshot?: number[] | null,
 	markdown: string,
 	vault?: VaultDocInfo | null,
 	/**
@@ -455,6 +460,11 @@ export type DocPayload_Deserialize = {
 export type DocPayload_Serialize = {
 	/**  Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc. */
 	snapshot: number[] | null,
+	/**
+	 *  Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
+	 *  editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+	 */
+	base_snapshot: number[] | null,
 	markdown: string,
 	vault: VaultDocInfo | null,
 	/**

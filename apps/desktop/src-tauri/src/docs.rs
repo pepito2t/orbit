@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
@@ -15,6 +16,9 @@ use crate::error::CommandError;
 pub struct DocPayload {
     /// Loro snapshot of an Orbit doc; `None` for a new doc or a vault doc.
     pub snapshot: Option<Vec<u8>>,
+    /// Without `snapshot`, the history the Markdown was written over (Claude through MCP): the
+    /// editor applies the Markdown on top of it, so merging with other devices duplicates nothing.
+    pub base_snapshot: Option<Vec<u8>>,
     pub markdown: String,
     pub vault: Option<VaultDocInfo>,
     /// Version of an Orbit doc's stored body (its save time, in ms); `save_doc` refuses to
@@ -84,25 +88,28 @@ pub(crate) async fn vault_location(
     }))
 }
 
+pub(crate) type StemIndex = HashMap<String, Uuid>;
+
 /// Case-insensitive file-name → block index of one vault, as Obsidian resolves `[[links]]`.
-pub(crate) async fn stem_index(
-    store: &Store,
-    vault: Uuid,
-) -> Result<Vec<(String, Uuid)>, CommandError> {
-    Ok(store
-        .vaults()
-        .files(vault)
-        .await?
-        .iter()
-        .map(|file| (file.stem().to_lowercase(), file.block_id))
-        .collect())
+pub(crate) fn stems_of(files: &[VaultFile]) -> StemIndex {
+    let mut stems = StemIndex::with_capacity(files.len());
+    for file in files {
+        stems
+            .entry(file.stem().to_lowercase())
+            .or_insert(file.block_id);
+    }
+    stems
+}
+
+pub(crate) async fn stem_index(store: &Store, vault: Uuid) -> Result<StemIndex, CommandError> {
+    Ok(stems_of(&store.vaults().files(vault).await?))
 }
 
 /// Links of a vault note, read from its Markdown.
 pub(crate) fn resolve_links(
     source: Uuid,
     markdown: &str,
-    stems: &[(String, Uuid)],
+    stems: &StemIndex,
     now: OffsetDateTime,
 ) -> Vec<Link> {
     extract_links(markdown)
@@ -110,10 +117,7 @@ pub(crate) fn resolve_links(
         .filter_map(|link| {
             let target = match link.target {
                 LinkTarget::Block(id) => id,
-                LinkTarget::Wiki(name) => {
-                    let name = name.to_lowercase();
-                    stems.iter().find(|(stem, _)| *stem == name)?.1
-                }
+                LinkTarget::Wiki(name) => *stems.get(&name.to_lowercase())?,
             };
             Link::new(source, target, link.context, now).ok()
         })
@@ -131,8 +135,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
             .into_iter()
             .filter_map(|link| match link.target {
                 LinkTarget::Wiki(name) => {
-                    let lower = name.to_lowercase();
-                    let block_id = stems.iter().find(|(stem, _)| *stem == lower)?.1;
+                    let block_id = *stems.get(&name.to_lowercase())?;
                     Some(WikiTarget { name, block_id })
                 }
                 LinkTarget::Block(_) => None,
@@ -140,6 +143,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
             .collect();
         return Ok(DocPayload {
             snapshot: None,
+            base_snapshot: None,
             markdown,
             version: None,
             vault: Some(VaultDocInfo {
@@ -151,18 +155,21 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
         });
     }
     let content = store.docs().get(id).await?;
+    let base_snapshot = match &content {
+        Some(content) if content.snapshot.is_none() => store.docs().base_snapshot(id).await?,
+        _ => None,
+    };
     Ok(DocPayload {
         snapshot: content.as_ref().and_then(|c| c.snapshot.clone()),
+        base_snapshot,
         version: content.as_ref().map(|c| version_of(c.updated_at)),
         markdown: content.map(|c| c.markdown).unwrap_or_default(),
         vault: None,
     })
 }
 
-fn version_of(time: OffsetDateTime) -> i64 {
-    // Same millisecond precision as the store, so a version read back compares equal.
-    (time.unix_timestamp_nanos() / 1_000_000) as i64
-}
+// Same millisecond precision as the store, so a version read back compares equal.
+use orbit_store::to_millis as version_of;
 
 // shortcut: the Loro snapshot crosses IPC as a JSON number array; switch to raw bytes if docs get big.
 #[tauri::command]
@@ -175,7 +182,26 @@ pub async fn save_doc(
     mentions: Vec<MentionInput>,
     expected_modified_ms: Option<f64>,
 ) -> Result<Option<f64>, CommandError> {
-    let mut block = store
+    write_doc(
+        &store,
+        id,
+        snapshot,
+        markdown,
+        mentions,
+        expected_modified_ms,
+    )
+    .await
+}
+
+pub(crate) async fn write_doc(
+    store: &Store,
+    id: Uuid,
+    snapshot: Option<Vec<u8>>,
+    markdown: String,
+    mentions: Vec<MentionInput>,
+    expected_modified_ms: Option<f64>,
+) -> Result<Option<f64>, CommandError> {
+    store
         .blocks()
         .get(id)
         .await?
@@ -187,7 +213,7 @@ pub async fn save_doc(
         .collect();
 
     let written_ms;
-    let snapshot = match vault_location(&store, id).await? {
+    let snapshot = match vault_location(store, id).await? {
         Some(mut location) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
@@ -213,10 +239,11 @@ pub async fn save_doc(
                 .get(id)
                 .await?
                 .map(|c| version_of(c.updated_at));
-            if let (Some(stored), Some(expected)) = (stored, expected_modified_ms) {
-                if stored as f64 != expected {
-                    return Err(CommandError::Conflict);
-                }
+            // A body this editor never saw (Claude appended to a doc never saved here) is newer.
+            match (stored, expected_modified_ms) {
+                (Some(stored), Some(expected)) if stored as f64 == expected => {}
+                (Some(_), _) => return Err(CommandError::Conflict),
+                (None, _) => {}
             }
             written_ms = Some(version_of(now) as f64);
             snapshot
@@ -230,9 +257,10 @@ pub async fn save_doc(
         updated_at: now,
     };
     store.docs().save(&content, &links).await?;
-    block.updated_at = now;
-    store.blocks().update(&block).await?;
-    mark_seen(&store).await;
+    store.blocks().touch(id, now).await?;
+    // The user's own edit is not news to them: keep it out of the unread feed.
+    store.mark_read(id).await?;
+    mark_seen(store).await;
     Ok(written_ms)
 }
 
@@ -316,7 +344,7 @@ pub async fn import_markdown(
     let now = OffsetDateTime::now_utc();
     let block = Block::new(BlockKind::Doc, title, now);
     store.blocks().insert(&block).await?;
-    let links = resolve_links(block.id, &body, &[], now);
+    let links = resolve_links(block.id, &body, &StemIndex::new(), now);
     let content = DocContent {
         block_id: block.id,
         snapshot: None,
@@ -386,7 +414,7 @@ mod tests {
     fn wikilinks_resolve_by_name_ignoring_case() {
         let source = Uuid::now_v7();
         let plan = Uuid::now_v7();
-        let stems = vec![("plan".to_owned(), plan)];
+        let stems = StemIndex::from([("plan".to_owned(), plan)]);
         let links = resolve_links(
             source,
             "see [[Plan]] and [[Missing]]",
@@ -397,5 +425,57 @@ mod tests {
             links.iter().map(|l| l.target).collect::<Vec<_>>(),
             vec![plan]
         );
+    }
+
+    async fn store_with_doc() -> (Store, Uuid) {
+        let store = Store::in_memory().await.unwrap();
+        let block = Block::new(BlockKind::Doc, "Plan", OffsetDateTime::now_utc());
+        store.blocks().insert(&block).await.unwrap();
+        (store, block.id)
+    }
+
+    async fn claude_writes(store: &Store, id: Uuid, markdown: &str) -> f64 {
+        let content = DocContent {
+            block_id: id,
+            snapshot: None,
+            markdown: markdown.into(),
+            updated_at: OffsetDateTime::now_utc(),
+        };
+        store.docs().save(&content, &[]).await.unwrap();
+        version_of(content.updated_at) as f64
+    }
+
+    #[tokio::test]
+    async fn a_body_written_before_the_first_save_is_a_conflict() {
+        let (store, id) = store_with_doc().await;
+        // The editor opened an empty doc (no version), then Claude appended through MCP.
+        let version = claude_writes(&store, id, "Ajouté par Claude").await;
+        let result = write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None).await;
+        assert!(matches!(result, Err(CommandError::Conflict)));
+        let kept = store.docs().get(id).await.unwrap().unwrap();
+        assert_eq!(kept.markdown, "Ajouté par Claude");
+
+        let saved = write_doc(
+            &store,
+            id,
+            Some(vec![1]),
+            "Tapé".into(),
+            vec![],
+            Some(version),
+        )
+        .await
+        .unwrap();
+        assert!(saved.is_some());
+    }
+
+    #[tokio::test]
+    async fn saving_keeps_the_doc_read() {
+        let (store, id) = store_with_doc().await;
+        store.mark_read(id).await.unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None)
+            .await
+            .unwrap();
+        assert!(!store.unread_ids().await.unwrap().contains(&id));
     }
 }

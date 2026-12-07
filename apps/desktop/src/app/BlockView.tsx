@@ -57,11 +57,13 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     ({ id }) => commands.getDoc(id),
   );
 
-  // Opening a block marks it read for the Home feed.
+  // Opening a block marks it read for the Home feed, and so does each change seen while open.
   let markedRead: string | null = null;
   createEffect(() => {
-    if (summary.state === "ready" && ready(summary) && markedRead !== props.id) {
-      markedRead = props.id;
+    const block = summary.state === "ready" ? ready(summary)?.block : undefined;
+    const seen = block ? `${block.id}@${block.updated_at}` : null;
+    if (seen && markedRead !== seen) {
+      markedRead = seen;
       commands
         .markRead(props.id)
         .catch((error: unknown) => console.warn("mark_read failed", error));
