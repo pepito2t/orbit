@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
 import { notifyDataChanged } from "./blocks";
-import { ModuleView } from "./ModuleView";
+import { BlockPreview, ModuleView, previewLines } from "./ModuleView";
 
 const doc = (id: string, title: string): Block_Serialize => ({
   id,
@@ -33,5 +33,49 @@ describe("ModuleView", () => {
     notifyDataChanged();
     await waitFor(() => expect(list.textContent).toContain("Nouveau doc"));
     expect(selected()).toContain("Charlie");
+  });
+
+  it("previews a doc's first lines as plain text", async () => {
+    mockIPC((command) =>
+      command === "get_doc"
+        ? { markdown: "# Plan\n\n- [ ] **Livrer** la [démo](https://x.test)\n<b>brut</b>" }
+        : null,
+    );
+    render(() => <BlockPreview block={doc("a", "Alpha")} />);
+    await screen.findByText("Livrer la démo");
+    expect(screen.getByText("Plan").tagName).toBe("P");
+    expect(screen.getByText("<b>brut</b>")).toBeTruthy();
+  });
+
+  it("previews the last exchange of an agent conversation", async () => {
+    mockIPC((command) =>
+      command === "agent_chat"
+        ? {
+            entries: [
+              { role: "user", text: "Bonjour", tool: null, input: null, error: false },
+              { role: "assistant", text: "Salut", tool: null, input: null, error: false },
+              { role: "user", text: "Résume mes mails", tool: null, input: null, error: false },
+              { role: "tool", text: "{}", tool: "search", input: null, error: false },
+              {
+                role: "assistant",
+                text: "Trois mails urgents.",
+                tool: null,
+                input: null,
+                error: false,
+              },
+            ],
+          }
+        : null,
+    );
+    render(() => <BlockPreview block={{ ...doc("c", "Chat"), kind: "agent_chat" }} />);
+    await screen.findByText("Trois mails urgents.");
+    expect(screen.getByText("Résume mes mails")).toBeTruthy();
+    expect(screen.queryByText("Bonjour")).toBeNull();
+  });
+
+  it("keeps at most the first lines", () => {
+    const text = Array.from({ length: 40 }, (_, index) => `Ligne ${index}`).join("\n\n");
+    expect(previewLines(text)).toHaveLength(15);
+    expect(previewLines("```ts\ncode\n```\n---\n> Citation", 5)).toEqual(["code", "Citation"]);
   });
 });

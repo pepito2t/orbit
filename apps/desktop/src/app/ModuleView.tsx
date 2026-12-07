@@ -1,4 +1,12 @@
-import { createEffect, createMemo, createResource, createSignal, type JSX, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Show,
+} from "solid-js";
 import { commands } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -12,6 +20,7 @@ import {
   ready,
 } from "./blocks";
 import type { ModuleId } from "./layout";
+import { personName } from "./mail";
 import { moduleMeta } from "./modules";
 import { focusPaneIfIdle } from "./state";
 import { RowIcon } from "./tasks";
@@ -94,21 +103,83 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
   );
 }
 
+const PREVIEW_LINES = 15;
+
+/** The first lines of Markdown or mail text as plain lines: no markup, no blank lines. */
+export function previewLines(text: string, max = PREVIEW_LINES): string[] {
+  return text
+    .split("\n")
+    .filter((line) => !/^\s*(`{3}|~{3}|-{3,}\s*$|\*{3,}\s*$)/.test(line))
+    .map((line) =>
+      line
+        .replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+\.\s+)/, "")
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/(\*\*|__|`)/g, "")
+        .trim(),
+    )
+    .filter((line) => line !== "")
+    .slice(0, max)
+    .map((line) => (line.length > 200 ? `${line.slice(0, 200)}…` : line));
+}
+
+interface PreviewPart {
+  label?: string;
+  lines: string[];
+}
+
+async function loadPreview(block: Block): Promise<PreviewPart[]> {
+  if (block.kind === "doc" || block.kind === "task") {
+    return [{ lines: previewLines((await commands.getDoc(block.id)).markdown) }];
+  }
+  if (block.kind === "mail_thread") {
+    const last = (await commands.mailThread(block.id)).at(-1);
+    if (!last) return [];
+    return [
+      { label: last.outgoing ? "Moi" : personName(last.from), lines: previewLines(last.body, 8) },
+    ];
+  }
+  if (block.kind === "agent_chat") {
+    const entries = (await commands.agentChat(block.id)).entries;
+    const asked = entries.map((entry) => entry.role).lastIndexOf("user");
+    if (asked === -1) return [];
+    const answer = entries
+      .slice(asked + 1)
+      .filter((entry) => entry.role === "assistant")
+      .at(-1);
+    return [
+      { label: "Toi", lines: previewLines(entries[asked]?.text ?? "", 4) },
+      ...(answer ? [{ label: "Agent", lines: previewLines(answer.text, 10) }] : []),
+    ];
+  }
+  return [];
+}
+
 export function BlockPreview(props: { block: Block }): JSX.Element {
   const meta = () => KIND_META[props.block.kind];
+  const [content] = createResource(
+    () => ({ block: props.block, version: dataVersion() }),
+    ({ block }) => loadPreview(block),
+  );
   return (
-    <div class="flex w-full flex-col gap-4 p-8">
+    <div class="flex min-h-0 w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
         <BlockIcon kind={props.block.kind} size={14} />
         {meta().label}
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{displayTitle(props.block)}</h2>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-        <dt class="text-muted">Créé</dt>
-        <dd>{relativeTime(new Date(props.block.created_at))}</dd>
-        <dt class="text-muted">Modifié</dt>
-        <dd>{relativeTime(new Date(props.block.updated_at))}</dd>
-      </dl>
+      <p class="text-xs text-muted">Modifié {relativeTime(new Date(props.block.updated_at))}</p>
+      <div class="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <For each={ready(content)}>
+          {(part) => (
+            <section class="flex flex-col gap-1.5">
+              <Show when={part.label}>
+                <h3 class="text-xs font-medium text-muted">{part.label}</h3>
+              </Show>
+              <For each={part.lines}>{(line) => <p class="leading-relaxed">{line}</p>}</For>
+            </section>
+          )}
+        </For>
+      </div>
       <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <span class="flex items-center gap-1.5">
           <Shortcut keys="enter" /> Ouvrir
