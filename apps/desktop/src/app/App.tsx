@@ -20,6 +20,7 @@ import { Kbd } from "../ui/Kbd";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
+import { EventDialog } from "./EventDialog";
 import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
@@ -158,6 +159,7 @@ export function App(): JSX.Element {
       <CommandLine />
       <CreateDialog />
       <MailCompose />
+      <EventDialog />
     </div>
   );
 }

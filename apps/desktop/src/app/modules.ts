@@ -1,3 +1,4 @@
+import CalendarDays from "lucide-solid/icons/calendar-days";
 import FileText from "lucide-solid/icons/file-text";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
@@ -46,6 +47,15 @@ export const MODULES: ModuleMeta[] = [
     kind: "mail_thread",
     creates: null,
     emptyHint: "Aucune conversation.",
+  },
+  {
+    id: "calendar",
+    label: "Calendrier",
+    icon: CalendarDays,
+    goKeys: "g c",
+    kind: null,
+    creates: null,
+    emptyHint: "Rien de prévu.",
   },
   {
     id: "docs",

@@ -385,7 +385,7 @@ const DELIVERIES: { value: Delivery; label: string; hint: string }[] = [
   { value: "muted", label: "Muet", hint: "Rien" },
 ];
 
-const SOURCES: { key: "task_due" | "mail"; title: string; hint: string }[] = [
+const SOURCES: { key: "task_due" | "mail" | "events"; title: string; hint: string }[] = [
   {
     key: "task_due",
     title: "Échéances des tâches",
@@ -395,6 +395,11 @@ const SOURCES: { key: "task_due" | "mail"; title: string; hint: string }[] = [
     key: "mail",
     title: "Nouveaux mails",
     hint: "Seulement le Signal non lu ; le Noise ne notifie jamais.",
+  },
+  {
+    key: "events",
+    title: "Événements du calendrier",
+    hint: "10 minutes avant le début ; jamais pour un événement refusé ou annulé.",
   },
 ];
 

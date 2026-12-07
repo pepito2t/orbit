@@ -96,6 +96,15 @@ export const commands = {
 	/**  `None` turns sync off. Only HTTPS, except to this machine (a local test server). */
 	setSyncUrl: (url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_url", { url }, options),
 	syncNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_now", undefined, options),
+	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
+	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
+	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
+	/**  Events overlapping `[from, to)` (RFC 3339), of every account or one. */
+	events: (from: string, to: string, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events", { from, to, account }, options),
+	syncCalendarNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_calendar_now", undefined, options),
+	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("create_event", { calendar, draft }, options),
+	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("update_event", { calendar, id, draft }, options),
+	deleteEvent: (calendar: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { calendar, id }, options),
 };
 
 /* Types */
@@ -182,6 +191,50 @@ export type Block_Serialize = {
 	done_at: string | null,
 };
 
+export type CalendarAccountView = CalendarAccountView_Serialize | CalendarAccountView_Deserialize;
+
+export type CalendarAccountView_Deserialize = {
+	account_id: string,
+	name: string,
+	email: string,
+	avatar?: string | null,
+	/**  Signed in with Google and the calendar permission granted. */
+	enabled: boolean,
+	error?: string | null,
+};
+
+export type CalendarAccountView_Serialize = {
+	account_id: string,
+	name: string,
+	email: string,
+	avatar: string | null,
+	/**  Signed in with Google and the calendar permission granted. */
+	enabled: boolean,
+	error: string | null,
+};
+
+export type CalendarView = CalendarView_Serialize | CalendarView_Deserialize;
+
+export type CalendarView_Deserialize = {
+	id: string,
+	account_id: string,
+	name: string,
+	color?: string | null,
+	primary: boolean,
+	writable: boolean,
+	selected: boolean,
+};
+
+export type CalendarView_Serialize = {
+	id: string,
+	account_id: string,
+	name: string,
+	color: string | null,
+	primary: boolean,
+	writable: boolean,
+	selected: boolean,
+};
+
 /**  What the UI sees when a command fails. Internal details stay in the logs. */
 export type CommandError = { kind: "Internal" } | { kind: "NotFound" } | 
 /**  A vault file changed on disk since it was loaded; the UI reloads it. */
@@ -251,6 +304,84 @@ export type Draft_Serialize = {
 };
 
 export type DueState = "today" | "overdue";
+
+/**
+ *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
+ *  last day `end_date`, both `YYYY-MM-DD` (inclusive here; Google wants the day after).
+ */
+export type EventDraft = EventDraft_Serialize | EventDraft_Deserialize;
+
+/**
+ *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
+ *  last day `end_date`, both `YYYY-MM-DD` (inclusive here; Google wants the day after).
+ */
+export type EventDraft_Deserialize = {
+	title: string,
+	description?: string | null,
+	location?: string | null,
+	all_day: boolean,
+	start: string,
+	end: string,
+};
+
+/**
+ *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
+ *  last day `end_date`, both `YYYY-MM-DD` (inclusive here; Google wants the day after).
+ */
+export type EventDraft_Serialize = {
+	title: string,
+	description: string | null,
+	location: string | null,
+	all_day: boolean,
+	start: string,
+	end: string,
+};
+
+export type EventView = EventView_Serialize | EventView_Deserialize;
+
+export type EventView_Deserialize = {
+	calendar_id: string,
+	calendar_name: string,
+	color?: string | null,
+	account_id: string,
+	id: string,
+	title: string,
+	description?: string | null,
+	location?: string | null,
+	/**  Timed events: RFC 3339 instants. All-day: `start_date`, `end_date` (exclusive). */
+	start?: string | null,
+	end?: string | null,
+	all_day: boolean,
+	start_date?: string | null,
+	end_date?: string | null,
+	link?: string | null,
+	/**  The user's own event: editable and deletable from Orbit. */
+	editable: boolean,
+	declined: boolean,
+	recurring: boolean,
+};
+
+export type EventView_Serialize = {
+	calendar_id: string,
+	calendar_name: string,
+	color: string | null,
+	account_id: string,
+	id: string,
+	title: string,
+	description: string | null,
+	location: string | null,
+	/**  Timed events: RFC 3339 instants. All-day: `start_date`, `end_date` (exclusive). */
+	start: string | null,
+	end: string | null,
+	all_day: boolean,
+	start_date: string | null,
+	end_date: string | null,
+	link: string | null,
+	/**  The user's own event: editable and deletable from Orbit. */
+	editable: boolean,
+	declined: boolean,
+	recurring: boolean,
+};
 
 export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
 
@@ -372,6 +503,8 @@ export type NotificationSettings_Deserialize = {
 	task_due?: Delivery,
 	/**  New unread Signal mail; Noise never notifies. */
 	mail?: Delivery,
+	/**  Calendar events, a few minutes before they start. */
+	events?: Delivery,
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb?: boolean,
 };
@@ -380,6 +513,8 @@ export type NotificationSettings_Serialize = {
 	task_due: Delivery,
 	/**  New unread Signal mail; Noise never notifies. */
 	mail: Delivery,
+	/**  Calendar events, a few minutes before they start. */
+	events: Delivery,
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb: boolean,
 };

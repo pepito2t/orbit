@@ -1,0 +1,104 @@
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
+import type { EventView } from "../bindings";
+import { CalendarView } from "./CalendarView";
+import { editingEvent, setEditingEvent } from "./calendar";
+
+afterEach(() => {
+  clearMocks();
+  setEditingEvent(null);
+});
+
+const now = new Date();
+const at = (hours: number) =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours).toISOString();
+
+const event = (id: string, title: string, editable: boolean): EventView => ({
+  calendar_id: "cal",
+  calendar_name: "Thomas",
+  color: "#4285f4",
+  account_id: "a1",
+  id,
+  title,
+  description: null,
+  location: "Salle 2",
+  start: at(23),
+  end: at(23),
+  all_day: false,
+  start_date: null,
+  end_date: null,
+  link: null,
+  editable,
+  declined: false,
+  recurring: !editable,
+});
+
+describe("CalendarView", () => {
+  it("lists today's events, edits own ones and asks before deleting", async () => {
+    const deleted: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "calendar_accounts") {
+        return [
+          {
+            account_id: "a1",
+            name: "Thomas",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      }
+      if (command === "calendars") {
+        return [
+          {
+            id: "cal",
+            account_id: "a1",
+            name: "Thomas",
+            color: "#4285f4",
+            primary: true,
+            writable: true,
+            selected: true,
+          },
+        ];
+      }
+      if (command === "events")
+        return [event("e1", "Point budget", true), event("e2", "Hebdo", false)];
+      if (command === "delete_event") deleted.push(args);
+      return null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(list.textContent).toContain("Point budget"));
+    expect(list.textContent).toContain("Aujourd'hui");
+
+    fireEvent.keyDown(list, { key: "e" });
+    expect(editingEvent()?.event?.id).toBe("e1");
+    setEditingEvent(null);
+
+    fireEvent.keyDown(list, { key: "#", altKey: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Supprimer" }));
+    await waitFor(() => expect(deleted).toEqual([{ calendar: "cal", id: "e1" }]));
+  });
+
+  it("asks to reconnect Google when the calendar permission is missing", async () => {
+    mockIPC((command) => {
+      if (command === "calendar_accounts") {
+        return [
+          {
+            account_id: "a1",
+            name: "Thomas",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: false,
+            error: null,
+          },
+        ];
+      }
+      return command === "calendars" || command === "events" ? [] : null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    expect(await screen.findByText(/Reconnecte ton compte Google/)).toBeTruthy();
+  });
+});
