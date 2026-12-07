@@ -23,6 +23,19 @@ const task = (id: string, status: BlockSummary["status"]): BlockSummary => ({
 
 afterEach(() => clearMocks());
 
+/** jsdom has no layout, so no elementFromPoint: answer with a given element. */
+function mockPoint(element: Element) {
+  const calls: [number, number][] = [];
+  Object.defineProperty(document, "elementFromPoint", {
+    configurable: true,
+    value: (x: number, y: number) => {
+      calls.push([x, y]);
+      return element;
+    },
+  });
+  return { calls, restore: () => Reflect.deleteProperty(document, "elementFromPoint") };
+}
+
 describe("TaskBoard", () => {
   it("moves across columns, skipping empty ones, and opens with Enter", () => {
     const onOpen = vi.fn();
@@ -55,5 +68,23 @@ describe("TaskBoard", () => {
 
     fireEvent.keyDown(board, { key: "ArrowRight", shiftKey: true });
     await waitFor(() => expect(calls).toEqual([{ id: "a", status: "in_progress" }]));
+  });
+
+  it("moves a card to another column by dragging it with the pointer", async () => {
+    const moved: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "set_task_status") moved.push(args);
+      return null;
+    });
+    render(() => <TaskBoard tasks={[task("a", "todo")]} onOpen={vi.fn()} />);
+    const card = screen.getByRole("option", { name: /Tâche a/ });
+    const done = screen.getByRole("region", { name: "Fait" });
+    const pointAt = mockPoint(done);
+    fireEvent.pointerDown(card, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(card, { clientX: 300, clientY: 40, pointerId: 1 });
+    expect(done.className).toContain("ring-accent");
+    fireEvent.pointerUp(card, { pointerId: 1 });
+    await waitFor(() => expect(moved).toEqual([{ id: "a", status: "done" }]));
+    pointAt.restore();
   });
 });

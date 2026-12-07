@@ -24,6 +24,11 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
   const board = createMemo(() => columns(props.tasks));
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const [moveError, setMoveError] = createSignal(false);
+  /** Pointer drag (not HTML5 drag and drop: the window takes file drops natively). */
+  const [dragging, setDragging] = createSignal<{ id: string; x: number; y: number } | null>(null);
+  const [overColumn, setOverColumn] = createSignal<number | null>(null);
+  let pressed: { task: BlockSummary; x: number; y: number } | null = null;
+  let justDragged = false;
 
   const position = createMemo(() => {
     const id = selectedId();
@@ -70,7 +75,44 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
     }
   };
 
+  const columnAt = (x: number, y: number): number | null => {
+    const found = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-board-column]");
+    return found ? Number(found.dataset.boardColumn) : null;
+  };
+  const onPointerDown = (event: PointerEvent, task: BlockSummary) => {
+    if (event.button !== 0) return;
+    pressed = { task, x: event.clientX, y: event.clientY };
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    if (!pressed) return;
+    const moved = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
+    if (!dragging() && moved < 6) return;
+    setDragging({ id: pressed.task.block.id, x: event.clientX, y: event.clientY });
+    setOverColumn(columnAt(event.clientX, event.clientY));
+  };
+  const endDrag = (drop: boolean) => {
+    const task = pressed?.task;
+    const column = overColumn();
+    const wasDragging = dragging() !== null;
+    pressed = null;
+    setDragging(null);
+    setOverColumn(null);
+    if (!wasDragging) return;
+    justDragged = true;
+    queueMicrotask(() => {
+      justDragged = false;
+    });
+    const target = column === null ? undefined : board()[column]?.status.value;
+    if (drop && task && target && target !== (task.status ?? "todo")) void move(task, target);
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && dragging()) {
+      event.preventDefault();
+      endDrag(false);
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const { column, row } = position();
     const task = selected();
@@ -103,17 +145,14 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       class="group flex h-full min-h-0 gap-3 overflow-x-auto p-3 outline-none"
     >
       <For each={board()}>
-        {(entry) => (
+        {(entry, columnIndex) => (
           <section
             aria-label={entry.status.label}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              const id = event.dataTransfer?.getData("text/plain");
-              const task = props.tasks.find((candidate) => candidate.block.id === id);
-              if (task) void move(task, entry.status.value);
+            data-board-column={columnIndex()}
+            class="flex w-64 shrink-0 flex-col gap-2 rounded-lg bg-elev-1 p-2 transition-shadow"
+            classList={{
+              "ring-2 ring-accent": dragging() !== null && overColumn() === columnIndex(),
             }}
-            class="flex w-64 shrink-0 flex-col gap-2 rounded-lg bg-elev-1 p-2"
           >
             <h3 class="flex items-center gap-1.5 px-1 text-xs font-medium text-muted">
               <StatusIcon status={entry.status.value} size={13} />
@@ -129,16 +168,18 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                     role="option"
                     aria-selected={selected()?.block.id === task.block.id}
                     aria-label={`${displayTitle(task.block)}, ${entry.status.label}`}
-                    draggable={true}
-                    onDragStart={(event) =>
-                      event.dataTransfer?.setData("text/plain", task.block.id)
-                    }
+                    onPointerDown={(event) => onPointerDown(event, task)}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={() => endDrag(true)}
+                    onPointerCancel={() => endDrag(false)}
                     onClick={(event) => {
+                      if (justDragged) return;
                       setSelectedId(task.block.id);
                       if (event.shiftKey) props.onOpen(task, true);
                     }}
                     onDblClick={() => props.onOpen(task, false)}
-                    class="flex cursor-default flex-col gap-2 rounded-md border border-border bg-bg p-2.5 aria-selected:border-muted group-focus:aria-selected:border-accent"
+                    class="flex cursor-grab touch-none flex-col gap-2 rounded-md border border-border bg-bg p-2.5 select-none aria-selected:border-muted group-focus:aria-selected:border-accent"
+                    classList={{ "opacity-40": dragging()?.id === task.block.id }}
                   >
                     <span class="line-clamp-2">{displayTitle(task.block)}</span>
                     <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
@@ -159,6 +200,22 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
           </section>
         )}
       </For>
+      <Show when={dragging()}>
+        {(drag) => {
+          const task = () => props.tasks.find((candidate) => candidate.block.id === drag().id);
+          return (
+            <div
+              aria-hidden="true"
+              class="pointer-events-none fixed z-50 w-60 -rotate-2 rounded-md border border-accent bg-bg p-2.5 shadow-xl"
+              style={{ left: `${drag().x - 20}px`, top: `${drag().y - 16}px` }}
+            >
+              <span class="line-clamp-2">
+                {task() ? displayTitle((task() as BlockSummary).block) : ""}
+              </span>
+            </div>
+          );
+        }}
+      </Show>
       <Show when={moveError()}>
         <p role="alert" class="self-end text-xs text-danger">
           Le déplacement a échoué.

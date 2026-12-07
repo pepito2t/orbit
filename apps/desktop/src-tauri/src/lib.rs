@@ -4,6 +4,7 @@ mod calendar;
 mod changes;
 mod commands;
 mod docs;
+mod drop;
 mod error;
 mod forge;
 mod git;
@@ -204,6 +205,12 @@ pub fn run() -> anyhow::Result<()> {
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))
+        .manage(drop::DroppedPaths::default())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                window.state::<drop::DroppedPaths>().remember(paths);
+            }
+        })
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);

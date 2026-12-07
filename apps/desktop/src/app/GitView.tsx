@@ -13,6 +13,7 @@ import { SkeletonText, Spinner } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { loadState, ready } from "./blocks";
+import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
@@ -168,9 +169,9 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const path = active();
     if (path) void run(label, () => commands.gitRemote(path, action), `${label} terminé`);
   };
-  const addRepo = async () => {
+  const addRepo = async (path: string | null = null) => {
     try {
-      const added = await commands.addGitRepo();
+      const added = await commands.addGitRepo(path);
       if (added) {
         await refetchRepos();
         setRepo(added.path);
@@ -180,6 +181,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     }
   };
 
+  let zone: HTMLElement | undefined;
   const focusDiff = () => document.querySelector<HTMLElement>("[data-git-diff]")?.focus();
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
@@ -200,7 +202,18 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   };
 
   return (
-    <section aria-label="Dépôts" class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+    <section
+      ref={(element) => {
+        zone = element;
+        dropZone(element, (paths) => {
+          for (const path of paths) void addRepo(path);
+        });
+      }}
+      aria-label="Dépôts"
+      class="flex h-full min-h-0 flex-col"
+      classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
+      onKeyDown={onKeyDown}
+    >
       <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
         <For each={ready(repos)}>
           {(entry) => (

@@ -215,14 +215,23 @@ pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandE
 /// Asks for a folder, mounts it as a vault and imports its notes.
 #[tauri::command]
 #[specta::specta]
+/// `path`: a folder the user dropped on the window; without it, a folder picker opens.
 pub async fn add_vault(
     app: AppHandle,
     store: State<'_, Store>,
+    dropped: State<'_, crate::drop::DroppedPaths>,
+    path: Option<String>,
 ) -> Result<Option<Vault>, CommandError> {
-    let Some(folder) = app.dialog().file().blocking_pick_folder() else {
-        return Ok(None);
+    let path = match path {
+        Some(path) => dropped.allowed(&path)?,
+        None => match app.dialog().file().blocking_pick_folder() {
+            Some(folder) => folder.into_path().map_err(CommandError::internal)?,
+            None => return Ok(None),
+        },
     };
-    let path = folder.into_path().map_err(CommandError::internal)?;
+    if !path.is_dir() {
+        return Err(CommandError::invalid("Dépose un dossier, pas un fichier."));
+    }
     let path_text = path.to_string_lossy().into_owned();
     if store
         .vaults()

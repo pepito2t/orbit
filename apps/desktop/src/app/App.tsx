@@ -27,6 +27,7 @@ import { listenToAgents } from "./agents";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
+import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
 import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
@@ -71,6 +72,10 @@ export function App(): JSX.Element {
         return () => {};
       },
     );
+    const unlistenDrops = listenToDrops().catch((error: unknown) => {
+      console.warn("cannot listen to file drops", error);
+      return () => {};
+    });
     const unlistenAgents = listenToAgents().catch((error: unknown) => {
       console.warn("cannot listen to agents", error);
       return () => {};
@@ -78,6 +83,7 @@ export function App(): JSX.Element {
     onCleanup(() => {
       void unlisten.then((stop) => stop());
       void unlistenAgents.then((stop) => stop());
+      void unlistenDrops.then((stop) => stop());
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);

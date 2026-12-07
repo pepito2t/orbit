@@ -271,7 +271,7 @@ export function appCommands(): Command[] {
       group: "Docs",
       run: () => {
         ipc
-          .addVault()
+          .addVault(null)
           .then((vault) => {
             if (vault) {
               notifyDataChanged();

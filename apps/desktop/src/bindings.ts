@@ -43,8 +43,11 @@ export const commands = {
 	/**  Asks for a `.md` file and creates a doc from it. Returns `None` if the user cancelled. */
 	importMarkdown: (options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("import_markdown", undefined, options),
 	listVaults: (options?: InvokeOptions) => __TAURI_INVOKE<Vault[]>("list_vaults", undefined, options),
-	/**  Asks for a folder, mounts it as a vault and imports its notes. */
-	addVault: (options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", undefined, options),
+	/**
+	 *  Asks for a folder, mounts it as a vault and imports its notes.
+	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
+	 */
+	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
 	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
@@ -138,8 +141,11 @@ export const commands = {
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 	gitRepos: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry[]>("git_repos", undefined, options),
-	/**  Picks a folder; any folder inside a repository adds that repository. */
-	addGitRepo: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry | null>("add_git_repo", undefined, options),
+	/**
+	 *  Picks a folder; any folder inside a repository adds that repository.
+	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
+	 */
+	addGitRepo: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry | null>("add_git_repo", { path }, options),
 	/**  Only forgets it: nothing on disk changes. */
 	removeGitRepo: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_git_repo", { path }, options),
 	gitStatus: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusView_Serialize>("git_status", { repo }, options),

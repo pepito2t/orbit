@@ -5,6 +5,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Vault } from "../bindings";
 import { Dialog } from "../ui/Dialog";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 
 /** Mounted Markdown folders, in the Docs sidebar. */
@@ -13,9 +14,9 @@ export function VaultList(): JSX.Element {
   const [toRemove, setToRemove] = createSignal<Vault | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
-  const add = async () => {
+  const add = async (path: string | null = null) => {
     try {
-      if (await commands.addVault()) notifyDataChanged();
+      if (await commands.addVault(path)) notifyDataChanged();
       setError(null);
     } catch (failure) {
       console.error("add_vault failed", failure);
@@ -34,8 +35,18 @@ export function VaultList(): JSX.Element {
     }
   };
 
+  let zone: HTMLElement | undefined;
   return (
-    <section class="flex flex-col gap-0.5">
+    <section
+      ref={(element) => {
+        zone = element;
+        dropZone(element, (paths) => {
+          for (const path of paths) void add(path);
+        });
+      }}
+      class="flex flex-col gap-0.5 rounded-md"
+      classList={{ "ring-2 ring-accent": dropHover() !== null && dropHover() === zone }}
+    >
       <h3 class="flex items-center justify-between px-2 pb-1 text-xs font-medium text-muted">
         Coffres Markdown
         <button
