@@ -1217,6 +1217,7 @@ mod tests {
             from: address("camille@orbit.test"),
             to: vec![address("me@orbit.test")],
             cc: Vec::new(),
+            reply_to: Vec::new(),
             references: Vec::new(),
             sent_at: OffsetDateTime::now_utc(),
             body: body.into(),

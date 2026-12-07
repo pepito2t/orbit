@@ -122,8 +122,19 @@ pub(crate) fn http() -> Result<reqwest::Client, ForgeError> {
         .timeout(TIMEOUT)
         // GitHub refuses requests without a User-Agent.
         .user_agent("Orbit")
-        // reqwest would forward `PRIVATE-TOKEN` to wherever a redirect points.
-        .redirect(reqwest::redirect::Policy::none())
+        // reqwest would forward `PRIVATE-TOKEN` to wherever a redirect points: follow only
+        // redirects that stay on the same origin (GitHub answers renamed repos with a 301).
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            let same_origin = attempt
+                .previous()
+                .first()
+                .is_some_and(|first| first.origin() == attempt.url().origin());
+            if same_origin && attempt.previous().len() <= 5 {
+                attempt.follow()
+            } else {
+                attempt.stop()
+            }
+        }))
         .build()?)
 }
 

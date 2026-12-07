@@ -282,3 +282,23 @@ async fn a_redirect_is_refused_and_the_token_never_follows_it() {
     );
     assert!(leaked.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_redirect_on_the_same_server_is_followed() {
+    let app = Router::new()
+        .route(
+            "/user",
+            get(|| async { (StatusCode::MOVED_PERMANENTLY, [(axum::http::header::LOCATION, "/moved/user")]) }),
+        )
+        .route(
+            "/moved/user",
+            get(|| async { Json(json!({ "id": 7, "username": "camille", "name": "Camille", "avatar_url": null })) }),
+        );
+    let base = serve(app).await;
+    let user = GitLab::new(&base, "glpat-secret")
+        .unwrap()
+        .user()
+        .await
+        .unwrap();
+    assert_eq!(user.login, "camille");
+}
