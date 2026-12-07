@@ -10,6 +10,7 @@ import {
 import { commands } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { reportSelection } from "./agents";
 import {
   type Block,
   BlockIcon,
@@ -49,6 +50,13 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const selectedBlock = () => items()[selected()];
+  reportSelection(
+    () => props.focused,
+    () => {
+      const block = selectedBlock();
+      return block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
+    },
+  );
 
   createEffect(() => {
     if (blocks.state === "ready" && props.focused) {

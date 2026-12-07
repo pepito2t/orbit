@@ -10,6 +10,7 @@ import {
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { reportSelection } from "./agents";
 import {
   BlockIcon,
   dataVersion,
@@ -66,6 +67,13 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  reportSelection(
+    () => props.focused,
+    () => {
+      const block = current()?.summary.block;
+      return block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
+    },
+  );
 
   createEffect(() => {
     if (feed.state === "ready" && props.focused) {

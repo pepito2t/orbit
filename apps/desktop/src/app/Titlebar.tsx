@@ -7,10 +7,11 @@ import { IS_MAC } from "../keymap/keymap";
 import { OrbitMark } from "../ui/OrbitMark";
 import { Shortcut } from "../ui/Shortcut";
 import { panelOpen, toggleAgentPanel } from "./agents";
-import { type Block, BlockIcon, displayTitle } from "./blocks";
+import { type Block, displayTitle } from "./blocks";
 import { back, focusedPane, forward } from "./layout";
 import { moduleForKind, moduleMeta } from "./modules";
 import { activeRoute, layout, setPaletteOpen, updateLayout } from "./state";
+import { RowIcon } from "./tasks";
 
 const navButton =
   "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
@@ -61,7 +62,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
           {(block) => (
             <>
               <ChevronRight size={13} class="text-muted" />
-              <BlockIcon kind={block().kind} size={14} />
+              <RowIcon id={block().id} kind={block().kind} size={14} />
               <span class="truncate">{displayTitle(block())}</span>
             </>
           )}

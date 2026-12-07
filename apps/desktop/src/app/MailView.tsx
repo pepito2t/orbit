@@ -15,6 +15,7 @@ import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
+import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { MailThread } from "./MailThread";
@@ -95,6 +96,13 @@ export function MailView(props: MailViewProps): JSX.Element {
   const current = () => items()[selected()];
   /** The thread shown in full in the reading pane; selecting another one only previews it. */
   const [openedId, setOpenedId] = createSignal<string | null>(null);
+  reportSelection(
+    () => props.focused,
+    () => {
+      const thread = items().find((entry) => entry.id === openedId()) ?? current();
+      return thread ? { id: thread.id, title: thread.subject, kind: "mail_thread" } : null;
+    },
+  );
   let section: HTMLElement | undefined;
   let aside: HTMLElement | undefined;
   let reader: HTMLElement | undefined;

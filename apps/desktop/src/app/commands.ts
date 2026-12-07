@@ -154,7 +154,9 @@ export function appCommands(): Command[] {
       title: "Créer",
       group: "Général",
       keys: ["c"],
-      when: () => creatableKind() !== null,
+      // In Mail's reading pane, « c » belongs to the mail keys (new message).
+      when: () =>
+        creatableKind() !== null && !document.activeElement?.closest('[aria-label="Lecture"]'),
       run: () => setCreateKind(creatableKind()),
     },
     {

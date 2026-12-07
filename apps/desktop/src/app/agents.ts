@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { AgentEvent, ClientClock } from "../bindings";
 import { setComposing } from "./mail";
 import { showToast } from "./state";
@@ -128,3 +128,18 @@ export { onScreen, setOnScreen };
 export const ON_SCREEN_EVENT = "orbit://on-screen";
 export const ON_SCREEN_REQUEST = "orbit://on-screen-request";
 export const DOCK_EVENT = "orbit://agent-dock";
+
+/** The item selected in the focused pane's list, when no block is open there. */
+const [listSelection, setListSelection] = createSignal<OnScreen | null>(null);
+
+export { listSelection };
+
+/** Lets a list tell the agent which item is selected while its pane has the focus. */
+export function reportSelection(focused: () => boolean, item: () => OnScreen | null): void {
+  createEffect(() => {
+    if (focused()) setListSelection(item());
+  });
+  onCleanup(() => {
+    if (focused()) setListSelection(null);
+  });
+}

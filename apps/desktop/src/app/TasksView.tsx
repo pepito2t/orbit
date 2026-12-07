@@ -15,6 +15,7 @@ import { commands } from "../bindings";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { reportSelection } from "./agents";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
 import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
@@ -41,6 +42,13 @@ export function TasksView(props: TasksViewProps): JSX.Element {
     const index = sorted().findIndex((task) => task.block.id === selectedId());
     return index === -1 ? 0 : index;
   });
+  reportSelection(
+    () => props.focused,
+    () => {
+      const block = sorted()[selected()]?.block;
+      return block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
+    },
+  );
   const open = (task: BlockSummary, inNewPane: boolean) =>
     openBlock(task.block.id, inNewPane, props.paneIndex);
 

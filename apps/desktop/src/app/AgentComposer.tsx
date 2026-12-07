@@ -4,7 +4,8 @@ import { type Block_Serialize, commands, type Skill } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { lastProvider, rememberProvider } from "./agents";
-import { BlockIcon, displayTitle, ready } from "./blocks";
+import { displayTitle, ready } from "./blocks";
+import { RowIcon } from "./tasks";
 
 export interface AgentMessage {
   text: string;
@@ -202,7 +203,7 @@ export function AgentComposer(props: {
           <For each={context()}>
             {(block) => (
               <span class={chip}>
-                <BlockIcon kind={block.kind} size={11} />
+                <RowIcon id={block.id} kind={block.kind} size={11} />
                 <span class="max-w-40 truncate">{displayTitle(block)}</span>
                 <button
                   type="button"
@@ -253,7 +254,7 @@ export function AgentComposer(props: {
                   class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
                 >
                   <Show when={option.block} fallback={<span class="text-muted">/</span>}>
-                    {(block) => <BlockIcon kind={block().kind} size={12} />}
+                    {(block) => <RowIcon id={block().id} kind={block().kind} size={12} />}
                   </Show>
                   <span class="truncate">{option.label}</span>
                 </div>

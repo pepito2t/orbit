@@ -27,6 +27,7 @@ import { AgentPanel } from "./AgentPanel";
 import {
   DOCK_EVENT,
   listenToAgents,
+  listSelection,
   ON_SCREEN_EVENT,
   ON_SCREEN_REQUEST,
   onScreen,
@@ -124,8 +125,13 @@ export function App(): JSX.Element {
 
   // What the agent sees: the block open in the focused pane, here and in the detached window.
   createEffect(() => {
-    const block = activeRoute()?.type === "block" ? ready(activeBlock) : null;
-    const seen = block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
+    const route = activeRoute();
+    const block = route?.type === "block" ? ready(activeBlock) : null;
+    const seen = block
+      ? { id: block.id, title: displayTitle(block), kind: block.kind }
+      : route?.type === "module"
+        ? listSelection()
+        : null;
     setOnScreen(seen);
     void emit(ON_SCREEN_EVENT, seen).catch(() => {});
   });

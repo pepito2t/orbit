@@ -9,16 +9,19 @@ export function SplitTree(props: { node: SplitNode }): JSX.Element {
     <Switch>
       <Match when={props.node.type === "pane" && props.node}>
         {(node) => {
-          const index = () => layout.panes.findIndex((pane) => pane.id === node().id);
+          // Read once: a pane torn down when it becomes a split may still ask for its index
+          // while cleaning up, when the Match accessor is already stale.
+          const id = node().id;
+          const index = () => layout.panes.findIndex((pane) => pane.id === id);
           const pane = () => layout.panes[index()];
           return (
             <Show when={pane()}>{(found) => <PaneView pane={found()} index={index()} />}</Show>
           );
         }}
       </Match>
-      <Match when={props.node.type === "split" && props.node}>
-        {(node) => {
-          const split = () => node() as Extract<SplitNode, { type: "split" }>;
+      <Match when={props.node.type === "split"}>
+        {(_) => {
+          const split = () => props.node as Extract<SplitNode, { type: "split" }>;
           return (
             <div
               class="flex min-h-0 min-w-0 flex-1"

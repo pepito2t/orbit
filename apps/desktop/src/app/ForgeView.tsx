@@ -16,6 +16,7 @@ import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/Acc
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
+import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CI_LABELS, INVOLVEMENT_LABELS, inboxOrder, reference } from "./forges";
 import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
@@ -96,6 +97,13 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  reportSelection(
+    () => props.focused,
+    () => {
+      const item = current();
+      return item ? { id: item.block_id, title: item.title, kind: item.kind } : null;
+    },
+  );
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.last_error);
 
   createEffect(() => {
