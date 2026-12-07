@@ -994,7 +994,11 @@ async fn undo_follows_what_actually_moved() {
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].action, ACTION_UNARCHIVE);
     assert_eq!(back[0].message, first.message);
-    store.mail().finish_pending(&back[0], Some("INBOX")).await.unwrap();
+    store
+        .mail()
+        .finish_pending(&back[0], Some("INBOX"))
+        .await
+        .unwrap();
 
     // The server refused the trash, then the undo landed: nothing to follow.
     store.mail().trash_thread(thread).await.unwrap();
