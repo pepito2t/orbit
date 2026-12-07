@@ -6,6 +6,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Tag } from "../bindings";
 import { fuzzyFilter } from "../command/fuzzy";
 import { TAG_COLORS } from "../theme/tag-colors";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 
 export function TagPill(props: { tag: Tag }): JSX.Element {
@@ -80,6 +81,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       <Popover.Portal>
         <Popover.Content class="z-50 w-64 rounded-md border border-border bg-elev-1 p-1 shadow-lg data-[expanded]:animate-pop-in">
           <input
+            {...NO_TEXT_ASSIST}
             autofocus
             aria-label="Chercher ou créer un tag"
             placeholder="Chercher ou créer…"

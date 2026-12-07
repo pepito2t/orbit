@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { Dialog } from "../ui/Dialog";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
 import { createKind, openBlock, setCreateKind } from "./state";
@@ -60,6 +61,7 @@ export function CreateDialog(): JSX.Element {
           </For>
         </fieldset>
         <input
+          {...NO_TEXT_ASSIST}
           autofocus
           aria-label="Titre"
           placeholder="Titre"

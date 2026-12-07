@@ -1,5 +1,6 @@
 import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands, type SearchResult } from "../bindings";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
@@ -90,6 +91,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
     <div class="flex h-full min-h-0 flex-col">
       <div class="flex flex-col gap-2 border-b border-border p-3">
         <input
+          {...NO_TEXT_ASSIST}
           ref={input}
           data-autofocus
           aria-label="Rechercher"

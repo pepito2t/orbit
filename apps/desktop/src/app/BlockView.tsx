@@ -10,6 +10,7 @@ import {
   Switch,
 } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import {
   BlockIcon,
@@ -198,6 +199,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         }
       >
         <input
+          {...NO_TEXT_ASSIST}
           aria-label="Titre"
           value={props.block.title}
           ref={(input) =>

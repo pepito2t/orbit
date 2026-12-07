@@ -96,6 +96,37 @@ describe("createKeymap", () => {
     expect(keymap.pending()).toBeNull();
   });
 
+  it("gives a sequence's second key priority over a component that uses it", () => {
+    const keymap = createKeymap(() => [command("home", "g h")]);
+    const board = document.createElement("div");
+    document.body.append(board);
+    let boardGotH = false;
+    // Like the kanban: "h" moves a column and stops there.
+    board.addEventListener("keydown", (event) => {
+      if (event.key === "h") {
+        boardGotH = true;
+        event.preventDefault();
+      }
+    });
+    const capture = (event: Event) => keymap.handleKeyDownCapture(event as KeyboardEvent);
+    const bubble = (event: Event) => keymap.handleKeyDown(event as KeyboardEvent);
+    window.addEventListener("keydown", capture, true);
+    window.addEventListener("keydown", bubble);
+    try {
+      board.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "g", code: "KeyG", bubbles: true, cancelable: true }),
+      );
+      board.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "h", code: "KeyH", bubbles: true, cancelable: true }),
+      );
+    } finally {
+      window.removeEventListener("keydown", capture, true);
+      window.removeEventListener("keydown", bubble);
+    }
+    expect(ran).toEqual(["home"]);
+    expect(boardGotH).toBe(false);
+  });
+
   it("drops a sequence after the timeout", () => {
     const keymap = createKeymap(() => [command("home", "g h")], { timeoutMs: 1000 });
     keymap.handleKeyDown(press({ key: "g", code: "KeyG" }));

@@ -5,6 +5,7 @@ import { type Block, BlockIcon, displayTitle } from "../app/blocks";
 import { commands as ipc } from "../bindings";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { fuzzyFilter } from "./fuzzy";
 
@@ -99,6 +100,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       <div class="flex items-center gap-2 border-b border-border px-3">
         <Search size={16} class="text-muted" />
         <input
+          {...NO_TEXT_ASSIST}
           autofocus
           role="combobox"
           aria-expanded="true"

@@ -48,6 +48,8 @@ export function App(): JSX.Element {
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => keymap.handleKeyDown(event);
     const onRestoreFocus = () => focusPaneElement();
+    const onKeyDownCapture = (event: KeyboardEvent) => keymap.handleKeyDownCapture(event);
+    window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
     // A vault note changed on disk: refresh lists, pills and open notes.
@@ -59,6 +61,7 @@ export function App(): JSX.Element {
     );
     onCleanup(() => {
       void unlisten.then((stop) => stop());
+      window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
     });

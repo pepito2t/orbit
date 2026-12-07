@@ -201,7 +201,27 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
     }
   };
 
-  return { handleKeyDown, pending: () => pending()?.chord ?? null };
+  /**
+   * Capture phase, before any component: once a sequence is started ("g …"), its second key
+   * belongs to the sequence, even if a list or the kanban would use that key ("h", "l"…).
+   */
+  const handleKeyDownCapture = (event: KeyboardEvent): void => {
+    const started = pending();
+    if (!started || Date.now() - started.at > timeoutMs || event.isComposing) return;
+    const second = candidates(event).find(
+      ({ binding }) =>
+        binding.length === 2 &&
+        sameChord(binding[0], started.chord) &&
+        binding[1] !== undefined &&
+        matchesChord(event, binding[1], isMac),
+    );
+    if (second) {
+      event.stopPropagation();
+      run(event, second.command);
+    }
+  };
+
+  return { handleKeyDown, handleKeyDownCapture, pending: () => pending()?.chord ?? null };
 }
 
 function sameChord(a: Chord | undefined, b: Chord): boolean {
