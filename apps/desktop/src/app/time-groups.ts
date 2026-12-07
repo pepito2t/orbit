@@ -1,4 +1,13 @@
+import { createRoot, createSignal } from "solid-js";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Ticks every minute so "à l'instant" and the feed sections age while the app stays open. */
+const clock = createRoot(() => {
+  const [now, setNow] = createSignal(new Date());
+  if (typeof window !== "undefined") setInterval(() => setNow(new Date()), 60_000);
+  return now;
+});
 
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -11,7 +20,7 @@ const dateFormat = new Intl.DateTimeFormat("fr-CH", {
 });
 
 /** Feed section for an item, relative to `now`, in the user's local time. */
-export function timeGroup(at: Date, now: Date = new Date()): string {
+export function timeGroup(at: Date, now: Date = clock()): string {
   const minutes = (now.getTime() - at.getTime()) / 60_000;
   if (minutes < 10) return "Il y a quelques minutes";
   if (minutes < 60) return "Dernière heure";
@@ -28,7 +37,7 @@ export function timeGroup(at: Date, now: Date = new Date()): string {
 
 const relativeFormat = new Intl.RelativeTimeFormat("fr-CH", { numeric: "auto" });
 
-export function relativeTime(at: Date, now: Date = new Date()): string {
+export function relativeTime(at: Date, now: Date = clock()): string {
   const seconds = Math.round((at.getTime() - now.getTime()) / 1000);
   const abs = Math.abs(seconds);
   if (abs < 60) return "à l'instant";

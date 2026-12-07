@@ -13,11 +13,10 @@ import { Palette } from "../command/Palette";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
-import { type Block, dataVersion } from "./blocks";
+import { dataVersion } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
 import { HelpDialog } from "./HelpDialog";
-import { navigate, openInNewPane } from "./layout";
 import { moduleForKind } from "./modules";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
@@ -26,10 +25,10 @@ import {
   activeRoute,
   focusPaneElement,
   layout,
+  openBlock,
   paletteOpen,
   setPaletteOpen,
   sidebarOpen,
-  updateLayout,
 } from "./state";
 import { Titlebar } from "./Titlebar";
 
@@ -79,12 +78,6 @@ export function App(): JSX.Element {
   const visiblePanes = () =>
     layout.maximized ? layout.panes.filter((_, index) => index === layout.focused) : layout.panes;
 
-  const openBlock = (block: Block, inNewPane: boolean) =>
-    updateLayout((current) => {
-      const target = { type: "block" as const, id: block.id };
-      return inNewPane ? openInNewPane(current, target) : navigate(current, target);
-    });
-
   return (
     <div class="flex h-full flex-col bg-bg">
       <Titlebar block={activeRoute()?.type === "block" ? activeBlock() : null} />
@@ -120,7 +113,7 @@ export function App(): JSX.Element {
         open={paletteOpen()}
         onOpenChange={setPaletteOpen}
         commands={() => commands}
-        onOpenBlock={openBlock}
+        onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
       <HelpDialog commands={commands} />
       <CreateDialog />

@@ -3,8 +3,7 @@ import { type BlockKind, commands } from "../bindings";
 import { Dialog } from "../ui/Dialog";
 import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
-import { navigate } from "./layout";
-import { createKind, setCreateKind, updateLayout } from "./state";
+import { createKind, openBlock, setCreateKind } from "./state";
 
 const CREATABLE: BlockKind[] = ["doc", "task"];
 
@@ -28,7 +27,7 @@ export function CreateDialog(): JSX.Element {
       const block = await commands.createBlock(kind(), title());
       notifyDataChanged();
       close();
-      updateLayout((current) => navigate(current, { type: "block", id: block.id }));
+      openBlock(block.id, false);
     } catch (failure) {
       console.error("create_block failed", failure);
       setError("La création a échoué. Réessaie.");

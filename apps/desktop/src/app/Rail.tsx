@@ -7,6 +7,7 @@ import { For, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { formatBinding } from "../keymap/keymap";
 import { theme, toggleTheme } from "../theme/theme";
+import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
 import { setCreateKind, setHelpOpen, setPaletteOpen, updateLayout } from "./state";
@@ -46,7 +47,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
 
   return (
     <nav aria-label="Modules" class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
-      <RailButton title="Créer" keys="c" onClick={() => setCreateKind("doc")}>
+      <RailButton title="Créer" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={18} />
       </RailButton>
       <RailButton title="Rechercher" keys="mod+k" onClick={() => setPaletteOpen(true)}>

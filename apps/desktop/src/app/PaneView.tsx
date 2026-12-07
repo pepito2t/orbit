@@ -1,9 +1,8 @@
 import { type JSX, Show } from "solid-js";
 import { BlockView } from "./BlockView";
-import type { Block } from "./blocks";
-import { currentRoute, focusPane, navigate, openInNewPane, type Pane } from "./layout";
+import { currentRoute, focusPane, type Pane } from "./layout";
 import { ModuleView } from "./ModuleView";
-import { focusPaneElement, layout, updateLayout } from "./state";
+import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
 
 interface PaneViewProps {
   pane: Pane;
@@ -22,13 +21,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
   };
   const focused = () => layout.focused === props.index;
   const multiple = () => layout.panes.length > 1;
-
-  const openBlock = (block: Block, inNewPane: boolean) =>
-    updateLayout((current) => {
-      const target = { type: "block" as const, id: block.id };
-      const focusedHere = focusPane(current, props.index);
-      return inNewPane ? openInNewPane(focusedHere, target) : navigate(focusedHere, target);
-    });
 
   return (
     <section
@@ -49,7 +41,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
             module={module}
             paneIndex={props.index}
             focused={focused()}
-            onOpen={openBlock}
+            onOpen={(block, inNewPane) => openBlock(block.id, inNewPane, props.index)}
           />
         )}
       </Show>

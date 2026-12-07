@@ -52,7 +52,7 @@ function thenRefocus(action: () => void): () => void {
   };
 }
 
-function creatableKind() {
+export function creatableKind() {
   const route = activeRoute();
   return route?.type === "module" ? moduleMeta(route.module).creates : "doc";
 }

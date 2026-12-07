@@ -3,9 +3,9 @@ import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, dataVersion, displayTitle } from "./blocks";
-import { type ModuleId, navigate } from "./layout";
+import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
-import { setCreateKind, updateLayout } from "./state";
+import { openBlock, setCreateKind } from "./state";
 
 const RECENT_LIMIT = 12;
 
@@ -52,9 +52,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
                 <li>
                   <button
                     type="button"
-                    onClick={() =>
-                      updateLayout((current) => navigate(current, { type: "block", id: block.id }))
-                    }
+                    onClick={() => openBlock(block.id, false)}
                     class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
                   >
                     <BlockIcon kind={block.kind} size={14} />

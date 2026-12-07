@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -8,7 +8,7 @@ import { moduleMeta } from "./modules";
 import { focusPaneIfIdle } from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
 
-const LIST_LIMIT = 500;
+const LIST_LIMIT = 10_000;
 
 interface ModuleViewProps {
   module: ModuleId;
@@ -23,9 +23,14 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
     () => ({ kind: meta().kind, version: dataVersion(), mail: props.module === "mail" }),
     async ({ kind, mail }) => (mail ? [] : commands.listBlocks(kind, LIST_LIMIT)),
   );
-  const [selected, setSelected] = createSignal(0);
   const items = () => blocks() ?? [];
-  const selectedBlock = () => items()[Math.min(selected(), items().length - 1)];
+  // Track the selection by id so it stays on the same block when the list reloads.
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const selected = createMemo(() => {
+    const index = items().findIndex((block) => block.id === selectedId());
+    return index === -1 ? 0 : index;
+  });
+  const selectedBlock = () => items()[selected()];
 
   createEffect(() => {
     if (blocks.state === "ready" && props.focused) {
@@ -48,7 +53,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           items={items()}
           label={meta().label}
           selectedIndex={selected()}
-          onSelect={setSelected}
+          onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
           onOpen={(index, inNewPane) => {
             const block = items()[index];
             if (block) props.onOpen(block, inNewPane);

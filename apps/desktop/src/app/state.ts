@@ -5,8 +5,11 @@ import { isOverlayOpen } from "../keymap/keymap";
 import {
   currentRoute,
   focusedPane,
+  focusPane,
   initialLayout,
   type Layout,
+  navigate,
+  openInNewPane,
   parseLayout,
   type Route,
 } from "./layout";
@@ -32,6 +35,19 @@ export function updateLayout(update: (current: Layout) => Layout): void {
   const next = update(structuredClone(unwrap(layout)));
   setLayout(reconcile(next, { key: "id" }));
   localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+}
+
+/** Opens a block in the given pane (the focused one by default), or in a new split. */
+export function openBlock(
+  id: string,
+  inNewPane: boolean,
+  paneIndex: number = layout.focused,
+): void {
+  updateLayout((current) => {
+    const target: Route = { type: "block", id };
+    const from = focusPane(current, paneIndex);
+    return inNewPane ? openInNewPane(from, target) : navigate(from, target);
+  });
 }
 
 export function activeRoute(): Route | undefined {
