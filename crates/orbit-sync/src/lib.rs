@@ -1,0 +1,316 @@
+//! Multi-device sync, client side (ADR 0014). `SyncClient` speaks to `orbit-server`;
+//! `sync_once` runs one round against the local store.
+
+use std::time::Duration;
+
+use orbit_store::sync::{Change, Fields, RemoteRecord};
+use orbit_store::{Store, StoreError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use time::OffsetDateTime;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+const PUSH_BATCH: u32 = 200;
+const PULL_PAGE: i64 = 500;
+/// Rounds of push / pull while docs keep being refused (someone else edits them too).
+const MAX_ROUNDS: usize = 5;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SyncError {
+    /// The session is over (logged out, revoked, expired): sign in again.
+    #[error("signed out")]
+    SignedOut,
+    #[error("server unreachable: {0}")]
+    Network(String),
+    #[error("unexpected answer: {0}")]
+    Protocol(String),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+impl From<reqwest::Error> for SyncError {
+    fn from(error: reqwest::Error) -> Self {
+        if error.status() == Some(reqwest::StatusCode::UNAUTHORIZED) {
+            SyncError::SignedOut
+        } else if error.is_decode() {
+            SyncError::Protocol(error.to_string())
+        } else {
+            SyncError::Network(error.to_string())
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RemoteUser {
+    pub id: String,
+    pub github_id: i64,
+    pub login: String,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+/// No `Debug`: holds tokens.
+#[derive(Clone)]
+pub struct Session {
+    pub access_token: String,
+    pub expires_at: OffsetDateTime,
+    pub refresh_token: String,
+    pub user: RemoteUser,
+}
+
+impl Session {
+    /// Good for at least another minute.
+    pub fn is_fresh(&self) -> bool {
+        self.expires_at - time::Duration::minutes(1) > OffsetDateTime::now_utc()
+    }
+}
+
+#[derive(Deserialize)]
+struct SessionAnswer {
+    access_token: String,
+    expires_in: i64,
+    refresh_token: String,
+    user: RemoteUser,
+}
+
+impl From<SessionAnswer> for Session {
+    fn from(answer: SessionAnswer) -> Self {
+        Session {
+            access_token: answer.access_token,
+            expires_at: OffsetDateTime::now_utc() + time::Duration::seconds(answer.expires_in),
+            refresh_token: answer.refresh_token,
+            user: answer.user,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct PushChange<'a> {
+    entity: &'a str,
+    key: &'a str,
+    fields: &'a Option<Fields>,
+    base_seq: Option<i64>,
+    full: bool,
+}
+
+#[derive(Deserialize)]
+struct WireRecord {
+    entity: String,
+    key: String,
+    data: Option<Value>,
+    seq: i64,
+}
+
+impl WireRecord {
+    fn into_record(self) -> RemoteRecord {
+        RemoteRecord {
+            entity: self.entity,
+            key: self.key,
+            data: match self.data {
+                Some(Value::Object(fields)) => Some(fields),
+                _ => None,
+            },
+            seq: self.seq,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum PushResult {
+    Ok { record: WireRecord },
+    Conflict,
+}
+
+#[derive(Deserialize)]
+struct PushAnswer {
+    results: Vec<PushResult>,
+}
+
+#[derive(Deserialize)]
+struct PullAnswer {
+    records: Vec<WireRecord>,
+    more: bool,
+}
+
+#[derive(Clone)]
+pub struct SyncClient {
+    base: String,
+    http: reqwest::Client,
+}
+
+impl SyncClient {
+    pub fn new(base: &str) -> Result<Self, SyncError> {
+        Ok(SyncClient {
+            base: base.trim_end_matches('/').to_owned(),
+            http: reqwest::Client::builder().timeout(TIMEOUT).build()?,
+        })
+    }
+
+    /// The server's address: also what the pull cursor is kept for.
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    async fn session(&self, path: &str, body: Value) -> Result<Session, SyncError> {
+        let answer: SessionAnswer = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(answer.into())
+    }
+
+    /// Trades the GitHub token from the device flow for an Orbit session.
+    pub async fn sign_in(&self, github_token: &str) -> Result<Session, SyncError> {
+        self.session(
+            "/auth/github",
+            serde_json::json!({ "access_token": github_token }),
+        )
+        .await
+    }
+
+    /// A new session; the old refresh token stops working.
+    pub async fn refresh(&self, refresh_token: &str) -> Result<Session, SyncError> {
+        self.session(
+            "/auth/refresh",
+            serde_json::json!({ "refresh_token": refresh_token }),
+        )
+        .await
+    }
+
+    pub async fn logout(&self, refresh_token: &str) -> Result<(), SyncError> {
+        self.http
+            .post(format!("{}/auth/logout", self.base))
+            .json(&serde_json::json!({ "refresh_token": refresh_token }))
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
+    /// One result per change, in order: `Some(record)` taken, `None` refused (stale doc).
+    async fn push(
+        &self,
+        access: &str,
+        changes: &[Change],
+    ) -> Result<Vec<Option<RemoteRecord>>, SyncError> {
+        let body: Vec<PushChange<'_>> = changes
+            .iter()
+            .map(|change| PushChange {
+                entity: &change.entity,
+                key: &change.key,
+                fields: &change.fields,
+                base_seq: change.base_seq,
+                full: change.full,
+            })
+            .collect();
+        let answer: PushAnswer = self
+            .http
+            .post(format!("{}/sync/push", self.base))
+            .bearer_auth(access)
+            .json(&serde_json::json!({ "changes": body }))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        if answer.results.len() != changes.len() {
+            return Err(SyncError::Protocol(
+                "push answered the wrong number of results".into(),
+            ));
+        }
+        Ok(answer
+            .results
+            .into_iter()
+            .map(|result| match result {
+                PushResult::Ok { record } => Some(record.into_record()),
+                PushResult::Conflict => None,
+            })
+            .collect())
+    }
+
+    async fn pull(&self, access: &str, since: i64) -> Result<(Vec<RemoteRecord>, bool), SyncError> {
+        let answer: PullAnswer = self
+            .http
+            .get(format!("{}/sync/pull", self.base))
+            .bearer_auth(access)
+            .query(&[("since", since), ("limit", PULL_PAGE)])
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok((
+            answer
+                .records
+                .into_iter()
+                .map(WireRecord::into_record)
+                .collect(),
+            answer.more,
+        ))
+    }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SyncReport {
+    pub pushed: usize,
+    pub pulled: usize,
+}
+
+/// Pushes what changed here, pulls what changed elsewhere. A doc refused because someone
+/// else changed it is merged by the pull and pushed again on the next round.
+pub async fn sync_once(
+    store: &Store,
+    client: &SyncClient,
+    access: &str,
+) -> Result<SyncReport, SyncError> {
+    let mut report = SyncReport::default();
+    for _ in 0..MAX_ROUNDS {
+        let mut refused = false;
+        loop {
+            let changes = store.sync().changes(PUSH_BATCH).await?;
+            if changes.is_empty() {
+                break;
+            }
+            let results = client.push(access, &changes).await?;
+            for (change, result) in changes.iter().zip(results) {
+                match result {
+                    Some(record) => {
+                        store.sync().acknowledge(change, &record).await?;
+                        // Deleted elsewhere while edited here: the delete won, apply it.
+                        if record.data.is_none() && change.fields.is_some() {
+                            store.sync().apply(std::slice::from_ref(&record)).await?;
+                        }
+                        report.pushed += 1;
+                    }
+                    None => refused = true,
+                }
+            }
+            if refused {
+                break;
+            }
+        }
+        loop {
+            let since = store.sync().cursor(client.base()).await?;
+            let (records, more) = client.pull(access, since).await?;
+            if let Some(last) = records.last().map(|record| record.seq) {
+                store.sync().apply(&records).await?;
+                store.sync().set_cursor(client.base(), last).await?;
+                report.pulled += records.len();
+            }
+            if !more {
+                break;
+            }
+        }
+        if !refused {
+            return Ok(report);
+        }
+    }
+    tracing::warn!("docs still refused after several rounds; next sync continues");
+    Ok(report)
+}

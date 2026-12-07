@@ -1,0 +1,260 @@
+//! Phase 3 criterion: two devices edit offline, reconnect, and end up identical. Runs against
+//! a real `orbit-server` on a local Postgres (see `crates/orbit-server/tests/api.rs`):
+//! `cargo test -p orbit-sync -- --ignored`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::routing::post;
+use axum::{Json, Router};
+use orbit_core::ports::{BlockRepository, DocRepository, TagRepository};
+use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Tag, Uuid};
+use orbit_store::Store;
+use orbit_sync::{sync_once, SyncClient};
+use serde_json::{json, Value};
+use sqlx::postgres::PgPoolOptions;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../orbit-store/tests/fixtures");
+
+async fn serve(router: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{address}")
+}
+
+/// A server whose fake GitHub knows one user, with one token per device.
+async fn start() -> (SyncClient, String, String) {
+    let url = std::env::var("ORBIT_TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://orbit:orbit-test-only@localhost:55432/orbit_test".into());
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&url)
+        .await
+        .unwrap();
+    orbit_server::migrate(&pool).await.unwrap();
+    let github_id = i64::from(Uuid::new_v4().as_u128() as u32);
+    let token_a = format!("gho_a_{github_id}");
+    let token_b = format!("gho_b_{github_id}");
+    let known = [token_a.clone(), token_b.clone()];
+    let github = serve(Router::new().route(
+        "/applications/{client}/token",
+        post(move |Json(body): Json<Value>| {
+            let known = known.clone();
+            async move {
+                let token = body["access_token"].as_str().unwrap_or_default().to_owned();
+                if known.contains(&token) {
+                    (
+                        axum::http::StatusCode::OK,
+                        Json(json!({ "user": { "id": github_id, "login": "thomas" } })),
+                    )
+                } else {
+                    (axum::http::StatusCode::NOT_FOUND, Json(json!({})))
+                }
+            }
+        }),
+    ))
+    .await;
+    let state = orbit_server::AppState {
+        pool,
+        config: Arc::new(orbit_server::Config {
+            jwt_secret: b"a-test-secret-that-is-long-enough-123456".to_vec(),
+            github_client_id: "id".into(),
+            github_client_secret: "secret".into(),
+            github_api: github,
+            access_ttl: Duration::from_secs(600),
+            refresh_ttl: Duration::from_secs(3600),
+        }),
+        http: reqwest_client(),
+    };
+    let base = serve(orbit_server::router(state, false)).await;
+    (SyncClient::new(&base).unwrap(), token_a, token_b)
+}
+
+fn reqwest_client() -> reqwest::Client {
+    reqwest::Client::new()
+}
+
+fn now() -> OffsetDateTime {
+    let nanos = OffsetDateTime::now_utc().unix_timestamp_nanos();
+    OffsetDateTime::from_unix_timestamp_nanos(nanos / 1_000_000 * 1_000_000).unwrap()
+}
+
+struct Device {
+    store: Store,
+    access: String,
+}
+
+async fn device(client: &SyncClient, github_token: &str) -> Device {
+    let session = client.sign_in(github_token).await.unwrap();
+    Device {
+        store: Store::in_memory().await.unwrap(),
+        access: session.access_token,
+    }
+}
+
+async fn sync(device: &Device, client: &SyncClient) {
+    sync_once(&device.store, client, &device.access)
+        .await
+        .unwrap();
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{FIXTURES}/{name}")).unwrap()
+}
+
+fn text_of(snapshot: &[u8]) -> String {
+    let doc = loro::LoroDoc::new();
+    doc.import(snapshot).unwrap();
+    doc.get_text("text").to_string()
+}
+
+async fn write_doc(store: &Store, id: Uuid, snapshot: Vec<u8>) {
+    store
+        .docs()
+        .save(
+            &DocContent {
+                block_id: id,
+                snapshot: Some(snapshot),
+                markdown: String::new(),
+                updated_at: now(),
+            },
+            &[],
+        )
+        .await
+        .unwrap();
+}
+
+/// Everything a user sees, in a comparable form.
+async fn snapshot_of(
+    store: &Store,
+) -> (Vec<(Uuid, String, bool)>, Vec<String>, Vec<(Uuid, String)>) {
+    let mut blocks: Vec<(Uuid, String, bool)> = store
+        .blocks()
+        .list(None, 10_000)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|block| (block.id, block.is_archived(), block.title))
+        .map(|(id, archived, title)| (id, title, archived))
+        .collect();
+    blocks.sort();
+    let mut tags: Vec<String> = store
+        .tags()
+        .list()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|tag| tag.name.to_lowercase())
+        .collect();
+    tags.sort();
+    let mut docs = Vec::new();
+    for (id, _, _) in &blocks {
+        if let Some(content) = store.docs().get(*id).await.unwrap() {
+            docs.push((*id, text_of(&content.snapshot.unwrap())));
+        }
+    }
+    (blocks, tags, docs)
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn two_devices_edit_offline_and_converge() {
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+
+    // Both already have work before their first sync, including the same tag name.
+    let plan = Block::new(BlockKind::Doc, "Plan", now());
+    a.store.blocks().insert(&plan).await.unwrap();
+    write_doc(&a.store, plan.id, fixture("base.loro")).await;
+    a.store
+        .tags()
+        .insert(&Tag::new("Urgent", "#e66b5b").unwrap())
+        .await
+        .unwrap();
+    let call = Block::new(BlockKind::Task, "Appeler Camille", now());
+    b.store.blocks().insert(&call).await.unwrap();
+    b.store
+        .tags()
+        .insert(&Tag::new("urgent", "#5b8def").unwrap())
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        sync(&a, &client).await;
+        sync(&b, &client).await;
+    }
+
+    // Offline: both edit the doc, A renames the task, B archives it, A adds a task.
+    write_doc(&a.store, plan.id, fixture("doc-a.loro")).await;
+    write_doc(&b.store, plan.id, fixture("doc-b.loro")).await;
+    let mut on_a = a.store.blocks().get(call.id).await.unwrap().unwrap();
+    on_a.rename("Appeler Camille (budget)", now());
+    a.store.blocks().update(&on_a).await.unwrap();
+    let mut on_b = b.store.blocks().get(call.id).await.unwrap().unwrap();
+    on_b.archive(now());
+    b.store.blocks().update(&on_b).await.unwrap();
+    a.store
+        .blocks()
+        .insert(&Block::new(BlockKind::Task, "Relire", now()))
+        .await
+        .unwrap();
+
+    // Reconnect, in either order, a few times.
+    for _ in 0..2 {
+        sync(&b, &client).await;
+        sync(&a, &client).await;
+    }
+
+    let seen_a = snapshot_of(&a.store).await;
+    let seen_b = snapshot_of(&b.store).await;
+    assert_eq!(seen_a, seen_b, "both devices converge");
+    let (blocks, tags, docs) = seen_a;
+    assert_eq!(
+        blocks.len(),
+        2,
+        "the plan and the new task; the call is archived: {blocks:?}"
+    );
+    for store in [&a.store, &b.store] {
+        let archived = store.blocks().get(call.id).await.unwrap().unwrap();
+        assert_eq!(archived.title, "Appeler Camille (budget)", "A's rename");
+        assert!(archived.is_archived(), "B's archive");
+    }
+    assert_eq!(tags, vec!["urgent"], "one tag, not two");
+    assert_eq!(
+        docs,
+        vec![(plan.id, "Le Plan de lancement".into())],
+        "both doc edits kept"
+    );
+    assert!(a.store.sync().changes(100).await.unwrap().is_empty());
+    assert!(b.store.sync().changes(100).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_large_workspace_arrives_in_pages() {
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+    for index in 0..1_200 {
+        a.store
+            .blocks()
+            .insert(&Block::new(
+                BlockKind::Task,
+                format!("Tâche {index}"),
+                now(),
+            ))
+            .await
+            .unwrap();
+    }
+    let report = sync_once(&a.store, &client, &a.access).await.unwrap();
+    assert_eq!(report.pushed, 1_200);
+    let report = sync_once(&b.store, &client, &b.access).await.unwrap();
+    assert_eq!(report.pulled, 1_200, "three pages of up to 500");
+    assert_eq!(
+        b.store.blocks().list(None, 10_000).await.unwrap().len(),
+        1_200
+    );
+}

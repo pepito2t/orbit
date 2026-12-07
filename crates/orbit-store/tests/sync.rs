@@ -34,6 +34,15 @@ impl FakeServer {
                 return None;
             }
         }
+        // A partial edit of a record deleted elsewhere: the delete wins.
+        if let (Some((None, seq)), Some(_), false) = (&current, &change.fields, change.full) {
+            return Some(RemoteRecord {
+                entity: change.entity.clone(),
+                key: change.key.clone(),
+                data: None,
+                seq: *seq,
+            });
+        }
         let data = match &change.fields {
             None => None,
             Some(fields) => {
@@ -78,7 +87,16 @@ async fn sync(store: &Store, server: &mut FakeServer) {
         let mut refused = false;
         for change in store.sync().changes(500).await.unwrap() {
             match server.push(&change) {
-                Some(record) => store.sync().acknowledge(&change, &record).await.unwrap(),
+                Some(record) => {
+                    store.sync().acknowledge(&change, &record).await.unwrap();
+                    if record.data.is_none() && change.fields.is_some() {
+                        store
+                            .sync()
+                            .apply(std::slice::from_ref(&record))
+                            .await
+                            .unwrap();
+                    }
+                }
                 None => refused = true,
             }
         }
@@ -308,4 +326,22 @@ async fn mail_and_links_to_mail_stay_on_their_device() {
     sync(&b, &mut server).await;
     assert!(b.blocks().get(thread.id).await.unwrap().is_none());
     assert!(b.blocks().get(task.id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_delete_wins_over_an_edit_made_meanwhile() {
+    let (a, b, mut server) = devices().await;
+    let task = new_block(&a, BlockKind::Task, "Obsolète").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    a.blocks().delete(task.id).await.unwrap();
+    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
+    on_b.rename("Renommée", now());
+    b.blocks().update(&on_b).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    sync(&a, &mut server).await;
+    assert!(a.blocks().get(task.id).await.unwrap().is_none());
+    assert!(b.blocks().get(task.id).await.unwrap().is_none());
 }

@@ -4147,6 +4147,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbit-sync"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "loro",
+ "orbit-core",
+ "orbit-server",
+ "orbit-store",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "ordered-float"
 version = "5.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -37,6 +37,9 @@ pub struct Change {
     /// Docs only: the server version this content builds on. The server refuses the push
     /// if it has moved on, and the client merges first.
     pub base_seq: Option<i64>,
+    /// The whole record, not a diff: a creation (or re-creation after a delete). A partial
+    /// edit of a record deleted elsewhere is dropped; a full one brings it back.
+    pub full: bool,
 }
 
 /// A record as the server has it.
@@ -303,6 +306,7 @@ impl SqliteSync {
                     version,
                     fields: None,
                     base_seq: base.as_ref().map(|(_, seq)| *seq),
+                    full: false,
                 }),
                 Local::Fields(current) if entity == DOC => Some(Change {
                     entity: entity.clone(),
@@ -310,6 +314,7 @@ impl SqliteSync {
                     version,
                     fields: Some(current),
                     base_seq: Some(base.as_ref().map_or(0, |(_, seq)| *seq)),
+                    full: true,
                 }),
                 Local::Fields(current) => {
                     let base_fields = base.as_ref().and_then(|(data, _)| data.as_ref());
@@ -322,6 +327,7 @@ impl SqliteSync {
                         version,
                         fields: Some(if base_fields.is_none() { current } else { diff }),
                         base_seq: None,
+                        full: base_fields.is_none(),
                     })
                 }
             };

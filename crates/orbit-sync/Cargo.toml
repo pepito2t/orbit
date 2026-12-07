@@ -1,0 +1,31 @@
+[package]
+name = "orbit-sync"
+description = "Client side of multi-device sync: talks to orbit-server, feeds the local store."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+orbit-store.workspace = true
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
+loro = "=1.20.0"
+orbit-core.workspace = true
+orbit-server = { path = "../orbit-server" }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json"] }
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["postgres"] }
+tokio.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

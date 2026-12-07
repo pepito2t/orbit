@@ -22,6 +22,10 @@ pub struct PushChange {
     fields: Option<Map<String, Value>>,
     /// Docs: the version the content builds on; refused if the server moved on.
     base_seq: Option<i64>,
+    /// The whole record (a creation): it may bring a deleted record back. A partial edit
+    /// of a deleted record is dropped: the delete wins.
+    #[serde(default)]
+    full: bool,
 }
 
 #[derive(Deserialize)]
@@ -84,16 +88,29 @@ pub async fn push(
         .await?;
     let mut results = Vec::with_capacity(request.changes.len());
     for change in request.changes {
-        let current: Option<(i64,)> = sqlx::query_as(
-            "SELECT seq FROM records WHERE user_id = $1 AND entity = $2 AND key = $3",
+        let current: Option<(i64, Option<Value>)> = sqlx::query_as(
+            "SELECT seq, data FROM records WHERE user_id = $1 AND entity = $2 AND key = $3",
         )
         .bind(user)
         .bind(&change.entity)
         .bind(&change.key)
         .fetch_optional(&mut *transaction)
         .await?;
-        if change.entity == "doc" && change.base_seq != Some(current.map_or(0, |(seq,)| seq)) {
+        if change.entity == "doc"
+            && change.base_seq != Some(current.as_ref().map_or(0, |(seq, _)| *seq))
+        {
             results.push(PushResult::Conflict);
+            continue;
+        }
+        if let (Some((seq, None)), Some(_), false) = (&current, &change.fields, change.full) {
+            results.push(PushResult::Ok {
+                record: Record {
+                    entity: change.entity,
+                    key: change.key,
+                    data: None,
+                    seq: *seq,
+                },
+            });
             continue;
         }
         let fields = change.fields.map(Value::Object);
