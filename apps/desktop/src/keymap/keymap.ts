@@ -1,4 +1,5 @@
 import { createSignal } from "solid-js";
+import { t } from "../i18n";
 
 export const IS_MAC =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -138,11 +139,12 @@ export function formatBinding(binding: string, isMac = IS_MAC): string[][] {
   const symbols = isMac ? SYMBOLS_MAC : SYMBOLS_OTHER;
   return parseBinding(binding).map((chord) => {
     const caps: string[] = [];
-    if (chord.mod) caps.push(symbols.mod ?? "");
-    if (chord.ctrl && !(chord.mod && !isMac)) caps.push(symbols.ctrl ?? "");
-    if (chord.alt) caps.push(symbols.alt ?? "");
-    if (chord.shift) caps.push(symbols.shift ?? "");
-    caps.push(KEY_LABELS[chord.key] ?? chord.key.toUpperCase());
+    if (chord.mod) caps.push(t(symbols.mod ?? ""));
+    if (chord.ctrl && !(chord.mod && !isMac)) caps.push(t(symbols.ctrl ?? ""));
+    if (chord.alt) caps.push(t(symbols.alt ?? ""));
+    if (chord.shift) caps.push(t(symbols.shift ?? ""));
+    const label = KEY_LABELS[chord.key];
+    caps.push(label ? t(label) : chord.key.toUpperCase());
     return caps;
   });
 }

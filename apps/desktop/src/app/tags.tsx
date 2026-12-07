@@ -5,6 +5,7 @@ import TagIcon from "lucide-solid/icons/tag";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Tag } from "../bindings";
 import { fuzzyFilter } from "../command/fuzzy";
+import { t } from "../i18n";
 import { TAG_COLORS } from "../theme/tag-colors";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -43,7 +44,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("set_block_tags failed", failure);
-      setError("Couldn't save tags.");
+      setError(t("Couldn't save tags."));
     }
   };
 
@@ -64,7 +65,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
       await refetch();
       await save([...selectedIds(), tag.id]);
     } catch (failure) {
-      setError(errorMessage(failure, "Couldn't create the tag."));
+      setError(errorMessage(failure, t("Couldn't create the tag.")));
     }
   };
 
@@ -72,7 +73,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
     <Popover placement="bottom-start" gutter={6}>
       <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text">
         <TagIcon size={14} />
-        <Show when={props.selected.length > 0} fallback={<span>Tags</span>}>
+        <Show when={props.selected.length > 0} fallback={<span>{t("Tags")}</span>}>
           <span class="flex flex-wrap gap-1">
             <For each={props.selected}>{(tag) => <TagPill tag={tag} />}</For>
           </span>
@@ -83,8 +84,8 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
           <input
             {...NO_TEXT_ASSIST}
             autofocus
-            aria-label="Search or create a tag"
-            placeholder="Search or create…"
+            aria-label={t("Search or create a tag")}
+            placeholder={t("Search or create…")}
             value={query()}
             onInput={(event) => {
               setQuery(event.currentTarget.value);
@@ -126,7 +127,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
               onClick={() => void create()}
               class="flex h-7 w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
             >
-              <Plus size={14} /> Create “{query().trim()}”
+              <Plus size={14} /> {t("Create “{name}”", { name: query().trim() })}
             </button>
           </Show>
           <Show when={error()}>

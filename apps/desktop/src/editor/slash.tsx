@@ -15,6 +15,7 @@ import Table from "lucide-solid/icons/table";
 import type { JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { fuzzyFilter } from "../command/fuzzy";
+import { t } from "../i18n";
 import { suggestionRenderer } from "./SuggestionPopup";
 
 type Chain = ReturnType<Editor["chain"]>;
@@ -53,7 +54,7 @@ export const SlashCommands = Extension.create({
         editor: this.editor,
         pluginKey: new PluginKey("slashCommands"),
         char: "/",
-        items: ({ query }) => fuzzyFilter(query, SLASH_ITEMS, (item) => item.title),
+        items: ({ query }) => fuzzyFilter(query, SLASH_ITEMS, (item) => t(item.title)),
         command: ({ editor, range, props }: { editor: Editor; range: Range; props: SlashItem }) => {
           props.apply(editor.chain().focus().deleteRange(range)).run();
         },
@@ -62,7 +63,7 @@ export const SlashCommands = Extension.create({
           (item) => (
             <>
               <Dynamic component={item.icon} size={15} class="text-muted" />
-              <span>{item.title}</span>
+              <span>{t(item.title)}</span>
             </>
           ),
           "No blocks",

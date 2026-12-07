@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { languageChoice, locale, setLanguage } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { keysFor, resetAllShortcuts, withOverrides } from "../keymap/overrides";
 import { SettingsDialog } from "./Settings";
@@ -16,6 +17,7 @@ afterEach(() => {
   setSettingsOpen(false);
   setSettingsSection("appearance");
   resetAllShortcuts();
+  setLanguage("system");
   clearMocks();
 });
 
@@ -87,5 +89,20 @@ describe("Settings", () => {
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
     );
+  });
+
+  it("switches the language from Appearance and back to the computer's", async () => {
+    mockIPC(() => []);
+    setSettingsOpen(true);
+    render(() => <SettingsDialog commands={commands} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Français" }));
+    expect(languageChoice()).toBe("fr");
+    expect(locale()).toBe("fr");
+    await screen.findByRole("button", { name: "Automatique" });
+    await user.click(screen.getByRole("button", { name: "English" }));
+    expect(locale()).toBe("en");
+    await user.click(screen.getByRole("button", { name: "Automatic" }));
+    expect(languageChoice()).toBe("system");
   });
 });

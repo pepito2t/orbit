@@ -11,6 +11,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type NotificationView } from "../bindings";
+import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { dataVersion, loadState, ready } from "./blocks";
@@ -57,8 +58,10 @@ export function NotificationBell(): JSX.Element {
   return (
     <button
       type="button"
-      aria-label={unread() > 0 ? `Notifications (${unread()} unread)` : "Notifications"}
-      title="Notifications (G N)"
+      aria-label={
+        unread() > 0 ? t("Notifications ({count} unread)", { count: unread() }) : t("Notifications")
+      }
+      title={t("Notifications (G N)")}
       onClick={() => setNotificationsOpen(true)}
       class="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text"
     >
@@ -98,7 +101,7 @@ export function NotificationsDialog(): JSX.Element {
       bumpNotifications();
     } catch (error) {
       console.error("mark_notifications_read failed", error);
-      showToast("Couldn't mark as read.", "error");
+      showToast(t("Couldn't mark as read."), "error");
     }
   };
 
@@ -117,7 +120,7 @@ export function NotificationsDialog(): JSX.Element {
     <Dialog
       open={notificationsOpen()}
       onOpenChange={setNotificationsOpen}
-      title="Notifications"
+      title={t("Notifications")}
       class="flex h-[70vh] max-w-xl flex-col p-4"
     >
       <div class="mb-2 flex justify-end">
@@ -127,14 +130,14 @@ export function NotificationsDialog(): JSX.Element {
           disabled={!items().some((item) => item.unread)}
           class="h-7 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-40"
         >
-          Mark all as read
+          {t("Mark all as read")}
         </button>
       </div>
       <div ref={listArea} class="min-h-0 flex-1">
         <List
           items={items()}
           {...loadState(list, refetchList)}
-          label="Notifications"
+          label={t("Notifications")}
           rowHeight={52}
           selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
           onSelect={setSelected}
@@ -143,7 +146,9 @@ export function NotificationsDialog(): JSX.Element {
             if (notification) void open(notification, inNewPane);
           }}
           empty={
-            <p class="flex h-full items-center justify-center text-muted">No notifications.</p>
+            <p class="flex h-full items-center justify-center text-muted">
+              {t("No notifications.")}
+            </p>
           }
           renderRow={(notification) => (
             <div class="flex w-full min-w-0 items-center gap-3 py-1">
@@ -158,7 +163,7 @@ export function NotificationsDialog(): JSX.Element {
                 {relativeTime(new Date(notification.created_at))}
               </span>
               <Show when={notification.unread}>
-                <span role="img" aria-label="Unread" class="size-1.5 rounded-full bg-accent" />
+                <span role="img" aria-label={t("Unread")} class="size-1.5 rounded-full bg-accent" />
               </Show>
             </div>
           )}

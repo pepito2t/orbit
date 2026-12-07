@@ -7,6 +7,7 @@ import Star from "lucide-solid/icons/star";
 import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands, type MailView } from "../bindings";
+import { intlLocale, t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { Shortcut } from "../ui/Shortcut";
@@ -19,12 +20,42 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of an open conversation; listed in the help screen. */
 export const THREAD_KEYS = [
-  { keys: ["r"], title: "Reply" },
-  { keys: ["shift+r"], title: "Reply all" },
-  { keys: ["e"], title: "Archive thread" },
-  { keys: ["s"], title: "Star" },
-  { keys: ["#"], title: "Trash" },
-  { keys: ["t"], title: "Turn into a task" },
+  {
+    keys: ["r"],
+    get title() {
+      return t("Reply");
+    },
+  },
+  {
+    keys: ["shift+r"],
+    get title() {
+      return t("Reply all");
+    },
+  },
+  {
+    keys: ["e"],
+    get title() {
+      return t("Archive thread");
+    },
+  },
+  {
+    keys: ["s"],
+    get title() {
+      return t("Star");
+    },
+  },
+  {
+    keys: ["#"],
+    get title() {
+      return t("Trash");
+    },
+  },
+  {
+    keys: ["t"],
+    get title() {
+      return t("Turn into a task");
+    },
+  },
 ];
 
 const action =
@@ -70,13 +101,13 @@ export function MailThread(props: {
       await commands.archiveMailThread(props.id, archived);
       notifyDataChanged();
       pushUndo({
-        label: archived ? "Thread archived" : "Thread moved back to the inbox",
+        label: archived ? t("Thread archived") : t("Thread moved back to the inbox"),
         undo: () => commands.archiveMailThread(props.id, !archived).then(notifyDataChanged),
       });
       props.onGone?.();
     } catch (failure) {
       console.error("archive_mail_thread failed", failure);
-      showToast("Couldn't archive.", "error");
+      showToast(t("Couldn't archive."), "error");
     }
   };
 
@@ -89,7 +120,7 @@ export function MailThread(props: {
       notifyDataChanged();
     } catch (failure) {
       console.error("star_mail_thread failed", failure);
-      showToast("Couldn't change the star.", "error");
+      showToast(t("Couldn't change the star."), "error");
     }
   };
 
@@ -98,14 +129,14 @@ export function MailThread(props: {
       await commands.trashMailThread(props.id);
       notifyDataChanged();
       pushUndo({
-        label: "Thread moved to trash",
+        label: t("Thread moved to trash"),
         undo: () => commands.untrashMailThread(props.id).then(notifyDataChanged),
       });
       if (props.onGone) props.onGone();
       else updateLayout(back);
     } catch (failure) {
       console.error("trash_mail_thread failed", failure);
-      showToast("Couldn't delete.", "error");
+      showToast(t("Couldn't delete."), "error");
     }
   };
 
@@ -116,7 +147,7 @@ export function MailThread(props: {
       openBlock(task.id, true);
     } catch (failure) {
       console.error("mail_to_task failed", failure);
-      showToast("Couldn't create the task.", "error");
+      showToast(t("Couldn't create the task."), "error");
     }
   };
 
@@ -148,31 +179,31 @@ export function MailThread(props: {
   });
 
   return (
-    <section ref={section} aria-label="Thread" class="flex flex-col gap-4">
+    <section ref={section} aria-label={t("Thread")} class="flex flex-col gap-4">
       <div class="flex flex-wrap gap-2">
         <button type="button" class={action} onClick={() => reply(false)}>
-          <Reply size={13} /> Reply <Shortcut keys="r" />
+          <Reply size={13} /> {t("Reply")} <Shortcut keys="r" />
         </button>
         <button type="button" class={action} onClick={() => reply(true)}>
-          <ReplyAll size={13} /> Reply all <Shortcut keys="shift+r" />
+          <ReplyAll size={13} /> {t("Reply all")} <Shortcut keys="shift+r" />
         </button>
         <button type="button" class={action} onClick={() => void archive()}>
-          <Archive size={13} /> {props.archived ? "Move back to inbox" : "Archive"}{" "}
+          <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
           <Shortcut keys="e" />
         </button>
         <button type="button" class={action} onClick={() => void toTask()}>
-          <SquareCheck size={13} /> Task <Shortcut keys="t" />
+          <SquareCheck size={13} /> {t("Task")} <Shortcut keys="t" />
         </button>
         <button type="button" class={action} onClick={() => void toggleStar()}>
           <Star size={13} classList={{ "fill-current text-[#e5a50a]": starred() }} />
-          {starred() ? "Remove star" : "Star"} <Shortcut keys="s" />
+          {starred() ? t("Remove star") : t("Star")} <Shortcut keys="s" />
         </button>
         <button type="button" class={action} onClick={() => void trash()}>
-          <Trash size={13} /> Trash <Shortcut keys="#" />
+          <Trash size={13} /> {t("Trash")} <Shortcut keys="#" />
         </button>
       </div>
       <Show when={labels().length > 0}>
-        <ul aria-label="Labels" class="flex flex-wrap gap-1.5">
+        <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
           <For each={labels()}>
             {(label) => (
               <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
@@ -182,12 +213,12 @@ export function MailThread(props: {
       </Show>
       <Show when={messages.error}>
         <ErrorState
-          message={errorMessage(messages.error, "Couldn't read this thread.")}
+          message={errorMessage(messages.error, t("Couldn't read this thread."))}
           onRetry={notifyDataChanged}
         />
       </Show>
       <Show when={messages.state === "pending"}>
-        <SkeletonText label="Thread" lines={6} />
+        <SkeletonText label={t("Thread")} lines={6} />
       </Show>
       <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
     </section>
@@ -204,13 +235,15 @@ function MailMessage(props: { message: MailView }): JSX.Element {
     >
       <header class="flex items-baseline gap-2">
         <span class="font-medium" title={props.message.from.address}>
-          {props.message.outgoing ? "Me" : personName(props.message.from)}
+          {props.message.outgoing ? t("Me") : personName(props.message.from)}
         </span>
-        <span class="truncate text-xs text-muted">to {recipients()}</span>
+        <span class="truncate text-xs text-muted">
+          {t("to {recipients}", { recipients: recipients() })}
+        </span>
         <time
           class="ml-auto shrink-0 text-xs text-muted"
           datetime={props.message.sent_at}
-          title={new Date(props.message.sent_at).toLocaleString()}
+          title={new Date(props.message.sent_at).toLocaleString(intlLocale())}
         >
           {relativeTime(new Date(props.message.sent_at))}
         </time>
@@ -218,7 +251,9 @@ function MailMessage(props: { message: MailView }): JSX.Element {
       <Show
         when={!props.message.truncated}
         fallback={
-          <p class="text-muted">Message too large to download here: open it in your mail client.</p>
+          <p class="text-muted">
+            {t("Message too large to download here: open it in your mail client.")}
+          </p>
         }
       >
         <div class="whitespace-pre-wrap break-words leading-relaxed">{props.message.body}</div>

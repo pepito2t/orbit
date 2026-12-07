@@ -1,4 +1,5 @@
 import { For, type JSX, Show } from "solid-js";
+import { t } from "../i18n";
 import { Avatar } from "./Avatar";
 
 export interface SwitchableAccount {
@@ -32,8 +33,8 @@ export function AccountSwitcher(props: {
         <button
           type="button"
           aria-pressed={props.selected === null}
-          aria-label="All accounts"
-          title="All accounts"
+          aria-label={t("All accounts")}
+          title={t("All accounts")}
           onClick={() => props.onSelect(null)}
           class={`relative flex h-7 items-center rounded-full transition-opacity ${ring(props.selected === null)}`}
         >

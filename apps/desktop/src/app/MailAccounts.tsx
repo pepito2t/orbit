@@ -6,6 +6,7 @@ import {
   type MailSecurity,
   type NewMailAccount,
 } from "../bindings";
+import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
@@ -79,7 +80,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
       notifyDataChanged();
     } catch (failure) {
       console.error("remove_mail_account failed", failure);
-      setError("Couldn't remove this account.");
+      setError(t("Couldn't remove this account."));
     }
   };
 
@@ -87,7 +88,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
     <section class="flex flex-col gap-4">
       <Show
         when={accounts().length > 0}
-        fallback={<p class="text-muted">No accounts connected.</p>}
+        fallback={<p class="text-muted">{t("No accounts connected.")}</p>}
       >
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
@@ -112,19 +113,24 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                   >
                     {account.last_error ??
                       (account.last_sync_at
-                        ? `Synced ${relativeTime(new Date(account.last_sync_at))}`
-                        : "First sync in progress…")}
+                        ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })
+                        : t("First sync in progress…"))}
                   </span>
                 </div>
                 <Show when={account.google && account.last_error}>
-                  <GoogleButton label="Reconnect" onError={setError} email={account.email} small />
+                  <GoogleButton
+                    label={t("Reconnect")}
+                    onError={setError}
+                    email={account.email}
+                    small
+                  />
                 </Show>
                 <Show
                   when={toRemove()?.id === account.id}
                   fallback={
                     <button
                       type="button"
-                      aria-label={`Remove ${account.email}`}
+                      aria-label={t("Remove {email}", { email: account.email })}
                       onClick={() => setToRemove(account)}
                       class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
                     >
@@ -132,9 +138,9 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                     </button>
                   }
                 >
-                  <span class="text-xs text-muted">Nothing is deleted on the server.</span>
+                  <span class="text-xs text-muted">{t("Nothing is deleted on the server.")}</span>
                   <button type="button" class={smallButton} onClick={() => setToRemove(null)}>
-                    Cancel
+                    {t("Cancel")}
                   </button>
                   <button
                     type="button"
@@ -142,7 +148,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                     onClick={() => void remove(account)}
                     class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
                   >
-                    Remove
+                    {t("Remove")}
                   </button>
                 </Show>
               </li>
@@ -163,8 +169,9 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
         <OtherAccounts />
       </Show>
       <p class="text-xs text-muted">
-        Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an
-        agent reads it only with the AI providers you allow.
+        {t(
+          "Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",
+        )}
       </p>
     </section>
   );
@@ -186,10 +193,10 @@ function GoogleButton(props: {
     try {
       await commands.connectGoogle(props.email ?? null);
       notifyDataChanged();
-      showSuccess("Account connected");
+      showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("connect_google failed", failure);
-      props.onError(message(failure, "Google sign-in failed."));
+      props.onError(message(failure, t("Google sign-in failed.")));
     } finally {
       setWaiting(false);
     }
@@ -209,7 +216,7 @@ function GoogleButton(props: {
       }
     >
       <span class="flex items-center gap-2 text-xs text-muted">
-        Waiting for Google in your browser…
+        {t("Waiting for Google in your browser…")}
         <button
           type="button"
           class={smallButton}
@@ -219,7 +226,7 @@ function GoogleButton(props: {
               .catch((failure: unknown) => console.error("cancel failed", failure))
           }
         >
-          Cancel
+          {t("Cancel")}
         </button>
       </span>
     </Show>
@@ -248,7 +255,7 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
       await refetch();
     } catch (failure) {
       console.error("set_google_client failed", failure);
-      setSaveError(message(failure, "Couldn't save."));
+      setSaveError(message(failure, t("Couldn't save.")));
     }
   };
 
@@ -267,24 +274,24 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
           fallback={
             <form onSubmit={save} class="flex flex-col gap-2">
               <p class="text-xs text-muted">
-                One-time setup: create an OAuth client of type "Desktop app" in Google Cloud (Google
-                Auth Platform → Clients) with the scope https://mail.google.com/, then publish the
-                app so sign-in doesn't stop working after 7 days.
+                {t(
+                  "One-time setup: create an OAuth client of type “Desktop app” in Google Cloud (Google Auth Platform → Clients) with the scope https://mail.google.com/, then publish the app so sign-in doesn’t stop working after 7 days.",
+                )}
               </p>
               <input
                 {...NO_TEXT_ASSIST}
                 id="google-client-id"
-                aria-label="Google client ID"
-                placeholder="Client ID (…apps.googleusercontent.com)"
+                aria-label={t("Google client ID")}
+                placeholder={t("Client ID (…apps.googleusercontent.com)")}
                 value={clientId()}
                 onInput={(event) => setClientId(event.currentTarget.value)}
                 class={field}
               />
               <input
                 type="password"
-                aria-label="Google client secret"
+                aria-label={t("Google client secret")}
                 placeholder={
-                  ready(client)?.has_secret ? "Client secret (unchanged)" : "Client secret"
+                  ready(client)?.has_secret ? t("Client secret (unchanged)") : t("Client secret")
                 }
                 value={secret()}
                 onInput={(event) => setSecret(event.currentTarget.value)}
@@ -298,20 +305,20 @@ function GoogleSection(props: { onError: (message: string | null) => void }): JS
               <div class="flex justify-end gap-2">
                 <Show when={configured()}>
                   <button type="button" class={smallButton} onClick={() => setEditing(false)}>
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </Show>
                 <button type="submit" class={primaryButton}>
-                  Save
+                  {t("Save")}
                 </button>
               </div>
             </form>
           }
         >
           <div class="flex flex-wrap items-center gap-3">
-            <GoogleButton label="Continue with Google" onError={props.onError} />
+            <GoogleButton label={t("Continue with Google")} onError={props.onError} />
             <button type="button" class={smallButton} onClick={edit}>
-              Identifiants Google Cloud
+              {t("Google Cloud credentials")}
             </button>
           </div>
         </Show>
@@ -347,10 +354,10 @@ function OtherAccounts(): JSX.Element {
       // Do not keep the password in memory longer than needed.
       setForm(emptyForm(PRESETS[0] as Preset));
       notifyDataChanged();
-      showSuccess("Account connected");
+      showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("add_mail_account failed", failure);
-      setError(message(failure, "Couldn't connect."));
+      setError(message(failure, t("Couldn't connect.")));
     } finally {
       setChecking(false);
     }
@@ -359,25 +366,25 @@ function OtherAccounts(): JSX.Element {
   const server = (kind: "imap" | "smtp") => (
     <fieldset class="grid grid-cols-[1fr_5rem_8rem] gap-2">
       <legend class="mb-1 text-xs text-muted">
-        {kind === "imap" ? "Incoming (IMAP)" : "Outgoing (SMTP)"}
+        {kind === "imap" ? t("Incoming (IMAP)") : t("Outgoing (SMTP)")}
       </legend>
       <input
         {...NO_TEXT_ASSIST}
-        aria-label={`Server ${kind.toUpperCase()}`}
-        placeholder="server"
+        aria-label={t("Server {kind}", { kind: kind.toUpperCase() })}
+        placeholder={t("server")}
         value={form()[`${kind}_host`]}
         onInput={(event) => update({ [`${kind}_host`]: event.currentTarget.value })}
         class={field}
       />
       <input
         type="number"
-        aria-label={`Port ${kind.toUpperCase()}`}
+        aria-label={t("Port {kind}", { kind: kind.toUpperCase() })}
         value={form()[`${kind}_port`]}
         onInput={(event) => update({ [`${kind}_port`]: Number(event.currentTarget.value) })}
         class={field}
       />
       <select
-        aria-label={`Security ${kind.toUpperCase()}`}
+        aria-label={t("Security {kind}", { kind: kind.toUpperCase() })}
         value={form()[`${kind}_security`]}
         onChange={(event) =>
           update({ [`${kind}_security`]: event.currentTarget.value as MailSecurity })
@@ -389,7 +396,7 @@ function OtherAccounts(): JSX.Element {
           <option value="starttls">STARTTLS</option>
         </Show>
         <Show when={isLocal(form()[`${kind}_host`])}>
-          <option value="plain">None (local)</option>
+          <option value="plain">{t("None (local)")}</option>
         </Show>
       </select>
     </fieldset>
@@ -397,12 +404,12 @@ function OtherAccounts(): JSX.Element {
 
   return (
     <div class="flex flex-col gap-2">
-      <h3 class="text-xs text-muted">Add an account</h3>
+      <h3 class="text-xs text-muted">{t("Add an account")}</h3>
       <div class="flex flex-wrap gap-2">
         <For each={PRESETS}>
           {(choice) => (
             <button type="button" class={smallButton} onClick={() => open(choice)}>
-              + {choice.label}
+              + {t(choice.label)}
             </button>
           )}
         </For>
@@ -412,33 +419,33 @@ function OtherAccounts(): JSX.Element {
           <form
             onSubmit={submit}
             class="flex flex-col gap-3 rounded-lg border border-border p-4"
-            aria-label={`Connect a ${choice().label} account`}
+            aria-label={t("Connect a {label} account", { label: t(choice().label) })}
           >
             <Show when={choice().hint}>
-              <p class="text-xs text-muted">{choice().hint}</p>
+              <p class="text-xs text-muted">{t(choice().hint ?? "")}</p>
             </Show>
             <input
               {...NO_TEXT_ASSIST}
               id="mail-account-email"
               type="email"
-              aria-label="Address"
-              placeholder="Email address"
+              aria-label={t("Address")}
+              placeholder={t("Email address")}
               value={form().email}
               onInput={(event) => update({ email: event.currentTarget.value })}
               class={field}
             />
             <input
               {...NO_TEXT_ASSIST}
-              aria-label="Display name"
-              placeholder="Display name (optional)"
+              aria-label={t("Display name")}
+              placeholder={t("Display name (optional)")}
               value={form().name}
               onInput={(event) => update({ name: event.currentTarget.value })}
               class={field}
             />
             <input
               type="password"
-              aria-label="Password"
-              placeholder="Password"
+              aria-label={t("Password")}
+              placeholder={t("Password")}
               value={form().password}
               onInput={(event) => update({ password: event.currentTarget.value })}
               class={field}
@@ -446,8 +453,8 @@ function OtherAccounts(): JSX.Element {
             <Show when={choice().label === "Other"}>
               <input
                 {...NO_TEXT_ASSIST}
-                aria-label="Username"
-                placeholder="Username (if different from the address)"
+                aria-label={t("Username")}
+                placeholder={t("Username (if different from the address)")}
                 value={form().username}
                 onInput={(event) => update({ username: event.currentTarget.value })}
                 class={field}
@@ -466,15 +473,15 @@ function OtherAccounts(): JSX.Element {
                 onClick={() => setPreset(null)}
                 class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button type="submit" disabled={checking()} class={primaryButton}>
                 {checking() ? (
                   <>
-                    <Spinner /> Checking…
+                    <Spinner /> {t("Checking…")}
                   </>
                 ) : (
-                  "Connect"
+                  t("Connect")
                 )}
               </button>
             </div>

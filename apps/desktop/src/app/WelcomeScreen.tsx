@@ -1,6 +1,7 @@
 import Copy from "lucide-solid/icons/copy";
 import { createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import { commands, type DeviceCodeView, type OrbitUser } from "../bindings";
+import { t } from "../i18n";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { OrbitMark } from "../ui/OrbitMark";
@@ -33,7 +34,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
       props.onSignedIn(user);
     } catch (failure) {
       console.error("GitHub sign-in failed", failure);
-      setError(message(failure, "GitHub sign-in failed."));
+      setError(message(failure, t("GitHub sign-in failed.")));
       setCode(null);
       setStarting(false);
     }
@@ -60,9 +61,11 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
         <div class="flex w-full max-w-sm flex-col items-center gap-6 text-center">
           <OrbitMark size={64} spin={starting()} />
           <div class="flex flex-col gap-2">
-            <h1 class="text-2xl font-semibold tracking-tight">Welcome to Orbit</h1>
+            <h1 class="text-2xl font-semibold tracking-tight">{t("Welcome to Orbit")}</h1>
             <p class="text-muted">
-              Mail, docs, tasks and search in one place. Create your Orbit account to get started.
+              {t(
+                "Mail, docs, tasks and search in one place. Create your Orbit account to get started.",
+              )}
             </p>
           </div>
           <Switch>
@@ -77,31 +80,33 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
             <Match when={code()}>
               {(current) => (
                 <div class="flex w-full flex-col items-center gap-4">
-                  <p class="text-sm text-muted">On GitHub, enter this code:</p>
+                  <p class="text-sm text-muted">{t("On GitHub, enter this code:")}</p>
                   <div class="flex items-center gap-2">
                     <output
-                      aria-label="GitHub code"
+                      aria-label={t("GitHub code")}
                       class="rounded-lg border border-border bg-elev-1 px-4 py-2 font-mono text-2xl tracking-widest"
                     >
                       {current().user_code}
                     </output>
                     <button
                       type="button"
-                      aria-label="Copy code"
+                      aria-label={t("Copy code")}
                       class={secondary}
                       onClick={() => void copy(current().user_code)}
                     >
-                      <Copy size={14} /> {copied() ? "Copied" : "Copy"}
+                      <Copy size={14} /> {copied() ? t("Copied") : t("Copy")}
                     </button>
                   </div>
                   <p class="text-xs text-muted">
-                    The page {current().verification_uri} opened in your browser.
+                    {t("The page {url} opened in your browser.", {
+                      url: current().verification_uri,
+                    })}
                   </p>
                   <p class="text-sm" aria-live="polite">
-                    Waiting for you to approve on GitHub…
+                    {t("Waiting for you to approve on GitHub…")}
                   </p>
                   <button type="button" class={secondary} onClick={() => void cancel()}>
-                    Cancel
+                    {t("Cancel")}
                   </button>
                 </div>
               )}
@@ -116,20 +121,21 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
               >
                 {starting() ? (
                   <>
-                    <Spinner /> Ouverture de GitHub…
+                    <Spinner /> {t("Opening GitHub…")}
                   </>
                 ) : (
-                  "Continue with GitHub"
+                  t("Continue with GitHub")
                 )}
               </button>
             </Match>
           </Switch>
           <GuideLauncher id="orbit" firstTime={!configured()} />
           <p class="text-xs text-muted">
-            GitHub is only used to identify you. Your repos, issues and PRs are linked separately
-            afterwards, in Settings › Apps, with the GitHub account of your choice.
+            {t(
+              "GitHub is only used to identify you. Your repos, issues and PRs are linked separately afterwards, in Settings › Apps, with the GitHub account of your choice.",
+            )}
           </p>
-          <Show when={error() ?? (configured.error ? "Couldn't start." : null)}>
+          <Show when={error() ?? (configured.error ? t("Couldn't start.") : null)}>
             {(text) => (
               <p role="alert" class="text-sm text-danger">
                 {text()}
@@ -154,21 +160,22 @@ function ClientIdForm(props: { onSaved: () => void }): JSX.Element {
       props.onSaved();
     } catch (failure) {
       console.error("set_github_client_id failed", failure);
-      setError(message(failure, "Couldn't save."));
+      setError(message(failure, t("Couldn't save.")));
     }
   };
 
   return (
     <form onSubmit={save} class="flex w-full flex-col gap-3 text-left">
       <p class="text-xs text-muted">
-        One-time setup: on GitHub, Settings → Developer settings → OAuth Apps → New OAuth App, tick
-        “Enable Device Flow”, then paste its Client ID here.
+        {t(
+          "One-time setup: on GitHub, Settings → Developer settings → OAuth Apps → New OAuth App, tick “Enable Device Flow”, then paste its Client ID here.",
+        )}
       </p>
       <input
         {...NO_TEXT_ASSIST}
         autofocus
-        aria-label="Client ID GitHub"
-        placeholder="Client ID (Ov23…)"
+        aria-label={t("Client ID GitHub")}
+        placeholder={t("Client ID (Ov23…)")}
         value={value()}
         onInput={(event) => setValue(event.currentTarget.value)}
         class="h-9 rounded-md border border-border bg-bg px-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
@@ -179,7 +186,7 @@ function ClientIdForm(props: { onSaved: () => void }): JSX.Element {
         </p>
       </Show>
       <button type="submit" class={primary}>
-        Continue
+        {t("Continue")}
       </button>
     </form>
   );

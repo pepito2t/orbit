@@ -7,7 +7,7 @@ const STORAGE_KEY = "orbit.theme";
 
 function readPreference(): ThemePreference {
   const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === "light" || stored === "system" ? stored : "dark";
+  return stored === "dark" || stored === "light" ? stored : "system";
 }
 
 function systemTheme(): Theme {

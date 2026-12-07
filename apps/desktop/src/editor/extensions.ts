@@ -6,6 +6,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
+import { t } from "../i18n";
 import { LoroCollab } from "./loro";
 import { type MentionAttrs, OrbitMention } from "./mention";
 
@@ -28,7 +29,7 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     TaskList,
     TaskItem.configure({ nested: true }),
     TableKit.configure({ table: { resizable: false } }),
-    Placeholder.configure({ placeholder: setup.placeholder ?? "Write, or type / to insert…" }),
+    Placeholder.configure({ placeholder: setup.placeholder ?? t("Write, or type / to insert…") }),
     Markdown,
     OrbitMention.configure({
       wikiTargets: setup.wikiTargets,

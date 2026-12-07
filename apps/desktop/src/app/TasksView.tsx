@@ -12,6 +12,7 @@ import {
   Switch,
 } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -68,7 +69,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           onClick={() => setTaskView("list")}
           class={toggleButton}
         >
-          <ListIcon size={14} /> Liste
+          <ListIcon size={14} /> {t("List")}
         </button>
         <button
           type="button"
@@ -76,10 +77,10 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           onClick={() => setTaskView("board")}
           class={toggleButton}
         >
-          <Kanban size={14} /> Kanban
+          <Kanban size={14} /> {t("Kanban")}
         </button>
         <span class="ml-auto flex items-center gap-1.5 text-xs text-muted">
-          <Shortcut keys="v" /> changer de vue
+          <Shortcut keys="v" /> {t("change view")}
         </span>
       </header>
       <div class="min-h-0 flex-1">
@@ -88,7 +89,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             {(message) => <ErrorState message={message()} onRetry={refetchTasks} />}
           </Match>
           <Match when={taskView() === "board" && tasks.state === "pending"}>
-            <SkeletonRows label="Tasks" />
+            <SkeletonRows label={t("Tasks")} />
           </Match>
           <Match when={taskView() === "board"}>
             <TaskBoard tasks={sorted()} onOpen={open} />
@@ -97,7 +98,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             <List
               items={sorted()}
               {...loadState(tasks, refetchTasks)}
-              label="Tasks"
+              label={t("Tasks")}
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(sorted()[index]?.block.id ?? null)}
               onOpen={(index, inNewPane) => {
@@ -108,9 +109,9 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               empty={
                 <Show when={tasks.state === "ready"}>
                   <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
-                    <p>No tasks yet.</p>
+                    <p>{t("No tasks yet.")}</p>
                     <p class="flex items-center gap-1">
-                      <Shortcut keys="c" /> to create
+                      <Shortcut keys="c" /> {t("to create")}
                     </p>
                   </div>
                 </Show>

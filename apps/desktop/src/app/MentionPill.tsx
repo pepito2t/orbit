@@ -1,6 +1,7 @@
 import { HoverCard } from "@kobalte/core/hover-card";
 import { For, type JSX, Show } from "solid-js";
 import type { MentionAttrs } from "../editor/mention";
+import { t } from "../i18n";
 import { BlockIcon, displayTitle, KIND_META } from "./blocks";
 import { openBlock } from "./state";
 import { summaryOf } from "./summaries";
@@ -20,7 +21,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
       fallback={
         <span
           class={`${pillClass} border-dashed border-border text-muted`}
-          title={summary() === null ? "Target not found" : undefined}
+          title={summary() === null ? t("Target not found") : undefined}
         >
           {props.attrs.label}
         </span>
@@ -47,7 +48,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
             <HoverCard.Content class="z-50 w-72 rounded-md border border-border bg-elev-1 p-3 shadow-lg data-[expanded]:animate-pop-in">
               <div class="mb-1 flex items-center gap-1.5 text-xs text-muted">
                 <BlockIcon kind={current().block.kind} size={12} />
-                {KIND_META[current().block.kind].label}
+                {t(KIND_META[current().block.kind].label)}
               </div>
               <p class="font-medium">{displayTitle(current().block)}</p>
               <Show when={current().block.kind === "task"}>
@@ -55,7 +56,11 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
                   <StatusIcon status={current().status} size={13} />
                   {statusMeta(current().status).label}
                   <Show when={current().due}>
-                    {(due) => <span class="text-muted">· due {formatDue(due()).label}</span>}
+                    {(due) => (
+                      <span class="text-muted">
+                        {t("· due {date}", { date: formatDue(due()).label })}
+                      </span>
+                    )}
                   </Show>
                 </p>
               </Show>
@@ -64,7 +69,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
                   <For each={current().tags}>{(tag) => <TagPill tag={tag} />}</For>
                 </p>
               </Show>
-              <p class="mt-2 text-xs text-muted">Click to open · ⇧ click in a split</p>
+              <p class="mt-2 text-xs text-muted">{t("Click to open · ⇧ click in a split")}</p>
             </HoverCard.Content>
           </HoverCard.Portal>
         </HoverCard>

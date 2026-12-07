@@ -1,6 +1,7 @@
 import Link2 from "lucide-solid/icons/link";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
+import { t } from "../i18n";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { openBlock } from "./state";
 import { RowIcon } from "./tasks";
@@ -14,21 +15,21 @@ export function References(props: { blockId: string; hideEmpty?: boolean }): JSX
 
   return (
     <Show when={!props.hideEmpty || (ready(backlinks) ?? []).length > 0}>
-      <section aria-label="References" class="border-t border-border pt-4">
+      <section aria-label={t("References")} class="border-t border-border pt-4">
         <h2 class="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
-          <Link2 size={13} /> References
+          <Link2 size={13} /> {t("References")}
           <Show when={(ready(backlinks) ?? []).length > 0}>
             <span>· {ready(backlinks)?.length}</span>
           </Show>
         </h2>
         <Show when={backlinks.error}>
           <p role="alert" class="text-xs text-danger">
-            Couldn't load references.
+            {t("Couldn't load references.")}
           </p>
         </Show>
         <Show
           when={(ready(backlinks) ?? []).length > 0}
-          fallback={<p class="text-xs text-muted">Aucun block ne mentionne celui-ci.</p>}
+          fallback={<p class="text-xs text-muted">{t("No block mentions this one.")}</p>}
         >
           <ul class="flex flex-col gap-1">
             <For each={ready(backlinks)}>

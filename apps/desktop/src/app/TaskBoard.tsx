@@ -1,5 +1,6 @@
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { commands, type TaskStatus } from "../bindings";
+import { t } from "../i18n";
 import { displayTitle, notifyDataChanged } from "./blocks";
 import type { BlockSummary } from "./summaries";
 import { TagPill } from "./tags";
@@ -13,9 +14,24 @@ interface TaskBoardProps {
 
 /** Keys the board handles itself; listed in the help screen. */
 export const BOARD_KEYS = [
-  { keys: ["h", "arrowleft", "l", "arrowright"], title: "Previous / next column" },
-  { keys: ["j", "arrowdown", "k", "arrowup"], title: "Next / previous card" },
-  { keys: ["shift+arrowleft", "shift+arrowright"], title: "Move card to another status" },
+  {
+    keys: ["h", "arrowleft", "l", "arrowright"],
+    get title() {
+      return t("Previous / next column");
+    },
+  },
+  {
+    keys: ["j", "arrowdown", "k", "arrowup"],
+    get title() {
+      return t("Next / previous card");
+    },
+  },
+  {
+    keys: ["shift+arrowleft", "shift+arrowright"],
+    get title() {
+      return t("Move card to another status");
+    },
+  },
 ];
 
 export function TaskBoard(props: TaskBoardProps): JSX.Element {
@@ -139,7 +155,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       role="listbox"
       tabIndex={0}
       data-autofocus
-      aria-label="Task board"
+      aria-label={t("Task board")}
       aria-activedescendant={selected() ? cardId(selected()?.block.id ?? "") : undefined}
       onKeyDown={onKeyDown}
       class="group flex h-full min-h-0 gap-3 overflow-x-auto p-3 outline-none"
@@ -222,7 +238,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       </Show>
       <Show when={moveError()}>
         <p role="alert" class="self-end text-xs text-danger">
-          Couldn't move the task.
+          {t("Couldn't move the task.")}
         </p>
       </Show>
     </div>

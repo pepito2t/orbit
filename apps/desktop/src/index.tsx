@@ -10,6 +10,7 @@ import { StartupError } from "./app/StartupError";
 import { WelcomeScreen } from "./app/WelcomeScreen";
 import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
+import { locale, t } from "./i18n";
 import { applyTheme } from "./theme/theme";
 import { OrbitLoader } from "./ui/Feedback";
 
@@ -37,7 +38,7 @@ async function loadUser(): Promise<OrbitUser | null | undefined> {
 function SignedIn(props: { children: JSX.Element }): JSX.Element {
   const [user, { mutate }] = createResource(loadUser);
   return (
-    <Show when={user.state === "ready"} fallback={<OrbitLoader label="Opening Orbit…" />}>
+    <Show when={user.state === "ready"} fallback={<OrbitLoader label={t("Opening Orbit…")} />}>
       <Show
         when={user() !== null}
         fallback={<WelcomeScreen onSignedIn={(signed) => mutate(signed)} />}
@@ -51,7 +52,10 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 function Root(): JSX.Element {
   const [startupError] = createResource(loadStartupError);
   return (
-    <Show when={startupError.state === "ready"} fallback={<OrbitLoader label="Opening Orbit…" />}>
+    <Show
+      when={startupError.state === "ready"}
+      fallback={<OrbitLoader label={t("Opening Orbit…")} />}
+    >
       <Show
         when={startupError()}
         fallback={
@@ -59,7 +63,11 @@ function Root(): JSX.Element {
             fallback={(error) => {
               console.error("Unexpected UI error", error);
               return (
-                <StartupError message="An unexpected error stopped the interface. Restart the app; your data is safe." />
+                <StartupError
+                  message={t(
+                    "An unexpected error stopped the interface. Restart the app; your data is safe.",
+                  )}
+                />
               );
             }}
           >
@@ -77,6 +85,7 @@ function Root(): JSX.Element {
 }
 
 applyTheme();
+document.documentElement.lang = locale();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");

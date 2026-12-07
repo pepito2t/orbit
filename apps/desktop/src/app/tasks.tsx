@@ -10,28 +10,80 @@ import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import { type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { BlockKind, Priority, TaskStatus } from "../bindings";
+import { intlLocale, t } from "../i18n";
 import { BlockIcon } from "./blocks";
 import { summaryOf } from "./summaries";
 
 type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
 export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClass: string }[] = [
-  { value: "todo", label: "To do", icon: CircleDashed, colorClass: "text-muted" },
+  {
+    value: "todo",
+    get label() {
+      return t("To do");
+    },
+    icon: CircleDashed,
+    colorClass: "text-muted",
+  },
   {
     value: "in_progress",
-    label: "In progress",
+    get label() {
+      return t("In progress");
+    },
     icon: CircleDotDashed,
     colorClass: "text-kind-mail",
   },
-  { value: "done", label: "Done", icon: CircleCheck, colorClass: "text-kind-task" },
-  { value: "cancelled", label: "Cancelled", icon: CircleX, colorClass: "text-muted" },
+  {
+    value: "done",
+    get label() {
+      return t("Done");
+    },
+    icon: CircleCheck,
+    colorClass: "text-kind-task",
+  },
+  {
+    value: "cancelled",
+    get label() {
+      return t("Cancelled");
+    },
+    icon: CircleX,
+    colorClass: "text-muted",
+  },
 ];
 
 export const PRIORITIES: { value: Priority; label: string; icon: Icon; colorClass: string }[] = [
-  { value: "urgent", label: "Urgent", icon: TriangleAlert, colorClass: "text-danger" },
-  { value: "high", label: "High", icon: SignalHigh, colorClass: "text-text" },
-  { value: "medium", label: "Medium", icon: SignalMedium, colorClass: "text-text" },
-  { value: "low", label: "Low", icon: SignalLow, colorClass: "text-muted" },
+  {
+    value: "urgent",
+    get label() {
+      return t("Urgent");
+    },
+    icon: TriangleAlert,
+    colorClass: "text-danger",
+  },
+  {
+    value: "high",
+    get label() {
+      return t("High");
+    },
+    icon: SignalHigh,
+    colorClass: "text-text",
+  },
+  {
+    value: "medium",
+    get label() {
+      return t("Medium");
+    },
+    icon: SignalMedium,
+    colorClass: "text-text",
+  },
+  {
+    value: "low",
+    get label() {
+      return t("Low");
+    },
+    icon: SignalLow,
+    colorClass: "text-muted",
+  },
 ];
 
 export const statusMeta = (status: TaskStatus | null | undefined) =>
@@ -74,7 +126,7 @@ export function PriorityIcon(props: {
       component={meta()?.icon ?? Minus}
       size={props.size ?? 15}
       class={`shrink-0 ${meta()?.colorClass ?? "text-muted"}`}
-      aria-label={meta()?.label ?? "No priority"}
+      aria-label={meta()?.label ?? t("No priority")}
     />
   );
 }
@@ -85,7 +137,7 @@ export function formatDue(due: string, today = new Date()): { label: string; ove
   const date = new Date(year, month - 1, day);
   const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   return {
-    label: date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
+    label: date.toLocaleDateString(intlLocale(), { day: "numeric", month: "short" }),
     overdue: date < startOfToday,
   };
 }

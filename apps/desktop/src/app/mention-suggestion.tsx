@@ -4,6 +4,7 @@ import { render } from "solid-js/web";
 import { commands } from "../bindings";
 import type { MentionAttrs } from "../editor/mention";
 import { suggestionRenderer } from "../editor/SuggestionPopup";
+import { t } from "../i18n";
 import { BlockIcon, displayTitle, KIND_META } from "./blocks";
 import { MentionPill } from "./MentionPill";
 import type { BlockSummary } from "./summaries";
@@ -64,7 +65,7 @@ export function mentionSuggestion(options: {
             <BlockIcon kind={summary.block.kind} size={14} />
           )}
           <span class="flex-1 truncate">{displayTitle(summary.block)}</span>
-          <span class="text-xs text-muted">{KIND_META[summary.block.kind].label}</span>
+          <span class="text-xs text-muted">{t(KIND_META[summary.block.kind].label)}</span>
         </>
       ),
       "No block found",

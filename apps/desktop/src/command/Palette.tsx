@@ -4,6 +4,7 @@ import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } f
 import { type Block, displayTitle } from "../app/blocks";
 import { RowIcon } from "../app/tasks";
 import { commands as ipc } from "../bindings";
+import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
@@ -94,7 +95,7 @@ export function Palette(props: PaletteProps): JSX.Element {
     <Dialog
       open={props.open}
       onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}
-      title="Command palette"
+      title={t("Command palette")}
       bare
       class="max-w-xl overflow-hidden"
     >
@@ -107,18 +108,23 @@ export function Palette(props: PaletteProps): JSX.Element {
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={items().length > 0 ? optionId(active()) : undefined}
-          aria-label="Search for a command or a block"
-          placeholder="Search for a command or a block…"
+          aria-label={t("Search for a command or a block")}
+          placeholder={t("Search for a command or a block…")}
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
           class="h-12 flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
         />
       </div>
-      <div id={listId} role="listbox" aria-label="Results" class="max-h-96 overflow-y-auto p-1.5">
+      <div
+        id={listId}
+        role="listbox"
+        aria-label={t("Results")}
+        class="max-h-96 overflow-y-auto p-1.5"
+      >
         <Show
           when={items().length > 0}
-          fallback={<p class="px-3 py-6 text-center text-muted">No results</p>}
+          fallback={<p class="px-3 py-6 text-center text-muted">{t("No results")}</p>}
         >
           <For each={items()}>
             {(item, index) => (
