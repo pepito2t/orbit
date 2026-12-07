@@ -317,6 +317,29 @@ async fn refresh_read_state(
     Ok(())
 }
 
+/// Hides the conversation as trashed, remembering whether it was archived. `false` if unknown.
+async fn mark_trashed(
+    transaction: &mut Transaction<'_, Sqlite>,
+    thread: &str,
+    now: i64,
+) -> Result<bool, StoreError> {
+    let updated = sqlx::query(
+        "UPDATE mail_threads SET trashed = 1,
+             archived_before_trash = CASE WHEN trashed = 1 THEN archived_before_trash
+                 ELSE (SELECT archived_at IS NOT NULL FROM blocks WHERE id = ?1) END
+         WHERE block_id = ?1",
+    )
+    .bind(thread)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
+        .bind(now)
+        .bind(thread)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
 impl SqliteMail {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -1072,18 +1095,9 @@ impl SqliteMail {
         let thread_text = thread.to_string();
         let now = to_millis(OffsetDateTime::now_utc());
         let mut transaction = self.pool.begin().await?;
-        let updated = sqlx::query("UPDATE mail_threads SET trashed = 1 WHERE block_id = ?")
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        if updated.rows_affected() == 0 {
+        if !mark_trashed(&mut transaction, &thread_text, now).await? {
             return Err(StoreError::NotFound(format!("mail thread {thread}")));
         }
-        sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
-            .bind(now)
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
         sqlx::query(
             "INSERT INTO mail_pending (message_id, action, created_at)
              SELECT id, ?, ? FROM mail_messages WHERE thread_id = ? AND folder IS NOT NULL",
@@ -1121,11 +1135,15 @@ impl SqliteMail {
         .bind(&thread_text)
         .execute(&mut *transaction)
         .await?;
+        sqlx::query(
+            "UPDATE blocks SET archived_at = NULL
+             WHERE id = ?1 AND NOT (SELECT archived_before_trash FROM mail_threads
+                                    WHERE block_id = ?1)",
+        )
+        .bind(&thread_text)
+        .execute(&mut *transaction)
+        .await?;
         sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
             .bind(&thread_text)
             .execute(&mut *transaction)
             .await?;

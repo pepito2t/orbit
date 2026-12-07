@@ -666,3 +666,34 @@ async fn messages_are_found_by_sender_period_and_words() {
         .unwrap()
         .is_empty());
 }
+
+#[tokio::test]
+async fn undoing_the_trash_of_an_archived_thread_keeps_it_archived() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    store.mail().trash_thread(thread).await.unwrap();
+    assert!(store.mail().untrash_thread(thread).await.unwrap());
+    let archived = store
+        .mail()
+        .threads("signal", true, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(archived.len(), 1, "back in Archive, not in the inbox");
+    assert!(store
+        .mail()
+        .threads("signal", false, None, 10)
+        .await
+        .unwrap()
+        .is_empty());
+}
