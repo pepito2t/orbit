@@ -96,7 +96,7 @@ async fn device(client: &SyncClient, github_token: &str) -> Device {
 }
 
 async fn sync(device: &Device, client: &SyncClient) {
-    sync_once(&device.store, client, &device.access)
+    sync_once(&device.store, client, &device.access, &[])
         .await
         .unwrap();
 }
@@ -249,12 +249,119 @@ async fn a_large_workspace_arrives_in_pages() {
             .await
             .unwrap();
     }
-    let report = sync_once(&a.store, &client, &a.access).await.unwrap();
+    let report = sync_once(&a.store, &client, &a.access, &[]).await.unwrap();
     assert_eq!(report.pushed, 1_200);
-    let report = sync_once(&b.store, &client, &b.access).await.unwrap();
+    let report = sync_once(&b.store, &client, &b.access, &[]).await.unwrap();
     assert_eq!(report.pulled, 1_200, "three pages of up to 500");
     assert_eq!(
         b.store.blocks().list(None, 10_000).await.unwrap().len(),
         1_200
     );
+}
+
+fn vault(label: &str) -> orbit_sync::VaultDir {
+    let root = std::env::temp_dir().join(format!("orbit-vault-{label}-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&root).unwrap();
+    orbit_sync::VaultDir {
+        name: "Notes".into(),
+        root,
+    }
+}
+
+fn files(vault: &orbit_sync::VaultDir) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut pending = vec![vault.root.clone()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md") {
+                let rel = path
+                    .strip_prefix(&vault.root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                found.push((rel, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// File times have a coarse resolution on some file systems; wait so an edit is visible.
+fn edit(vault: &orbit_sync::VaultDir, path: &str, text: &str) {
+    std::thread::sleep(Duration::from_millis(20));
+    let full = vault.root.join(path);
+    std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+    std::fs::write(full, text).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn vault_notes_travel_and_nothing_is_lost() {
+    let (client, token_a, token_b) = start().await;
+    let a = device(&client, &token_a).await;
+    let b = device(&client, &token_b).await;
+    let (va, vb) = (vault("a"), vault("b"));
+    let round = |device: &Device, vault: &orbit_sync::VaultDir| {
+        let (store, access, vault, client) = (
+            device.store.clone(),
+            device.access.clone(),
+            vault.clone(),
+            client.clone(),
+        );
+        async move { sync_once(&store, &client, &access, &[vault]).await.unwrap() }
+    };
+
+    edit(&va, "Projets/Plan.md", "# Plan\n");
+    round(&a, &va).await;
+    round(&b, &vb).await;
+    assert_eq!(
+        files(&vb),
+        vec![("Projets/Plan.md".into(), "# Plan\n".into())]
+    );
+
+    edit(&vb, "Projets/Plan.md", "# Plan\n\nÉtape 1\n");
+    round(&b, &vb).await;
+    round(&a, &va).await;
+    assert_eq!(files(&va), files(&vb));
+
+    // Both edit offline: one keeps its text, the other version lands beside it.
+    edit(&va, "Projets/Plan.md", "# Plan\n\nVersion A\n");
+    edit(&vb, "Projets/Plan.md", "# Plan\n\nVersion B\n");
+    for _ in 0..2 {
+        round(&a, &va).await;
+        round(&b, &vb).await;
+    }
+    round(&a, &va).await;
+    let on_a = files(&va);
+    assert_eq!(on_a, files(&vb), "both devices hold the same files");
+    let texts: Vec<&str> = on_a.iter().map(|(_, text)| text.as_str()).collect();
+    assert!(
+        texts.iter().any(|t| t.contains("Version A"))
+            && texts.iter().any(|t| t.contains("Version B")),
+        "{on_a:?}"
+    );
+    assert!(on_a.iter().any(|(path, _)| path.contains("(conflit)")));
+
+    // Deleted on A: moved to B's trash, not destroyed.
+    std::fs::remove_file(va.root.join("Projets/Plan.md")).unwrap();
+    round(&a, &va).await;
+    round(&b, &vb).await;
+    assert!(!vb.root.join("Projets/Plan.md").exists());
+    assert!(vb.root.join(".trash/Projets/Plan.md").exists());
+
+    // A third device already has the same file: no conflict copy for identical text.
+    let c = device(&client, &token_a).await;
+    let vc = vault("c");
+    for (path, text) in files(&va) {
+        edit(&vc, &path, &text);
+    }
+    round(&c, &vc).await;
+    assert_eq!(files(&vc), files(&va));
+    for dir in [&va, &vb, &vc] {
+        std::fs::remove_dir_all(&dir.root).ok();
+    }
 }

@@ -8,7 +8,21 @@ use serde_json::{Map, Value};
 use crate::auth::AuthUser;
 use crate::{ApiError, AppState};
 
-const ENTITIES: &[&str] = &["block", "property", "tag", "block_tag", "link", "doc"];
+const ENTITIES: &[&str] = &[
+    "block",
+    "property",
+    "tag",
+    "block_tag",
+    "link",
+    "doc",
+    "vault_note",
+];
+
+/// Replaced whole, and refused when built on an old version: CRDT docs (merged by clients)
+/// and vault files (a conflict copy is made instead of losing either side).
+fn versioned(entity: &str) -> bool {
+    matches!(entity, "doc" | "vault_note")
+}
 const MAX_CHANGES: usize = 500;
 const MAX_KEY_BYTES: usize = 512;
 const DEFAULT_PULL: i64 = 500;
@@ -96,7 +110,7 @@ pub async fn push(
         .bind(&change.key)
         .fetch_optional(&mut *transaction)
         .await?;
-        if change.entity == "doc"
+        if versioned(&change.entity)
             && change.base_seq != Some(current.as_ref().map_or(0, |(seq, _)| *seq))
         {
             results.push(PushResult::Conflict);
@@ -114,7 +128,7 @@ pub async fn push(
             continue;
         }
         let fields = change.fields.map(Value::Object);
-        let replace = change.entity == "doc" || fields.is_none();
+        let replace = versioned(&change.entity) || fields.is_none();
         let (data, seq): (Option<Value>, i64) = sqlx::query_as(
             "INSERT INTO records (user_id, entity, key, data, seq)
              VALUES ($1, $2, $3, $4, nextval('record_seq'))
@@ -149,6 +163,8 @@ pub struct PullQuery {
     #[serde(default)]
     since: i64,
     limit: Option<i64>,
+    /// Only this entity: a device mounting a vault for the first time fetches all its notes.
+    entity: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -166,11 +182,13 @@ pub async fn pull(
     let limit = query.limit.unwrap_or(DEFAULT_PULL).clamp(1, MAX_PULL);
     let rows: Vec<(String, String, Option<Value>, i64)> = sqlx::query_as(
         "SELECT entity, key, data, seq FROM records
-         WHERE user_id = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+         WHERE user_id = $1 AND seq > $2 AND ($4::text IS NULL OR entity = $4)
+         ORDER BY seq LIMIT $3",
     )
     .bind(user)
     .bind(query.since)
     .bind(limit + 1)
+    .bind(&query.entity)
     .fetch_all(&state.pool)
     .await?;
     let more = rows.len() as i64 > limit;

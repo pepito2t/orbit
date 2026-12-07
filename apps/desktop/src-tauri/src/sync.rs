@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use orbit_store::Store;
-use orbit_sync::{sync_once, Session, SyncClient, SyncError};
+use orbit_sync::{sync_once, Session, SyncClient, SyncError, VaultDir};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
@@ -128,7 +128,21 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
     let run = async {
         let client = SyncClient::new(&url)?;
         let session = session(&client, secrets.as_ref(), &state).await?;
-        match sync_once(&store, &client, &session.access_token).await {
+        // Vault notes ride along: each mounted vault, recognised on other devices by name.
+        let vaults: Vec<VaultDir> = {
+            use orbit_core::ports::VaultRepository;
+            store
+                .vaults()
+                .list()
+                .await?
+                .into_iter()
+                .map(|vault| VaultDir {
+                    name: vault.name,
+                    root: vault.path.into(),
+                })
+                .collect()
+        };
+        match sync_once(&store, &client, &session.access_token, &vaults).await {
             // Revoked meanwhile: forget it, the next round signs in again.
             Err(SyncError::SignedOut) => {
                 state.set_session(None);

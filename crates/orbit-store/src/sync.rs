@@ -52,6 +52,15 @@ pub struct RemoteRecord {
     pub seq: i64,
 }
 
+/// A vault file as last agreed with the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VaultBase {
+    /// `None`: deleted.
+    pub hash: Option<String>,
+    pub modified_ms: i64,
+    pub seq: i64,
+}
+
 #[derive(Clone)]
 pub struct SqliteSync {
     pool: SqlitePool,
@@ -716,6 +725,53 @@ impl SqliteSync {
         )
         .bind(server)
         .bind(seq)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Per file of `vault`: (hash or `None` if deleted, file time, server seq).
+    pub async fn vault_bases(
+        &self,
+        vault: &str,
+    ) -> Result<std::collections::HashMap<String, VaultBase>, StoreError> {
+        let rows: Vec<(String, Option<String>, i64, i64)> = sqlx::query_as(
+            "SELECT path, hash, modified_ms, seq FROM vault_sync_base WHERE vault = ?",
+        )
+        .bind(vault)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(path, hash, modified_ms, seq)| {
+                (
+                    path,
+                    VaultBase {
+                        hash,
+                        modified_ms,
+                        seq,
+                    },
+                )
+            })
+            .collect())
+    }
+
+    pub async fn set_vault_base(
+        &self,
+        vault: &str,
+        path: &str,
+        base: &VaultBase,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO vault_sync_base (vault, path, hash, modified_ms, seq) VALUES (?, ?, ?, ?, ?)
+             ON CONFLICT (vault, path) DO UPDATE SET hash = excluded.hash,
+                 modified_ms = excluded.modified_ms, seq = excluded.seq",
+        )
+        .bind(vault)
+        .bind(path)
+        .bind(&base.hash)
+        .bind(base.modified_ms)
+        .bind(base.seq)
         .execute(&self.pool)
         .await?;
         Ok(())

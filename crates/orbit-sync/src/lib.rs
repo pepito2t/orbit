@@ -1,5 +1,9 @@
 //! Multi-device sync, client side (ADR 0014). `SyncClient` speaks to `orbit-server`;
-//! `sync_once` runs one round against the local store.
+//! `sync_once` runs one round against the local store and the mounted vaults.
+
+mod vaults;
+
+pub use vaults::{hash, safe_rel_path, VaultDir, VAULT_NOTE};
 
 use std::time::Duration;
 
@@ -235,11 +239,27 @@ impl SyncClient {
     }
 
     async fn pull(&self, access: &str, since: i64) -> Result<(Vec<RemoteRecord>, bool), SyncError> {
+        self.pull_entity(access, since, None).await
+    }
+
+    async fn pull_entity(
+        &self,
+        access: &str,
+        since: i64,
+        entity: Option<&str>,
+    ) -> Result<(Vec<RemoteRecord>, bool), SyncError> {
+        let mut query = vec![
+            ("since", since.to_string()),
+            ("limit", PULL_PAGE.to_string()),
+        ];
+        if let Some(entity) = entity {
+            query.push(("entity", entity.to_owned()));
+        }
         let answer: PullAnswer = self
             .http
             .get(format!("{}/sync/pull", self.base))
             .bearer_auth(access)
-            .query(&[("since", since), ("limit", PULL_PAGE)])
+            .query(&query)
             .send()
             .await?
             .error_for_status()?
@@ -268,8 +288,10 @@ pub async fn sync_once(
     store: &Store,
     client: &SyncClient,
     access: &str,
+    vaults: &[VaultDir],
 ) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
+    vaults::first_pull(store, client, access, vaults).await?;
     for _ in 0..MAX_ROUNDS {
         let mut refused = false;
         loop {
@@ -295,11 +317,19 @@ pub async fn sync_once(
                 break;
             }
         }
+        let (pushed, vault_refused) = vaults::push(store, client, access, vaults).await?;
+        report.pushed += pushed;
+        refused |= vault_refused;
         loop {
             let since = store.sync().cursor(client.base()).await?;
             let (records, more) = client.pull(access, since).await?;
             if let Some(last) = records.last().map(|record| record.seq) {
-                store.sync().apply(&records).await?;
+                let (notes, rest): (Vec<RemoteRecord>, Vec<RemoteRecord>) = records
+                    .iter()
+                    .cloned()
+                    .partition(|record| record.entity == VAULT_NOTE);
+                store.sync().apply(&rest).await?;
+                vaults::apply(store, vaults, &notes).await?;
                 store.sync().set_cursor(client.base(), last).await?;
                 report.pulled += records.len();
             }
