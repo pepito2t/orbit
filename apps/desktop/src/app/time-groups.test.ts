@@ -17,6 +17,13 @@ describe("timeGroup", () => {
     expect(timeGroup(at(6, 23), now)).toBe("Hier");
     expect(timeGroup(at(3, 10), now)).toBe("Jeudi 3 décembre");
   });
+
+  it("starts Hier at the previous midnight, across a daylight saving change", () => {
+    // Europe switches to summer time on 2026-03-29: that day lasts 23 hours.
+    const afterSwitch = new Date(2026, 2, 30, 0, 30);
+    expect(timeGroup(new Date(2026, 2, 29, 0, 10), afterSwitch)).toBe("Hier");
+    expect(timeGroup(new Date(2026, 2, 28, 23, 50), afterSwitch)).not.toBe("Hier");
+  });
 });
 
 describe("relativeTime", () => {
@@ -24,5 +31,12 @@ describe("relativeTime", () => {
     expect(relativeTime(new Date(2026, 11, 7, 19, 59, 30), now)).toBe("à l'instant");
     expect(relativeTime(at(7, 19, 30), now)).toBe("il y a 30 minutes");
     expect(relativeTime(at(6, 20), now)).toBe("hier");
+  });
+
+  it("counts calendar days, not 24-hour spans", () => {
+    const morning = new Date(2026, 11, 7, 8, 0);
+    expect(relativeTime(at(6, 7), now)).toBe("hier");
+    expect(relativeTime(at(5, 23), morning)).toBe("avant-hier");
+    expect(relativeTime(at(4, 9), morning)).toBe("il y a 3 jours");
   });
 });

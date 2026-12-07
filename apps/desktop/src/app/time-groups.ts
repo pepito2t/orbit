@@ -30,7 +30,8 @@ export function timeGroup(at: Date, now: Date = clock()): string {
     if (hour < 12) return "Ce matin";
     return hour < 18 ? "Cet après-midi" : "Ce soir";
   }
-  if (at.getTime() >= today - DAY_MS) return "Hier";
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+  if (at.getTime() >= yesterday) return "Hier";
   const label = dateFormat.format(at);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
@@ -43,5 +44,7 @@ export function relativeTime(at: Date, now: Date = clock()): string {
   if (abs < 60) return "à l'instant";
   if (abs < 3600) return relativeFormat.format(Math.round(seconds / 60), "minute");
   if (abs < 86_400) return relativeFormat.format(Math.round(seconds / 3600), "hour");
-  return relativeFormat.format(Math.round(seconds / 86_400), "day");
+  // Calendar days, not 24-hour spans: last night at 23:00 is "hier" at 08:00 the next day.
+  const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY_MS);
+  return relativeFormat.format(days, "day");
 }
