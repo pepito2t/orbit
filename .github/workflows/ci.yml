@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: pnpm check
+      - name: Typed bindings are up to date
+        run: |
+          pnpm bindings
+          git diff --exit-code apps/desktop/src/bindings.ts
+
+  test-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace
+      - if: runner.os == 'Linux'
+        run: pnpm test
+      - run: pnpm tauri build
+      - name: Smoke launch (app must still be running after 10 s)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          code=0
+          xvfb-run -a timeout 10s target/release/orbit-desktop || code=$?
+          if [ "$code" -ne 124 ]; then echo "app exited early with code $code"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-${{ runner.os }}
+          path: target/release/bundle/
+          if-no-files-found: error
+          retention-days: 7

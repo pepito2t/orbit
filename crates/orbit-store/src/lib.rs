@@ -1,0 +1,79 @@
+//! SQLite adapter: implements the `orbit_core::ports` traits on top of sqlx.
+
+mod blocks;
+mod codec;
+mod error;
+mod links;
+mod properties;
+mod tags;
+
+use std::path::Path;
+use std::str::FromStr;
+use std::time::Duration;
+
+use sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
+};
+
+pub use blocks::SqliteBlocks;
+pub use error::StoreError;
+pub use links::SqliteLinks;
+pub use properties::SqliteProperties;
+pub use tags::SqliteTags;
+
+/// Handle to the workspace database. Cloning is cheap: the pool is reference-counted.
+#[derive(Clone)]
+pub struct Store {
+    pool: SqlitePool,
+}
+
+impl Store {
+    pub async fn open(path: &Path) -> Result<Self, StoreError> {
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .foreign_keys(true)
+            .busy_timeout(Duration::from_secs(5));
+        let pool = SqlitePoolOptions::new()
+            .max_connections(8)
+            .connect_with(options)
+            .await?;
+        Self::migrate(pool).await
+    }
+
+    pub async fn in_memory() -> Result<Self, StoreError> {
+        // Every `:memory:` connection is a separate database, so keep exactly one, forever.
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options)
+            .await?;
+        Self::migrate(pool).await
+    }
+
+    async fn migrate(pool: SqlitePool) -> Result<Self, StoreError> {
+        sqlx::migrate!().run(&pool).await?;
+        Ok(Self { pool })
+    }
+
+    pub fn blocks(&self) -> SqliteBlocks {
+        SqliteBlocks::new(self.pool.clone())
+    }
+
+    pub fn links(&self) -> SqliteLinks {
+        SqliteLinks::new(self.pool.clone())
+    }
+
+    pub fn tags(&self) -> SqliteTags {
+        SqliteTags::new(self.pool.clone())
+    }
+
+    pub fn properties(&self) -> SqliteProperties {
+        SqliteProperties::new(self.pool.clone())
+    }
+}

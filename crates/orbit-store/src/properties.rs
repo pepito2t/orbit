@@ -1,0 +1,82 @@
+use orbit_core::ports::PropertyRepository;
+use orbit_core::{Property, Uuid};
+use sqlx::SqlitePool;
+
+use crate::codec::parse_uuid;
+use crate::StoreError;
+
+#[derive(Clone)]
+pub struct SqliteProperties {
+    pool: SqlitePool,
+}
+
+impl SqliteProperties {
+    pub(crate) fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct PropertyRow {
+    block_id: String,
+    key: String,
+    value: String,
+}
+
+impl PropertyRow {
+    fn into_property(self) -> Result<Property, StoreError> {
+        Ok(Property {
+            block_id: parse_uuid(&self.block_id)?,
+            key: self.key,
+            value: serde_json::from_str(&self.value)?,
+        })
+    }
+}
+
+impl PropertyRepository for SqliteProperties {
+    type Error = StoreError;
+
+    async fn set(&self, property: &Property) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO properties (block_id, key, value) VALUES (?, ?, ?)
+             ON CONFLICT (block_id, key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(property.block_id.to_string())
+        .bind(&property.key)
+        .bind(serde_json::to_string(&property.value)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn get(&self, block: Uuid, key: &str) -> Result<Option<Property>, StoreError> {
+        sqlx::query_as::<_, PropertyRow>(
+            "SELECT block_id, key, value FROM properties WHERE block_id = ? AND key = ?",
+        )
+        .bind(block.to_string())
+        .bind(key)
+        .fetch_optional(&self.pool)
+        .await?
+        .map(PropertyRow::into_property)
+        .transpose()
+    }
+
+    async fn list(&self, block: Uuid) -> Result<Vec<Property>, StoreError> {
+        let rows: Vec<PropertyRow> = sqlx::query_as(
+            "SELECT block_id, key, value FROM properties WHERE block_id = ? ORDER BY key",
+        )
+        .bind(block.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(PropertyRow::into_property).collect()
+    }
+
+    async fn remove(&self, block: Uuid, key: &str) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM properties WHERE block_id = ? AND key = ?")
+            .bind(block.to_string())
+            .bind(key)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+}
