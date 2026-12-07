@@ -1,0 +1,16 @@
+# Traefik dynamic configuration for the sync server (no Docker labels).
+# Replace the host and the service address with yours.
+http:
+  routers:
+    orbit-sync:
+      rule: Host(`sync.example.com`)
+      entryPoints:
+        - websecure
+      service: orbit-sync
+      tls:
+        certResolver: letsencrypt
+  services:
+    orbit-sync:
+      loadBalancer:
+        servers:
+          - url: http://orbit-server:8080

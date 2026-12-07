@@ -1,0 +1,38 @@
+[package]
+name = "orbit-server"
+description = "Orbit sync server: GitHub sign-in, sessions, and the record log devices sync through."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "orbit-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "tower-log"] }
+base64 = "0.22"
+jsonwebtoken = { version = "=12.0.0", default-features = false, features = ["aws_lc_rs"] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json"] }
+serde.workspace = true
+serde_json.workspace = true
+sqlx = { workspace = true, features = ["postgres", "json", "uuid", "time"] }
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["net", "signal"] }
+tower = { version = "0.5", default-features = false }
+tower-http = { version = "=0.7.1", default-features = false, features = ["limit", "set-header", "trace"] }
+tower_governor = { version = "=0.8.0", default-features = false, features = ["axum"] }
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["json"] }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tokio.workspace = true
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json"] }
+
+[lints]
+workspace = true
