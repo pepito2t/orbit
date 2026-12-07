@@ -225,6 +225,29 @@ impl MessageRow {
     }
 }
 
+#[derive(sqlx::FromRow)]
+struct ThreadRow {
+    id: String,
+    subject: String,
+    category: String,
+    last_at: i64,
+    account_email: String,
+    people: String,
+    snippet: String,
+    messages: i64,
+    unread: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct PendingRow {
+    id: i64,
+    message: String,
+    action: String,
+    folder: Option<String>,
+    uid: Option<i64>,
+    header_id: Option<String>,
+}
+
 /// A thread with unread incoming mail shows as unread in Home; otherwise it counts as read.
 async fn refresh_read_state(
     transaction: &mut Transaction<'_, Sqlite>,
@@ -675,25 +698,19 @@ impl SqliteMail {
         archived: bool,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
-        let rows: Vec<(
-            String,
-            String,
-            String,
-            i64,
-            String,
-            String,
-            String,
-            i64,
-            i64,
-        )> = sqlx::query_as(
-            "SELECT t.block_id, b.title, t.category, t.last_at, a.email,
+        let rows: Vec<ThreadRow> = sqlx::query_as(
+            "SELECT t.block_id AS id, b.title AS subject, t.category, t.last_at,
+                    a.email AS account_email,
                     (SELECT json_group_array(DISTINCT coalesce(m.from_name, m.from_address))
-                     FROM mail_messages m WHERE m.thread_id = t.block_id AND m.outgoing = 0),
+                     FROM mail_messages m WHERE m.thread_id = t.block_id AND m.outgoing = 0)
+                        AS people,
                     coalesce((SELECT substr(m.body, 1, 200) FROM mail_messages m
-                              WHERE m.thread_id = t.block_id ORDER BY m.sent_at DESC LIMIT 1), ''),
-                    (SELECT count(*) FROM mail_messages m WHERE m.thread_id = t.block_id),
+                              WHERE m.thread_id = t.block_id ORDER BY m.sent_at DESC LIMIT 1), '')
+                        AS snippet,
+                    (SELECT count(*) FROM mail_messages m WHERE m.thread_id = t.block_id)
+                        AS messages,
                     (SELECT count(*) FROM mail_messages m
-                     WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0)
+                     WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0) AS unread
                  FROM mail_threads t
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
@@ -707,21 +724,19 @@ impl SqliteMail {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
-            .map(
-                |(id, subject, category, last_at, email, people, snippet, messages, unread)| {
-                    Ok(ThreadSummary {
-                        id: parse_uuid(&id)?,
-                        subject,
-                        category,
-                        last_at: from_millis(last_at)?,
-                        account_email: email,
-                        people: serde_json::from_str(&people)?,
-                        snippet: snippet.split_whitespace().collect::<Vec<_>>().join(" "),
-                        messages: count(messages)?,
-                        unread: count(unread)?,
-                    })
-                },
-            )
+            .map(|row| {
+                Ok(ThreadSummary {
+                    id: parse_uuid(&row.id)?,
+                    subject: row.subject,
+                    category: row.category,
+                    last_at: from_millis(row.last_at)?,
+                    account_email: row.account_email,
+                    people: serde_json::from_str(&row.people)?,
+                    snippet: row.snippet.split_whitespace().collect::<Vec<_>>().join(" "),
+                    messages: count(row.messages)?,
+                    unread: count(row.unread)?,
+                })
+            })
             .collect()
     }
 
@@ -845,15 +860,9 @@ impl SqliteMail {
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {
-        let rows: Vec<(
-            i64,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<String>,
-        )> = sqlx::query_as(
-            "SELECT p.id, p.message_id, p.action, m.folder, m.uid, m.message_id
+        let rows: Vec<PendingRow> = sqlx::query_as(
+            "SELECT p.id, p.message_id AS message, p.action, m.folder, m.uid,
+                        m.message_id AS header_id
                  FROM mail_pending p JOIN mail_messages m ON m.id = p.message_id
                  WHERE m.account_id = ? ORDER BY p.id",
         )
@@ -861,14 +870,14 @@ impl SqliteMail {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
-            .map(|(id, message, action, folder, server_uid, message_id)| {
+            .map(|row| {
                 Ok(PendingAction {
-                    id,
-                    message: parse_uuid(&message)?,
-                    action,
-                    folder,
-                    uid: server_uid.map(uid).transpose()?,
-                    message_id,
+                    id: row.id,
+                    message: parse_uuid(&row.message)?,
+                    action: row.action,
+                    folder: row.folder,
+                    uid: row.uid.map(uid).transpose()?,
+                    message_id: row.header_id,
                 })
             })
             .collect()
