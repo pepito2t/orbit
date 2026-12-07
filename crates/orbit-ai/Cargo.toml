@@ -1,9 +1,22 @@
 [package]
 name = "orbit-ai"
+description = "LLM providers (Anthropic, OpenAI-compatible) with streaming and tool use, and the agent loop with its confirmation gate."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+
+[dependencies]
+futures = "0.3"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "stream"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+
+[dev-dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+tokio.workspace = true
 
 [lints]
 workspace = true

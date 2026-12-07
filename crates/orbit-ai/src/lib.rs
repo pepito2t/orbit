@@ -1,1 +1,154 @@
-//! LLM providers (Anthropic, OpenAI-compatible) and agent tools — Phase 8.
+//! LLM providers and the agent loop. Anthropic speaks its own API (thinking blocks are kept
+//! and replayed verbatim); OpenAI-compatible servers (OpenAI, OpenCode Zen, Ollama…) have
+//! their own client. Both stream, and both feed the same loop and confirmation gate.
+
+pub mod agent;
+mod anthropic;
+mod openai;
+pub mod sse;
+
+use serde_json::Value;
+
+pub use agent::{run_agent, Limits, Outcome, ToolHost, ToolKind};
+pub use anthropic::Anthropic;
+pub use openai::OpenAiCompatible;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AiError {
+    #[error("the API key was refused")]
+    Unauthorized,
+    #[error("the provider is busy or rate limited")]
+    RateLimited,
+    #[error("only https addresses are allowed (or a server on this machine)")]
+    InsecureUrl,
+    #[error("cancelled")]
+    Cancelled,
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("provider error: {0}")]
+    Api(String),
+}
+
+impl From<reqwest::Error> for AiError {
+    fn from(error: reqwest::Error) -> Self {
+        AiError::Network(error.to_string())
+    }
+}
+
+/// A tool as the model sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolSpec {
+    pub name: String,
+    pub description: String,
+    /// JSON Schema of the input object.
+    pub schema: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stop {
+    EndTurn,
+    ToolUse,
+    /// Cut by the output limit: a tool call in this turn may be truncated, never run it.
+    MaxTokens,
+    /// Declined by the provider's safety systems: never run this turn's tools.
+    Refusal,
+    Other(String),
+}
+
+/// A tool call. `input` is `Err` when the model sent arguments that are not valid JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub input: Result<Value, String>,
+}
+
+/// One model turn: the assistant message to append to the history as is, and what it asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Turn {
+    pub assistant: Value,
+    pub text: String,
+    pub calls: Vec<ToolCall>,
+    pub stop: Stop,
+}
+
+/// A tool outcome to send back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolOutcome {
+    pub id: String,
+    pub content: String,
+    pub is_error: bool,
+}
+
+/// https only, except a server on this machine (Ollama, LM Studio).
+pub fn checked_base(url: &str) -> Result<String, AiError> {
+    let url = url.trim().trim_end_matches('/');
+    let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
+        .iter()
+        .any(|prefix| url.starts_with(prefix));
+    if url.starts_with("https://") || local {
+        Ok(url.to_owned())
+    } else {
+        Err(AiError::InsecureUrl)
+    }
+}
+
+pub enum Provider {
+    Anthropic(Anthropic),
+    OpenAi(OpenAiCompatible),
+}
+
+impl Provider {
+    /// Streams one turn; `on_text` receives the visible text as it arrives.
+    pub async fn turn(
+        &self,
+        system: &str,
+        history: &[Value],
+        tools: &[ToolSpec],
+        on_text: &mut (dyn FnMut(&str) + Send),
+        cancel: &tokio::sync::Notify,
+    ) -> Result<Turn, AiError> {
+        match self {
+            Provider::Anthropic(client) => {
+                client.turn(system, history, tools, on_text, cancel).await
+            }
+            Provider::OpenAi(client) => client.turn(system, history, tools, on_text, cancel).await,
+        }
+    }
+
+    /// Adds the user's words; merged into a trailing user turn (tool results) if there is one.
+    pub fn push_user(&self, history: &mut Vec<Value>, text: &str) {
+        match self {
+            Provider::Anthropic(_) => anthropic::push_user(history, text),
+            Provider::OpenAi(_) => {
+                history.push(serde_json::json!({ "role": "user", "content": text }))
+            }
+        }
+    }
+
+    pub fn push_results(&self, history: &mut Vec<Value>, results: &[ToolOutcome]) {
+        match self {
+            Provider::Anthropic(_) => anthropic::push_results(history, results),
+            Provider::OpenAi(_) => openai::push_results(history, results),
+        }
+    }
+
+    /// Tool calls of the last assistant turn that never got a result (the app quit while a
+    /// confirmation was open). The provider refuses such a history: answer them first.
+    pub fn dangling(&self, history: &[Value]) -> Vec<String> {
+        match self {
+            Provider::Anthropic(_) => anthropic::dangling(history),
+            Provider::OpenAi(_) => openai::dangling(history),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn https_or_this_machine_only() {
+        assert!(super::checked_base("https://api.anthropic.com/").is_ok());
+        assert!(super::checked_base("http://localhost:11434/v1").is_ok());
+        assert!(super::checked_base("http://example.com/v1").is_err());
+    }
+}
