@@ -182,17 +182,21 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                     classList={{ "opacity-40": dragging()?.id === task.block.id }}
                   >
                     <span class="line-clamp-2">{displayTitle(task.block)}</span>
-                    <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                      <PriorityIcon priority={task.priority} size={13} />
-                      <Show when={task.due}>
-                        {(due) => (
-                          <span classList={{ "text-danger": formatDue(due()).overdue }}>
-                            {formatDue(due()).label}
-                          </span>
-                        )}
-                      </Show>
-                      <For each={task.tags.slice(0, 3)}>{(tag) => <TagPill tag={tag} />}</For>
-                    </span>
+                    <Show when={task.priority || task.due || task.tags.length > 0}>
+                      <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                        <Show when={task.priority}>
+                          <PriorityIcon priority={task.priority} size={13} />
+                        </Show>
+                        <Show when={task.due}>
+                          {(due) => (
+                            <span classList={{ "text-danger": formatDue(due()).overdue }}>
+                              {formatDue(due()).label}
+                            </span>
+                          )}
+                        </Show>
+                        <For each={task.tags.slice(0, 3)}>{(tag) => <TagPill tag={tag} />}</For>
+                      </span>
+                    </Show>
                   </div>
                 )}
               </For>

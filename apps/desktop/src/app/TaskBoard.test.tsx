@@ -87,4 +87,15 @@ describe("TaskBoard", () => {
     await waitFor(() => expect(moved).toEqual([{ id: "a", status: "done" }]));
     pointAt.restore();
   });
+
+  it("shows no placeholder for empty fields", () => {
+    render(() => (
+      <TaskBoard
+        tasks={[task("a", "todo"), { ...task("b", "todo"), priority: "high" }]}
+        onOpen={vi.fn()}
+      />
+    ));
+    expect(screen.queryByLabelText("Sans priorité")).toBeNull();
+    expect(screen.getByLabelText("Haute")).toBeTruthy();
+  });
 });

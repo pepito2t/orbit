@@ -135,7 +135,9 @@ function TaskRow(props: { task: BlockSummary }): JSX.Element {
             </span>
           )}
         </Show>
-        <PriorityIcon priority={props.task.priority} size={14} />
+        <Show when={props.task.priority}>
+          <PriorityIcon priority={props.task.priority} size={14} />
+        </Show>
       </span>
     </div>
   );
