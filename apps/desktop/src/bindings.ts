@@ -118,6 +118,12 @@ export type DocPayload_Deserialize = {
 	snapshot?: number[] | null,
 	markdown: string,
 	vault?: VaultDocInfo | null,
+	/**
+	 *  Version of an Orbit doc's stored body (its save time, in ms); `save_doc` refuses to
+	 *  overwrite a body someone else (Claude through MCP) saved since. `None` before the
+	 *  first save. Vault notes use `vault.modified_ms` instead.
+	 */
+	version?: number | null,
 };
 
 export type DocPayload_Serialize = {
@@ -125,6 +131,12 @@ export type DocPayload_Serialize = {
 	snapshot: number[] | null,
 	markdown: string,
 	vault: VaultDocInfo | null,
+	/**
+	 *  Version of an Orbit doc's stored body (its save time, in ms); `save_doc` refuses to
+	 *  overwrite a body someone else (Claude through MCP) saved since. `None` before the
+	 *  first save. Vault notes use `vault.modified_ms` instead.
+	 */
+	version: number | null,
 };
 
 export type MentionInput = {

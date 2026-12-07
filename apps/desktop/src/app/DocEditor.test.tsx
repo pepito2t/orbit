@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { editorExtensions } from "../editor/extensions";
 import { collectMentions, DocEditor } from "./DocEditor";
@@ -42,6 +43,7 @@ describe("DocEditor", () => {
       snapshot: Array.from(loroDoc.export({ mode: "snapshot" })),
       markdown: source.getMarkdown(),
       vault: null,
+      version: 1000,
     };
     source.destroy();
 
@@ -64,7 +66,10 @@ describe("DocEditor", () => {
     });
     // An imported doc has Markdown but no snapshot yet; empty `lastSaved` forces one save.
     render(() => (
-      <DocEditor blockId={A} payload={{ snapshot: null, markdown: "# Importé", vault: null }} />
+      <DocEditor
+        blockId={A}
+        payload={{ snapshot: null, markdown: "# Importé", vault: null, version: null }}
+      />
     ));
     await waitFor(() => expect(saves).toBe(1), { timeout: 1500 });
   });
@@ -74,6 +79,7 @@ describe("DocEditor on vault notes", () => {
   const vault = (markdown: string) => ({
     snapshot: null,
     markdown,
+    version: null,
     vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: 1000, wikilinks: [] },
   });
 
@@ -91,5 +97,45 @@ describe("DocEditor on vault notes", () => {
     const content = await screen.findByLabelText("Contenu");
     expect(content.getAttribute("contenteditable")).toBe("true");
     expect(screen.queryByRole("note")).toBeNull();
+  });
+});
+
+describe("DocEditor with outside writes", () => {
+  it("shows text Claude appended while the doc was open, without saving over it", async () => {
+    const loroDoc = new LoroDoc();
+    const source = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc, wikiTargets: new Map() }),
+    });
+    source.commands.setContent("Premier jet.", { contentType: "markdown" });
+    loroDoc.commit();
+    const stored = {
+      snapshot: Array.from(loroDoc.export({ mode: "snapshot" })) as number[] | null,
+      markdown: source.getMarkdown(),
+      vault: null,
+      version: 1000 as number | null,
+    };
+    source.destroy();
+
+    let saves = 0;
+    mockIPC((command) => {
+      if (command === "save_doc") saves += 1;
+      return command === "block_summaries" ? [] : null;
+    });
+    const [payload, setPayload] = createSignal(stored);
+    render(() => <DocEditor blockId={A} payload={payload()} />);
+    const content = await screen.findByLabelText("Contenu");
+    await waitFor(() => expect(content.textContent).toContain("Premier jet."));
+
+    // What the app receives after Claude's append_to_doc: new Markdown, no snapshot, new version.
+    setPayload({
+      snapshot: null,
+      markdown: "Premier jet.\n\nAjouté par Claude.",
+      vault: null,
+      version: 2000,
+    });
+    await waitFor(() => expect(content.textContent).toContain("Ajouté par Claude."));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(saves).toBe(0);
   });
 });

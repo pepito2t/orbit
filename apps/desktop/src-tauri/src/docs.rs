@@ -17,6 +17,11 @@ pub struct DocPayload {
     pub snapshot: Option<Vec<u8>>,
     pub markdown: String,
     pub vault: Option<VaultDocInfo>,
+    /// Version of an Orbit doc's stored body (its save time, in ms); `save_doc` refuses to
+    /// overwrite a body someone else (Claude through MCP) saved since. `None` before the
+    /// first save. Vault notes use `vault.modified_ms` instead.
+    #[specta(type = Option<f64>)]
+    pub version: Option<i64>,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -136,6 +141,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
         return Ok(DocPayload {
             snapshot: None,
             markdown,
+            version: None,
             vault: Some(VaultDocInfo {
                 vault_name: location.vault_name,
                 rel_path: location.file.rel_path,
@@ -147,9 +153,15 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
     let content = store.docs().get(id).await?;
     Ok(DocPayload {
         snapshot: content.as_ref().and_then(|c| c.snapshot.clone()),
+        version: content.as_ref().map(|c| version_of(c.updated_at)),
         markdown: content.map(|c| c.markdown).unwrap_or_default(),
         vault: None,
     })
+}
+
+fn version_of(time: OffsetDateTime) -> i64 {
+    // Same millisecond precision as the store, so a version read back compares equal.
+    (time.unix_timestamp_nanos() / 1_000_000) as i64
 }
 
 // shortcut: the Loro snapshot crosses IPC as a JSON number array; switch to raw bytes if docs get big.
@@ -174,7 +186,7 @@ pub async fn save_doc(
         .filter_map(|mention| Link::new(id, mention.target, mention.context, now).ok())
         .collect();
 
-    let mut written_ms = None;
+    let written_ms;
     let snapshot = match vault_location(&store, id).await? {
         Some(mut location) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
@@ -194,7 +206,21 @@ pub async fn save_doc(
             written_ms = Some(location.file.modified_ms as f64);
             None
         }
-        None => snapshot,
+        None => {
+            // Same guard for Orbit docs: an MCP write since this editor loaded wins over it.
+            let stored = store
+                .docs()
+                .get(id)
+                .await?
+                .map(|c| version_of(c.updated_at));
+            if let (Some(stored), Some(expected)) = (stored, expected_modified_ms) {
+                if stored as f64 != expected {
+                    return Err(CommandError::Conflict);
+                }
+            }
+            written_ms = Some(version_of(now) as f64);
+            snapshot
+        }
     };
 
     let content = DocContent {

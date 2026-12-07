@@ -189,7 +189,14 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
         <input
           aria-label="Titre"
           value={props.block.title}
-          ref={(input) => queueMicrotask(() => input.select())}
+          ref={(input) =>
+            queueMicrotask(() => {
+              // select() alone does not move focus everywhere; without focus, typed letters
+              // would reach the global shortcuts instead of the field.
+              input.focus();
+              input.select();
+            })
+          }
           onKeyDown={(event) => {
             if (event.key === "Enter") void commit(event.currentTarget.value);
             if (event.key === "Escape") {

@@ -57,8 +57,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSaved = props.payload.markdown;
   let lastTargets = "";
-  /** Vault file time this editor's text comes from; sent back so stale saves are refused. */
-  let fileTime: number | null = null;
+  /**
+   * Version this editor's text comes from (vault file time, or the Orbit doc's save time).
+   * Sent back on save, so a newer version written elsewhere (Obsidian, Claude) is never
+   * overwritten.
+   */
+  let version: number | null = null;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [readOnly, setReadOnly] = createSignal(false);
 
@@ -71,13 +75,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
     lastSaved = rewritten;
-    fileTime = modifiedMs;
+    version = modifiedMs;
+  };
+
+  /** Shows text an Orbit doc received from elsewhere (Claude through MCP). */
+  const showOrbitText = (markdown: string, newVersion: number | null) => {
+    if (!editor) return;
+    editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
+    lastSaved = editor.getMarkdown();
+    version = newVersion;
+  };
+
+  const showPayload = (payload: DocPayload_Serialize) => {
+    if (payload.vault) showVaultText(payload.markdown, payload.vault.modified_ms);
+    else showOrbitText(payload.markdown, payload.version);
+    setSaveState("reloaded");
   };
 
   const reloadFromDisk = async () => {
-    const fresh = await commands.getDoc(props.blockId);
-    showVaultText(fresh.markdown, fresh.vault?.modified_ms ?? null);
-    setSaveState("reloaded");
+    showPayload(await commands.getDoc(props.blockId));
   };
 
   const save = async () => {
@@ -91,8 +107,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     const snapshot = loroDoc ? Array.from(loroDoc.export({ mode: "snapshot" })) : null;
     setSaveState("saving");
     try {
-      const written = await commands.saveDoc(props.blockId, snapshot, markdown, mentions, fileTime);
-      if (written !== null) fileTime = written;
+      const written = await commands.saveDoc(props.blockId, snapshot, markdown, mentions, version);
+      if (written !== null) version = written;
       lastSaved = markdown;
       setSaveState("saved");
       const targets = mentions
@@ -134,6 +150,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       }),
       editorProps: { attributes: { class: "orbit-editor", "aria-label": "Contenu" } },
     });
+    version = props.payload.version;
     if (vault) {
       showVaultText(props.payload.markdown, vault.modified_ms);
     } else if (!props.payload.snapshot) {
@@ -158,15 +175,19 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     });
   });
 
-  // A vault note edited in another app: take the new text unless there are unsaved edits here.
+  // Text changed elsewhere (Obsidian, Claude): take it, unless there are unsaved edits here,
+  // in which case the next save is refused as a conflict and reloads it then.
   createEffect(
     on(
       () => props.payload,
       (payload) => {
-        const vault = payload.vault;
-        if (!editor || !vault || timer !== undefined || vault.modified_ms === fileTime) return;
-        showVaultText(payload.markdown, vault.modified_ms);
-        setSaveState("reloaded");
+        const incoming = payload.vault ? payload.vault.modified_ms : payload.version;
+        if (!editor || incoming === version) return;
+        // Real unsaved edits here win for now; their save will be refused and reload this text.
+        if (editor.getMarkdown() !== lastSaved) return;
+        clearTimeout(timer);
+        timer = undefined;
+        showPayload(payload);
       },
       { defer: true },
     ),

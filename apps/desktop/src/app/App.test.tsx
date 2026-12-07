@@ -62,7 +62,7 @@ beforeAll(() => {
             in_vault: false,
           }));
       case "get_doc":
-        return { snapshot: null, markdown: "", vault: null };
+        return { snapshot: null, markdown: "", vault: null, version: null };
       case "list_backlinks":
       case "list_vaults":
       case "list_tags":
@@ -181,6 +181,7 @@ describe("App keyboard journey", () => {
     heading.focus();
     press({ key: "Enter", code: "Enter" });
     const titleField = await screen.findByRole("textbox", { name: "Titre" });
+    await waitFor(() => expect(document.activeElement).toBe(titleField));
     fireEvent.input(titleField, { target: { value: "   " } });
     fireEvent.keyDown(titleField, { key: "Enter", code: "Enter" });
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Titre" })).toBeNull());
