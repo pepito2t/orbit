@@ -656,3 +656,21 @@ async fn a_deleted_block_takes_its_children_off_the_server() {
     assert!(b.blocks().get(doc.id).await.unwrap().is_none());
     assert_eq!(b.sync().deferred_count().await.unwrap(), 0);
 }
+
+#[tokio::test]
+async fn deleting_a_block_whose_doc_changed_elsewhere_still_deletes_the_doc() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Brouillon").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    write_doc(&b, doc.id, fixture("doc-b.loro"), "Le Plan").await;
+    sync(&b, &mut server).await;
+
+    // A's doc delete builds on the old version: refused, the newer one applied, sent again.
+    a.blocks().delete(doc.id).await.unwrap();
+    sync(&a, &mut server).await;
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+    let (data, _) = &server.records[&("doc".to_owned(), doc.id.to_string())];
+    assert!(data.is_none(), "the doc is a tombstone on the server");
+}

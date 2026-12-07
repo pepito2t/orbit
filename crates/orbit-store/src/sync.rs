@@ -841,6 +841,7 @@ impl SqliteSync {
         pending: bool,
     ) -> Result<bool, StoreError> {
         if !block_is_synced(transaction, id).await? {
+            // Taken (base recorded): a doc delete refused for being stale is then sent again.
             return Ok(true);
         }
         let remote = STANDARD
