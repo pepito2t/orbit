@@ -431,17 +431,21 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             renderRow={(event) => <EventRow event={event} />}
           />
         </div>
-        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-          <span class="flex items-center gap-1">
-            <Shortcut keys="c" /> créer
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="e" /> modifier
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="#" /> supprimer
-          </span>
-        </p>
+        <Show when={(ready(accounts) ?? []).length > 0 && !needsPermission()}>
+          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+            <span class="flex items-center gap-1">
+              <Shortcut keys="c" /> créer
+            </span>
+            <Show when={items().length > 0}>
+              <span class="flex items-center gap-1">
+                <Shortcut keys="e" /> modifier
+              </span>
+              <span class="flex items-center gap-1">
+                <Shortcut keys="#" /> supprimer
+              </span>
+            </Show>
+          </p>
+        </Show>
       </section>
       <aside aria-label="Détails" class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>

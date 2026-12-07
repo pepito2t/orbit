@@ -440,23 +440,25 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           </div>
         </Show>
       </Show>
-      <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-        <span class="flex items-center gap-1">
-          <Shortcut keys="space" /> indexer
-        </span>
-        <span class="flex items-center gap-1">
-          <Shortcut keys="enter" /> diff
-        </span>
-        <span class="flex items-center gap-1">
-          <Shortcut keys="c" /> commit
-        </span>
-        <span class="flex items-center gap-1">
-          <Shortcut keys="p" /> pull
-        </span>
-        <span class="flex items-center gap-1">
-          <Shortcut keys="shift+p" /> push
-        </span>
-      </p>
+      <Show when={active()}>
+        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+          <span class="flex items-center gap-1">
+            <Shortcut keys="space" /> indexer
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="enter" /> diff
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="c" /> commit
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="p" /> pull
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="shift+p" /> push
+          </span>
+        </p>
+      </Show>
     </section>
   );
 }

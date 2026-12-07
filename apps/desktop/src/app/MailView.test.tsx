@@ -111,6 +111,7 @@ describe("MailView", () => {
     mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
     render(() => <MailView paneIndex={0} focused={false} />);
     expect(await screen.findByRole("button", { name: "Connecter un compte" })).toBeTruthy();
+    expect(screen.queryByText(/archiver/)).toBeNull();
   });
 
   it("stars with s, trashes with #, and undo takes it out of the trash", async () => {
