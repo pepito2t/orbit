@@ -12,6 +12,8 @@ interface DialogProps {
   children: JSX.Element;
   /** Keeps the title for screen readers but draws no header (palette-style dialogs). */
   bare?: boolean;
+  /** Opens over another dialog: its overlay must cover that dialog too. */
+  nested?: boolean;
   class?: string;
 }
 
@@ -40,7 +42,10 @@ export function Dialog(props: DialogProps): JSX.Element {
   return (
     <DialogPrimitive open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-bg/70 data-[expanded]:animate-pop-in" />
+        <DialogPrimitive.Overlay
+          class="fixed inset-0 bg-bg/70 data-[expanded]:animate-pop-in"
+          classList={{ "z-40": !props.nested, "z-50": props.nested }}
+        />
         <div class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
           <DialogPrimitive.Content
             ref={content}

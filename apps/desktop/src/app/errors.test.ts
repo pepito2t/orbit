@@ -11,7 +11,14 @@ describe("errorMessage", () => {
     expect(errorMessage({ kind: "Internal" }, "Envoi impossible.")).toMatch(
       /^Envoi impossible\. Erreur interne/,
     );
-    expect(errorMessage(new Error("Failed to fetch"), "x")).toBe("Failed to fetch");
+    expect(errorMessage(new Error("Failed to fetch"), "Envoi impossible.")).toBe(
+      "Envoi impossible.",
+    );
+    const wrapped = new Error("Unknown error", { cause: { kind: "NotFound" } });
+    expect(errorMessage(wrapped, "x")).toContain("Introuvable");
+    expect(errorMessage(new Error("Unknown error", { cause: {} }), "Chargement impossible.")).toBe(
+      "Chargement impossible.",
+    );
     expect(errorMessage(undefined, "Envoi impossible.")).toBe("Envoi impossible.");
   });
 });

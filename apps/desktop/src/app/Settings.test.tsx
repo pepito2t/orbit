@@ -33,7 +33,7 @@ async function openShortcuts() {
 const editButtons = () => screen.getAllByRole("button", { name: "Modifier" });
 
 describe("Settings", () => {
-  it("takes focus when opened, moves between sections with arrows and keeps Tab inside", async () => {
+  it("takes focus when opened, arrows move between sections, Tab stays inside", async () => {
     mockIPC(() => []);
     const user = userEvent.setup();
     render(() => (
@@ -52,8 +52,8 @@ describe("Settings", () => {
 
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Raccourcis" }));
-    for (let step = 0; step < 6; step++) {
-      await user.tab();
+    for (let step = 0; step < 15; step++) {
+      await user.tab({ shift: step % 2 === 1 && step > 10 });
       expect(document.activeElement).not.toBe(behind);
     }
   });
