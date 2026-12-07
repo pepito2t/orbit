@@ -4,6 +4,7 @@ import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, displayTitle, ready } from "./blocks";
+import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
 import { openBlock, setCreateKind } from "./state";
@@ -65,6 +66,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "docs"}>
         <VaultList />
+      </Show>
+
+      <Show when={props.module === "repos"}>
+        <GitSidebar />
       </Show>
 
       <Show when={hasRecents(props.module)}>

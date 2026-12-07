@@ -1,5 +1,15 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createMemo, createUniqueId, For, type JSX, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createUniqueId,
+  For,
+  type JSX,
+  Match,
+  on,
+  Show,
+  Switch,
+} from "solid-js";
 import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "./Feedback";
 
@@ -136,6 +146,18 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     const row = layout().rowOfItem[clamped];
     if (row !== undefined) virtualizer.scrollToIndex(row, { align: "auto" });
   };
+
+  // Picked from outside (a branch in the sidebar jumps to its commit): bring it into view.
+  createEffect(
+    on(
+      () => props.selectedIndex,
+      (index) => {
+        const row = layout().rowOfItem[index];
+        if (row !== undefined) virtualizer.scrollToIndex(row, { align: "auto" });
+      },
+      { defer: true },
+    ),
+  );
 
   const onKeyDown = (event: KeyboardEvent) => {
     const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / rowHeight()));
