@@ -179,9 +179,10 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                 )}
               </Show>
             </Show>
-            <Show when={current().block.kind !== "mail_thread"}>
-              <References blockId={current().block.id} />
-            </Show>
+            <References
+              blockId={current().block.id}
+              hideEmpty={current().block.kind === "mail_thread"}
+            />
           </article>
         )}
       </Show>
