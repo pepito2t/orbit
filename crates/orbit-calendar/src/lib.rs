@@ -19,6 +19,9 @@ pub enum CalendarError {
     /// Signed in without the calendar permission: reconnect to grant it.
     #[error("calendar permission missing")]
     MissingScope,
+    /// The Google Cloud project does not have the Calendar API turned on.
+    #[error("calendar API disabled in the Google Cloud project")]
+    ApiDisabled,
     #[error("not found")]
     NotFound,
     #[error("network error: {0}")]
@@ -190,6 +193,8 @@ struct ErrorBody {
     errors: Vec<ErrorItem>,
     #[serde(default)]
     status: Option<String>,
+    #[serde(default)]
+    details: Vec<ErrorItem>,
 }
 
 #[derive(Deserialize)]
@@ -209,6 +214,7 @@ async fn check(response: reqwest::Response) -> Result<reqwest::Response, Calenda
                 .error
                 .errors
                 .into_iter()
+                .chain(answer.error.details)
                 .filter_map(|item| item.reason)
                 .collect();
             reasons.extend(answer.error.status);
@@ -218,10 +224,9 @@ async fn check(response: reqwest::Response) -> Result<reqwest::Response, Calenda
     let has = |reason: &str| reasons.iter().any(|known| known == reason);
     Err(match status.as_u16() {
         401 => CalendarError::Unauthorized,
-        403 if has("insufficientPermissions")
-            || has("PERMISSION_DENIED")
-            || has("ACCESS_TOKEN_SCOPE_INSUFFICIENT") =>
-        {
+        // A project without the API answers PERMISSION_DENIED too: check for it first.
+        403 if has("accessNotConfigured") || has("SERVICE_DISABLED") => CalendarError::ApiDisabled,
+        403 if has("insufficientPermissions") || has("ACCESS_TOKEN_SCOPE_INSUFFICIENT") => {
             CalendarError::MissingScope
         }
         404 | 410 => CalendarError::NotFound,
@@ -239,12 +244,12 @@ pub struct EventInput {
     pub end: When,
 }
 
+/// Both fields always sent, one of them `null`: a PATCH that turns a timed event into an
+/// all-day one (or back) must clear the other field, or Google keeps both and refuses.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct WireTimeOut {
-    #[serde(skip_serializing_if = "Option::is_none")]
     date: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     date_time: Option<String>,
 }
 

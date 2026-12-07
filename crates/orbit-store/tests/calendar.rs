@@ -92,7 +92,7 @@ async fn a_refresh_replaces_the_window_and_keeps_the_rest() {
         .unwrap();
     let titles: Vec<String> = store
         .calendar()
-        .events_between(0, 10_000, None)
+        .events_between(0, 10_000, "1970-01-01", "1970-01-02", None)
         .await
         .unwrap()
         .into_iter()
@@ -160,7 +160,7 @@ async fn hidden_calendars_and_declined_or_cancelled_events_stay_quiet() {
     );
     let shown: Vec<String> = store
         .calendar()
-        .events_between(0, 100_000, None)
+        .events_between(0, 100_000, "1970-01-01", "1970-01-02", None)
         .await
         .unwrap()
         .into_iter()
@@ -182,8 +182,40 @@ async fn hidden_calendars_and_declined_or_cancelled_events_stay_quiet() {
     store.mail().remove_account(account).await.unwrap();
     assert!(store
         .calendar()
-        .events_between(0, 100_000, None)
+        .events_between(0, 100_000, "1970-01-01", "1970-01-02", None)
         .await
         .unwrap()
         .is_empty());
+}
+
+#[tokio::test]
+async fn all_day_events_are_filtered_by_date_not_by_utc_midnight() {
+    let (store, account) = setup().await;
+    store
+        .calendar()
+        .replace_calendars(account, &[calendar("me@gmail.com", true)])
+        .await
+        .unwrap();
+    let id = store.calendar().calendars(None).await.unwrap()[0].id;
+    let mut yesterday = event("hier", 0, 0);
+    yesterday.all_day = true;
+    yesterday.start_date = Some("2026-12-07".into());
+    yesterday.end_date = Some("2026-12-08".into());
+    // As UTC midnights: Dec 7 00:00Z to Dec 8 00:00Z.
+    yesterday.start_at = 1_796_601_600_000;
+    yesterday.end_at = 1_796_688_000_000;
+    store.calendar().put_event(id, &yesterday).await.unwrap();
+    // Today in Zurich starts on Dec 7 at 23:00 UTC: the instant overlaps, the date does not.
+    let found = store
+        .calendar()
+        .events_between(
+            1_796_684_400_000,
+            1_796_770_800_000,
+            "2026-12-08",
+            "2026-12-09",
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(found.is_empty(), "yesterday's all-day event is not today's");
 }

@@ -4,6 +4,8 @@ import type { EventDraft, EventView } from "../bindings";
 /** What the event window opens with; `null` keeps it closed. */
 export interface EventEditing {
   calendarId?: string;
+  /** New event: in this account's calendars (the one picked in the switcher). */
+  accountId?: string;
   /** Editing this event; absent for a new one. */
   event?: EventView;
   /** New event on this day (YYYY-MM-DD). */
@@ -24,10 +26,27 @@ export function localTime(date: Date): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** The day an event is listed under: its local start day; all-day events keep their date. */
+/** The day an event starts on: its local start day; all-day events keep their date. */
 export function eventDay(event: EventView): string {
   if (event.all_day && event.start_date) return event.start_date;
   return event.start ? localDay(new Date(event.start)) : "";
+}
+
+/** The day an event is listed under: an event already under way shows today. */
+export function listDay(event: EventView, today: string): string {
+  const day = eventDay(event);
+  return day < today ? today : day;
+}
+
+/** Agenda order: by listed day, all-day first, then by start. */
+export function agendaOrder(events: readonly EventView[], today: string): EventView[] {
+  const start = (event: EventView) => event.start ?? event.start_date ?? "";
+  return [...events].sort((a, b) => {
+    const days = listDay(a, today).localeCompare(listDay(b, today));
+    if (days !== 0) return days;
+    if (a.all_day !== b.all_day) return a.all_day ? -1 : 1;
+    return start(a).localeCompare(start(b));
+  });
 }
 
 const dayFormat = new Intl.DateTimeFormat("fr-CH", {
@@ -65,7 +84,7 @@ export interface EventForm {
   day: string;
   start: string;
   end: string;
-  /** All-day: the last day (inclusive). */
+  /** The last day (inclusive): all-day events, and timed ones that run past midnight. */
   lastDay: string;
   location: string;
   description: string;
@@ -90,7 +109,7 @@ export function toDraft(form: EventForm): EventDraft {
     location: form.location || null,
     all_day: form.allDay,
     start: form.allDay ? form.day : at(form.day, form.start),
-    end: form.allDay ? form.lastDay || form.day : at(form.day, form.end),
+    end: form.allDay ? form.lastDay || form.day : at(form.lastDay || form.day, form.end),
   };
 }
 
@@ -113,13 +132,14 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
   }
   if (event?.start && event.end) {
     const start = new Date(event.start);
+    const end = new Date(event.end);
     return {
       title: event.title,
       allDay: false,
       day: localDay(start),
       start: localTime(start),
-      end: localTime(new Date(event.end)),
-      lastDay: localDay(start),
+      end: localTime(end),
+      lastDay: localDay(end),
       location: event.location ?? "",
       description: event.description ?? "",
     };

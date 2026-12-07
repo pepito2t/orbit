@@ -16,7 +16,15 @@ import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
-import { dayLabel, eventDay, setEditingEvent, timeRange } from "./calendar";
+import {
+  agendaOrder,
+  dayLabel,
+  eventDay,
+  listDay,
+  localDay,
+  setEditingEvent,
+  timeRange,
+} from "./calendar";
 import { focusPaneIfIdle, setSettingsOpen, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
@@ -62,13 +70,21 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       const now = new Date();
       const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + DAYS_AHEAD);
-      return commands.events(from.toISOString(), to.toISOString(), account);
+      return commands.events(
+        from.toISOString(),
+        to.toISOString(),
+        localDay(from),
+        localDay(to),
+        account,
+      );
     },
   );
-  const items = () => ready(events) ?? [];
+  const items = createMemo(() => agendaOrder(ready(events) ?? [], localDay(new Date())));
+  // Two accounts invited to one meeting share its id: tell them apart by calendar.
+  const keyOf = (event: EventView) => `${event.calendar_id}/${event.id}`;
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const selected = createMemo(() => {
-    const index = items().findIndex((event) => event.id === selectedId());
+    const index = items().findIndex((event) => keyOf(event) === selectedId());
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
@@ -104,7 +120,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       return;
     const chosen = current();
     if (event.key === "c") {
-      setEditingEvent({ day: chosen ? eventDay(chosen) : undefined });
+      setEditingEvent({
+        day: chosen ? listDay(chosen, localDay(new Date())) : undefined,
+        accountId: activeAccount() ?? undefined,
+      });
     } else if (event.key === "e" && chosen) {
       if (chosen.editable) setEditingEvent({ event: chosen, calendarId: chosen.calendar_id });
       else showToast("Seuls tes propres événements (non récurrents) se modifient depuis Orbit.");
@@ -192,12 +211,15 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             label="Agenda"
             rowHeight={48}
             selectedIndex={selected()}
-            onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
+            onSelect={(index) => {
+              const event = items()[index];
+              setSelectedId(event ? keyOf(event) : null);
+            }}
             onOpen={(index) => {
               const event = items()[index];
               if (event?.editable) setEditingEvent({ event, calendarId: event.calendar_id });
             }}
-            sectionOf={(event) => dayLabel(eventDay(event), new Date())}
+            sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
             empty={
               <Show when={events.state === "ready" && accounts.state === "ready"}>
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">

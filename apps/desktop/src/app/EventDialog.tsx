@@ -13,8 +13,11 @@ const field =
 /** New event or edit of one's own; saved straight to Google (online only). */
 export function EventDialog(): JSX.Element {
   const [calendars] = createResource(
-    () => editingEvent() !== null,
-    async (open) => (open ? (await commands.calendars(null)).filter((c) => c.writable) : []),
+    () => {
+      const editing = editingEvent();
+      return editing ? { account: editing.accountId ?? null } : false;
+    },
+    async ({ account }) => (await commands.calendars(account)).filter((c) => c.writable),
   );
   const [form, setForm] = createSignal<EventForm>(formFor({}, new Date()));
   const [calendarId, setCalendarId] = createSignal("");
@@ -114,9 +117,11 @@ export function EventDialog(): JSX.Element {
             type="date"
             aria-label="Jour"
             value={form().day}
-            onInput={(event) =>
-              update({ day: event.currentTarget.value, lastDay: event.currentTarget.value })
-            }
+            onInput={(event) => {
+              const day = event.currentTarget.value;
+              // A one-day event moves whole; a longer one keeps its own end day.
+              update(form().lastDay === form().day ? { day, lastDay: day } : { day });
+            }}
             class={`${field} flex-1`}
           />
           <Show
@@ -151,6 +156,18 @@ export function EventDialog(): JSX.Element {
             />
           </Show>
         </div>
+        <Show when={!form().allDay && form().lastDay !== form().day}>
+          <label class="flex items-center gap-2 text-xs text-muted">
+            Se termine le
+            <input
+              type="date"
+              aria-label="Jour de fin"
+              value={form().lastDay}
+              onInput={(event) => update({ lastDay: event.currentTarget.value })}
+              class={`${field} flex-1`}
+            />
+          </label>
+        </Show>
         <input
           {...NO_TEXT_ASSIST}
           aria-label="Lieu"

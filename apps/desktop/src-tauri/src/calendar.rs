@@ -96,6 +96,9 @@ async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> 
         CalendarError::MissingScope => {
             "Autorisation calendrier manquante : reconnecte Google.".to_owned()
         }
+        CalendarError::ApiDisabled => {
+            "Active « Google Calendar API » dans ton projet Google Cloud.".to_owned()
+        }
         CalendarError::Unauthorized => {
             app.state::<GoogleState>().forget(account.id);
             "Session Google expirée, nouvel essai bientôt.".to_owned()
@@ -388,13 +391,16 @@ pub async fn set_calendar_shown(
     Ok(())
 }
 
-/// Events overlapping `[from, to)` (RFC 3339), of every account or one.
+/// Events overlapping `[from, to)` (RFC 3339), of every account or one. All-day events are
+/// matched against the user's local days `[from_day, to_day)` (`YYYY-MM-DD`).
 #[tauri::command]
 #[specta::specta]
 pub async fn events(
     store: State<'_, Store>,
     from: String,
     to: String,
+    from_day: String,
+    to_day: String,
     account: Option<Uuid>,
 ) -> Result<Vec<EventView>, CommandError> {
     let parse = |text: &str| {
@@ -402,7 +408,13 @@ pub async fn events(
     };
     Ok(store
         .calendar()
-        .events_between(millis(parse(&from)?), millis(parse(&to)?), account)
+        .events_between(
+            millis(parse(&from)?),
+            millis(parse(&to)?),
+            &from_day,
+            &to_day,
+            account,
+        )
         .await?
         .into_iter()
         .map(Into::into)
@@ -471,6 +483,9 @@ fn offline(error: CalendarError) -> CommandError {
         }
         CalendarError::MissingScope => {
             CommandError::invalid("Autorisation calendrier manquante : reconnecte Google.")
+        }
+        CalendarError::ApiDisabled => {
+            CommandError::invalid("Active « Google Calendar API » dans ton projet Google Cloud.")
         }
         CalendarError::NotFound => {
             CommandError::invalid("Cet événement n'existe plus dans Google Agenda.")

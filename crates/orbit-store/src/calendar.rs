@@ -286,20 +286,29 @@ impl SqliteCalendar {
             .into_event()
     }
 
-    /// Events of shown calendars overlapping `[from_ms, to_ms)`, cancelled ones left out.
+    /// Events of shown calendars, cancelled ones left out: timed ones overlapping
+    /// `[from_ms, to_ms)`, all-day ones overlapping the local days `[from_day, to_day)`
+    /// (`YYYY-MM-DD`). All-day events are dates, so they are compared as dates: as instants
+    /// they would leak into the day before for anyone east of Greenwich.
     pub async fn events_between(
         &self,
         from_ms: i64,
         to_ms: i64,
+        from_day: &str,
+        to_day: &str,
         account: Option<Uuid>,
     ) -> Result<Vec<StoredEvent>, StoreError> {
         let rows: Vec<EventSqlRow> = sqlx::query_as(event_query!(
-            "WHERE c.selected = 1 AND e.status <> 'cancelled' AND e.end_at > ? AND e.start_at < ?
+            "WHERE c.selected = 1 AND e.status <> 'cancelled'
+               AND ((e.all_day = 0 AND e.end_at > ? AND e.start_at < ?)
+                 OR (e.all_day = 1 AND e.end_date > ? AND e.start_date < ?))
                AND (? IS NULL OR c.account_id = ?)
              ORDER BY e.all_day DESC, e.start_at, e.title"
         ))
         .bind(from_ms)
         .bind(to_ms)
+        .bind(from_day)
+        .bind(to_day)
         .bind(account.map(|id| id.to_string()))
         .bind(account.map(|id| id.to_string()))
         .fetch_all(&self.pool)

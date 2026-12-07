@@ -99,8 +99,11 @@ export const commands = {
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
-	/**  Events overlapping `[from, to)` (RFC 3339), of every account or one. */
-	events: (from: string, to: string, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events", { from, to, account }, options),
+	/**
+	 *  Events overlapping `[from, to)` (RFC 3339), of every account or one. All-day events are
+	 *  matched against the user's local days `[from_day, to_day)` (`YYYY-MM-DD`).
+	 */
+	events: (from: string, to: string, fromDay: string, toDay: string, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events", { from, to, fromDay, toDay, account }, options),
 	syncCalendarNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_calendar_now", undefined, options),
 	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("create_event", { calendar, draft }, options),
 	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("update_event", { calendar, id, draft }, options),

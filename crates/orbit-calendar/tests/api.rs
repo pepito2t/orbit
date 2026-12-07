@@ -19,12 +19,20 @@ async fn fake_google(seen: Seen) -> String {
     };
     let list = {
         move |headers: HeaderMap, Query(query): Query<HashMap<String, String>>| async move {
+            if headers.get("authorization").and_then(|v| v.to_str().ok()) == Some("Bearer no-api") {
+                // What a Cloud project without the Calendar API answers.
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({ "error": { "status": "PERMISSION_DENIED",
+                        "errors": [{ "reason": "accessNotConfigured" }],
+                        "details": [{ "reason": "SERVICE_DISABLED" }] } })),
+                );
+            }
             if !authorized(&headers) {
                 return (
                     StatusCode::FORBIDDEN,
-                    Json(
-                        json!({ "error": { "errors": [{ "reason": "insufficientPermissions" }] } }),
-                    ),
+                    Json(json!({ "error": { "status": "PERMISSION_DENIED",
+                        "errors": [{ "reason": "insufficientPermissions" }] } })),
                 );
             }
             let first = !query.contains_key("pageToken");
@@ -149,6 +157,10 @@ async fn a_token_without_the_calendar_permission_is_reported_as_such() {
         client.calendars("mail-only").await,
         Err(CalendarError::MissingScope)
     ));
+    assert!(matches!(
+        client.calendars("no-api").await,
+        Err(CalendarError::ApiDisabled)
+    ));
 }
 
 #[tokio::test]
@@ -173,7 +185,7 @@ async fn creates_events_without_sending_invitations() {
     let request = seen.lock().unwrap().last().cloned().unwrap();
     assert!(request.contains("sendUpdates=none"), "{request}");
     assert!(
-        request.contains(r#""date":"2026-12-28""#) && !request.contains("dateTime"),
+        request.contains(r#""date":"2026-12-28""#) && request.contains(r#""dateTime":null"#),
         "{request}"
     );
     let empty = EventInput {
