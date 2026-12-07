@@ -57,7 +57,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `Entrée` / `⇧Entrée` | Ouvrir / ouvrir dans un nouveau split |
 | `c` | Créer (doc ou tâche selon le module) |
 | `⌥[` / `⌥]` | Retour / suivant dans le split |
-| `⌘\` | Nouveau split |
+| `⌘\` / `⌘⇧\` | Nouveau split à droite / en dessous (`Ctrl-w v` / `Ctrl-w s`) |
 | `⇧H/J/K/L` | Split à gauche / dessous / dessus / droite (`Ctrl-w h/j/k/l`) |
 | `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
 | `⌘B` | Afficher / masquer la sidebar |
