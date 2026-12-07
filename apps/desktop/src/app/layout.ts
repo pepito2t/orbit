@@ -1,4 +1,4 @@
-export const MODULE_IDS = ["home", "mail", "docs", "tasks"] as const;
+export const MODULE_IDS = ["home", "search", "mail", "docs", "tasks"] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
 export type Route = { type: "module"; module: ModuleId } | { type: "block"; id: string };

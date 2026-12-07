@@ -1,7 +1,7 @@
+import Command from "lucide-solid/icons/command";
 import Keyboard from "lucide-solid/icons/keyboard";
 import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
-import Search from "lucide-solid/icons/search";
 import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
 import { For, type JSX } from "solid-js";
@@ -51,8 +51,8 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
       <RailButton title="Créer" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={18} />
       </RailButton>
-      <RailButton title="Rechercher" keys="mod+k" onClick={() => setPaletteOpen(true)}>
-        <Search size={17} />
+      <RailButton title="Palette de commandes" keys="mod+k" onClick={() => setPaletteOpen(true)}>
+        <Command size={17} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
       <For each={MODULES}>

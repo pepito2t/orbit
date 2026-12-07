@@ -1,6 +1,7 @@
 import FileText from "lucide-solid/icons/file-text";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
+import Search from "lucide-solid/icons/search";
 import SquareCheck from "lucide-solid/icons/square-check";
 import type { JSX } from "solid-js";
 import type { BlockKind } from "../bindings";
@@ -27,6 +28,15 @@ export const MODULES: ModuleMeta[] = [
     kind: null,
     creates: "doc",
     emptyHint: "Rien de récent. Crée un doc ou une tâche pour commencer.",
+  },
+  {
+    id: "search",
+    label: "Recherche",
+    icon: Search,
+    goKeys: "/",
+    kind: null,
+    creates: null,
+    emptyHint: "Les blocks ouverts récemment apparaissent ici.",
   },
   {
     id: "mail",

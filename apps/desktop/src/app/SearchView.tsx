@@ -1,0 +1,245 @@
+import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { type BlockKind, commands, type SearchResult } from "../bindings";
+import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
+import { BlockIcon, dataVersion, displayTitle, KIND_META, ready } from "./blocks";
+import { openBlock } from "./state";
+
+const RESULT_LIMIT = 50;
+const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail", "person", "agent_chat"];
+
+const chip =
+  "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+
+interface SearchViewProps {
+  paneIndex: number;
+}
+
+/** Snippet with its matches marked, built from text nodes (never from HTML). */
+export function Highlighted(props: { result: SearchResult }): JSX.Element {
+  const parts = () => {
+    const pieces: { text: string; match: boolean }[] = [];
+    let at = 0;
+    for (const { start, end } of props.result.highlights) {
+      if (start > at) pieces.push({ text: props.result.snippet.slice(at, start), match: false });
+      pieces.push({ text: props.result.snippet.slice(start, end), match: true });
+      at = end;
+    }
+    pieces.push({ text: props.result.snippet.slice(at), match: false });
+    return pieces.filter((piece) => piece.text);
+  };
+  return (
+    <For each={parts()}>
+      {(piece) =>
+        piece.match ? (
+          <mark class="rounded-sm bg-accent/25 px-0.5 text-text">{piece.text}</mark>
+        ) : (
+          piece.text
+        )
+      }
+    </For>
+  );
+}
+
+export function SearchView(props: SearchViewProps): JSX.Element {
+  let input: HTMLInputElement | undefined;
+  let results: HTMLDivElement | undefined;
+  const [query, setQuery] = createSignal("");
+  const [kinds, setKinds] = createSignal<BlockKind[]>([]);
+  const [tags, setTags] = createSignal<string[]>([]);
+  const [allTags, setAllTags] = createSignal(false);
+  const [selected, setSelected] = createSignal(0);
+  const [preview, setPreview] = createSignal(false);
+
+  const [found] = createResource(
+    () => ({
+      text: query(),
+      kinds: kinds(),
+      tags: tags(),
+      all: allTags(),
+      version: dataVersion(),
+    }),
+    ({ text, kinds, tags, all }) =>
+      text.trim() ? commands.search(text, kinds, tags, all, RESULT_LIMIT) : Promise.resolve([]),
+  );
+  const [allTagNames] = createResource(dataVersion, async () =>
+    (await commands.listTags()).map((tag) => tag.name),
+  );
+  const items = () => ready(found) ?? [];
+  const current = createMemo(() => items()[Math.min(selected(), items().length - 1)]);
+
+  const toggle = <T,>(list: T[], value: T) =>
+    list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
+
+  const onResultsKey = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === "l") {
+      event.preventDefault();
+      setPreview(true);
+    } else if (event.key === "h") {
+      event.preventDefault();
+      setPreview(false);
+    } else if (event.key === "/") {
+      event.preventDefault();
+      input?.focus();
+      input?.select();
+    }
+  };
+
+  return (
+    <div class="flex h-full min-h-0 flex-col">
+      <div class="flex flex-col gap-2 border-b border-border p-3">
+        <input
+          ref={input}
+          data-autofocus
+          aria-label="Rechercher"
+          placeholder="Rechercher dans les titres, contenus et tags… « guillemets » pour une phrase exacte"
+          value={query()}
+          onInput={(event) => {
+            setQuery(event.currentTarget.value);
+            setSelected(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && items().length > 0) {
+              event.preventDefault();
+              results?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+            } else if (event.key === "Enter") {
+              const first = current();
+              if (first) openBlock(first.id, event.shiftKey, props.paneIndex);
+            } else if (event.key === "Escape" && items().length > 0) {
+              event.preventDefault();
+              results?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+            }
+          }}
+          class="h-9 rounded-md border border-border bg-elev-1 px-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        />
+        <div class="flex flex-wrap items-center gap-1.5">
+          <For each={KIND_FILTERS}>
+            {(kind) => (
+              <button
+                type="button"
+                aria-pressed={kinds().includes(kind)}
+                onClick={() => setKinds(toggle(kinds(), kind))}
+                class={chip}
+              >
+                {KIND_META[kind].label}
+              </button>
+            )}
+          </For>
+          <Show when={(ready(allTagNames) ?? []).length > 0}>
+            <span class="mx-1 h-4 w-px bg-border" />
+            <For each={ready(allTagNames)}>
+              {(name) => (
+                <button
+                  type="button"
+                  aria-pressed={tags().includes(name)}
+                  onClick={() => setTags(toggle(tags(), name))}
+                  class={chip}
+                >
+                  #{name}
+                </button>
+              )}
+            </For>
+            <Show when={tags().length > 1}>
+              <button
+                type="button"
+                onClick={() => setAllTags(!allTags())}
+                class="h-6 rounded-full px-2 text-xs text-accent"
+                title="Basculer entre « au moins un tag » et « tous les tags »"
+              >
+                {allTags() ? "Tous ces tags" : "Un de ces tags"}
+              </button>
+            </Show>
+          </Show>
+        </div>
+      </div>
+
+      <Show when={found.error}>
+        <p role="alert" class="p-4 text-danger">
+          La recherche a échoué.
+        </p>
+      </Show>
+      <div class="flex min-h-0 flex-1">
+        <section
+          ref={results}
+          aria-label="Résultats"
+          onKeyDown={onResultsKey}
+          class="min-w-0 flex-1"
+        >
+          <List
+            items={items()}
+            label="Résultats de recherche"
+            rowHeight={56}
+            selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
+            onSelect={setSelected}
+            onOpen={(index, inNewPane) => {
+              const result = items()[index];
+              if (result) openBlock(result.id, inNewPane, props.paneIndex);
+            }}
+            empty={
+              <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                <Show
+                  when={query().trim()}
+                  fallback={<p>Tape pour chercher dans tout ton workspace.</p>}
+                >
+                  <Show when={found.state === "ready"}>
+                    <p>Aucun résultat.</p>
+                  </Show>
+                </Show>
+                <p class="flex items-center gap-1.5 text-xs">
+                  <Shortcut keys="arrowdown" /> résultats · <Shortcut keys="l" /> aperçu ·{" "}
+                  <Shortcut keys="h" /> fermer l'aperçu
+                </p>
+              </div>
+            }
+            renderRow={(result) => (
+              <div class="flex w-full min-w-0 flex-col gap-0.5 py-1">
+                <span class="flex items-center gap-2">
+                  <BlockIcon kind={result.kind} />
+                  <span class="truncate">{displayTitle(result)}</span>
+                </span>
+                <span class="truncate pl-6 text-xs text-muted">
+                  <Highlighted result={result} />
+                </span>
+              </div>
+            )}
+          />
+        </section>
+        <Show when={preview() && current()}>{(result) => <SearchPreview result={result()} />}</Show>
+      </div>
+    </div>
+  );
+}
+
+function SearchPreview(props: { result: SearchResult }): JSX.Element {
+  const [doc] = createResource(
+    () => props.result.id,
+    async (id) => {
+      const kind = props.result.kind;
+      return kind === "doc" || kind === "task" ? (await commands.getDoc(id)).markdown : "";
+    },
+  );
+  return (
+    <aside
+      aria-label="Aperçu"
+      class="flex w-[45%] min-w-72 flex-col gap-3 overflow-y-auto border-l border-border p-6"
+    >
+      <div class="flex items-center gap-2 text-xs text-muted">
+        <BlockIcon kind={props.result.kind} size={14} />
+        {KIND_META[props.result.kind].label}
+      </div>
+      <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
+      <p class="text-sm whitespace-pre-wrap text-muted">
+        {(ready(doc) ?? "").slice(0, 4000) || "Pas de contenu."}
+      </p>
+      <p class="mt-auto flex items-center gap-3 text-xs text-muted">
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys="enter" /> Ouvrir
+        </span>
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys="h" /> Fermer
+        </span>
+      </p>
+    </aside>
+  );
+}
