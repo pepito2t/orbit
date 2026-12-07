@@ -2,6 +2,7 @@ import { Tabs } from "@kobalte/core/tabs";
 import Bell from "lucide-solid/icons/bell";
 import CircleUser from "lucide-solid/icons/circle-user";
 import Database from "lucide-solid/icons/database";
+import Info from "lucide-solid/icons/info";
 import Keyboard from "lucide-solid/icons/keyboard";
 import LayoutGrid from "lucide-solid/icons/layout-grid";
 import Palette from "lucide-solid/icons/palette";
@@ -27,6 +28,7 @@ import { applyTheme, type ThemePreference, themePreference } from "../theme/them
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { AboutSettings } from "./AboutSettings";
 import { AccountSettings } from "./AccountSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
@@ -47,6 +49,7 @@ const SECTIONS = [
   { value: "notifications", label: "Notifications", icon: Bell },
   { value: "apps", label: "Apps", icon: LayoutGrid },
   { value: "data", label: "Data", icon: Database },
+  { value: "about", label: "About", icon: Info },
 ] as const;
 
 const card = "rounded-lg border border-border bg-bg p-4";
@@ -102,6 +105,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           </Tabs.Content>
           <Tabs.Content value="account">
             <AccountSettings />
+          </Tabs.Content>
+          <Tabs.Content value="about">
+            <AboutSettings />
           </Tabs.Content>
         </div>
       </Tabs>

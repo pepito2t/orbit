@@ -189,6 +189,21 @@ pub struct AppInfo {
     pub database_path: String,
     /// The binary to launch with `--mcp --db <database_path>`.
     pub executable_path: String,
+    /// Whether this build may look for updates: a release build whose updater key is set.
+    pub updates: bool,
+}
+
+/// Left in `tauri.conf.json` until the maintainer pastes the real key (docs/RELEASING.md).
+const UPDATER_KEY_PLACEHOLDER: &str = "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY";
+
+fn updater_configured(config: &tauri::Config) -> bool {
+    config
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|updater| updater.get("pubkey"))
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|key| !key.trim().is_empty() && key != UPDATER_KEY_PLACEHOLDER)
 }
 
 #[tauri::command]
@@ -204,6 +219,7 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, CommandError> {
         version: app.package_info().version.to_string(),
         database_path: database.to_string_lossy().into_owned(),
         executable_path: executable.to_string_lossy().into_owned(),
+        updates: !cfg!(debug_assertions) && updater_configured(app.config()),
     })
 }
 

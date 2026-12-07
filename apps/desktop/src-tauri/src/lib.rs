@@ -1,3 +1,4 @@
+mod about;
 mod account;
 mod agent;
 mod calendar;
@@ -28,6 +29,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::startup_error,
+            about::contributors,
             windows::open_agent_window,
             windows::close_agent_window,
             agent::ai_providers,
@@ -202,6 +204,8 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::GitHubState::default())

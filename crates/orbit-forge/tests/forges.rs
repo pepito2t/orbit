@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use orbit_forge::{CiState, ForgeError, GitHub, GitLab, Involvement, ItemKind};
+use orbit_forge::{contributors, CiState, ForgeError, GitHub, GitLab, Involvement, ItemKind};
 use serde_json::{json, Value};
 
 async fn serve(router: Router) -> String {
@@ -301,4 +301,28 @@ async fn a_redirect_on_the_same_server_is_followed() {
         .await
         .unwrap();
     assert_eq!(user.login, "camille");
+}
+
+#[tokio::test]
+async fn contributors_leave_out_bots_and_ai_assistants() {
+    let person = |login: &str, kind: &str| {
+        json!({ "login": login, "type": kind, "avatar_url": format!("https://avatars.example/{login}"),
+                "html_url": format!("https://github.com/{login}") })
+    };
+    let list = Json(json!([
+        person("thomas", "User"),
+        person("dependabot[bot]", "Bot"),
+        person("Claude", "User"),
+        person("anthropic-code-agent", "User"),
+        person("camille", "User"),
+    ]));
+    let github = serve(Router::new().route(
+        "/repos/{owner}/{name}/contributors",
+        get(move || async move { list }),
+    ))
+    .await;
+    let people = contributors(&github, "pepito2t/orbit").await.unwrap();
+    let logins: Vec<&str> = people.iter().map(|person| person.login.as_str()).collect();
+    assert_eq!(logins, ["thomas", "camille"]);
+    assert_eq!(people[0].profile_url, "https://github.com/thomas");
 }
