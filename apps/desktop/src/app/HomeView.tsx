@@ -27,14 +27,14 @@ import { relativeTime, timeGroup } from "./time-groups";
 
 /** Keys the Home feed handles itself; listed in the help screen. */
 export const HOME_KEYS = [
-  { keys: ["e"], title: "Fait (tâche) ou archiver (le reste)" },
-  { keys: ["f"], title: "Filtres" },
+  { keys: ["e"], title: "Done (task) or archive (everything else)" },
+  { keys: ["f"], title: "Filters" },
 ];
 
 const READ_STATES: { value: ReadState; label: string }[] = [
-  { value: "unread", label: "Non lu" },
-  { value: "read", label: "Lu" },
-  { value: "all", label: "Tout" },
+  { value: "unread", label: "Unread" },
+  { value: "read", label: "Read" },
+  { value: "all", label: "All" },
 ];
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
@@ -97,7 +97,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       if (block.kind === "task") {
         await commands.setTaskStatus(block.id, "done");
         pushUndo({
-          label: "Tâche terminée",
+          label: "Task done",
           undo: async () => {
             await commands.setTaskStatus(block.id, status ?? "todo");
             setHiddenState(block.id, false);
@@ -107,7 +107,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         // Also moves the mail to Archive on the server.
         await commands.archiveMailThread(block.id, true);
         pushUndo({
-          label: "Conversation archivée",
+          label: "Thread archived",
           undo: async () => {
             await commands.archiveMailThread(block.id, false);
             setHiddenState(block.id, false);
@@ -116,7 +116,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       } else {
         await commands.setArchived(block.id, true);
         pushUndo({
-          label: `${KIND_META[block.kind].label} archivé`,
+          label: `${KIND_META[block.kind].label} archived`,
           undo: async () => {
             await commands.setArchived(block.id, false);
             setHiddenState(block.id, false);
@@ -127,7 +127,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     } catch (error) {
       console.error("complete failed", error);
       setHiddenState(block.id, false);
-      showToast("L'action a échoué ; rien n'a changé.", "error");
+      showToast("That didn't work; nothing changed.", "error");
     }
   };
 
@@ -161,7 +161,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         <div
           ref={filters}
           role="toolbar"
-          aria-label="Filtres"
+          aria-label="Filters"
           class="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2"
         >
           <For each={READ_STATES}>
@@ -205,9 +205,9 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             empty={
               <Show when={feed.state === "ready"}>
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <p>Tout est traité. Rien de neuf ici.</p>
+                  <p>All caught up. Nothing new here.</p>
                   <p class="flex items-center gap-1">
-                    <Shortcut keys="c" /> pour créer
+                    <Shortcut keys="c" /> to create
                   </p>
                 </div>
               </Show>
@@ -220,7 +220,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 >
                   <span
                     role="img"
-                    aria-label="Non lu"
+                    aria-label="Unread"
                     class="size-1.5 shrink-0 rounded-full bg-accent"
                   />
                 </Show>
@@ -254,7 +254,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           </p>
         </Show>
       </section>
-      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside aria-label="Preview" class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>{(item) => <BlockPreview block={item().summary.block} />}</Show>
       </aside>
     </div>

@@ -40,12 +40,12 @@ import {
 import { BOARD_KEYS } from "./TaskBoard";
 
 const SECTIONS = [
-  { value: "account", label: "Compte Orbit", icon: CircleUser },
-  { value: "appearance", label: "Apparence", icon: Palette },
-  { value: "shortcuts", label: "Raccourcis", icon: Keyboard },
+  { value: "account", label: "Orbit account", icon: CircleUser },
+  { value: "appearance", label: "Appearance", icon: Palette },
+  { value: "shortcuts", label: "Shortcuts", icon: Keyboard },
   { value: "notifications", label: "Notifications", icon: Bell },
   { value: "apps", label: "Apps", icon: LayoutGrid },
-  { value: "data", label: "Données", icon: Database },
+  { value: "data", label: "Data", icon: Database },
 ] as const;
 
 const card = "rounded-lg border border-border bg-bg p-4";
@@ -57,7 +57,7 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
     <Dialog
       open={settingsOpen()}
       onOpenChange={setSettingsOpen}
-      title="Réglages"
+      title="Settings"
       class="flex h-[80vh] max-w-4xl flex-col p-5"
     >
       <Tabs
@@ -109,17 +109,17 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
 }
 
 const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: "dark", label: "Sombre" },
-  { value: "light", label: "Clair" },
-  { value: "system", label: "Système" },
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+  { value: "system", label: "System" },
 ];
 
 function AppearanceSettings(): JSX.Element {
   return (
     <section class="flex flex-col gap-3">
-      <h3 class="font-medium">Thème</h3>
+      <h3 class="font-medium">Theme</h3>
       <fieldset class="flex gap-2">
-        <legend class="sr-only">Thème</legend>
+        <legend class="sr-only">Theme</legend>
         <For each={THEMES}>
           {(option) => (
             <button
@@ -133,7 +133,7 @@ function AppearanceSettings(): JSX.Element {
           )}
         </For>
       </fieldset>
-      <p class="text-xs text-muted">« Système » suit le réglage clair / sombre de ton OS.</p>
+      <p class="text-xs text-muted">“System” follows your OS light / dark setting.</p>
     </section>
   );
 }
@@ -151,7 +151,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
   onCleanup(() => stopRecording?.());
 
   const conflictWith = (id: string, binding: string) => {
-    if (RESERVED.has(binding)) return "la navigation dans les listes";
+    if (RESERVED.has(binding)) return "list navigation";
     return props.commands.find(
       (command) => command.id !== id && (keysFor(command) ?? []).includes(binding),
     )?.title;
@@ -169,7 +169,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
       if (!binding) return;
       const taken = conflictWith(command.id, binding);
       if (taken) {
-        setMessage(`« ${binding} » est déjà utilisé par ${taken}.`);
+        setMessage(`“${binding}” is already used by ${taken}.`);
         return;
       }
       setShortcut(command.id, [binding]);
@@ -209,12 +209,12 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
       <div class="flex items-center justify-between">
         <h3 class="font-medium">Raccourcis clavier</h3>
         <button type="button" class={smallButton} onClick={() => resetAllShortcuts()}>
-          <RotateCcw size={12} /> Tout réinitialiser
+          <RotateCcw size={12} /> Reset all
         </button>
       </div>
       <p class="text-xs text-muted">
-        Clique sur « Modifier » puis tape la nouvelle combinaison, ou deux lettres pour une séquence
-        (ex. g puis h). Échap annule. Les réglages sont propres à cet appareil.
+        Click “Edit”, then type the new combination, or two letters for a sequence (e.g. g then h).
+        Esc cancels. These settings are specific to this device.
       </p>
       <Show when={message()}>
         <p role="alert" class="text-xs text-danger">
@@ -234,7 +234,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
                   </span>
                 }
               >
-                <span class="text-xs text-accent">Tape la combinaison…</span>
+                <span class="text-xs text-accent">Type the shortcut…</span>
               </Show>
               <button
                 type="button"
@@ -242,13 +242,13 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
                 onClick={() => record(command)}
                 disabled={recording() !== null}
               >
-                Modifier
+                Edit
               </button>
               <Show when={isCustomized(command.id)}>
                 <button
                   type="button"
                   class={smallButton}
-                  aria-label={`Réinitialiser ${command.title}`}
+                  aria-label={`Reset ${command.title}`}
                   onClick={() => resetShortcut(command.id)}
                 >
                   <RotateCcw size={12} />
@@ -269,10 +269,10 @@ function DataSettings(): JSX.Element {
       <Show when={ready(info)}>
         {(current) => (
           <>
-            <CopyBlock label="Base de données (SQLite)" text={current().database_path} />
+            <CopyBlock label="Database (SQLite)" text={current().database_path} />
             <p class="text-xs text-muted">
-              La base reste sur cet appareil ; pour une sauvegarde, copie ce fichier app fermée. La
-              synchronisation (Réglages › Compte) n'envoie ni le mail ni les conversations d'agent.
+              The database stays on this device; to back it up, copy this file while the app is
+              closed. Sync (Settings › Account) never sends mail or agent conversations.
             </p>
             <div class={card}>
               <p>Orbit {current().version}</p>
@@ -285,26 +285,26 @@ function DataSettings(): JSX.Element {
 }
 
 const DELIVERIES: { value: Delivery; label: string; hint: string }[] = [
-  { value: "system", label: "Système", hint: "Notification de l'OS et centre Orbit" },
-  { value: "in_app", label: "Dans Orbit", hint: "Seulement le centre de notifications" },
-  { value: "muted", label: "Muet", hint: "Rien" },
+  { value: "system", label: "System", hint: "OS notification and Orbit notification center" },
+  { value: "in_app", label: "In Orbit", hint: "Notification center only" },
+  { value: "muted", label: "Muted", hint: "Nothing" },
 ];
 
 const SOURCES: { key: "task_due" | "mail" | "events"; title: string; hint: string }[] = [
   {
     key: "task_due",
-    title: "Échéances des tâches",
-    hint: "Le jour de l'échéance à 9 h, et tout de suite pour une échéance dépassée.",
+    title: "Task due dates",
+    hint: "On the due date at 09:00, and right away for an overdue task.",
   },
   {
     key: "mail",
-    title: "Nouveaux mails",
-    hint: "Seulement les mails importants non lus ; « Autres » ne notifie jamais.",
+    title: "New mail",
+    hint: "Unread Important mail only; “Other” never notifies.",
   },
   {
     key: "events",
-    title: "Événements du calendrier",
-    hint: "10 minutes avant le début ; jamais pour un événement refusé ou annulé.",
+    title: "Calendar events",
+    hint: "10 minutes before the start; never for a declined or cancelled event.",
   },
 ];
 
@@ -319,7 +319,7 @@ function NotificationSettingsPanel(): JSX.Element {
       setError(null);
     } catch (failure) {
       console.error("set_notification_settings failed", failure);
-      setError("Impossible d'enregistrer ces réglages.");
+      setError("Couldn't save these settings.");
     }
   };
 
@@ -361,7 +361,7 @@ function NotificationSettingsPanel(): JSX.Element {
                 }
                 class="accent-[var(--accent)]"
               />
-              Ne pas déranger : aucune notification système (le centre continue de les recevoir)
+              Do not disturb: no system notifications (the notification center still receives them)
             </label>
             <div>
               <button
@@ -370,17 +370,17 @@ function NotificationSettingsPanel(): JSX.Element {
                 onClick={() =>
                   ipc.sendTestNotification().catch((failure: unknown) => {
                     console.error("test notification failed", failure);
-                    setError("La notification de test a échoué.");
+                    setError("The test notification failed.");
                   })
                 }
               >
-                <Bell size={12} /> Envoyer une notification de test
+                <Bell size={12} /> Send a test notification
               </button>
             </div>
           </>
         )}
       </Show>
-      <Show when={error() ?? (settings.error ? "Impossible de lire les réglages." : null)}>
+      <Show when={error() ?? (settings.error ? "Couldn't read settings." : null)}>
         {(message) => (
           <p role="alert" class="text-xs text-danger">
             {message()}

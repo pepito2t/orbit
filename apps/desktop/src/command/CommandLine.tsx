@@ -81,14 +81,14 @@ export function CommandLine(): JSX.Element {
         <input
           ref={input}
           {...NO_TEXT_ASSIST}
-          aria-label="Ligne de commande"
+          aria-label="Command line"
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
           onKeyDown={(event) => void onKeyDown(event)}
           onBlur={() => exOpen() && setExOpen(false)}
           class="flex-1 bg-transparent text-text outline-none"
         />
-        <span class="text-xs text-muted">Tab compléter · ↑↓ historique · Échap fermer</span>
+        <span class="text-xs text-muted">Tab complete · ↑↓ history · Esc close</span>
       </div>
     </Show>
   );

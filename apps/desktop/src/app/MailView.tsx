@@ -26,14 +26,14 @@ import { relativeTime, timeGroup } from "./time-groups";
 /** Keys of the mail list; listed in the help screen. */
 export const MAIL_KEYS = [
   { keys: ["1"], title: "Important" },
-  { keys: ["2"], title: "Autres" },
-  { keys: ["3"], title: "Archivées" },
-  { keys: ["e"], title: "Archiver" },
-  { keys: ["s"], title: "Étoile" },
-  { keys: ["#"], title: "Corbeille (ou ⌫)" },
-  { keys: ["m"], title: "Classer l'expéditeur dans l'autre onglet" },
-  { keys: ["c"], title: "Nouveau message" },
-  { keys: ["]", "["], title: "Compte suivant / précédent" },
+  { keys: ["2"], title: "Other" },
+  { keys: ["3"], title: "Archived" },
+  { keys: ["e"], title: "Archive" },
+  { keys: ["s"], title: "Star" },
+  { keys: ["#"], title: "Trash (or ⌫)" },
+  { keys: ["m"], title: "Move sender to the other tab" },
+  { keys: ["c"], title: "New message" },
+  { keys: ["]", "["], title: "Next / previous account" },
 ];
 
 const ACCOUNT_KEY = "orbit.mail.account";
@@ -42,8 +42,8 @@ type Box = "signal" | "noise" | "archive";
 
 const BOXES: { value: Box; label: string; key: string }[] = [
   { value: "signal", label: "Important", key: "1" },
-  { value: "noise", label: "Autres", key: "2" },
-  { value: "archive", label: "Archivées", key: "3" },
+  { value: "noise", label: "Other", key: "2" },
+  { value: "archive", label: "Archived", key: "3" },
 ];
 
 const chip =
@@ -154,7 +154,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       await commands.archiveMailThread(thread.id, archived);
       notifyDataChanged();
       pushUndo({
-        label: archived ? "Conversation archivée" : "Conversation remise dans la boîte",
+        label: archived ? "Thread archived" : "Thread moved back to the inbox",
         undo: async () => {
           await commands.archiveMailThread(thread.id, !archived);
           hide(thread.id, false);
@@ -164,7 +164,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     } catch (failure) {
       console.error("archive_mail_thread failed", failure);
       hide(thread.id, false);
-      showToast("L'archivage a échoué ; rien n'a changé.", "error");
+      showToast("Couldn't archive; nothing changed.", "error");
     }
   };
 
@@ -184,7 +184,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     } catch (failure) {
       console.error("star_mail_thread failed", failure);
       setStarOverride(new Map(starOverride()).set(thread.id, !starred));
-      showToast("Impossible de changer l'étoile.", "error");
+      showToast("Couldn't change the star.", "error");
     }
   };
 
@@ -194,21 +194,21 @@ export function MailView(props: MailViewProps): JSX.Element {
       await commands.trashMailThread(thread.id);
       notifyDataChanged();
       pushUndo({
-        label: "Conversation mise à la corbeille",
+        label: "Thread moved to trash",
         undo: async () => {
           try {
             await commands.untrashMailThread(thread.id);
             hide(thread.id, false);
             notifyDataChanged();
           } catch (failure) {
-            showToast(errorMessage(failure, "Annulation impossible."), "error");
+            showToast(errorMessage(failure, "Couldn't undo."), "error");
           }
         },
       });
     } catch (failure) {
       console.error("trash_mail_thread failed", failure);
       hide(thread.id, false);
-      showToast("Impossible de supprimer ; rien n'a changé.", "error");
+      showToast("Couldn't delete; nothing changed.", "error");
     }
   };
 
@@ -216,7 +216,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     const messages = await commands.mailThread(thread.id);
     const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
     if (!sender) {
-      showToast("Pas d'expéditeur à classer dans cette conversation.");
+      showToast("No sender to move in this thread.");
       return;
     }
     const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
@@ -225,7 +225,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       const previous = await commands.setSenderCategory(sender.address, target);
       notifyDataChanged();
       pushUndo({
-        label: `${sender.address} → ${target === "noise" ? "Autres" : "Important"}`,
+        label: `${sender.address} → ${target === "noise" ? "Other" : "Important"}`,
         undo: async () => {
           if (previous) await commands.setSenderCategory(sender.address, previous);
           else await commands.clearSenderCategory(sender.address, thread.category);
@@ -236,7 +236,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     } catch (failure) {
       console.error("set_sender_category failed", failure);
       hide(thread.id, false);
-      showToast("Impossible de reclasser cet expéditeur.", "error");
+      showToast("Couldn't move this sender.", "error");
     }
   };
 
@@ -277,7 +277,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   const syncNow = () =>
     commands
       .syncMailNow()
-      .then(() => showToast("Synchronisation lancée"))
+      .then(() => showToast("Sync started"))
       .catch((failure: unknown) => console.error("sync_mail_now failed", failure));
 
   return (
@@ -294,13 +294,13 @@ export function MailView(props: MailViewProps): JSX.Element {
               accounts={switchable()}
               selected={activeAccount()}
               onSelect={setAccount}
-              label="Comptes mail"
+              label="Mail accounts"
             />
           </div>
         </Show>
         <div
           role="toolbar"
-          aria-label="Boîtes"
+          aria-label="Mailboxes"
           class="flex items-center gap-1.5 border-b border-border px-3 py-2"
         >
           <For each={BOXES}>
@@ -317,8 +317,8 @@ export function MailView(props: MailViewProps): JSX.Element {
           </For>
           <button
             type="button"
-            aria-label="Synchroniser maintenant"
-            title="Synchroniser maintenant"
+            aria-label="Sync now"
+            title="Sync now"
             onClick={() => void syncNow()}
             class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -352,18 +352,20 @@ export function MailView(props: MailViewProps): JSX.Element {
                     when={(ready(accounts) ?? []).length > 0}
                     fallback={
                       <>
-                        <p>Aucun compte mail connecté.</p>
+                        <p>No mail account connected.</p>
                         <button
                           type="button"
                           onClick={() => openApps("google")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Connecter un compte
+                          Connect an account
                         </button>
                       </>
                     }
                   >
-                    <p>{box() === "signal" ? "Boîte vide. Rien à traiter." : "Rien ici."}</p>
+                    <p>
+                      {box() === "signal" ? "Inbox zero. Nothing to process." : "Nothing here."}
+                    </p>
                   </Show>
                 </div>
               </Show>
@@ -382,19 +384,19 @@ export function MailView(props: MailViewProps): JSX.Element {
         <Show when={items().length > 0}>
           <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
             <span class="flex items-center gap-1">
-              <Shortcut keys="e" /> archiver
+              <Shortcut keys="e" /> archive
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="s" /> étoile
+              <Shortcut keys="s" /> star
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="#" /> corbeille
+              <Shortcut keys="#" /> trash
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="m" /> reclasser
+              <Shortcut keys="m" /> move
             </span>
             <span class="flex items-center gap-1">
-              <Shortcut keys="c" /> écrire
+              <Shortcut keys="c" /> compose
             </span>
             <span class="flex items-center gap-1">
               <Shortcut keys="1" />
@@ -404,7 +406,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           </p>
         </Show>
       </section>
-      <aside ref={aside} aria-label="Lecture" class="hidden min-w-0 flex-1 @3xl:flex">
+      <aside ref={aside} aria-label="Reading" class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
           {(thread) => (
             <Show when={thread().id === openedId()} fallback={<ThreadPreview thread={thread()} />}>
@@ -422,7 +424,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                 <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
                 <MailThread id={thread().id} archived={box() === "archive"} onGone={leaveReader} />
                 <p class="flex items-center gap-1.5 text-xs text-muted">
-                  <Shortcut keys="escape" /> Retour à la liste
+                  <Shortcut keys="escape" /> Back to list
                 </p>
               </article>
             </Show>
@@ -435,13 +437,13 @@ export function MailView(props: MailViewProps): JSX.Element {
 
 function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element {
   const unread = () => props.thread.unread > 0;
-  const who = () => props.thread.people[0] ?? "Moi";
+  const who = () => props.thread.people[0] ?? "Me";
   return (
     <div class="flex w-full min-w-0 items-start gap-2.5 py-1">
       <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-1.5 shrink-0" />}>
         <span
           role="img"
-          aria-label="Non lu"
+          aria-label="Unread"
           class="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
         />
       </Show>
@@ -449,7 +451,7 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex min-w-0 items-baseline gap-2">
           <span class="truncate" classList={{ "font-medium": unread() }}>
-            {props.thread.people.join(", ") || "Moi"}
+            {props.thread.people.join(", ") || "Me"}
           </span>
           <Show when={props.thread.messages > 1}>
             <span class="shrink-0 text-xs text-muted">{props.thread.messages}</span>
@@ -465,7 +467,7 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
             <Star
               size={12}
               role="img"
-              aria-label="Étoile"
+              aria-label="Star"
               class="shrink-0 fill-current text-[#e5a50a]"
             />
           </Show>
@@ -489,14 +491,14 @@ function ThreadPreview(props: { thread: ThreadView }): JSX.Element {
     <div class="flex w-full flex-col gap-4 p-8">
       <div class="text-xs text-muted">{props.thread.account_email}</div>
       <h2 class="text-xl font-semibold tracking-tight">{props.thread.subject}</h2>
-      <p class="text-sm text-muted">{props.thread.people.join(", ") || "Moi"}</p>
+      <p class="text-sm text-muted">{props.thread.people.join(", ") || "Me"}</p>
       <p class="line-clamp-6 leading-relaxed">{props.thread.snippet}</p>
       <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <span class="flex items-center gap-1.5">
           <Shortcut keys="enter" /> Lire
         </span>
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="shift+enter" /> Dans un nouveau split
+          <Shortcut keys="shift+enter" /> In a new split
         </span>
       </p>
     </div>

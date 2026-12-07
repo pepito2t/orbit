@@ -38,7 +38,7 @@ describe("task order", () => {
     ]);
   });
 
-  it("puts tasks without status in À faire and keeps empty columns", () => {
+  it("puts tasks without status in To do and keeps empty columns", () => {
     const board = columns([task("a", { status: null })]);
     expect(board.map((column) => column.tasks.length)).toEqual([1, 0, 0, 0]);
   });

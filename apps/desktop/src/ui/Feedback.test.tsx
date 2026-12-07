@@ -12,7 +12,7 @@ const list = (state: { loading?: boolean; error?: string | null; onRetry?: () =>
     selectedIndex={0}
     onSelect={() => {}}
     renderRow={(item) => <span>{item}</span>}
-    empty={<p>Aucun doc.</p>}
+    empty={<p>No docs.</p>}
     {...state}
   />
 );
@@ -20,14 +20,14 @@ const list = (state: { loading?: boolean; error?: string | null; onRetry?: () =>
 describe("loading and error states", () => {
   it("shows grey rows while a list loads, then its error with a retry", () => {
     const { unmount } = render(() => list({ loading: true }));
-    expect(screen.getByRole("status", { name: "Chargement : Docs" })).toBeTruthy();
-    expect(screen.queryByText("Aucun doc.")).toBeNull();
+    expect(screen.getByRole("status", { name: "Loading Docs" })).toBeTruthy();
+    expect(screen.queryByText("No docs.")).toBeNull();
     unmount();
 
     const retry = vi.fn();
     render(() => list({ loading: true, error: "Hors ligne.", onRetry: retry }));
     expect(screen.getByRole("alert").textContent).toContain("Hors ligne.");
-    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
   });
 

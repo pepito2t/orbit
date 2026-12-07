@@ -30,7 +30,7 @@ export function SkeletonRows(props: {
 }): JSX.Element {
   const widths = ["w-3/5", "w-2/5", "w-4/5", "w-1/2", "w-2/3", "w-3/4"];
   return (
-    <div role="status" aria-label={`Chargement : ${props.label}`} class="flex flex-col px-3 py-1">
+    <div role="status" aria-label={`Loading ${props.label}`} class="flex flex-col px-3 py-1">
       <For each={Array.from({ length: props.rows ?? 8 }, (_, index) => index)}>
         {(index) => (
           <div class="flex items-center gap-2.5" style={{ height: `${props.rowHeight ?? 32}px` }}>
@@ -48,11 +48,7 @@ export function SkeletonRows(props: {
 /** Grey lines in the shape of a page, while a document or conversation loads. */
 export function SkeletonText(props: { lines?: number; label: string }): JSX.Element {
   return (
-    <div
-      role="status"
-      aria-label={`Chargement : ${props.label}`}
-      class="flex flex-col gap-2.5 py-2"
-    >
+    <div role="status" aria-label={`Loading ${props.label}`} class="flex flex-col gap-2.5 py-2">
       <For each={Array.from({ length: props.lines ?? 5 }, (_, index) => index)}>
         {(index) => (
           <span
@@ -81,7 +77,7 @@ export function ErrorState(props: { message: string; onRetry?: () => void }): JS
             onClick={() => retry()()}
             class="h-7 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
           >
-            Réessayer
+            Retry
           </button>
         )}
       </Show>

@@ -19,12 +19,12 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of an open conversation; listed in the help screen. */
 export const THREAD_KEYS = [
-  { keys: ["r"], title: "Répondre" },
-  { keys: ["shift+r"], title: "Répondre à tous" },
-  { keys: ["e"], title: "Archiver la conversation" },
-  { keys: ["s"], title: "Étoile" },
-  { keys: ["#"], title: "Corbeille" },
-  { keys: ["t"], title: "Transformer en tâche" },
+  { keys: ["r"], title: "Reply" },
+  { keys: ["shift+r"], title: "Reply all" },
+  { keys: ["e"], title: "Archive thread" },
+  { keys: ["s"], title: "Star" },
+  { keys: ["#"], title: "Trash" },
+  { keys: ["t"], title: "Turn into a task" },
 ];
 
 const action =
@@ -70,13 +70,13 @@ export function MailThread(props: {
       await commands.archiveMailThread(props.id, archived);
       notifyDataChanged();
       pushUndo({
-        label: archived ? "Conversation archivée" : "Conversation remise dans la boîte",
+        label: archived ? "Thread archived" : "Thread moved back to the inbox",
         undo: () => commands.archiveMailThread(props.id, !archived).then(notifyDataChanged),
       });
       props.onGone?.();
     } catch (failure) {
       console.error("archive_mail_thread failed", failure);
-      showToast("L'archivage a échoué.", "error");
+      showToast("Couldn't archive.", "error");
     }
   };
 
@@ -89,7 +89,7 @@ export function MailThread(props: {
       notifyDataChanged();
     } catch (failure) {
       console.error("star_mail_thread failed", failure);
-      showToast("Impossible de changer l'étoile.", "error");
+      showToast("Couldn't change the star.", "error");
     }
   };
 
@@ -98,14 +98,14 @@ export function MailThread(props: {
       await commands.trashMailThread(props.id);
       notifyDataChanged();
       pushUndo({
-        label: "Conversation mise à la corbeille",
+        label: "Thread moved to trash",
         undo: () => commands.untrashMailThread(props.id).then(notifyDataChanged),
       });
       if (props.onGone) props.onGone();
       else updateLayout(back);
     } catch (failure) {
       console.error("trash_mail_thread failed", failure);
-      showToast("Impossible de supprimer.", "error");
+      showToast("Couldn't delete.", "error");
     }
   };
 
@@ -116,7 +116,7 @@ export function MailThread(props: {
       openBlock(task.id, true);
     } catch (failure) {
       console.error("mail_to_task failed", failure);
-      showToast("Impossible de créer la tâche.", "error");
+      showToast("Couldn't create the task.", "error");
     }
   };
 
@@ -148,31 +148,31 @@ export function MailThread(props: {
   });
 
   return (
-    <section ref={section} aria-label="Conversation" class="flex flex-col gap-4">
+    <section ref={section} aria-label="Thread" class="flex flex-col gap-4">
       <div class="flex flex-wrap gap-2">
         <button type="button" class={action} onClick={() => reply(false)}>
-          <Reply size={13} /> Répondre <Shortcut keys="r" />
+          <Reply size={13} /> Reply <Shortcut keys="r" />
         </button>
         <button type="button" class={action} onClick={() => reply(true)}>
-          <ReplyAll size={13} /> À tous <Shortcut keys="shift+r" />
+          <ReplyAll size={13} /> Reply all <Shortcut keys="shift+r" />
         </button>
         <button type="button" class={action} onClick={() => void archive()}>
-          <Archive size={13} /> {props.archived ? "Remettre dans la boîte" : "Archiver"}{" "}
+          <Archive size={13} /> {props.archived ? "Move back to inbox" : "Archive"}{" "}
           <Shortcut keys="e" />
         </button>
         <button type="button" class={action} onClick={() => void toTask()}>
-          <SquareCheck size={13} /> Tâche <Shortcut keys="t" />
+          <SquareCheck size={13} /> Task <Shortcut keys="t" />
         </button>
         <button type="button" class={action} onClick={() => void toggleStar()}>
           <Star size={13} classList={{ "fill-current text-[#e5a50a]": starred() }} />
-          {starred() ? "Retirer l'étoile" : "Étoile"} <Shortcut keys="s" />
+          {starred() ? "Remove star" : "Star"} <Shortcut keys="s" />
         </button>
         <button type="button" class={action} onClick={() => void trash()}>
-          <Trash size={13} /> Corbeille <Shortcut keys="#" />
+          <Trash size={13} /> Trash <Shortcut keys="#" />
         </button>
       </div>
       <Show when={labels().length > 0}>
-        <ul aria-label="Libellés" class="flex flex-wrap gap-1.5">
+        <ul aria-label="Labels" class="flex flex-wrap gap-1.5">
           <For each={labels()}>
             {(label) => (
               <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
@@ -182,12 +182,12 @@ export function MailThread(props: {
       </Show>
       <Show when={messages.error}>
         <ErrorState
-          message={errorMessage(messages.error, "Impossible de lire cette conversation.")}
+          message={errorMessage(messages.error, "Couldn't read this thread.")}
           onRetry={notifyDataChanged}
         />
       </Show>
       <Show when={messages.state === "pending"}>
-        <SkeletonText label="Conversation" lines={6} />
+        <SkeletonText label="Thread" lines={6} />
       </Show>
       <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
     </section>
@@ -204,9 +204,9 @@ function MailMessage(props: { message: MailView }): JSX.Element {
     >
       <header class="flex items-baseline gap-2">
         <span class="font-medium" title={props.message.from.address}>
-          {props.message.outgoing ? "Moi" : personName(props.message.from)}
+          {props.message.outgoing ? "Me" : personName(props.message.from)}
         </span>
-        <span class="truncate text-xs text-muted">à {recipients()}</span>
+        <span class="truncate text-xs text-muted">to {recipients()}</span>
         <time
           class="ml-auto shrink-0 text-xs text-muted"
           datetime={props.message.sent_at}
@@ -218,9 +218,7 @@ function MailMessage(props: { message: MailView }): JSX.Element {
       <Show
         when={!props.message.truncated}
         fallback={
-          <p class="text-muted">
-            Message trop volumineux pour être téléchargé ici : ouvre-le dans ton client mail.
-          </p>
+          <p class="text-muted">Message too large to download here: open it in your mail client.</p>
         }
       >
         <div class="whitespace-pre-wrap break-words leading-relaxed">{props.message.body}</div>

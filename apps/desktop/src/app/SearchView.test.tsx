@@ -17,7 +17,7 @@ describe("SearchView", () => {
       }),
     );
     render(() => <SearchView paneIndex={0} />);
-    const input = screen.getByRole("textbox", { name: "Rechercher" });
+    const input = screen.getByRole("textbox", { name: "Search" });
     fireEvent.input(input, { target: { value: "zzz" } });
     fireEvent.keyDown(input, { key: "Escape" });
     expect((input as HTMLInputElement).value).toBe("");
@@ -47,13 +47,13 @@ describe("SearchView", () => {
     });
     render(() => <SearchView paneIndex={0} />);
 
-    const input = screen.getByRole("textbox", { name: "Rechercher" });
+    const input = screen.getByRole("textbox", { name: "Search" });
     fireEvent.input(input, { target: { value: "budg" } });
     const mark = await screen.findByText("budget");
     expect(mark.tagName).toBe("MARK");
     expect(calls.at(-1)).toMatchObject({ query: "budg", kinds: [], tags: [], allTags: false });
 
-    fireEvent.click(screen.getByRole("button", { name: "Tâche" }));
+    fireEvent.click(screen.getByRole("button", { name: "Task" }));
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
     // Mail is indexed as threads: the filter must ask for that kind.
     fireEvent.click(screen.getByRole("button", { name: "Fil de mails" }));
@@ -62,7 +62,7 @@ describe("SearchView", () => {
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
-    const list = screen.getByRole("listbox", { name: "Résultats de recherche" });
+    const list = screen.getByRole("listbox", { name: "Search results" });
     expect(document.activeElement).toBe(list);
     fireEvent.keyDown(list, { key: "l" });
     await screen.findByText("Corps complet");

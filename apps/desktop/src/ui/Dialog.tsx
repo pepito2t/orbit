@@ -64,7 +64,7 @@ export function Dialog(props: DialogProps): JSX.Element {
                   {props.title}
                 </DialogPrimitive.Title>
                 <DialogPrimitive.CloseButton class="flex items-center gap-1 text-muted hover:text-text">
-                  <span class="sr-only">Fermer</span>
+                  <span class="sr-only">Close</span>
                   <Kbd>Esc</Kbd>
                 </DialogPrimitive.CloseButton>
               </div>

@@ -20,7 +20,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
       fallback={
         <span
           class={`${pillClass} border-dashed border-border text-muted`}
-          title={summary() === null ? "Cible introuvable" : undefined}
+          title={summary() === null ? "Target not found" : undefined}
         >
           {props.attrs.label}
         </span>
@@ -55,7 +55,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
                   <StatusIcon status={current().status} size={13} />
                   {statusMeta(current().status).label}
                   <Show when={current().due}>
-                    {(due) => <span class="text-muted">· échéance {formatDue(due()).label}</span>}
+                    {(due) => <span class="text-muted">· due {formatDue(due()).label}</span>}
                   </Show>
                 </p>
               </Show>
@@ -64,7 +64,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
                   <For each={current().tags}>{(tag) => <TagPill tag={tag} />}</For>
                 </p>
               </Show>
-              <p class="mt-2 text-xs text-muted">Clic pour ouvrir · ⇧ clic dans un split</p>
+              <p class="mt-2 text-xs text-muted">Click to open · ⇧ click in a split</p>
             </HoverCard.Content>
           </HoverCard.Portal>
         </HoverCard>

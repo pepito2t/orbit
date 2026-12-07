@@ -26,21 +26,21 @@ interface SlashItem {
 }
 
 export const SLASH_ITEMS: SlashItem[] = [
-  { title: "Texte", icon: Pilcrow, apply: (c) => c.setParagraph() },
-  { title: "Titre 1", icon: Heading1, apply: (c) => c.setNode("heading", { level: 1 }) },
-  { title: "Titre 2", icon: Heading2, apply: (c) => c.setNode("heading", { level: 2 }) },
-  { title: "Titre 3", icon: Heading3, apply: (c) => c.setNode("heading", { level: 3 }) },
-  { title: "Liste à puces", icon: List, apply: (c) => c.toggleBulletList() },
-  { title: "Liste numérotée", icon: ListOrdered, apply: (c) => c.toggleOrderedList() },
+  { title: "Text", icon: Pilcrow, apply: (c) => c.setParagraph() },
+  { title: "Heading 1", icon: Heading1, apply: (c) => c.setNode("heading", { level: 1 }) },
+  { title: "Heading 2", icon: Heading2, apply: (c) => c.setNode("heading", { level: 2 }) },
+  { title: "Heading 3", icon: Heading3, apply: (c) => c.setNode("heading", { level: 3 }) },
+  { title: "Bullet list", icon: List, apply: (c) => c.toggleBulletList() },
+  { title: "Numbered list", icon: ListOrdered, apply: (c) => c.toggleOrderedList() },
   { title: "Checklist", icon: ListChecks, apply: (c) => c.toggleTaskList() },
-  { title: "Citation", icon: Quote, apply: (c) => c.toggleBlockquote() },
-  { title: "Bloc de code", icon: Code, apply: (c) => c.toggleCodeBlock() },
+  { title: "Quote", icon: Quote, apply: (c) => c.toggleBlockquote() },
+  { title: "Code block", icon: Code, apply: (c) => c.toggleCodeBlock() },
   {
-    title: "Tableau",
+    title: "Table",
     icon: Table,
     apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
   },
-  { title: "Séparateur", icon: SeparatorHorizontal, apply: (c) => c.setHorizontalRule() },
+  { title: "Divider", icon: SeparatorHorizontal, apply: (c) => c.setHorizontalRule() },
 ];
 
 /** `/` at any position opens the block menu. */
@@ -58,14 +58,14 @@ export const SlashCommands = Extension.create({
           props.apply(editor.chain().focus().deleteRange(range)).run();
         },
         render: suggestionRenderer<SlashItem>(
-          "Insérer un bloc",
+          "Insert a block",
           (item) => (
             <>
               <Dynamic component={item.icon} size={15} class="text-muted" />
               <span>{item.title}</span>
             </>
           ),
-          "Aucun bloc",
+          "No blocks",
         ),
       }),
     ];

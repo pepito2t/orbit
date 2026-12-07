@@ -14,16 +14,16 @@ export function References(props: { blockId: string; hideEmpty?: boolean }): JSX
 
   return (
     <Show when={!props.hideEmpty || (ready(backlinks) ?? []).length > 0}>
-      <section aria-label="Références" class="border-t border-border pt-4">
+      <section aria-label="References" class="border-t border-border pt-4">
         <h2 class="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
-          <Link2 size={13} /> Références
+          <Link2 size={13} /> References
           <Show when={(ready(backlinks) ?? []).length > 0}>
             <span>· {ready(backlinks)?.length}</span>
           </Show>
         </h2>
         <Show when={backlinks.error}>
           <p role="alert" class="text-xs text-danger">
-            Impossible de charger les références.
+            Couldn't load references.
           </p>
         </Show>
         <Show

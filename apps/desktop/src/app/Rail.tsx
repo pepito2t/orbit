@@ -49,10 +49,10 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
 
   return (
     <nav aria-label="Modules" class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
-      <RailButton title="Créer" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
+      <RailButton title="Create" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={18} />
       </RailButton>
-      <RailButton title="Palette de commandes" keys="mod+k" onClick={() => setPaletteOpen(true)}>
+      <RailButton title="Command palette" keys="mod+k" onClick={() => setPaletteOpen(true)}>
         <Command size={17} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
@@ -71,14 +71,14 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         )}
       </For>
       <div class="mt-auto flex flex-col gap-1">
-        <RailButton title="Thème clair / sombre" onClick={toggleTheme}>
+        <RailButton title="Light / dark theme" onClick={toggleTheme}>
           {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
         </RailButton>
-        <RailButton title="Raccourcis" keys="?" onClick={() => setHelpOpen(true)}>
+        <RailButton title="Shortcuts" keys="?" onClick={() => setHelpOpen(true)}>
           <Keyboard size={17} />
         </RailButton>
         <NotificationBell />
-        <RailButton title="Réglages" keys="mod+," onClick={() => setSettingsOpen(true)}>
+        <RailButton title="Settings" keys="mod+," onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
       </div>

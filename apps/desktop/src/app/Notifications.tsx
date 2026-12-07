@@ -57,7 +57,7 @@ export function NotificationBell(): JSX.Element {
   return (
     <button
       type="button"
-      aria-label={unread() > 0 ? `Notifications (${unread()} non lues)` : "Notifications"}
+      aria-label={unread() > 0 ? `Notifications (${unread()} unread)` : "Notifications"}
       title="Notifications (G N)"
       onClick={() => setNotificationsOpen(true)}
       class="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text"
@@ -98,7 +98,7 @@ export function NotificationsDialog(): JSX.Element {
       bumpNotifications();
     } catch (error) {
       console.error("mark_notifications_read failed", error);
-      showToast("Impossible de marquer comme lu.", "error");
+      showToast("Couldn't mark as read.", "error");
     }
   };
 
@@ -127,7 +127,7 @@ export function NotificationsDialog(): JSX.Element {
           disabled={!items().some((item) => item.unread)}
           class="h-7 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-40"
         >
-          Tout marquer comme lu
+          Mark all as read
         </button>
       </div>
       <div ref={listArea} class="min-h-0 flex-1">
@@ -143,7 +143,7 @@ export function NotificationsDialog(): JSX.Element {
             if (notification) void open(notification, inNewPane);
           }}
           empty={
-            <p class="flex h-full items-center justify-center text-muted">Aucune notification.</p>
+            <p class="flex h-full items-center justify-center text-muted">No notifications.</p>
           }
           renderRow={(notification) => (
             <div class="flex w-full min-w-0 items-center gap-3 py-1">
@@ -158,7 +158,7 @@ export function NotificationsDialog(): JSX.Element {
                 {relativeTime(new Date(notification.created_at))}
               </span>
               <Show when={notification.unread}>
-                <span role="img" aria-label="Non lue" class="size-1.5 rounded-full bg-accent" />
+                <span role="img" aria-label="Unread" class="size-1.5 rounded-full bg-accent" />
               </Show>
             </div>
           )}

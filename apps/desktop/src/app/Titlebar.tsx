@@ -38,8 +38,8 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         class={navButton}
-        aria-label="Retour"
-        title="Retour"
+        aria-label="Back"
+        title="Back"
         disabled={!canGoBack()}
         onClick={() => updateLayout(back)}
       >
@@ -48,15 +48,15 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         class={navButton}
-        aria-label="Suivant"
-        title="Suivant"
+        aria-label="Next"
+        title="Next"
         disabled={!canGoForward()}
         onClick={() => updateLayout(forward)}
       >
         <ArrowRight size={15} />
       </button>
 
-      <nav aria-label="Fil d'Ariane" class="pointer-events-none flex min-w-0 items-center gap-1.5">
+      <nav aria-label="Breadcrumb" class="pointer-events-none flex min-w-0 items-center gap-1.5">
         <span class="text-muted">{moduleLabel()}</span>
         <Show when={activeRoute()?.type === "block" && props.block}>
           {(block) => (
@@ -75,7 +75,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         class="ml-auto flex h-7 w-64 items-center gap-2 rounded-md border border-border bg-elev-1 px-2 text-muted hover:border-muted"
       >
         <Search size={14} />
-        <span class="flex-1 text-left">Rechercher ou lancer…</span>
+        <span class="flex-1 text-left">Search or run…</span>
         <Shortcut keys="mod+k" />
       </button>
       <button

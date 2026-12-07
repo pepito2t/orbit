@@ -97,8 +97,8 @@ export function SearchView(props: SearchViewProps): JSX.Element {
           {...NO_TEXT_ASSIST}
           ref={input}
           data-autofocus
-          aria-label="Rechercher"
-          placeholder="Rechercher dans les titres, contenus et tags… « guillemets » pour une phrase exacte"
+          aria-label="Search"
+          placeholder="Search titles, content and tags… “quotes” for an exact phrase"
           value={query()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
@@ -157,9 +157,9 @@ export function SearchView(props: SearchViewProps): JSX.Element {
                 type="button"
                 onClick={() => setAllTags(!allTags())}
                 class="h-6 rounded-full px-2 text-xs text-accent"
-                title="Basculer entre « au moins un tag » et « tous les tags »"
+                title="Switch between “any tag” and “all tags”"
               >
-                {allTags() ? "Tous ces tags" : "Un de ces tags"}
+                {allTags() ? "All of these tags" : "Any of these tags"}
               </button>
             </Show>
           </Show>
@@ -168,20 +168,15 @@ export function SearchView(props: SearchViewProps): JSX.Element {
 
       <Show when={found.error}>
         <p role="alert" class="p-4 text-danger">
-          La recherche a échoué.
+          Search failed.
         </p>
       </Show>
       <div class="flex min-h-0 flex-1">
-        <section
-          ref={results}
-          aria-label="Résultats"
-          onKeyDown={onResultsKey}
-          class="min-w-0 flex-1"
-        >
+        <section ref={results} aria-label="Results" onKeyDown={onResultsKey} class="min-w-0 flex-1">
           <List
             items={items()}
             {...loadState(found, refetchFound)}
-            label="Résultats de recherche"
+            label="Search results"
             rowHeight={56}
             selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
             onSelect={setSelected}
@@ -191,17 +186,14 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             }}
             empty={
               <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                <Show
-                  when={query().trim()}
-                  fallback={<p>Tape pour chercher dans tout ton workspace.</p>}
-                >
+                <Show when={query().trim()} fallback={<p>Type to search your whole workspace.</p>}>
                   <Show when={found.state === "ready"}>
-                    <p>Aucun résultat.</p>
+                    <p>No results.</p>
                   </Show>
                 </Show>
                 <p class="flex items-center gap-1.5 text-xs">
-                  <Shortcut keys="arrowdown" /> résultats · <Shortcut keys="l" /> aperçu ·{" "}
-                  <Shortcut keys="h" /> fermer l'aperçu
+                  <Shortcut keys="arrowdown" /> results · <Shortcut keys="l" /> preview ·{" "}
+                  <Shortcut keys="h" /> close preview
                 </p>
               </div>
             }
@@ -234,7 +226,7 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
   );
   return (
     <aside
-      aria-label="Aperçu"
+      aria-label="Preview"
       class="flex w-[45%] min-w-72 flex-col gap-3 overflow-y-auto border-l border-border p-6"
     >
       <div class="flex items-center gap-2 text-xs text-muted">
@@ -243,7 +235,7 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
       </div>
       <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
       <p class="text-sm whitespace-pre-wrap text-muted">
-        {(ready(doc) ?? "").slice(0, 4000) || "Pas de contenu."}
+        {(ready(doc) ?? "").slice(0, 4000) || "No content."}
       </p>
       <p class="mt-auto flex items-center gap-3 text-xs text-muted">
         <span class="flex items-center gap-1.5">

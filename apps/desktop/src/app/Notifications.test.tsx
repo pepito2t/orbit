@@ -41,7 +41,7 @@ describe("notifications", () => {
       </>
     ));
 
-    await screen.findByRole("button", { name: "Notifications (1 non lues)" });
+    await screen.findByRole("button", { name: "Notifications (1 unread)" });
     fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
     const list = await screen.findByRole("listbox", { name: "Notifications" });
     await screen.findByText("Livrer la phase 4");

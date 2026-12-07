@@ -37,7 +37,7 @@ async function loadUser(): Promise<OrbitUser | null | undefined> {
 function SignedIn(props: { children: JSX.Element }): JSX.Element {
   const [user, { mutate }] = createResource(loadUser);
   return (
-    <Show when={user.state === "ready"} fallback={<OrbitLoader label="Ouverture d'Orbit…" />}>
+    <Show when={user.state === "ready"} fallback={<OrbitLoader label="Opening Orbit…" />}>
       <Show
         when={user() !== null}
         fallback={<WelcomeScreen onSignedIn={(signed) => mutate(signed)} />}
@@ -51,10 +51,7 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 function Root(): JSX.Element {
   const [startupError] = createResource(loadStartupError);
   return (
-    <Show
-      when={startupError.state === "ready"}
-      fallback={<OrbitLoader label="Ouverture d'Orbit…" />}
-    >
+    <Show when={startupError.state === "ready"} fallback={<OrbitLoader label="Opening Orbit…" />}>
       <Show
         when={startupError()}
         fallback={
@@ -62,7 +59,7 @@ function Root(): JSX.Element {
             fallback={(error) => {
               console.error("Unexpected UI error", error);
               return (
-                <StartupError message="Une erreur inattendue a arrêté l'interface. Relance l'app ; tes données sont intactes." />
+                <StartupError message="An unexpected error stopped the interface. Restart the app; your data is safe." />
               );
             }}
           >
