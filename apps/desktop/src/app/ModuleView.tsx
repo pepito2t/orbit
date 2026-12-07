@@ -14,6 +14,7 @@ import {
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
 import { focusPaneIfIdle } from "./state";
+import { RowIcon } from "./tasks";
 import { relativeTime, timeGroup } from "./time-groups";
 
 const LIST_LIMIT = 10_000;
@@ -77,7 +78,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           }
           renderRow={(block) => (
             <div class="flex w-full min-w-0 items-center gap-2.5">
-              <BlockIcon kind={block.kind} />
+              <RowIcon id={block.id} kind={block.kind} />
               <span class="truncate">{displayTitle(block)}</span>
               <span class="ml-auto shrink-0 text-xs text-muted">
                 {relativeTime(new Date(block.updated_at))}

@@ -7,6 +7,7 @@ import { suggestionRenderer } from "../editor/SuggestionPopup";
 import { BlockIcon, displayTitle, KIND_META } from "./blocks";
 import { MentionPill } from "./MentionPill";
 import type { BlockSummary } from "./summaries";
+import { StatusIcon } from "./tasks";
 
 const LIMIT = 8;
 
@@ -57,7 +58,11 @@ export function mentionSuggestion(options: {
       "Mentionner",
       (summary) => (
         <>
-          <BlockIcon kind={summary.block.kind} size={14} />
+          {summary.block.kind === "task" ? (
+            <StatusIcon status={summary.status} size={14} />
+          ) : (
+            <BlockIcon kind={summary.block.kind} size={14} />
+          )}
           <span class="flex-1 truncate">{displayTitle(summary.block)}</span>
           <span class="text-xs text-muted">{KIND_META[summary.block.kind].label}</span>
         </>

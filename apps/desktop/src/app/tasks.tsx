@@ -7,9 +7,11 @@ import SignalHigh from "lucide-solid/icons/signal-high";
 import SignalLow from "lucide-solid/icons/signal-low";
 import SignalMedium from "lucide-solid/icons/signal-medium";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
-import type { JSX } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import type { Priority, TaskStatus } from "../bindings";
+import type { BlockKind, Priority, TaskStatus } from "../bindings";
+import { BlockIcon } from "./blocks";
+import { summaryOf } from "./summaries";
 
 type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
@@ -45,6 +47,15 @@ export function StatusIcon(props: {
       class={`shrink-0 ${meta().colorClass}`}
       aria-label={meta().label}
     />
+  );
+}
+
+/** A block's icon in a row: a task shows its status, so a task still to do never looks done. */
+export function RowIcon(props: { id: string; kind: BlockKind; size?: number }): JSX.Element {
+  return (
+    <Show when={props.kind === "task"} fallback={<BlockIcon kind={props.kind} size={props.size} />}>
+      <StatusIcon status={summaryOf(props.id)?.status} size={props.size} />
+    </Show>
   );
 }
 

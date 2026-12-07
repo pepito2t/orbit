@@ -1,8 +1,9 @@
 import Link2 from "lucide-solid/icons/link";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
-import { BlockIcon, dataVersion, displayTitle, ready } from "./blocks";
+import { dataVersion, displayTitle, ready } from "./blocks";
 import { openBlock } from "./state";
+import { RowIcon } from "./tasks";
 
 /** Backlinks: every block that mentions this one, with the sentence it does it in. */
 export function References(props: { blockId: string }): JSX.Element {
@@ -38,7 +39,7 @@ export function References(props: { blockId: string }): JSX.Element {
                   class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-elev-2 focus-visible:bg-elev-2"
                 >
                   <span class="flex items-center gap-2">
-                    <BlockIcon kind={backlink.source.kind} size={14} />
+                    <RowIcon id={backlink.source.id} kind={backlink.source.kind} size={14} />
                     <span class="truncate">{displayTitle(backlink.source)}</span>
                   </span>
                   <Show when={backlink.context}>
