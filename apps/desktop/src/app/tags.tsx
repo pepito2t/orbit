@@ -72,7 +72,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
     <Popover placement="bottom-start" gutter={6}>
       <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text">
         <TagIcon size={14} />
-        <Show when={props.selected.length > 0} fallback={<span>Étiquettes</span>}>
+        <Show when={props.selected.length > 0} fallback={<span>Tags</span>}>
           <span class="flex flex-wrap gap-1">
             <For each={props.selected}>{(tag) => <TagPill tag={tag} />}</For>
           </span>

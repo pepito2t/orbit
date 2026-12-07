@@ -107,8 +107,8 @@ export function Palette(props: PaletteProps): JSX.Element {
           aria-expanded="true"
           aria-controls={listId}
           aria-activedescendant={items().length > 0 ? optionId(active()) : undefined}
-          aria-label="Rechercher une commande ou un bloc"
-          placeholder="Rechercher une commande ou un bloc…"
+          aria-label="Rechercher une commande ou un block"
+          placeholder="Rechercher une commande ou un block…"
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}

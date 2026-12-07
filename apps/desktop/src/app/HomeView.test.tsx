@@ -45,19 +45,19 @@ describe("HomeView", () => {
       return null;
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Accueil" });
+    const list = await screen.findByRole("listbox", { name: "Home" });
     await waitFor(() => expect(list.textContent).toContain("Livrer"));
 
     fireEvent.keyDown(list, { key: "e" });
     await waitFor(() =>
-      expect(screen.getByRole("listbox", { name: "Accueil" }).textContent).not.toContain("Livrer"),
+      expect(screen.getByRole("listbox", { name: "Home" }).textContent).not.toContain("Livrer"),
     );
     await waitFor(() => expect(calls).toEqual(["done"]));
     await waitFor(() => expect(toast()?.message).toContain("Tâche terminée"));
 
     await undoLast();
     await waitFor(() =>
-      expect(screen.getByRole("listbox", { name: "Accueil" }).textContent).toContain("Livrer"),
+      expect(screen.getByRole("listbox", { name: "Home" }).textContent).toContain("Livrer"),
     );
     expect(calls).toEqual(["done", "in_progress"]);
   });

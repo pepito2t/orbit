@@ -106,7 +106,7 @@ describe("App keyboard journey", () => {
   it("can be driven entirely from the keyboard", async () => {
     render(() => <App />);
 
-    const home = await screen.findByRole("listbox", { name: "Accueil" });
+    const home = await screen.findByRole("listbox", { name: "Home" });
     await waitFor(() => expect(document.activeElement).toBe(home));
 
     press({ key: "j", code: "KeyJ" });
@@ -120,7 +120,7 @@ describe("App keyboard journey", () => {
 
     press({ key: "“", code: "BracketLeft", altKey: true });
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Accueil" })),
+      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Home" })),
     );
 
     press({ key: "g", code: "KeyG" });
@@ -158,7 +158,7 @@ describe("App keyboard journey", () => {
 
     press({ key: "g", code: "KeyG" });
     press({ key: "d", code: "KeyD" });
-    await screen.findByRole("listbox", { name: "Documents" });
+    await screen.findByRole("listbox", { name: "Docs" });
     press({ key: "c", code: "KeyC" });
     const titleInput = await screen.findByRole("textbox", { name: "Titre" });
     await waitFor(() => expect(document.activeElement).toBe(titleInput));
@@ -176,9 +176,9 @@ describe("App keyboard journey", () => {
 
     press({ key: "g", code: "KeyG" });
     press({ key: "d", code: "KeyD" });
-    const docs = await screen.findByRole("listbox", { name: "Documents" });
+    const docs = await screen.findByRole("listbox", { name: "Docs" });
     await waitFor(() => expect(document.activeElement).toBe(docs));
-    screen.getByRole("button", { name: /Documents/ }).focus();
+    screen.getByRole("button", { name: /Docs/ }).focus();
     press({ key: "g", code: "KeyG" });
     press({ key: "d", code: "KeyD" });
     await waitFor(() => expect(document.activeElement).toBe(docs));

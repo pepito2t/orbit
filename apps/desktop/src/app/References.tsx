@@ -28,7 +28,7 @@ export function References(props: { blockId: string; hideEmpty?: boolean }): JSX
         </Show>
         <Show
           when={(ready(backlinks) ?? []).length > 0}
-          fallback={<p class="text-xs text-muted">Aucun bloc ne mentionne celui-ci.</p>}
+          fallback={<p class="text-xs text-muted">Aucun block ne mentionne celui-ci.</p>}
         >
           <ul class="flex flex-col gap-1">
             <For each={ready(backlinks)}>

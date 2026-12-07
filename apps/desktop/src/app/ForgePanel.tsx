@@ -41,7 +41,7 @@ export function ForgePanel(props: { id: string }): JSX.Element {
       fallback={
         <Show
           when={item.state !== "pending"}
-          fallback={<SkeletonText label="Demande de fusion" lines={3} />}
+          fallback={<SkeletonText label="Pull request" lines={3} />}
         >
           <p class="rounded-lg border border-dashed border-border p-4 text-muted">
             Connecte le compte GitHub / GitLab de ce dépôt pour voir son état sur cet appareil.

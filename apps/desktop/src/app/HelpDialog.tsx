@@ -30,12 +30,12 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
     groups.set(command.group, entries);
   }
   groups.set("Liste", LIST_KEYS);
-  groups.set("Tableau", BOARD_KEYS);
+  groups.set("Kanban", BOARD_KEYS);
   groups.set(
     "Ligne de commande (:)",
     EX_COMMANDS.map((command) => ({ title: command.description, keys: [], usage: command.usage })),
   );
-  groups.set("Accueil", HOME_KEYS);
+  groups.set("Home", HOME_KEYS);
   groups.set("Mail", MAIL_KEYS);
   groups.set("Calendrier", CALENDAR_KEYS);
   groups.set("Forges", FORGE_KEYS);

@@ -333,7 +333,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Sur quoi on travaille ?",
-        body: "Dans le panneau Agent (⌘J) ou g a. Chaque action qui modifie ton espace t'est montrée avant : y pour accepter, n pour refuser.",
+        body: "Dans Home (rien de sélectionné) ou g a. Chaque action qui modifie ton espace t'est montrée avant : y pour accepter, n pour refuser.",
         scene: { kind: "done", label: "Agent" },
       },
     ],
@@ -364,7 +364,7 @@ export const GUIDES: Record<string, Guide> = {
         scene: { kind: "folder", files: ["Projets.md", "Idées.md", "Journal/"] },
       },
       {
-        title: "Tes notes sont des blocs",
+        title: "Tes notes sont des blocks",
         body: "Cherchables, mentionnables avec @. Orbit écrit dans les fichiers eux-mêmes et garde tes liens [[wiki]].",
         scene: { kind: "done", label: "Coffre" },
       },
@@ -381,7 +381,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Tes appareils convergent",
-        body: "Documents, tâches et coffres se synchronisent ; deux modifications hors ligne sont fusionnées sans perte. Le mail et les conversations d'agent restent sur chaque appareil.",
+        body: "Docs, tâches et coffres se synchronisent ; deux modifications hors ligne sont fusionnées sans perte. Le mail et les conversations d'agent restent sur chaque appareil.",
         scene: { kind: "done", label: "Sync" },
       },
     ],

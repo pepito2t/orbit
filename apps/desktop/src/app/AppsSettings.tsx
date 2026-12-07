@@ -154,7 +154,7 @@ export const APPS: AppEntry[] = [
   {
     id: "drive",
     name: "Google Drive",
-    tagline: "Fichiers comme blocs",
+    tagline: "Fichiers comme blocks",
     color: "#0f9d58",
     category: "Notes et fichiers",
     soon: true,

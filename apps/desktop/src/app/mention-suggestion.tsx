@@ -67,7 +67,7 @@ export function mentionSuggestion(options: {
           <span class="text-xs text-muted">{KIND_META[summary.block.kind].label}</span>
         </>
       ),
-      "Aucun bloc trouvé",
+      "Aucun block trouvé",
     ),
   };
 }

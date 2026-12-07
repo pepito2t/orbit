@@ -11,8 +11,8 @@ import { relativeTime } from "./time-groups";
 
 /** Keys of the Agents module; listed in the help screen. */
 export const AGENT_KEYS = [
-  { keys: ["@"], title: "Référencer un bloc dans le message" },
-  { keys: ["/"], title: "Ajouter une consigne (en début de message)" },
+  { keys: ["@"], title: "Référencer un block dans le message" },
+  { keys: ["/"], title: "Ajouter une skill (en début de message)" },
   { keys: ["y", "n"], title: "Accepter / refuser l'action proposée" },
 ];
 

@@ -76,7 +76,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           onClick={() => setTaskView("board")}
           class={toggleButton}
         >
-          <Kanban size={14} /> Tableau
+          <Kanban size={14} /> Kanban
         </button>
         <span class="ml-auto flex items-center gap-1.5 text-xs text-muted">
           <Shortcut keys="v" /> changer de vue
