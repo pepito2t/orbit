@@ -6,7 +6,6 @@ import {
   type MailSecurity,
   type NewMailAccount,
 } from "../bindings";
-import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { relativeTime } from "./time-groups";
@@ -20,15 +19,15 @@ interface Preset {
 
 const PRESETS: Preset[] = [
   {
-    label: "Infomaniak",
-    imap: ["mail.infomaniak.com", 993, "tls"],
-    smtp: ["mail.infomaniak.com", 465, "tls"],
-  },
-  {
     label: "Gmail",
     imap: ["imap.gmail.com", 993, "tls"],
     smtp: ["smtp.gmail.com", 465, "tls"],
     hint: "Utilise un mot de passe d'application (Compte Google → Sécurité → Mots de passe des applications).",
+  },
+  {
+    label: "Infomaniak",
+    imap: ["mail.infomaniak.com", 993, "tls"],
+    smtp: ["mail.infomaniak.com", 465, "tls"],
   },
   { label: "Autre", imap: ["", 993, "tls"], smtp: ["", 465, "tls"] },
 ];
@@ -69,6 +68,8 @@ export function MailAccounts(): JSX.Element {
     setPreset(choice);
     setForm(emptyForm(choice));
     setError(null);
+    // The form replaces nothing focusable: move focus into it for the keyboard.
+    queueMicrotask(() => document.querySelector<HTMLInputElement>("#mail-account-email")?.focus());
   };
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
 
@@ -164,14 +165,32 @@ export function MailAccounts(): JSX.Element {
                         : "Première synchronisation en cours…")}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Retirer ${account.email}`}
-                  onClick={() => setToRemove(account)}
-                  class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+                <Show
+                  when={toRemove()?.id === account.id}
+                  fallback={
+                    <button
+                      type="button"
+                      aria-label={`Retirer ${account.email}`}
+                      onClick={() => setToRemove(account)}
+                      class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+                    >
+                      <Trash size={14} />
+                    </button>
+                  }
                 >
-                  <Trash size={14} />
-                </button>
+                  <span class="text-xs text-muted">Rien n'est supprimé sur le serveur.</span>
+                  <button type="button" class={smallButton} onClick={() => setToRemove(null)}>
+                    Annuler
+                  </button>
+                  <button
+                    type="button"
+                    autofocus
+                    onClick={() => void remove(account)}
+                    class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
+                  >
+                    Retirer
+                  </button>
+                </Show>
               </li>
             )}
           </For>
@@ -196,100 +215,77 @@ export function MailAccounts(): JSX.Element {
         </p>
       </Show>
 
-      <Dialog
-        open={preset() !== null}
-        onOpenChange={(isOpen) => !isOpen && setPreset(null)}
-        title={`Connecter un compte ${preset()?.label ?? ""}`}
-        class="max-w-xl"
-      >
-        <form onSubmit={submit} class="flex flex-col gap-3">
-          <Show when={preset()?.hint}>
-            <p class="text-xs text-muted">{preset()?.hint}</p>
-          </Show>
-          <input
-            {...NO_TEXT_ASSIST}
-            autofocus
-            type="email"
-            aria-label="Adresse"
-            placeholder="Adresse e-mail"
-            value={form().email}
-            onInput={(event) => update({ email: event.currentTarget.value })}
-            class={field}
-          />
-          <input
-            {...NO_TEXT_ASSIST}
-            aria-label="Nom affiché"
-            placeholder="Nom affiché (optionnel)"
-            value={form().name}
-            onInput={(event) => update({ name: event.currentTarget.value })}
-            class={field}
-          />
-          <input
-            type="password"
-            aria-label="Mot de passe"
-            placeholder="Mot de passe"
-            value={form().password}
-            onInput={(event) => update({ password: event.currentTarget.value })}
-            class={field}
-          />
-          <Show when={preset()?.label === "Autre"}>
-            <input
-              {...NO_TEXT_ASSIST}
-              aria-label="Identifiant"
-              placeholder="Identifiant (si différent de l'adresse)"
-              value={form().username}
-              onInput={(event) => update({ username: event.currentTarget.value })}
-              class={field}
-            />
-            {server("imap")}
-            {server("smtp")}
-          </Show>
-          <Show when={error()}>
-            <p role="alert" class="text-xs text-danger">
-              {error()}
-            </p>
-          </Show>
-          <div class="flex justify-end">
-            <button
-              type="submit"
-              disabled={checking()}
-              class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
-            >
-              {checking() ? "Vérification…" : "Connecter"}
-            </button>
+      <Show when={preset()}>
+        {(choice) => (
+          <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+            <h3 class="font-medium">Connecter un compte {choice().label}</h3>
+            <form onSubmit={submit} class="flex flex-col gap-3">
+              <Show when={choice().hint}>
+                <p class="text-xs text-muted">{choice().hint}</p>
+              </Show>
+              <input
+                {...NO_TEXT_ASSIST}
+                id="mail-account-email"
+                type="email"
+                aria-label="Adresse"
+                placeholder="Adresse e-mail"
+                value={form().email}
+                onInput={(event) => update({ email: event.currentTarget.value })}
+                class={field}
+              />
+              <input
+                {...NO_TEXT_ASSIST}
+                aria-label="Nom affiché"
+                placeholder="Nom affiché (optionnel)"
+                value={form().name}
+                onInput={(event) => update({ name: event.currentTarget.value })}
+                class={field}
+              />
+              <input
+                type="password"
+                aria-label="Mot de passe"
+                placeholder="Mot de passe"
+                value={form().password}
+                onInput={(event) => update({ password: event.currentTarget.value })}
+                class={field}
+              />
+              <Show when={choice().label === "Autre"}>
+                <input
+                  {...NO_TEXT_ASSIST}
+                  aria-label="Identifiant"
+                  placeholder="Identifiant (si différent de l'adresse)"
+                  value={form().username}
+                  onInput={(event) => update({ username: event.currentTarget.value })}
+                  class={field}
+                />
+                {server("imap")}
+                {server("smtp")}
+              </Show>
+              <Show when={error()}>
+                <p role="alert" class="text-xs text-danger">
+                  {error()}
+                </p>
+              </Show>
+              <div class="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPreset(null)}
+                  class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={checking()}
+                  class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+                >
+                  {checking() ? "Vérification…" : "Connecter"}
+                </button>
+              </div>
+            </form>
           </div>
-        </form>
-      </Dialog>
-
-      <Dialog
-        open={toRemove() !== null}
-        onOpenChange={(isOpen) => !isOpen && setToRemove(null)}
-        title="Retirer ce compte ?"
-      >
-        <p class="mb-4 text-muted">
-          Ses conversations quittent Orbit. Rien n'est supprimé sur le serveur de mail.
-        </p>
-        <div class="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setToRemove(null)}
-            class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            autofocus
-            onClick={() => {
-              const account = toRemove();
-              if (account) void remove(account);
-            }}
-            class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
-          >
-            Retirer
-          </button>
-        </div>
-      </Dialog>
+        )}
+      </Show>
     </section>
   );
 }
