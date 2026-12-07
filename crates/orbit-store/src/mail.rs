@@ -1183,7 +1183,7 @@ impl SqliteMail {
         moved_to: Option<&str>,
     ) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;
-        sqlx::query("DELETE FROM mail_pending WHERE id = ?")
+        let finished = sqlx::query("DELETE FROM mail_pending WHERE id = ?")
             .bind(action.id)
             .execute(&mut *transaction)
             .await?;
@@ -1194,7 +1194,83 @@ impl SqliteMail {
                 .execute(&mut *transaction)
                 .await?;
         }
+        if finished.rows_affected() == 0 {
+            follow_undo(&mut transaction, action).await?;
+        }
         transaction.commit().await?;
         Ok(())
     }
+}
+
+/// The user undid `action` while a pass was sending it: the server did it anyway. Make the
+/// server follow what Orbit shows now, or, for the trash (no way back from Orbit), show it again.
+async fn follow_undo(
+    transaction: &mut Transaction<'_, Sqlite>,
+    action: &PendingAction,
+) -> Result<(), StoreError> {
+    let message = action.message.to_string();
+    let now = to_millis(OffsetDateTime::now_utc());
+    // Done again after the undo: the server already has it.
+    sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
+        .bind(&message)
+        .bind(&action.action)
+        .execute(&mut **transaction)
+        .await?;
+    let opposite = match action.action.as_str() {
+        ACTION_ARCHIVE => ACTION_UNARCHIVE,
+        ACTION_UNARCHIVE => ACTION_ARCHIVE,
+        ACTION_STAR => ACTION_UNSTAR,
+        ACTION_UNSTAR => ACTION_STAR,
+        ACTION_TRASH => return retrash(transaction, &message, now).await,
+        _ => return Ok(()),
+    };
+    sqlx::query(
+        "INSERT INTO mail_pending (message_id, action, created_at)
+         SELECT m.id, ?1, ?2 FROM mail_messages m JOIN blocks b ON b.id = m.thread_id
+         WHERE m.id = ?3 AND CASE ?4
+             WHEN 'archive' THEN b.archived_at IS NULL
+             WHEN 'unarchive' THEN b.archived_at IS NOT NULL
+             WHEN 'star' THEN m.flagged = 0
+             ELSE m.flagged = 1 END",
+    )
+    .bind(opposite)
+    .bind(now)
+    .bind(&message)
+    .bind(&action.action)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// The message reached the server's trash after all: its conversation goes back to the trash
+/// in Orbit, and the rest of it follows on the server.
+async fn retrash(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    now: i64,
+) -> Result<(), StoreError> {
+    let thread: Option<(String,)> =
+        sqlx::query_as("SELECT thread_id FROM mail_messages WHERE id = ?")
+            .bind(message)
+            .fetch_optional(&mut **transaction)
+            .await?;
+    let Some((thread,)) = thread else {
+        return Ok(());
+    };
+    mark_trashed(transaction, &thread, now).await?;
+    sqlx::query(
+        "INSERT INTO mail_pending (message_id, action, created_at)
+         SELECT m.id, ?1, ?2 FROM mail_messages m
+         WHERE m.thread_id = ?3 AND m.folder IS NOT NULL
+           AND m.folder NOT IN (SELECT name FROM mail_folders
+                                WHERE account_id = m.account_id AND role = 'trash')
+           AND NOT EXISTS (SELECT 1 FROM mail_pending p
+                           WHERE p.message_id = m.id AND p.action = ?1)",
+    )
+    .bind(ACTION_TRASH)
+    .bind(now)
+    .bind(&thread)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }

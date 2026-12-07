@@ -543,12 +543,12 @@ pub async fn star_mail_thread(
     Ok(())
 }
 
+/// No immediate pass: undo keeps working until the next regular sync.
 #[tauri::command]
 #[specta::specta]
 pub async fn trash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
     store.mail().trash_thread(id).await?;
     mark_seen(&store).await;
-    kick();
     Ok(())
 }
 

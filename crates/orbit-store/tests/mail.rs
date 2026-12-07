@@ -4,7 +4,7 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
     Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, ServerState, ACTION_ARCHIVE,
-    ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNSTAR,
+    ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE, ACTION_UNSTAR,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -696,4 +696,112 @@ async fn undoing_the_trash_of_an_archived_thread_keeps_it_archived() {
         .await
         .unwrap()
         .is_empty());
+}
+
+async fn with_trash_folder(store: &Store, account: Uuid) {
+    let trash = FolderCursor {
+        name: "Trash".into(),
+        uid_validity: 0,
+        last_uid: 0,
+    };
+    store
+        .mail()
+        .set_folder(account, "trash", &trash)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
+    let (store, account) = setup().await;
+    with_trash_folder(&store, account).await;
+    let ingest = |uid, id: &'static str| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .ingest(account, &mail(uid, id, id, "camille@x.com", 0))
+                .await
+                .unwrap()
+                .unwrap()
+                .thread_id
+        }
+    };
+    let inbox = |archived| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .threads("signal", archived, None, 10)
+                .await
+                .unwrap()
+                .len()
+        }
+    };
+
+    // Trash: the pass loaded it, the undo lands, then the server's move completes.
+    let trashed = ingest(1, "a@x").await;
+    store.mail().trash_thread(trashed).await.unwrap();
+    let sending = store.mail().pending(account).await.unwrap().remove(0);
+    assert!(store.mail().untrash_thread(trashed).await.unwrap());
+    assert_eq!(inbox(false).await, 1);
+    store
+        .mail()
+        .finish_pending(&sending, Some("Trash"))
+        .await
+        .unwrap();
+    assert_eq!(inbox(false).await, 0, "in the server's trash: shown trashed again");
+    assert_eq!(inbox(true).await, 0);
+    assert!(store.mail().pending(account).await.unwrap().is_empty());
+    assert!(!store.mail().untrash_thread(trashed).await.unwrap());
+
+    // Archive: the server archived it anyway, so it is brought back to the inbox.
+    let archived = ingest(2, "b@x").await;
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let sending = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .set_thread_archived(archived, false)
+        .await
+        .unwrap();
+    store
+        .mail()
+        .finish_pending(&sending, Some("Archive"))
+        .await
+        .unwrap();
+    let back = store.mail().pending(account).await.unwrap();
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].action, ACTION_UNARCHIVE);
+    assert_eq!(back[0].folder.as_deref(), Some("Archive"));
+    assert_eq!(inbox(false).await, 1);
+    store.mail().finish_pending(&back[0], Some("INBOX")).await.unwrap();
+
+    // Undone then redone before the server answered: nothing more to send.
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let sending = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .set_thread_archived(archived, false)
+        .await
+        .unwrap();
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    store
+        .mail()
+        .finish_pending(&sending, Some("Archive"))
+        .await
+        .unwrap();
+    assert!(store.mail().pending(account).await.unwrap().is_empty());
+    assert_eq!(inbox(true).await, 1);
 }
