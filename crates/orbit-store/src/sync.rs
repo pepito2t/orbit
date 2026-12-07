@@ -1,0 +1,710 @@
+//! Multi-device sync, store side (ADR 0014): what changed here and must be sent, and applying
+//! what the server sends. The network part lives in `orbit-sync`.
+//!
+//! Records are identified by `(entity, key)`. Their content is a JSON object of fields; the
+//! server keeps the latest value of each field in the order pushes reach it. Docs are CRDTs:
+//! both sides are merged, nothing is lost.
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use orbit_core::OffsetDateTime;
+use serde_json::{Map, Value};
+use sqlx::{Sqlite, SqlitePool, Transaction};
+
+use crate::blocks::fold;
+use crate::codec::to_millis;
+use crate::StoreError;
+
+pub type Fields = Map<String, Value>;
+
+pub const BLOCK: &str = "block";
+pub const PROPERTY: &str = "property";
+pub const TAG: &str = "tag";
+pub const BLOCK_TAG: &str = "block_tag";
+pub const LINK: &str = "link";
+pub const DOC: &str = "doc";
+
+/// A change made here, ready to send.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    pub entity: String,
+    pub key: String,
+    /// Outbox version when read: acknowledging only clears the entry if nothing changed since.
+    pub version: i64,
+    /// `None`: the record was deleted. For docs, the whole content; otherwise only the
+    /// fields that differ from the last state agreed with the server.
+    pub fields: Option<Fields>,
+    /// Docs only: the server version this content builds on. The server refuses the push
+    /// if it has moved on, and the client merges first.
+    pub base_seq: Option<i64>,
+}
+
+/// A record as the server has it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RemoteRecord {
+    pub entity: String,
+    pub key: String,
+    /// `None`: deleted.
+    pub data: Option<Fields>,
+    pub seq: i64,
+}
+
+#[derive(Clone)]
+pub struct SqliteSync {
+    pool: SqlitePool,
+}
+
+/// Mail stays per device (each one reads it from the mail server); vault notes are synced
+/// through their files, not as blocks.
+macro_rules! synced_block {
+    () => {
+        "kind NOT IN ('mail', 'mail_thread')
+         AND NOT EXISTS (SELECT 1 FROM vault_files v WHERE v.block_id = blocks.id)"
+    };
+}
+
+fn key_pair(key: &str) -> Result<(String, String), StoreError> {
+    let pair: (String, String) =
+        serde_json::from_str(key).map_err(|_| StoreError::Corrupt(format!("sync key {key}")))?;
+    Ok(pair)
+}
+
+fn json_fields(text: Option<String>) -> Result<Option<Fields>, StoreError> {
+    text.map(|text| serde_json::from_str::<Fields>(&text).map_err(StoreError::from))
+        .transpose()
+}
+
+/// Merges two Loro snapshots of the same doc; every edit from both sides is kept.
+pub fn merge_snapshots(local: &[u8], remote: &[u8]) -> Result<Vec<u8>, StoreError> {
+    let doc = loro::LoroDoc::new();
+    for snapshot in [local, remote] {
+        doc.import(snapshot)
+            .map_err(|error| StoreError::Corrupt(format!("doc snapshot: {error}")))?;
+    }
+    doc.export(loro::ExportMode::Snapshot)
+        .map_err(|error| StoreError::Corrupt(format!("doc export: {error}")))
+}
+
+async fn block_is_synced(
+    transaction: &mut Transaction<'_, Sqlite>,
+    id: &str,
+) -> Result<bool, StoreError> {
+    let (synced,): (i64,) = sqlx::query_as(concat!(
+        "SELECT EXISTS (SELECT 1 FROM blocks WHERE id = ? AND ",
+        synced_block!(),
+        ")"
+    ))
+    .bind(id)
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(synced != 0)
+}
+
+/// The record's current fields here, `None` if it does not exist, or `Err(())`-like `Skip`
+/// when it must never be synced.
+enum Local {
+    Missing,
+    Skip,
+    Fields(Fields),
+}
+
+async fn read_local(
+    transaction: &mut Transaction<'_, Sqlite>,
+    entity: &str,
+    key: &str,
+) -> Result<Local, StoreError> {
+    let text: Option<String> = match entity {
+        BLOCK => {
+            let row: Option<(String, i64)> = sqlx::query_as(concat!(
+                "SELECT json_object('kind', kind, 'title', title, 'created_at', created_at,
+                        'updated_at', updated_at, 'archived_at', archived_at, 'done_at', done_at), ",
+                synced_block!(),
+                " FROM blocks WHERE id = ?"
+            ))
+            .bind(key)
+            .fetch_optional(&mut **transaction)
+            .await?;
+            match row {
+                Some((_, 0)) => return Ok(Local::Skip),
+                Some((json, _)) => Some(json),
+                None => None,
+            }
+        }
+        PROPERTY => {
+            let (block, name) = key_pair(key)?;
+            if !block_is_synced(transaction, &block).await? {
+                return Ok(Local::Skip);
+            }
+            sqlx::query_scalar(
+                "SELECT json_object('value', value) FROM properties WHERE block_id = ? AND key = ?",
+            )
+            .bind(&block)
+            .bind(&name)
+            .fetch_optional(&mut **transaction)
+            .await?
+        }
+        TAG => {
+            sqlx::query_scalar(
+                "SELECT json_object('name', name, 'color', color) FROM tags WHERE id = ?",
+            )
+            .bind(key)
+            .fetch_optional(&mut **transaction)
+            .await?
+        }
+        BLOCK_TAG => {
+            let (block, tag) = key_pair(key)?;
+            if !block_is_synced(transaction, &block).await? {
+                return Ok(Local::Skip);
+            }
+            sqlx::query_scalar(
+                "SELECT json_object() FROM block_tags WHERE block_id = ? AND tag_id = ?",
+            )
+            .bind(&block)
+            .bind(&tag)
+            .fetch_optional(&mut **transaction)
+            .await?
+        }
+        LINK => {
+            let (source, target) = key_pair(key)?;
+            if !block_is_synced(transaction, &source).await?
+                || !block_is_synced(transaction, &target).await?
+            {
+                return Ok(Local::Skip);
+            }
+            sqlx::query_scalar(
+                "SELECT json_object('context', context, 'created_at', created_at)
+                 FROM links WHERE source_block = ? AND target_block = ?",
+            )
+            .bind(&source)
+            .bind(&target)
+            .fetch_optional(&mut **transaction)
+            .await?
+        }
+        DOC => {
+            if !block_is_synced(transaction, key).await? {
+                return Ok(Local::Skip);
+            }
+            let row: Option<(Option<Vec<u8>>, String)> =
+                sqlx::query_as("SELECT snapshot, markdown FROM doc_contents WHERE block_id = ?")
+                    .bind(key)
+                    .fetch_optional(&mut **transaction)
+                    .await?;
+            return Ok(match row {
+                None => Local::Missing,
+                // Vault notes have no snapshot: their file is the truth.
+                Some((None, _)) => Local::Skip,
+                Some((Some(snapshot), markdown)) => {
+                    let mut fields = Fields::new();
+                    fields.insert("snapshot".into(), Value::String(STANDARD.encode(snapshot)));
+                    fields.insert("markdown".into(), Value::String(markdown));
+                    Local::Fields(fields)
+                }
+            });
+        }
+        _ => return Ok(Local::Skip),
+    };
+    Ok(match json_fields(text)? {
+        Some(fields) => Local::Fields(fields),
+        None => Local::Missing,
+    })
+}
+
+/// Fields of `current` that differ from `base` (all of them without a base).
+fn changed_fields(current: &Fields, base: Option<&Fields>) -> Fields {
+    current
+        .iter()
+        .filter(|(name, value)| base.and_then(|base| base.get(*name)) != Some(value))
+        .map(|(name, value)| (name.clone(), value.clone()))
+        .collect()
+}
+
+fn text<'a>(fields: &'a Fields, name: &str) -> Option<&'a str> {
+    fields.get(name).and_then(Value::as_str)
+}
+
+fn number(fields: &Fields, name: &str) -> Option<i64> {
+    fields.get(name).and_then(Value::as_i64)
+}
+
+async fn base_of(
+    transaction: &mut Transaction<'_, Sqlite>,
+    entity: &str,
+    key: &str,
+) -> Result<Option<(Option<Fields>, i64)>, StoreError> {
+    let row: Option<(Option<String>, i64)> =
+        sqlx::query_as("SELECT data, seq FROM sync_base WHERE entity = ? AND key = ?")
+            .bind(entity)
+            .bind(key)
+            .fetch_optional(&mut **transaction)
+            .await?;
+    row.map(|(data, seq)| Ok((json_fields(data)?, seq)))
+        .transpose()
+}
+
+async fn set_base(
+    transaction: &mut Transaction<'_, Sqlite>,
+    record: &RemoteRecord,
+) -> Result<(), StoreError> {
+    let data = record
+        .data
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    sqlx::query(
+        "INSERT INTO sync_base (entity, key, data, seq) VALUES (?, ?, ?, ?)
+         ON CONFLICT (entity, key) DO UPDATE SET data = excluded.data, seq = excluded.seq",
+    )
+    .bind(&record.entity)
+    .bind(&record.key)
+    .bind(data)
+    .bind(record.seq)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+async fn quiet(transaction: &mut Transaction<'_, Sqlite>, on: bool) -> Result<(), StoreError> {
+    let statement = if on {
+        "INSERT OR IGNORE INTO sync_applying (id) VALUES (1)"
+    } else {
+        "DELETE FROM sync_applying"
+    };
+    sqlx::query(statement).execute(&mut **transaction).await?;
+    Ok(())
+}
+
+impl SqliteSync {
+    pub(crate) fn new(pool: SqlitePool) -> Self {
+        Self { pool }
+    }
+
+    /// Up to `limit` changes to send. Entries that must never be synced (mail, vault notes)
+    /// or have nothing new are cleared on the way.
+    pub async fn changes(&self, limit: u32) -> Result<Vec<Change>, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let entries: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT entity, key, version FROM sync_outbox
+             ORDER BY CASE entity WHEN 'tag' THEN 0 WHEN 'block' THEN 1 ELSE 2 END
+             LIMIT ?",
+        )
+        .bind(limit)
+        .fetch_all(&mut *transaction)
+        .await?;
+        let mut changes = Vec::new();
+        for (entity, key, version) in entries {
+            let base = base_of(&mut transaction, &entity, &key).await?;
+            let change = match read_local(&mut transaction, &entity, &key).await? {
+                Local::Skip => None,
+                // Deleted before ever reaching the server: nothing to tell it.
+                Local::Missing if base.as_ref().is_none_or(|(data, _)| data.is_none()) => None,
+                Local::Missing => Some(Change {
+                    entity: entity.clone(),
+                    key: key.clone(),
+                    version,
+                    fields: None,
+                    base_seq: base.as_ref().map(|(_, seq)| *seq),
+                }),
+                Local::Fields(current) if entity == DOC => Some(Change {
+                    entity: entity.clone(),
+                    key: key.clone(),
+                    version,
+                    fields: Some(current),
+                    base_seq: Some(base.as_ref().map_or(0, |(_, seq)| *seq)),
+                }),
+                Local::Fields(current) => {
+                    let base_fields = base.as_ref().and_then(|(data, _)| data.as_ref());
+                    let diff = changed_fields(&current, base_fields);
+                    // A record that exists here but not (or no more) on the server is sent
+                    // whole, even with no field changed (a re-created property, a tag link).
+                    (base_fields.is_none() || !diff.is_empty()).then(|| Change {
+                        entity: entity.clone(),
+                        key: key.clone(),
+                        version,
+                        fields: Some(if base_fields.is_none() { current } else { diff }),
+                        base_seq: None,
+                    })
+                }
+            };
+            match change {
+                Some(change) => changes.push(change),
+                None => {
+                    sqlx::query(
+                        "DELETE FROM sync_outbox WHERE entity = ? AND key = ? AND version = ?",
+                    )
+                    .bind(&entity)
+                    .bind(&key)
+                    .bind(version)
+                    .execute(&mut *transaction)
+                    .await?;
+                }
+            }
+        }
+        transaction.commit().await?;
+        Ok(changes)
+    }
+
+    /// The server took `change`; `record` is what it now holds. The outbox entry goes only
+    /// if nothing changed here in the meantime.
+    pub async fn acknowledge(
+        &self,
+        change: &Change,
+        record: &RemoteRecord,
+    ) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("DELETE FROM sync_outbox WHERE entity = ? AND key = ? AND version = ?")
+            .bind(&change.entity)
+            .bind(&change.key)
+            .bind(change.version)
+            .execute(&mut *transaction)
+            .await?;
+        set_base(&mut transaction, record).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Applies records from the server, in their order. Fields changed here and not yet
+    /// sent are kept (they will reach the server next); docs changed on both sides are merged.
+    pub async fn apply(&self, records: &[RemoteRecord]) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        quiet(&mut transaction, true).await?;
+        for record in records {
+            self.apply_one(&mut transaction, record).await?;
+        }
+        quiet(&mut transaction, false).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    async fn apply_one(
+        &self,
+        transaction: &mut Transaction<'_, Sqlite>,
+        record: &RemoteRecord,
+    ) -> Result<(), StoreError> {
+        let (pending,): (i64,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE entity = ? AND key = ?)",
+        )
+        .bind(&record.entity)
+        .bind(&record.key)
+        .fetch_one(&mut **transaction)
+        .await?;
+        let pending = pending != 0;
+        // Fields this device changed and has not sent yet: they win for now.
+        let mut kept = Fields::new();
+        if pending && record.entity != DOC {
+            let base = base_of(transaction, &record.entity, &record.key).await?;
+            if let Local::Fields(current) =
+                read_local(transaction, &record.entity, &record.key).await?
+            {
+                kept = changed_fields(&current, base.as_ref().and_then(|(data, _)| data.as_ref()));
+            }
+        }
+        let merged = record.data.as_ref().map(|data| {
+            let mut fields = data.clone();
+            fields.extend(kept.clone());
+            fields
+        });
+        match (record.entity.as_str(), merged) {
+            (BLOCK, None) => {
+                sqlx::query("DELETE FROM blocks WHERE id = ?")
+                    .bind(&record.key)
+                    .execute(&mut **transaction)
+                    .await?;
+            }
+            (BLOCK, Some(fields)) => {
+                let kind = text(&fields, "kind").unwrap_or("doc");
+                if matches!(kind, "mail" | "mail_thread") {
+                    return Ok(());
+                }
+                let title = text(&fields, "title").unwrap_or_default();
+                sqlx::query(
+                    "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at,
+                         archived_at, done_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, title = excluded.title,
+                         search_title = excluded.search_title, created_at = excluded.created_at,
+                         updated_at = excluded.updated_at, archived_at = excluded.archived_at,
+                         done_at = excluded.done_at",
+                )
+                .bind(&record.key)
+                .bind(kind)
+                .bind(title)
+                .bind(fold(title))
+                .bind(number(&fields, "created_at").unwrap_or_default())
+                .bind(number(&fields, "updated_at").unwrap_or_default())
+                .bind(number(&fields, "archived_at"))
+                .bind(number(&fields, "done_at"))
+                .execute(&mut **transaction)
+                .await?;
+            }
+            (PROPERTY, fields) => {
+                let (block, name) = key_pair(&record.key)?;
+                match fields {
+                    None => {
+                        sqlx::query("DELETE FROM properties WHERE block_id = ? AND key = ?")
+                            .bind(&block)
+                            .bind(&name)
+                            .execute(&mut **transaction)
+                            .await?;
+                    }
+                    Some(fields) => {
+                        if !block_is_synced(transaction, &block).await? {
+                            return Ok(());
+                        }
+                        sqlx::query(
+                            "INSERT INTO properties (block_id, key, value) VALUES (?, ?, ?)
+                             ON CONFLICT (block_id, key) DO UPDATE SET value = excluded.value",
+                        )
+                        .bind(&block)
+                        .bind(&name)
+                        .bind(text(&fields, "value").unwrap_or("null"))
+                        .execute(&mut **transaction)
+                        .await?;
+                    }
+                }
+            }
+            (TAG, None) => {
+                sqlx::query("DELETE FROM tags WHERE id = ?")
+                    .bind(&record.key)
+                    .execute(&mut **transaction)
+                    .await?;
+            }
+            (TAG, Some(fields)) => {
+                self.apply_tag(transaction, &record.key, &fields).await?;
+            }
+            (BLOCK_TAG, fields) => {
+                let (block, original) = key_pair(&record.key)?;
+                let tag = self.canonical_tag(transaction, &original).await?;
+                match fields {
+                    // The folded tag's own record going away says nothing about the tag it
+                    // was folded into.
+                    None if tag != original => {}
+                    None => {
+                        sqlx::query("DELETE FROM block_tags WHERE block_id = ? AND tag_id = ?")
+                            .bind(&block)
+                            .bind(&tag)
+                            .execute(&mut **transaction)
+                            .await?;
+                    }
+                    Some(_) => {
+                        sqlx::query(
+                            "INSERT INTO block_tags (block_id, tag_id)
+                             SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM blocks WHERE id = ?1)
+                               AND EXISTS (SELECT 1 FROM tags WHERE id = ?2)
+                               AND NOT EXISTS (SELECT 1 FROM block_tags
+                                               WHERE block_id = ?1 AND tag_id = ?2)",
+                        )
+                        .bind(&block)
+                        .bind(&tag)
+                        .execute(&mut **transaction)
+                        .await?;
+                    }
+                }
+            }
+            (LINK, fields) => {
+                let (source, target) = key_pair(&record.key)?;
+                match fields {
+                    None => {
+                        sqlx::query(
+                            "DELETE FROM links WHERE source_block = ? AND target_block = ?",
+                        )
+                        .bind(&source)
+                        .bind(&target)
+                        .execute(&mut **transaction)
+                        .await?;
+                    }
+                    Some(fields) => {
+                        // Only between blocks this device has (never a mail thread).
+                        sqlx::query(
+                            "INSERT INTO links (source_block, target_block, context, created_at)
+                             SELECT ?1, ?2, ?3, ?4
+                             WHERE EXISTS (SELECT 1 FROM blocks WHERE id = ?1)
+                               AND EXISTS (SELECT 1 FROM blocks WHERE id = ?2)
+                             ON CONFLICT (source_block, target_block)
+                             DO UPDATE SET context = excluded.context",
+                        )
+                        .bind(&source)
+                        .bind(&target)
+                        .bind(text(&fields, "context").unwrap_or_default())
+                        .bind(number(&fields, "created_at").unwrap_or_default())
+                        .execute(&mut **transaction)
+                        .await?;
+                    }
+                }
+            }
+            (DOC, None) => {
+                sqlx::query("DELETE FROM doc_contents WHERE block_id = ?")
+                    .bind(&record.key)
+                    .execute(&mut **transaction)
+                    .await?;
+            }
+            (DOC, Some(fields)) => {
+                self.apply_doc(transaction, &record.key, &fields, pending)
+                    .await?;
+            }
+            _ => {}
+        }
+        set_base(transaction, record).await
+    }
+
+    /// The tag id this device uses for `id` (another device's copy of a same-named tag).
+    async fn canonical_tag(
+        &self,
+        transaction: &mut Transaction<'_, Sqlite>,
+        id: &str,
+    ) -> Result<String, StoreError> {
+        let alias: Option<(String,)> =
+            sqlx::query_as("SELECT to_id FROM sync_tag_alias WHERE from_id = ?")
+                .bind(id)
+                .fetch_optional(&mut **transaction)
+                .await?;
+        Ok(alias.map_or_else(|| id.to_owned(), |(to,)| to))
+    }
+
+    /// Tags are unique by name. Two devices that created the same name keep the tag with the
+    /// smaller id; the other one is folded into it, and that change is sent like any edit.
+    async fn apply_tag(
+        &self,
+        transaction: &mut Transaction<'_, Sqlite>,
+        id: &str,
+        fields: &Fields,
+    ) -> Result<(), StoreError> {
+        let name = text(fields, "name").unwrap_or_default();
+        let color = text(fields, "color").unwrap_or("#8a8f98");
+        let twin: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM tags WHERE name = ? COLLATE NOCASE AND id <> ?")
+                .bind(name)
+                .bind(id)
+                .fetch_optional(&mut **transaction)
+                .await?;
+        let Some((local,)) = twin else {
+            sqlx::query(
+                "INSERT INTO tags (id, name, color) VALUES (?, ?, ?)
+                 ON CONFLICT (id) DO UPDATE SET name = excluded.name, color = excluded.color",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(color)
+            .execute(&mut **transaction)
+            .await?;
+            return Ok(());
+        };
+        let (keep, drop) = if local.as_str() < id {
+            (local.clone(), id.to_owned())
+        } else {
+            (id.to_owned(), local.clone())
+        };
+        sqlx::query(
+            "INSERT INTO sync_tag_alias (from_id, to_id) VALUES (?, ?)
+             ON CONFLICT (from_id) DO UPDATE SET to_id = excluded.to_id",
+        )
+        .bind(&drop)
+        .bind(&keep)
+        .execute(&mut **transaction)
+        .await?;
+        if keep == local {
+            // Ours wins: the remote copy is never created here.
+            return Ok(());
+        }
+        // Theirs wins: move our tag's blocks onto it, then drop ours. These are real edits
+        // other devices must learn, so the triggers record them.
+        quiet(transaction, false).await?;
+        sqlx::query("UPDATE tags SET name = name || char(31) || id WHERE id = ?")
+            .bind(&local)
+            .execute(&mut **transaction)
+            .await?;
+        quiet(transaction, true).await?;
+        sqlx::query("INSERT INTO tags (id, name, color) VALUES (?, ?, ?)")
+            .bind(id)
+            .bind(name)
+            .bind(color)
+            .execute(&mut **transaction)
+            .await?;
+        quiet(transaction, false).await?;
+        sqlx::query(
+            "INSERT INTO block_tags (block_id, tag_id)
+             SELECT block_id, ? FROM block_tags WHERE tag_id = ?
+             AND block_id NOT IN (SELECT block_id FROM block_tags WHERE tag_id = ?)",
+        )
+        .bind(id)
+        .bind(&local)
+        .bind(id)
+        .execute(&mut **transaction)
+        .await?;
+        sqlx::query("DELETE FROM tags WHERE id = ?")
+            .bind(&local)
+            .execute(&mut **transaction)
+            .await?;
+        quiet(transaction, true).await?;
+        Ok(())
+    }
+
+    async fn apply_doc(
+        &self,
+        transaction: &mut Transaction<'_, Sqlite>,
+        id: &str,
+        fields: &Fields,
+        pending: bool,
+    ) -> Result<(), StoreError> {
+        if !block_is_synced(transaction, id).await? {
+            return Ok(());
+        }
+        let remote = STANDARD
+            .decode(text(fields, "snapshot").unwrap_or_default())
+            .map_err(|_| StoreError::Corrupt(format!("doc {id} snapshot")))?;
+        let remote_markdown = text(fields, "markdown").unwrap_or_default();
+        let local: Option<(Option<Vec<u8>>, String)> =
+            sqlx::query_as("SELECT snapshot, markdown FROM doc_contents WHERE block_id = ?")
+                .bind(id)
+                .fetch_optional(&mut **transaction)
+                .await?;
+        let (snapshot, markdown) = match local {
+            // Changed on both sides: keep every edit. The Markdown copy stays ours until the
+            // editor next saves the merged doc.
+            Some((Some(local), markdown)) if pending => {
+                (merge_snapshots(&local, &remote)?, markdown)
+            }
+            _ => (remote, remote_markdown.to_owned()),
+        };
+        sqlx::query(
+            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at) VALUES (?, ?, ?, ?)
+             ON CONFLICT (block_id) DO UPDATE SET snapshot = excluded.snapshot,
+                 markdown = excluded.markdown, updated_at = excluded.updated_at",
+        )
+        .bind(id)
+        .bind(snapshot)
+        .bind(markdown)
+        .bind(to_millis(OffsetDateTime::now_utc()))
+        .execute(&mut **transaction)
+        .await?;
+        Ok(())
+    }
+
+    /// Where the last pull stopped, for this server. Another server starts from zero.
+    pub async fn cursor(&self, server: &str) -> Result<i64, StoreError> {
+        let row: Option<(String, i64)> =
+            sqlx::query_as("SELECT server, seq FROM sync_cursor WHERE id = 1")
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(row
+            .filter(|(known, _)| known == server)
+            .map_or(0, |(_, seq)| seq))
+    }
+
+    pub async fn set_cursor(&self, server: &str, seq: i64) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO sync_cursor (id, server, seq) VALUES (1, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET server = excluded.server, seq = excluded.seq",
+        )
+        .bind(server)
+        .bind(seq)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn pending_count(&self) -> Result<i64, StoreError> {
+        Ok(sqlx::query_scalar("SELECT count(*) FROM sync_outbox")
+            .fetch_one(&self.pool)
+            .await?)
+    }
+}

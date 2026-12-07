@@ -8,6 +8,7 @@ mod links;
 pub mod mail;
 mod notifications;
 mod properties;
+pub mod sync;
 mod tags;
 mod vaults;
 pub mod workspace;
@@ -187,6 +188,10 @@ impl Store {
 
     pub fn mail(&self) -> SqliteMail {
         SqliteMail::new(self.pool.clone())
+    }
+
+    pub fn sync(&self) -> sync::SqliteSync {
+        sync::SqliteSync::new(self.pool.clone())
     }
 
     pub fn vaults(&self) -> SqliteVaults {

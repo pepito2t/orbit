@@ -1,0 +1,15 @@
+import { createRequire } from "node:module";
+const { LoroDoc } = createRequire(process.cwd() + "/package.json")("loro-crdt");
+import { writeFileSync } from "node:fs";
+const [out] = process.argv.slice(2);
+const base = new LoroDoc(); base.setPeerId(1n);
+base.getText("text").insert(0, "Plan");
+writeFileSync(`${out}/base.loro`, base.export({ mode: "snapshot" }));
+const a = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" })); a.setPeerId(2n);
+const b = LoroDoc.fromSnapshot(base.export({ mode: "snapshot" })); b.setPeerId(3n);
+a.getText("text").insert(4, " de lancement");
+b.getText("text").insert(0, "Le ");
+writeFileSync(`${out}/doc-a.loro`, a.export({ mode: "snapshot" }));
+writeFileSync(`${out}/doc-b.loro`, b.export({ mode: "snapshot" }));
+a.import(b.export({ mode: "snapshot" }));
+writeFileSync(`${out}/merged.txt`, a.getText("text").toString());

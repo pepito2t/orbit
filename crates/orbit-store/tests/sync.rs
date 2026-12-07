@@ -1,0 +1,311 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+//! Two devices and a minimal server with the same rules as `orbit-server`: fields kept in the
+//! order pushes arrive, docs refused when built on an old version.
+
+use std::collections::BTreeMap;
+
+use orbit_core::ports::{
+    BlockRepository, DocRepository, LinkRepository, PropertyRepository, TagRepository,
+};
+use orbit_core::{
+    Block, BlockKind, DocContent, Link, OffsetDateTime, Property, PropertyValue, Tag, Uuid,
+};
+use orbit_store::sync::{merge_snapshots, Change, RemoteRecord};
+use orbit_store::Store;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+type Data = Option<orbit_store::sync::Fields>;
+
+#[derive(Default)]
+struct FakeServer {
+    records: BTreeMap<(String, String), (Data, i64)>,
+    seq: i64,
+}
+
+impl FakeServer {
+    fn push(&mut self, change: &Change) -> Option<RemoteRecord> {
+        let id = (change.entity.clone(), change.key.clone());
+        let current = self.records.get(&id).cloned();
+        if change.entity == "doc" {
+            let server_seq = current.as_ref().map_or(0, |(_, seq)| *seq);
+            if change.base_seq != Some(server_seq) {
+                return None;
+            }
+        }
+        let data = match &change.fields {
+            None => None,
+            Some(fields) => {
+                let mut data = current
+                    .and_then(|(data, _)| data)
+                    .filter(|_| change.entity != "doc")
+                    .unwrap_or_default();
+                data.extend(fields.clone());
+                Some(data)
+            }
+        };
+        self.seq += 1;
+        self.records.insert(id, (data.clone(), self.seq));
+        Some(RemoteRecord {
+            entity: change.entity.clone(),
+            key: change.key.clone(),
+            data,
+            seq: self.seq,
+        })
+    }
+
+    fn pull(&self, since: i64) -> Vec<RemoteRecord> {
+        let mut records: Vec<RemoteRecord> = self
+            .records
+            .iter()
+            .filter(|(_, (_, seq))| *seq > since)
+            .map(|((entity, key), (data, seq))| RemoteRecord {
+                entity: entity.clone(),
+                key: key.clone(),
+                data: data.clone(),
+                seq: *seq,
+            })
+            .collect();
+        records.sort_by_key(|record| record.seq);
+        records
+    }
+}
+
+/// One sync round as the engine does it: push, pull, and again while docs were refused.
+async fn sync(store: &Store, server: &mut FakeServer) {
+    for _ in 0..4 {
+        let mut refused = false;
+        for change in store.sync().changes(500).await.unwrap() {
+            match server.push(&change) {
+                Some(record) => store.sync().acknowledge(&change, &record).await.unwrap(),
+                None => refused = true,
+            }
+        }
+        let since = store.sync().cursor("test").await.unwrap();
+        let records = server.pull(since);
+        if let Some(last) = records.last() {
+            store.sync().apply(&records).await.unwrap();
+            store.sync().set_cursor("test", last.seq).await.unwrap();
+        }
+        if !refused {
+            return;
+        }
+    }
+    panic!("sync did not settle");
+}
+
+fn now() -> OffsetDateTime {
+    let nanos = OffsetDateTime::now_utc().unix_timestamp_nanos();
+    OffsetDateTime::from_unix_timestamp_nanos(nanos / 1_000_000 * 1_000_000).unwrap()
+}
+
+async fn devices() -> (Store, Store, FakeServer) {
+    (
+        Store::in_memory().await.unwrap(),
+        Store::in_memory().await.unwrap(),
+        FakeServer::default(),
+    )
+}
+
+async fn new_block(store: &Store, kind: BlockKind, title: &str) -> Block {
+    let block = Block::new(kind, title, now());
+    store.blocks().insert(&block).await.unwrap();
+    block
+}
+
+#[tokio::test]
+async fn edits_of_different_fields_both_survive_and_same_field_goes_to_the_last_sent() {
+    let (a, b, mut server) = devices().await;
+    let block = new_block(&a, BlockKind::Task, "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert_eq!(
+        b.blocks().get(block.id).await.unwrap().unwrap().title,
+        "Plan"
+    );
+
+    let mut on_a = a.blocks().get(block.id).await.unwrap().unwrap();
+    on_a.rename("Plan Q1", now());
+    a.blocks().update(&on_a).await.unwrap();
+    let mut on_b = b.blocks().get(block.id).await.unwrap().unwrap();
+    on_b.archive(now());
+    b.blocks().update(&on_b).await.unwrap();
+
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    sync(&a, &mut server).await;
+    for store in [&a, &b] {
+        let block = store.blocks().get(block.id).await.unwrap().unwrap();
+        assert_eq!(block.title, "Plan Q1");
+        assert!(block.is_archived());
+    }
+
+    // Same field on both: the one sent last wins, on both devices.
+    let mut on_a = a.blocks().get(block.id).await.unwrap().unwrap();
+    on_a.rename("Version A", now());
+    a.blocks().update(&on_a).await.unwrap();
+    let mut on_b = b.blocks().get(block.id).await.unwrap().unwrap();
+    on_b.rename("Version B", now());
+    b.blocks().update(&on_b).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    sync(&a, &mut server).await;
+    for store in [&a, &b] {
+        assert_eq!(
+            store.blocks().get(block.id).await.unwrap().unwrap().title,
+            "Version B"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_pull_is_not_pushed_back_and_deletes_travel() {
+    let (a, b, mut server) = devices().await;
+    let task = new_block(&a, BlockKind::Task, "Due").await;
+    let due = Property::new(task.id, "due", PropertyValue::Text("2026-12-24".into())).unwrap();
+    a.properties().set(&due).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert!(
+        b.sync().changes(100).await.unwrap().is_empty(),
+        "nothing to echo back"
+    );
+    assert_eq!(
+        b.properties()
+            .list_for_blocks(&[task.id])
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    a.properties().remove(task.id, "due").await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert!(b
+        .properties()
+        .list_for_blocks(&[task.id])
+        .await
+        .unwrap()
+        .is_empty());
+
+    // Re-adding after a delete comes back too.
+    a.properties().set(&due).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert_eq!(
+        b.properties()
+            .list_for_blocks(&[task.id])
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    a.blocks().delete(task.id).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert!(b.blocks().get(task.id).await.unwrap().is_none());
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!("{FIXTURES}/{name}")).unwrap()
+}
+
+fn text_of(snapshot: &[u8]) -> String {
+    let doc = loro::LoroDoc::new();
+    doc.import(snapshot).unwrap();
+    doc.get_text("text").to_string()
+}
+
+async fn write_doc(store: &Store, id: Uuid, snapshot: Vec<u8>, markdown: &str) {
+    store
+        .docs()
+        .save(
+            &DocContent {
+                block_id: id,
+                snapshot: Some(snapshot),
+                markdown: markdown.into(),
+                updated_at: now(),
+            },
+            &[],
+        )
+        .await
+        .unwrap();
+}
+
+#[test]
+fn rust_merges_snapshots_written_by_the_js_editor() {
+    let merged = merge_snapshots(&fixture("doc-a.loro"), &fixture("doc-b.loro")).unwrap();
+    let expected = std::fs::read_to_string(format!("{FIXTURES}/merged.txt")).unwrap();
+    assert_eq!(text_of(&merged), expected);
+}
+
+#[tokio::test]
+async fn a_doc_edited_on_both_devices_keeps_both_edits() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Plan").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    write_doc(&a, doc.id, fixture("doc-a.loro"), "Plan de lancement").await;
+    write_doc(&b, doc.id, fixture("doc-b.loro"), "Le Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    sync(&a, &mut server).await;
+
+    for store in [&a, &b] {
+        let content = store.docs().get(doc.id).await.unwrap().unwrap();
+        assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
+    }
+}
+
+#[tokio::test]
+async fn the_same_tag_created_on_two_devices_becomes_one() {
+    let (a, b, mut server) = devices().await;
+    let task = new_block(&a, BlockKind::Task, "Livrer").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    let tag_a = Tag::new("Urgent", "#e66b5b").unwrap();
+    let tag_b = Tag::new("urgent", "#5b8def").unwrap();
+    a.tags().insert(&tag_a).await.unwrap();
+    a.tags().set_block_tags(task.id, &[tag_a.id]).await.unwrap();
+    b.tags().insert(&tag_b).await.unwrap();
+    b.tags().set_block_tags(task.id, &[tag_b.id]).await.unwrap();
+
+    for _ in 0..3 {
+        sync(&a, &mut server).await;
+        sync(&b, &mut server).await;
+    }
+    let keep = tag_a.id.min(tag_b.id);
+    for store in [&a, &b] {
+        let tags = store.tags().list().await.unwrap();
+        assert_eq!(tags.len(), 1, "{tags:?}");
+        assert_eq!(tags[0].id, keep);
+        let on_task = store.tags().tags_for_blocks(&[task.id]).await.unwrap();
+        assert_eq!(
+            on_task.iter().map(|(_, tag)| tag.id).collect::<Vec<_>>(),
+            vec![keep]
+        );
+    }
+}
+
+#[tokio::test]
+async fn mail_and_links_to_mail_stay_on_their_device() {
+    let (a, b, mut server) = devices().await;
+    let thread = new_block(&a, BlockKind::MailThread, "Salaire").await;
+    let task = new_block(&a, BlockKind::Task, "Répondre").await;
+    a.links()
+        .upsert(&Link::new(task.id, thread.id, "mail", now()).unwrap())
+        .await
+        .unwrap();
+    sync(&a, &mut server).await;
+    assert!(server.records.keys().all(|(entity, _)| entity == "block"));
+    assert_eq!(server.records.len(), 1, "only the task");
+    sync(&b, &mut server).await;
+    assert!(b.blocks().get(thread.id).await.unwrap().is_none());
+    assert!(b.blocks().get(task.id).await.unwrap().is_some());
+}
