@@ -1,0 +1,201 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Json, Router};
+use orbit_forge::{CiState, ForgeError, GitHub, GitLab, Involvement, ItemKind};
+use serde_json::{json, Value};
+
+async fn serve(router: Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    format!("http://{address}")
+}
+
+fn issue(repo: &str, number: i64, title: &str, pr: bool, updated: &str) -> Value {
+    json!({
+        "number": number, "title": title, "state": "open", "draft": false,
+        "html_url": format!("https://github.com/{repo}/pull/{number}"),
+        "repository_url": format!("https://api.github.com/repos/{repo}"),
+        "updated_at": updated, "user": { "login": "camille" }, "labels": [{ "name": "urgent" }],
+        "pull_request": if pr { json!({}) } else { Value::Null },
+    })
+}
+
+/// A GitHub: `scopes` is what the classic token grants; `runs` decides check runs vs statuses.
+async fn fake_github(scopes: &'static str, runs: bool) -> String {
+    let user = move || async move {
+        (
+            [("x-oauth-scopes", scopes)],
+            Json(json!({ "id": 7, "login": "thomas", "name": "Thomas", "avatar_url": null })),
+        )
+    };
+    let search = |Query(query): Query<HashMap<String, String>>| async move {
+        let q = query.get("q").cloned().unwrap_or_default();
+        let items = if q.contains("review-requested:thomas") {
+            vec![issue(
+                "orbit/app",
+                12,
+                "Sync des coffres",
+                true,
+                "2026-12-07T10:00:00Z",
+            )]
+        } else if q.contains("assignee:thomas") {
+            // Also requested for review: listed once, as a review.
+            vec![
+                issue(
+                    "orbit/app",
+                    12,
+                    "Sync des coffres",
+                    true,
+                    "2026-12-07T10:00:00Z",
+                ),
+                issue(
+                    "orbit/app",
+                    3,
+                    "Bug calendrier",
+                    false,
+                    "2026-12-06T09:00:00Z",
+                ),
+            ]
+        } else {
+            Vec::new()
+        };
+        Json(json!({ "items": items }))
+    };
+    let pull = |Path((_, _, _)): Path<(String, String, i64)>| async {
+        Json(json!({ "head": { "sha": "abc" } }))
+    };
+    let check_runs = move |Path((_, _, _)): Path<(String, String, String)>| async move {
+        Json(if runs {
+            json!({ "check_runs": [{ "status": "completed", "conclusion": "success" }, { "status": "completed", "conclusion": "failure" }] })
+        } else {
+            json!({ "check_runs": [] })
+        })
+    };
+    let status = |Path((_, _, _)): Path<(String, String, String)>| async {
+        Json(json!({ "state": "pending", "total_count": 1 }))
+    };
+    serve(
+        Router::new()
+            .route("/user", get(user))
+            .route("/search/issues", get(search))
+            .route("/repos/{owner}/{name}/pulls/{number}", get(pull))
+            .route(
+                "/repos/{owner}/{name}/commits/{sha}/check-runs",
+                get(check_runs),
+            )
+            .route("/repos/{owner}/{name}/commits/{sha}/status", get(status)),
+    )
+    .await
+}
+
+async fn fake_gitlab() -> String {
+    let user = |headers: HeaderMap| async move {
+        if headers.get("private-token").and_then(|v| v.to_str().ok()) != Some("glpat-good") {
+            return (StatusCode::UNAUTHORIZED, Json(json!({}))).into_response();
+        }
+        Json(json!({ "id": 9, "username": "thomas", "name": "Thomas", "avatar_url": null }))
+            .into_response()
+    };
+    let token = || async { Json(json!({ "scopes": ["read_api"] })) };
+    let mrs = |Query(query): Query<HashMap<String, String>>| async move {
+        let mine = query.get("scope").map(String::as_str) == Some("created_by_me");
+        Json(if mine {
+            json!([{ "iid": 5, "project_id": 42, "title": "Déploiement Dokploy", "state": "opened", "draft": false,
+                     "web_url": "https://git.example.ch/ops/infra/-/merge_requests/5", "updated_at": "2026-12-07T11:00:00Z",
+                     "author": { "username": "thomas" }, "labels": [] }])
+        } else {
+            json!([])
+        })
+    };
+    let issues = || async { Json(json!([])) };
+    let detail = |Path((_, _)): Path<(i64, i64)>| async {
+        Json(json!({ "head_pipeline": { "status": "failed" } }))
+    };
+    serve(
+        Router::new()
+            .route("/user", get(user))
+            .route("/personal_access_tokens/self", get(token))
+            .route("/merge_requests", get(mrs))
+            .route("/issues", get(issues))
+            .route("/projects/{project}/merge_requests/{iid}", get(detail)),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn github_inbox_with_ci_from_check_runs_or_statuses() {
+    let first = GitHub::new(&fake_github("repo, read:org", true).await, "ghp_one").unwrap();
+    assert_eq!(first.user().await.unwrap().login, "thomas");
+    let items = first.inbox("thomas").await.unwrap();
+    assert_eq!(items.len(), 2, "the PR is listed once");
+    let pr = &items[0];
+    assert_eq!(
+        (pr.kind, pr.number, pr.involvement),
+        (ItemKind::PullRequest, 12, Involvement::ReviewRequested)
+    );
+    assert_eq!(pr.repo, "orbit/app");
+    assert_eq!(pr.ci, Some(CiState::Failure), "one failed run fails the PR");
+    assert_eq!(items[1].kind, ItemKind::Issue);
+    assert_eq!(items[1].ci, None);
+
+    // A second account, an older repository with commit statuses only.
+    let second = GitHub::new(&fake_github("repo", false).await, "ghp_two").unwrap();
+    assert_eq!(
+        second.inbox("thomas").await.unwrap()[0].ci,
+        Some(CiState::Pending)
+    );
+}
+
+#[tokio::test]
+async fn a_token_that_cannot_read_repositories_is_refused_with_the_reason() {
+    let github = GitHub::new(&fake_github("gist", true).await, "ghp_x").unwrap();
+    assert!(
+        matches!(github.user().await, Err(ForgeError::MissingScopes(scope)) if scope == "repo")
+    );
+}
+
+#[tokio::test]
+async fn gitlab_merge_requests_with_their_pipeline() {
+    let base = fake_gitlab().await;
+    assert!(matches!(
+        GitLab::new(&base, "glpat-bad").unwrap().user().await,
+        Err(ForgeError::Unauthorized)
+    ));
+    let gitlab = GitLab::new(&base, "glpat-good").unwrap();
+    assert_eq!(gitlab.user().await.unwrap().login, "thomas");
+    let items = gitlab.inbox("thomas").await.unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].repo, "ops/infra");
+    assert_eq!(items[0].state, "open");
+    assert_eq!(items[0].ci, Some(CiState::Failure));
+}
+
+#[tokio::test]
+async fn rate_limits_say_when_to_come_back() {
+    let limited = serve(Router::new().route(
+        "/user",
+        get(|| async {
+            (
+                StatusCode::FORBIDDEN,
+                [
+                    ("x-ratelimit-remaining", "0"),
+                    ("x-ratelimit-reset", "1796700000"),
+                ],
+                Json(json!({})),
+            )
+        }),
+    ))
+    .await;
+    let github = GitHub::new(&limited, "ghp_x").unwrap();
+    match github.user().await {
+        Err(ForgeError::RateLimited(reset)) => assert_eq!(reset.unix_timestamp(), 1_796_700_000),
+        other => panic!("{:?}", other.map(|user| user.login)),
+    }
+}

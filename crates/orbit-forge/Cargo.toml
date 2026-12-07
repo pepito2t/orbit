@@ -1,0 +1,22 @@
+[package]
+name = "orbit-forge"
+description = "GitHub and GitLab clients: who you are, and the issues and pull requests involving you."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+time.workspace = true
+uuid = { workspace = true, features = ["v5"] }
+
+[dev-dependencies]
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio.workspace = true
+
+[lints]
+workspace = true
