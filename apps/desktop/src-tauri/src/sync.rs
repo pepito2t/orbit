@@ -220,6 +220,10 @@ pub fn start(app: &AppHandle) {
 /// Ends the server session too (best effort: offline, the token simply expires).
 pub async fn sign_out(store: &Store, secrets: &dyn Secrets, state: &SyncState) {
     state.set_session(None);
+    // Where older versions kept the token, whatever the server.
+    if let Err(error) = secrets.delete("sync:refresh") {
+        tracing::warn!(%error, "cannot forget the old sync session");
+    }
     let setting: SyncSetting = store.setting(SETTING).await.unwrap_or_default();
     let Some(url) = setting.url else {
         return;
