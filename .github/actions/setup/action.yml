@@ -3,11 +3,11 @@ description: Toolchains, caches, Linux system deps, JS deps and frontend build (
 runs:
   using: composite
   steps:
-    - uses: pnpm/action-setup@v4
+    # Node first: the self-hosted runner has none, and pnpm's installer needs it.
     - uses: actions/setup-node@v5
       with:
         node-version: 22
-        cache: pnpm
+    - uses: pnpm/action-setup@v4
     - uses: dtolnay/rust-toolchain@stable
       with:
         components: clippy, rustfmt
