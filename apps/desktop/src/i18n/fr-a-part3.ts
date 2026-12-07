@@ -102,7 +102,7 @@ export const PART3: Readonly<Record<string, string>> = {
     "Choisis une expiration (courte, c'est plus sûr), génère, copie tout de suite : GitHub ne le montre qu'une fois.",
   Expiration: "Expiration",
   "Scopes: repo": "Scopes : repo",
-  Copy: "Copy",
+  Copy: "Copier",
   '"+ GitHub account", paste the token. Orbit checks who it belongs to, then stores it in the keychain.':
     "« + Compte GitHub », colle le jeton. Orbit vérifie à qui il appartient puis le range dans le trousseau.",
   "GitHub token": "Jeton GitHub",
@@ -292,7 +292,7 @@ export const PART3: Readonly<Record<string, string>> = {
   List: "Liste",
   Board: "Kanban",
   "Command line (:)": "Ligne de commande (:)",
-  Home: "Home",
+  Home: "Accueil",
   Calendar: "Calendrier",
   Agents: "Agents",
   Conversation: "Conversation",
