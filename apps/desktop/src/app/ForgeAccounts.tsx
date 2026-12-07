@@ -91,7 +91,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                       "text-muted": !account.last_error,
                     }}
                   >
-                    {account.last_error ??
+                    {(account.last_error && t(account.last_error)) ??
                       (account.last_sync_at
                         ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })
                         : t("First sync…"))}

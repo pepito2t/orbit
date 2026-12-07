@@ -392,7 +392,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         <For each={errors()}>
           {(account) => (
             <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
-              {account.email} : {account.last_error}
+              {account.email} : {t(account.last_error ?? "")}
             </p>
           )}
         </For>

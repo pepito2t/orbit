@@ -147,6 +147,7 @@ export const PART2: Readonly<Record<string, string>> = {
   "Notes and files": "Notes et fichiers",
   "Gmail and Google Calendar, one connection": "Gmail et Google Agenda, une seule connexion",
   "Other mail": "Autre messagerie",
+  "Outlook and Teams": "Outlook et Teams",
   "Any IMAP / SMTP server (Infomaniak…)": "N'importe quel serveur IMAP / SMTP (Infomaniak…)",
   "Issues, pull requests, reviews and CI": "Issues, pull requests, revues et CI",
   "Issues, merge requests and pipelines": "Issues, merge requests et pipelines",

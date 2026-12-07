@@ -157,7 +157,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
         <For each={errors()}>
           {(entry) => (
             <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
-              {entry.login} @ {entry.host} : {entry.last_error}
+              {entry.login} @ {entry.host} : {t(entry.last_error ?? "")}
             </p>
           )}
         </For>
