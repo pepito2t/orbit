@@ -154,7 +154,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   return (
     <div class="flex h-full min-h-0">
       <section
-        aria-label="Home"
+        aria-label="Accueil"
         onKeyDown={onKeyDown}
         class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
       >
@@ -194,7 +194,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           <List
             items={items()}
             {...loadState(feed, refetchFeed)}
-            label="Home"
+            label="Accueil"
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
             onOpen={(index, inNewPane) => {

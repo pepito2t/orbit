@@ -192,7 +192,7 @@ export function AgentComposer(props: {
                 /{name()}
                 <button
                   type="button"
-                  aria-label={`Retirer la skill ${name()}`}
+                  aria-label={`Retirer la consigne ${name()}`}
                   onClick={() => setSkill(null)}
                 >
                   <X size={11} />
@@ -238,7 +238,7 @@ export function AgentComposer(props: {
         <Show when={options().length > 0}>
           <div
             role="listbox"
-            aria-label={picker()?.kind === "block" ? "Blocks" : "Skills"}
+            aria-label={picker()?.kind === "block" ? "Blocs" : "Consignes"}
             class="absolute bottom-full left-0 z-20 mb-1 w-80 overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
           >
             <For each={options()}>
@@ -264,7 +264,7 @@ export function AgentComposer(props: {
         </Show>
       </div>
       <p class="text-xs text-muted">
-        <kbd>@</kbd> référence un block · <kbd>/</kbd> ajoute une skill · <kbd>⇧↵</kbd> nouvelle
+        <kbd>@</kbd> référence un bloc · <kbd>/</kbd> ajoute une consigne · <kbd>⇧↵</kbd> nouvelle
         ligne
       </p>
     </div>

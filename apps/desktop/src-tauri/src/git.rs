@@ -402,7 +402,7 @@ pub async fn git_commit_diff(
 ) -> Result<Vec<DiffView>, CommandError> {
     let path = registered(&store, &repo).await?;
     if !id.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(CommandError::invalid("Identifiant de commit invalide."));
+        return Err(CommandError::invalid("Identifiant de validation (commit) invalide."));
     }
     Ok(with_repo(path, move |repo| repo.commit_diff(&id))
         .await?

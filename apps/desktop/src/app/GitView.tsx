@@ -26,7 +26,7 @@ export const GIT_KEYS = [
   { keys: ["space"], title: "Indexer / retirer le fichier" },
   { keys: ["enter"], title: "Entrer dans le diff (j/k, v sélectionne, s indexe, u retire)" },
   { keys: ["c"], title: "Écrire le message de commit (⌘↵ committe)" },
-  { keys: ["f", "p", "shift+p"], title: "Fetch / Pull / Push" },
+  { keys: ["f", "p", "shift+p"], title: "Récupérer / Tirer / Pousser (fetch, pull, push)" },
 ];
 
 const REPO_KEY = "orbit.git.repo";
@@ -156,13 +156,13 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const path = active();
     if (!path) return;
     void run(
-      "Commit",
+      "Validation",
       async () => {
         await commands.gitCommit(path, message(), amend(), signOff());
         setMessage("");
         setAmend(false);
       },
-      "Commit créé",
+      "Modifications validées",
     );
   };
   const remote = (action: RemoteAction, label: string) => {
@@ -193,9 +193,9 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     else if (event.key === "2") setTab("history");
     else if (event.key === "c")
       document.querySelector<HTMLTextAreaElement>("#git-message")?.focus();
-    else if (event.key === "f") remote("fetch", "Fetch");
-    else if (event.key === "p") remote("pull", "Pull");
-    else if (event.key === "P") remote("push", "Push");
+    else if (event.key === "f") remote("fetch", "Récupération");
+    else if (event.key === "p") remote("pull", "Tirage");
+    else if (event.key === "P") remote("push", "Envoi");
     else if (inList && event.key === " " && row && tab() === "changes") toggleFile(row);
     else return;
     event.preventDefault();
@@ -324,7 +324,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <section class="min-w-0 flex-1 overflow-auto">
                 <Show when={commitDiff.state === "pending"}>
                   <div class="p-3">
-                    <SkeletonText label="Diff du commit" lines={8} />
+                    <SkeletonText label="Différences de la validation" lines={8} />
                   </div>
                 </Show>
                 <For each={ready(commitDiff)}>
@@ -377,8 +377,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               >
                 <textarea
                   id="git-message"
-                  aria-label="Message de commit"
-                  placeholder="Message de commit"
+                  aria-label="Message de validation"
+                  placeholder="Message de validation (commit)"
                   rows={3}
                   value={message()}
                   onInput={(event) => setMessage(event.currentTarget.value)}
@@ -401,7 +401,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       checked={amend()}
                       onChange={(event) => setAmend(event.currentTarget.checked)}
                     />{" "}
-                    Modifier le dernier commit
+                    Modifier la dernière validation
                   </label>
                   <label class="flex items-center gap-1">
                     <input
@@ -414,9 +414,10 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   <button
                     type="submit"
                     disabled={busy() !== null}
+                    title="git commit"
                     class="ml-auto h-7 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
                   >
-                    Commit
+                    Valider
                   </button>
                 </div>
               </form>
@@ -424,7 +425,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             <section class="min-w-0 flex-1">
               <Show when={diff.state === "pending"}>
                 <div class="p-3">
-                  <SkeletonText label="Diff" lines={8} />
+                  <SkeletonText label="Différences" lines={8} />
                 </div>
               </Show>
               <GitDiff
@@ -434,7 +435,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 onLeave={() =>
                   document.querySelector<HTMLElement>('[aria-label="Fichiers modifiés"]')?.focus()
                 }
-                label="Diff"
+                label="Différences"
               />
             </section>
           </div>
@@ -446,16 +447,16 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             <Shortcut keys="space" /> indexer
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="enter" /> diff
+            <Shortcut keys="enter" /> différences
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="c" /> commit
+            <Shortcut keys="c" /> valider
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="p" /> pull
+            <Shortcut keys="p" /> tirer
           </span>
           <span class="flex items-center gap-1">
-            <Shortcut keys="shift+p" /> push
+            <Shortcut keys="shift+p" /> pousser
           </span>
         </p>
       </Show>

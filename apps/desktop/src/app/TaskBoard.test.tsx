@@ -45,7 +45,7 @@ describe("TaskBoard", () => {
         onOpen={onOpen}
       />
     ));
-    const board = screen.getByRole("listbox", { name: "Kanban des tâches" });
+    const board = screen.getByRole("listbox", { name: "Tableau des tâches" });
     const selected = () => board.querySelector('[aria-selected="true"]')?.textContent ?? "";
 
     expect(selected()).toContain("Tâche a");
@@ -64,7 +64,7 @@ describe("TaskBoard", () => {
       return null;
     });
     render(() => <TaskBoard tasks={[task("a", "todo")]} onOpen={() => {}} />);
-    const board = screen.getByRole("listbox", { name: "Kanban des tâches" });
+    const board = screen.getByRole("listbox", { name: "Tableau des tâches" });
 
     fireEvent.keyDown(board, { key: "ArrowRight", shiftKey: true });
     await waitFor(() => expect(calls).toEqual([{ id: "a", status: "in_progress" }]));

@@ -139,7 +139,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       role="listbox"
       tabIndex={0}
       data-autofocus
-      aria-label="Kanban des tâches"
+      aria-label="Tableau des tâches"
       aria-activedescendant={selected() ? cardId(selected()?.block.id ?? "") : undefined}
       onKeyDown={onKeyDown}
       class="group flex h-full min-h-0 gap-3 overflow-x-auto p-3 outline-none"

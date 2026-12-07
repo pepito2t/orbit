@@ -31,7 +31,7 @@ export const KIND_META: Record<BlockKind, KindMeta> = {
   file: { label: "Fichier", icon: Paperclip, colorClass: "text-kind-file" },
   person: { label: "Personne", icon: User, colorClass: "text-kind-person" },
   issue: { label: "Issue", icon: CircleDot, colorClass: "text-kind-forge" },
-  pull_request: { label: "Pull request", icon: GitPullRequest, colorClass: "text-kind-forge" },
+  pull_request: { label: "Demande de fusion", icon: GitPullRequest, colorClass: "text-kind-forge" },
 };
 
 export function BlockIcon(props: { kind: BlockKind; size?: number }): JSX.Element {

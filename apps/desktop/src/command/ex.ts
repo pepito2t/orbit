@@ -87,7 +87,7 @@ async function setCurrentTaskDone(): Promise<ExResult> {
   if (!id) return { message: "Ouvre d'abord une tâche.", error: true };
   const [summary] = await ipc.blockSummaries([id]);
   if (summary?.block.kind !== "task")
-    return { message: "Ce block n'est pas une tâche.", error: true };
+    return { message: "Ce bloc n'est pas une tâche.", error: true };
   const previous = summary.status ?? "todo";
   await ipc.setTaskStatus(id, "done");
   notifyDataChanged();
@@ -100,7 +100,7 @@ async function archiveCurrent(): Promise<ExResult> {
   if (!id) return { message: "Ouvre d'abord un block.", error: true };
   await ipc.setArchived(id, true);
   notifyDataChanged();
-  pushUndo({ label: "Block archivé", undo: () => ipc.setArchived(id, false) });
+  pushUndo({ label: "Bloc archivé", undo: () => ipc.setArchived(id, false) });
   return {};
 }
 
@@ -128,15 +128,15 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["edit", "e"],
     usage: ":e <titre>",
-    description: "Ouvrir un block par son titre",
+    description: "Ouvrir un bloc par son titre",
     completesTitles: true,
     run: (args) =>
       args ? openByTitle(args, false) : { message: "Usage : :e <titre>", error: true },
   },
   ...(
     [
-      [["vsplit", "vs", "vnew"], ":vs [titre]", "Split à droite (avec ce block)", "row"],
-      [["split", "sp"], ":sp [titre]", "Split en dessous (avec ce block)", "column"],
+      [["vsplit", "vs", "vnew"], ":vs [titre]", "Volet à droite (avec ce bloc)", "row"],
+      [["split", "sp"], ":sp [titre]", "Volet en dessous (avec ce bloc)", "column"],
     ] as const
   ).map(
     ([names, usage, description, direction]): ExCommand => ({
@@ -195,7 +195,7 @@ export const EX_COMMANDS: ExCommand[] = [
   {
     names: ["archive"],
     usage: ":archive",
-    description: "Archiver le block ouvert",
+    description: "Archiver le bloc ouvert",
     run: archiveCurrent,
   },
   {

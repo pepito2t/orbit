@@ -277,7 +277,7 @@ export function appCommands(): Command[] {
     {
       id: "vault.add",
       title: "Ajouter un coffre Markdown (Obsidian…)",
-      group: "Docs",
+      group: "Documents",
       run: () => {
         ipc
           .addVault(null)
@@ -293,7 +293,7 @@ export function appCommands(): Command[] {
     {
       id: "markdown.import",
       title: "Importer un fichier Markdown",
-      group: "Docs",
+      group: "Documents",
       run: () => {
         ipc
           .importMarkdown()
@@ -309,7 +309,7 @@ export function appCommands(): Command[] {
     {
       id: "markdown.export",
       title: "Exporter en Markdown",
-      group: "Docs",
+      group: "Documents",
       when: () => activeRoute()?.type === "block",
       run: () => {
         const route = activeRoute();

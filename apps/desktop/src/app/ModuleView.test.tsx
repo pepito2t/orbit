@@ -23,7 +23,7 @@ describe("ModuleView", () => {
     mockIPC((command) => (command === "list_blocks" ? [...docs] : null));
     render(() => <ModuleView module="docs" paneIndex={0} focused onOpen={() => {}} />);
 
-    const list = await screen.findByRole("listbox", { name: "Docs" });
+    const list = await screen.findByRole("listbox", { name: "Documents" });
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
     const selected = () => list.querySelector('[aria-selected="true"]')?.textContent ?? "";

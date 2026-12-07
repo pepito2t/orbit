@@ -275,7 +275,7 @@ function Skills(): JSX.Element {
   const save = async () => {
     try {
       await commands.saveAgentSkills(list());
-      showToast("Skills enregistrées", "success");
+      showToast("Consignes enregistrées", "success");
     } catch (failure) {
       showToast(errorMessage(failure, "Enregistrement impossible."), "error");
     }
@@ -284,7 +284,7 @@ function Skills(): JSX.Element {
   return (
     <div class="flex flex-col gap-3">
       <div>
-        <h3 class="font-medium">Skills</h3>
+        <h3 class="font-medium">Consignes</h3>
         <p class="mt-1 text-muted">
           Des instructions sauvegardées, ajoutées à un message avec <kbd>/nom</kbd>.
         </p>
@@ -295,7 +295,7 @@ function Skills(): JSX.Element {
             <div class="flex gap-2">
               <input
                 {...NO_TEXT_ASSIST}
-                aria-label="Nom de la skill"
+                aria-label="Nom de la consigne"
                 placeholder="nom"
                 class={`${field} flex-1`}
                 value={skill.name}
@@ -303,7 +303,7 @@ function Skills(): JSX.Element {
               />
               <button
                 type="button"
-                aria-label={`Supprimer la skill ${skill.name}`}
+                aria-label={`Supprimer la consigne ${skill.name}`}
                 class={smallButton}
                 onClick={() => mutate(list().filter((_, at) => at !== index()))}
               >

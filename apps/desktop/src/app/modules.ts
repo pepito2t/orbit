@@ -26,7 +26,7 @@ interface ModuleMeta {
 export const MODULES: ModuleMeta[] = [
   {
     id: "home",
-    label: "Home",
+    label: "Accueil",
     icon: House,
     goKeys: "g h",
     kind: null,
@@ -40,7 +40,7 @@ export const MODULES: ModuleMeta[] = [
     goKeys: "/",
     kind: null,
     creates: null,
-    emptyHint: "Les blocks ouverts récemment apparaissent ici.",
+    emptyHint: "Les blocs ouverts récemment apparaissent ici.",
   },
   {
     id: "mail",
@@ -62,7 +62,7 @@ export const MODULES: ModuleMeta[] = [
   },
   {
     id: "docs",
-    label: "Docs",
+    label: "Documents",
     icon: FileText,
     goKeys: "g d",
     kind: "doc",
