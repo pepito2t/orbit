@@ -1,12 +1,18 @@
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog";
-import { createComputed, type JSX } from "solid-js";
+import { createComputed, type JSX, Show } from "solid-js";
 import { Kbd } from "./Kbd";
+
+/** Fired when a closing dialog's opener is gone; the shell answers by focusing the active pane. */
+export const RESTORE_FOCUS_EVENT = "orbit:restore-focus";
 
 interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   children: JSX.Element;
+  /** Keeps the title for screen readers but draws no header (palette-style dialogs). */
+  bare?: boolean;
+  class?: string;
 }
 
 export function Dialog(props: DialogProps): JSX.Element {
@@ -18,27 +24,35 @@ export function Dialog(props: DialogProps): JSX.Element {
   });
   const restoreFocus = (event: Event) => {
     event.preventDefault();
-    opener?.focus();
+    if (opener?.isConnected && opener !== document.body) opener.focus();
+    else document.dispatchEvent(new CustomEvent(RESTORE_FOCUS_EVENT));
   };
 
   return (
     <DialogPrimitive open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay class="fixed inset-0 z-40 bg-bg/70 data-[expanded]:animate-pop-in" />
-        <div class="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]">
+        <div class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
           <DialogPrimitive.Content
             onCloseAutoFocus={restoreFocus}
-            class="w-full max-w-md rounded-lg border border-border bg-elev-1 p-4 shadow-xl data-[expanded]:animate-pop-in"
+            class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
           >
-            <div class="mb-3 flex items-center justify-between">
-              <DialogPrimitive.Title class="text-sm font-medium text-text">
-                {props.title}
-              </DialogPrimitive.Title>
-              <DialogPrimitive.CloseButton class="flex items-center gap-1 text-muted hover:text-text">
-                <span class="sr-only">Fermer</span>
-                <Kbd>Esc</Kbd>
-              </DialogPrimitive.CloseButton>
-            </div>
+            <Show
+              when={!props.bare}
+              fallback={
+                <DialogPrimitive.Title class="sr-only">{props.title}</DialogPrimitive.Title>
+              }
+            >
+              <div class="mb-3 flex items-center justify-between">
+                <DialogPrimitive.Title class="text-sm font-medium text-text">
+                  {props.title}
+                </DialogPrimitive.Title>
+                <DialogPrimitive.CloseButton class="flex items-center gap-1 text-muted hover:text-text">
+                  <span class="sr-only">Fermer</span>
+                  <Kbd>Esc</Kbd>
+                </DialogPrimitive.CloseButton>
+              </div>
+            </Show>
             {props.children}
           </DialogPrimitive.Content>
         </div>

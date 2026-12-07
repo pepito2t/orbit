@@ -1,0 +1,123 @@
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Block_Serialize, BlockKind } from "../bindings";
+import { App } from "./App";
+
+const blocks: Block_Serialize[] = [];
+
+function addBlock(kind: BlockKind, title: string): Block_Serialize {
+  const now = new Date().toISOString();
+  const block = {
+    id: `id-${blocks.length + 1}`,
+    kind,
+    title,
+    created_at: now,
+    updated_at: now,
+    archived_at: null,
+    done_at: null,
+  };
+  blocks.unshift(block);
+  return block;
+}
+
+beforeAll(() => {
+  addBlock("doc", "Plan de lancement");
+  addBlock("task", "Configurer la CI");
+  mockIPC((command, args) => {
+    const payload = (args ?? {}) as Record<string, unknown>;
+    switch (command) {
+      case "list_blocks":
+        return blocks.filter((block) => payload.kind === null || block.kind === payload.kind);
+      case "search_blocks":
+        return blocks.filter((block) =>
+          block.title.toLowerCase().includes(String(payload.query).toLowerCase()),
+        );
+      case "get_block":
+        return blocks.find((block) => block.id === payload.id) ?? null;
+      case "create_block":
+        return addBlock(payload.kind as BlockKind, String(payload.title));
+      default:
+        throw new Error(`unexpected command ${command}`);
+    }
+  });
+});
+
+afterAll(() => clearMocks());
+
+/** Sends a key the way the browser does: to the focused element, bubbling up to window. */
+function press(init: KeyboardEventInit): void {
+  fireEvent.keyDown(document.activeElement ?? document.body, init);
+}
+
+const focusedPaneIndex = () =>
+  document.activeElement?.closest("[data-pane-index]")?.getAttribute("data-pane-index");
+
+describe("App keyboard journey", () => {
+  it("can be driven entirely from the keyboard", async () => {
+    render(() => <App />);
+
+    const home = await screen.findByRole("listbox", { name: "Home" });
+    await waitFor(() => expect(document.activeElement).toBe(home));
+
+    press({ key: "j", code: "KeyJ" });
+    expect(home.querySelector('[aria-selected="true"]')?.textContent).toContain(
+      "Plan de lancement",
+    );
+
+    press({ key: "Enter", code: "Enter" });
+    const title = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+
+    press({ key: "“", code: "BracketLeft", altKey: true });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Home" })),
+    );
+
+    press({ key: "g", code: "KeyG" });
+    press({ key: "t", code: "KeyT" });
+    const tasks = await screen.findByRole("listbox", { name: "Tâches" });
+    await waitFor(() => expect(document.activeElement).toBe(tasks));
+
+    press({ key: "\\", code: "Backslash", ctrlKey: true });
+    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tâches" })).toHaveLength(2));
+    await waitFor(() => expect(focusedPaneIndex()).toBe("1"));
+
+    press({ key: "H", code: "KeyH", shiftKey: true });
+    await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
+
+    press({ key: "Escape", code: "Escape", ctrlKey: true });
+    await waitFor(() => expect(screen.getAllByRole("listbox", { name: "Tâches" })).toHaveLength(1));
+    await waitFor(() => expect(focusedPaneIndex()).toBe("0"));
+
+    press({ key: "k", code: "KeyK", ctrlKey: true });
+    const search = await screen.findByRole("combobox");
+    await waitFor(() => expect(document.activeElement).toBe(search));
+    fireEvent.input(search, { target: { value: "plan" } });
+    await waitFor(() =>
+      expect(screen.getByRole("option", { selected: true }).textContent).toContain("Plan"),
+    );
+    press({ key: "Enter", code: "Enter" });
+    const opened = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
+    await waitFor(() => expect(document.activeElement).toBe(opened));
+
+    press({ key: "?", code: "Slash", shiftKey: true });
+    await screen.findByRole("dialog", { name: "Raccourcis clavier" });
+    press({ key: "Escape", code: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opened));
+
+    press({ key: "g", code: "KeyG" });
+    press({ key: "d", code: "KeyD" });
+    await screen.findByRole("listbox", { name: "Docs" });
+    press({ key: "c", code: "KeyC" });
+    const titleInput = await screen.findByRole("textbox", { name: "Titre" });
+    fireEvent.input(titleInput, { target: { value: "Spec des notifications" } });
+    fireEvent.submit(titleInput.closest("form") as HTMLFormElement);
+    const created = await screen.findByRole("heading", {
+      level: 1,
+      name: "Spec des notifications",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(created));
+  });
+});

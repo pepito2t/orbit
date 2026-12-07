@@ -56,10 +56,47 @@ describe("List", () => {
     expect(active && document.getElementById(active)?.textContent).toBe("Item 1");
   });
 
-  it("opens the selected item on Enter", () => {
+  it("renders section headers without making them selectable", () => {
+    const [selected, setSelected] = createSignal(0);
+    render(() => (
+      <List
+        items={["a1", "a2", "b1"]}
+        label="Grouped"
+        selectedIndex={selected()}
+        onSelect={setSelected}
+        sectionOf={(item) => `Groupe ${item[0]?.toUpperCase()}`}
+        renderRow={(item) => <span>{item}</span>}
+      />
+    ));
+    expect(screen.getByText("Groupe A")).toBeTruthy();
+    expect(screen.getByText("Groupe B")).toBeTruthy();
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+    const listbox = screen.getByRole("listbox");
+    fireEvent.keyDown(listbox, { key: "j" });
+    fireEvent.keyDown(listbox, { key: "j" });
+    expect(selected()).toBe(2);
+  });
+
+  it("shows the empty state when there are no items", () => {
+    render(() => (
+      <List
+        items={[]}
+        label="Empty"
+        selectedIndex={0}
+        onSelect={() => {}}
+        renderRow={() => null}
+        empty={<p>Rien ici</p>}
+      />
+    ));
+    expect(screen.getByText("Rien ici")).toBeTruthy();
+  });
+
+  it("opens on Enter, in a new split with Shift+Enter", () => {
     const { listbox, onOpen } = renderList();
     fireEvent.keyDown(listbox, { key: "j" });
     fireEvent.keyDown(listbox, { key: "Enter" });
-    expect(onOpen).toHaveBeenCalledWith(1);
+    expect(onOpen).toHaveBeenCalledWith(1, false);
+    fireEvent.keyDown(listbox, { key: "Enter", shiftKey: true });
+    expect(onOpen).toHaveBeenLastCalledWith(1, true);
   });
 });
