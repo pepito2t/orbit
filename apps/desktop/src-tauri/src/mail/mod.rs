@@ -479,11 +479,7 @@ pub async fn mail_threads(
             Ok(ThreadView {
                 id: thread.id,
                 subject: thread.subject,
-                category: if thread.category == "noise" {
-                    MailCategory::Noise
-                } else {
-                    MailCategory::Signal
-                },
+                category: MailCategory::parse(&thread.category),
                 last_at: rfc3339(thread.last_at),
                 account_email: thread.account_email,
                 people: thread.people,
@@ -568,20 +564,48 @@ pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<()
     Ok(())
 }
 
-/// "Always Signal / always Noise" for this sender, existing threads included.
+impl MailCategory {
+    fn parse(text: &str) -> Self {
+        if text == "noise" {
+            MailCategory::Noise
+        } else {
+            MailCategory::Signal
+        }
+    }
+}
+
+/// "Always Signal / always Noise" for this sender, existing threads included. Returns the
+/// sender's previous rule, so an undo can restore it (or clear it when there was none).
 #[tauri::command]
 #[specta::specta]
 pub async fn set_sender_category(
     store: State<'_, Store>,
     address: String,
     category: MailCategory,
-) -> Result<(), CommandError> {
+) -> Result<Option<MailCategory>, CommandError> {
     if !address.contains('@') {
         return Err(CommandError::invalid("Adresse invalide."));
     }
+    let previous = store.mail().sender_rule(address.trim()).await?;
     store
         .mail()
         .set_sender_rule(address.trim(), category.as_str())
+        .await?;
+    mark_seen(&store).await;
+    Ok(previous.as_deref().map(MailCategory::parse))
+}
+
+/// Undo for a sender who had no rule: the rule goes, the threads go back under `category`.
+#[tauri::command]
+#[specta::specta]
+pub async fn clear_sender_category(
+    store: State<'_, Store>,
+    address: String,
+    category: MailCategory,
+) -> Result<(), CommandError> {
+    store
+        .mail()
+        .clear_sender_rule(address.trim(), category.as_str())
         .await?;
     mark_seen(&store).await;
     Ok(())

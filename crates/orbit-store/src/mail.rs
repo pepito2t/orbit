@@ -350,6 +350,25 @@ async fn back_in_inbox(
     Ok(())
 }
 
+/// Files the stored threads of this sender under `category`, except those where the user wrote.
+async fn refile_sender(
+    transaction: &mut Transaction<'_, Sqlite>,
+    address: &str,
+    category: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE mail_threads SET category = ?
+         WHERE block_id IN (SELECT thread_id FROM mail_messages WHERE from_address = ?)
+           AND NOT EXISTS (SELECT 1 FROM mail_messages m
+                           WHERE m.thread_id = mail_threads.block_id AND m.outgoing = 1)",
+    )
+    .bind(category)
+    .bind(address)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
 /// Hides the conversation as trashed, remembering whether it was archived. `false` if unknown.
 async fn mark_trashed(
     transaction: &mut Transaction<'_, Sqlite>,
@@ -596,16 +615,21 @@ impl SqliteMail {
         .bind(category)
         .execute(&mut *transaction)
         .await?;
-        sqlx::query(
-            "UPDATE mail_threads SET category = ?
-             WHERE block_id IN (SELECT thread_id FROM mail_messages WHERE from_address = ?)
-               AND NOT EXISTS (SELECT 1 FROM mail_messages m
-                               WHERE m.thread_id = mail_threads.block_id AND m.outgoing = 1)",
-        )
-        .bind(category)
-        .bind(&address)
-        .execute(&mut *transaction)
-        .await?;
+        refile_sender(&mut transaction, &address, category).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Forgets the rule for this sender (an undo, when there was none), putting the threads
+    /// already stored back under `category`.
+    pub async fn clear_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
+        let address = address.to_lowercase();
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("DELETE FROM mail_sender_rules WHERE address = ?")
+            .bind(&address)
+            .execute(&mut *transaction)
+            .await?;
+        refile_sender(&mut transaction, &address, category).await?;
         transaction.commit().await?;
         Ok(())
     }

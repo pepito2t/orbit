@@ -905,3 +905,30 @@ async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
     assert!(!store.unread_ids().await.unwrap().contains(&thread));
     assert_eq!(store.mail().oldest_uid(account, "INBOX").await.unwrap(), Some(101));
 }
+
+#[tokio::test]
+async fn clearing_a_sender_rule_forgets_it_and_refiles_the_threads() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .set_sender_rule("Camille@x.com", "noise")
+        .await
+        .unwrap();
+    store
+        .mail()
+        .clear_sender_rule("camille@x.com", "signal")
+        .await
+        .unwrap();
+    assert_eq!(store.mail().sender_rule("camille@x.com").await.unwrap(), None);
+    assert_eq!(
+        store.mail().thread_category(thread).await.unwrap().as_deref(),
+        Some("signal")
+    );
+}

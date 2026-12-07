@@ -188,12 +188,13 @@ export function MailView(props: MailViewProps): JSX.Element {
     const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
     moveAway(thread);
     try {
-      await commands.setSenderCategory(sender.address, target);
+      const previous = await commands.setSenderCategory(sender.address, target);
       notifyDataChanged();
       pushUndo({
         label: `${sender.address} → ${target === "noise" ? "Noise" : "Signal"}`,
         undo: async () => {
-          await commands.setSenderCategory(sender.address, thread.category);
+          if (previous) await commands.setSenderCategory(sender.address, previous);
+          else await commands.clearSenderCategory(sender.address, thread.category);
           hide(thread.id, false);
           notifyDataChanged();
         },

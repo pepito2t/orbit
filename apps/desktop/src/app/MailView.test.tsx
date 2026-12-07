@@ -77,6 +77,36 @@ describe("MailView", () => {
     expect(boxes).toContain("noise");
   });
 
+  it("undoing a refile forgets the sender rule when there was none", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") {
+        const { category } = args as { category: string };
+        return category === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
+      }
+      if (command === "mail_thread") {
+        return [{ outgoing: false, from: { name: "Camille", address: "camille@x.ch" } }];
+      }
+      if (command === "set_sender_category" || command === "clear_sender_category") {
+        calls.push([command, args]);
+      }
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Signal" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    fireEvent.keyDown(list, { key: "m" });
+    await waitFor(() => expect(toast()?.message).toContain("camille@x.ch → Noise"));
+    await undoLast();
+    await waitFor(() =>
+      expect(calls).toEqual([
+        ["set_sender_category", { address: "camille@x.ch", category: "noise" }],
+        ["clear_sender_category", { address: "camille@x.ch", category: "signal" }],
+      ]),
+    );
+  });
+
   it("asks to connect an account when there is none", async () => {
     mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
     render(() => <MailView paneIndex={0} focused={false} />);
