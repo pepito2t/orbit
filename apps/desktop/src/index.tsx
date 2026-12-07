@@ -10,6 +10,7 @@ import { WelcomeScreen } from "./app/WelcomeScreen";
 import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
 import { applyTheme } from "./theme/theme";
+import { OrbitLoader } from "./ui/Feedback";
 
 async function loadStartupError(): Promise<string | null> {
   try {
@@ -35,7 +36,7 @@ async function loadUser(): Promise<OrbitUser | null | undefined> {
 function SignedIn(props: { children: JSX.Element }): JSX.Element {
   const [user, { mutate }] = createResource(loadUser);
   return (
-    <Show when={user.state === "ready"}>
+    <Show when={user.state === "ready"} fallback={<OrbitLoader label="Ouverture d'Orbit…" />}>
       <Show
         when={user() !== null}
         fallback={<WelcomeScreen onSignedIn={(signed) => mutate(signed)} />}
@@ -49,7 +50,10 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 function Root(): JSX.Element {
   const [startupError] = createResource(loadStartupError);
   return (
-    <Show when={startupError.state === "ready"}>
+    <Show
+      when={startupError.state === "ready"}
+      fallback={<OrbitLoader label="Ouverture d'Orbit…" />}
+    >
       <Show
         when={startupError()}
         fallback={

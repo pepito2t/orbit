@@ -3,10 +3,8 @@ import ArrowRight from "lucide-solid/icons/arrow-right";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Search from "lucide-solid/icons/search";
 import { type JSX, Show } from "solid-js";
-import orbitMarkDark from "../assets/orbit-mark-dark.svg";
-import orbitMarkLight from "../assets/orbit-mark-light.svg";
 import { IS_MAC } from "../keymap/keymap";
-import { theme } from "../theme/theme";
+import { OrbitMark } from "../ui/OrbitMark";
 import { Shortcut } from "../ui/Shortcut";
 import { type Block, BlockIcon, displayTitle } from "./blocks";
 import { back, focusedPane, forward } from "./layout";
@@ -34,11 +32,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       data-tauri-drag-region
       class={`flex h-10 shrink-0 items-center gap-2 border-b border-border pr-3 ${IS_MAC ? "pl-20" : "pl-3"}`}
     >
-      <img
-        src={theme() === "dark" ? orbitMarkDark : orbitMarkLight}
-        alt=""
-        class="pointer-events-none mr-1 h-4 w-auto"
-      />
+      <OrbitMark size={16} class="pointer-events-none mr-1 text-text" />
       <button
         type="button"
         class={navButton}

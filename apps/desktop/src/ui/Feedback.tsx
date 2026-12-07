@@ -1,17 +1,24 @@
 import CircleAlert from "lucide-solid/icons/circle-x";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
 import { For, type JSX, Show } from "solid-js";
+import { OrbitMark } from "./OrbitMark";
 
-/** A small turning circle for work in progress; announced once by its label. */
+/** Work in progress: Orbit's mark turning, in the text colour; announced once by its label. */
 export function Spinner(props: { size?: number; label?: string }): JSX.Element {
   return (
-    <LoaderCircle
-      size={props.size ?? 14}
-      class="shrink-0 animate-spin motion-reduce:animate-none"
-      aria-label={props.label}
-      aria-hidden={props.label ? undefined : "true"}
-      role={props.label ? "img" : undefined}
-    />
+    <OrbitMark size={props.size ?? 14} tone="mono" spin label={props.label} class="shrink-0" />
+  );
+}
+
+/** Full-area loading: the mark in colour, turning, with an optional line under it. */
+export function OrbitLoader(props: { label: string; size?: number }): JSX.Element {
+  return (
+    <div
+      role="status"
+      class="flex h-full w-full flex-col items-center justify-center gap-3 text-muted"
+    >
+      <OrbitMark size={props.size ?? 44} spin class="text-text" />
+      <span class="text-xs">{props.label}</span>
+    </div>
   );
 }
 

@@ -75,6 +75,38 @@
 }
 
 @layer components {
+  /* Orbit's mark as a loader: the two orbits turn opposite ways, the core breathes. */
+  .orbit-spin {
+    transform-box: view-box;
+    transform-origin: 512px 512px;
+  }
+
+  .orbit-spin-inner {
+    animation: orbit-turn 1.4s linear infinite;
+  }
+
+  .orbit-spin-outer {
+    animation: orbit-turn 2.6s linear infinite reverse;
+  }
+
+  .orbit-core {
+    transform-box: view-box;
+    transform-origin: 512px 512px;
+    animation: orbit-breathe 1.4s ease-in-out infinite;
+  }
+
+  @keyframes orbit-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes orbit-breathe {
+    50% {
+      transform: scale(0.86);
+    }
+  }
+
   /* Connection guides: small 3D scenes. Under reduced motion they stand still (see base). */
   .guide-stage {
     perspective: 900px;

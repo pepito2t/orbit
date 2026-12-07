@@ -6,6 +6,7 @@ import Lock from "lucide-solid/icons/lock";
 import MousePointer2 from "lucide-solid/icons/mouse-pointer-2";
 import ShieldCheck from "lucide-solid/icons/shield-check";
 import { For, type JSX, Match, Switch } from "solid-js";
+import { OrbitMark } from "../ui/OrbitMark";
 import type { Scene } from "./guides";
 
 const surface = "rounded-xl border border-border bg-elev-1 shadow-2xl";
@@ -209,8 +210,11 @@ function Done(props: { label: string }): JSX.Element {
         style={{ "animation-duration": "6s", "animation-direction": "reverse" }}
       />
       <div class="flex flex-col items-center gap-2">
-        <span class="flex size-16 items-center justify-center rounded-full bg-accent text-accent-contrast shadow-xl">
-          <Check size={32} stroke-width={2.5} />
+        <span class="relative">
+          <OrbitMark size={88} spin class="text-text" />
+          <span class="absolute -right-1 -bottom-1 flex size-7 items-center justify-center rounded-full bg-accent text-accent-contrast shadow-lg">
+            <Check size={16} stroke-width={3} />
+          </span>
         </span>
         <span class="text-xs font-medium">{props.label}</span>
       </div>

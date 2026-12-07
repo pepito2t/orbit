@@ -1,11 +1,9 @@
 import Copy from "lucide-solid/icons/copy";
 import { createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
-import orbitMarkDark from "../assets/orbit-mark-dark.svg";
-import orbitMarkLight from "../assets/orbit-mark-light.svg";
 import { commands, type DeviceCodeView, type OrbitUser } from "../bindings";
-import { theme } from "../theme/theme";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { OrbitMark } from "../ui/OrbitMark";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 
@@ -60,7 +58,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
       <div data-tauri-drag-region class="h-10 shrink-0" />
       <div class="flex flex-1 items-center justify-center p-8">
         <div class="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-          <img src={theme() === "dark" ? orbitMarkDark : orbitMarkLight} alt="" class="size-16" />
+          <OrbitMark size={64} spin={starting()} />
           <div class="flex flex-col gap-2">
             <h1 class="text-2xl font-semibold tracking-tight">Bienvenue dans Orbit</h1>
             <p class="text-muted">
