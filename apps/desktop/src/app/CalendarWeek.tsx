@@ -12,6 +12,20 @@ export function weekStart(day: Date): Date {
   return start;
 }
 
+/** Mirrors `WINDOW_BACK` / `WINDOW_AHEAD` in `src-tauri/src/calendar.rs`: nothing is synced outside. */
+const SYNCED_DAYS_BACK = 7;
+const SYNCED_DAYS_AHEAD = 60;
+
+/** Whether the week starting at `start` overlaps the synced window around `now`. */
+export function weekIsSynced(start: Date, now: Date): boolean {
+  const day = 86_400_000;
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+  return (
+    start.getTime() < now.getTime() + SYNCED_DAYS_AHEAD * day &&
+    end.getTime() > now.getTime() - SYNCED_DAYS_BACK * day
+  );
+}
+
 interface Placed {
   event: EventView;
   top: number;

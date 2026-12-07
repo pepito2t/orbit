@@ -139,6 +139,12 @@ describe("CalendarView", () => {
     expect(new Date(ranges.at(-1) as string).getTime()).toBeGreaterThan(
       new Date(ranges[before - 1] as string).getTime(),
     );
+    for (let step = 0; step < 12; step += 1) fireEvent.keyDown(week, { key: "ArrowRight" });
+    const next = await screen.findByRole("button", { name: "Semaine suivante" });
+    await waitFor(() => expect((next as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByText("Synchronisé de J-7 à J+60")).toBeTruthy();
+    const last = new Date(ranges.at(-1) as string).getTime();
+    expect(last).toBeLessThan(Date.now() + 60 * 86_400_000);
     fireEvent.keyDown(week, { key: "w" });
     await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Agenda"));
     localStorage.removeItem("orbit.calendar.view");

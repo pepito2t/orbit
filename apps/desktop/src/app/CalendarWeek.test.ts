@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
-import { placeDay, weekStart } from "./CalendarWeek";
+import { placeDay, weekIsSynced, weekStart } from "./CalendarWeek";
 
 const timed = (start: Date, end: Date) =>
   ({ id: "e", all_day: false, start: start.toISOString(), end: end.toISOString() }) as EventView;
@@ -37,5 +37,18 @@ describe("week view across a DST change", () => {
     expect(placedEvening?.height).toBe(44);
     expect(placedLate?.top).toBe(23 * 44);
     expect(placedLate?.height).toBe(44);
+  });
+});
+
+describe("synced window", () => {
+  it("allows the weeks overlapping now-7 days to now+60 days only", () => {
+    const now = new Date(2026, 11, 9, 12); // Wednesday
+    const monday = weekStart(now);
+    const shifted = (weeks: number) =>
+      new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7 * weeks);
+    expect(weekIsSynced(shifted(-1), now)).toBe(true);
+    expect(weekIsSynced(shifted(-2), now)).toBe(false);
+    expect(weekIsSynced(shifted(8), now)).toBe(true);
+    expect(weekIsSynced(shifted(9), now)).toBe(false);
   });
 });
