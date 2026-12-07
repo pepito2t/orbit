@@ -11,6 +11,7 @@ import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
 interface Preset {
@@ -190,6 +191,7 @@ function GoogleButton(props: {
     try {
       await commands.connectGoogle(props.email ?? null);
       notifyDataChanged();
+      showSuccess("Compte connecté");
     } catch (failure) {
       console.error("connect_google failed", failure);
       props.onError(message(failure, "La connexion Google a échoué."));
@@ -350,6 +352,7 @@ function OtherAccounts(): JSX.Element {
       // Do not keep the password in memory longer than needed.
       setForm(emptyForm(PRESETS[0] as Preset));
       notifyDataChanged();
+      showSuccess("Compte connecté");
     } catch (failure) {
       console.error("add_mail_account failed", failure);
       setError(message(failure, "Connexion impossible."));
@@ -359,7 +362,7 @@ function OtherAccounts(): JSX.Element {
   };
 
   const server = (kind: "imap" | "smtp") => (
-    <fieldset class="grid grid-cols-[1fr_5rem_7rem] gap-2">
+    <fieldset class="grid grid-cols-[1fr_5rem_8rem] gap-2">
       <legend class="mb-1 text-xs text-muted">
         {kind === "imap" ? "Réception (IMAP)" : "Envoi (SMTP)"}
       </legend>
@@ -391,7 +394,7 @@ function OtherAccounts(): JSX.Element {
           <option value="starttls">STARTTLS</option>
         </Show>
         <Show when={isLocal(form()[`${kind}_host`])}>
-          <option value="plain">Aucune (serveur local)</option>
+          <option value="plain">Aucune (local)</option>
         </Show>
       </select>
     </fieldset>
@@ -399,7 +402,7 @@ function OtherAccounts(): JSX.Element {
 
   return (
     <div class="flex flex-col gap-2">
-      <h3 class="text-xs text-muted">Autres méthodes</h3>
+      <h3 class="text-xs text-muted">Ajouter un compte</h3>
       <div class="flex flex-wrap gap-2">
         <For each={PRESETS}>
           {(choice) => (
