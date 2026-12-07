@@ -1,0 +1,631 @@
+//! Calendar: Google calendars and events kept in a moving window, reminders before events,
+//! and creating or changing one's own events (online only: no offline queue for events).
+
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use orbit_calendar::{CalendarClient, CalendarError, Endpoints, Event, EventInput, When};
+use orbit_core::{OffsetDateTime, Uuid};
+use orbit_mail::Credential;
+use orbit_store::calendar::{CalendarInfo, EventRow, StoredEvent};
+use orbit_store::mail::MailAccount;
+use orbit_store::Store;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+use time::format_description::well_known::Rfc3339;
+use time::Date;
+use tokio::sync::Notify;
+
+use crate::changes::mark_seen;
+use crate::error::CommandError;
+use crate::google::CALENDAR_SCOPE;
+use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
+use crate::mail::MailSecrets;
+use crate::notifications::{self, Delivery, NotificationSettings};
+
+const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
+const REMIND_EVERY: Duration = Duration::from_secs(60);
+const REMIND_BEFORE: time::Duration = time::Duration::minutes(10);
+const WINDOW_BACK: time::Duration = time::Duration::days(7);
+const WINDOW_AHEAD: time::Duration = time::Duration::days(60);
+
+static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+pub fn kick() {
+    WAKE.notify_one();
+}
+
+fn millis(at: OffsetDateTime) -> i64 {
+    (at.unix_timestamp_nanos() / 1_000_000) as i64
+}
+
+fn has_calendar(account: &MailAccount) -> bool {
+    account.auth == AUTH_GOOGLE
+        && account
+            .scopes
+            .split_whitespace()
+            .any(|scope| scope == CALENDAR_SCOPE)
+}
+
+/// Midnight UTC of a date: only orders and filters all-day events, never shown.
+fn date_millis(date: Date) -> i64 {
+    millis(date.midnight().assume_utc())
+}
+
+pub fn row(event: Event) -> EventRow {
+    let (start_at, start_date) = match event.start {
+        When::At(at) => (millis(at), None),
+        When::Date(date) => (date_millis(date), Some(date.to_string())),
+    };
+    let (end_at, end_date) = match event.end {
+        When::At(at) => (millis(at), None),
+        When::Date(date) => (date_millis(date), Some(date.to_string())),
+    };
+    EventRow {
+        all_day: start_date.is_some(),
+        remote_id: event.id,
+        title: event.title,
+        description: event.description,
+        location: event.location,
+        start_at,
+        end_at,
+        start_date,
+        end_date,
+        status: event.status,
+        link: event.link,
+        mine: event.mine,
+        response: event.response,
+        recurring: event.recurring,
+    }
+}
+
+async fn token(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<String, String> {
+    let secrets = app.state::<MailSecrets>().0.clone();
+    let google = app.state::<GoogleState>();
+    match credential_for(store, secrets.as_ref(), &google, account).await? {
+        Credential::OAuth2(token) => Ok(token),
+        Credential::Password(_) => Err("Le calendrier demande une connexion Google.".into()),
+    }
+}
+
+/// One account: its calendars, then the events of the shown ones in the window.
+async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<(), String> {
+    let token = token(store, app, account).await?;
+    let client = CalendarClient::new(&Endpoints::google()).map_err(|error| error.to_string())?;
+    let describe = |error: CalendarError| match error {
+        CalendarError::MissingScope => {
+            "Autorisation calendrier manquante : reconnecte Google.".to_owned()
+        }
+        CalendarError::Unauthorized => {
+            app.state::<GoogleState>().forget(account.id);
+            "Session Google expirée, nouvel essai bientôt.".to_owned()
+        }
+        CalendarError::Network(_) => "Google Agenda injoignable.".to_owned(),
+        other => {
+            tracing::warn!(error = %other, "calendar sync failed");
+            "Erreur de Google Agenda.".to_owned()
+        }
+    };
+    let calendars = client.calendars(&token).await.map_err(describe)?;
+    let infos: Vec<CalendarInfo> = calendars
+        .iter()
+        .map(|calendar| CalendarInfo {
+            remote_id: calendar.id.clone(),
+            name: calendar.summary.clone(),
+            color: calendar.background_color.clone(),
+            is_primary: calendar.primary,
+            writable: calendar.writable(),
+        })
+        .collect();
+    store
+        .calendar()
+        .replace_calendars(account.id, &infos)
+        .await
+        .map_err(|error| error.to_string())?;
+    let now = OffsetDateTime::now_utc();
+    let (from, to) = (now - WINDOW_BACK, now + WINDOW_AHEAD);
+    for calendar in store
+        .calendar()
+        .calendars(Some(account.id))
+        .await
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|calendar| calendar.selected)
+    {
+        let events = client
+            .events(&token, &calendar.remote_id, from, to)
+            .await
+            .map_err(describe)?;
+        let rows: Vec<EventRow> = events.into_iter().map(row).collect();
+        store
+            .calendar()
+            .replace_window(calendar.id, millis(from), millis(to), &rows)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub struct CalendarState {
+    errors: std::sync::Mutex<std::collections::HashMap<Uuid, String>>,
+}
+
+impl CalendarState {
+    fn record(&self, account: Uuid, error: Option<String>) {
+        if let Ok(mut errors) = self.errors.lock() {
+            match error {
+                Some(error) => errors.insert(account, error),
+                None => errors.remove(&account),
+            };
+        }
+    }
+
+    fn error(&self, account: Uuid) -> Option<String> {
+        self.errors
+            .lock()
+            .ok()
+            .and_then(|errors| errors.get(&account).cloned())
+    }
+}
+
+pub fn start(app: &AppHandle) {
+    let sync_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let store = sync_app.state::<Store>().inner().clone();
+        loop {
+            match store.mail().accounts().await {
+                Ok(accounts) => {
+                    for account in accounts.iter().filter(|account| has_calendar(account)) {
+                        let outcome = sync_account(&store, &sync_app, account).await;
+                        sync_app
+                            .state::<CalendarState>()
+                            .record(account.id, outcome.err());
+                    }
+                }
+                Err(error) => tracing::error!(%error, "cannot list accounts for the calendar"),
+            }
+            let _ = tokio::time::timeout(SYNC_EVERY, WAKE.notified()).await;
+        }
+    });
+    let remind_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let store = remind_app.state::<Store>().inner().clone();
+        loop {
+            remind(&remind_app, &store).await;
+            tokio::time::sleep(REMIND_EVERY).await;
+        }
+    });
+}
+
+/// Events starting within the next minutes, announced once each. Only from now on: after a
+/// restart, events already under way are not announced late.
+async fn remind(app: &AppHandle, store: &Store) {
+    let settings: NotificationSettings = match store.setting(notifications::SETTINGS_KEY).await {
+        Ok(settings) => settings,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read notification settings");
+            return;
+        }
+    };
+    if settings.events == Delivery::Muted {
+        return;
+    }
+    let now = OffsetDateTime::now_utc();
+    let upcoming = match store
+        .calendar()
+        .starting_between(millis(now), millis(now + REMIND_BEFORE))
+        .await
+    {
+        Ok(upcoming) => upcoming,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read upcoming events");
+            return;
+        }
+    };
+    for stored in upcoming {
+        let event = &stored.event;
+        let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
+        let title = if minutes <= 1 {
+            "Maintenant".to_owned()
+        } else {
+            format!("Dans {minutes} min")
+        };
+        let body = match &event.location {
+            Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
+            _ => event.title.clone(),
+        };
+        let key = format!(
+            "event:{}:{}:{}",
+            stored.calendar_id, event.remote_id, event.start_at
+        );
+        match store
+            .notifications()
+            .create_once("event", None, &key, &title, &body)
+            .await
+        {
+            Ok(true) if settings.events == Delivery::System && !settings.do_not_disturb => {
+                notifications::show_system(app, &title, &body);
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "cannot store the event reminder"),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct CalendarAccountView {
+    pub account_id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub avatar: Option<String>,
+    /// Signed in with Google and the calendar permission granted.
+    pub enabled: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct CalendarView {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub name: String,
+    pub color: Option<String>,
+    pub primary: bool,
+    pub writable: bool,
+    pub selected: bool,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct EventView {
+    pub calendar_id: Uuid,
+    pub calendar_name: String,
+    pub color: Option<String>,
+    pub account_id: Uuid,
+    pub id: String,
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    /// Timed events: RFC 3339 instants. All-day: `start_date`, `end_date` (exclusive).
+    pub start: Option<String>,
+    pub end: Option<String>,
+    pub all_day: bool,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub link: Option<String>,
+    /// The user's own event: editable and deletable from Orbit.
+    pub editable: bool,
+    pub declined: bool,
+    pub recurring: bool,
+}
+
+fn instant(ms: i64) -> Option<String> {
+    OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000)
+        .ok()
+        .and_then(|at| at.format(&Rfc3339).ok())
+}
+
+impl From<StoredEvent> for EventView {
+    fn from(stored: StoredEvent) -> Self {
+        let event = stored.event;
+        EventView {
+            calendar_id: stored.calendar_id,
+            calendar_name: stored.calendar_name,
+            color: stored.calendar_color,
+            account_id: stored.account_id,
+            start: (!event.all_day).then(|| instant(event.start_at)).flatten(),
+            end: (!event.all_day).then(|| instant(event.end_at)).flatten(),
+            all_day: event.all_day,
+            start_date: event.start_date,
+            end_date: event.end_date,
+            link: event.link,
+            editable: event.mine && stored.writable && !event.recurring,
+            declined: event.response.as_deref() == Some("declined"),
+            recurring: event.recurring,
+            id: event.remote_id,
+            title: event.title,
+            description: event.description,
+            location: event.location,
+        }
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_accounts(
+    store: State<'_, Store>,
+    state: State<'_, CalendarState>,
+) -> Result<Vec<CalendarAccountView>, CommandError> {
+    Ok(store
+        .mail()
+        .accounts()
+        .await?
+        .into_iter()
+        .filter(|account| account.auth == AUTH_GOOGLE)
+        .map(|account| CalendarAccountView {
+            enabled: has_calendar(&account),
+            error: state.error(account.id),
+            account_id: account.id,
+            name: account.name,
+            email: account.email,
+            avatar: account.avatar,
+        })
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn calendars(
+    store: State<'_, Store>,
+    account: Option<Uuid>,
+) -> Result<Vec<CalendarView>, CommandError> {
+    Ok(store
+        .calendar()
+        .calendars(account)
+        .await?
+        .into_iter()
+        .map(|calendar| CalendarView {
+            id: calendar.id,
+            account_id: calendar.account_id,
+            name: calendar.name,
+            color: calendar.color,
+            primary: calendar.is_primary,
+            writable: calendar.writable,
+            selected: calendar.selected,
+        })
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_calendar_shown(
+    store: State<'_, Store>,
+    id: Uuid,
+    shown: bool,
+) -> Result<(), CommandError> {
+    store.calendar().set_selected(id, shown).await?;
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
+/// Events overlapping `[from, to)` (RFC 3339), of every account or one.
+#[tauri::command]
+#[specta::specta]
+pub async fn events(
+    store: State<'_, Store>,
+    from: String,
+    to: String,
+    account: Option<Uuid>,
+) -> Result<Vec<EventView>, CommandError> {
+    let parse = |text: &str| {
+        OffsetDateTime::parse(text, &Rfc3339).map_err(|_| CommandError::invalid("Date invalide."))
+    };
+    Ok(store
+        .calendar()
+        .events_between(millis(parse(&from)?), millis(parse(&to)?), account)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_calendar_now() -> Result<(), CommandError> {
+    kick();
+    Ok(())
+}
+
+/// Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
+/// last day `end_date`, both `YYYY-MM-DD` (inclusive here; Google wants the day after).
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct EventDraft {
+    pub title: String,
+    pub description: Option<String>,
+    pub location: Option<String>,
+    pub all_day: bool,
+    pub start: String,
+    pub end: String,
+}
+
+fn input(draft: &EventDraft) -> Result<EventInput, CommandError> {
+    let invalid = || CommandError::invalid("Dates invalides.");
+    let (start, end) = if draft.all_day {
+        let format = time::macros::format_description!("[year]-[month]-[day]");
+        let start = Date::parse(&draft.start, &format).map_err(|_| invalid())?;
+        let last = Date::parse(&draft.end, &format).map_err(|_| invalid())?;
+        let after = last.next_day().ok_or_else(invalid)?;
+        if last < start {
+            return Err(CommandError::invalid("La fin précède le début."));
+        }
+        (When::Date(start), When::Date(after))
+    } else {
+        let start = OffsetDateTime::parse(&draft.start, &Rfc3339).map_err(|_| invalid())?;
+        let end = OffsetDateTime::parse(&draft.end, &Rfc3339).map_err(|_| invalid())?;
+        if end <= start {
+            return Err(CommandError::invalid("La fin doit suivre le début."));
+        }
+        (When::At(start), When::At(end))
+    };
+    if draft.title.trim().is_empty() {
+        return Err(CommandError::invalid("Donne un titre à l'événement."));
+    }
+    let clean = |text: &Option<String>| {
+        text.as_ref()
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+    };
+    Ok(EventInput {
+        title: draft.title.trim().to_owned(),
+        description: clean(&draft.description),
+        location: clean(&draft.location),
+        start,
+        end,
+    })
+}
+
+fn offline(error: CalendarError) -> CommandError {
+    match error {
+        CalendarError::Network(_) => {
+            CommandError::invalid("Hors ligne : l'événement n'a pas été enregistré.")
+        }
+        CalendarError::MissingScope => {
+            CommandError::invalid("Autorisation calendrier manquante : reconnecte Google.")
+        }
+        CalendarError::NotFound => {
+            CommandError::invalid("Cet événement n'existe plus dans Google Agenda.")
+        }
+        other => CommandError::internal(other),
+    }
+}
+
+async fn calendar_and_token(
+    app: &AppHandle,
+    store: &Store,
+    calendar: Uuid,
+) -> Result<(orbit_store::calendar::StoredCalendar, String), CommandError> {
+    let found = store
+        .calendar()
+        .calendars(None)
+        .await?
+        .into_iter()
+        .find(|known| known.id == calendar)
+        .ok_or(CommandError::NotFound)?;
+    if !found.writable {
+        return Err(CommandError::invalid("Ce calendrier est en lecture seule."));
+    }
+    let account = store.mail().account(found.account_id).await?;
+    let token = token(store, app, &account)
+        .await
+        .map_err(CommandError::invalid)?;
+    Ok((found, token))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn create_event(
+    app: AppHandle,
+    store: State<'_, Store>,
+    calendar: Uuid,
+    draft: EventDraft,
+) -> Result<EventView, CommandError> {
+    let event = input(&draft)?;
+    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
+    let created = client
+        .create(&token, &found.remote_id, &event)
+        .await
+        .map_err(offline)?;
+    let created = row(created);
+    store.calendar().put_event(found.id, &created).await?;
+    mark_seen(&store).await;
+    Ok(store
+        .calendar()
+        .event(found.id, &created.remote_id)
+        .await?
+        .into())
+}
+
+async fn own_event(store: &Store, calendar: Uuid, id: &str) -> Result<StoredEvent, CommandError> {
+    let stored = store.calendar().event(calendar, id).await?;
+    if !stored.event.mine || stored.event.recurring {
+        return Err(CommandError::invalid(
+            "Seuls tes propres événements (non récurrents) se modifient depuis Orbit.",
+        ));
+    }
+    Ok(stored)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn update_event(
+    app: AppHandle,
+    store: State<'_, Store>,
+    calendar: Uuid,
+    id: String,
+    draft: EventDraft,
+) -> Result<EventView, CommandError> {
+    let event = input(&draft)?;
+    own_event(&store, calendar, &id).await?;
+    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
+    let updated = row(client
+        .update(&token, &found.remote_id, &id, &event)
+        .await
+        .map_err(offline)?);
+    store.calendar().put_event(found.id, &updated).await?;
+    mark_seen(&store).await;
+    Ok(store
+        .calendar()
+        .event(found.id, &updated.remote_id)
+        .await?
+        .into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_event(
+    app: AppHandle,
+    store: State<'_, Store>,
+    calendar: Uuid,
+    id: String,
+) -> Result<(), CommandError> {
+    own_event(&store, calendar, &id).await?;
+    let (found, token) = calendar_and_token(&app, &store, calendar).await?;
+    let client = CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)?;
+    match client.delete(&token, &found.remote_id, &id).await {
+        Ok(()) | Err(CalendarError::NotFound) => {}
+        Err(error) => return Err(offline(error)),
+    }
+    store.calendar().remove_event(found.id, &id).await?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn draft(all_day: bool, start: &str, end: &str) -> EventDraft {
+        EventDraft {
+            title: "Vacances".into(),
+            description: Some("  ".into()),
+            location: None,
+            all_day,
+            start: start.into(),
+            end: end.into(),
+        }
+    }
+
+    #[test]
+    fn all_day_events_end_the_day_after_the_last_day() {
+        let event = input(&draft(true, "2026-12-28", "2026-12-30")).unwrap();
+        assert_eq!(event.start, When::Date(time::macros::date!(2026 - 12 - 28)));
+        assert_eq!(event.end, When::Date(time::macros::date!(2026 - 12 - 31)));
+        assert_eq!(event.description, None, "blank text is dropped");
+        assert!(input(&draft(true, "2026-12-30", "2026-12-28")).is_err());
+    }
+
+    #[test]
+    fn timed_events_keep_their_offset_and_must_end_after_they_start() {
+        let event = input(&draft(
+            false,
+            "2026-12-08T14:00:00+01:00",
+            "2026-12-08T15:00:00+01:00",
+        ))
+        .unwrap();
+        assert_eq!(
+            event.start,
+            When::At(time::macros::datetime!(2026-12-08 13:00 UTC))
+        );
+        assert!(input(&draft(
+            false,
+            "2026-12-08T15:00:00+01:00",
+            "2026-12-08T15:00:00+01:00"
+        ))
+        .is_err());
+        assert!(input(&draft(false, "demain", "après")).is_err());
+    }
+}

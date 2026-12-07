@@ -11,8 +11,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Notify;
 
-/// Full IMAP/SMTP access to Gmail, plus who signed in.
-pub const SCOPES: &str = "https://mail.google.com/ openid email profile";
+/// Full IMAP/SMTP access to Gmail, the calendar, plus who signed in.
+pub const SCOPES: &str =
+    "https://mail.google.com/ https://www.googleapis.com/auth/calendar openid email profile";
+pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
@@ -84,6 +86,8 @@ impl AccessToken {
 
 /// No `Debug`: holds tokens.
 pub struct SignedIn {
+    /// Granted permissions, space-separated.
+    pub scopes: String,
     pub refresh_token: String,
     pub access: AccessToken,
     pub email: String,
@@ -113,6 +117,8 @@ struct TokenAnswer {
     access_token: Option<String>,
     expires_in: Option<i64>,
     refresh_token: Option<String>,
+    /// What the user actually granted: they can untick a permission on the consent screen.
+    scope: Option<String>,
     error: Option<String>,
 }
 
@@ -338,6 +344,7 @@ pub async fn sign_in(
     )
     .await?;
     let access = access_from(&answer)?;
+    let scopes = answer.scope.clone().unwrap_or_default();
     let refresh_token = answer.refresh_token.ok_or(GoogleError::NoRefreshToken)?;
 
     let info: UserInfo = http()?
@@ -357,6 +364,7 @@ pub async fn sign_in(
         None => None,
     };
     Ok(SignedIn {
+        scopes,
         refresh_token,
         access,
         email,
@@ -389,7 +397,7 @@ mod tests {
                         && request.contains("code_verifier=")
                         && request.contains("client_secret=s3cret")
                     {
-                        r#"{"access_token":"ya29.a","expires_in":3599,"refresh_token":"1//r"}"#
+                        r#"{"access_token":"ya29.a","expires_in":3599,"refresh_token":"1//r","scope":"https://mail.google.com/ openid"}"#
                             .to_owned()
                     } else {
                         r#"{"access_token":"ya29.b","expires_in":3599}"#.to_owned()
@@ -486,6 +494,10 @@ mod tests {
         assert_eq!(signed.email, "me@gmail.com");
         assert_eq!(signed.name.as_deref(), Some("Thomas"));
         assert_eq!(signed.refresh_token, "1//r");
+        assert_eq!(
+            signed.scopes, "https://mail.google.com/ openid",
+            "what was granted, not asked"
+        );
         assert_eq!(signed.access.token, "ya29.a");
         assert!(signed.access.is_fresh());
 

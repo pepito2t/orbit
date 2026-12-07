@@ -1,4 +1,5 @@
 mod account;
+mod calendar;
 mod changes;
 mod commands;
 mod docs;
@@ -81,6 +82,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
         sync::sync_status,
         sync::set_sync_url,
         sync::sync_now,
+        calendar::calendar_accounts,
+        calendar::calendars,
+        calendar::set_calendar_shown,
+        calendar::events,
+        calendar::sync_calendar_now,
+        calendar::create_event,
+        calendar::update_event,
+        calendar::delete_event,
     ])
 }
 
@@ -150,6 +159,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(mail::credentials::GoogleState::default())
         .manage(account::GitHubState::default())
         .manage(sync::SyncState::default())
+        .manage(calendar::CalendarState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))
@@ -166,6 +176,7 @@ pub fn run() -> anyhow::Result<()> {
                     changes::start_polling(app.handle());
                     mail::start(app.handle());
                     sync::start(app.handle());
+                    calendar::start(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

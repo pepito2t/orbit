@@ -1,0 +1,189 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+use orbit_core::{OffsetDateTime, Uuid};
+use orbit_store::calendar::{CalendarInfo, EventRow};
+use orbit_store::mail::{Endpoint, MailAccount};
+use orbit_store::Store;
+
+async fn setup() -> (Store, Uuid) {
+    let store = Store::in_memory().await.unwrap();
+    let endpoint = || Endpoint {
+        host: "imap.gmail.com".into(),
+        port: 993,
+        security: "tls".into(),
+    };
+    let account = MailAccount {
+        id: Uuid::now_v7(),
+        name: "Thomas".into(),
+        email: "me@gmail.com".into(),
+        username: "me@gmail.com".into(),
+        imap: endpoint(),
+        smtp: endpoint(),
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+        auth: "google".into(),
+        avatar: None,
+        scopes: "https://www.googleapis.com/auth/calendar".into(),
+    };
+    store.mail().add_account(&account).await.unwrap();
+    (store, account.id)
+}
+
+fn calendar(remote: &str, primary: bool) -> CalendarInfo {
+    CalendarInfo {
+        remote_id: remote.into(),
+        name: remote.into(),
+        color: None,
+        is_primary: primary,
+        writable: true,
+    }
+}
+
+fn event(id: &str, start: i64, end: i64) -> EventRow {
+    EventRow {
+        remote_id: id.into(),
+        title: id.into(),
+        description: None,
+        location: None,
+        start_at: start,
+        end_at: end,
+        all_day: false,
+        start_date: None,
+        end_date: None,
+        status: "confirmed".into(),
+        link: None,
+        mine: true,
+        response: None,
+        recurring: false,
+    }
+}
+
+#[tokio::test]
+async fn a_refresh_replaces_the_window_and_keeps_the_rest() {
+    let (store, account) = setup().await;
+    store
+        .calendar()
+        .replace_calendars(account, &[calendar("me@gmail.com", true)])
+        .await
+        .unwrap();
+    let id = store.calendar().calendars(None).await.unwrap()[0].id;
+
+    store
+        .calendar()
+        .replace_window(
+            id,
+            0,
+            1_000,
+            &[event("old", 100, 200), event("moved", 300, 400)],
+        )
+        .await
+        .unwrap();
+    store
+        .calendar()
+        .put_event(id, &event("later", 5_000, 6_000))
+        .await
+        .unwrap();
+    // Google now returns only "old": "moved" was deleted or moved out of the window.
+    store
+        .calendar()
+        .replace_window(id, 0, 1_000, &[event("old", 100, 250)])
+        .await
+        .unwrap();
+    let titles: Vec<String> = store
+        .calendar()
+        .events_between(0, 10_000, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.event.title)
+        .collect();
+    assert_eq!(titles, ["old", "later"]);
+}
+
+#[tokio::test]
+async fn hidden_calendars_and_declined_or_cancelled_events_stay_quiet() {
+    let (store, account) = setup().await;
+    store
+        .calendar()
+        .replace_calendars(
+            account,
+            &[calendar("me@gmail.com", true), calendar("fériés", false)],
+        )
+        .await
+        .unwrap();
+    let calendars = store.calendar().calendars(Some(account)).await.unwrap();
+    assert!(calendars[0].is_primary, "primary first");
+    let (main, holidays) = (calendars[0].id, calendars[1].id);
+
+    let mut declined = event("declined", 1_000, 2_000);
+    declined.response = Some("declined".into());
+    let mut cancelled = event("cancelled", 1_000, 2_000);
+    cancelled.status = "cancelled".into();
+    let mut all_day = event("all-day", 0, 86_400_000);
+    all_day.all_day = true;
+    all_day.start_date = Some("1970-01-01".into());
+    all_day.end_date = Some("1970-01-02".into());
+    store
+        .calendar()
+        .replace_window(
+            main,
+            0,
+            100_000,
+            &[event("meeting", 1_000, 2_000), declined, cancelled, all_day],
+        )
+        .await
+        .unwrap();
+    store
+        .calendar()
+        .replace_window(holidays, 0, 100_000, &[event("holiday", 1_500, 2_500)])
+        .await
+        .unwrap();
+    store
+        .calendar()
+        .set_selected(holidays, false)
+        .await
+        .unwrap();
+
+    let reminders: Vec<String> = store
+        .calendar()
+        .starting_between(0, 10_000)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.event.title)
+        .collect();
+    assert_eq!(
+        reminders,
+        ["meeting"],
+        "no all-day, declined, cancelled or hidden calendar"
+    );
+    let shown: Vec<String> = store
+        .calendar()
+        .events_between(0, 100_000, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.event.title)
+        .collect();
+    assert_eq!(
+        shown,
+        ["all-day", "declined", "meeting"],
+        "all-day first; cancelled and hidden left out"
+    );
+
+    // A calendar gone from Google leaves with its events; removing the account clears all.
+    store
+        .calendar()
+        .replace_calendars(account, &[calendar("me@gmail.com", true)])
+        .await
+        .unwrap();
+    assert_eq!(store.calendar().calendars(None).await.unwrap().len(), 1);
+    store.mail().remove_account(account).await.unwrap();
+    assert!(store
+        .calendar()
+        .events_between(0, 100_000, None)
+        .await
+        .unwrap()
+        .is_empty());
+}

@@ -471,6 +471,7 @@ mod tests {
             last_error: None,
             auth: "password".into(),
             avatar: None,
+            scopes: String::new(),
         };
         store.mail().add_account(&account).await.unwrap();
         let config = server_config(&account.imap, &account.username, &secret());

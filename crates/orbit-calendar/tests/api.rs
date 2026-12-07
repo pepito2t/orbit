@@ -27,7 +27,7 @@ async fn fake_google(seen: Seen) -> String {
                     ),
                 );
             }
-            let first = query.get("pageToken").is_none();
+            let first = !query.contains_key("pageToken");
             (
                 StatusCode::OK,
                 Json(if first {
@@ -47,7 +47,7 @@ async fn fake_google(seen: Seen) -> String {
                     "list {calendar} single={}",
                     query.get("singleEvents").cloned().unwrap_or_default()
                 ));
-                Json(if query.get("pageToken").is_none() {
+                Json(if !query.contains_key("pageToken") {
                     json!({ "items": [
                         { "id": "e1", "summary": "Point budget", "status": "confirmed",
                           "start": { "dateTime": "2026-12-08T14:00:00+01:00" }, "end": { "dateTime": "2026-12-08T15:00:00+01:00" },

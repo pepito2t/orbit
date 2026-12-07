@@ -235,6 +235,7 @@ pub async fn connect_google(
                 last_error: None,
                 auth: AUTH_GOOGLE.into(),
                 avatar: signed.picture.clone(),
+                scopes: signed.scopes.clone(),
             };
             store.mail().add_account(&account).await?;
             account
@@ -246,11 +247,17 @@ pub async fn connect_google(
         .map_err(CommandError::internal)?;
     store
         .mail()
-        .set_account_auth(account.id, AUTH_GOOGLE, signed.picture.as_deref())
+        .set_account_auth(
+            account.id,
+            AUTH_GOOGLE,
+            signed.picture.as_deref(),
+            Some(&signed.scopes),
+        )
         .await?;
     google_state.remember(account.id, signed.access);
     mark_seen(&store).await;
     kick();
+    crate::calendar::kick();
     Ok(store.mail().account(account.id).await?.into())
 }
 

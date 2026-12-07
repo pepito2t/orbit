@@ -28,6 +28,7 @@ async fn setup() -> (Store, Uuid) {
         last_error: None,
         auth: "password".into(),
         avatar: None,
+        scopes: String::new(),
     };
     store.mail().add_account(&account).await.unwrap();
     for (role, name) in [("inbox", "INBOX"), ("archive", "Archive")] {
@@ -438,7 +439,7 @@ async fn switching_to_google_sign_in_keeps_the_conversations() {
     assert_eq!(found.id, account);
     store
         .mail()
-        .set_account_auth(account, "google", Some("data:image/png;base64,AA"))
+        .set_account_auth(account, "google", Some("data:image/png;base64,AA"), None)
         .await
         .unwrap();
     let updated = store.mail().account(account).await.unwrap();

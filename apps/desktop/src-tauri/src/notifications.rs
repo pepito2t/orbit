@@ -29,6 +29,8 @@ pub struct NotificationSettings {
     pub task_due: Delivery,
     /// New unread Signal mail; Noise never notifies.
     pub mail: Delivery,
+    /// Calendar events, a few minutes before they start.
+    pub events: Delivery,
     /// No system notifications at all; the center still collects them.
     pub do_not_disturb: bool,
 }

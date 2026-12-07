@@ -374,6 +374,7 @@ pub async fn add_mail_account(
         last_error: None,
         auth: AUTH_PASSWORD.into(),
         avatar: None,
+        scopes: String::new(),
     };
     let credential = Credential::Password(input.password.clone());
     let imap = server_config(&account.imap, &account.username, &credential);
@@ -398,7 +399,7 @@ pub async fn add_mail_account(
             .map_err(CommandError::internal)?;
         store
             .mail()
-            .set_account_auth(existing.id, AUTH_PASSWORD, None)
+            .set_account_auth(existing.id, AUTH_PASSWORD, None, None)
             .await?;
         kick();
         return Ok(store.mail().account(existing.id).await?.into());

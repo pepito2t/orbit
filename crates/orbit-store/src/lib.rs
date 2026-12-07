@@ -1,6 +1,7 @@
 //! SQLite adapter: implements the `orbit_core::ports` traits on top of sqlx.
 
 mod blocks;
+pub mod calendar;
 mod codec;
 mod docs;
 mod error;
@@ -184,6 +185,10 @@ impl Store {
 
     pub fn docs(&self) -> SqliteDocs {
         SqliteDocs::new(self.pool.clone())
+    }
+
+    pub fn calendar(&self) -> calendar::SqliteCalendar {
+        calendar::SqliteCalendar::new(self.pool.clone())
     }
 
     pub fn mail(&self) -> SqliteMail {

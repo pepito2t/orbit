@@ -14,6 +14,7 @@ tauri-build.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+orbit-calendar = { path = "../../../crates/orbit-calendar" }
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-docs.workspace = true
 orbit-mail = { path = "../../../crates/orbit-mail" }

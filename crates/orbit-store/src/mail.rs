@@ -33,6 +33,8 @@ pub struct MailAccount {
     /// "password" or "google".
     pub auth: String,
     pub avatar: Option<String>,
+    /// Google permissions granted at sign-in, space-separated.
+    pub scopes: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -168,6 +170,7 @@ struct AccountRow {
     last_error: Option<String>,
     auth: String,
     avatar: Option<String>,
+    scopes: String,
 }
 
 fn port(value: i64) -> Result<u16, StoreError> {
@@ -204,6 +207,7 @@ impl AccountRow {
             last_error: self.last_error,
             auth: self.auth,
             avatar: self.avatar,
+            scopes: self.scopes,
         })
     }
 }
@@ -357,13 +361,16 @@ impl SqliteMail {
         id: Uuid,
         auth: &str,
         avatar: Option<&str>,
+        scopes: Option<&str>,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "UPDATE mail_accounts SET auth = ?, avatar = coalesce(?, avatar), last_error = NULL
+            "UPDATE mail_accounts SET auth = ?, avatar = coalesce(?, avatar), last_error = NULL,
+                 scopes = coalesce(?, scopes)
              WHERE id = ?",
         )
         .bind(auth)
         .bind(avatar)
+        .bind(scopes)
         .bind(id.to_string())
         .execute(&self.pool)
         .await?;
