@@ -33,6 +33,8 @@ pub struct UserView {
 /// No `Debug`: holds tokens.
 #[derive(Serialize)]
 pub struct Session {
+    /// This server's database: when it changes, devices reset their sync state.
+    instance: Uuid,
     access_token: String,
     expires_in: u64,
     refresh_token: String,
@@ -151,7 +153,11 @@ async fn open_session(
     .bind(now + config.refresh_ttl)
     .execute(&mut *executor)
     .await?;
+    let (instance,): (Uuid,) = sqlx::query_as("SELECT id FROM instance")
+        .fetch_one(&mut *executor)
+        .await?;
     Ok(Session {
+        instance,
         access_token,
         expires_in: config.access_ttl.as_secs(),
         refresh_token,

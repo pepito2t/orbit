@@ -12,7 +12,14 @@ use serde_json::Value;
 use crate::SyncError;
 
 pub const VAULT_NOTE: &str = "vault_note";
-const PUSH_BATCH: usize = 100;
+fn note_size(item: &Outgoing) -> usize {
+    item.change
+        .fields
+        .as_ref()
+        .and_then(|fields| fields.get("markdown"))
+        .and_then(Value::as_str)
+        .map_or(64, |text| text.len() + item.path.len() + 64)
+}
 
 /// A vault mounted on this device. Devices recognise the same vault by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,7 +205,23 @@ pub(crate) async fn push(
     let (mut pushed, mut refused) = (0, false);
     for vault in vaults {
         let pending = outgoing(store, vault).await?;
-        for batch in pending.chunks(PUSH_BATCH) {
+        let mut start = 0;
+        while start < pending.len() {
+            // As many notes as fit in one request.
+            let mut bytes = 0;
+            let mut end = start;
+            while end < pending.len()
+                && (end == start || bytes + note_size(&pending[end]) <= crate::MAX_BATCH_BYTES)
+            {
+                bytes += note_size(&pending[end]);
+                end += 1;
+            }
+            let batch = &pending[start..end];
+            start = end;
+            if batch.len() == 1 && note_size(&batch[0]) > crate::MAX_BATCH_BYTES {
+                tracing::warn!(path = %batch[0].path, "note too big to sync");
+                continue;
+            }
             let changes: Vec<Change> = batch.iter().map(|item| item.change.clone()).collect();
             let results = client.push(access, &changes).await?;
             for (item, result) in batch.iter().zip(results) {

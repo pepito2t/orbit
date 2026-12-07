@@ -15,6 +15,39 @@ use time::OffsetDateTime;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const PUSH_BATCH: u32 = 200;
+/// The server takes 16 MB per request; stay well under it.
+pub(crate) const MAX_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
+fn size_of(change: &Change) -> usize {
+    change
+        .fields
+        .as_ref()
+        .and_then(|fields| serde_json::to_string(fields).ok())
+        .map_or(64, |text| text.len() + change.key.len() + 64)
+}
+
+/// Consecutive slices of `changes` under `MAX_BATCH_BYTES` each. A change too big to ever be
+/// sent is left out (and stays pending), with a warning.
+pub(crate) fn byte_batches(changes: &[Change]) -> Vec<Vec<Change>> {
+    let mut batches: Vec<Vec<Change>> = Vec::new();
+    let mut bytes = 0;
+    for change in changes {
+        let size = size_of(change);
+        if size > MAX_BATCH_BYTES {
+            tracing::warn!(entity = %change.entity, key = %change.key, size, "too big to sync");
+            continue;
+        }
+        if batches.is_empty() || bytes + size > MAX_BATCH_BYTES {
+            batches.push(Vec::new());
+            bytes = 0;
+        }
+        bytes += size;
+        if let Some(batch) = batches.last_mut() {
+            batch.push(change.clone());
+        }
+    }
+    batches
+}
 const PULL_PAGE: i64 = 500;
 /// Rounds of push / pull while docs keep being refused (someone else edits them too).
 const MAX_ROUNDS: usize = 5;
@@ -56,6 +89,8 @@ pub struct RemoteUser {
 /// No `Debug`: holds tokens.
 #[derive(Clone)]
 pub struct Session {
+    /// The server's database; with the user, what this device's sync state belongs to.
+    pub instance: String,
     pub access_token: String,
     pub expires_at: OffsetDateTime,
     pub refresh_token: String,
@@ -63,6 +98,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// Server database and user: sync state agreed under another identity is reset.
+    pub fn identity(&self) -> String {
+        format!("{}/{}", self.instance, self.user.id)
+    }
+
     /// Good for at least another minute.
     pub fn is_fresh(&self) -> bool {
         self.expires_at - time::Duration::minutes(1) > OffsetDateTime::now_utc()
@@ -71,6 +111,7 @@ impl Session {
 
 #[derive(Deserialize)]
 struct SessionAnswer {
+    instance: String,
     access_token: String,
     expires_in: i64,
     refresh_token: String,
@@ -80,6 +121,7 @@ struct SessionAnswer {
 impl From<SessionAnswer> for Session {
     fn from(answer: SessionAnswer) -> Self {
         Session {
+            instance: answer.instance,
             access_token: answer.access_token,
             expires_at: OffsetDateTime::now_utc() + time::Duration::seconds(answer.expires_in),
             refresh_token: answer.refresh_token,
@@ -287,30 +329,38 @@ pub struct SyncReport {
 pub async fn sync_once(
     store: &Store,
     client: &SyncClient,
-    access: &str,
+    session: &Session,
     vaults: &[VaultDir],
 ) -> Result<SyncReport, SyncError> {
+    let access = session.access_token.as_str();
+    let identity = session.identity();
+    if store.sync().begin_session(&identity).await? {
+        tracing::info!("new server or user: sync state reset, everything is sent again");
+    }
     let mut report = SyncReport::default();
     vaults::first_pull(store, client, access, vaults).await?;
     for _ in 0..MAX_ROUNDS {
         let mut refused = false;
         loop {
-            let changes = store.sync().changes(PUSH_BATCH).await?;
-            if changes.is_empty() {
+            let pending = store.sync().changes(PUSH_BATCH).await?;
+            let batches = byte_batches(&pending);
+            if batches.is_empty() {
                 break;
             }
-            let results = client.push(access, &changes).await?;
-            for (change, result) in changes.iter().zip(results) {
-                match result {
-                    Some(record) => {
-                        store.sync().acknowledge(change, &record).await?;
-                        // Deleted elsewhere while edited here: the delete won, apply it.
-                        if record.data.is_none() && change.fields.is_some() {
-                            store.sync().apply(std::slice::from_ref(&record)).await?;
+            for changes in batches {
+                let results = client.push(access, &changes).await?;
+                for (change, result) in changes.iter().zip(results) {
+                    match result {
+                        Some(record) => {
+                            store.sync().acknowledge(change, &record).await?;
+                            // Deleted elsewhere while edited here: the delete won, apply it.
+                            if record.data.is_none() && change.fields.is_some() {
+                                store.sync().apply(std::slice::from_ref(&record)).await?;
+                            }
+                            report.pushed += 1;
                         }
-                        report.pushed += 1;
+                        None => refused = true,
                     }
-                    None => refused = true,
                 }
             }
             if refused {
@@ -321,7 +371,7 @@ pub async fn sync_once(
         report.pushed += pushed;
         refused |= vault_refused;
         loop {
-            let since = store.sync().cursor(client.base()).await?;
+            let since = store.sync().cursor(&identity).await?;
             let (records, more) = client.pull(access, since).await?;
             if let Some(last) = records.last().map(|record| record.seq) {
                 let (notes, rest): (Vec<RemoteRecord>, Vec<RemoteRecord>) = records
@@ -330,7 +380,7 @@ pub async fn sync_once(
                     .partition(|record| record.entity == VAULT_NOTE);
                 store.sync().apply(&rest).await?;
                 vaults::apply(store, vaults, &notes).await?;
-                store.sync().set_cursor(client.base(), last).await?;
+                store.sync().set_cursor(&identity, last).await?;
                 report.pulled += records.len();
             }
             if !more {
@@ -343,4 +393,44 @@ pub async fn sync_once(
     }
     tracing::warn!("docs still refused after several rounds; next sync continues");
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn change(key: &str, bytes: usize) -> Change {
+        let mut fields = Fields::new();
+        fields.insert("markdown".into(), Value::String("x".repeat(bytes)));
+        Change {
+            entity: "doc".into(),
+            key: key.into(),
+            version: 1,
+            fields: Some(fields),
+            base_seq: Some(0),
+            full: true,
+        }
+    }
+
+    #[test]
+    fn batches_stay_under_the_request_cap() {
+        let three = [
+            change("a", 5_000_000),
+            change("b", 5_000_000),
+            change("c", 10),
+        ];
+        let sizes: Vec<usize> = byte_batches(&three).iter().map(Vec::len).collect();
+        assert_eq!(sizes, vec![1, 2]);
+        let too_big = [change("huge", 9_000_000), change("ok", 10)];
+        let kept: Vec<String> = byte_batches(&too_big)
+            .concat()
+            .into_iter()
+            .map(|c| c.key)
+            .collect();
+        assert_eq!(
+            kept,
+            vec!["ok"],
+            "an oversized change is left pending, not sent"
+        );
+    }
 }

@@ -21,10 +21,15 @@ Phase 3 : plusieurs appareils, hors ligne d'abord, un serveur auto-hébergé (Do
   - **tags** : uniques par nom ; deux créations du même nom se fondent dans celui au plus petit id, partout.
   - les liens vers un block non synchronisé (mail) ne partent pas.
 - **Coffres (Orbit Cloud)** : chaque appareil garde ses fichiers `.md` ; le texte passe par le serveur (même règle que les docs : version vérifiée). Un fichier modifié des deux côtés n'est jamais écrasé : l'autre version arrive à côté, « Note (conflit).md ». Supprimé ailleurs : déplacé dans `.trash/` du coffre (convention Obsidian). Un coffre est reconnu par son nom ; un appareil qui le monte pour la première fois récupère toutes ses notes. Les chemins venant du serveur sont validés (relatifs, sans `..`, sans dossier caché, `.md`) : rien ne s'écrit hors du coffre.
+- **Identité de synchro** : le serveur renvoie l'id de sa base (`instance`) avec chaque session. L'état convenu (bases, alias de tags, curseur) appartient au couple instance + utilisateur ; s'il change (autre serveur, base effacée, autre compte GitHub), il est remis à zéro et tout est renvoyé en entier.
+- **Taille des envois** : lots de 8 Mo au plus (le serveur accepte 16 Mo) ; un élément plus gros reste en attente, signalé dans les logs.
 - **Sans serveur configuré**, rien ne change : l'app fonctionne seule.
 - **Serveur** : Axum + Postgres, limites de débit (auth plus stricte), corps ≤ 16 Mo, en-têtes de sécurité, pas de CORS (aucun navigateur client), secrets par variables d'environnement, image distroless non-root.
 
 ## Limites
+
+- Le crate `loro` tire `heapless`, signalé « unsound » par RustSec sur des API (`SortedLinkedList::zeroize`, `Deque` via `TryFrom`) que Loro n'utilise a priori pas ; à surveiller.
+- Un autre utilisateur GitHub sur le même appareil voit l'espace local existant et le synchronise vers son compte : à trancher (espaces séparés par utilisateur ou non).
 
 - Les mentions `orbit://` vers une note de coffre ne suivent pas d'un appareil à l'autre (les ids de block des notes sont propres à chaque appareil ; les wikilinks, eux, marchent).
 - Après une fusion de doc, la copie Markdown (recherche, MCP) reste celle de l'appareil jusqu'au prochain enregistrement par l'éditeur.

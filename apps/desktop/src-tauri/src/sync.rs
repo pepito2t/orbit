@@ -142,7 +142,7 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 })
                 .collect()
         };
-        match sync_once(&store, &client, &session.access_token, &vaults).await {
+        match sync_once(&store, &client, &session, &vaults).await {
             // Revoked meanwhile: forget it, the next round signs in again.
             Err(SyncError::SignedOut) => {
                 state.set_session(None);

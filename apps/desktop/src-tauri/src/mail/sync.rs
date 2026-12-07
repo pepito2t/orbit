@@ -486,7 +486,11 @@ mod tests {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         let first = sync_account(&store, &account, &secret()).await.unwrap();
         assert!(first.fresh.is_empty(), "the first sync announces nothing");
-        let threads = store.mail().threads("signal", false, None, 500).await.unwrap();
+        let threads = store
+            .mail()
+            .threads("signal", false, None, 500)
+            .await
+            .unwrap();
         let budget = threads
             .iter()
             .find(|t| t.subject == format!("Budget {run}"))

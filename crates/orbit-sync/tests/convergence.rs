@@ -25,13 +25,37 @@ async fn serve(router: Router) -> String {
     format!("http://{address}")
 }
 
+fn database_url() -> String {
+    std::env::var("ORBIT_TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://orbit:orbit-test-only@localhost:55432/orbit_test".into())
+}
+
 /// A server whose fake GitHub knows one user, with one token per device.
 async fn start() -> (SyncClient, String, String) {
-    let url = std::env::var("ORBIT_TEST_DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://orbit:orbit-test-only@localhost:55432/orbit_test".into());
+    start_on(&database_url()).await
+}
+
+/// A brand-new database next to the test one: another server, as after a wipe or a move.
+async fn fresh_database() -> String {
+    let admin = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&database_url())
+        .await
+        .unwrap();
+    let name = format!("orbit_fresh_{}", Uuid::now_v7().simple());
+    sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+        .execute(&admin)
+        .await
+        .unwrap();
+    let base = database_url();
+    let (prefix, _) = base.rsplit_once('/').unwrap();
+    format!("{prefix}/{name}")
+}
+
+async fn start_on(url: &str) -> (SyncClient, String, String) {
     let pool = PgPoolOptions::new()
         .max_connections(5)
-        .connect(&url)
+        .connect(url)
         .await
         .unwrap();
     orbit_server::migrate(&pool).await.unwrap();
@@ -84,19 +108,19 @@ fn now() -> OffsetDateTime {
 
 struct Device {
     store: Store,
-    access: String,
+    session: orbit_sync::Session,
 }
 
 async fn device(client: &SyncClient, github_token: &str) -> Device {
     let session = client.sign_in(github_token).await.unwrap();
     Device {
         store: Store::in_memory().await.unwrap(),
-        access: session.access_token,
+        session,
     }
 }
 
 async fn sync(device: &Device, client: &SyncClient) {
-    sync_once(&device.store, client, &device.access, &[])
+    sync_once(&device.store, client, &device.session, &[])
         .await
         .unwrap();
 }
@@ -249,9 +273,9 @@ async fn a_large_workspace_arrives_in_pages() {
             .await
             .unwrap();
     }
-    let report = sync_once(&a.store, &client, &a.access, &[]).await.unwrap();
+    let report = sync_once(&a.store, &client, &a.session, &[]).await.unwrap();
     assert_eq!(report.pushed, 1_200);
-    let report = sync_once(&b.store, &client, &b.access, &[]).await.unwrap();
+    let report = sync_once(&b.store, &client, &b.session, &[]).await.unwrap();
     assert_eq!(report.pulled, 1_200, "three pages of up to 500");
     assert_eq!(
         b.store.blocks().list(None, 10_000).await.unwrap().len(),
@@ -306,13 +330,17 @@ async fn vault_notes_travel_and_nothing_is_lost() {
     let b = device(&client, &token_b).await;
     let (va, vb) = (vault("a"), vault("b"));
     let round = |device: &Device, vault: &orbit_sync::VaultDir| {
-        let (store, access, vault, client) = (
+        let (store, session, vault, client) = (
             device.store.clone(),
-            device.access.clone(),
+            device.session.clone(),
             vault.clone(),
             client.clone(),
         );
-        async move { sync_once(&store, &client, &access, &[vault]).await.unwrap() }
+        async move {
+            sync_once(&store, &client, &session, &[vault])
+                .await
+                .unwrap()
+        }
     };
 
     edit(&va, "Projets/Plan.md", "# Plan\n");
@@ -364,4 +392,36 @@ async fn vault_notes_travel_and_nothing_is_lost() {
     for dir in [&va, &vb, &vc] {
         std::fs::remove_dir_all(&dir.root).ok();
     }
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn moving_to_an_empty_server_sends_everything_again() {
+    let (first, token_a, _) = start().await;
+    let a = device(&first, &token_a).await;
+    let task = Block::new(BlockKind::Task, "Préparer le budget", now());
+    a.store.blocks().insert(&task).await.unwrap();
+    sync(&a, &first).await;
+    let mut renamed = a.store.blocks().get(task.id).await.unwrap().unwrap();
+    renamed.rename("Préparer le budget Q1", now());
+    a.store.blocks().update(&renamed).await.unwrap();
+
+    // Same device, another (empty) server: its records must arrive whole, not as diffs.
+    let (second, token_a2, token_b2) = start_on(&fresh_database().await).await;
+    let a_moved = Device {
+        store: a.store.clone(),
+        session: second.sign_in(&token_a2).await.unwrap(),
+    };
+    sync(&a_moved, &second).await;
+    let b = device(&second, &token_b2).await;
+    sync(&b, &second).await;
+    let arrived = b
+        .store
+        .blocks()
+        .get(task.id)
+        .await
+        .unwrap()
+        .expect("arrived on the new server");
+    assert_eq!(arrived.kind, BlockKind::Task);
+    assert_eq!(arrived.title, "Préparer le budget Q1");
 }

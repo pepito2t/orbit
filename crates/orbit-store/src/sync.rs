@@ -297,65 +297,80 @@ impl SqliteSync {
     /// or have nothing new are cleared on the way.
     pub async fn changes(&self, limit: u32) -> Result<Vec<Change>, StoreError> {
         let mut transaction = self.pool.begin().await?;
-        let entries: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT entity, key, version FROM sync_outbox
-             ORDER BY CASE entity WHEN 'tag' THEN 0 WHEN 'block' THEN 1 ELSE 2 END
-             LIMIT ?",
-        )
-        .bind(limit)
-        .fetch_all(&mut *transaction)
-        .await?;
         let mut changes = Vec::new();
-        for (entity, key, version) in entries {
-            let base = base_of(&mut transaction, &entity, &key).await?;
-            let change = match read_local(&mut transaction, &entity, &key).await? {
-                Local::Hold => continue,
-                Local::Skip => None,
-                // Deleted before ever reaching the server: nothing to tell it.
-                Local::Missing if base.as_ref().is_none_or(|(data, _)| data.is_none()) => None,
-                Local::Missing => Some(Change {
-                    entity: entity.clone(),
-                    key: key.clone(),
-                    version,
-                    fields: None,
-                    base_seq: base.as_ref().map(|(_, seq)| *seq),
-                    full: false,
-                }),
-                Local::Fields(current) if entity == DOC => Some(Change {
-                    entity: entity.clone(),
-                    key: key.clone(),
-                    version,
-                    fields: Some(current),
-                    base_seq: Some(base.as_ref().map_or(0, |(_, seq)| *seq)),
-                    full: true,
-                }),
-                Local::Fields(current) => {
-                    let base_fields = base.as_ref().and_then(|(data, _)| data.as_ref());
-                    let diff = changed_fields(&current, base_fields);
-                    // A record that exists here but not (or no more) on the server is sent
-                    // whole, even with no field changed (a re-created property, a tag link).
-                    (base_fields.is_none() || !diff.is_empty()).then(|| Change {
+        // Entries kept but not sent (held docs) are stepped over; skipped ones are deleted.
+        // Read on until there are `limit` real changes or the outbox is done.
+        let mut held: u32 = 0;
+        loop {
+            let entries: Vec<(String, String, i64)> = sqlx::query_as(
+                "SELECT entity, key, version FROM sync_outbox
+             ORDER BY CASE entity WHEN 'tag' THEN 0 WHEN 'block' THEN 1 ELSE 2 END, entity, key
+             LIMIT ? OFFSET ?",
+            )
+            .bind(limit)
+            .bind(held)
+            .fetch_all(&mut *transaction)
+            .await?;
+            if entries.is_empty() {
+                break;
+            }
+            for (entity, key, version) in entries {
+                let base = base_of(&mut transaction, &entity, &key).await?;
+                let change = match read_local(&mut transaction, &entity, &key).await? {
+                    Local::Hold => {
+                        held += 1;
+                        continue;
+                    }
+                    Local::Skip => None,
+                    // Deleted before ever reaching the server: nothing to tell it.
+                    Local::Missing if base.as_ref().is_none_or(|(data, _)| data.is_none()) => None,
+                    Local::Missing => Some(Change {
                         entity: entity.clone(),
                         key: key.clone(),
                         version,
-                        fields: Some(if base_fields.is_none() { current } else { diff }),
-                        base_seq: None,
-                        full: base_fields.is_none(),
-                    })
+                        fields: None,
+                        base_seq: base.as_ref().map(|(_, seq)| *seq),
+                        full: false,
+                    }),
+                    Local::Fields(current) if entity == DOC => Some(Change {
+                        entity: entity.clone(),
+                        key: key.clone(),
+                        version,
+                        fields: Some(current),
+                        base_seq: Some(base.as_ref().map_or(0, |(_, seq)| *seq)),
+                        full: true,
+                    }),
+                    Local::Fields(current) => {
+                        let base_fields = base.as_ref().and_then(|(data, _)| data.as_ref());
+                        let diff = changed_fields(&current, base_fields);
+                        // A record that exists here but not (or no more) on the server is sent
+                        // whole, even with no field changed (a re-created property, a tag link).
+                        (base_fields.is_none() || !diff.is_empty()).then(|| Change {
+                            entity: entity.clone(),
+                            key: key.clone(),
+                            version,
+                            fields: Some(if base_fields.is_none() { current } else { diff }),
+                            base_seq: None,
+                            full: base_fields.is_none(),
+                        })
+                    }
+                };
+                match change {
+                    Some(change) => changes.push(change),
+                    None => {
+                        sqlx::query(
+                            "DELETE FROM sync_outbox WHERE entity = ? AND key = ? AND version = ?",
+                        )
+                        .bind(&entity)
+                        .bind(&key)
+                        .bind(version)
+                        .execute(&mut *transaction)
+                        .await?;
+                    }
                 }
-            };
-            match change {
-                Some(change) => changes.push(change),
-                None => {
-                    sqlx::query(
-                        "DELETE FROM sync_outbox WHERE entity = ? AND key = ? AND version = ?",
-                    )
-                    .bind(&entity)
-                    .bind(&key)
-                    .bind(version)
-                    .execute(&mut *transaction)
-                    .await?;
-                }
+            }
+            if changes.len() >= limit as usize {
+                break;
             }
         }
         transaction.commit().await?;
@@ -705,6 +720,59 @@ impl SqliteSync {
         .execute(&mut **transaction)
         .await?;
         Ok(true)
+    }
+
+    /// Starts syncing as `identity` (server database + user). If this device last synced as
+    /// someone else, or with another database, everything agreed before means nothing: the
+    /// agreed states, tag aliases and cursor are cleared, and every record is sent again.
+    /// Returns whether that reset happened.
+    pub async fn begin_session(&self, identity: &str) -> Result<bool, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let known: Option<(String,)> =
+            sqlx::query_as("SELECT server FROM sync_cursor WHERE id = 1")
+                .fetch_optional(&mut *transaction)
+                .await?;
+        if known.as_ref().is_some_and(|(server,)| server == identity) {
+            return Ok(false);
+        }
+        let reset = known.is_some();
+        if reset {
+            for clear in [
+                "DELETE FROM sync_base",
+                "DELETE FROM vault_sync_base",
+                "DELETE FROM sync_tag_alias",
+            ] {
+                sqlx::query(clear).execute(&mut *transaction).await?;
+            }
+            for requeue in [
+                "INSERT INTO sync_outbox (entity, key) SELECT 'block', id FROM blocks WHERE true
+                 ON CONFLICT DO NOTHING",
+                "INSERT INTO sync_outbox (entity, key)
+                 SELECT 'property', json_array(block_id, key) FROM properties WHERE true
+                 ON CONFLICT DO NOTHING",
+                "INSERT INTO sync_outbox (entity, key) SELECT 'tag', id FROM tags WHERE true
+                 ON CONFLICT DO NOTHING",
+                "INSERT INTO sync_outbox (entity, key)
+                 SELECT 'block_tag', json_array(block_id, tag_id) FROM block_tags WHERE true
+                 ON CONFLICT DO NOTHING",
+                "INSERT INTO sync_outbox (entity, key)
+                 SELECT 'link', json_array(source_block, target_block) FROM links WHERE true
+                 ON CONFLICT DO NOTHING",
+                "INSERT INTO sync_outbox (entity, key) SELECT 'doc', block_id FROM doc_contents
+                 WHERE true ON CONFLICT DO NOTHING",
+            ] {
+                sqlx::query(requeue).execute(&mut *transaction).await?;
+            }
+        }
+        sqlx::query(
+            "INSERT INTO sync_cursor (id, server, seq) VALUES (1, ?, 0)
+             ON CONFLICT (id) DO UPDATE SET server = excluded.server, seq = 0",
+        )
+        .bind(identity)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(reset)
     }
 
     /// Where the last pull stopped, for this server. Another server starts from zero.

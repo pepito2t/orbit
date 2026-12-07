@@ -376,3 +376,49 @@ async fn text_claude_wrote_is_never_replaced_by_a_pull() {
         "kept until the editor merges it"
     );
 }
+
+#[tokio::test]
+async fn held_docs_do_not_hide_later_changes() {
+    let (a, _, _) = devices().await;
+    for index in 0..3 {
+        let doc = new_block(&a, BlockKind::Doc, &format!("Note {index}")).await;
+        a.docs()
+            .save(
+                &DocContent {
+                    block_id: doc.id,
+                    snapshot: None,
+                    markdown: "de Claude".into(),
+                    updated_at: now(),
+                },
+                &[],
+            )
+            .await
+            .unwrap();
+    }
+    // Drain the blocks first, then one more change behind the three held docs.
+    while !a
+        .sync()
+        .changes(100)
+        .await
+        .unwrap()
+        .iter()
+        .all(|c| c.entity != "block")
+    {
+        let changes = a.sync().changes(100).await.unwrap();
+        for change in changes {
+            let record = RemoteRecord {
+                entity: change.entity.clone(),
+                key: change.key.clone(),
+                data: change.fields.clone(),
+                seq: 1,
+            };
+            a.sync().acknowledge(&change, &record).await.unwrap();
+        }
+    }
+    let task = new_block(&a, BlockKind::Task, "Après").await;
+    let found = a.sync().changes(2).await.unwrap();
+    assert!(
+        found.iter().any(|change| change.key == task.id.to_string()),
+        "{found:?}"
+    );
+}
