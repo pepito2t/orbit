@@ -95,7 +95,7 @@ export function EventDialog(): JSX.Element {
             ? "Modifier l'événement"
             : "Nouvel événement"
       }
-      class="max-h-[90vh] max-w-lg overflow-y-auto"
+      class="max-h-[90vh] max-w-lg overflow-y-auto p-4"
     >
       <form
         onSubmit={(event) => {
