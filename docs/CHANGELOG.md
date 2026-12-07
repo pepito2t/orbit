@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 7 — Forges GitHub / GitLab
+
+Démo :
+
+1. Réglages → GitHub / GitLab → « + GitHub » ou « + GitLab » : un jeton personnel (et l'adresse de l'instance si elle est auto-hébergée). Plusieurs comptes possibles.
+2. `g f` : les PR et issues qui te concernent, groupées (À relire, Assigné, Les miens, Mentions), avec l'état de la CI ; sélecteur d'avatars entre comptes.
+3. `Entrée` ouvre la page de la PR (état, CI, commentaire GitHub), `o` l'ouvre dans le navigateur, `t` en fait une tâche liée.
+4. Mentionne une PR dans un doc avec `@` : la PR liste le doc dans ses références, et son état reste à jour même après fusion.
+
 ## Phase 6 — Calendrier (Google)
 
 Démo :
