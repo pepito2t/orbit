@@ -7,6 +7,7 @@ const message = (overrides: Partial<MailView>): MailView => ({
   account_id: "a1",
   subject: "Budget",
   from: { name: "Camille", address: "camille@x.ch" },
+  reply_to: [],
   to: [
     { name: null, address: "me@orbit.test" },
     { name: null, address: "ana@y.com" },
@@ -32,6 +33,21 @@ describe("replyTo", () => {
       accountId: "a1",
     });
     expect(replyTo(message({}), true, ["me@orbit.test"]).cc).toBe("ana@y.com, leo@z.io");
+  });
+
+  it("answers the Reply-To address when the sender set one", () => {
+    const reply_to = [{ name: "Support", address: "help@x.ch" }];
+    expect(replyTo(message({ reply_to }), false, ["me@orbit.test"]).to).toBe("Support <help@x.ch>");
+    const list = [{ name: null, address: "Liste@x.ch" }];
+    const toList = message({ reply_to: list, cc: [{ name: "Liste", address: "liste@x.ch" }] });
+    expect(replyTo(toList, true, ["me@orbit.test"]).cc).toBe("ana@y.com");
+  });
+
+  it("quotes a sender name holding a comma so the list still splits", () => {
+    const from = { name: "Dupont, Marie", address: "m@x.ch" };
+    expect(replyTo(message({ from }), false, ["me@orbit.test"]).to).toBe(
+      '"Dupont, Marie" <m@x.ch>',
+    );
   });
 
   it("answers my own message to its recipients and keeps an existing Re:", () => {

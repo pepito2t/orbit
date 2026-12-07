@@ -10,8 +10,9 @@ mod thread;
 pub use classify::{classify, Category};
 pub use imap::{
     append_message, batches, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
-    is_gmail, list_messages, move_message, restore_to_inbox, set_flagged, set_seen, trash_message,
-    xoauth2_payload, FetchedMessage, Folders, ImapSession, RemoteMessage, MAX_MESSAGE_BYTES,
+    is_gmail, list_messages, message_ids, move_message, restore_to_inbox, set_flagged, set_seen,
+    trash_message, xoauth2_payload, FetchedMessage, Folders, ImapSession, RemoteMessage,
+    MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
 pub use smtp::{build_message, check_smtp, send, Outgoing};
@@ -94,6 +95,13 @@ pub enum MailError {
     Unsupported(String),
 }
 
+impl MailError {
+    /// The server answered NO (a folder renamed or gone…): that command failed, the session is fine.
+    pub fn is_refused(&self) -> bool {
+        matches!(self, MailError::Imap(async_imap::error::Error::No(_)))
+    }
+}
+
 pub(crate) fn is_loopback(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1" | "[::1]")
 }
@@ -101,6 +109,15 @@ pub(crate) fn is_loopback(host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_no_answer_counts_as_refused() {
+        let no = MailError::Imap(async_imap::error::Error::No("[NONEXISTENT] Unknown".into()));
+        assert!(no.is_refused());
+        let closed = MailError::Imap(async_imap::error::Error::ConnectionLost);
+        assert!(!closed.is_refused());
+        assert!(!MailError::Login("refused".into()).is_refused());
+    }
 
     #[test]
     fn debug_output_hides_the_password() {

@@ -70,8 +70,13 @@ export const commands = {
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
-	/**  "Always Signal / always Noise" for this sender, existing threads included. */
-	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sender_category", { address, category }, options),
+	/**
+	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
+	 *  sender's previous rule, so an undo can restore it (or clear it when there was none).
+	 */
+	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<MailCategory | null>("set_sender_category", { address, category }, options),
+	/**  Undo for a sender who had no rule: the rule goes, the threads go back under `category`. */
+	clearSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_sender_category", { address, category }, options),
 	/**
 	 *  Sends now, shows the message in its conversation at once, and files a copy in Sent.
 	 *  Returns the conversation, when it could be stored.
@@ -80,6 +85,7 @@ export const commands = {
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),
+	/**  No immediate pass: undo keeps working until the next regular sync. */
 	trashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_mail_thread", { id }, options),
 	/**  Undo of the trash, possible until the next sync has moved the mail on the server. */
 	untrashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("untrash_mail_thread", { id }, options),
@@ -830,6 +836,8 @@ export type MailView_Deserialize = {
 	account_id: string,
 	subject: string,
 	from: AddressView_Deserialize,
+	/**  Where answers go when it is not `from` (empty otherwise). */
+	reply_to: AddressView_Deserialize[],
 	to: AddressView_Deserialize[],
 	cc: AddressView_Deserialize[],
 	sent_at: string,
@@ -847,6 +855,8 @@ export type MailView_Serialize = {
 	account_id: string,
 	subject: string,
 	from: AddressView_Serialize,
+	/**  Where answers go when it is not `from` (empty otherwise). */
+	reply_to: AddressView_Serialize[],
 	to: AddressView_Serialize[],
 	cc: AddressView_Serialize[],
 	sent_at: string,

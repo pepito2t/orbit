@@ -18,7 +18,7 @@ import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
-import { CalendarWeek, weekStart } from "./CalendarWeek";
+import { CalendarWeek, weekIsSynced, weekStart } from "./CalendarWeek";
 import {
   agendaOrder,
   dayLabel,
@@ -96,10 +96,14 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     );
   };
   const [week, setWeek] = createSignal(weekStart(new Date()));
-  const moveWeek = (step: number) => {
+  const shiftedWeek = (step: number) => {
     const next = new Date(week());
     next.setDate(next.getDate() + 7 * step);
-    setWeek(next);
+    return next;
+  };
+  const canMoveWeek = (step: number) => weekIsSynced(shiftedWeek(step), new Date());
+  const moveWeek = (step: number) => {
+    if (canMoveWeek(step)) setWeek(shiftedWeek(step));
   };
   const [events, { refetch: refetchEvents }] = createResource(
     () => ({ account: activeAccount(), version: dataVersion(), view: view(), week: week() }),
@@ -301,11 +305,15 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           </For>
           <div class="ml-auto flex items-center gap-1">
             <Show when={view() === "week"}>
+              <Show when={!canMoveWeek(-1) || !canMoveWeek(1)}>
+                <span class="text-xs text-muted">Synchronisé de J-7 à J+60</span>
+              </Show>
               <button
                 type="button"
                 aria-label="Semaine précédente"
+                disabled={!canMoveWeek(-1)}
                 onClick={() => moveWeek(-1)}
-                class={chip}
+                class={`${chip} disabled:opacity-40`}
               >
                 ←
               </button>
@@ -315,8 +323,9 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               <button
                 type="button"
                 aria-label="Semaine suivante"
+                disabled={!canMoveWeek(1)}
                 onClick={() => moveWeek(1)}
-                class={chip}
+                class={`${chip} disabled:opacity-40`}
               >
                 →
               </button>

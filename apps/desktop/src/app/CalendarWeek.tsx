@@ -12,17 +12,37 @@ export function weekStart(day: Date): Date {
   return start;
 }
 
+/** Mirrors `WINDOW_BACK` / `WINDOW_AHEAD` in `src-tauri/src/calendar.rs`: nothing is synced outside. */
+const SYNCED_DAYS_BACK = 7;
+const SYNCED_DAYS_AHEAD = 60;
+
+/** Whether the week starting at `start` overlaps the synced window around `now`. */
+export function weekIsSynced(start: Date, now: Date): boolean {
+  const day = 86_400_000;
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+  return (
+    start.getTime() < now.getTime() + SYNCED_DAYS_AHEAD * day &&
+    end.getTime() > now.getTime() - SYNCED_DAYS_BACK * day
+  );
+}
+
 interface Placed {
   event: EventView;
   top: number;
   height: number;
 }
 
+/** Position on the 24-hour grid: the clock time, so 23- and 25-hour days (DST) still fit. */
+const clockHours = (at: number) => {
+  const time = new Date(at);
+  return time.getHours() + time.getMinutes() / 60;
+};
+
 // shortcut: overlapping events are drawn over each other; split them into columns if it gets crowded.
 /** Timed events of one day, positioned by their local start and end (clipped to the day). */
 export function placeDay(events: readonly EventView[], day: Date): Placed[] {
   const dayStart = day.getTime();
-  const dayEnd = dayStart + 24 * 3_600_000;
+  const dayEnd = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime();
   return events
     .filter((event) => !event.all_day && event.start && event.end)
     .map((event) => ({
@@ -31,11 +51,11 @@ export function placeDay(events: readonly EventView[], day: Date): Placed[] {
       to: Math.min(new Date(event.end as string).getTime(), dayEnd),
     }))
     .filter((entry) => entry.to > entry.from)
-    .map((entry) => ({
-      event: entry.event,
-      top: ((entry.from - dayStart) / 3_600_000) * HOUR,
-      height: Math.max(((entry.to - entry.from) / 3_600_000) * HOUR, 18),
-    }));
+    .map((entry) => {
+      const top = clockHours(entry.from);
+      const bottom = entry.to === dayEnd ? 24 : clockHours(entry.to);
+      return { event: entry.event, top: top * HOUR, height: Math.max((bottom - top) * HOUR, 18) };
+    });
 }
 
 /** All-day events covering `day` (end date exclusive). */

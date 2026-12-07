@@ -14,6 +14,8 @@ pub struct ParsedMessage {
     pub references: Vec<String>,
     pub subject: String,
     pub from: Option<Address>,
+    /// Where answers go, when the sender asks for another address.
+    pub reply_to: Vec<Address>,
     pub to: Vec<Address>,
     pub cc: Vec<Address>,
     /// Unix seconds from the Date header.
@@ -69,6 +71,7 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
         references: text_list(message.references()),
         subject: message.subject().unwrap_or_default().trim().to_owned(),
         from: addresses(message.from()).into_iter().next(),
+        reply_to: addresses(message.reply_to()),
         to: addresses(message.to()),
         cc: addresses(message.cc()),
         date: message.date().map(|date| date.to_timestamp()),
@@ -94,6 +97,7 @@ mod tests {
     const REPLY: &str = "From: Camille Rochat <Camille@Example.com>\r\n\
 To: Thomas <thomas@orbit.test>, bob@orbit.test\r\n\
 Cc: Ana <ana@orbit.test>\r\n\
+Reply-To: Budget <Budget@Example.com>\r\n\
 Subject: Re: Budget Q1\r\n\
 Date: Mon, 07 Dec 2026 10:00:00 +0100\r\n\
 Message-ID: <b@example.com>\r\n\
@@ -115,6 +119,7 @@ Les chiffres sont prêts.\r\n";
             })
         );
         assert_eq!(message.to.len(), 2);
+        assert_eq!(message.reply_to[0].address, "budget@example.com");
         assert_eq!(message.cc[0].address, "ana@orbit.test");
         assert_eq!(message.message_id.as_deref(), Some("b@example.com"));
         assert_eq!(message.in_reply_to.as_deref(), Some("a@example.com"));

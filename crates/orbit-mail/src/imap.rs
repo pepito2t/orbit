@@ -128,7 +128,6 @@ pub struct Folders {
     pub sent: Option<String>,
     pub archive: Option<String>,
     pub trash: Option<String>,
-    pub drafts: Option<String>,
 }
 
 const SENT_NAMES: &[&str] = &[
@@ -148,7 +147,6 @@ const TRASH_NAMES: &[&str] = &[
     "Corbeille",
     "[Gmail]/Trash",
 ];
-const DRAFTS_NAMES: &[&str] = &["Drafts", "INBOX.Drafts", "Brouillons", "[Gmail]/Drafts"];
 
 /// Finds special folders by their RFC 6154 attribute, else by common names.
 pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailError> {
@@ -164,7 +162,6 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
                     NameAttribute::Archive => "archive".to_owned(),
                     NameAttribute::All => "all".to_owned(),
                     NameAttribute::Trash => "trash".to_owned(),
-                    NameAttribute::Drafts => "drafts".to_owned(),
                     other => format!("{other:?}").to_ascii_lowercase(),
                 })
                 .collect();
@@ -193,7 +190,6 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
             .or_else(|| by_attribute("all"))
             .or_else(|| by_name(ARCHIVE_NAMES)),
         trash: by_attribute("trash").or_else(|| by_name(TRASH_NAMES)),
-        drafts: by_attribute("drafts").or_else(|| by_name(DRAFTS_NAMES)),
     })
 }
 
@@ -403,6 +399,40 @@ pub async fn fetch_batch(
     }
     fetched.sort_by_key(|message| message.uid);
     Ok(fetched)
+}
+
+const MESSAGE_ID_BATCH: usize = 500;
+
+/// The Message-ID of each of `uids` in `folder` (headers only, nothing marked read), to find
+/// stored messages again after the server renumbered the folder. Messages without one are left out.
+pub async fn message_ids(
+    session: &mut ImapSession,
+    folder: &str,
+    uids: &[u32],
+) -> Result<Vec<(u32, String)>, MailError> {
+    session.select(folder).await?;
+    let mut found = Vec::with_capacity(uids.len());
+    for chunk in uids.chunks(MESSAGE_ID_BATCH) {
+        let set = chunk
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let ids: Vec<(u32, String)> = session
+            .uid_fetch(set, "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+            .await?
+            .try_filter_map(|fetch| async move {
+                let id = fetch
+                    .header()
+                    .and_then(crate::parse_message)
+                    .and_then(|parsed| parsed.message_id);
+                Ok(fetch.uid.zip(id))
+            })
+            .try_collect()
+            .await?;
+        found.extend(ids);
+    }
+    Ok(found)
 }
 
 /// The UID of the message with this Message-ID in `folder`, to act on a message after it moved.
@@ -764,7 +794,6 @@ mod tests {
                 sent: Some("[Gmail]/Messages envoy&AOk-s".into()),
                 archive: Some("[Gmail]/Tous les messages".into()),
                 trash: Some("[Gmail]/Corbeille".into()),
-                drafts: Some("[Gmail]/Brouillons".into()),
             }
         );
     }

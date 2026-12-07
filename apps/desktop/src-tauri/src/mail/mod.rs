@@ -130,8 +130,9 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
     if settings.mail == Delivery::Muted {
         return;
     }
+    let mut created = Vec::new();
     for mail in fresh {
-        let created = store
+        let stored = store
             .notifications()
             .create_once(
                 "mail",
@@ -141,13 +142,31 @@ async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
                 &mail.subject,
             )
             .await;
-        match created {
-            Ok(true) if settings.mail == Delivery::System && !settings.do_not_disturb => {
-                notifications::show_system(app, &mail.from, &mail.subject);
-            }
-            Ok(_) => {}
+        match stored {
+            Ok(true) => created.push((mail.from, mail.subject)),
+            Ok(false) => {}
             Err(error) => tracing::warn!(%error, "cannot store the mail notification"),
         }
+    }
+    if settings.mail == Delivery::System && !settings.do_not_disturb {
+        for (title, body) in banners(created) {
+            notifications::show_system(app, &title, &body);
+        }
+    }
+}
+
+/// Beyond this many new mails in one pass, one summary banner replaces the individual ones.
+const MAX_MAIL_BANNERS: usize = 3;
+
+/// System banners for the mail a pass announced, as (title, body).
+fn banners(created: Vec<(String, String)>) -> Vec<(String, String)> {
+    if created.len() > MAX_MAIL_BANNERS {
+        vec![(
+            "Mail".into(),
+            format!("{} nouveaux messages", created.len()),
+        )]
+    } else {
+        created
     }
 }
 
@@ -270,6 +289,8 @@ pub struct MailView {
     pub account_id: Uuid,
     pub subject: String,
     pub from: AddressView,
+    /// Where answers go when it is not `from` (empty otherwise).
+    pub reply_to: Vec<AddressView>,
     pub to: Vec<AddressView>,
     pub cc: Vec<AddressView>,
     pub sent_at: String,
@@ -289,6 +310,7 @@ impl From<StoredMail> for MailView {
             account_id: mail.account_id,
             subject: mail.subject,
             from: mail.from.into(),
+            reply_to: mail.reply_to.into_iter().map(Into::into).collect(),
             to: mail.to.into_iter().map(Into::into).collect(),
             cc: mail.cc.into_iter().map(Into::into).collect(),
             sent_at: rfc3339(mail.sent_at),
@@ -460,11 +482,7 @@ pub async fn mail_threads(
             Ok(ThreadView {
                 id: thread.id,
                 subject: thread.subject,
-                category: if thread.category == "noise" {
-                    MailCategory::Noise
-                } else {
-                    MailCategory::Signal
-                },
+                category: MailCategory::parse(&thread.category),
                 last_at: rfc3339(thread.last_at),
                 account_email: thread.account_email,
                 people: thread.people,
@@ -527,12 +545,12 @@ pub async fn star_mail_thread(
     Ok(())
 }
 
+/// No immediate pass: undo keeps working until the next regular sync.
 #[tauri::command]
 #[specta::specta]
 pub async fn trash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
     store.mail().trash_thread(id).await?;
     mark_seen(&store).await;
-    kick();
     Ok(())
 }
 
@@ -549,27 +567,75 @@ pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<()
     Ok(())
 }
 
-/// "Always Signal / always Noise" for this sender, existing threads included.
+impl MailCategory {
+    fn parse(text: &str) -> Self {
+        if text == "noise" {
+            MailCategory::Noise
+        } else {
+            MailCategory::Signal
+        }
+    }
+}
+
+/// "Always Signal / always Noise" for this sender, existing threads included. Returns the
+/// sender's previous rule, so an undo can restore it (or clear it when there was none).
 #[tauri::command]
 #[specta::specta]
 pub async fn set_sender_category(
     store: State<'_, Store>,
     address: String,
     category: MailCategory,
-) -> Result<(), CommandError> {
+) -> Result<Option<MailCategory>, CommandError> {
     if !address.contains('@') {
         return Err(CommandError::invalid("Adresse invalide."));
     }
+    let previous = store.mail().sender_rule(address.trim()).await?;
     store
         .mail()
         .set_sender_rule(address.trim(), category.as_str())
         .await?;
     mark_seen(&store).await;
+    Ok(previous.as_deref().map(MailCategory::parse))
+}
+
+/// Undo for a sender who had no rule: the rule goes, the threads go back under `category`.
+#[tauri::command]
+#[specta::specta]
+pub async fn clear_sender_category(
+    store: State<'_, Store>,
+    address: String,
+    category: MailCategory,
+) -> Result<(), CommandError> {
+    store
+        .mail()
+        .clear_sender_rule(address.trim(), category.as_str())
+        .await?;
+    mark_seen(&store).await;
     Ok(())
 }
 
+/// Splits on commas, semicolons and new lines, except inside quotes ("Dupont, Marie" <m@x.ch>).
+fn split_recipients(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut quoted = false;
+    for (index, character) in text.char_indices() {
+        match character {
+            '"' => quoted = !quoted,
+            ',' | ';' | '\n' if !quoted => {
+                parts.push(&text[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
 fn recipients(text: &str) -> Result<Vec<Address>, CommandError> {
-    text.split([',', ';', '\n'])
+    split_recipients(text)
+        .into_iter()
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .map(|part| {
@@ -711,6 +777,7 @@ async fn file_sent_mail(
                     name: Some(account.name.clone()),
                     address: account.email.clone(),
                 },
+                reply_to: Vec::new(),
                 to: parsed.to.iter().map(address).collect(),
                 cc: parsed.cc.iter().map(address).collect(),
                 references: parsed.references.clone(),
@@ -769,6 +836,25 @@ mod tests {
         assert!(recipients("").unwrap().is_empty());
         assert!(recipients("pas une adresse").is_err());
         assert!(recipients("a b@c.d").is_err());
+        let quoted = recipients("\"Dupont, Marie\" <M@x.ch>; ana@y.com").unwrap();
+        assert_eq!(quoted.len(), 2);
+        assert_eq!(quoted[0].name.as_deref(), Some("Dupont, Marie"));
+        assert_eq!(quoted[0].address, "m@x.ch");
+    }
+
+    #[test]
+    fn many_new_mails_make_one_banner() {
+        let mails = |count: usize| -> Vec<(String, String)> {
+            (0..count)
+                .map(|index| (format!("Camille {index}"), "Budget".to_owned()))
+                .collect()
+        };
+        assert_eq!(banners(mails(3)), mails(3));
+        assert_eq!(
+            banners(mails(150)),
+            vec![("Mail".to_owned(), "150 nouveaux messages".to_owned())]
+        );
+        assert!(banners(Vec::new()).is_empty());
     }
 
     #[test]

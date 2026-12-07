@@ -60,6 +60,7 @@ pub struct IncomingMail {
     pub thread_title: String,
     pub subject: String,
     pub from: MailAddress,
+    pub reply_to: Vec<MailAddress>,
     pub to: Vec<MailAddress>,
     pub cc: Vec<MailAddress>,
     pub references: Vec<String>,
@@ -117,6 +118,7 @@ pub struct StoredMail {
     pub message_id: Option<String>,
     pub subject: String,
     pub from: MailAddress,
+    pub reply_to: Vec<MailAddress>,
     pub to: Vec<MailAddress>,
     pub cc: Vec<MailAddress>,
     pub references: Vec<String>,
@@ -221,6 +223,7 @@ struct MessageRow {
     subject: String,
     from_name: Option<String>,
     from_address: String,
+    reply_to_json: String,
     to_json: String,
     cc_json: String,
     references_json: String,
@@ -246,6 +249,7 @@ impl MessageRow {
                 name: self.from_name,
                 address: self.from_address,
             },
+            reply_to: serde_json::from_str(&self.reply_to_json)?,
             to: serde_json::from_str(&self.to_json)?,
             cc: serde_json::from_str(&self.cc_json)?,
             references: serde_json::from_str(&self.references_json)?,
@@ -315,6 +319,77 @@ async fn refresh_read_state(
         .await?;
     }
     Ok(())
+}
+
+/// A message moved back to the inbox from another device (or restored from the trash) brings
+/// its conversation back there, unless Orbit still has a change of its own to send for it.
+async fn back_in_inbox(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<(), StoreError> {
+    let thread: Option<(String,)> = sqlx::query_as(
+        "SELECT m.thread_id FROM mail_messages m
+         JOIN mail_folders f ON f.account_id = m.account_id AND f.role = 'inbox'
+         WHERE m.id = ?1 AND m.folder = f.name
+           AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1)",
+    )
+    .bind(message)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((thread,)) = thread else {
+        return Ok(());
+    };
+    sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
+        .bind(&thread)
+        .execute(&mut **transaction)
+        .await?;
+    sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
+        .bind(&thread)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(())
+}
+
+/// Files the stored threads of this sender under `category`, except those where the user wrote.
+async fn refile_sender(
+    transaction: &mut Transaction<'_, Sqlite>,
+    address: &str,
+    category: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE mail_threads SET category = ?
+         WHERE block_id IN (SELECT thread_id FROM mail_messages WHERE from_address = ?)
+           AND NOT EXISTS (SELECT 1 FROM mail_messages m
+                           WHERE m.thread_id = mail_threads.block_id AND m.outgoing = 1)",
+    )
+    .bind(category)
+    .bind(address)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// Hides the conversation as trashed, remembering whether it was archived. `false` if unknown.
+async fn mark_trashed(
+    transaction: &mut Transaction<'_, Sqlite>,
+    thread: &str,
+    now: i64,
+) -> Result<bool, StoreError> {
+    let updated = sqlx::query(
+        "UPDATE mail_threads SET trashed = 1,
+             archived_before_trash = CASE WHEN trashed = 1 THEN archived_before_trash
+                 ELSE (SELECT archived_at IS NOT NULL FROM blocks WHERE id = ?1) END
+         WHERE block_id = ?1",
+    )
+    .bind(thread)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
+        .bind(now)
+        .bind(thread)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(updated.rows_affected() > 0)
 }
 
 impl SqliteMail {
@@ -478,6 +553,34 @@ impl SqliteMail {
         Ok(())
     }
 
+    /// After the server renumbered `folder`: its stored messages get their new UID back, found
+    /// by Message-ID, so reconciliation, read state and stars work for them again.
+    pub async fn attach_uids(
+        &self,
+        account: Uuid,
+        folder: &str,
+        found: &[(u32, String)],
+    ) -> Result<(), StoreError> {
+        let account = account.to_string();
+        let mut transaction = self.pool.begin().await?;
+        for (server_uid, message_id) in found {
+            sqlx::query(
+                "UPDATE mail_messages SET uid = ?1
+                 WHERE account_id = ?2 AND folder = ?3 AND message_id = ?4 AND uid IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM mail_messages
+                                   WHERE account_id = ?2 AND folder = ?3 AND uid = ?1)",
+            )
+            .bind(server_uid)
+            .bind(&account)
+            .bind(folder)
+            .bind(message_id)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Oldest UID stored for this folder: the start of the range to reconcile.
     pub async fn oldest_uid(&self, account: Uuid, folder: &str) -> Result<Option<u32>, StoreError> {
         let (oldest,): (Option<i64>,) = sqlx::query_as(
@@ -512,16 +615,21 @@ impl SqliteMail {
         .bind(category)
         .execute(&mut *transaction)
         .await?;
-        sqlx::query(
-            "UPDATE mail_threads SET category = ?
-             WHERE block_id IN (SELECT thread_id FROM mail_messages WHERE from_address = ?)
-               AND NOT EXISTS (SELECT 1 FROM mail_messages m
-                               WHERE m.thread_id = mail_threads.block_id AND m.outgoing = 1)",
-        )
-        .bind(category)
-        .bind(&address)
-        .execute(&mut *transaction)
-        .await?;
+        refile_sender(&mut transaction, &address, category).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Forgets the rule for this sender (an undo, when there was none), putting the threads
+    /// already stored back under `category`.
+    pub async fn clear_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
+        let address = address.to_lowercase();
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query("DELETE FROM mail_sender_rules WHERE address = ?")
+            .bind(&address)
+            .execute(&mut *transaction)
+            .await?;
+        refile_sender(&mut transaction, &address, category).await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -536,17 +644,17 @@ impl SqliteMail {
         let mut transaction = self.pool.begin().await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
-            let existing: Option<(String,)> = sqlx::query_as(
-                "SELECT id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+            let existing: Option<(String, Option<String>)> = sqlx::query_as(
+                "SELECT id, folder FROM mail_messages WHERE account_id = ? AND message_id = ?",
             )
             .bind(&account_text)
             .bind(message_id)
             .fetch_optional(&mut *transaction)
             .await?;
-            if let Some((id,)) = existing {
+            if let Some((id, folder)) = existing {
                 // Seen again in a synced folder (moved back, or the sent copy got its UID).
                 if mail.uid.is_some() {
-                    sqlx::query(
+                    let updated = sqlx::query(
                         "UPDATE mail_messages SET folder = ?, uid = ?
                          WHERE id = ? AND NOT EXISTS (SELECT 1 FROM mail_messages
                              WHERE account_id = ? AND folder = ? AND uid = ?)",
@@ -559,6 +667,9 @@ impl SqliteMail {
                     .bind(mail.uid)
                     .execute(&mut *transaction)
                     .await?;
+                    if updated.rows_affected() > 0 && folder != mail.folder {
+                        back_in_inbox(&mut transaction, &id).await?;
+                    }
                 }
                 transaction.commit().await?;
                 return Ok(None);
@@ -630,8 +741,9 @@ impl SqliteMail {
         sqlx::query(
             "INSERT INTO mail_messages (id, thread_id, account_id, folder, uid, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
-                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json,
+                 reply_to_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(message_id.to_string())
         .bind(&thread_text)
@@ -653,6 +765,7 @@ impl SqliteMail {
         .bind(mail.outgoing)
         .bind(mail.flagged)
         .bind(serde_json::to_string(&mail.labels)?)
+        .bind(serde_json::to_string(&mail.reply_to)?)
         .execute(&mut *transaction)
         .await?;
 
@@ -849,7 +962,7 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json
+                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
         .bind(thread.to_string())
@@ -862,7 +975,7 @@ impl SqliteMail {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json
+                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE id = ?",
         )
         .bind(id.to_string())
@@ -885,7 +998,8 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
                     m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
-                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json
+                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json,
+                    m.reply_to_json
              FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
              WHERE t.trashed = 0
                AND (?1 IS NULL OR instr(lower(coalesce(m.from_name, '') || ' ' || m.from_address), lower(?1)) > 0)
@@ -992,23 +1106,23 @@ impl SqliteMail {
         .bind(&thread_text)
         .execute(&mut *transaction)
         .await?;
-        if cancelled.rows_affected() == 0 {
-            sqlx::query(
-                "INSERT INTO mail_pending (message_id, action, created_at)
-                 SELECT m.id, ?, ? FROM mail_messages m
-                 JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
-                 WHERE m.thread_id = ?
-                   AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
-            )
-            .bind(action)
-            .bind(now)
-            .bind(from_role)
-            .bind(&thread_text)
-            // Mail archived from another device has no known folder; look for it in Archive.
-            .bind(!archived)
-            .execute(&mut *transaction)
-            .await?;
-        }
+        // Even after a cancel: part of the conversation may have moved already in this pass.
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at)
+             SELECT m.id, ?, ? FROM mail_messages m
+             JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
+             WHERE m.thread_id = ?
+               AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
+        )
+        .bind(action)
+        .bind(now)
+        .bind(from_role)
+        .bind(&thread_text)
+        // Mail archived from another device has no known folder; look for it in Archive
+        // (not on an undo, which only takes back what Orbit itself moved).
+        .bind(!archived && cancelled.rows_affected() == 0)
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -1072,18 +1186,9 @@ impl SqliteMail {
         let thread_text = thread.to_string();
         let now = to_millis(OffsetDateTime::now_utc());
         let mut transaction = self.pool.begin().await?;
-        let updated = sqlx::query("UPDATE mail_threads SET trashed = 1 WHERE block_id = ?")
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        if updated.rows_affected() == 0 {
+        if !mark_trashed(&mut transaction, &thread_text, now).await? {
             return Err(StoreError::NotFound(format!("mail thread {thread}")));
         }
-        sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
-            .bind(now)
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
         sqlx::query(
             "INSERT INTO mail_pending (message_id, action, created_at)
              SELECT id, ?, ? FROM mail_messages WHERE thread_id = ? AND folder IS NOT NULL",
@@ -1121,11 +1226,15 @@ impl SqliteMail {
         .bind(&thread_text)
         .execute(&mut *transaction)
         .await?;
+        sqlx::query(
+            "UPDATE blocks SET archived_at = NULL
+             WHERE id = ?1 AND NOT (SELECT archived_before_trash FROM mail_threads
+                                    WHERE block_id = ?1)",
+        )
+        .bind(&thread_text)
+        .execute(&mut *transaction)
+        .await?;
         sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
             .bind(&thread_text)
             .execute(&mut *transaction)
             .await?;
@@ -1134,13 +1243,35 @@ impl SqliteMail {
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {
+        self.pending_after(account, 0, -1).await
+    }
+
+    /// The first change waiting after pending id `after`, read fresh: an action sent earlier in
+    /// the same pass may have moved its message.
+    pub async fn next_pending(
+        &self,
+        account: Uuid,
+        after: i64,
+    ) -> Result<Option<PendingAction>, StoreError> {
+        Ok(self.pending_after(account, after, 1).await?.pop())
+    }
+
+    /// `limit` -1: all of them.
+    async fn pending_after(
+        &self,
+        account: Uuid,
+        after: i64,
+        limit: i64,
+    ) -> Result<Vec<PendingAction>, StoreError> {
         let rows: Vec<PendingRow> = sqlx::query_as(
             "SELECT p.id, p.message_id AS message, p.action, m.folder, m.uid,
                         m.message_id AS header_id
                  FROM mail_pending p JOIN mail_messages m ON m.id = p.message_id
-                 WHERE m.account_id = ? ORDER BY p.id",
+                 WHERE m.account_id = ? AND p.id > ? ORDER BY p.id LIMIT ?",
         )
         .bind(account.to_string())
+        .bind(after)
+        .bind(limit)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
@@ -1165,7 +1296,7 @@ impl SqliteMail {
         moved_to: Option<&str>,
     ) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;
-        sqlx::query("DELETE FROM mail_pending WHERE id = ?")
+        let finished = sqlx::query("DELETE FROM mail_pending WHERE id = ?")
             .bind(action.id)
             .execute(&mut *transaction)
             .await?;
@@ -1176,7 +1307,88 @@ impl SqliteMail {
                 .execute(&mut *transaction)
                 .await?;
         }
+        // A move that did not happen (refused, nowhere to go) leaves nothing to follow.
+        let moving = matches!(
+            action.action.as_str(),
+            ACTION_ARCHIVE | ACTION_UNARCHIVE | ACTION_TRASH
+        );
+        if finished.rows_affected() == 0 && (moved_to.is_some() || !moving) {
+            follow_undo(&mut transaction, action).await?;
+        }
         transaction.commit().await?;
         Ok(())
     }
+}
+
+/// The user undid `action` while a pass was sending it: the server did it anyway. Make the
+/// server follow what Orbit shows now, or, for the trash (no way back from Orbit), show it again.
+async fn follow_undo(
+    transaction: &mut Transaction<'_, Sqlite>,
+    action: &PendingAction,
+) -> Result<(), StoreError> {
+    let message = action.message.to_string();
+    let now = to_millis(OffsetDateTime::now_utc());
+    // Done again after the undo: the server already has it.
+    sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
+        .bind(&message)
+        .bind(&action.action)
+        .execute(&mut **transaction)
+        .await?;
+    let opposite = match action.action.as_str() {
+        ACTION_ARCHIVE => ACTION_UNARCHIVE,
+        ACTION_UNARCHIVE => ACTION_ARCHIVE,
+        ACTION_STAR => ACTION_UNSTAR,
+        ACTION_UNSTAR => ACTION_STAR,
+        ACTION_TRASH => return retrash(transaction, &message, now).await,
+        _ => return Ok(()),
+    };
+    sqlx::query(
+        "INSERT INTO mail_pending (message_id, action, created_at)
+         SELECT m.id, ?1, ?2 FROM mail_messages m JOIN blocks b ON b.id = m.thread_id
+         WHERE m.id = ?3 AND CASE ?4
+             WHEN 'archive' THEN b.archived_at IS NULL
+             WHEN 'unarchive' THEN b.archived_at IS NOT NULL
+             WHEN 'star' THEN m.flagged = 0
+             ELSE m.flagged = 1 END",
+    )
+    .bind(opposite)
+    .bind(now)
+    .bind(&message)
+    .bind(&action.action)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// The message reached the server's trash after all: its conversation goes back to the trash
+/// in Orbit, and the rest of it follows on the server.
+async fn retrash(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    now: i64,
+) -> Result<(), StoreError> {
+    let thread: Option<(String,)> =
+        sqlx::query_as("SELECT thread_id FROM mail_messages WHERE id = ?")
+            .bind(message)
+            .fetch_optional(&mut **transaction)
+            .await?;
+    let Some((thread,)) = thread else {
+        return Ok(());
+    };
+    mark_trashed(transaction, &thread, now).await?;
+    sqlx::query(
+        "INSERT INTO mail_pending (message_id, action, created_at)
+         SELECT m.id, ?1, ?2 FROM mail_messages m
+         WHERE m.thread_id = ?3 AND m.folder IS NOT NULL
+           AND m.folder NOT IN (SELECT name FROM mail_folders
+                                WHERE account_id = m.account_id AND role = 'trash')
+           AND NOT EXISTS (SELECT 1 FROM mail_pending p
+                           WHERE p.message_id = m.id AND p.action = ?1)",
+    )
+    .bind(ACTION_TRASH)
+    .bind(now)
+    .bind(&thread)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }

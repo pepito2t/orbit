@@ -14,14 +14,6 @@ impl Category {
             Category::Noise => "noise",
         }
     }
-
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "signal" => Some(Category::Signal),
-            "noise" => Some(Category::Noise),
-            _ => None,
-        }
-    }
 }
 
 const AUTOMATED_SENDERS: &[&str] = &[

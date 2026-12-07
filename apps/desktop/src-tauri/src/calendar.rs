@@ -219,6 +219,11 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// One reminder per meeting: two invited accounts see the same event id in two calendars.
+fn reminder_key(remote_id: &str, start_at: i64) -> String {
+    format!("event:{remote_id}:{start_at}")
+}
+
 /// Events starting within the next minutes, announced once each. Only from now on: after a
 /// restart, events already under way are not announced late.
 async fn remind(app: &AppHandle, store: &Store) {
@@ -256,10 +261,7 @@ async fn remind(app: &AppHandle, store: &Store) {
             Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
             _ => event.title.clone(),
         };
-        let key = format!(
-            "event:{}:{}:{}",
-            stored.calendar_id, event.remote_id, event.start_at
-        );
+        let key = reminder_key(&event.remote_id, event.start_at);
         match store
             .notifications()
             .create_once("event", None, &key, &title, &body)
@@ -819,6 +821,13 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+
+    #[test]
+    fn one_reminder_per_meeting_and_occurrence() {
+        assert_eq!(reminder_key("e1", 1_000), reminder_key("e1", 1_000));
+        assert_ne!(reminder_key("e1", 1_000), reminder_key("e1", 2_000));
+        assert_ne!(reminder_key("e1", 1_000), reminder_key("e2", 1_000));
+    }
 
     fn draft(all_day: bool, start: &str, end: &str) -> EventDraft {
         EventDraft {
