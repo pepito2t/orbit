@@ -1106,23 +1106,23 @@ impl SqliteMail {
         .bind(&thread_text)
         .execute(&mut *transaction)
         .await?;
-        if cancelled.rows_affected() == 0 {
-            sqlx::query(
-                "INSERT INTO mail_pending (message_id, action, created_at)
-                 SELECT m.id, ?, ? FROM mail_messages m
-                 JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
-                 WHERE m.thread_id = ?
-                   AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
-            )
-            .bind(action)
-            .bind(now)
-            .bind(from_role)
-            .bind(&thread_text)
-            // Mail archived from another device has no known folder; look for it in Archive.
-            .bind(!archived)
-            .execute(&mut *transaction)
-            .await?;
-        }
+        // Even after a cancel: part of the conversation may have moved already in this pass.
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at)
+             SELECT m.id, ?, ? FROM mail_messages m
+             JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
+             WHERE m.thread_id = ?
+               AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
+        )
+        .bind(action)
+        .bind(now)
+        .bind(from_role)
+        .bind(&thread_text)
+        // Mail archived from another device has no known folder; look for it in Archive
+        // (not on an undo, which only takes back what Orbit itself moved).
+        .bind(!archived && cancelled.rows_affected() == 0)
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -1307,7 +1307,12 @@ impl SqliteMail {
                 .execute(&mut *transaction)
                 .await?;
         }
-        if finished.rows_affected() == 0 {
+        // A move that did not happen (refused, nowhere to go) leaves nothing to follow.
+        let moving = matches!(
+            action.action.as_str(),
+            ACTION_ARCHIVE | ACTION_UNARCHIVE | ACTION_TRASH
+        );
+        if finished.rows_affected() == 0 && (moved_to.is_some() || !moving) {
             follow_undo(&mut transaction, action).await?;
         }
         transaction.commit().await?;

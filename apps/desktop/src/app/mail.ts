@@ -41,7 +41,9 @@ function senderTarget(message: MailView): AddressView[] {
 export function replyTo(message: MailView, all: boolean, myAddresses: string[]): ComposeInit {
   const mine = (address: AddressView) => myAddresses.includes(address.address.toLowerCase());
   const to = message.outgoing ? message.to.filter((a) => !mine(a)) : senderTarget(message);
-  const cc = all ? [...message.to, ...message.cc].filter((a) => !mine(a) && !to.includes(a)) : [];
+  const already = (address: AddressView) =>
+    to.some((target) => target.address.toLowerCase() === address.address.toLowerCase());
+  const cc = all ? [...message.to, ...message.cc].filter((a) => !mine(a) && !already(a)) : [];
   return {
     accountId: message.account_id,
     to: to.map(formatAddress).join(", "),

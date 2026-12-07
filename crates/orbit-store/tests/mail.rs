@@ -955,3 +955,60 @@ async fn clearing_a_sender_rule_forgets_it_and_refiles_the_threads() {
         Some("signal")
     );
 }
+
+#[tokio::test]
+async fn undo_follows_what_actually_moved() {
+    let (store, account) = setup().await;
+    with_trash_folder(&store, account).await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "a@x", "ana@x.com", 5))
+        .await
+        .unwrap();
+
+    // Half the conversation archived on the server before the undo: that half comes back.
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    let first = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .finish_pending(&first, Some("Archive"))
+        .await
+        .unwrap();
+    store
+        .mail()
+        .set_thread_archived(thread, false)
+        .await
+        .unwrap();
+    let back = store.mail().pending(account).await.unwrap();
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].action, ACTION_UNARCHIVE);
+    assert_eq!(back[0].message, first.message);
+    store.mail().finish_pending(&back[0], Some("INBOX")).await.unwrap();
+
+    // The server refused the trash, then the undo landed: nothing to follow.
+    store.mail().trash_thread(thread).await.unwrap();
+    let refused = store.mail().pending(account).await.unwrap().remove(0);
+    assert!(store.mail().untrash_thread(thread).await.unwrap());
+    store.mail().finish_pending(&refused, None).await.unwrap();
+    assert!(store.mail().pending(account).await.unwrap().is_empty());
+    assert_eq!(
+        store
+            .mail()
+            .threads("signal", false, None, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
