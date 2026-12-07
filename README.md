@@ -48,14 +48,19 @@ pnpm bindings                   # régénère apps/desktop/src/bindings.ts
 | `⇧H` / `⇧L` | Split de gauche / de droite |
 | `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
 | `⌘B` | Afficher / masquer la sidebar |
+| `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
+| `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |
+| `Entrée` (sur le titre) | Renommer |
+| `v` (Tâches) | Liste / kanban |
+| `h` `j` `k` `l`, `⇧←` / `⇧→` (kanban) | Naviguer, déplacer la carte |
 
 ## Avancement
 
 | Phase | Contenu | État |
 |---|---|---|
-| 0 | Fondations | ✅ en revue |
-| 1 | Shell keyboard-first | ✅ en revue |
-| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | — |
+| 0 | Fondations | ✅ |
+| 1 | Shell keyboard-first | ✅ |
+| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ en revue |
 | 3 | Sync multi-appareils (serveur Dokploy) | — |
 | 4 | Recherche unifiée, Home | — |
 | 5 | Email | — |

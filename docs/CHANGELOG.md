@@ -1,5 +1,24 @@
 # Changelog
 
+## Phase 2 — Docs, tâches, @mentions, coffres Markdown
+
+Démo (`pnpm dev`) :
+
+1. `g d`, puis `c` : nouveau doc. Écris ; `/` ouvre le menu de blocs (titres, listes, checklist, citation, code, tableau, séparateur). L'enregistrement est automatique.
+2. Tape `@` puis le début d'un titre : la mention devient une pill. Survole-la pour l'aperçu ; elle suit en direct le titre et le statut de sa cible.
+3. Ouvre la tâche mentionnée : le doc apparaît dans « Références », avec sa phrase. Change le statut (menu Statut) : la pill du doc change aussi.
+4. Tâches : statut, priorité, échéance, tags. `g t` affiche la liste groupée par statut ; `v` bascule en kanban (`h`/`l` changent de colonne, `j`/`k` de carte, `⇧←`/`⇧→` déplacent la carte, ou glisser-déposer).
+5. Tags colorés : bouton Tags sur n'importe quel block, création à la volée.
+6. Docs → « Coffres Markdown » → `+` : choisis ton dossier Obsidian. Les notes apparaissent ; les `[[wikiliens]]` deviennent des backlinks. Une modification faite dans Obsidian apparaît dans Orbit, et une modification faite dans Orbit réécrit le fichier.
+7. `⌘K` → « Importer un fichier Markdown » / « Exporter en Markdown ».
+
+Livré :
+
+- Éditeur Tiptap + Loro, sauvegarde automatique sans écriture à l'ouverture, `Esc` pour quitter l'éditeur (ADR 0007).
+- Mentions vivantes, liens remplacés dans la même transaction que le contenu, panneau Références (ADR 0008).
+- Coffres Markdown avec watcher, écriture atomique, conflits détectés (ADR 0009).
+- Recherche insensible aux accents, listes jusqu'à 10 000 blocks, erreurs de démarrage affichées (audit).
+
 ## Phase 1 — Shell keyboard-first
 
 Démo (`pnpm dev`) :
