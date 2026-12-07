@@ -20,6 +20,7 @@ orbit-mail = { path = "../../../crates/orbit-mail" }
 orbit-mcp = { path = "../../../crates/orbit-mcp" }
 orbit-search = { path = "../../../crates/orbit-search" }
 orbit-store.workspace = true
+orbit-sync.workspace = true
 notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -4033,6 +4033,7 @@ dependencies = [
  "orbit-mcp",
  "orbit-search",
  "orbit-store",
+ "orbit-sync",
  "reqwest",
  "serde",
  "serde_json",

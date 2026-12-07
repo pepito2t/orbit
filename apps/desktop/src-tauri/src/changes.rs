@@ -17,6 +17,7 @@ static SEEN: AtomicI64 = AtomicI64::new(0);
 /// shortcut: an MCP write landing between our write and this read is shown on the next change.
 pub async fn mark_seen(store: &Store) {
     crate::indexer::kick();
+    crate::sync::kick();
     match store.change_version().await {
         Ok(version) => {
             SEEN.fetch_max(version, Ordering::SeqCst);

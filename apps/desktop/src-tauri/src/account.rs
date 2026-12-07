@@ -194,7 +194,9 @@ pub async fn cancel_github_sign_in(
 pub async fn sign_out(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
+    sync_state: State<'_, crate::sync::SyncState>,
 ) -> Result<(), CommandError> {
+    crate::sync::sign_out(&store, secrets.0.as_ref(), &sync_state).await;
     secrets
         .0
         .delete(TOKEN_KEY)

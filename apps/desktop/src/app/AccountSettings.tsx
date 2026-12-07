@@ -1,8 +1,11 @@
 import LogOut from "lucide-solid/icons/log-out";
-import { createResource, createSignal, type JSX, Show } from "solid-js";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import { createEffect, createResource, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { commands } from "../bindings";
 import { Avatar } from "../ui/Avatar";
+import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { ready } from "./blocks";
+import { relativeTime } from "./time-groups";
 
 /** Who is signed in. Signing out returns to the welcome screen; the workspace stays. */
 export function AccountSettings(): JSX.Element {
@@ -42,15 +45,103 @@ export function AccountSettings(): JSX.Element {
           </div>
         )}
       </Show>
-      <p class="text-xs text-muted">
-        Compte Orbit relié à GitHub. Tes données restent sur cet appareil ; la synchronisation entre
-        appareils utilisera ce compte.
-      </p>
+      <SyncSettings />
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
           {error()}
         </p>
       </Show>
     </section>
+  );
+}
+
+const smallButton =
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-muted hover:text-text";
+
+/** Where to sync. Without a server, Orbit keeps everything on this device. */
+function SyncSettings(): JSX.Element {
+  const [status, { refetch }] = createResource(() => commands.syncStatus());
+  const [url, setUrl] = createSignal("");
+  const [error, setError] = createSignal<string | null>(null);
+  createEffect(() => setUrl(ready(status)?.url ?? ""));
+  const timer = setInterval(() => void refetch(), 5000);
+  onCleanup(() => clearInterval(timer));
+
+  const save = async (event: SubmitEvent) => {
+    event.preventDefault();
+    try {
+      await commands.setSyncUrl(url().trim() || null);
+      setError(null);
+      await refetch();
+    } catch (failure) {
+      console.error("set_sync_url failed", failure);
+      setError((failure as { message?: string }).message ?? "Adresse refusée.");
+    }
+  };
+
+  return (
+    <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+      <h3 class="font-medium">Synchronisation entre appareils</h3>
+      <form onSubmit={save} class="flex gap-2">
+        <input
+          {...NO_TEXT_ASSIST}
+          aria-label="Adresse du serveur"
+          placeholder="https://sync.mon-domaine.ch (vide : cet appareil seulement)"
+          value={url()}
+          onInput={(event) => setUrl(event.currentTarget.value)}
+          class="h-8 flex-1 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        />
+        <button type="submit" class={smallButton}>
+          Enregistrer
+        </button>
+      </form>
+      <Show when={ready(status)}>
+        {(current) => (
+          <div class="flex items-center gap-3 text-xs">
+            <span
+              class="flex-1"
+              classList={{
+                "text-danger": !!current().last_error,
+                "text-muted": !current().last_error,
+              }}
+            >
+              {!current().url
+                ? "Désactivée : tout reste sur cet appareil."
+                : (current().last_error ??
+                  (current().last_sync_at
+                    ? `Synchronisé ${relativeTime(new Date(current().last_sync_at as string))}`
+                    : "Première synchronisation…"))}
+              {current().url && (current().pending ?? 0) > 0
+                ? ` · ${current().pending} en attente`
+                : null}
+            </span>
+            <Show when={current().url}>
+              <button
+                type="button"
+                class={smallButton}
+                onClick={() =>
+                  commands
+                    .syncNow()
+                    .then(() => setTimeout(() => void refetch(), 2500))
+                    .catch((failure: unknown) => console.error("sync_now failed", failure))
+                }
+              >
+                <RefreshCw size={13} /> Synchroniser
+              </button>
+            </Show>
+          </div>
+        )}
+      </Show>
+      <Show when={error()}>
+        <p role="alert" class="text-xs text-danger">
+          {error()}
+        </p>
+      </Show>
+      <p class="text-xs text-muted">
+        Docs, tâches, tags et liens se synchronisent ; le mail et les réglages restent propres à
+        chaque appareil. En cas de modifications simultanées, la dernière envoyée gagne champ par
+        champ ; les docs fusionnent sans perte.
+      </p>
+    </div>
   );
 }

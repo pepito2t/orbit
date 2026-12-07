@@ -8,6 +8,7 @@ mod google;
 mod indexer;
 mod mail;
 mod notifications;
+mod sync;
 mod vaults;
 
 use anyhow::Context;
@@ -77,6 +78,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         account::finish_github_sign_in,
         account::cancel_github_sign_in,
         account::sign_out,
+        sync::sync_status,
+        sync::set_sync_url,
+        sync::sync_now,
     ])
 }
 
@@ -145,6 +149,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::GitHubState::default())
+        .manage(sync::SyncState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))
@@ -160,6 +165,7 @@ pub fn run() -> anyhow::Result<()> {
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
                     mail::start(app.handle());
+                    sync::start(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

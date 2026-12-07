@@ -92,6 +92,10 @@ export const commands = {
 	cancelGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_github_sign_in", undefined, options),
 	/**  Forgets the GitHub session on this device. Workspace data stays. */
 	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out", undefined, options),
+	syncStatus: (options?: InvokeOptions) => __TAURI_INVOKE<SyncStatus_Serialize>("sync_status", undefined, options),
+	/**  `None` turns sync off. Only HTTPS, except to this machine (a local test server). */
+	setSyncUrl: (url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_url", { url }, options),
+	syncNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_now", undefined, options),
 };
 
 /* Types */
@@ -434,6 +438,22 @@ export type SearchResult = {
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
+};
+
+export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
+
+export type SyncStatus_Deserialize = {
+	url?: string | null,
+	last_sync_at?: string | null,
+	last_error?: string | null,
+	pending: number | null,
+};
+
+export type SyncStatus_Serialize = {
+	url: string | null,
+	last_sync_at: string | null,
+	last_error: string | null,
+	pending: number | null,
 };
 
 export type Tag = {
