@@ -461,3 +461,53 @@ async fn a_kind_from_a_newer_version_waits_instead_of_breaking_the_sync() {
     // Later pulls keep working.
     store.sync().apply(&[]).await.unwrap();
 }
+
+#[tokio::test]
+async fn each_pending_change_is_returned_once() {
+    let (a, _, _) = devices().await;
+    for index in 0..3 {
+        new_block(&a, BlockKind::Task, &format!("Tâche {index}")).await;
+    }
+    let found = a.sync().changes(200).await.unwrap();
+    let mut keys: Vec<&str> = found.iter().map(|change| change.key.as_str()).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!((found.len(), keys.len()), (3, 3), "{found:?}");
+
+    // Held docs sorted between the blocks and the properties.
+    for index in 0..2 {
+        let doc = new_block(&a, BlockKind::Doc, &format!("Note {index}")).await;
+        a.docs()
+            .save(
+                &DocContent {
+                    block_id: doc.id,
+                    snapshot: None,
+                    markdown: "de Claude".into(),
+                    updated_at: now(),
+                },
+                &[],
+            )
+            .await
+            .unwrap();
+        let due = Property::new(doc.id, "due", PropertyValue::Text("2026-12-24".into())).unwrap();
+        a.properties().set(&due).await.unwrap();
+    }
+    let found = a.sync().changes(200).await.unwrap();
+    let mut keys: Vec<(&str, &str)> = found
+        .iter()
+        .map(|change| (change.entity.as_str(), change.key.as_str()))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(
+        (found.len(), keys.len()),
+        (7, 7),
+        "5 blocks and 2 properties, the docs held: {found:?}"
+    );
+    assert!(found.iter().all(|change| change.entity != "doc"));
+    assert_eq!(
+        a.sync().changes(4).await.unwrap().len(),
+        4,
+        "never more than asked"
+    );
+}

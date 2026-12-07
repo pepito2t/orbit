@@ -335,17 +335,18 @@ impl SqliteSync {
     pub async fn changes(&self, limit: u32) -> Result<Vec<Change>, StoreError> {
         let mut transaction = self.pool.begin().await?;
         let mut changes = Vec::new();
-        // Entries kept but not sent (held docs) are stepped over; skipped ones are deleted.
-        // Read on until there are `limit` real changes or the outbox is done.
+        // Entries kept (held docs, changes already read) are stepped over; skipped ones are
+        // deleted. Read on until there are `limit` real changes or the outbox is done.
         let mut held: u32 = 0;
         loop {
+            let found = changes.len() as u32;
             let entries: Vec<(String, String, i64)> = sqlx::query_as(
                 "SELECT entity, key, version FROM sync_outbox
              ORDER BY CASE entity WHEN 'tag' THEN 0 WHEN 'block' THEN 1 ELSE 2 END, entity, key
              LIMIT ? OFFSET ?",
             )
-            .bind(limit)
-            .bind(held)
+            .bind(limit - found)
+            .bind(held + found)
             .fetch_all(&mut *transaction)
             .await?;
             if entries.is_empty() {
