@@ -36,6 +36,15 @@ export const commands = {
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
 	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
+	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
+	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
+	/**  Announces a task's due date once per date. Returns whether a new notification was made. */
+	notifyTaskDue: (id: string, due: string, state: DueState, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due, state }, options),
+	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
+	listNotifications: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationView_Serialize[]>("list_notifications", undefined, options),
+	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
+	/**  Marks one notification read, or all of them without an id. */
+	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
 };
 
 /* Types */
@@ -115,6 +124,12 @@ export type CommandError = { kind: "Internal" } | { kind: "NotFound" } |
 /**  A vault file changed on disk since it was loaded; the UI reloads it. */
 { kind: "Conflict" } | { kind: "Invalid"; message: string };
 
+export type Delivery = 
+/**  In the center and as a system notification. */
+"system" | 
+/**  Only in Orbit's notification center. */
+"in_app" | "muted";
+
 export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;
 
 export type DocPayload_Deserialize = {
@@ -143,6 +158,8 @@ export type DocPayload_Serialize = {
 	version: number | null,
 };
 
+export type DueState = "today" | "overdue";
+
 export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
 
 export type FeedItem_Deserialize = {
@@ -166,6 +183,42 @@ export type Highlight = {
 export type MentionInput = {
 	target: string,
 	context: string,
+};
+
+export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
+
+export type NotificationSettings_Deserialize = {
+	task_due?: Delivery,
+	/**  No system notifications at all; the center still collects them. */
+	do_not_disturb?: boolean,
+};
+
+export type NotificationSettings_Serialize = {
+	task_due: Delivery,
+	/**  No system notifications at all; the center still collects them. */
+	do_not_disturb: boolean,
+};
+
+export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
+
+export type NotificationView_Deserialize = {
+	id: string,
+	source: string,
+	block_id?: string | null,
+	title: string,
+	body: string,
+	created_at: string,
+	unread: boolean,
+};
+
+export type NotificationView_Serialize = {
+	id: string,
+	source: string,
+	block_id: string | null,
+	title: string,
+	body: string,
+	created_at: string,
+	unread: boolean,
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";

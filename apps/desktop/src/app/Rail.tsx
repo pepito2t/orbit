@@ -11,6 +11,7 @@ import { theme, toggleTheme } from "../theme/theme";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
+import { NotificationBell } from "./Notifications";
 import { setCreateKind, setHelpOpen, setPaletteOpen, setSettingsOpen, updateLayout } from "./state";
 
 const label = (title: string, keys?: string) =>
@@ -76,6 +77,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         <RailButton title="Raccourcis" keys="?" onClick={() => setHelpOpen(true)}>
           <Keyboard size={17} />
         </RailButton>
+        <NotificationBell />
         <RailButton title="Réglages" keys="mod+," onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>

@@ -24,7 +24,7 @@ export function Dialog(props: DialogProps): JSX.Element {
   });
   let content: HTMLDivElement | undefined;
   const focusInitial = (event: Event) => {
-    const target = content?.querySelector<HTMLElement>("[autofocus]");
+    const target = content?.querySelector<HTMLElement>("[autofocus], [data-autofocus]");
     if (target) {
       event.preventDefault();
       target.focus();

@@ -1,4 +1,5 @@
 import { Tabs } from "@kobalte/core/tabs";
+import Bell from "lucide-solid/icons/bell";
 import Bot from "lucide-solid/icons/bot";
 import Copy from "lucide-solid/icons/copy";
 import Database from "lucide-solid/icons/database";
@@ -8,7 +9,11 @@ import Palette from "lucide-solid/icons/palette";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createResource, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { commands as ipc } from "../bindings";
+import {
+  type Delivery,
+  commands as ipc,
+  type NotificationSettings_Serialize as NotificationSettings,
+} from "../bindings";
 import type { Command } from "../keymap/keymap";
 import {
   chordFromEvent,
@@ -30,6 +35,7 @@ import { VaultList } from "./VaultList";
 const SECTIONS = [
   { value: "appearance", label: "Apparence", icon: Palette },
   { value: "shortcuts", label: "Raccourcis", icon: Keyboard },
+  { value: "notifications", label: "Notifications", icon: Bell },
   { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
   { value: "claude", label: "Claude (MCP)", icon: Bot },
   { value: "data", label: "Données", icon: Database },
@@ -68,6 +74,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           </Tabs.Content>
           <Tabs.Content value="shortcuts">
             <ShortcutSettings commands={props.commands} />
+          </Tabs.Content>
+          <Tabs.Content value="notifications">
+            <NotificationSettingsPanel />
           </Tabs.Content>
           <Tabs.Content value="vaults">
             <div class={card}>
@@ -352,6 +361,93 @@ function DataSettings(): JSX.Element {
               <p>Orbit {current().version}</p>
             </div>
           </>
+        )}
+      </Show>
+    </section>
+  );
+}
+
+const DELIVERIES: { value: Delivery; label: string; hint: string }[] = [
+  { value: "system", label: "Système", hint: "Notification de l'OS et centre Orbit" },
+  { value: "in_app", label: "Dans Orbit", hint: "Seulement le centre de notifications" },
+  { value: "muted", label: "Muet", hint: "Rien" },
+];
+
+function NotificationSettingsPanel(): JSX.Element {
+  const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
+  const [error, setError] = createSignal<string | null>(null);
+
+  const save = async (next: NotificationSettings) => {
+    mutate(next);
+    try {
+      await ipc.setNotificationSettings(next);
+      setError(null);
+    } catch (failure) {
+      console.error("set_notification_settings failed", failure);
+      setError("Impossible d'enregistrer ces réglages.");
+    }
+  };
+
+  return (
+    <section class="flex flex-col gap-4">
+      <Show when={ready(settings)}>
+        {(current) => (
+          <>
+            <div class="flex flex-col gap-2">
+              <h3 class="font-medium">Échéances des tâches</h3>
+              <p class="text-xs text-muted">
+                Le jour de l'échéance à 9 h, et tout de suite pour une échéance dépassée.
+              </p>
+              <fieldset class="flex flex-wrap gap-2">
+                <legend class="sr-only">Échéances des tâches</legend>
+                <For each={DELIVERIES}>
+                  {(option) => (
+                    <button
+                      type="button"
+                      aria-pressed={current().task_due === option.value}
+                      title={option.hint}
+                      onClick={() => void save({ ...current(), task_due: option.value })}
+                      class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
+                    >
+                      {option.label}
+                    </button>
+                  )}
+                </For>
+              </fieldset>
+            </div>
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={current().do_not_disturb}
+                onChange={(event) =>
+                  void save({ ...current(), do_not_disturb: event.currentTarget.checked })
+                }
+                class="accent-[var(--accent)]"
+              />
+              Ne pas déranger : aucune notification système (le centre continue de les recevoir)
+            </label>
+            <div>
+              <button
+                type="button"
+                class={smallButton}
+                onClick={() =>
+                  ipc.sendTestNotification().catch((failure: unknown) => {
+                    console.error("test notification failed", failure);
+                    setError("La notification de test a échoué.");
+                  })
+                }
+              >
+                <Bell size={12} /> Envoyer une notification de test
+              </button>
+            </div>
+          </>
+        )}
+      </Show>
+      <Show when={error() ?? (settings.error ? "Impossible de lire les réglages." : null)}>
+        {(message) => (
+          <p role="alert" class="text-xs text-danger">
+            {message()}
+          </p>
         )}
       </Show>
     </section>

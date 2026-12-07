@@ -23,6 +23,7 @@ sqlx = { version = "0.9", default-features = false, features = ["macros", "migra
 tauri = { version = "2", features = [] }
 tauri-build = { version = "2", features = [] }
 tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "=2.8.1"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "std"] }

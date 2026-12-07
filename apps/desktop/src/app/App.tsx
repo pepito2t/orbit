@@ -21,6 +21,7 @@ import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
 import { HelpDialog } from "./HelpDialog";
 import { moduleForKind } from "./modules";
+import { NotificationsDialog, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { SettingsDialog } from "./Settings";
@@ -42,6 +43,7 @@ export function App(): JSX.Element {
   // User-chosen shortcuts apply everywhere: keymap, palette, help.
   const commands = createMemo(() => withOverrides(baseCommands));
   const keymap = createKeymap(commands);
+  useReminders();
 
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => keymap.handleKeyDown(event);
@@ -148,6 +150,7 @@ export function App(): JSX.Element {
       />
       <HelpDialog commands={commands()} />
       <SettingsDialog commands={commands()} />
+      <NotificationsDialog />
       <CreateDialog />
     </div>
   );

@@ -249,3 +249,58 @@ async fn home_feed_shows_open_work_with_unread_state() {
         ]
     );
 }
+
+#[tokio::test]
+async fn notifications_are_created_once_and_marked_read() {
+    let store = Store::in_memory().await.unwrap();
+    let task = block(&store, BlockKind::Task, "Ship").await;
+    let notifications = store.notifications();
+    assert!(notifications
+        .create_once(
+            "task_due",
+            Some(task.id),
+            "task_due:x:2026-12-08",
+            "Échéance",
+            "Ship"
+        )
+        .await
+        .unwrap());
+    assert!(!notifications
+        .create_once(
+            "task_due",
+            Some(task.id),
+            "task_due:x:2026-12-08",
+            "Échéance",
+            "Ship"
+        )
+        .await
+        .unwrap());
+    notifications
+        .create_once("task_due", None, "other", "Autre", "")
+        .await
+        .unwrap();
+    assert_eq!(notifications.unread_count().await.unwrap(), 2);
+
+    let recent = notifications.recent(10).await.unwrap();
+    notifications.mark_read(Some(recent[0].id)).await.unwrap();
+    assert_eq!(notifications.unread_count().await.unwrap(), 1);
+    notifications.mark_read(None).await.unwrap();
+    assert_eq!(notifications.unread_count().await.unwrap(), 0);
+
+    #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
+    struct Rules {
+        dnd: bool,
+    }
+    assert_eq!(
+        store.setting::<Rules>("rules").await.unwrap(),
+        Rules::default()
+    );
+    store
+        .set_setting("rules", &Rules { dnd: true })
+        .await
+        .unwrap();
+    assert_eq!(
+        store.setting::<Rules>("rules").await.unwrap(),
+        Rules { dnd: true }
+    );
+}

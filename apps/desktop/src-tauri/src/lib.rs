@@ -3,6 +3,7 @@ mod commands;
 mod docs;
 mod error;
 mod indexer;
+mod notifications;
 mod vaults;
 
 use anyhow::Context;
@@ -40,6 +41,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
         vaults::add_vault,
         vaults::remove_vault,
         indexer::search,
+        notifications::notification_settings,
+        notifications::set_notification_settings,
+        notifications::notify_task_due,
+        notifications::send_test_notification,
+        notifications::list_notifications,
+        notifications::unread_notification_count,
+        notifications::mark_notifications_read,
     ])
 }
 
@@ -103,6 +111,7 @@ pub fn run() -> anyhow::Result<()> {
     let builder = specta_builder();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(vaults::VaultWatchers::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {

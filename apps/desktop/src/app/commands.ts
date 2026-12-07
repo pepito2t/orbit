@@ -19,6 +19,7 @@ import {
   openBlock,
   setCreateKind,
   setHelpOpen,
+  setNotificationsOpen,
   setPaletteOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -102,6 +103,13 @@ export function appCommands(): Command[] {
       // Fields and the editor keep their own undo.
       when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
       run: () => void undoLast(),
+    },
+    {
+      id: "notifications.open",
+      title: "Notifications",
+      group: "Général",
+      keys: ["g n"],
+      run: () => setNotificationsOpen(true),
     },
     {
       id: "settings.open",

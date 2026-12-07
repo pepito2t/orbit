@@ -5,6 +5,7 @@ mod codec;
 mod docs;
 mod error;
 mod links;
+mod notifications;
 mod properties;
 mod tags;
 mod vaults;
@@ -22,6 +23,7 @@ pub use blocks::SqliteBlocks;
 pub use docs::SqliteDocs;
 pub use error::StoreError;
 pub use links::SqliteLinks;
+pub use notifications::{Notification, SqliteNotifications};
 pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
 pub use vaults::SqliteVaults;
@@ -141,6 +143,40 @@ impl Store {
 
     pub fn properties(&self) -> SqliteProperties {
         SqliteProperties::new(self.pool.clone())
+    }
+
+    pub fn notifications(&self) -> SqliteNotifications {
+        SqliteNotifications::new(self.pool.clone())
+    }
+
+    /// A device setting; a missing or unreadable value gives the default.
+    pub async fn setting<T: serde::de::DeserializeOwned + Default>(
+        &self,
+        key: &str,
+    ) -> Result<T, StoreError> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT value FROM app_settings WHERE key = ?")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row
+            .and_then(|(value,)| serde_json::from_str(&value).ok())
+            .unwrap_or_default())
+    }
+
+    pub async fn set_setting<T: serde::Serialize>(
+        &self,
+        key: &str,
+        value: &T,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO app_settings (key, value) VALUES (?, ?)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(key)
+        .bind(serde_json::to_string(value)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     pub fn docs(&self) -> SqliteDocs {
