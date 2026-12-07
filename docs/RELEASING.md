@@ -35,7 +35,7 @@ Relancer une version existante : Actions → Release → Run workflow, `tag` = `
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R pepito2t/orbit   # colle le mot de passe choisi
    ```
 
-2. Clé publique : remplacer `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` dans `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) par le contenu de `~/.tauri/orbit.key.pub`, puis committer. Tant que la valeur de remplacement reste, l'app ne cherche aucune mise à jour.
+2. Clé publique : remplacer `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` dans `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) par le contenu de `~/.tauri/orbit.key.pub`, puis committer, avant le premier tag. Tant que la valeur de remplacement reste, l'app ne cherche aucune mise à jour (et la signature du build risque d'échouer).
 
 3. Jeton pour le tap Homebrew : sur GitHub, Settings → Developer settings → Fine-grained tokens → Generate new token, dépôt `pepito2t/homebrew-tap` seulement, permission *Contents : Read and write*. Puis :
 

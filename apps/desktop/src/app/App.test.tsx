@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Block_Serialize, BlockKind } from "../bindings";
 import { App } from "./App";
+import { dismissToast, showToast } from "./state";
 
 const blocks: Block_Serialize[] = [];
 const renames: string[] = [];
@@ -200,5 +201,29 @@ describe("App keyboard journey", () => {
     fireEvent.keyDown(titleField, { key: "Enter", code: "Enter" });
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull());
     expect(renames).toEqual([]);
+  });
+});
+
+describe("toasts", () => {
+  it("offers its actions as buttons and shows the progress of a download", async () => {
+    render(() => <App />);
+    const update = vi.fn();
+    showToast("Orbit 0.2.0 is available.", "info", {
+      actions: [
+        { label: "Update", run: update },
+        { label: "Dismiss", run: dismissToast },
+      ],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Update" }));
+    expect(update).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByText("Orbit 0.2.0 is available.")).toBeNull());
+
+    showToast("Downloading Orbit 0.2.0…", "info", { progress: 42 });
+    expect(
+      (await screen.findByText("Downloading Orbit 0.2.0…")).closest('[role="status"]'),
+    ).toBeTruthy();
+    expect(screen.getByText("42%")).toBeTruthy();
+    dismissToast();
   });
 });
