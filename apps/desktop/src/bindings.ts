@@ -108,6 +108,19 @@ export const commands = {
 	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("create_event", { calendar, draft }, options),
 	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("update_event", { calendar, id, draft }, options),
 	deleteEvent: (calendar: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_event", { calendar, id }, options),
+	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),
+	/**  Checks the token (and its permissions) before saving anything. */
+	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
+	removeForgeAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_forge_account", { id }, options),
+	forgeInbox: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_inbox", { account }, options),
+	/**  Details of an issue or pull request block (for its page), if this device knows them. */
+	forgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize | null>("forge_item", { id }, options),
+	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
+	/**  Posts a comment, on an explicit action only. GitHub for now. */
+	commentOnForgeItem: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("comment_on_forge_item", { id, text }, options),
+	/**  A task linked to the issue or pull request. */
+	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
+	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
 };
 
 /* Types */
@@ -404,6 +417,75 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
+export type ForgeAccountView = ForgeAccountView_Serialize | ForgeAccountView_Deserialize;
+
+export type ForgeAccountView_Deserialize = {
+	id: string,
+	kind: ForgeKind,
+	host: string,
+	login: string,
+	name?: string | null,
+	avatar?: string | null,
+	last_sync_at?: string | null,
+	last_error?: string | null,
+};
+
+export type ForgeAccountView_Serialize = {
+	id: string,
+	kind: ForgeKind,
+	host: string,
+	login: string,
+	name: string | null,
+	avatar: string | null,
+	last_sync_at: string | null,
+	last_error: string | null,
+};
+
+export type ForgeItemView = ForgeItemView_Serialize | ForgeItemView_Deserialize;
+
+export type ForgeItemView_Deserialize = {
+	block_id: string,
+	account_id: string,
+	account_login: string,
+	host: string,
+	/**  "issue" or "pull_request". */
+	kind: string,
+	title: string,
+	repo: string,
+	number: number | null,
+	state: string,
+	url: string,
+	author: string,
+	involvement: string,
+	ci?: string | null,
+	labels: string[],
+	updated_at: string,
+	in_inbox: boolean,
+};
+
+export type ForgeItemView_Serialize = {
+	block_id: string,
+	account_id: string,
+	account_login: string,
+	host: string,
+	/**  "issue" or "pull_request". */
+	kind: string,
+	title: string,
+	repo: string,
+	number: number | null,
+	state: string,
+	url: string,
+	author: string,
+	involvement: string,
+	ci: string | null,
+	labels: string[],
+	updated_at: string,
+	in_inbox: boolean,
+};
+
+/**  Which forge, as the UI sees it. */
+export type ForgeKind = "github" | "gitlab";
+
 export type GoogleClientView = {
 	client_id: string,
 	has_secret: boolean,
@@ -484,6 +566,14 @@ export type MailView_Serialize = {
 export type MentionInput = {
 	target: string,
 	context: string,
+};
+
+/**  The token goes to the keychain only. No `Debug`: it would print the token. */
+export type NewForgeAccount = {
+	kind: ForgeKind,
+	/**  Empty: github.com / gitlab.com. Otherwise the instance's web address. */
+	instance: string,
+	token: string,
 };
 
 /**

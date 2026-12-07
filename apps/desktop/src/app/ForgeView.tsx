@@ -1,0 +1,277 @@
+import CircleDot from "lucide-solid/icons/circle-dot";
+import ExternalLink from "lucide-solid/icons/external-link";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Show,
+} from "solid-js";
+import { commands, type ForgeItemView } from "../bindings";
+import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
+import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { CI_LABELS, INVOLVEMENT_LABELS, inboxOrder, reference } from "./forges";
+import { focusPaneIfIdle, openBlock, setSettingsOpen, showToast } from "./state";
+import { relativeTime } from "./time-groups";
+
+/** Keys of the forge inbox; listed in the help screen. */
+export const FORGE_KEYS = [
+  { keys: ["o"], title: "Ouvrir dans le navigateur" },
+  { keys: ["t"], title: "Transformer en tâche" },
+  { keys: ["]", "["], title: "Compte suivant / précédent" },
+];
+
+const ACCOUNT_KEY = "orbit.forge.account";
+
+export function CiBadge(props: { ci?: string | null }): JSX.Element {
+  const tone = () =>
+    props.ci === "success" ? "bg-[#3fb27f]" : props.ci === "failure" ? "bg-danger" : "bg-[#e5a50a]";
+  return (
+    <Show when={props.ci}>
+      {(ci) => (
+        <span
+          role="img"
+          aria-label={CI_LABELS[ci()] ?? ci()}
+          title={CI_LABELS[ci()] ?? ci()}
+          class={`size-2 shrink-0 rounded-full ${tone()}`}
+        />
+      )}
+    </Show>
+  );
+}
+
+export function openExternal(url: string): void {
+  commands.openExternal(url).catch((failure: unknown) => {
+    console.error("open_external failed", failure);
+    showToast("Impossible d'ouvrir le lien.", "error");
+  });
+}
+
+export async function itemToTask(id: string): Promise<void> {
+  try {
+    const task = await commands.forgeItemToTask(id);
+    notifyDataChanged();
+    openBlock(task.id, true);
+  } catch (failure) {
+    console.error("forge_item_to_task failed", failure);
+    showToast("Impossible de créer la tâche.", "error");
+  }
+}
+
+export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.Element {
+  const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
+  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
+  const setAccount = (id: string | null) => {
+    setAccountState(id);
+    if (id) localStorage.setItem(ACCOUNT_KEY, id);
+    else localStorage.removeItem(ACCOUNT_KEY);
+  };
+  const switchable = (): SwitchableAccount[] =>
+    (ready(accounts) ?? []).map((entry) => ({
+      id: entry.id,
+      name: entry.name ?? entry.login,
+      detail: `${entry.login} · ${entry.host}`,
+      avatar: entry.avatar,
+    }));
+  const activeAccount = () =>
+    switchable().some((entry) => entry.id === account()) ? account() : null;
+  const isGitlab = (accountId: string) =>
+    ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
+
+  const [inbox] = createResource(
+    () => ({ account: activeAccount(), version: dataVersion() }),
+    ({ account }) => commands.forgeInbox(account),
+  );
+  const items = createMemo(() => inboxOrder(ready(inbox) ?? []));
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const selected = createMemo(() => {
+    const index = items().findIndex((item) => item.block_id === selectedId());
+    return index === -1 ? 0 : index;
+  });
+  const current = () => items()[selected()];
+  const errors = () => (ready(accounts) ?? []).filter((entry) => entry.last_error);
+
+  createEffect(() => {
+    if (inbox.state === "ready" && props.focused)
+      queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
+  });
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox")
+      return;
+    const item = current();
+    if (event.key === "o" && item) openExternal(item.url);
+    else if (event.key === "t" && item) void itemToTask(item.block_id);
+    else if (event.key === "]" || event.key === "[") {
+      setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
+    } else return;
+    event.preventDefault();
+  };
+
+  return (
+    <div class="flex h-full min-h-0">
+      <section
+        aria-label="Forges"
+        onKeyDown={onKeyDown}
+        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+      >
+        <div class="flex items-center gap-2 border-b border-border px-3 py-2">
+          <AccountSwitcher
+            accounts={switchable()}
+            selected={activeAccount()}
+            onSelect={setAccount}
+            label="Comptes GitHub / GitLab"
+          />
+          <button
+            type="button"
+            aria-label="Synchroniser maintenant"
+            title="Synchroniser maintenant"
+            onClick={() =>
+              commands
+                .syncForgesNow()
+                .then(() => showToast("Synchronisation lancée"))
+                .catch((failure: unknown) => console.error("sync_forges_now failed", failure))
+            }
+            class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+          >
+            <RefreshCw size={13} />
+          </button>
+        </div>
+        <For each={errors()}>
+          {(entry) => (
+            <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
+              {entry.login} @ {entry.host} : {entry.last_error}
+            </p>
+          )}
+        </For>
+        <div class="min-h-0 flex-1">
+          <List
+            items={items()}
+            label="Forges"
+            rowHeight={52}
+            selectedIndex={selected()}
+            onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
+            onOpen={(index, inNewPane) => {
+              const item = items()[index];
+              if (item) openBlock(item.block_id, inNewPane, props.paneIndex);
+            }}
+            sectionOf={(item) => INVOLVEMENT_LABELS[item.involvement] ?? "Autres"}
+            empty={
+              <Show when={inbox.state === "ready" && accounts.state === "ready"}>
+                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                  <Show
+                    when={(ready(accounts) ?? []).length > 0}
+                    fallback={
+                      <>
+                        <p>Connecte GitHub ou GitLab pour voir tes PR et issues.</p>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsOpen(true)}
+                          class="h-8 rounded-md border border-border px-3 hover:text-text"
+                        >
+                          Ouvrir les réglages
+                        </button>
+                      </>
+                    }
+                  >
+                    <p>Rien qui t'attende. Bien joué.</p>
+                  </Show>
+                </div>
+              </Show>
+            }
+            renderRow={(item) => <ForgeRow item={item} gitlab={isGitlab(item.account_id)} />}
+          />
+        </div>
+        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
+          <span class="flex items-center gap-1">
+            <Shortcut keys="enter" /> ouvrir
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="o" /> navigateur
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="t" /> tâche
+          </span>
+        </p>
+      </section>
+      <aside aria-label="Aperçu" class="hidden min-w-0 flex-1 @3xl:flex">
+        <Show when={current()}>
+          {(item) => <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />}
+        </Show>
+      </aside>
+    </div>
+  );
+}
+
+function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
+  const Icon = () =>
+    props.item.kind === "pull_request" ? <GitPullRequest size={15} /> : <CircleDot size={15} />;
+  return (
+    <div class="flex w-full min-w-0 items-center gap-2.5 py-1">
+      <span class="shrink-0 text-kind-forge">
+        <Icon />
+      </span>
+      <div class="flex min-w-0 flex-1 flex-col">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate">{props.item.title}</span>
+          <CiBadge ci={props.item.ci} />
+          <Show when={props.item.state === "draft"}>
+            <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+              brouillon
+            </span>
+          </Show>
+        </span>
+        <span class="truncate text-xs text-muted">
+          {reference(props.item, props.gitlab)} · {props.item.author} ·{" "}
+          {relativeTime(new Date(props.item.updated_at))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
+  return (
+    <div class="flex w-full flex-col gap-4 p-8">
+      <div class="flex items-center gap-2 text-xs text-muted">
+        {reference(props.item, props.gitlab)} · {props.item.state}
+        <CiBadge ci={props.item.ci} />
+        <Show when={props.item.ci}>{(ci) => <span>{CI_LABELS[ci()]}</span>}</Show>
+      </div>
+      <h2 class="text-xl font-semibold tracking-tight">{props.item.title}</h2>
+      <p class="text-sm text-muted">par {props.item.author}</p>
+      <Show when={props.item.labels.length > 0}>
+        <ul class="flex flex-wrap gap-1.5">
+          <For each={props.item.labels}>
+            {(label) => (
+              <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <div class="mt-auto flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => openExternal(props.item.url)}
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
+        >
+          <ExternalLink size={12} /> Ouvrir <Shortcut keys="o" />
+        </button>
+        <button
+          type="button"
+          onClick={() => void itemToTask(props.item.block_id)}
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
+        >
+          Tâche <Shortcut keys="t" />
+        </button>
+      </div>
+    </div>
+  );
+}

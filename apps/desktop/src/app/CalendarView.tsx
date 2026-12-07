@@ -25,6 +25,7 @@ import {
   setEditingEvent,
   timeRange,
 } from "./calendar";
+import { openExternal } from "./ForgeView";
 import { focusPaneIfIdle, setSettingsOpen, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
@@ -354,14 +355,13 @@ function EventDetails(props: { event: EventView }): JSX.Element {
         </Show>
         <Show when={props.event.link}>
           {(link) => (
-            <a
-              href={link()}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() => openExternal(link())}
               class="flex items-center gap-1 hover:text-text"
             >
               <ExternalLink size={12} /> Ouvrir dans Google Agenda
-            </a>
+            </button>
           )}
         </Show>
       </div>

@@ -1,5 +1,6 @@
 import CalendarDays from "lucide-solid/icons/calendar-days";
 import FileText from "lucide-solid/icons/file-text";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import Search from "lucide-solid/icons/search";
@@ -77,6 +78,16 @@ export const MODULES: ModuleMeta[] = [
   },
 ];
 
+MODULES.push({
+  id: "forges",
+  label: "Forges",
+  icon: GitPullRequest,
+  goKeys: "g f",
+  kind: null,
+  creates: null,
+  emptyHint: "Rien qui t'attende.",
+});
+
 export function moduleMeta(id: ModuleId): ModuleMeta {
   return MODULES.find((module) => module.id === id) ?? (MODULES[0] as ModuleMeta);
 }
@@ -85,5 +96,6 @@ export function moduleForKind(kind: BlockKind): ModuleId {
   if (kind === "doc") return "docs";
   if (kind === "task") return "tasks";
   if (kind === "mail" || kind === "mail_thread") return "mail";
+  if (kind === "issue" || kind === "pull_request") return "forges";
   return "home";
 }

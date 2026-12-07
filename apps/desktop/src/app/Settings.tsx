@@ -5,6 +5,7 @@ import CircleUser from "lucide-solid/icons/circle-user";
 import Copy from "lucide-solid/icons/copy";
 import Database from "lucide-solid/icons/database";
 import FolderOpen from "lucide-solid/icons/folder-open";
+import GitBranch from "lucide-solid/icons/git-branch";
 import Keyboard from "lucide-solid/icons/keyboard";
 import Mail from "lucide-solid/icons/mail";
 import Palette from "lucide-solid/icons/palette";
@@ -31,6 +32,7 @@ import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { AccountSettings } from "./AccountSettings";
 import { ready } from "./blocks";
+import { ForgeAccounts } from "./ForgeAccounts";
 import { MailAccounts } from "./MailAccounts";
 import { setSettingsOpen, settingsOpen } from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
@@ -40,6 +42,7 @@ const SECTIONS = [
   { value: "appearance", label: "Apparence", icon: Palette },
   { value: "shortcuts", label: "Raccourcis", icon: Keyboard },
   { value: "mail", label: "Mail", icon: Mail },
+  { value: "forges", label: "GitHub / GitLab", icon: GitBranch },
   { value: "notifications", label: "Notifications", icon: Bell },
   { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
   { value: "claude", label: "Claude (MCP)", icon: Bot },
@@ -83,6 +86,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           </Tabs.Content>
           <Tabs.Content value="mail">
             <MailAccounts />
+          </Tabs.Content>
+          <Tabs.Content value="forges">
+            <ForgeAccounts />
           </Tabs.Content>
           <Tabs.Content value="notifications">
             <NotificationSettingsPanel />

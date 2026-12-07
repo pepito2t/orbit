@@ -8,6 +8,7 @@ mod forge;
 mod github;
 mod google;
 mod indexer;
+mod links;
 mod mail;
 mod notifications;
 mod sync;
@@ -99,6 +100,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         forge::sync_forges_now,
         forge::comment_on_forge_item,
         forge::forge_item_to_task,
+        links::open_external,
     ])
 }
 

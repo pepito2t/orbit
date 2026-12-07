@@ -5,6 +5,7 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { CALENDAR_KEYS } from "./CalendarView";
+import { FORGE_KEYS } from "./ForgeView";
 import { HOME_KEYS } from "./HomeView";
 import { THREAD_KEYS } from "./MailThread";
 import { MAIL_KEYS } from "./MailView";
@@ -35,6 +36,7 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
   groups.set("Home", HOME_KEYS);
   groups.set("Mail", MAIL_KEYS);
   groups.set("Calendrier", CALENDAR_KEYS);
+  groups.set("Forges", FORGE_KEYS);
   groups.set("Conversation", THREAD_KEYS);
   return [...groups];
 }

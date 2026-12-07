@@ -20,6 +20,7 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
+import { ForgePanel } from "./ForgePanel";
 import { MailThread } from "./MailThread";
 import { References } from "./References";
 import { focusPaneIfIdle } from "./state";
@@ -115,17 +116,22 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               when={hasBody(current().block.kind)}
               fallback={
                 <Show
-                  when={current().block.kind === "mail_thread"}
-                  fallback={
-                    <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-                      Ce type de block arrive dans une prochaine phase.
-                    </div>
-                  }
+                  when={current().block.kind !== "issue" && current().block.kind !== "pull_request"}
+                  fallback={<ForgePanel id={current().block.id} />}
                 >
-                  <MailThread
-                    id={current().block.id}
-                    archived={current().block.archived_at !== null}
-                  />
+                  <Show
+                    when={current().block.kind === "mail_thread"}
+                    fallback={
+                      <div class="rounded-lg border border-dashed border-border p-6 text-muted">
+                        Ce type de block arrive dans une prochaine phase.
+                      </div>
+                    }
+                  >
+                    <MailThread
+                      id={current().block.id}
+                      archived={current().block.archived_at !== null}
+                    />
+                  </Show>
                 </Show>
               }
             >
