@@ -39,3 +39,13 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     ...(setup.extra ?? []),
   ];
 }
+
+const normalize = (markdown: string) => markdown.replace(/\r\n/g, "\n").trimEnd();
+
+/**
+ * True when the editor writes back exactly the Markdown it read. Vault notes that fail this
+ * (frontmatter, callouts, embeds…) open read-only, so Orbit never rewrites them lossily.
+ */
+export function roundTripsExactly(original: string, rewritten: string): boolean {
+  return normalize(original) === normalize(rewritten);
+}

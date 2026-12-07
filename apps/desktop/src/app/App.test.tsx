@@ -5,6 +5,7 @@ import type { Block_Serialize, BlockKind } from "../bindings";
 import { App } from "./App";
 
 const blocks: Block_Serialize[] = [];
+const renames: string[] = [];
 
 function addBlock(kind: BlockKind, title: string): Block_Serialize {
   const now = new Date().toISOString();
@@ -70,6 +71,9 @@ beforeAll(() => {
         return 1;
       case "plugin:event|unlisten":
         return null;
+      case "rename_block":
+        renames.push(String(payload.title));
+        return blocks.find((block) => block.id === payload.id);
       default:
         throw new Error(`unexpected command ${command}`);
     }
@@ -170,5 +174,16 @@ describe("App keyboard journey", () => {
     const pane = docs.closest<HTMLElement>("[data-pane-index]");
     pane?.focus();
     await waitFor(() => expect(document.activeElement).toBe(docs));
+
+    // Clearing the title by accident must not rename the block.
+    press({ key: "Enter", code: "Enter" });
+    const heading = await screen.findByRole("heading", { level: 1 });
+    heading.focus();
+    press({ key: "Enter", code: "Enter" });
+    const titleField = await screen.findByRole("textbox", { name: "Titre" });
+    fireEvent.input(titleField, { target: { value: "   " } });
+    fireEvent.keyDown(titleField, { key: "Enter", code: "Enter" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Titre" })).toBeNull());
+    expect(renames).toEqual([]);
   });
 });

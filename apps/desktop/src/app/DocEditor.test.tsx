@@ -69,3 +69,27 @@ describe("DocEditor", () => {
     await waitFor(() => expect(saves).toBe(1), { timeout: 1500 });
   });
 });
+
+describe("DocEditor on vault notes", () => {
+  const vault = (markdown: string) => ({
+    snapshot: null,
+    markdown,
+    vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: 1000, wikilinks: [] },
+  });
+
+  it("opens notes it cannot rewrite exactly as read-only", async () => {
+    mockIPC(() => null);
+    render(() => <DocEditor blockId={A} payload={vault("---\ntags: [x]\n---\n\nTexte.")} />);
+    const content = await screen.findByLabelText("Contenu");
+    expect(content.getAttribute("contenteditable")).toBe("false");
+    expect(screen.getByRole("note").textContent).toContain("Lecture seule");
+  });
+
+  it("keeps simple notes editable", async () => {
+    mockIPC(() => null);
+    render(() => <DocEditor blockId={A} payload={vault("# Note\n\nTexte simple.")} />);
+    const content = await screen.findByLabelText("Contenu");
+    expect(content.getAttribute("contenteditable")).toBe("true");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+});

@@ -21,6 +21,8 @@ export function suggestionRenderer<T>(
   return () => {
     let container: HTMLDivElement | null = null;
     let dispose: (() => void) | null = null;
+    /** Esc hides the list; it stays hidden (and passes keys through) until the next trigger. */
+    let dismissed = false;
     const [state, setState] = createSignal<PopupState<T>>({
       items: [],
       active: 0,
@@ -41,13 +43,22 @@ export function suggestionRenderer<T>(
         .catch((error: unknown) => console.warn("suggestion placement failed", error));
     };
 
+    const close = () => {
+      dispose?.();
+      container?.remove();
+      container = null;
+      dispose = null;
+    };
+
     const update = (props: SuggestionProps<T>) => {
+      if (dismissed) return;
       setState({ items: props.items, active: 0, command: (item) => props.command(item as never) });
       place(props);
     };
 
     return {
       onStart(props: SuggestionProps<T>) {
+        dismissed = false;
         container = document.createElement("div");
         container.className = "fixed top-0 left-0 z-50";
         document.body.append(container);
@@ -87,8 +98,13 @@ export function suggestionRenderer<T>(
       },
       onUpdate: update,
       onKeyDown({ event }: SuggestionKeyDownProps) {
+        if (dismissed) return false;
         const { items, active, command } = state();
-        if (event.key === "Escape") return false;
+        if (event.key === "Escape") {
+          dismissed = true;
+          close();
+          return true;
+        }
         if (items.length === 0) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           const step = event.key === "ArrowDown" ? 1 : items.length - 1;
@@ -102,11 +118,7 @@ export function suggestionRenderer<T>(
         }
         return false;
       },
-      onExit() {
-        dispose?.();
-        container?.remove();
-        container = null;
-      },
+      onExit: close,
     };
   };
 }

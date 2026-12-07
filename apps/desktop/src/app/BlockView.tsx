@@ -141,7 +141,8 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
 
   const commit = async (value: string) => {
     setEditing(false);
-    if (value.trim() !== props.block.title) {
+    // An empty title is almost always a slip: keep the current one.
+    if (value.trim() && value.trim() !== props.block.title) {
       try {
         await commands.renameBlock(props.block.id, value);
         setError(null);
@@ -163,11 +164,19 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             ref={heading}
             tabIndex={-1}
             data-autofocus
-            title={props.renamable ? "Entrée pour renommer" : undefined}
+            title={props.renamable ? "Entrée pour renommer · ↓ pour écrire" : "↓ pour écrire"}
             onKeyDown={(event) => {
               if (event.key === "Enter" && props.renamable) {
                 event.preventDefault();
                 setEditing(true);
+              } else if (event.key === "ArrowDown") {
+                const editor = heading
+                  ?.closest("article")
+                  ?.querySelector<HTMLElement>(".orbit-editor");
+                if (editor) {
+                  event.preventDefault();
+                  editor.focus();
+                }
               }
             }}
             onDblClick={() => props.renamable && setEditing(true)}

@@ -22,6 +22,10 @@ pub struct DocPayload {
 pub struct VaultDocInfo {
     pub vault_name: String,
     pub rel_path: String,
+    /// File time when it was read; `save_doc` refuses to write if the file changed since.
+    /// Milliseconds fit exactly in an f64, which TypeScript can hold (an i64 cannot).
+    #[specta(type = f64)]
+    pub modified_ms: i64,
     /// The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
     /// as live mentions.
     pub wikilinks: Vec<WikiTarget>,
@@ -114,6 +118,7 @@ pub(crate) fn resolve_links(
 #[specta::specta]
 pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, CommandError> {
     if let Some(location) = vault_location(&store, id).await? {
+        let modified_ms = modified_ms(&location.path)?;
         let markdown = tokio::fs::read_to_string(&location.path).await?;
         let stems = stem_index(&store, location.file.vault_id).await?;
         let wikilinks = extract_links(&markdown)
@@ -133,6 +138,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
             vault: Some(VaultDocInfo {
                 vault_name: location.vault_name,
                 rel_path: location.file.rel_path,
+                modified_ms,
                 wikilinks,
             }),
         });
@@ -154,7 +160,8 @@ pub async fn save_doc(
     snapshot: Option<Vec<u8>>,
     markdown: String,
     mentions: Vec<MentionInput>,
-) -> Result<(), CommandError> {
+    expected_modified_ms: Option<f64>,
+) -> Result<Option<f64>, CommandError> {
     let mut block = store
         .blocks()
         .get(id)
@@ -166,10 +173,14 @@ pub async fn save_doc(
         .filter_map(|mention| Link::new(id, mention.target, mention.context, now).ok())
         .collect();
 
+    let mut written_ms = None;
     let snapshot = match vault_location(&store, id).await? {
         Some(mut location) => {
-            // Never overwrite an edit made outside Orbit since the note was loaded.
-            if modified_ms(&location.path)? != location.file.modified_ms {
+            // Never overwrite an edit made outside Orbit since this editor loaded the note.
+            // The editor's own copy of the time matters: the watcher refreshes the stored one.
+            let expected = expected_modified_ms
+                .ok_or_else(|| CommandError::invalid("date du fichier manquante"))?;
+            if modified_ms(&location.path)? as f64 != expected {
                 return Err(CommandError::Conflict);
             }
             let path = location.path.clone();
@@ -179,6 +190,7 @@ pub async fn save_doc(
                     .await
                     .map_err(CommandError::internal)??;
             store.vaults().upsert_file(&location.file).await?;
+            written_ms = Some(location.file.modified_ms as f64);
             None
         }
         None => snapshot,
@@ -193,7 +205,7 @@ pub async fn save_doc(
     store.docs().save(&content, &links).await?;
     block.updated_at = now;
     store.blocks().update(&block).await?;
-    Ok(())
+    Ok(written_ms)
 }
 
 #[tauri::command]

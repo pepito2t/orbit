@@ -78,6 +78,9 @@ pub async fn rename_block(
             "Renomme le fichier dans ton coffre : son nom est le titre.",
         ));
     }
+    if title.trim().is_empty() {
+        return Err(CommandError::invalid("Le titre ne peut pas être vide."));
+    }
     let mut block = existing(&store, id).await?;
     block.rename(title.trim(), OffsetDateTime::now_utc());
     store.blocks().update(&block).await?;

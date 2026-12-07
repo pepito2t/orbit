@@ -2,7 +2,7 @@ import { Editor, Extension } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
-import { editorExtensions } from "../editor/extensions";
+import { editorExtensions, roundTripsExactly } from "../editor/extensions";
 import { SlashCommands } from "../editor/slash";
 import { notifyDataChanged } from "./blocks";
 import { mentionSuggestion, renderPill } from "./mention-suggestion";
@@ -57,13 +57,26 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSaved = props.payload.markdown;
   let lastTargets = "";
+  /** Vault file time this editor's text comes from; sent back so stale saves are refused. */
+  let fileTime: number | null = null;
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
-  const inVault = () => props.payload.vault !== null;
+  const [readOnly, setReadOnly] = createSignal(false);
+
+  /** Shows a vault note; locks it if saving would not give back exactly the same file. */
+  const showVaultText = (markdown: string, modifiedMs: number | null) => {
+    if (!editor) return;
+    editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
+    const rewritten = editor.getMarkdown();
+    const lossless = roundTripsExactly(markdown, rewritten);
+    editor.setEditable(lossless, false);
+    setReadOnly(!lossless);
+    lastSaved = rewritten;
+    fileTime = modifiedMs;
+  };
 
   const reloadFromDisk = async () => {
     const fresh = await commands.getDoc(props.blockId);
-    editor?.commands.setContent(fresh.markdown, { contentType: "markdown", emitUpdate: false });
-    lastSaved = fresh.markdown;
+    showVaultText(fresh.markdown, fresh.vault?.modified_ms ?? null);
     setSaveState("reloaded");
   };
 
@@ -73,12 +86,13 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     if (!editor) return;
     const markdown = editor.getMarkdown();
     // Opening a doc replays its content into the editor; that alone is not an edit.
-    if (markdown === lastSaved) return;
+    if (markdown === lastSaved || readOnly()) return;
     const mentions = collectMentions(editor);
     const snapshot = loroDoc ? Array.from(loroDoc.export({ mode: "snapshot" })) : null;
     setSaveState("saving");
     try {
-      await commands.saveDoc(props.blockId, snapshot, markdown, mentions);
+      const written = await commands.saveDoc(props.blockId, snapshot, markdown, mentions, fileTime);
+      if (written !== null) fileTime = written;
       lastSaved = markdown;
       setSaveState("saved");
       const targets = mentions
@@ -120,8 +134,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       }),
       editorProps: { attributes: { class: "orbit-editor", "aria-label": "Contenu" } },
     });
-    if (vault || !props.payload.snapshot) {
-      // Vault notes and imported Markdown start from text; a Loro doc then records it.
+    if (vault) {
+      showVaultText(props.payload.markdown, vault.modified_ms);
+    } else if (!props.payload.snapshot) {
+      // Imported Markdown starts from text; the Loro doc then records it.
       editor.commands.setContent(props.payload.markdown, {
         contentType: "markdown",
         emitUpdate: false,
@@ -145,11 +161,11 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   // A vault note edited in another app: take the new text unless there are unsaved edits here.
   createEffect(
     on(
-      () => props.payload.markdown,
-      (markdown) => {
-        if (!editor || !inVault() || timer !== undefined || markdown === lastSaved) return;
-        editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
-        lastSaved = markdown;
+      () => props.payload,
+      (payload) => {
+        const vault = payload.vault;
+        if (!editor || !vault || timer !== undefined || vault.modified_ms === fileTime) return;
+        showVaultText(payload.markdown, vault.modified_ms);
         setSaveState("reloaded");
       },
       { defer: true },
@@ -163,6 +179,16 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
 
   return (
     <div class="flex flex-col gap-1">
+      <Show when={readOnly()}>
+        <p
+          role="note"
+          class="rounded-md border border-border bg-elev-1 px-3 py-2 text-xs text-muted"
+        >
+          Lecture seule : cette note utilise une syntaxe (frontmatter, callout, embed, notes de bas
+          de page, maths…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans
+          Obsidian ; Orbit suit les changements.
+        </p>
+      </Show>
       <div ref={element} class="min-h-40" />
       <p aria-live="polite" class="h-4 text-right text-xs text-muted">
         <Show when={saveState() === "saving"}>Enregistrement…</Show>

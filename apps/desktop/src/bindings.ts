@@ -20,7 +20,7 @@ export const commands = {
 	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
 	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
-	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_doc", { id, snapshot, markdown, mentions }, options),
+	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
 	listBacklinks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Backlink_Serialize[]>("list_backlinks", { id }, options),
 	/**  Asks where to save, then writes the doc's Markdown. Returns false if the user cancelled. */
 	exportMarkdown: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_markdown", { id }, options),
@@ -144,6 +144,11 @@ export type Vault = {
 export type VaultDocInfo = {
 	vault_name: string,
 	rel_path: string,
+	/**
+	 *  File time when it was read; `save_doc` refuses to write if the file changed since.
+	 *  Milliseconds fit exactly in an f64, which TypeScript can hold (an i64 cannot).
+	 */
+	modified_ms: number | null,
 	/**
 	 *  The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
 	 *  as live mentions.
