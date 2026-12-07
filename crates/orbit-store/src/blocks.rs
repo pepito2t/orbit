@@ -1,5 +1,5 @@
 use orbit_core::ports::BlockRepository;
-use orbit_core::{Block, BlockKind, Uuid};
+use orbit_core::{Block, BlockKind, OffsetDateTime, Uuid};
 use sqlx::SqlitePool;
 
 use unicode_normalization::char::is_combining_mark;
@@ -20,7 +20,7 @@ impl SqliteBlocks {
 }
 
 #[derive(sqlx::FromRow)]
-struct BlockRow {
+pub(crate) struct BlockRow {
     id: String,
     kind: String,
     title: String,
@@ -31,7 +31,7 @@ struct BlockRow {
 }
 
 impl BlockRow {
-    fn into_block(self) -> Result<Block, StoreError> {
+    pub(crate) fn into_block(self) -> Result<Block, StoreError> {
         Ok(Block {
             id: parse_uuid(&self.id)?,
             kind: self.kind.parse()?,
@@ -44,12 +44,16 @@ impl BlockRow {
     }
 }
 
-/// Lowercase without accents, so "ecole" and "école" both find "École".
+/// Lowercase without accents, so "ecole" and "école" both find "École". œ, æ and ß are
+/// spelled out as the full-text index does, so "coeur" finds "Cœur".
 pub(crate) fn fold(text: &str) -> String {
     text.nfd()
         .filter(|c| !is_combining_mark(*c))
         .collect::<String>()
         .to_lowercase()
+        .replace('œ', "oe")
+        .replace('æ', "ae")
+        .replace('ß', "ss")
 }
 
 /// `%` and `_` typed by the user must match literally, not as LIKE wildcards.
@@ -223,5 +227,82 @@ impl BlockRepository for SqliteBlocks {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(BlockRow::into_block).collect()
+    }
+}
+
+fn found(rows: u64, id: Uuid) -> Result<(), StoreError> {
+    if rows == 0 {
+        return Err(StoreError::NotFound(format!("block {id}")));
+    }
+    Ok(())
+}
+
+/// Targeted writes: each changes only its own columns, so it never undoes a concurrent change
+/// to the others (Claude closing a task while the user archives it).
+impl SqliteBlocks {
+    pub async fn touch(&self, id: Uuid, at: OffsetDateTime) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE blocks SET updated_at = ? WHERE id = ?")
+            .bind(to_millis(at))
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        found(result.rows_affected(), id)
+    }
+
+    pub async fn set_title(
+        &self,
+        id: Uuid,
+        title: &str,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        let result = sqlx::query(
+            "UPDATE blocks SET title = ?, search_title = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(title)
+        .bind(fold(title))
+        .bind(to_millis(at))
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+        found(result.rows_affected(), id)
+    }
+
+    /// Done keeps the first closing time, as `Block::mark_done` does.
+    pub async fn set_done(
+        &self,
+        id: Uuid,
+        done: bool,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        let result = sqlx::query(
+            "UPDATE blocks SET done_at = CASE WHEN ?1 THEN coalesce(done_at, ?2) END,
+                 updated_at = ?2
+             WHERE id = ?3",
+        )
+        .bind(done)
+        .bind(to_millis(at))
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+        found(result.rows_affected(), id)
+    }
+
+    pub async fn set_archived(
+        &self,
+        id: Uuid,
+        archived: bool,
+        at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        let result = sqlx::query(
+            "UPDATE blocks SET archived_at = CASE WHEN ?1 THEN coalesce(archived_at, ?2) END,
+                 updated_at = ?2
+             WHERE id = ?3",
+        )
+        .bind(archived)
+        .bind(to_millis(at))
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
+        found(result.rows_affected(), id)
     }
 }

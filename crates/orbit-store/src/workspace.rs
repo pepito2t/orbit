@@ -6,9 +6,12 @@ use orbit_core::ports::{
 };
 use orbit_core::{
     Block, BlockKind, BlockSummary, CoreError, OffsetDateTime, Priority, Property, PropertyValue,
-    TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, STATUS_KEY,
+    Tag, TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, STATUS_KEY,
 };
 
+use std::collections::{HashMap, HashSet};
+
+use crate::blocks::BlockRow;
 use crate::{Store, StoreError};
 
 pub async fn create_block(
@@ -41,15 +44,16 @@ pub async fn rename(store: &Store, id: Uuid, title: &str) -> Result<Block, Store
     }
     let mut block = existing(store, id).await?;
     block.rename(title.trim(), OffsetDateTime::now_utc());
-    store.blocks().update(&block).await?;
+    store
+        .blocks()
+        .set_title(id, &block.title, block.updated_at)
+        .await?;
     Ok(block)
 }
 
 /// Marks the block as just changed, so it rises in recent lists.
 pub async fn touch(store: &Store, id: Uuid) -> Result<(), StoreError> {
-    let mut block = existing(store, id).await?;
-    block.updated_at = OffsetDateTime::now_utc();
-    store.blocks().update(&block).await
+    store.blocks().touch(id, OffsetDateTime::now_utc()).await
 }
 
 pub async fn set_task_status(
@@ -57,18 +61,15 @@ pub async fn set_task_status(
     id: Uuid,
     status: TaskStatus,
 ) -> Result<(), StoreError> {
-    let mut task = existing(store, id).await?;
-    let now = OffsetDateTime::now_utc();
-    if status.is_closed() {
-        task.mark_done(now);
-    } else {
-        task.reopen(now);
-    }
+    existing(store, id).await?;
     store
         .properties()
         .set(&select(id, STATUS_KEY, status.as_str())?)
         .await?;
-    store.blocks().update(&task).await
+    store
+        .blocks()
+        .set_done(id, status.is_closed(), OffsetDateTime::now_utc())
+        .await
 }
 
 pub async fn set_task_priority(
@@ -111,16 +112,25 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
     let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
     let properties = store.properties().list_for_blocks(&ids).await?;
     let tags = store.tags().tags_for_blocks(&ids).await?;
-    let vault_files = store.vaults().files_for_blocks(&ids).await?;
+    let in_vault: HashSet<Uuid> = store
+        .vaults()
+        .files_for_blocks(&ids)
+        .await?
+        .into_iter()
+        .map(|file| file.block_id)
+        .collect();
+    let properties: HashMap<(Uuid, &str), &PropertyValue> = properties
+        .iter()
+        .map(|p| ((p.block_id, p.key.as_str()), &p.value))
+        .collect();
+    let mut tags_by_block: HashMap<Uuid, Vec<Tag>> = HashMap::new();
+    for (id, tag) in tags {
+        tags_by_block.entry(id).or_default().push(tag);
+    }
     Ok(blocks
         .into_iter()
         .map(|block| {
-            let property = |key: &str| {
-                properties
-                    .iter()
-                    .find(|p| p.block_id == block.id && p.key == key)
-                    .map(|p| &p.value)
-            };
+            let property = |key: &str| properties.get(&(block.id, key)).copied();
             BlockSummary {
                 status: select_value(property(STATUS_KEY)),
                 priority: select_value(property(PRIORITY_KEY)),
@@ -128,12 +138,8 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
                     Some(PropertyValue::Date(date)) => Some(date.date().to_string()),
                     _ => None,
                 },
-                tags: tags
-                    .iter()
-                    .filter(|(id, _)| *id == block.id)
-                    .map(|(_, tag)| tag.clone())
-                    .collect(),
-                in_vault: vault_files.iter().any(|file| file.block_id == block.id),
+                tags: tags_by_block.get(&block.id).cloned().unwrap_or_default(),
+                in_vault: in_vault.contains(&block.id),
                 block,
             }
         })
@@ -173,13 +179,31 @@ pub async fn take_index_batch(
     if ids.is_empty() {
         return Ok((Vec::new(), Vec::new()));
     }
-    let blocks = store.blocks().get_many(&ids).await?;
-    let tags = store.tags().tags_for_blocks(&ids).await?;
+    match index_sources(store, &ids).await {
+        Ok(batch) => Ok(batch),
+        Err(error) => {
+            // Taken ids left the queue: put them back, or these blocks are never indexed.
+            store.requeue_index(&ids).await?;
+            Err(error)
+        }
+    }
+}
+
+async fn index_sources(
+    store: &Store,
+    ids: &[Uuid],
+) -> Result<(Vec<IndexSource>, Vec<Uuid>), StoreError> {
+    let blocks = store.blocks().get_many(ids).await?;
+    let mut tags_by_block: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (id, tag) in store.tags().tags_for_blocks(ids).await? {
+        tags_by_block.entry(id).or_default().push(tag.name);
+    }
+    let found: HashSet<Uuid> = blocks.iter().map(|block| block.id).collect();
     let mut sources = Vec::with_capacity(blocks.len());
     let mut removed: Vec<Uuid> = ids
         .iter()
         .copied()
-        .filter(|id| !blocks.iter().any(|block| block.id == *id))
+        .filter(|id| !found.contains(id))
         .collect();
     for block in blocks {
         if block.is_archived() {
@@ -198,11 +222,7 @@ pub async fn take_index_batch(
                 .map(|content| content.markdown)
                 .unwrap_or_default()
         };
-        let tags = tags
-            .iter()
-            .filter(|(id, _)| *id == block.id)
-            .map(|(_, tag)| tag.name.clone())
-            .collect();
+        let tags = tags_by_block.remove(&block.id).unwrap_or_default();
         sources.push(IndexSource { block, body, tags });
     }
     Ok((sources, removed))
@@ -215,28 +235,55 @@ pub enum ReadFilter {
     All,
 }
 
+#[derive(sqlx::FromRow)]
+struct FeedRow {
+    #[sqlx(flatten)]
+    block: BlockRow,
+    unread: bool,
+}
+
 /// Home feed: open work (not archived, not a closed task), most recently changed first,
-/// each with whether it changed since it was last opened.
+/// each with whether it changed since it was last opened. Filters run in SQL, before the limit.
 pub async fn home_feed(
     store: &Store,
     read: ReadFilter,
     kinds: &[BlockKind],
     limit: u32,
 ) -> Result<Vec<(BlockSummary, bool)>, StoreError> {
-    let unread = store.unread_ids().await?;
-    let blocks: Vec<Block> = store
-        .blocks()
-        .list(None, limit)
-        .await?
-        .into_iter()
-        .filter(|block| block.done_at.is_none())
-        .filter(|block| kinds.is_empty() || kinds.contains(&block.kind))
-        .filter(|block| match read {
-            ReadFilter::All => true,
-            ReadFilter::Unread => unread.contains(&block.id),
-            ReadFilter::Read => !unread.contains(&block.id),
-        })
-        .collect();
+    let kinds: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+    let read = match read {
+        ReadFilter::Unread => "unread",
+        ReadFilter::Read => "read",
+        ReadFilter::All => "all",
+    };
+    let rows: Vec<FeedRow> = sqlx::query_as(
+        "SELECT b.id, b.kind, b.title, b.created_at, b.updated_at, b.archived_at, b.done_at,
+                (r.read_at IS NULL OR r.read_at < b.updated_at) AS unread
+         FROM blocks b LEFT JOIN block_reads r ON r.block_id = b.id
+         WHERE b.archived_at IS NULL AND b.done_at IS NULL
+           -- Noise mail (newsletters, receipts) stays in the Mail module.
+           AND NOT EXISTS (SELECT 1 FROM mail_threads t
+                           WHERE t.block_id = b.id AND t.category = 'noise')
+           AND (?1 = '[]' OR b.kind IN (SELECT value FROM json_each(?1)))
+           AND (?2 = 'all'
+                OR (?2 = 'unread') = (r.read_at IS NULL OR r.read_at < b.updated_at))
+         ORDER BY b.updated_at DESC, b.id DESC
+         LIMIT ?3",
+    )
+    .bind(serde_json::to_string(&kinds)?)
+    .bind(read)
+    .bind(limit)
+    .fetch_all(&store.pool)
+    .await?;
+    let mut unread = HashSet::new();
+    let mut blocks = Vec::with_capacity(rows.len());
+    for row in rows {
+        let block = row.block.into_block()?;
+        if row.unread {
+            unread.insert(block.id);
+        }
+        blocks.push(block);
+    }
     Ok(summarize(store, blocks)
         .await?
         .into_iter()
@@ -248,12 +295,8 @@ pub async fn home_feed(
 }
 
 pub async fn set_archived(store: &Store, id: Uuid, archived: bool) -> Result<(), StoreError> {
-    let mut block = existing(store, id).await?;
-    let now = OffsetDateTime::now_utc();
-    if archived {
-        block.archive(now);
-    } else {
-        block.unarchive(now);
-    }
-    store.blocks().update(&block).await
+    store
+        .blocks()
+        .set_archived(id, archived, OffsetDateTime::now_utc())
+        .await
 }

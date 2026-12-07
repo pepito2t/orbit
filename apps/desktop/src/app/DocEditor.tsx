@@ -2,7 +2,7 @@ import { Editor, Extension } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
-import { editorExtensions, roundTripsExactly } from "../editor/extensions";
+import { editorExtensions, roundTripsExactly, withLineEnding } from "../editor/extensions";
 import { SlashCommands } from "../editor/slash";
 import { notifyDataChanged } from "./blocks";
 import { mentionSuggestion, renderPill } from "./mention-suggestion";
@@ -10,6 +10,8 @@ import { focusPaneElement } from "./state";
 
 const SAVE_DELAY_MS = 600;
 const CONTEXT_MAX = 200;
+const smallButton =
+  "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 type SaveState = "saved" | "saving" | "error" | "reloaded";
 
@@ -63,8 +65,15 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
    * overwritten.
    */
   let version: number | null = null;
+  /** Line ending of the vault file, written back as read (Windows notes keep CRLF). */
+  let lineEnding = "\n";
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [readOnly, setReadOnly] = createSignal(false);
+  /** Text written elsewhere while this editor holds unsaved edits: the user picks one. */
+  const [conflict, setConflict] = createSignal<DocPayload_Serialize | null>(null);
+
+  const versionOf = (payload: DocPayload_Serialize) =>
+    payload.vault ? payload.vault.modified_ms : payload.version;
 
   /** Shows a vault note; locks it if saving would not give back exactly the same file. */
   const showVaultText = (markdown: string, modifiedMs: number | null) => {
@@ -72,6 +81,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
     const rewritten = editor.getMarkdown();
     const lossless = roundTripsExactly(markdown, rewritten);
+    lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
     lastSaved = rewritten;
@@ -115,15 +125,49 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     return true;
   };
 
-  const reloadFromDisk = async () => {
-    const payload = await commands.getDoc(props.blockId);
-    if (!(await absorb(payload))) showPayload(payload);
+  /**
+   * Text written elsewhere (Obsidian, Claude, another device). Never drops text typed here and
+   * not saved yet: it is merged, kept when only the version moved, or left for the user to pick.
+   */
+  const receive = async (payload: DocPayload_Serialize, retrySave: boolean) => {
+    if (!editor || (await absorb(payload))) return;
+    if (editor.getMarkdown() === lastSaved) {
+      clearTimeout(timer);
+      timer = undefined;
+      showPayload(payload);
+      return;
+    }
+    if (roundTripsExactly(payload.markdown, lastSaved)) {
+      // Same text, newer version (the file was touched): the edits here still apply on top.
+      version = versionOf(payload);
+      if (retrySave) await save(false);
+      return;
+    }
+    setConflict(payload);
   };
 
-  const save = async () => {
+  const keepMine = () => {
+    const other = conflict();
+    if (!other) return;
+    version = versionOf(other);
+    lastSaved = other.markdown;
+    setConflict(null);
+    void save(false);
+  };
+
+  const takeTheirs = () => {
+    const other = conflict();
+    if (!other) return;
+    setConflict(null);
     clearTimeout(timer);
     timer = undefined;
-    if (!editor) return;
+    showPayload(other);
+  };
+
+  const save = async (retryOnConflict = true) => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!editor || conflict()) return;
     const markdown = editor.getMarkdown();
     // Opening a doc replays its content into the editor; that alone is not an edit.
     if (markdown === lastSaved || readOnly()) return;
@@ -131,7 +175,13 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     const snapshot = loroDoc ? Array.from(loroDoc.export({ mode: "snapshot" })) : null;
     setSaveState("saving");
     try {
-      const written = await commands.saveDoc(props.blockId, snapshot, markdown, mentions, version);
+      const written = await commands.saveDoc(
+        props.blockId,
+        snapshot,
+        withLineEnding(markdown, lineEnding),
+        mentions,
+        version,
+      );
       if (written !== null) version = written;
       lastSaved = markdown;
       setSaveState("saved");
@@ -145,7 +195,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       }
     } catch (error) {
       if ((error as { kind?: string }).kind === "Conflict") {
-        await reloadFromDisk();
+        try {
+          await receive(await commands.getDoc(props.blockId), retryOnConflict);
+        } catch (reloadError) {
+          console.error("get_doc failed after a conflict", reloadError);
+          setSaveState("error");
+        }
         return;
       }
       console.error("save_doc failed", error);
@@ -158,7 +213,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     const vault = props.payload.vault;
     if (!vault) {
       loroDoc = new LoroDoc();
-      if (props.payload.snapshot) loroDoc.import(new Uint8Array(props.payload.snapshot));
+      const history = props.payload.snapshot ?? props.payload.base_snapshot;
+      if (history) loroDoc.import(new Uint8Array(history));
     }
     editor = new Editor({
       element,
@@ -178,7 +234,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     if (vault) {
       showVaultText(props.payload.markdown, vault.modified_ms);
     } else if (!props.payload.snapshot) {
-      // Imported Markdown starts from text; the Loro doc then records it.
+      // Markdown without a current snapshot (imported, or written by Claude) is recorded as an
+      // edit on top of the previous history if any, so other devices merge it without duplicates.
       editor.commands.setContent(props.payload.markdown, {
         contentType: "markdown",
         emitUpdate: false,
@@ -199,24 +256,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     });
   });
 
-  // Text changed elsewhere (Obsidian, Claude): take it, unless there are unsaved edits here,
-  // in which case the next save is refused as a conflict and reloads it then.
   createEffect(
     on(
       () => props.payload,
       (payload) => {
-        const incoming = payload.vault ? payload.vault.modified_ms : payload.version;
-        if (!editor || incoming === version) return;
-        // Orbit docs merge: nothing typed here is lost, unsaved or not.
-        if (!payload.vault && payload.snapshot && loroDoc) {
-          void absorb(payload);
-          return;
-        }
-        // Real unsaved edits here win for now; their save will be refused and reload this text.
-        if (editor.getMarkdown() !== lastSaved) return;
-        clearTimeout(timer);
-        timer = undefined;
-        showPayload(payload);
+        if (!editor || versionOf(payload) === version) return;
+        void receive(payload, false);
       },
       { defer: true },
     ),
@@ -238,6 +283,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           de page, maths…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans
           Obsidian ; Orbit suit les changements.
         </p>
+      </Show>
+      <Show when={conflict()}>
+        {(other) => (
+          <div
+            role="alert"
+            class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-elev-1 px-3 py-2 text-xs"
+          >
+            <span class="flex-1 text-text">
+              {other().vault ? "Le fichier" : "Ce doc"} a changé ailleurs pendant que tu écrivais.
+              Ta version n'est pas encore enregistrée.
+            </span>
+            <button type="button" class={smallButton} onClick={keepMine}>
+              Garder ma version
+            </button>
+            <button type="button" class={smallButton} onClick={takeTheirs}>
+              {other().vault ? "Prendre la version du fichier" : "Prendre l'autre version"}
+            </button>
+          </div>
+        )}
       </Show>
       <div ref={element} class="min-h-40" />
       <p aria-live="polite" class="h-4 text-right text-xs text-muted">

@@ -28,7 +28,12 @@ pub type SharedIndex = Arc<SearchIndex>;
 
 /// Opens (or rebuilds) the index next to the database and starts the indexing loop.
 pub fn start(app: &AppHandle, store: Store, dir: &Path) {
-    let index = Arc::new(open_or_rebuild(dir));
+    let Some(index) = open_or_rebuild(dir) else {
+        // The other instance drains the queue into the live index; draining here would starve it.
+        app.manage(Arc::new(in_memory_index()));
+        return;
+    };
+    let index = Arc::new(index);
     app.manage(index.clone());
     tauri::async_runtime::spawn(async move {
         if index.doc_count() == 0 {
@@ -48,26 +53,34 @@ pub fn start(app: &AppHandle, store: Store, dir: &Path) {
     });
 }
 
-/// A broken index is only a cache: start a new one rather than losing search.
-fn open_or_rebuild(dir: &Path) -> SearchIndex {
-    let attempt = std::fs::create_dir_all(dir)
+fn in_memory_index() -> SearchIndex {
+    // An in-memory index only fails if tantivy itself is broken; keep the app usable.
+    SearchIndex::in_memory().unwrap_or_else(|_| std::process::abort())
+}
+
+/// A broken index is only a cache: start a new one rather than losing search. `None` when a
+/// running Orbit instance holds it: that index is live and must never be deleted.
+fn open_or_rebuild(dir: &Path) -> Option<SearchIndex> {
+    let error = match std::fs::create_dir_all(dir) {
+        Err(error) => error.to_string(),
+        Ok(()) => match SearchIndex::open(dir) {
+            Ok(index) => return Some(index),
+            Err(error) if error.is_locked() => {
+                tracing::warn!(%error, "search index held by another Orbit instance: search is off");
+                return None;
+            }
+            Err(error) => error.to_string(),
+        },
+    };
+    tracing::warn!(%error, "search index unreadable, rebuilding it");
+    let rebuilt = std::fs::remove_dir_all(dir)
+        .and_then(|()| std::fs::create_dir_all(dir))
         .map_err(|error| error.to_string())
         .and_then(|()| SearchIndex::open(dir).map_err(|error| error.to_string()));
-    match attempt {
-        Ok(index) => index,
-        Err(error) => {
-            tracing::warn!(%error, "search index unreadable, rebuilding it");
-            let rebuilt = std::fs::remove_dir_all(dir)
-                .and_then(|()| std::fs::create_dir_all(dir))
-                .map_err(|error| error.to_string())
-                .and_then(|()| SearchIndex::open(dir).map_err(|error| error.to_string()));
-            rebuilt.unwrap_or_else(|error| {
-                tracing::error!(%error, "falling back to an in-memory search index");
-                // An in-memory index only fails if tantivy itself is broken; keep the app usable.
-                SearchIndex::in_memory().unwrap_or_else(|_| std::process::abort())
-            })
-        }
-    }
+    Some(rebuilt.unwrap_or_else(|error| {
+        tracing::error!(%error, "falling back to an in-memory search index");
+        in_memory_index()
+    }))
 }
 
 async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
@@ -86,15 +99,28 @@ async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
                 title: source.block.title,
                 body: source.body,
                 tags: source.tags,
-                updated_ms: (source.block.updated_at.unix_timestamp_nanos() / 1_000_000) as i64,
+                updated_ms: orbit_store::to_millis(source.block.updated_at),
             })
+            .collect();
+        let taken: Vec<Uuid> = upserts
+            .iter()
+            .map(|block| block.id)
+            .chain(removed.iter().copied())
             .collect();
         let index = index.clone();
         // Committing to tantivy writes files: keep it off the async threads.
-        tokio::task::spawn_blocking(move || index.apply(&upserts, &removed))
+        let applied = tokio::task::spawn_blocking(move || index.apply(&upserts, &removed))
             .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error: SearchError| error.to_string())?;
+            .map_err(|error| error.to_string())
+            .and_then(|result| result.map_err(|error: SearchError| error.to_string()));
+        if let Err(error) = applied {
+            // The ids already left the queue: put them back for the next attempt.
+            store
+                .requeue_index(&taken)
+                .await
+                .map_err(|error| error.to_string())?;
+            return Err(error);
+        }
     }
 }
 
@@ -167,6 +193,19 @@ pub async fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_index_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("orbit-index-{}", Uuid::now_v7()));
+        let live = open_or_rebuild(&dir).unwrap();
+        assert!(
+            open_or_rebuild(&dir).is_none(),
+            "second instance runs without search"
+        );
+        live.apply(&[], &[]).unwrap();
+        assert!(dir.exists(), "the live index was not deleted");
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn byte_offsets_become_utf16_offsets() {

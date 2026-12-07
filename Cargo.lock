@@ -4087,10 +4087,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "orbit-events"
-version = "0.1.0"
-
-[[package]]
 name = "orbit-forge"
 version = "0.1.0"
 dependencies = [
@@ -4192,6 +4188,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tracing",
  "unicode-normalization",
 ]
 

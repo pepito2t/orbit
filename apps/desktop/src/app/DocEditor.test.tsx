@@ -4,6 +4,7 @@ import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
+import type { DocPayload_Serialize } from "../bindings";
 import { editorExtensions } from "../editor/extensions";
 import { collectMentions, DocEditor } from "./DocEditor";
 
@@ -41,6 +42,7 @@ describe("DocEditor", () => {
     loroDoc.commit();
     const payload = {
       snapshot: Array.from(loroDoc.export({ mode: "snapshot" })),
+      base_snapshot: null,
       markdown: source.getMarkdown(),
       vault: null,
       version: 1000,
@@ -68,7 +70,13 @@ describe("DocEditor", () => {
     render(() => (
       <DocEditor
         blockId={A}
-        payload={{ snapshot: null, markdown: "# Importé", vault: null, version: null }}
+        payload={{
+          snapshot: null,
+          base_snapshot: null,
+          markdown: "# Importé",
+          vault: null,
+          version: null,
+        }}
       />
     ));
     await waitFor(() => expect(saves).toBe(1), { timeout: 1500 });
@@ -78,6 +86,7 @@ describe("DocEditor", () => {
 describe("DocEditor on vault notes", () => {
   const vault = (markdown: string) => ({
     snapshot: null,
+    base_snapshot: null,
     markdown,
     version: null,
     vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: 1000, wikilinks: [] },
@@ -111,6 +120,7 @@ describe("DocEditor with outside writes", () => {
     loroDoc.commit();
     const stored = {
       snapshot: Array.from(loroDoc.export({ mode: "snapshot" })) as number[] | null,
+      base_snapshot: null,
       markdown: source.getMarkdown(),
       vault: null,
       version: 1000 as number | null,
@@ -130,6 +140,7 @@ describe("DocEditor with outside writes", () => {
     // What the app receives after Claude's append_to_doc: new Markdown, no snapshot, new version.
     setPayload({
       snapshot: null,
+      base_snapshot: null,
       markdown: "Premier jet.\n\nAjouté par Claude.",
       vault: null,
       version: 2000,
@@ -150,6 +161,7 @@ describe("DocEditor with outside writes", () => {
     base.commit();
     const basePayload = {
       snapshot: Array.from(base.export({ mode: "snapshot" })),
+      base_snapshot: null,
       markdown: first.getMarkdown(),
       vault: null,
       version: 1000,
@@ -166,6 +178,7 @@ describe("DocEditor with outside writes", () => {
     other.commit();
     const remote = {
       snapshot: Array.from(other.export({ mode: "snapshot" })),
+      base_snapshot: null,
       // The store keeps the old Markdown after a merge: the editor must save the new one.
       markdown: basePayload.markdown,
       vault: null,
@@ -192,5 +205,205 @@ describe("DocEditor with outside writes", () => {
     await waitFor(() => expect(content.textContent).toContain("Ajouté sur le portable"));
     await waitFor(() => expect(saved.at(-1)?.markdown).toContain("Ajouté sur le portable"));
     expect(saved.at(-1)?.version).toBe(2000);
+  });
+});
+
+type Payload = DocPayload_Serialize;
+
+/** The Tiptap editor a mounted DocEditor renders into its content element. */
+async function mountedEditor(): Promise<Editor> {
+  const content = await screen.findByLabelText("Contenu");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  return (content as unknown as { editor: Editor }).editor;
+}
+
+function typeAtEnd(editor: Editor, text: string) {
+  editor.commands.insertContentAt(editor.state.doc.content.size - 1, text);
+}
+
+const conflict = () => Promise.reject({ kind: "Conflict" });
+
+describe("DocEditor save conflicts", () => {
+  const note = (markdown: string, modified: number): Payload => ({
+    snapshot: null,
+    base_snapshot: null,
+    markdown,
+    version: null,
+    vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: modified, wikilinks: [] },
+  });
+
+  it("keeps typed text and lets the user choose when the file changed elsewhere", async () => {
+    const saves: { markdown: string; version: number | null }[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { markdown, expectedModifiedMs } = args as {
+          markdown: string;
+          expectedModifiedMs: number | null;
+        };
+        saves.push({ markdown, version: expectedModifiedMs });
+        return expectedModifiedMs === 2000 ? 3000 : conflict();
+      }
+      if (command === "get_doc") return note("# Note\n\nChangé dans Obsidian.", 2000);
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+
+    await screen.findByRole("alert", {}, { timeout: 2000 });
+    expect(editor.getText()).toContain("Tapé ici.");
+    expect(saves).toHaveLength(1);
+    // Typing on while the conflict is open saves nothing over the other version.
+    typeAtEnd(editor, " Encore.");
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(saves).toHaveLength(1);
+
+    screen.getByRole("button", { name: "Garder ma version" }).click();
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]).toEqual({
+      markdown: "# Note\n\nTexte simple. Tapé ici. Encore.",
+      version: 2000,
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("takes the other version only when asked", async () => {
+    mockIPC((command) => {
+      if (command === "save_doc") return conflict();
+      if (command === "get_doc") return note("# Note\n\nChangé dans Obsidian.", 2000);
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await screen.findByRole("alert", {}, { timeout: 2000 });
+    screen.getByRole("button", { name: "Prendre la version du fichier" }).click();
+    await waitFor(() => expect(editor.getText()).toContain("Changé dans Obsidian."));
+    expect(editor.getText()).not.toContain("Tapé ici.");
+  });
+
+  it("saves again when only the file time changed", async () => {
+    const versions: (number | null)[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        const { expectedModifiedMs } = args as { expectedModifiedMs: number | null };
+        versions.push(expectedModifiedMs);
+        return expectedModifiedMs === 2000 ? 3000 : conflict();
+      }
+      if (command === "get_doc") return note("# Note\n\nTexte simple.\n", 2000);
+      return null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\n\nTexte simple.", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé ici.");
+    await waitFor(() => expect(versions).toEqual([1000, 2000]), { timeout: 2000 });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not overwrite what Claude wrote to a doc this editor never saved", async () => {
+    mockIPC((command) => {
+      if (command === "save_doc") return conflict();
+      if (command === "get_doc") {
+        return {
+          snapshot: null,
+          base_snapshot: null,
+          markdown: "Ajouté par Claude.",
+          vault: null,
+          version: 2000,
+        };
+      }
+      return command === "block_summaries" ? [] : null;
+    });
+    const empty: Payload = {
+      snapshot: null,
+      base_snapshot: null,
+      markdown: "",
+      vault: null,
+      version: null,
+    };
+    render(() => <DocEditor blockId={A} payload={empty} />);
+    const editor = await mountedEditor();
+    editor.commands.insertContent("Tapé ici.");
+    await screen.findByRole("alert", {}, { timeout: 2000 });
+    expect(editor.getText()).toContain("Tapé ici.");
+    expect(screen.getByRole("button", { name: "Prendre l'autre version" })).toBeTruthy();
+  });
+
+  it("writes a CRLF note back with CRLF", async () => {
+    const saved: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "save_doc") saved.push((args as { markdown: string }).markdown);
+      return command === "save_doc" ? 2000 : null;
+    });
+    render(() => <DocEditor blockId={A} payload={note("# Note\r\n\r\nTexte simple.\r\n", 1000)} />);
+    const editor = await mountedEditor();
+    typeAtEnd(editor, " Tapé.");
+    await waitFor(() => expect(saved).toHaveLength(1), { timeout: 2000 });
+    expect(saved[0]).toBe("# Note\r\n\r\nTexte simple. Tapé.");
+  });
+});
+
+describe("DocEditor rebuilding a doc from Markdown", () => {
+  /** Loro doc plus the editor bound to it, with `markdown` recorded as an edit. */
+  function edited(doc: LoroDoc, markdown: string): string {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc: doc, wikiTargets: new Map() }),
+    });
+    editor.commands.setContent(markdown, { contentType: "markdown" });
+    doc.commit();
+    const out = editor.getMarkdown();
+    editor.destroy();
+    return out;
+  }
+
+  async function textOf(snapshots: Uint8Array[]): Promise<string> {
+    const doc = new LoroDoc();
+    for (const snapshot of snapshots) doc.import(snapshot);
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc: doc, wikiTargets: new Map() }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const text = editor.getText();
+    editor.destroy();
+    return text;
+  }
+
+  it("applies Claude's Markdown on the old history, so a merge duplicates nothing", async () => {
+    const base = new LoroDoc();
+    const baseMarkdown = edited(base, "Premier paragraphe\n\nDeuxième paragraphe");
+    const baseSnapshot = base.export({ mode: "snapshot" });
+    // Another device edited the same history meanwhile.
+    const remote = LoroDoc.fromSnapshot(baseSnapshot);
+    edited(remote, `${baseMarkdown}\n\nSur le portable`);
+
+    let saved: Uint8Array | null = null;
+    mockIPC((command, args) => {
+      if (command === "save_doc") {
+        saved = new Uint8Array((args as { snapshot: number[] }).snapshot);
+        return 3000;
+      }
+      return command === "block_summaries" ? [] : null;
+    });
+    // What get_doc returns after Claude's append through MCP.
+    const payload: Payload = {
+      snapshot: null,
+      base_snapshot: Array.from(baseSnapshot),
+      markdown: `${baseMarkdown}\n\nAjouté par Claude`,
+      vault: null,
+      version: 2000,
+    };
+    render(() => <DocEditor blockId={A} payload={payload} />);
+    await waitFor(() => expect(saved).not.toBeNull(), { timeout: 2000 });
+
+    const merged = await textOf([
+      saved as unknown as Uint8Array,
+      remote.export({ mode: "snapshot" }),
+    ]);
+    expect(merged.match(/Premier paragraphe/g)).toHaveLength(1);
+    expect(merged.match(/Deuxième paragraphe/g)).toHaveLength(1);
+    expect(merged).toContain("Ajouté par Claude");
+    expect(merged).toContain("Sur le portable");
   });
 });

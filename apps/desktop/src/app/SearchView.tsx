@@ -8,7 +8,8 @@ import { back } from "./layout";
 import { openBlock, updateLayout } from "./state";
 
 const RESULT_LIMIT = 50;
-const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail", "person", "agent_chat"];
+// Mail is indexed per thread.
+const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 
 const chip =
   "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use orbit_core::ports::VaultRepository;
 use orbit_core::{Uuid, Vault, VaultFile};
 use sqlx::SqlitePool;
@@ -13,6 +15,42 @@ pub struct SqliteVaults {
 impl SqliteVaults {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
+    }
+
+    /// The Markdown cached for every note of a vault, in one query.
+    pub async fn cached_markdown(&self, vault: Uuid) -> Result<HashMap<Uuid, String>, StoreError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT d.block_id, d.markdown FROM doc_contents d
+             JOIN vault_files f ON f.block_id = d.block_id WHERE f.vault_id = ?",
+        )
+        .bind(vault.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(id, markdown)| Ok((parse_uuid(&id)?, markdown)))
+            .collect()
+    }
+
+    /// Targets each note of a vault links to, in one query.
+    pub async fn link_targets(
+        &self,
+        vault: Uuid,
+    ) -> Result<HashMap<Uuid, HashSet<Uuid>>, StoreError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT l.source_block, l.target_block FROM links l
+             JOIN vault_files f ON f.block_id = l.source_block WHERE f.vault_id = ?",
+        )
+        .bind(vault.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        let mut targets: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+        for (source, target) in rows {
+            targets
+                .entry(parse_uuid(&source)?)
+                .or_default()
+                .insert(parse_uuid(&target)?);
+        }
+        Ok(targets)
     }
 }
 
