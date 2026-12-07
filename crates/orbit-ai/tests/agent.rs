@@ -513,7 +513,7 @@ async fn a_redirect_is_refused_and_the_key_never_follows_it() {
     )
     .await;
     assert!(
-        matches!(&result, Err(orbit_ai::AiError::Api(message)) if message.contains("redirection")),
+        matches!(&result, Err(orbit_ai::AiError::Api(message)) if message.contains("redirect")),
         "{result:?}"
     );
     assert!(

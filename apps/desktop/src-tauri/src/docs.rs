@@ -383,7 +383,7 @@ fn safe_file_name(title: &str) -> String {
         .collect();
     let cleaned = cleaned.trim().trim_matches('.').to_owned();
     if cleaned.is_empty() {
-        "Sans titre".into()
+        "Untitled".into()
     } else {
         cleaned
     }
@@ -407,7 +407,7 @@ mod tests {
     #[test]
     fn file_names_drop_path_and_reserved_characters() {
         assert_eq!(safe_file_name("a/b: c?"), "a-b- c-");
-        assert_eq!(safe_file_name(" .. "), "Sans titre");
+        assert_eq!(safe_file_name(" .. "), "Untitled");
     }
 
     #[test]

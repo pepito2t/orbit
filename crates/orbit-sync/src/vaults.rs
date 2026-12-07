@@ -86,7 +86,7 @@ fn write(path: &Path, text: &str) -> Result<i64, SyncError> {
     orbit_docs::write_atomic(path, text).map_err(io)
 }
 
-/// `Plan.md` → `Plan (conflit).md`, `Plan (conflit 2).md`… whichever is free.
+/// `Plan.md` → `Plan (conflict).md`, `Plan (conflict 2).md`… whichever is free.
 fn conflict_path(path: &Path) -> PathBuf {
     let stem = path
         .file_stem()
@@ -95,14 +95,14 @@ fn conflict_path(path: &Path) -> PathBuf {
     (1..)
         .map(|n| {
             let suffix = if n == 1 {
-                " (conflit)".to_owned()
+                " (conflict)".to_owned()
             } else {
-                format!(" (conflit {n})")
+                format!(" (conflict {n})")
             };
             path.with_file_name(format!("{stem}{suffix}.md"))
         })
         .find(|candidate| !candidate.exists())
-        .unwrap_or_else(|| path.with_extension("conflit.md"))
+        .unwrap_or_else(|| path.with_extension("conflict.md"))
 }
 
 /// Obsidian's convention: deleted notes go to `.trash/` in the vault, never gone for good.
@@ -392,9 +392,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("orbit-conflict-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
         let note = dir.join("Plan.md");
-        assert_eq!(conflict_path(&note), dir.join("Plan (conflit).md"));
-        std::fs::write(dir.join("Plan (conflit).md"), "x").ok();
-        assert_eq!(conflict_path(&note), dir.join("Plan (conflit 2).md"));
+        assert_eq!(conflict_path(&note), dir.join("Plan (conflict).md"));
+        std::fs::write(dir.join("Plan (conflict).md"), "x").ok();
+        assert_eq!(conflict_path(&note), dir.join("Plan (conflict 2).md"));
         std::fs::remove_dir_all(&dir).ok();
     }
 }

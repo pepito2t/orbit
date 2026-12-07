@@ -154,7 +154,7 @@ impl Anthropic {
             }
         }
 
-        let stop = stop.ok_or_else(|| AiError::Network("réponse interrompue".into()))?;
+        let stop = stop.ok_or_else(|| AiError::Network("reply interrupted".into()))?;
         let mut calls = Vec::new();
         let mut text = String::new();
         for (index, block) in blocks.iter_mut().enumerate() {

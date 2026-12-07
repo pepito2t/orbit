@@ -26,7 +26,7 @@ async fn registered(store: &Store, path: &str) -> Result<PathBuf, CommandError> 
         .into_iter()
         .find(|repo| repo.path == path)
         .map(|repo| PathBuf::from(repo.path))
-        .ok_or_else(|| CommandError::invalid("Ce dépôt n'est pas dans Orbit."))
+        .ok_or_else(|| CommandError::invalid("This repository isn't in Orbit."))
 }
 
 /// A path relative to the repository that stays inside it (`--no-index` would read anything).
@@ -45,9 +45,9 @@ fn git_error(error: GitError) -> CommandError {
     match error {
         // git's own words: what to do is in them (conflict, rejected push…).
         GitError::Failed { message } => CommandError::invalid(message),
-        GitError::NotARepository(_) => CommandError::invalid("Ce dossier n'est pas un dépôt Git."),
-        GitError::Missing => CommandError::invalid("Git n'est pas installé sur cet ordinateur."),
-        GitError::TimedOut => CommandError::invalid("Le serveur Git ne répond pas."),
+        GitError::NotARepository(_) => CommandError::invalid("This folder isn't a Git repository."),
+        GitError::Missing => CommandError::invalid("Git isn't installed on this computer."),
+        GitError::TimedOut => CommandError::invalid("The Git server isn't responding."),
         GitError::Parse(detail) => CommandError::internal(detail),
     }
 }
@@ -260,7 +260,7 @@ pub async fn git_diff(
 ) -> Result<DiffView, CommandError> {
     let path = registered(&store, &repo).await?;
     if !is_inside(&file) {
-        return Err(CommandError::invalid("Chemin hors du dépôt."));
+        return Err(CommandError::invalid("Path outside the repository."));
     }
     Ok(diff_view(
         with_repo(path, move |repo| repo.diff(&file, staged, untracked)).await?,
@@ -312,7 +312,7 @@ pub async fn git_stage_lines(
 
 async fn stage_lines(path: PathBuf, selection: LineSelection) -> Result<(), CommandError> {
     if !is_inside(&selection.file) {
-        return Err(CommandError::invalid("Chemin hors du dépôt."));
+        return Err(CommandError::invalid("Path outside the repository."));
     }
     with_repo(path, move |repo| {
         let diff = repo.diff(&selection.file, selection.staged, selection.untracked)?;
@@ -320,7 +320,7 @@ async fn stage_lines(path: PathBuf, selection: LineSelection) -> Result<(), Comm
         let current = diff.hunks.get(index).map(signature);
         if current.as_deref() != Some(selection.hunk_signature.as_str()) {
             return Err(GitError::Failed {
-                message: "Le fichier a changé entre-temps : réessaie.".into(),
+                message: "The file changed in the meantime: try again.".into(),
             });
         }
         let lines: Vec<usize> = selection
@@ -402,7 +402,7 @@ pub async fn git_commit_diff(
 ) -> Result<Vec<DiffView>, CommandError> {
     let path = registered(&store, &repo).await?;
     if !id.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(CommandError::invalid("Identifiant de commit invalide."));
+        return Err(CommandError::invalid("Invalid commit id."));
     }
     Ok(with_repo(path, move |repo| repo.commit_diff(&id))
         .await?
@@ -455,7 +455,7 @@ pub async fn git_checkout(
     create: bool,
 ) -> Result<(), CommandError> {
     if !valid_branch(&branch) {
-        return Err(CommandError::invalid("Nom de branche invalide."));
+        return Err(CommandError::invalid("Invalid branch name."));
     }
     let path = registered(&store, &repo).await?;
     with_repo(path, move |repo| {
@@ -514,7 +514,7 @@ mod tests {
         };
         let refused = super::stage_lines(std::env::temp_dir(), selection).await;
         assert!(
-            matches!(&refused, Err(crate::error::CommandError::Invalid { message }) if message.contains("hors du dépôt")),
+            matches!(&refused, Err(crate::error::CommandError::Invalid { message }) if message.contains("outside the repository")),
             "{refused:?}"
         );
     }

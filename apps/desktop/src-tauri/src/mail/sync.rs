@@ -188,7 +188,7 @@ async fn apply<'a>(
             None => Ok(None),
         },
         (ACTION_TRASH, None) => {
-            *warning = Some("Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.".into());
+            *warning = Some("No Trash folder on the server: deleted in Orbit only.".into());
             Ok(None)
         }
         (ACTION_ARCHIVE, Some(target)) => match uid_of(session, action, folder).await? {
@@ -204,9 +204,7 @@ async fn apply<'a>(
             None => Ok(None),
         },
         (ACTION_ARCHIVE, None) => {
-            *warning = Some(
-                "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.".into(),
-            );
+            *warning = Some("No Archive folder on the server: archived in Orbit only.".into());
             Ok(None)
         }
         (other, _) => {

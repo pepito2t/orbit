@@ -174,7 +174,7 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
     Err(match status.as_u16() {
         401 => ForgeError::Unauthorized,
         300..=399 => ForgeError::Protocol(format!(
-            "{status} : redirection refusée, vérifie l'adresse de l'instance"
+            "{status} : redirect refused, check the instance address"
         )),
         other => ForgeError::Protocol(format!("{other}")),
     })

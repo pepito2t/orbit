@@ -14,7 +14,7 @@ fn is_web(url: &str) -> bool {
 #[specta::specta]
 pub async fn open_external(app: AppHandle, url: String) -> Result<(), CommandError> {
     if !is_web(&url) {
-        return Err(CommandError::invalid("Seules les adresses web s'ouvrent."));
+        return Err(CommandError::invalid("Only web addresses can be opened."));
     }
     app.opener()
         .open_url(&url, None::<&str>)

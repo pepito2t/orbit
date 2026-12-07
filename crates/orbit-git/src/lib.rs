@@ -364,7 +364,7 @@ impl Repo {
         reverse: bool,
     ) -> Result<(), GitError> {
         let patch = partial_patch(file, hunk, lines, reverse).ok_or_else(|| GitError::Failed {
-            message: "Aucune ligne modifiée sélectionnée.".into(),
+            message: "No changed line selected.".into(),
         })?;
         let mut args = vec!["apply", "--cached", "--unidiff-zero", "--whitespace=nowarn"];
         if reverse {
@@ -378,7 +378,7 @@ impl Repo {
     pub fn commit(&self, message: &str, amend: bool, sign_off: bool) -> Result<(), GitError> {
         if message.trim().is_empty() && !amend {
             return Err(GitError::Failed {
-                message: "Le message de commit est vide.".into(),
+                message: "The commit message is empty.".into(),
             });
         }
         let mut args = vec!["commit", "--cleanup=strip", "--file=-"];
@@ -416,7 +416,7 @@ impl Repo {
     pub fn push(&self) -> Result<(), GitError> {
         let status = self.status()?;
         let branch = status.branch.ok_or_else(|| GitError::Failed {
-            message: "HEAD détachée : rien à pousser.".into(),
+            message: "Detached HEAD: nothing to push.".into(),
         })?;
         if status.upstream.is_some() {
             network(&self.root, &["push"])

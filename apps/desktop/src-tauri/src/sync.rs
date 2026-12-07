@@ -94,10 +94,10 @@ impl SyncState {
 
 fn sentence(error: &SyncError) -> String {
     match error {
-        SyncError::SignedOut => "Session expirée : reconnecte-toi avec GitHub.".into(),
-        SyncError::Network(_) => "Serveur de synchronisation injoignable.".into(),
-        SyncError::Protocol(_) => "Réponse inattendue du serveur.".into(),
-        SyncError::Store(_) => "Erreur locale pendant la synchronisation.".into(),
+        SyncError::SignedOut => "Session expired: sign in with GitHub again.".into(),
+        SyncError::Network(_) => "Sync server unreachable.".into(),
+        SyncError::Protocol(_) => "Unexpected server response.".into(),
+        SyncError::Store(_) => "Local error during sync.".into(),
     }
 }
 
@@ -274,7 +274,7 @@ pub async fn set_sync_url(
         .filter(|url| !url.is_empty());
     if url.as_deref().is_some_and(|url| !safe_sync_url(url)) {
         return Err(CommandError::invalid(
-            "L'adresse du serveur doit commencer par https://.",
+            "The server address must start with https://.",
         ));
     }
     let previous: SyncSetting = store.setting(SETTING).await?;

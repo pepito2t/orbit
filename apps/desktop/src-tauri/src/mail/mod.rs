@@ -58,13 +58,13 @@ pub fn start(app: &AppHandle) {
 /// What the user can act on, without server internals.
 fn describe(error: &MailError) -> String {
     match error {
-        MailError::Login(_) => "Identifiants refusés par le serveur.".into(),
-        MailError::Connect { host, port, .. } => format!("Serveur injoignable ({host}:{port})."),
-        MailError::Tls(_) => "Connexion chiffrée impossible (TLS).".into(),
-        MailError::PlainTextRefused(_) => "Connexion non chiffrée refusée.".into(),
-        MailError::Smtp(_) => "Le serveur d'envoi (SMTP) a refusé la connexion.".into(),
-        MailError::Build(message) => format!("Message invalide : {message}"),
-        MailError::Imap(_) | MailError::Unsupported(_) => "Erreur du serveur IMAP.".into(),
+        MailError::Login(_) => "Credentials refused by the server.".into(),
+        MailError::Connect { host, port, .. } => format!("Server unreachable ({host}:{port})."),
+        MailError::Tls(_) => "Encrypted connection failed (TLS).".into(),
+        MailError::PlainTextRefused(_) => "Unencrypted connection refused.".into(),
+        MailError::Smtp(_) => "The outgoing server (SMTP) refused the connection.".into(),
+        MailError::Build(message) => format!("Invalid message: {message}"),
+        MailError::Imap(_) | MailError::Unsupported(_) => "IMAP server error.".into(),
     }
 }
 
@@ -101,9 +101,9 @@ async fn sync_all(
                     }
                     Ok(Err(sync::SyncError::Store(error))) => {
                         tracing::error!(%error, "mail sync could not store mail");
-                        Some("Erreur locale pendant la synchronisation.".into())
+                        Some("Local error during sync.".into())
                     }
-                    Err(_) => Some("Synchronisation trop longue, réessai plus tard.".into()),
+                    Err(_) => Some("Sync took too long, will retry later.".into()),
                 }
             }
             Err(message) => Some(message),
@@ -560,7 +560,7 @@ pub async fn trash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), 
 pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
     if !store.mail().untrash_thread(id).await? {
         return Err(CommandError::invalid(
-            "Déjà dans la corbeille du serveur : restaure-le depuis Gmail.",
+            "Already in the server's trash: restore it from Gmail.",
         ));
     }
     mark_seen(&store).await;
@@ -587,7 +587,7 @@ pub async fn set_sender_category(
     category: MailCategory,
 ) -> Result<Option<MailCategory>, CommandError> {
     if !address.contains('@') {
-        return Err(CommandError::invalid("Adresse invalide."));
+        return Err(CommandError::invalid("Invalid address."));
     }
     let previous = store.mail().sender_rule(address.trim()).await?;
     store
@@ -654,7 +654,7 @@ fn recipients(text: &str) -> Result<Vec<Address>, CommandError> {
                     address: address.to_lowercase(),
                 })
             } else {
-                Err(CommandError::invalid(format!("Adresse invalide : {part}")))
+                Err(CommandError::invalid(format!("Invalid address : {part}")))
             }
         })
         .collect()
@@ -683,7 +683,7 @@ pub async fn send_mail(
     let to = recipients(&draft.to)?;
     let cc = recipients(&draft.cc)?;
     if to.is_empty() && cc.is_empty() {
-        return Err(CommandError::invalid("Ajoute au moins un destinataire."));
+        return Err(CommandError::invalid("Add at least one recipient."));
     }
     let (in_reply_to, references) = match draft.reply_to {
         Some(id) => {
@@ -802,9 +802,7 @@ async fn file_sent_mail(
 pub async fn mail_to_task(store: State<'_, Store>, id: Uuid) -> Result<Block, CommandError> {
     let thread = workspace::existing(&store, id).await?;
     if thread.kind != BlockKind::MailThread {
-        return Err(CommandError::invalid(
-            "Ce block n'est pas une conversation.",
-        ));
+        return Err(CommandError::invalid("This block isn't a conversation."));
     }
     let task = workspace::create_block(&store, BlockKind::Task, &thread.title).await?;
     store
@@ -812,7 +810,7 @@ pub async fn mail_to_task(store: State<'_, Store>, id: Uuid) -> Result<Block, Co
         .upsert(&Link::new(
             task.id,
             thread.id,
-            "Créée depuis ce mail",
+            "Created from this mail",
             OffsetDateTime::now_utc(),
         )?)
         .await?;

@@ -104,14 +104,14 @@ fn record(host: &str, item: ForgeItem) -> ItemRecord {
 
 fn describe(error: &ForgeError) -> String {
     match error {
-        ForgeError::Unauthorized => "Jeton refusé : remplace-le dans les Réglages.".into(),
+        ForgeError::Unauthorized => "Token refused: replace it in Settings.".into(),
         ForgeError::MissingScopes(scopes) => {
-            format!("Le jeton n'a pas la permission « {scopes} ».")
+            format!("The token lacks the \"{scopes}\" permission.")
         }
-        ForgeError::RateLimited(_) => "Limite d'appels atteinte, reprise plus tard.".into(),
-        ForgeError::InsecureUrl => "Adresse non https refusée.".into(),
-        ForgeError::Network(_) => "Forge injoignable.".into(),
-        ForgeError::Protocol(_) => "Réponse inattendue de la forge.".into(),
+        ForgeError::RateLimited(_) => "Rate limit reached, will retry later.".into(),
+        ForgeError::InsecureUrl => "Non-https address refused.".into(),
+        ForgeError::Network(_) => "Forge unreachable.".into(),
+        ForgeError::Protocol(_) => "Unexpected response from the forge.".into(),
     }
 }
 
@@ -193,10 +193,10 @@ pub fn start(app: &AppHandle) {
                                     Some(describe(&error))
                                 }
                             },
-                            Ok(None) => Some("Jeton introuvable : reconnecte le compte.".into()),
+                            Ok(None) => Some("Token not found: reconnect the account.".into()),
                             Err(error) => {
                                 tracing::warn!(%error, "cannot read the forge token");
-                                Some("Trousseau inaccessible.".into())
+                                Some("Keychain unavailable.".into())
                             }
                         };
                         if let Err(error) = store
@@ -453,7 +453,7 @@ pub async fn comment_on_forge_item(
     text: String,
 ) -> Result<(), CommandError> {
     if text.trim().is_empty() {
-        return Err(CommandError::invalid("Le commentaire est vide."));
+        return Err(CommandError::invalid("The comment is empty."));
     }
     let known = store
         .forge()
@@ -462,15 +462,13 @@ pub async fn comment_on_forge_item(
         .ok_or(CommandError::NotFound)?;
     let account = store.forge().account(known.account_id).await?;
     if account.kind != "github" {
-        return Err(CommandError::invalid(
-            "Les commentaires GitLab arrivent bientôt.",
-        ));
+        return Err(CommandError::invalid("GitLab comments are coming soon."));
     }
     let token = secrets
         .0
         .get(&token_key(account.id))
         .map_err(CommandError::internal)?
-        .ok_or_else(|| CommandError::invalid("Jeton introuvable : reconnecte le compte."))?;
+        .ok_or_else(|| CommandError::invalid("Token not found: reconnect the account."))?;
     GitHub::new(&account.api, &token)
         .map_err(|error| CommandError::invalid(describe(&error)))?
         .comment(&known.item.repo, known.item.number, text.trim())
@@ -487,7 +485,7 @@ pub async fn forge_item_to_task(store: State<'_, Store>, id: Uuid) -> Result<Blo
     let item = workspace::existing(&store, id).await?;
     if !matches!(item.kind, BlockKind::Issue | BlockKind::PullRequest) {
         return Err(CommandError::invalid(
-            "Ce block n'est ni une issue ni une PR.",
+            "This block is neither an issue nor a PR.",
         ));
     }
     let task = workspace::create_block(&store, BlockKind::Task, &item.title).await?;
@@ -496,7 +494,7 @@ pub async fn forge_item_to_task(store: State<'_, Store>, id: Uuid) -> Result<Blo
         .upsert(&Link::new(
             task.id,
             item.id,
-            "Créée depuis cette PR / issue",
+            "Created from this PR / issue",
             OffsetDateTime::now_utc(),
         )?)
         .await?;

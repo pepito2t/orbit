@@ -201,9 +201,9 @@ pub fn authorize_url(
 }
 
 const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Connexion réussie. Tu peux revenir dans Orbit.";
+<body style=\"font:16px system-ui;padding:3rem\"><p>Signed in. You can go back to Orbit.";
 const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
-<body style=\"font:16px system-ui;padding:3rem\"><p>Connexion annulée. Tu peux fermer cet onglet.";
+<body style=\"font:16px system-ui;padding:3rem\"><p>Sign-in cancelled. You can close this tab.";
 
 async fn respond(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
     let head = format!(

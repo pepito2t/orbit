@@ -108,7 +108,7 @@ pub(crate) async fn send(
     };
     if response.status().is_redirection() {
         return Err(AiError::Api(format!(
-            "{} : redirection refusée, vérifie l'adresse du fournisseur",
+            "{} : redirect refused, check the provider address",
             response.status()
         )));
     }
@@ -178,7 +178,7 @@ impl Provider {
             .into_iter()
             .map(|id| ToolOutcome {
                 id,
-                content: "Annulé : l'app a été fermée avant la réponse.".into(),
+                content: "Cancelled: the app was closed before the reply.".into(),
                 is_error: true,
             })
             .collect();
