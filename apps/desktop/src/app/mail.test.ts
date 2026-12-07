@@ -17,6 +17,8 @@ const message = (overrides: Partial<MailView>): MailView => ({
   attachments: [],
   truncated: false,
   outgoing: false,
+  starred: false,
+  labels: [],
   ...overrides,
 });
 

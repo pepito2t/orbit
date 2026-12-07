@@ -1,7 +1,7 @@
 use std::fmt::Debug;
 use std::sync::Arc;
 
-use async_imap::types::NameAttribute;
+use async_imap::types::{Flag, NameAttribute};
 use futures::TryStreamExt;
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -198,17 +198,23 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailErro
 }
 
 /// A message as listed on the server, without its content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteMessage {
     pub uid: u32,
     pub seen: bool,
+    /// Starred.
+    pub flagged: bool,
     pub size: u32,
+    /// Gmail labels (`None` on other servers).
+    pub labels: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchedMessage {
     pub uid: u32,
     pub seen: bool,
+    pub flagged: bool,
+    pub labels: Option<Vec<String>>,
     pub raw: Vec<u8>,
     /// Too big to download: `raw` holds only the headers.
     pub truncated: bool,
@@ -219,10 +225,23 @@ pub const MAX_MESSAGE_BYTES: u32 = 10 * 1024 * 1024;
 const MAX_BATCH_BYTES: u32 = 16 * 1024 * 1024;
 const MAX_BATCH_MESSAGES: usize = 25;
 
-fn is_seen(fetch: &async_imap::types::Fetch) -> bool {
-    fetch
-        .flags()
-        .any(|flag| matches!(flag, async_imap::types::Flag::Seen))
+fn has_flag(fetch: &async_imap::types::Fetch, wanted: async_imap::types::Flag<'_>) -> bool {
+    fetch.flags().any(|flag| flag == wanted)
+}
+
+/// Gmail labels, with IMAP quoting undone: the parser keeps `"\\Inbox"` escaped.
+fn labels(fetch: &async_imap::types::Fetch) -> Option<Vec<String>> {
+    fetch.gmail_labels().map(|labels| {
+        labels
+            .iter()
+            .map(|label| label.replace("\\\\", "\\").replace("\\\"", "\""))
+            .collect()
+    })
+}
+
+/// Gmail announces its extensions (labels, categories): everything Gmail-specific is gated on it.
+pub async fn is_gmail(session: &mut ImapSession) -> Result<bool, MailError> {
+    Ok(session.capabilities().await?.has_str("X-GM-EXT-1"))
 }
 
 /// Every message of `folder` with a UID of at least `from_uid`: flags and size only, so it is
@@ -232,6 +251,7 @@ pub async fn list_messages(
     session: &mut ImapSession,
     folder: &str,
     from_uid: u32,
+    gmail: bool,
 ) -> Result<(u32, Vec<RemoteMessage>), MailError> {
     let mailbox = session.select(folder).await?;
     let validity = mailbox.uid_validity.unwrap_or(0);
@@ -239,13 +259,22 @@ pub async fn list_messages(
         return Ok((validity, Vec::new()));
     }
     let mut messages: Vec<RemoteMessage> = session
-        .uid_fetch(format!("{}:*", from_uid.max(1)), "(UID FLAGS RFC822.SIZE)")
+        .uid_fetch(
+            format!("{}:*", from_uid.max(1)),
+            if gmail {
+                "(UID FLAGS RFC822.SIZE X-GM-LABELS)"
+            } else {
+                "(UID FLAGS RFC822.SIZE)"
+            },
+        )
         .await?
         .try_filter_map(|fetch| async move {
             Ok(fetch.uid.map(|uid| RemoteMessage {
                 uid,
-                seen: is_seen(&fetch),
+                seen: has_flag(&fetch, Flag::Seen),
+                flagged: has_flag(&fetch, Flag::Flagged),
                 size: fetch.size.unwrap_or(0),
+                labels: labels(&fetch),
             }))
         })
         .try_collect()
@@ -271,7 +300,7 @@ pub fn batches(messages: &[RemoteMessage]) -> Vec<Vec<RemoteMessage>> {
         }
         bytes = bytes.saturating_add(size);
         if let Some(batch) = batches.last_mut() {
-            batch.push(*message);
+            batch.push(message.clone());
         }
     }
     batches
@@ -290,21 +319,24 @@ pub async fn fetch_batch(
     session: &mut ImapSession,
     folder: &str,
     batch: &[RemoteMessage],
+    gmail: bool,
 ) -> Result<Vec<FetchedMessage>, MailError> {
     session.select(folder).await?;
     let (small, big): (Vec<RemoteMessage>, Vec<RemoteMessage>) = batch
         .iter()
+        .cloned()
         .partition(|message| message.size <= MAX_MESSAGE_BYTES);
     let mut fetched = Vec::with_capacity(batch.len());
+    let extra = if gmail { " X-GM-LABELS" } else { "" };
     for (part, query, truncated) in [
-        (small, "(UID FLAGS BODY.PEEK[])", false),
-        (big, "(UID FLAGS BODY.PEEK[HEADER])", true),
+        (small, format!("(UID FLAGS{extra} BODY.PEEK[])"), false),
+        (big, format!("(UID FLAGS{extra} BODY.PEEK[HEADER])"), true),
     ] {
         if part.is_empty() {
             continue;
         }
         let messages: Vec<FetchedMessage> = session
-            .uid_fetch(uid_set(&part), query)
+            .uid_fetch(uid_set(&part), &query)
             .await?
             .try_filter_map(|fetch| async move {
                 let Some(uid) = fetch.uid else {
@@ -317,7 +349,9 @@ pub async fn fetch_batch(
                 };
                 Ok(raw.map(|raw| FetchedMessage {
                     uid,
-                    seen: is_seen(&fetch),
+                    seen: has_flag(&fetch, Flag::Seen),
+                    flagged: has_flag(&fetch, Flag::Flagged),
+                    labels: labels(&fetch),
                     raw: raw.to_vec(),
                     truncated,
                 }))
@@ -397,6 +431,67 @@ pub async fn restore_to_inbox(
     }
 }
 
+/// Sends one message to the trash. On Gmail, copying to the Trash folder is what trashes it;
+/// removing it from "All Mail" ourselves could delete it for good.
+pub async fn trash_message(
+    session: &mut ImapSession,
+    from: &str,
+    uid: u32,
+    trash: &str,
+) -> Result<(), MailError> {
+    session.select(from).await?;
+    if session.capabilities().await?.has_str("X-GM-EXT-1") {
+        session.uid_copy(uid.to_string(), trash).await?;
+        Ok(())
+    } else {
+        move_message(session, from, uid, trash).await
+    }
+}
+
+/// Gmail sorts mail into categories; Promotions, Social, Updates and Forums are what Orbit
+/// calls Noise. Returns which of `uids` Gmail put there.
+pub async fn gmail_noise(
+    session: &mut ImapSession,
+    folder: &str,
+    uids: &[u32],
+) -> Result<std::collections::HashSet<u32>, MailError> {
+    if uids.is_empty() {
+        return Ok(Default::default());
+    }
+    session.select(folder).await?;
+    let set = uids
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok(session
+        .uid_search(format!(
+            "UID {set} X-GM-RAW \"category:promotions OR category:social OR category:updates OR category:forums\""
+        ))
+        .await?)
+}
+
+/// Stars or unstars one message.
+pub async fn set_flagged(
+    session: &mut ImapSession,
+    folder: &str,
+    uid: u32,
+    flagged: bool,
+) -> Result<(), MailError> {
+    session.select(folder).await?;
+    let change = if flagged {
+        "+FLAGS.SILENT (\\Flagged)"
+    } else {
+        "-FLAGS.SILENT (\\Flagged)"
+    };
+    session
+        .uid_store(uid.to_string(), change)
+        .await?
+        .try_collect::<Vec<_>>()
+        .await?;
+    Ok(())
+}
+
 pub async fn set_seen(
     session: &mut ImapSession,
     folder: &str,
@@ -470,9 +565,24 @@ mod tests {
                     format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
                 }
             } else {
-                if command.starts_with("LIST") {
-                    writer.write_all(GMAIL_LIST.as_bytes()).await.unwrap();
-                }
+                let untagged: String = if command.starts_with("LIST") {
+                    GMAIL_LIST.into()
+                } else if command.starts_with("CAPABILITY") {
+                    "* CAPABILITY IMAP4rev1 X-GM-EXT-1 MOVE UIDPLUS\r\n".into()
+                } else if command.starts_with("SELECT") {
+                    "* 1 EXISTS\r\n* OK [UIDVALIDITY 42] valid\r\n".into()
+                } else if command.starts_with("UID FETCH") && command.contains("X-GM-LABELS") {
+                    "* 1 FETCH (UID 7 FLAGS (\\Seen \\Flagged) RFC822.SIZE 120 \
+                     X-GM-LABELS (\"\\\\Inbox\" Clients \"Perso/Famille\"))\r\n"
+                        .into()
+                } else if command.starts_with("UID SEARCH")
+                    && command.contains("category:promotions")
+                {
+                    "* SEARCH 7\r\n".into()
+                } else {
+                    String::new()
+                };
+                writer.write_all(untagged.as_bytes()).await.unwrap();
                 format!("{tag} OK done")
             };
             writer
@@ -507,6 +617,31 @@ mod tests {
         let port = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
         assert_eq!(find_folders(&mut session).await.unwrap().inbox, "INBOX");
+    }
+
+    #[tokio::test]
+    async fn reads_gmail_stars_labels_and_categories() {
+        let port = fake_gmail_on_port("ya29.good").await;
+        let mut session = connect(&google(port, "ya29.good")).await.unwrap();
+        assert!(is_gmail(&mut session).await.unwrap());
+        let (validity, listed) = list_messages(&mut session, "INBOX", 1, true).await.unwrap();
+        assert_eq!(validity, 42);
+        assert_eq!(
+            listed,
+            vec![RemoteMessage {
+                uid: 7,
+                seen: true,
+                flagged: true,
+                size: 120,
+                labels: Some(vec![
+                    "\\Inbox".into(),
+                    "Clients".into(),
+                    "Perso/Famille".into()
+                ]),
+            }]
+        );
+        let noise = gmail_noise(&mut session, "INBOX", &[7, 8]).await.unwrap();
+        assert_eq!(noise, std::collections::HashSet::from([7]));
     }
 
     #[tokio::test]
@@ -550,7 +685,9 @@ mod tests {
         RemoteMessage {
             uid,
             seen: false,
+            flagged: false,
             size,
+            labels: None,
         }
     }
 

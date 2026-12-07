@@ -14,10 +14,10 @@ use orbit_mail::{
 };
 
 async fn fetch_all(session: &mut ImapSession, folder: &str) -> Vec<FetchedMessage> {
-    let (_, listed) = list_messages(session, folder, 1).await.unwrap();
+    let (_, listed) = list_messages(session, folder, 1, false).await.unwrap();
     let mut all = Vec::new();
     for batch in batches(&listed) {
-        all.extend(fetch_batch(session, folder, &batch).await.unwrap());
+        all.extend(fetch_batch(session, folder, &batch, false).await.unwrap());
     }
     all
 }
@@ -69,7 +69,7 @@ async fn sends_fetches_flags_and_moves_mail() {
     let fetched = found.expect("message delivered");
     assert!(!fetched.seen, "fetching must not mark the message read");
     assert!(!fetched.truncated);
-    let (_, newer) = list_messages(&mut session, "INBOX", fetched.uid + 1)
+    let (_, newer) = list_messages(&mut session, "INBOX", fetched.uid + 1, false)
         .await
         .unwrap();
     assert!(
@@ -80,7 +80,7 @@ async fn sends_fetches_flags_and_moves_mail() {
     set_seen(&mut session, "INBOX", fetched.uid, true)
         .await
         .unwrap();
-    let (_, listed) = list_messages(&mut session, "INBOX", fetched.uid)
+    let (_, listed) = list_messages(&mut session, "INBOX", fetched.uid, false)
         .await
         .unwrap();
     assert!(listed
@@ -92,7 +92,7 @@ async fn sends_fetches_flags_and_moves_mail() {
     move_message(&mut session, "INBOX", fetched.uid, "Archive")
         .await
         .unwrap();
-    let (_, inbox) = list_messages(&mut session, "INBOX", fetched.uid)
+    let (_, inbox) = list_messages(&mut session, "INBOX", fetched.uid, false)
         .await
         .unwrap();
     assert!(

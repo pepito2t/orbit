@@ -245,6 +245,8 @@ pub struct ThreadView {
     pub snippet: String,
     pub messages: u32,
     pub unread: u32,
+    pub starred: bool,
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -275,6 +277,9 @@ pub struct MailView {
     pub attachments: Vec<String>,
     pub truncated: bool,
     pub outgoing: bool,
+    pub starred: bool,
+    /// Gmail labels, system ones (`\\Inbox`…) left out.
+    pub labels: Vec<String>,
 }
 
 impl From<StoredMail> for MailView {
@@ -291,6 +296,12 @@ impl From<StoredMail> for MailView {
             attachments: mail.attachments,
             truncated: mail.truncated,
             outgoing: mail.outgoing,
+            starred: mail.flagged,
+            labels: mail
+                .labels
+                .into_iter()
+                .filter(|label| !label.starts_with('\\'))
+                .collect(),
         }
     }
 }
@@ -458,6 +469,8 @@ pub async fn mail_threads(
                 snippet: thread.snippet,
                 messages: thread.messages,
                 unread: thread.unread,
+                starred: thread.starred,
+                labels: thread.labels,
             })
         })
         .collect()
@@ -496,6 +509,41 @@ pub async fn archive_mail_thread(
     store.mail().set_thread_archived(id, archived).await?;
     mark_seen(&store).await;
     kick();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn star_mail_thread(
+    store: State<'_, Store>,
+    id: Uuid,
+    starred: bool,
+) -> Result<(), CommandError> {
+    store.mail().set_thread_starred(id, starred).await?;
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+    store.mail().trash_thread(id).await?;
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
+/// Undo of the trash, possible until the next sync has moved the mail on the server.
+#[tauri::command]
+#[specta::specta]
+pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+    if !store.mail().untrash_thread(id).await? {
+        return Err(CommandError::invalid(
+            "Déjà dans la corbeille du serveur : restaure-le depuis Gmail.",
+        ));
+    }
+    mark_seen(&store).await;
     Ok(())
 }
 
@@ -671,6 +719,8 @@ async fn file_sent_mail(
                 seen: true,
                 outgoing: true,
                 category: "signal".into(),
+                flagged: false,
+                labels: Vec::new(),
             },
         )
         .await?;

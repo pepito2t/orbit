@@ -3,13 +3,16 @@ import Paperclip from "lucide-solid/icons/paperclip";
 import Reply from "lucide-solid/icons/reply";
 import ReplyAll from "lucide-solid/icons/reply-all";
 import SquareCheck from "lucide-solid/icons/square-check";
+import Star from "lucide-solid/icons/star";
+import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands, type MailView } from "../bindings";
 import { isEditable } from "../keymap/keymap";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { back } from "./layout";
 import { personName, replyTo, setComposing } from "./mail";
-import { openBlock, pushUndo, showToast } from "./state";
+import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Keys of an open conversation; listed in the help screen. */
@@ -17,6 +20,8 @@ export const THREAD_KEYS = [
   { keys: ["r"], title: "Répondre" },
   { keys: ["shift+r"], title: "Répondre à tous" },
   { keys: ["e"], title: "Archiver la conversation" },
+  { keys: ["s"], title: "Étoile" },
+  { keys: ["#"], title: "Corbeille" },
   { keys: ["t"], title: "Transformer en tâche" },
 ];
 
@@ -65,6 +70,34 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
     }
   };
 
+  const starred = () => (ready(messages) ?? []).some((message) => message.starred);
+  const labels = () => [...new Set((ready(messages) ?? []).flatMap((message) => message.labels))];
+
+  const toggleStar = async () => {
+    try {
+      await commands.starMailThread(props.id, !starred());
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("star_mail_thread failed", failure);
+      showToast("Impossible de changer l'étoile.", "error");
+    }
+  };
+
+  const trash = async () => {
+    try {
+      await commands.trashMailThread(props.id);
+      notifyDataChanged();
+      pushUndo({
+        label: "Conversation mise à la corbeille",
+        undo: () => commands.untrashMailThread(props.id).then(notifyDataChanged),
+      });
+      updateLayout(back);
+    } catch (failure) {
+      console.error("trash_mail_thread failed", failure);
+      showToast("Impossible de supprimer.", "error");
+    }
+  };
+
   const toTask = async () => {
     try {
       const task = await commands.mailToTask(props.id);
@@ -82,6 +115,8 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
       r: () => reply(false),
       R: () => reply(true),
       e: () => void archive(),
+      s: () => void toggleStar(),
+      "#": () => void trash(),
       t: () => void toTask(),
     };
     const handler = run[event.key];
@@ -115,7 +150,23 @@ export function MailThread(props: { id: string; archived: boolean }): JSX.Elemen
         <button type="button" class={action} onClick={() => void toTask()}>
           <SquareCheck size={13} /> Tâche <Shortcut keys="t" />
         </button>
+        <button type="button" class={action} onClick={() => void toggleStar()}>
+          <Star size={13} classList={{ "fill-current text-[#e5a50a]": starred() }} />
+          {starred() ? "Retirer l'étoile" : "Étoile"} <Shortcut keys="s" />
+        </button>
+        <button type="button" class={action} onClick={() => void trash()}>
+          <Trash size={13} /> Corbeille <Shortcut keys="#" />
+        </button>
       </div>
+      <Show when={labels().length > 0}>
+        <ul aria-label="Libellés" class="flex flex-wrap gap-1.5">
+          <For each={labels()}>
+            {(label) => (
+              <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
+            )}
+          </For>
+        </ul>
+      </Show>
       <Show when={messages.error}>
         <p role="alert" class="text-danger">
           Impossible de lire cette conversation.

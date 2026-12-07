@@ -64,6 +64,10 @@ export const commands = {
 	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("send_mail", { draft }, options),
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
+	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),
+	trashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_mail_thread", { id }, options),
+	/**  Undo of the trash, possible until the next sync has moved the mail on the server. */
+	untrashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("untrash_mail_thread", { id }, options),
 	googleClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<GoogleClientView>("google_client_settings", undefined, options),
 	/**
 	 *  Stores the user's Google Cloud "Desktop app" client. The secret goes to the keychain;
@@ -297,6 +301,9 @@ export type MailView_Deserialize = {
 	attachments: string[],
 	truncated: boolean,
 	outgoing: boolean,
+	starred: boolean,
+	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
+	labels: string[],
 };
 
 export type MailView_Serialize = {
@@ -311,6 +318,9 @@ export type MailView_Serialize = {
 	attachments: string[],
 	truncated: boolean,
 	outgoing: boolean,
+	starred: boolean,
+	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
+	labels: string[],
 };
 
 export type MentionInput = {
@@ -407,6 +417,8 @@ export type ThreadView = {
 	snippet: string,
 	messages: number,
 	unread: number,
+	starred: boolean,
+	labels: string[],
 };
 
 /**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…). */

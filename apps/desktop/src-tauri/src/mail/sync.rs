@@ -3,13 +3,14 @@
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
-    batches, classify, connect, fetch_batch, find_by_message_id, find_folders, list_messages,
-    move_message, normalize_subject, parse_message, restore_to_inbox, set_seen, thread_key,
-    Category, Credential, FetchedMessage, Folders, ImapSession, MailError, Security, ServerConfig,
+    batches, classify, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
+    is_gmail, list_messages, move_message, normalize_subject, parse_message, restore_to_inbox,
+    set_flagged, set_seen, thread_key, trash_message, Category, Credential, FetchedMessage,
+    Folders, ImapSession, MailError, Security, ServerConfig,
 };
 use orbit_store::mail::{
-    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ACTION_ARCHIVE,
-    ACTION_SEEN, ACTION_UNARCHIVE,
+    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ServerState,
+    ACTION_ARCHIVE, ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE, ACTION_UNSTAR,
 };
 use orbit_store::{Store, StoreError};
 
@@ -67,15 +68,17 @@ pub async fn sync_account(
 ) -> Result<SyncOutcome, SyncError> {
     let mut session = connect(&server_config(&account.imap, &account.username, credential)).await?;
     let folders = find_folders(&mut session).await?;
+    let gmail = is_gmail(&mut session).await?;
     for (role, name) in [("archive", &folders.archive), ("trash", &folders.trash)] {
         if let Some(name) = name {
             remember_folder(store, account.id, role, name).await?;
         }
     }
     let warning = send_pending(store, &mut session, account.id, &folders).await?;
-    let mut fresh = sync_folder(store, &mut session, account, "inbox", &folders.inbox).await?;
+    let mut fresh =
+        sync_folder(store, &mut session, account, "inbox", &folders.inbox, gmail).await?;
     if let Some(sent) = &folders.sent {
-        fresh.extend(sync_folder(store, &mut session, account, "sent", sent).await?);
+        fresh.extend(sync_folder(store, &mut session, account, "sent", sent, gmail).await?);
     }
     if let Err(error) = session.logout().await {
         tracing::debug!(%error, "IMAP logout failed");
@@ -142,6 +145,7 @@ async fn send_pending(
         let target = match action.action.as_str() {
             ACTION_ARCHIVE => folders.archive.as_deref(),
             ACTION_UNARCHIVE => Some(folders.inbox.as_str()),
+            ACTION_TRASH => folders.trash.as_deref(),
             _ => None,
         };
         let result = match (action.action.as_str(), target) {
@@ -149,6 +153,23 @@ async fn send_pending(
                 Some(uid) => set_seen(session, &folder, uid, true).await.map(|()| None),
                 None => Ok(None),
             },
+            (ACTION_STAR | ACTION_UNSTAR, _) => match action.uid {
+                Some(uid) => set_flagged(session, &folder, uid, action.action == ACTION_STAR)
+                    .await
+                    .map(|()| None),
+                None => Ok(None),
+            },
+            (ACTION_TRASH, Some(target)) => match uid_of(session, &action, &folder).await? {
+                Some(uid) => trash_message(session, &folder, uid, target)
+                    .await
+                    .map(|()| Some(target)),
+                None => Ok(None),
+            },
+            (ACTION_TRASH, None) => {
+                warning =
+                    Some("Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.".into());
+                Ok(None)
+            }
             (ACTION_ARCHIVE, Some(target)) => match uid_of(session, &action, &folder).await? {
                 Some(uid) => move_message(session, &folder, uid, target)
                     .await
@@ -190,6 +211,7 @@ async fn sync_folder(
     account: &MailAccount,
     role: &str,
     name: &str,
+    gmail: bool,
 ) -> Result<Vec<NewMail>, SyncError> {
     let mut cursor = store
         .mail()
@@ -207,7 +229,7 @@ async fn sync_folder(
         }
         None => 1,
     };
-    let (mut validity, mut listed) = list_messages(session, name, from).await?;
+    let (mut validity, mut listed) = list_messages(session, name, from, gmail).await?;
     let mut from = from;
     if cursor
         .as_ref()
@@ -218,14 +240,14 @@ async fn sync_folder(
         store.mail().forget_uids(account.id, name).await?;
         cursor = None;
         from = 1;
-        (validity, listed) = list_messages(session, name, 1).await?;
+        (validity, listed) = list_messages(session, name, 1, gmail).await?;
     }
     let first_sync = cursor.is_none();
     let last_uid = cursor.as_ref().map_or(0, |cursor| cursor.last_uid);
     let mut new: Vec<_> = listed
         .iter()
-        .copied()
         .filter(|message| message.uid > last_uid)
+        .cloned()
         .collect();
     if first_sync {
         let window = if role == "inbox" {
@@ -239,7 +261,14 @@ async fn sync_folder(
     let mut fresh = Vec::new();
     let mut progress = last_uid;
     for batch in batches(&new) {
-        let downloaded = fetch_batch(session, name, &batch).await?;
+        let downloaded = fetch_batch(session, name, &batch, gmail).await?;
+        // Gmail's own sorting (Promotions, Social…) decides Signal / Noise in the inbox.
+        let noise = if gmail && role == "inbox" {
+            let uids: Vec<u32> = batch.iter().map(|message| message.uid).collect();
+            Some(gmail_noise(session, name, &uids).await?)
+        } else {
+            None
+        };
         if downloaded.len() < batch.len() {
             tracing::warn!(
                 folder = name,
@@ -249,7 +278,16 @@ async fn sync_folder(
         }
         for fetched in downloaded {
             let uid = fetched.uid;
-            if let Some(found) = store_message(store, account, role, name, fetched).await? {
+            let gmail_category = noise.as_ref().map(|noise| {
+                if noise.contains(&uid) {
+                    Category::Noise
+                } else {
+                    Category::Signal
+                }
+            });
+            if let Some(found) =
+                store_message(store, account, role, name, fetched, gmail_category).await?
+            {
                 if role == "inbox" && !first_sync {
                     fresh.push(found);
                 }
@@ -264,9 +302,14 @@ async fn sync_folder(
         store.mail().set_folder(account.id, role, &saved).await?;
     }
 
-    let flags: Vec<(u32, bool)> = listed
+    let flags: Vec<ServerState> = listed
         .iter()
-        .map(|message| (message.uid, message.seen))
+        .map(|message| ServerState {
+            uid: message.uid,
+            seen: message.seen,
+            flagged: message.flagged,
+            labels: message.labels.clone(),
+        })
         .collect();
     store
         .mail()
@@ -302,6 +345,7 @@ async fn store_message(
     role: &str,
     folder: &str,
     fetched: FetchedMessage,
+    gmail_category: Option<Category>,
 ) -> Result<Option<NewMail>, SyncError> {
     let Some(parsed) = parse_message(&fetched.raw) else {
         tracing::warn!(uid = fetched.uid, folder, "unreadable message skipped");
@@ -312,9 +356,14 @@ async fn store_message(
         address: String::new(),
     });
     let outgoing = role == "sent" || from.address.eq_ignore_ascii_case(&account.email);
+    // The user's rule for this sender wins, then Gmail's category, then header heuristics.
+    // (A conversation the user wrote in stays Signal: the store enforces that.)
     let category = match store.mail().sender_rule(&from.address).await? {
         Some(rule) => rule,
-        None => classify(&parsed).as_str().to_owned(),
+        None => gmail_category
+            .unwrap_or_else(|| classify(&parsed))
+            .as_str()
+            .to_owned(),
     };
     let sent_at = parsed
         .date
@@ -337,6 +386,8 @@ async fn store_message(
         seen: fetched.seen || outgoing,
         outgoing,
         category: category.clone(),
+        flagged: fetched.flagged,
+        labels: fetched.labels.clone().unwrap_or_default(),
         from: from.clone(),
     };
     let Some(ingested) = store.mail().ingest(account.id, &incoming).await? else {

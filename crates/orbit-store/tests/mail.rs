@@ -3,7 +3,8 @@
 use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
-    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, ACTION_ARCHIVE, ACTION_SEEN,
+    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, ServerState, ACTION_ARCHIVE,
+    ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNSTAR,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -69,6 +70,8 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
         seen: false,
         outgoing: false,
         category: "signal".into(),
+        flagged: false,
+        labels: Vec::new(),
     }
 }
 
@@ -283,9 +286,21 @@ async fn reconcile_applies_changes_made_on_other_devices() {
     store.mail().mark_thread_seen(waiting).await.unwrap();
 
     // Another device read message 1 and archived message 2; message 3 still unread there.
+    let state = |uid, seen| ServerState {
+        uid,
+        seen,
+        flagged: false,
+        labels: None,
+    };
     store
         .mail()
-        .reconcile(account, "INBOX", 1, &[(1, true), (3, false)], true)
+        .reconcile(
+            account,
+            "INBOX",
+            1,
+            &[state(1, true), state(3, false)],
+            true,
+        )
         .await
         .unwrap();
 
@@ -423,4 +438,141 @@ async fn switching_to_google_sign_in_keeps_the_conversations() {
     assert_eq!(updated.avatar.as_deref(), Some("data:image/png;base64,AA"));
     assert_eq!(updated.last_error, None);
     assert_eq!(store.mail().thread_messages(thread).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn stars_and_labels_follow_both_sides() {
+    let (store, account) = setup().await;
+    let mut labelled = mail(1, "a@x", "a@x", "camille@x.com", 0);
+    labelled.labels = vec!["\\Inbox".into(), "Clients".into()];
+    let thread = store
+        .mail()
+        .ingest(account, &labelled)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let summary = |store: Store| async move {
+        store
+            .mail()
+            .threads("signal", false, 10)
+            .await
+            .unwrap()
+            .remove(0)
+    };
+    assert_eq!(
+        summary(store.clone()).await.labels,
+        vec!["Clients"],
+        "system labels hidden"
+    );
+
+    store.mail().set_thread_starred(thread, true).await.unwrap();
+    assert!(summary(store.clone()).await.starred);
+    assert_eq!(
+        store.mail().pending(account).await.unwrap()[0].action,
+        ACTION_STAR
+    );
+    store
+        .mail()
+        .set_thread_starred(thread, false)
+        .await
+        .unwrap();
+    assert!(!summary(store.clone()).await.starred);
+    assert!(
+        store.mail().pending(account).await.unwrap().is_empty(),
+        "unstar before sync cancels"
+    );
+
+    // Starred and relabelled on the phone.
+    let remote = ServerState {
+        uid: 1,
+        seen: false,
+        flagged: true,
+        labels: Some(vec!["Perso".into()]),
+    };
+    store
+        .mail()
+        .reconcile(account, "INBOX", 1, &[remote], true)
+        .await
+        .unwrap();
+    let after = summary(store.clone()).await;
+    assert!(after.starred);
+    assert_eq!(after.labels, vec!["Perso"]);
+    store
+        .mail()
+        .set_thread_starred(thread, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.mail().pending(account).await.unwrap()[0].action,
+        ACTION_UNSTAR
+    );
+}
+
+#[tokio::test]
+async fn trash_hides_everywhere_and_undo_works_until_sync() {
+    let (store, account) = setup().await;
+    store
+        .mail()
+        .set_folder(
+            account,
+            "trash",
+            &FolderCursor {
+                name: "Trash".into(),
+                uid_validity: 0,
+                last_uid: 0,
+            },
+        )
+        .await
+        .unwrap();
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+
+    store.mail().trash_thread(thread).await.unwrap();
+    assert!(store
+        .mail()
+        .threads("signal", false, 10)
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(
+        store
+            .mail()
+            .threads("signal", true, 10)
+            .await
+            .unwrap()
+            .is_empty(),
+        "not in Archive either"
+    );
+    let pending = store.mail().pending(account).await.unwrap();
+    assert_eq!(pending[0].action, ACTION_TRASH);
+
+    assert!(store.mail().untrash_thread(thread).await.unwrap());
+    assert_eq!(
+        store
+            .mail()
+            .threads("signal", false, 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(store.mail().pending(account).await.unwrap().is_empty());
+
+    store.mail().trash_thread(thread).await.unwrap();
+    let pending = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .finish_pending(&pending, Some("Trash"))
+        .await
+        .unwrap();
+    assert!(
+        !store.mail().untrash_thread(thread).await.unwrap(),
+        "already in the server's trash"
+    );
 }

@@ -27,6 +27,8 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
   snippet: "Les chiffres sont prêts",
   messages: 2,
   unread: 1,
+  starred: false,
+  labels: [],
 });
 
 describe("MailView", () => {
@@ -79,5 +81,46 @@ describe("MailView", () => {
     mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
     render(() => <MailView paneIndex={0} focused={false} />);
     expect(await screen.findByRole("button", { name: "Connecter un compte" })).toBeTruthy();
+  });
+
+  it("stars with s, trashes with #, and undo takes it out of the trash", async () => {
+    const calls: unknown[] = [];
+    const trashed = new Set<string>();
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") {
+        const { category } = args as { category: string };
+        return category === "signal" && !trashed.has("t1")
+          ? [thread("t1", "Budget Q1", "signal")]
+          : [];
+      }
+      if (command === "star_mail_thread")
+        calls.push(["star", (args as { starred: boolean }).starred]);
+      if (command === "trash_mail_thread") {
+        calls.push("trash");
+        trashed.add("t1");
+      }
+      if (command === "untrash_mail_thread") {
+        calls.push("untrash");
+        trashed.delete("t1");
+      }
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Signal" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+
+    fireEvent.keyDown(list, { key: "s" });
+    expect(await screen.findByRole("img", { name: "Étoile" })).toBeTruthy();
+    await waitFor(() => expect(calls).toEqual([["star", true]]));
+
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Signal" }), { key: "#" });
+    await waitFor(() => expect(calls).toContain("trash"));
+    await waitFor(() => expect(toast()?.message).toContain("corbeille"));
+    await undoLast();
+    await waitFor(() => expect(calls).toContain("untrash"));
+    await waitFor(() =>
+      expect(screen.getByRole("listbox", { name: "Signal" }).textContent).toContain("Budget Q1"),
+    );
   });
 });

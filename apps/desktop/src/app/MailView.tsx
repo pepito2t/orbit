@@ -1,4 +1,5 @@
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Star from "lucide-solid/icons/star";
 import {
   createEffect,
   createMemo,
@@ -9,6 +10,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type MailCategory, type ThreadView } from "../bindings";
+import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -22,6 +24,8 @@ export const MAIL_KEYS = [
   { keys: ["2"], title: "Noise" },
   { keys: ["3"], title: "Archivées" },
   { keys: ["e"], title: "Archiver" },
+  { keys: ["s"], title: "Étoile" },
+  { keys: ["#"], title: "Corbeille" },
   { keys: ["m"], title: "Classer l'expéditeur dans l'autre onglet" },
   { keys: ["c"], title: "Nouveau message" },
 ];
@@ -108,6 +112,49 @@ export function MailView(props: MailViewProps): JSX.Element {
     }
   };
 
+  const [starOverride, setStarOverride] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const isStarred = (thread: ThreadView) => starOverride().get(thread.id) ?? thread.starred;
+
+  const toggleStar = async (thread: ThreadView) => {
+    const starred = !isStarred(thread);
+    setStarOverride(new Map(starOverride()).set(thread.id, starred));
+    try {
+      await commands.starMailThread(thread.id, starred);
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("star_mail_thread failed", failure);
+      setStarOverride(new Map(starOverride()).set(thread.id, !starred));
+      showToast("Impossible de changer l'étoile.", "error");
+    }
+  };
+
+  const trash = async (thread: ThreadView) => {
+    moveAway(thread);
+    try {
+      await commands.trashMailThread(thread.id);
+      notifyDataChanged();
+      pushUndo({
+        label: "Conversation mise à la corbeille",
+        undo: async () => {
+          try {
+            await commands.untrashMailThread(thread.id);
+            hide(thread.id, false);
+            notifyDataChanged();
+          } catch (failure) {
+            showToast(
+              (failure as { message?: string }).message ?? "Annulation impossible.",
+              "error",
+            );
+          }
+        },
+      });
+    } catch (failure) {
+      console.error("trash_mail_thread failed", failure);
+      hide(thread.id, false);
+      showToast("Impossible de supprimer ; rien n'a changé.", "error");
+    }
+  };
+
   const refile = async (thread: ThreadView) => {
     const messages = await commands.mailThread(thread.id);
     const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
@@ -148,6 +195,10 @@ export function MailView(props: MailViewProps): JSX.Element {
       void archive(thread);
     } else if (event.key === "m" && thread) {
       void refile(thread);
+    } else if (event.key === "s" && thread) {
+      void toggleStar(thread);
+    } else if (event.key === "#" && thread) {
+      void trash(thread);
     } else if (event.key === "c") {
       setComposing({ to: "", cc: "", subject: "", replyTo: null });
     } else {
@@ -243,12 +294,18 @@ export function MailView(props: MailViewProps): JSX.Element {
                 </div>
               </Show>
             }
-            renderRow={(thread) => <ThreadRow thread={thread} />}
+            renderRow={(thread) => <ThreadRow thread={thread} starred={isStarred(thread)} />}
           />
         </div>
         <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
           <span class="flex items-center gap-1">
             <Shortcut keys="e" /> archiver
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="s" /> étoile
+          </span>
+          <span class="flex items-center gap-1">
+            <Shortcut keys="#" /> corbeille
           </span>
           <span class="flex items-center gap-1">
             <Shortcut keys="m" /> reclasser
@@ -270,8 +327,9 @@ export function MailView(props: MailViewProps): JSX.Element {
   );
 }
 
-function ThreadRow(props: { thread: ThreadView }): JSX.Element {
+function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element {
   const unread = () => props.thread.unread > 0;
+  const who = () => props.thread.people[0] ?? "Moi";
   return (
     <div class="flex w-full min-w-0 items-start gap-2.5 py-1">
       <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-1.5 shrink-0" />}>
@@ -281,6 +339,7 @@ function ThreadRow(props: { thread: ThreadView }): JSX.Element {
           class="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
         />
       </Show>
+      <Avatar name={who()} size={28} />
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex min-w-0 items-baseline gap-2">
           <span class="truncate" classList={{ "font-medium": unread() }}>
@@ -288,6 +347,21 @@ function ThreadRow(props: { thread: ThreadView }): JSX.Element {
           </span>
           <Show when={props.thread.messages > 1}>
             <span class="shrink-0 text-xs text-muted">{props.thread.messages}</span>
+          </Show>
+          <For each={props.thread.labels.slice(0, 2)}>
+            {(label) => (
+              <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+                {label}
+              </span>
+            )}
+          </For>
+          <Show when={props.starred}>
+            <Star
+              size={12}
+              role="img"
+              aria-label="Étoile"
+              class="shrink-0 fill-current text-[#e5a50a]"
+            />
           </Show>
           <span class="ml-auto shrink-0 text-xs text-muted">
             {relativeTime(new Date(props.thread.last_at))}

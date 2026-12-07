@@ -69,6 +69,19 @@ pub struct IncomingMail {
     pub outgoing: bool,
     /// "signal" or "noise".
     pub category: String,
+    pub flagged: bool,
+    /// Gmail labels; empty elsewhere.
+    pub labels: Vec<String>,
+}
+
+/// What the server says about one stored message, for reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ServerState {
+    pub uid: u32,
+    pub seen: bool,
+    pub flagged: bool,
+    /// `None` when the server has no labels (not Gmail): stored labels stay as they are.
+    pub labels: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +102,9 @@ pub struct ThreadSummary {
     pub snippet: String,
     pub messages: u32,
     pub unread: u32,
+    pub starred: bool,
+    /// The user's own Gmail labels (system ones like `\\Inbox` left out).
+    pub labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +124,8 @@ pub struct StoredMail {
     pub truncated: bool,
     pub seen: bool,
     pub outgoing: bool,
+    pub flagged: bool,
+    pub labels: Vec<String>,
 }
 
 /// A server change waiting to be sent, with where the message is now.
@@ -124,6 +142,9 @@ pub struct PendingAction {
 pub const ACTION_SEEN: &str = "seen";
 pub const ACTION_ARCHIVE: &str = "archive";
 pub const ACTION_UNARCHIVE: &str = "unarchive";
+pub const ACTION_STAR: &str = "star";
+pub const ACTION_UNSTAR: &str = "unstar";
+pub const ACTION_TRASH: &str = "trash";
 
 #[derive(Clone)]
 pub struct SqliteMail {
@@ -205,6 +226,8 @@ struct MessageRow {
     truncated: i64,
     seen: i64,
     outgoing: i64,
+    flagged: i64,
+    labels_json: String,
 }
 
 impl MessageRow {
@@ -228,6 +251,8 @@ impl MessageRow {
             truncated: self.truncated != 0,
             seen: self.seen != 0,
             outgoing: self.outgoing != 0,
+            flagged: self.flagged != 0,
+            labels: serde_json::from_str(&self.labels_json)?,
         })
     }
 }
@@ -243,6 +268,8 @@ struct ThreadRow {
     snippet: String,
     messages: i64,
     unread: i64,
+    starred: i64,
+    labels: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -596,8 +623,8 @@ impl SqliteMail {
         sqlx::query(
             "INSERT INTO mail_messages (id, thread_id, account_id, folder, uid, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
-                 body, attachments_json, truncated, seen, outgoing)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(message_id.to_string())
         .bind(&thread_text)
@@ -617,6 +644,8 @@ impl SqliteMail {
         .bind(mail.truncated)
         .bind(mail.seen)
         .bind(mail.outgoing)
+        .bind(mail.flagged)
+        .bind(serde_json::to_string(&mail.labels)?)
         .execute(&mut *transaction)
         .await?;
 
@@ -648,6 +677,12 @@ impl SqliteMail {
             .bind(&thread_text)
             .execute(&mut *transaction)
             .await?;
+            if !mail.seen && !mail.outgoing {
+                sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
+                    .bind(&thread_text)
+                    .execute(&mut *transaction)
+                    .await?;
+            }
         }
         refresh_read_state(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
@@ -667,13 +702,14 @@ impl SqliteMail {
         account: Uuid,
         folder: &str,
         from_uid: u32,
-        listed: &[(u32, bool)],
+        listed: &[ServerState],
         is_inbox: bool,
     ) -> Result<(), StoreError> {
-        let server: HashMap<u32, bool> = listed.iter().copied().collect();
+        let server: HashMap<u32, &ServerState> =
+            listed.iter().map(|state| (state.uid, state)).collect();
         let mut transaction = self.pool.begin().await?;
-        let local: Vec<(String, i64, i64, String)> = sqlx::query_as(
-            "SELECT id, uid, seen, thread_id FROM mail_messages
+        let local: Vec<(String, i64, i64, String, i64, String)> = sqlx::query_as(
+            "SELECT id, uid, seen, thread_id, flagged, labels_json FROM mail_messages
              WHERE account_id = ? AND folder = ? AND uid >= ?
                AND id NOT IN (SELECT message_id FROM mail_pending)",
         )
@@ -684,7 +720,7 @@ impl SqliteMail {
         .await?;
         let mut touched = HashSet::new();
         let mut emptied = HashSet::new();
-        for (id, local_uid, seen, thread) in local {
+        for (id, local_uid, seen, thread, flagged, labels_json) in local {
             match server.get(&uid(local_uid)?) {
                 None => {
                     sqlx::query("UPDATE mail_messages SET folder = NULL, uid = NULL WHERE id = ?")
@@ -694,15 +730,28 @@ impl SqliteMail {
                     emptied.insert(thread.clone());
                     touched.insert(thread);
                 }
-                Some(server_seen) if *server_seen != (seen != 0) => {
-                    sqlx::query("UPDATE mail_messages SET seen = ? WHERE id = ?")
-                        .bind(*server_seen)
+                Some(state) => {
+                    let labels = match &state.labels {
+                        Some(labels) => serde_json::to_string(labels)?,
+                        None => labels_json.clone(),
+                    };
+                    let changed = state.seen != (seen != 0)
+                        || state.flagged != (flagged != 0)
+                        || labels != labels_json;
+                    if changed {
+                        sqlx::query(
+                            "UPDATE mail_messages SET seen = ?, flagged = ?, labels_json = ?
+                             WHERE id = ?",
+                        )
+                        .bind(state.seen)
+                        .bind(state.flagged)
+                        .bind(&labels)
                         .bind(&id)
                         .execute(&mut *transaction)
                         .await?;
-                    touched.insert(thread);
+                        touched.insert(thread);
+                    }
                 }
-                Some(_) => {}
             }
         }
         if is_inbox {
@@ -747,11 +796,16 @@ impl SqliteMail {
                     (SELECT count(*) FROM mail_messages m WHERE m.thread_id = t.block_id)
                         AS messages,
                     (SELECT count(*) FROM mail_messages m
-                     WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0) AS unread
+                     WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0) AS unread,
+                    EXISTS (SELECT 1 FROM mail_messages m
+                            WHERE m.thread_id = t.block_id AND m.flagged = 1) AS starred,
+                    (SELECT json_group_array(DISTINCT j.value)
+                     FROM mail_messages m, json_each(m.labels_json) j
+                     WHERE m.thread_id = t.block_id AND substr(j.value, 1, 1) <> '\\') AS labels
                  FROM mail_threads t
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
-                 WHERE t.category = ? AND (b.archived_at IS NOT NULL) = ?
+                 WHERE t.category = ? AND (b.archived_at IS NOT NULL) = ? AND t.trashed = 0
                  ORDER BY t.last_at DESC
                  LIMIT ?",
         )
@@ -772,6 +826,8 @@ impl SqliteMail {
                     snippet: row.snippet.split_whitespace().collect::<Vec<_>>().join(" "),
                     messages: count(row.messages)?,
                     unread: count(row.unread)?,
+                    starred: row.starred != 0,
+                    labels: serde_json::from_str(&row.labels)?,
                 })
             })
             .collect()
@@ -781,7 +837,7 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing
+                    truncated, seen, outgoing, flagged, labels_json
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
         .bind(thread.to_string())
@@ -794,7 +850,7 @@ impl SqliteMail {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing
+                    truncated, seen, outgoing, flagged, labels_json
              FROM mail_messages WHERE id = ?",
         )
         .bind(id.to_string())
@@ -911,6 +967,126 @@ impl SqliteMail {
         }
         transaction.commit().await?;
         Ok(())
+    }
+
+    /// Stars the conversation (its newest incoming message, as Gmail does) or removes every
+    /// star; here at once, on the server at the next sync.
+    pub async fn set_thread_starred(&self, thread: Uuid, starred: bool) -> Result<(), StoreError> {
+        let thread_text = thread.to_string();
+        let now = to_millis(OffsetDateTime::now_utc());
+        let mut transaction = self.pool.begin().await?;
+        let targets: Vec<(String,)> = if starred {
+            sqlx::query_as(
+                "SELECT id FROM mail_messages WHERE thread_id = ?
+                 ORDER BY outgoing, sent_at DESC LIMIT 1",
+            )
+            .bind(&thread_text)
+            .fetch_all(&mut *transaction)
+            .await?
+        } else {
+            sqlx::query_as("SELECT id FROM mail_messages WHERE thread_id = ? AND flagged = 1")
+                .bind(&thread_text)
+                .fetch_all(&mut *transaction)
+                .await?
+        };
+        let (action, opposite) = if starred {
+            (ACTION_STAR, ACTION_UNSTAR)
+        } else {
+            (ACTION_UNSTAR, ACTION_STAR)
+        };
+        for (id,) in &targets {
+            sqlx::query("UPDATE mail_messages SET flagged = ? WHERE id = ?")
+                .bind(starred)
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
+            let cancelled =
+                sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
+                    .bind(id)
+                    .bind(opposite)
+                    .execute(&mut *transaction)
+                    .await?;
+            if cancelled.rows_affected() == 0 {
+                sqlx::query(
+                    "INSERT INTO mail_pending (message_id, action, created_at)
+                     SELECT id, ?, ? FROM mail_messages WHERE id = ? AND uid IS NOT NULL",
+                )
+                .bind(action)
+                .bind(now)
+                .bind(id)
+                .execute(&mut *transaction)
+                .await?;
+            }
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Sends the conversation to the trash: gone from every list here, moved on the server
+    /// at the next sync.
+    pub async fn trash_thread(&self, thread: Uuid) -> Result<(), StoreError> {
+        let thread_text = thread.to_string();
+        let now = to_millis(OffsetDateTime::now_utc());
+        let mut transaction = self.pool.begin().await?;
+        let updated = sqlx::query("UPDATE mail_threads SET trashed = 1 WHERE block_id = ?")
+            .bind(&thread_text)
+            .execute(&mut *transaction)
+            .await?;
+        if updated.rows_affected() == 0 {
+            return Err(StoreError::NotFound(format!("mail thread {thread}")));
+        }
+        sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
+            .bind(now)
+            .bind(&thread_text)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at)
+             SELECT id, ?, ? FROM mail_messages WHERE thread_id = ? AND folder IS NOT NULL",
+        )
+        .bind(ACTION_TRASH)
+        .bind(now)
+        .bind(&thread_text)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Takes a conversation back out of the trash, only while the move has not reached the
+    /// server. Returns `false` once it has (restore it from the provider's Trash then).
+    pub async fn untrash_thread(&self, thread: Uuid) -> Result<bool, StoreError> {
+        let thread_text = thread.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let (sent,): (i64,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM mail_messages m
+                            JOIN mail_folders f ON f.account_id = m.account_id AND f.role = 'trash'
+                            WHERE m.thread_id = ? AND m.folder = f.name)",
+        )
+        .bind(&thread_text)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if sent != 0 {
+            return Ok(false);
+        }
+        sqlx::query(
+            "DELETE FROM mail_pending WHERE action = ?
+             AND message_id IN (SELECT id FROM mail_messages WHERE thread_id = ?)",
+        )
+        .bind(ACTION_TRASH)
+        .bind(&thread_text)
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
+            .bind(&thread_text)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
+            .bind(&thread_text)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(true)
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {
