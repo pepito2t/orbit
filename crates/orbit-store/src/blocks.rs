@@ -41,6 +41,16 @@ impl BlockRow {
     }
 }
 
+/// `%` and `_` typed by the user must match literally, not as LIKE wildcards.
+fn like_pattern(query: &str) -> String {
+    let escaped = query
+        .trim()
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
 impl BlockRepository for SqliteBlocks {
     type Error = StoreError;
 
@@ -99,6 +109,36 @@ impl BlockRepository for SqliteBlocks {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    async fn list(&self, kind: Option<BlockKind>, limit: u32) -> Result<Vec<Block>, StoreError> {
+        let rows: Vec<BlockRow> = sqlx::query_as(
+            "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+             FROM blocks
+             WHERE archived_at IS NULL AND (?1 IS NULL OR kind = ?1)
+             ORDER BY updated_at DESC, id DESC
+             LIMIT ?2",
+        )
+        .bind(kind.map(BlockKind::as_str))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(BlockRow::into_block).collect()
+    }
+
+    async fn search_title(&self, query: &str, limit: u32) -> Result<Vec<Block>, StoreError> {
+        let rows: Vec<BlockRow> = sqlx::query_as(
+            "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+             FROM blocks
+             WHERE archived_at IS NULL AND title LIKE ? ESCAPE '\\'
+             ORDER BY updated_at DESC, id DESC
+             LIMIT ?",
+        )
+        .bind(like_pattern(query))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(BlockRow::into_block).collect()
     }
 
     async fn count_by_kind(&self) -> Result<Vec<(BlockKind, u32)>, StoreError> {

@@ -1,41 +1,90 @@
 import { createVirtualizer } from "@tanstack/solid-virtual";
-import { createUniqueId, For, type JSX } from "solid-js";
+import { createMemo, createUniqueId, For, type JSX, Show } from "solid-js";
 
 interface ListProps<T> {
   items: readonly T[];
   label: string;
   selectedIndex: number;
   onSelect: (index: number) => void;
-  onOpen?: (index: number) => void;
+  onOpen?: (index: number, inNewPane: boolean) => void;
   renderRow: (item: T, index: number) => JSX.Element;
+  sectionOf?: (item: T) => string;
+  empty?: JSX.Element;
   rowHeight?: number;
 }
 
+type Row = { type: "section"; label: string } | { type: "item"; index: number };
+
 const DEFAULT_ROW_HEIGHT = 32;
+const SECTION_HEIGHT = 30;
+
+/** Keys the list handles itself while focused; listed in the help screen. */
+export const LIST_KEYS = [
+  { keys: ["j", "arrowdown"], title: "Élément suivant" },
+  { keys: ["k", "arrowup"], title: "Élément précédent" },
+  { keys: ["home", "end"], title: "Premier / dernier élément" },
+  { keys: ["enter"], title: "Ouvrir" },
+  { keys: ["shift+enter"], title: "Ouvrir dans un nouveau split" },
+];
 
 export function List<T>(props: ListProps<T>): JSX.Element {
+  return (
+    <Show when={props.items.length > 0} fallback={props.empty}>
+      <ListBody {...props} />
+    </Show>
+  );
+}
+
+/** Mounted only once there are rows, so the virtualizer sees a real scroll element. */
+function ListBody<T>(props: ListProps<T>): JSX.Element {
   let scrollElement: HTMLDivElement | undefined;
   const idPrefix = createUniqueId();
   const rowId = (index: number) => `${idPrefix}-row-${index}`;
+  const rowHeight = () => props.rowHeight ?? DEFAULT_ROW_HEIGHT;
+
+  const layout = createMemo(() => {
+    const rows: Row[] = [];
+    const rowOfItem: number[] = [];
+    let previous: string | undefined;
+    props.items.forEach((item, index) => {
+      const section = props.sectionOf?.(item);
+      if (section !== undefined && section !== previous) {
+        rows.push({ type: "section", label: section });
+        previous = section;
+      }
+      rowOfItem.push(rows.length);
+      rows.push({ type: "item", index });
+    });
+    return { rows, rowOfItem };
+  });
 
   const virtualizer = createVirtualizer({
     get count() {
-      return props.items.length;
+      return layout().rows.length;
     },
     getScrollElement: () => scrollElement ?? null,
-    estimateSize: () => props.rowHeight ?? DEFAULT_ROW_HEIGHT,
+    estimateSize: (row) => (layout().rows[row]?.type === "section" ? SECTION_HEIGHT : rowHeight()),
     overscan: 8,
   });
 
   const select = (index: number) => {
+    if (props.items.length === 0) return;
     const clamped = Math.max(0, Math.min(props.items.length - 1, index));
     props.onSelect(clamped);
-    virtualizer.scrollToIndex(clamped, { align: "auto" });
+    const row = layout().rowOfItem[clamped];
+    if (row !== undefined) virtualizer.scrollToIndex(row, { align: "auto" });
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / DEFAULT_ROW_HEIGHT));
+    if (event.key === "Enter") {
+      if (!props.onOpen || props.items.length === 0) return;
+      event.preventDefault();
+      props.onOpen(props.selectedIndex, event.shiftKey);
+      return;
+    }
+    if (event.shiftKey) return;
+    const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / rowHeight()));
     const moves: Record<string, number> = {
       ArrowDown: props.selectedIndex + 1,
       j: props.selectedIndex + 1,
@@ -50,10 +99,41 @@ export function List<T>(props: ListProps<T>): JSX.Element {
     if (target !== undefined) {
       event.preventDefault();
       select(target);
-    } else if (event.key === "Enter" && props.onOpen) {
-      event.preventDefault();
-      props.onOpen(props.selectedIndex);
     }
+  };
+
+  const renderRow = (row: Row, style: () => JSX.CSSProperties): JSX.Element => {
+    if (row.type === "section") {
+      return (
+        <div
+          role="presentation"
+          class="absolute inset-x-0 top-0 flex items-end px-4 pb-1 text-xs font-medium text-muted"
+          style={style()}
+        >
+          {row.label}
+        </div>
+      );
+    }
+    const index = row.index;
+    const selected = () => index === props.selectedIndex;
+    return (
+      // biome-ignore lint/a11y: options stay unfocusable; the listbox owns focus and keys
+      <div
+        id={rowId(index)}
+        role="option"
+        aria-selected={selected()}
+        data-selected={selected() ? "" : undefined}
+        onClick={(event) => {
+          select(index);
+          if (event.shiftKey) props.onOpen?.(index, true);
+        }}
+        onDblClick={() => props.onOpen?.(index, false)}
+        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/60 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:shadow-[inset_2px_0_0_var(--accent)]"
+        style={style()}
+      >
+        {props.renderRow(props.items[index] as T, index)}
+      </div>
+    );
   };
 
   return (
@@ -61,31 +141,22 @@ export function List<T>(props: ListProps<T>): JSX.Element {
       ref={scrollElement}
       role="listbox"
       tabIndex={0}
+      data-autofocus
       aria-label={props.label}
-      aria-activedescendant={props.items.length > 0 ? rowId(props.selectedIndex) : undefined}
+      aria-activedescendant={rowId(props.selectedIndex)}
       onKeyDown={onKeyDown}
-      class="h-full overflow-y-auto outline-offset-[-2px]"
+      class="group h-full overflow-y-auto py-1 outline-none"
     >
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         <For each={virtualizer.getVirtualItems()}>
-          {(row) => {
-            const item = () => props.items[row.index] as T;
-            const selected = () => row.index === props.selectedIndex;
-            return (
-              // biome-ignore lint/a11y: options stay unfocusable; the listbox owns focus and keys
-              <div
-                id={rowId(row.index)}
-                role="option"
-                aria-selected={selected()}
-                data-selected={selected() ? "" : undefined}
-                onClick={() => select(row.index)}
-                onDblClick={() => props.onOpen?.(row.index)}
-                class="absolute inset-x-0 top-0 flex cursor-default items-center px-3 text-text data-[selected]:bg-elev-2"
-                style={{ height: `${row.size}px`, transform: `translateY(${row.start}px)` }}
-              >
-                {props.renderRow(item(), row.index)}
-              </div>
-            );
+          {(virtualRow) => {
+            const row = layout().rows[virtualRow.index];
+            return row
+              ? renderRow(row, () => ({
+                  height: `${virtualRow.size}px`,
+                  transform: `translateY(${virtualRow.start}px)`,
+                }))
+              : null;
           }}
         </For>
       </div>

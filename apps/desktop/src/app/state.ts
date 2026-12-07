@@ -1,0 +1,65 @@
+import { createSignal } from "solid-js";
+import { createStore, reconcile, unwrap } from "solid-js/store";
+import type { BlockKind } from "../bindings";
+import { isOverlayOpen } from "../keymap/keymap";
+import {
+  currentRoute,
+  focusedPane,
+  initialLayout,
+  type Layout,
+  parseLayout,
+  type Route,
+} from "./layout";
+
+const LAYOUT_KEY = "orbit.layout";
+
+function loadLayout(): Layout {
+  const raw = localStorage.getItem(LAYOUT_KEY);
+  if (!raw) return initialLayout();
+  try {
+    return parseLayout(JSON.parse(raw));
+  } catch (error) {
+    console.warn("Ignoring unreadable saved layout", error);
+    return initialLayout();
+  }
+}
+
+const [layout, setLayout] = createStore<Layout>(loadLayout());
+
+export { layout };
+
+export function updateLayout(update: (current: Layout) => Layout): void {
+  const next = update(structuredClone(unwrap(layout)));
+  setLayout(reconcile(next, { key: "id" }));
+  localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+}
+
+export function activeRoute(): Route | undefined {
+  const pane = focusedPane(layout);
+  return pane ? currentRoute(pane) : undefined;
+}
+
+export const [paletteOpen, setPaletteOpen] = createSignal(false);
+export const [helpOpen, setHelpOpen] = createSignal(false);
+export const [createKind, setCreateKind] = createSignal<BlockKind | null>(null);
+export const [sidebarOpen, setSidebarOpen] = createSignal(true);
+
+function paneElement(index: number): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-pane-index="${index}"]`);
+}
+
+/** Puts keyboard focus on the pane's main element (its list, or its title). */
+export function focusPaneElement(index: number = layout.focused): void {
+  const pane = paneElement(index);
+  const target = pane?.querySelector<HTMLElement>("[data-autofocus]") ?? pane;
+  target?.focus({ preventScroll: true });
+}
+
+/** Same, but only when nothing meaningful has focus, so content that loads late can claim it. */
+export function focusPaneIfIdle(index: number): void {
+  if (isOverlayOpen() || index !== layout.focused) return;
+  const active = document.activeElement;
+  if (active === null || active === document.body || active === paneElement(index)) {
+    focusPaneElement(index);
+  }
+}

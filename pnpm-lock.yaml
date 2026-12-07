@@ -206,6 +206,9 @@ importers:
       '@tauri-apps/api':
         specifier: 2.13.0
         version: 2.13.0
+      lucide-solid:
+        specifier: 1.88.0
+        version: 1.88.0(solid-js@1.9.20)
       solid-js:
         specifier: 1.9.20
         version: 1.9.20
@@ -1248,6 +1251,11 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
+
+  lucide-solid@1.88.0:
+    resolution: {integrity: sha512-W7lGNXvCrEkd16C7VE6NjJYWm9XdQWxYL9ezHCCNEsO8l/JFgoYsQqp+mEf98TU2dPVnH/AypR49zUdlG+4nDQ==}
+    peerDependencies:
+      solid-js: ^1.4.7
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -2346,6 +2354,10 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
+
+  lucide-solid@1.88.0(solid-js@1.9.20):
+    dependencies:
+      solid-js: 1.9.20
 
   lz-string@1.5.0: {}
 

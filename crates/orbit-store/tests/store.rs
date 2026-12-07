@@ -228,3 +228,49 @@ async fn file_database_uses_wal() {
     drop(reopened);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[tokio::test]
+async fn lists_recent_unarchived_blocks_by_kind() {
+    let store = store().await;
+    let old_doc = insert_block(&store, BlockKind::Doc, "old").await;
+    let task = insert_block(&store, BlockKind::Task, "task").await;
+    let mut archived = insert_block(&store, BlockKind::Doc, "archived").await;
+    archived.archive(now());
+    store.blocks().update(&archived).await.unwrap();
+    let mut fresh_doc = old_doc.clone();
+    fresh_doc.rename("renamed", now() + time::Duration::seconds(1));
+    store.blocks().update(&fresh_doc).await.unwrap();
+
+    let all = store.blocks().list(None, 10).await.unwrap();
+    assert_eq!(
+        all.iter().map(|b| b.id).collect::<Vec<_>>(),
+        vec![old_doc.id, task.id]
+    );
+
+    let docs = store.blocks().list(Some(BlockKind::Doc), 10).await.unwrap();
+    assert_eq!(docs, vec![fresh_doc]);
+
+    assert_eq!(store.blocks().list(None, 1).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn title_search_is_case_insensitive_and_literal() {
+    let store = store().await;
+    let plan = insert_block(&store, BlockKind::Doc, "Launch Plan").await;
+    let percent = insert_block(&store, BlockKind::Doc, "100% done").await;
+    insert_block(&store, BlockKind::Doc, "1000 things").await;
+    let underscore = insert_block(&store, BlockKind::Doc, "snake_case").await;
+    insert_block(&store, BlockKind::Doc, "snakeXcase").await;
+
+    let found = |query: &'static str| {
+        let store = store.clone();
+        async move {
+            let blocks = store.blocks().search_title(query, 10).await.unwrap();
+            blocks.into_iter().map(|b| b.id).collect::<Vec<_>>()
+        }
+    };
+
+    assert_eq!(found("launch plan").await, vec![plan.id]);
+    assert_eq!(found("0%").await, vec![percent.id]);
+    assert_eq!(found("e_c").await, vec![underscore.id]);
+}

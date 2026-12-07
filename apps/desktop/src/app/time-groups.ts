@@ -1,0 +1,38 @@
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+const dateFormat = new Intl.DateTimeFormat("fr-CH", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+/** Feed section for an item, relative to `now`, in the user's local time. */
+export function timeGroup(at: Date, now: Date = new Date()): string {
+  const minutes = (now.getTime() - at.getTime()) / 60_000;
+  if (minutes < 10) return "Il y a quelques minutes";
+  if (minutes < 60) return "Dernière heure";
+  const today = startOfDay(now);
+  if (at.getTime() >= today) {
+    const hour = at.getHours();
+    if (hour < 12) return "Ce matin";
+    return hour < 18 ? "Cet après-midi" : "Ce soir";
+  }
+  if (at.getTime() >= today - DAY_MS) return "Hier";
+  const label = dateFormat.format(at);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+const relativeFormat = new Intl.RelativeTimeFormat("fr-CH", { numeric: "auto" });
+
+export function relativeTime(at: Date, now: Date = new Date()): string {
+  const seconds = Math.round((at.getTime() - now.getTime()) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return "à l'instant";
+  if (abs < 3600) return relativeFormat.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return relativeFormat.format(Math.round(seconds / 3600), "hour");
+  return relativeFormat.format(Math.round(seconds / 86_400), "day");
+}

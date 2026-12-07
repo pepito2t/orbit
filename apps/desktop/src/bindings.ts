@@ -6,10 +6,36 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	workspaceStats: (options?: InvokeOptions) => __TAURI_INVOKE<WorkspaceStats>("workspace_stats", undefined, options),
+	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
+	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
+	getBlock: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("get_block", { id }, options),
+	createBlock: (kind: BlockKind, title: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("create_block", { kind, title }, options),
 };
 
 /* Types */
+export type Block = Block_Serialize | Block_Deserialize;
+
 export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person";
+
+export type Block_Deserialize = {
+	id: string,
+	kind: BlockKind,
+	title: string,
+	created_at: string,
+	updated_at: string,
+	archived_at: string | null,
+	done_at: string | null,
+};
+
+export type Block_Serialize = {
+	id: string,
+	kind: BlockKind,
+	title: string,
+	created_at: string,
+	updated_at: string,
+	archived_at: string | null,
+	done_at: string | null,
+};
 
 /**  What the UI sees when a command fails. Details stay in the logs. */
 export type CommandError = { kind: "Internal" };
