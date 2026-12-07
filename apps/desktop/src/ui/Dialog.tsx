@@ -22,6 +22,14 @@ export function Dialog(props: DialogProps): JSX.Element {
     if (props.open)
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   });
+  let content: HTMLDivElement | undefined;
+  const focusInitial = (event: Event) => {
+    const target = content?.querySelector<HTMLElement>("[autofocus]");
+    if (target) {
+      event.preventDefault();
+      target.focus();
+    }
+  };
   const restoreFocus = (event: Event) => {
     event.preventDefault();
     if (opener?.isConnected && opener !== document.body) opener.focus();
@@ -34,6 +42,8 @@ export function Dialog(props: DialogProps): JSX.Element {
         <DialogPrimitive.Overlay class="fixed inset-0 z-40 bg-bg/70 data-[expanded]:animate-pop-in" />
         <div class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
           <DialogPrimitive.Content
+            ref={content}
+            onOpenAutoFocus={focusInitial}
             onCloseAutoFocus={restoreFocus}
             class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
           >

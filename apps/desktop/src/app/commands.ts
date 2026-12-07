@@ -14,6 +14,7 @@ import {
 import { MODULES, moduleMeta } from "./modules";
 import {
   activeRoute,
+  focusPaneElement,
   layout,
   setCreateKind,
   setHelpOpen,
@@ -43,6 +44,14 @@ async function createDemoBlocks(): Promise<void> {
   notifyDataChanged();
 }
 
+/** Commands that move around must also bring focus back when nothing actually changed. */
+function thenRefocus(action: () => void): () => void {
+  return () => {
+    action();
+    queueMicrotask(() => focusPaneElement());
+  };
+}
+
 function creatableKind() {
   const route = activeRoute();
   return route?.type === "module" ? moduleMeta(route.module).creates : "doc";
@@ -54,7 +63,9 @@ export function appCommands(): Command[] {
     title: `Aller à ${module.label}`,
     group: "Navigation",
     keys: [module.goKeys],
-    run: () => updateLayout((current) => navigate(current, { type: "module", module: module.id })),
+    run: thenRefocus(() =>
+      updateLayout((current) => navigate(current, { type: "module", module: module.id })),
+    ),
   }));
 
   const commands: Command[] = [
@@ -100,14 +111,22 @@ export function appCommands(): Command[] {
       title: "Retour",
       group: "Navigation",
       keys: ["alt+["],
-      run: () => updateLayout(back),
+      run: thenRefocus(() => updateLayout(back)),
     },
     {
       id: "nav.forward",
       title: "Suivant",
       group: "Navigation",
       keys: ["alt+]"],
-      run: () => updateLayout(forward),
+      run: thenRefocus(() => updateLayout(forward)),
+    },
+    {
+      id: "focus.content",
+      title: "Revenir au contenu",
+      group: "Navigation",
+      keys: ["escape"],
+      hideInPalette: true,
+      run: () => focusPaneElement(),
     },
     {
       id: "sidebar.toggle",
@@ -128,14 +147,14 @@ export function appCommands(): Command[] {
       title: "Split de gauche",
       group: "Splits",
       keys: ["shift+h"],
-      run: () => updateLayout((current) => focusPane(current, current.focused - 1)),
+      run: thenRefocus(() => updateLayout((current) => focusPane(current, current.focused - 1))),
     },
     {
       id: "split.focusRight",
       title: "Split de droite",
       group: "Splits",
       keys: ["shift+l"],
-      run: () => updateLayout((current) => focusPane(current, current.focused + 1)),
+      run: thenRefocus(() => updateLayout((current) => focusPane(current, current.focused + 1))),
     },
     {
       id: "split.maximize",

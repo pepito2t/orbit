@@ -112,6 +112,7 @@ describe("App keyboard journey", () => {
     await screen.findByRole("listbox", { name: "Docs" });
     press({ key: "c", code: "KeyC" });
     const titleInput = await screen.findByRole("textbox", { name: "Titre" });
+    await waitFor(() => expect(document.activeElement).toBe(titleInput));
     fireEvent.input(titleInput, { target: { value: "Spec des notifications" } });
     fireEvent.submit(titleInput.closest("form") as HTMLFormElement);
     const created = await screen.findByRole("heading", {
@@ -119,5 +120,22 @@ describe("App keyboard journey", () => {
       name: "Spec des notifications",
     });
     await waitFor(() => expect(document.activeElement).toBe(created));
+
+    screen.getByRole("button", { name: "Thème clair / sombre" }).focus();
+    press({ key: "Escape", code: "Escape" });
+    expect(document.activeElement).toBe(created);
+
+    press({ key: "g", code: "KeyG" });
+    press({ key: "d", code: "KeyD" });
+    const docs = await screen.findByRole("listbox", { name: "Docs" });
+    await waitFor(() => expect(document.activeElement).toBe(docs));
+    screen.getByRole("button", { name: /Docs/ }).focus();
+    press({ key: "g", code: "KeyG" });
+    press({ key: "d", code: "KeyD" });
+    await waitFor(() => expect(document.activeElement).toBe(docs));
+
+    const pane = docs.closest<HTMLElement>("[data-pane-index]");
+    pane?.focus();
+    await waitFor(() => expect(document.activeElement).toBe(docs));
   });
 });
