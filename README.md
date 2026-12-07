@@ -81,7 +81,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
 | 3 | Sync multi-appareils (serveur Dokploy) | en attente d'infos (Postgres, domaine, auth) |
 | 4 | Recherche unifiée, Home, notifications | ✅ |
-| 5 | Email (IMAP/SMTP, Signal / Noise) | ✅ (OAuth Google, IDLE, snooze à venir) |
+| 5 | Email (IMAP/SMTP, Signal / Noise) | livré, à confirmer avec un vrai compte Gmail (OAuth Google, IDLE, snooze à venir) |
 | 6 | Calendrier (Google, Microsoft, CalDAV) | — |
 | 7 | Forges Git (GitHub / GitLab multi-comptes) | — |
 | 8 | Agents IA (multi-fournisseurs, MCP) | — |

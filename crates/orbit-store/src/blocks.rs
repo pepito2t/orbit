@@ -82,6 +82,23 @@ pub(crate) async fn backfill_search_titles(pool: &SqlitePool) -> Result<(), Stor
     Ok(())
 }
 
+impl SqliteBlocks {
+    /// Most recent blocks other than mail, for clients that must never see mail (MCP).
+    pub async fn recent_without_mail(&self, limit: u32) -> Result<Vec<Block>, StoreError> {
+        let rows: Vec<BlockRow> = sqlx::query_as(
+            "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+             FROM blocks
+             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread')
+             ORDER BY updated_at DESC, id DESC
+             LIMIT ?",
+        )
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(BlockRow::into_block).collect()
+    }
+}
+
 impl BlockRepository for SqliteBlocks {
     type Error = StoreError;
 
@@ -196,6 +213,8 @@ impl BlockRepository for SqliteBlocks {
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
              WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
+               AND NOT EXISTS (SELECT 1 FROM mail_threads t
+                               WHERE t.block_id = blocks.id AND t.category = 'noise')
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )

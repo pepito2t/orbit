@@ -159,6 +159,21 @@ async fn read_state_follows_the_seen_flag_and_noise_stays_out_of_home() {
         .collect();
     assert!(home.contains(&unread_thread));
     assert!(!home.contains(&noise_thread), "Noise never reaches Home");
+    let found: Vec<Uuid> = store
+        .blocks()
+        .search_title("budget", 50)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|b| b.id)
+        .collect();
+    assert!(found.contains(&unread_thread));
+    assert!(
+        !found.contains(&noise_thread),
+        "newsletters never fill @ mentions or the palette"
+    );
+    let recent = store.blocks().recent_without_mail(50).await.unwrap();
+    assert!(recent.iter().all(|b| b.kind != BlockKind::MailThread));
 
     assert_eq!(
         store.mail().mark_thread_seen(unread_thread).await.unwrap(),

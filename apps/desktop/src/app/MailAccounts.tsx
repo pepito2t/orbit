@@ -81,6 +81,8 @@ export function MailAccounts(): JSX.Element {
     try {
       await commands.addMailAccount(form());
       setPreset(null);
+      // Do not keep the password in memory longer than needed.
+      setForm(emptyForm(PRESETS[0] as Preset));
       notifyDataChanged();
     } catch (failure) {
       console.error("add_mail_account failed", failure);

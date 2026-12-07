@@ -53,11 +53,18 @@ pub fn server_config(endpoint: &Endpoint, username: &str, password: &str) -> Ser
     }
 }
 
+/// What a pass found, and a problem worth showing even though the pass succeeded.
+#[derive(Debug, Default)]
+pub struct SyncOutcome {
+    pub fresh: Vec<NewMail>,
+    pub warning: Option<String>,
+}
+
 pub async fn sync_account(
     store: &Store,
     account: &MailAccount,
     password: &str,
-) -> Result<Vec<NewMail>, SyncError> {
+) -> Result<SyncOutcome, SyncError> {
     let mut session = connect(&server_config(&account.imap, &account.username, password)).await?;
     let folders = find_folders(&mut session).await?;
     for (role, name) in [("archive", &folders.archive), ("trash", &folders.trash)] {
@@ -65,7 +72,7 @@ pub async fn sync_account(
             remember_folder(store, account.id, role, name).await?;
         }
     }
-    send_pending(store, &mut session, account.id, &folders).await?;
+    let warning = send_pending(store, &mut session, account.id, &folders).await?;
     let mut fresh = sync_folder(store, &mut session, account, "inbox", &folders.inbox).await?;
     if let Some(sent) = &folders.sent {
         fresh.extend(sync_folder(store, &mut session, account, "sent", sent).await?);
@@ -73,7 +80,7 @@ pub async fn sync_account(
     if let Err(error) = session.logout().await {
         tracing::debug!(%error, "IMAP logout failed");
     }
-    Ok(fresh)
+    Ok(SyncOutcome { fresh, warning })
 }
 
 /// Folders only used as move targets: their name is needed, not a download cursor.
@@ -119,7 +126,8 @@ async fn send_pending(
     session: &mut ImapSession,
     account: Uuid,
     folders: &Folders,
-) -> Result<(), SyncError> {
+) -> Result<Option<String>, SyncError> {
+    let mut warning = None;
     for action in store.mail().pending(account).await? {
         // Archived from another device: Orbit does not know where it went; Archive is likeliest.
         let folder = action.folder.clone().or_else(|| {
@@ -149,6 +157,12 @@ async fn send_pending(
                     None => Ok(None),
                 }
             }
+            (ACTION_ARCHIVE, None) => {
+                warning = Some(
+                    "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.".into(),
+                );
+                Ok(None)
+            }
             (other, _) => {
                 tracing::warn!(action = other, "mail action dropped: nowhere to apply it");
                 Ok(None)
@@ -163,7 +177,7 @@ async fn send_pending(
             Err(error) => return Err(error.into()),
         }
     }
-    Ok(())
+    Ok(warning)
 }
 
 async fn sync_folder(
@@ -221,7 +235,15 @@ async fn sync_folder(
     let mut fresh = Vec::new();
     let mut progress = last_uid;
     for batch in batches(&new) {
-        for fetched in fetch_batch(session, name, &batch).await? {
+        let downloaded = fetch_batch(session, name, &batch).await?;
+        if downloaded.len() < batch.len() {
+            tracing::warn!(
+                folder = name,
+                missing = batch.len() - downloaded.len(),
+                "listed messages came back without content and were skipped"
+            );
+        }
+        for fetched in downloaded {
             let uid = fetched.uid;
             if let Some(found) = store_message(store, account, role, name, fetched).await? {
                 if role == "inbox" && !first_sync {
@@ -316,7 +338,11 @@ async fn store_message(
     let Some(ingested) = store.mail().ingest(account.id, &incoming).await? else {
         return Ok(None);
     };
-    let announce = !incoming.seen && !outgoing && category == Category::Signal.as_str();
+    // Mail older than the account is backlog (an interrupted first sync), never "new".
+    let announce = !incoming.seen
+        && !outgoing
+        && category == Category::Signal.as_str()
+        && sent_at > account.created_at;
     Ok(announce.then(|| NewMail {
         thread_id: ingested.thread_id,
         message_id: ingested.message_id,
@@ -384,12 +410,16 @@ mod tests {
         store.mail().add_account(&account).await.unwrap();
         let config = server_config(&account.imap, &account.username, "secret");
         let mut admin = connect(&config).await.unwrap();
-        admin.create("Archive").await.ok();
+        // Gmail-shaped names: spaces and brackets must survive quoting in every command.
+        admin.create("[Gmail]/All Mail").await.ok();
+        admin.create("[Gmail]/Sent Mail").await.ok();
+        // Another test may have made an "Archive" folder: use whichever Orbit picks.
+        let archive_folder = find_folders(&mut admin).await.unwrap().archive.unwrap();
 
         deliver("bob@orbit.test", &format!("Budget {run}")).await;
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         let first = sync_account(&store, &account, "secret").await.unwrap();
-        assert!(first.is_empty(), "the first sync announces nothing");
+        assert!(first.fresh.is_empty(), "the first sync announces nothing");
         let threads = store.mail().threads("signal", false, 500).await.unwrap();
         let budget = threads
             .iter()
@@ -400,7 +430,10 @@ mod tests {
         // New mail after the first sync is announced.
         deliver("bob@orbit.test", &format!("Relance {run}")).await;
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let second = sync_account(&store, &account, "secret").await.unwrap();
+        let second = sync_account(&store, &account, "secret")
+            .await
+            .unwrap()
+            .fresh;
         assert_eq!(second.len(), 1);
         assert_eq!(second[0].subject, format!("Relance {run}"));
         let relance = second[0].thread_id;
@@ -422,7 +455,7 @@ mod tests {
             .await
             .unwrap()
             .is_none());
-        assert!(find_by_message_id(&mut admin, "Archive", &message_id)
+        assert!(find_by_message_id(&mut admin, &archive_folder, &message_id)
             .await
             .unwrap()
             .is_some());
@@ -442,7 +475,7 @@ mod tests {
         assert!(!store.unread_ids().await.unwrap().contains(&relance));
 
         // Archived elsewhere: Orbit archives it too. Then undo in Orbit brings it back.
-        let archive = "Archive";
+        let archive = archive_folder.as_str();
         move_message(&mut admin, "INBOX", uid, archive)
             .await
             .unwrap();

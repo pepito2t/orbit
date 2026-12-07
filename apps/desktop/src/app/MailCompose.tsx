@@ -61,7 +61,7 @@ export function MailCompose(): JSX.Element {
       close();
       notifyDataChanged();
       showToast("Message envoyé");
-      if (!init.replyTo) openBlock(thread, false);
+      if (!init.replyTo && thread) openBlock(thread, false);
     } catch (failure) {
       console.error("send_mail failed", failure);
       setError((failure as { message?: string }).message ?? "L'envoi a échoué.");

@@ -79,9 +79,9 @@ async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
                 match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &password))
                     .await
                 {
-                    Ok(Ok(fresh)) => {
-                        announce(app, store, fresh).await;
-                        None
+                    Ok(Ok(outcome)) => {
+                        announce(app, store, outcome.fresh).await;
+                        outcome.warning
                     }
                     Ok(Err(sync::SyncError::Mail(error))) => {
                         tracing::warn!(%error, account = %account.id, "mail sync failed");
@@ -204,7 +204,8 @@ impl From<MailAccount> for MailAccountView {
 }
 
 /// The password travels from the form to the keychain only; it is never stored in SQLite.
-#[derive(Debug, Deserialize, specta::Type)]
+/// No `Debug`: it would print the password.
+#[derive(Deserialize, specta::Type)]
 pub struct NewMailAccount {
     pub name: String,
     pub email: String,
@@ -529,13 +530,14 @@ fn server_keeps_sent_copy(host: &str) -> bool {
 }
 
 /// Sends now, shows the message in its conversation at once, and files a copy in Sent.
+/// Returns the conversation, when it could be stored.
 #[tauri::command]
 #[specta::specta]
 pub async fn send_mail(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     draft: Draft,
-) -> Result<Uuid, CommandError> {
+) -> Result<Option<Uuid>, CommandError> {
     let account = store.mail().account(draft.account_id).await?;
     let password = password_of(secrets.0.as_ref(), account.id)?;
     let to = recipients(&draft.to)?;
@@ -572,13 +574,50 @@ pub async fn send_mail(
     .await
     .map_err(|error| CommandError::invalid(describe(&error)))?;
 
+    // Sent for real from here: a local failure must not tell the user to send it again.
+    let thread = match file_sent_mail(&store, &account, &raw).await {
+        Ok(thread) => thread,
+        Err(error) => {
+            tracing::error!(%error, "sent mail could not be stored locally");
+            None
+        }
+    };
+    mark_seen(&store).await;
+    if let Ok(Some(cursor)) = store.mail().folder(account.id, "sent").await {
+        if !server_keeps_sent_copy(&account.imap.host) {
+            let folder = cursor.name;
+            let imap = server_config(&account.imap, &account.username, &password);
+            tauri::async_runtime::spawn(async move {
+                let filed = async {
+                    let mut session = connect(&imap).await?;
+                    append_message(&mut session, &folder, &raw).await?;
+                    session.logout().await.ok();
+                    Ok::<(), MailError>(())
+                };
+                if let Err(error) = filed.await {
+                    tracing::warn!(%error, "sent mail not filed in the Sent folder");
+                }
+                kick();
+            });
+        }
+    }
+    Ok(thread)
+}
+
+/// Shows a just-sent message in its conversation. `None` if it was already there.
+async fn file_sent_mail(
+    store: &Store,
+    account: &MailAccount,
+    raw: &[u8],
+) -> Result<Option<Uuid>, orbit_store::StoreError> {
     let sent_folder = store
         .mail()
         .folder(account.id, "sent")
         .await?
         .map(|cursor| cursor.name);
-    let parsed =
-        parse_message(&raw).ok_or_else(|| CommandError::internal("sent mail unreadable"))?;
+    let Some(parsed) = parse_message(raw) else {
+        return Ok(None);
+    };
     let address = |a: &Address| MailAddress {
         name: a.name.clone(),
         address: a.address.clone(),
@@ -588,7 +627,7 @@ pub async fn send_mail(
         .ingest(
             account.id,
             &IncomingMail {
-                folder: sent_folder.clone(),
+                folder: sent_folder,
                 uid: None,
                 message_id: parsed.message_id.clone(),
                 thread_key: thread_key(&parsed),
@@ -611,26 +650,7 @@ pub async fn send_mail(
             },
         )
         .await?;
-    mark_seen(&store).await;
-
-    if let Some(folder) = sent_folder.filter(|_| !server_keeps_sent_copy(&account.imap.host)) {
-        let imap = server_config(&account.imap, &account.username, &password);
-        tauri::async_runtime::spawn(async move {
-            let filed = async {
-                let mut session = connect(&imap).await?;
-                append_message(&mut session, &folder, &raw).await?;
-                session.logout().await.ok();
-                Ok::<(), MailError>(())
-            };
-            if let Err(error) = filed.await {
-                tracing::warn!(%error, "sent mail not filed in the Sent folder");
-            }
-            kick();
-        });
-    }
-    stored
-        .map(|ingested| ingested.thread_id)
-        .ok_or_else(|| CommandError::internal("sent mail already stored"))
+    Ok(stored.map(|ingested| ingested.thread_id))
 }
 
 /// Creates a task linked to the conversation, so the mail stays one click away.

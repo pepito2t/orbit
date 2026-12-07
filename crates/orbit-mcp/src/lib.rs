@@ -355,7 +355,12 @@ impl OrbitServer {
             return Err(PRIVATE_MAIL.into());
         }
         let blocks = if args.query.trim().is_empty() {
-            self.store.blocks().list(kind, limit).await.map_err(fail)?
+            match kind {
+                Some(kind) => self.store.blocks().list(Some(kind), limit).await,
+                // Filtering mail after a LIMIT could leave nothing: exclude it in SQL.
+                None => self.store.blocks().recent_without_mail(limit).await,
+            }
+            .map_err(fail)?
         } else {
             let found = self
                 .store

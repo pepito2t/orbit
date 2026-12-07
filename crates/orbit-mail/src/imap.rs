@@ -375,6 +375,57 @@ pub async fn append_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+
+    /// Gmail with its folders in French: names are localized, attributes are not.
+    const GMAIL_LIST: &str = "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
+* LIST (\\HasChildren \\Noselect) \"/\" \"[Gmail]\"\r\n\
+* LIST (\\All \\HasNoChildren) \"/\" \"[Gmail]/Tous les messages\"\r\n\
+* LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/Messages envoy&AOk-s\"\r\n\
+* LIST (\\HasNoChildren \\Trash) \"/\" \"[Gmail]/Corbeille\"\r\n\
+* LIST (\\Drafts \\HasNoChildren) \"/\" \"[Gmail]/Brouillons\"\r\n";
+
+    /// Answers LOGIN and LIST like Gmail; enough to drive `find_folders`.
+    async fn fake_gmail(stream: DuplexStream) {
+        let (reader, mut writer) = tokio::io::split(stream);
+        let mut lines = BufReader::new(reader).lines();
+        writer.write_all(b"* OK Gimap ready\r\n").await.unwrap();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+            if command.starts_with("LIST") {
+                writer.write_all(GMAIL_LIST.as_bytes()).await.unwrap();
+            }
+            writer
+                .write_all(format!("{tag} OK done\r\n").as_bytes())
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn finds_localized_gmail_folders_by_attribute() {
+        let (client_side, server_side) = tokio::io::duplex(16 * 1024);
+        tokio::spawn(fake_gmail(server_side));
+        let stream: Box<dyn Io> = Box::new(client_side);
+        let mut client = async_imap::Client::new(stream);
+        client.read_response().await.unwrap();
+        let mut session = client
+            .login("me@gmail.com", "app-password")
+            .await
+            .map_err(|(e, _)| e)
+            .unwrap();
+        let folders = find_folders(&mut session).await.unwrap();
+        assert_eq!(
+            folders,
+            Folders {
+                inbox: "INBOX".into(),
+                sent: Some("[Gmail]/Messages envoy&AOk-s".into()),
+                archive: Some("[Gmail]/Tous les messages".into()),
+                trash: Some("[Gmail]/Corbeille".into()),
+                drafts: Some("[Gmail]/Brouillons".into()),
+            }
+        );
+    }
 
     fn message(uid: u32, size: u32) -> RemoteMessage {
         RemoteMessage {

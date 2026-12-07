@@ -57,8 +57,11 @@ export const commands = {
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**  "Always Signal / always Noise" for this sender, existing threads included. */
 	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sender_category", { address, category }, options),
-	/**  Sends now, shows the message in its conversation at once, and files a copy in Sent. */
-	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_mail", { draft }, options),
+	/**
+	 *  Sends now, shows the message in its conversation at once, and files a copy in Sent.
+	 *  Returns the conversation, when it could be stored.
+	 */
+	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("send_mail", { draft }, options),
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 };
@@ -289,7 +292,10 @@ export type MentionInput = {
 	context: string,
 };
 
-/**  The password travels from the form to the keychain only; it is never stored in SQLite. */
+/**
+ *  The password travels from the form to the keychain only; it is never stored in SQLite.
+ *  No `Debug`: it would print the password.
+ */
 export type NewMailAccount = {
 	name: string,
 	email: string,
