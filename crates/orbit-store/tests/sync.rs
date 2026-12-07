@@ -511,3 +511,138 @@ async fn each_pending_change_is_returned_once() {
         "never more than asked"
     );
 }
+
+fn fields(pairs: &[(&str, serde_json::Value)]) -> orbit_store::sync::Fields {
+    pairs
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()))
+        .collect()
+}
+
+fn record(entity: &str, key: &str, data: Data, seq: i64) -> RemoteRecord {
+    RemoteRecord {
+        entity: entity.into(),
+        key: key.into(),
+        data,
+        seq,
+    }
+}
+
+/// A doc block with its content and a property, as a server sends them after the block was
+/// renamed: the block last.
+fn doc_with_children(id: Uuid, first_seq: i64) -> [RemoteRecord; 3] {
+    use base64::Engine;
+    let id = id.to_string();
+    let snapshot = base64::engine::general_purpose::STANDARD.encode(fixture("base.loro"));
+    let due = serde_json::to_string(&PropertyValue::Text("2026-12-24".into())).unwrap();
+    [
+        record(
+            "doc",
+            &id,
+            Some(fields(&[
+                ("snapshot", snapshot.into()),
+                ("markdown", "Plan".into()),
+            ])),
+            first_seq,
+        ),
+        record(
+            "property",
+            &serde_json::json!([id, "due"]).to_string(),
+            Some(fields(&[("value", due.into())])),
+            first_seq + 1,
+        ),
+        record(
+            "block",
+            &id,
+            Some(fields(&[
+                ("kind", "doc".into()),
+                ("title", "Plan renommé".into()),
+                ("created_at", 1.into()),
+                ("updated_at", 2.into()),
+            ])),
+            first_seq + 2,
+        ),
+    ]
+}
+
+async fn has_doc_with_children(store: &Store, id: Uuid) -> bool {
+    store.blocks().get(id).await.unwrap().is_some()
+        && store.docs().get(id).await.unwrap().is_some()
+        && store
+            .properties()
+            .list_for_blocks(&[id])
+            .await
+            .unwrap()
+            .len()
+            == 1
+}
+
+#[tokio::test]
+async fn children_wait_for_a_block_that_arrives_after_them() {
+    let store = Store::in_memory().await.unwrap();
+    let together = Uuid::now_v7();
+    store
+        .sync()
+        .apply(&doc_with_children(together, 2))
+        .await
+        .unwrap();
+    assert!(has_doc_with_children(&store, together).await);
+
+    let apart = Uuid::now_v7();
+    for one in doc_with_children(apart, 10) {
+        store.sync().apply(&[one]).await.unwrap();
+    }
+    assert!(has_doc_with_children(&store, apart).await);
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 0);
+    assert!(
+        store.sync().changes(100).await.unwrap().is_empty(),
+        "nothing to echo back"
+    );
+
+    // Its block deleted before it ever arrived: nothing waits forever.
+    let gone = Uuid::now_v7();
+    let [doc, property, _] = doc_with_children(gone, 20);
+    store.sync().apply(&[doc, property]).await.unwrap();
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 2);
+    store
+        .sync()
+        .apply(&[record("block", &gone.to_string(), None, 30)])
+        .await
+        .unwrap();
+    assert_eq!(store.sync().deferred_count().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_deleted_block_takes_its_children_off_the_server() {
+    let (a, b, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Brouillon").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    let due = Property::new(doc.id, "due", PropertyValue::Text("2026-12-24".into())).unwrap();
+    a.properties().set(&due).await.unwrap();
+    let tag = Tag::new("Urgent", "#e66b5b").unwrap();
+    a.tags().insert(&tag).await.unwrap();
+    a.tags().set_block_tags(doc.id, &[tag.id]).await.unwrap();
+    let other = new_block(&a, BlockKind::Task, "Relire").await;
+    a.links()
+        .upsert(&Link::new(other.id, doc.id, "mention", now()).unwrap())
+        .await
+        .unwrap();
+    sync(&a, &mut server).await;
+
+    a.blocks().delete(doc.id).await.unwrap();
+    sync(&a, &mut server).await;
+    let id = doc.id.to_string();
+    let alive: Vec<&(String, String)> = server
+        .records
+        .iter()
+        .filter(|((_, key), (data, _))| key.contains(&id) && data.is_some())
+        .map(|(id, _)| id)
+        .collect();
+    assert!(alive.is_empty(), "{alive:?}");
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+
+    sync(&b, &mut server).await;
+    assert!(b.blocks().get(other.id).await.unwrap().is_some());
+    assert!(b.blocks().get(doc.id).await.unwrap().is_none());
+    assert_eq!(b.sync().deferred_count().await.unwrap(), 0);
+}

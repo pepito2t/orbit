@@ -112,6 +112,44 @@ async fn block_is_synced(
     Ok(synced != 0)
 }
 
+/// A block here that never leaves this device (mail, vault note). A block that is gone is not
+/// one: what hung off it must still be deleted on the server.
+async fn block_stays_here(
+    transaction: &mut Transaction<'_, Sqlite>,
+    id: &str,
+) -> Result<bool, StoreError> {
+    let (stays,): (i64,) = sqlx::query_as(concat!(
+        "SELECT EXISTS (SELECT 1 FROM blocks WHERE id = ? AND NOT (",
+        synced_block!(),
+        "))"
+    ))
+    .bind(id)
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(stays != 0)
+}
+
+/// A parent this device has never heard of: the server sends records by their last change, so
+/// it comes later in the pull. A known parent that is gone was deleted: nothing to wait for.
+async fn arrives_later(
+    transaction: &mut Transaction<'_, Sqlite>,
+    entity: &str,
+    id: &str,
+) -> Result<bool, StoreError> {
+    let query = if entity == TAG {
+        "SELECT NOT EXISTS (SELECT 1 FROM tags WHERE id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM sync_base WHERE entity = 'tag' AND key = ?1)"
+    } else {
+        "SELECT NOT EXISTS (SELECT 1 FROM blocks WHERE id = ?1)
+            AND NOT EXISTS (SELECT 1 FROM sync_base WHERE entity = 'block' AND key = ?1)"
+    };
+    let (later,): (i64,) = sqlx::query_as(query)
+        .bind(id)
+        .fetch_one(&mut **transaction)
+        .await?;
+    Ok(later != 0)
+}
+
 /// The record's current fields here, `None` if it does not exist, or `Err(())`-like `Skip`
 /// when it must never be synced.
 enum Local {
@@ -147,7 +185,7 @@ async fn read_local(
         }
         PROPERTY => {
             let (block, name) = key_pair(key)?;
-            if !block_is_synced(transaction, &block).await? {
+            if block_stays_here(transaction, &block).await? {
                 return Ok(Local::Skip);
             }
             sqlx::query_scalar(
@@ -168,7 +206,7 @@ async fn read_local(
         }
         BLOCK_TAG => {
             let (block, tag) = key_pair(key)?;
-            if !block_is_synced(transaction, &block).await? {
+            if block_stays_here(transaction, &block).await? {
                 return Ok(Local::Skip);
             }
             sqlx::query_scalar(
@@ -181,8 +219,8 @@ async fn read_local(
         }
         LINK => {
             let (source, target) = key_pair(key)?;
-            if !block_is_synced(transaction, &source).await?
-                || !block_is_synced(transaction, &target).await?
+            if block_stays_here(transaction, &source).await?
+                || block_stays_here(transaction, &target).await?
             {
                 return Ok(Local::Skip);
             }
@@ -196,7 +234,7 @@ async fn read_local(
             .await?
         }
         DOC => {
-            if !block_is_synced(transaction, key).await? {
+            if block_stays_here(transaction, key).await? {
                 return Ok(Local::Skip);
             }
             let row: Option<(Option<Vec<u8>>, String)> =
@@ -439,13 +477,28 @@ impl SqliteSync {
     pub async fn apply(&self, records: &[RemoteRecord]) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;
         quiet(&mut transaction, true).await?;
-        // Records set aside by an older version of this app: maybe applicable now.
+        // Set aside by an older version of this app before, or waiting for a parent after.
+        self.replay_deferred(&mut transaction).await?;
+        for record in records {
+            self.apply_one(&mut transaction, record).await?;
+        }
+        self.replay_deferred(&mut transaction).await?;
+        quiet(&mut transaction, false).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Records set aside earlier, maybe applicable now (or set aside again).
+    async fn replay_deferred(
+        &self,
+        transaction: &mut Transaction<'_, Sqlite>,
+    ) -> Result<(), StoreError> {
         let deferred: Vec<(String, String, Option<String>, i64)> =
             sqlx::query_as("SELECT entity, key, data, seq FROM sync_deferred ORDER BY seq")
-                .fetch_all(&mut *transaction)
+                .fetch_all(&mut **transaction)
                 .await?;
         sqlx::query("DELETE FROM sync_deferred")
-            .execute(&mut *transaction)
+            .execute(&mut **transaction)
             .await?;
         for (entity, key, data, seq) in deferred {
             let record = RemoteRecord {
@@ -454,13 +507,8 @@ impl SqliteSync {
                 data: json_fields(data)?,
                 seq,
             };
-            self.apply_one(&mut transaction, &record).await?;
+            self.apply_one(transaction, &record).await?;
         }
-        for record in records {
-            self.apply_one(&mut transaction, record).await?;
-        }
-        quiet(&mut transaction, false).await?;
-        transaction.commit().await?;
         Ok(())
     }
 
@@ -483,6 +531,27 @@ impl SqliteSync {
                 return defer(transaction, record).await;
             }
         }
+        if record.data.is_some() {
+            let mut needed: Vec<(&str, String)> =
+                parents.iter().map(|id| (BLOCK, id.clone())).collect();
+            if record.entity == BLOCK_TAG {
+                let tag = self
+                    .canonical_tag(transaction, &key_pair(&record.key)?.1)
+                    .await?;
+                needed.push((TAG, tag));
+            }
+            for (entity, id) in &needed {
+                if arrives_later(transaction, entity, id).await? {
+                    return defer(transaction, record).await;
+                }
+            }
+        }
+        // An older version of this record still waiting must never replay over this one.
+        sqlx::query("DELETE FROM sync_deferred WHERE entity = ? AND key = ?")
+            .bind(&record.entity)
+            .bind(&record.key)
+            .execute(&mut **transaction)
+            .await?;
         let (pending,): (i64,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE entity = ? AND key = ?)",
         )
@@ -512,6 +581,19 @@ impl SqliteSync {
                     .bind(&record.key)
                     .execute(&mut **transaction)
                     .await?;
+                // CASE: doc keys are bare ids, not JSON arrays.
+                sqlx::query(
+                    "DELETE FROM sync_deferred WHERE CASE entity
+                         WHEN 'doc' THEN key = ?1
+                         WHEN 'link' THEN ?1 IN (json_extract(key, '$[0]'),
+                                                 json_extract(key, '$[1]'))
+                         WHEN 'property' THEN json_extract(key, '$[0]') = ?1
+                         WHEN 'block_tag' THEN json_extract(key, '$[0]') = ?1
+                         ELSE 0 END",
+                )
+                .bind(&record.key)
+                .execute(&mut **transaction)
+                .await?;
             }
             (BLOCK, Some(fields)) => {
                 let kind = text(&fields, "kind").unwrap_or("doc");
@@ -814,6 +896,7 @@ impl SqliteSync {
                 "DELETE FROM sync_base",
                 "DELETE FROM vault_sync_base",
                 "DELETE FROM sync_tag_alias",
+                "DELETE FROM sync_deferred",
             ] {
                 sqlx::query(clear).execute(&mut *transaction).await?;
             }
