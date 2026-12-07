@@ -2,9 +2,9 @@ import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands, type Skill } from "../bindings";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { openApps } from "./AppsSettings";
 import { lastProvider, rememberProvider } from "./agents";
 import { BlockIcon, displayTitle, ready } from "./blocks";
-import { setSettingsOpen } from "./state";
 
 export interface AgentMessage {
   text: string;
@@ -101,7 +101,7 @@ export function AgentComposer(props: {
     if (!message || props.busy) return;
     const chosen = props.chooseProvider ? (provider()?.config.id ?? null) : null;
     if (props.chooseProvider && !chosen) {
-      setSettingsOpen(true);
+      openApps("ai");
       return;
     }
     const sent = await props.onSend({
@@ -154,7 +154,7 @@ export function AgentComposer(props: {
             <Show when={providers.state === "ready"}>
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => openApps("ai")}
                 class="self-start text-xs text-accent hover:underline"
               >
                 Ajoute un fournisseur IA dans les Réglages pour commencer.

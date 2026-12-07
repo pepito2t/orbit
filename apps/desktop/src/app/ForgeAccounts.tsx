@@ -18,8 +18,10 @@ const HINTS: Record<ForgeKind, string> = {
 };
 
 /** GitHub and GitLab accounts, several of each. Tokens go to the system keychain. */
-export function ForgeAccounts(): JSX.Element {
-  const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
+export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
+  const [all] = createResource(dataVersion, () => commands.forgeAccounts());
+  const accounts = () =>
+    (ready(all) ?? []).filter((account) => !props.only || account.kind === props.only);
   const [kind, setKind] = createSignal<ForgeKind | null>(null);
   const [instance, setInstance] = createSignal("");
   const [token, setToken] = createSignal("");
@@ -65,11 +67,11 @@ export function ForgeAccounts(): JSX.Element {
   return (
     <section class="flex flex-col gap-3">
       <Show
-        when={(ready(accounts) ?? []).length > 0}
-        fallback={<p class="text-muted">Aucun compte GitHub ou GitLab.</p>}
+        when={accounts().length > 0}
+        fallback={<p class="text-muted">Aucun compte de travail connecté.</p>}
       >
         <ul class="flex flex-col gap-1">
-          <For each={ready(accounts)}>
+          <For each={accounts()}>
             {(account) => (
               <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
                 <Avatar name={account.name ?? account.login} src={account.avatar} size={28} />
@@ -104,12 +106,16 @@ export function ForgeAccounts(): JSX.Element {
         </ul>
       </Show>
       <div class="flex gap-2">
-        <button type="button" class={smallButton} onClick={() => open("github")}>
-          + GitHub
-        </button>
-        <button type="button" class={smallButton} onClick={() => open("gitlab")}>
-          + GitLab
-        </button>
+        <Show when={props.only !== "gitlab"}>
+          <button type="button" class={smallButton} onClick={() => open("github")}>
+            + Compte GitHub
+          </button>
+        </Show>
+        <Show when={props.only !== "github"}>
+          <button type="button" class={smallButton} onClick={() => open("gitlab")}>
+            + Compte GitLab
+          </button>
+        </Show>
       </div>
       <Show when={kind()}>
         {(chosen) => (

@@ -15,9 +15,10 @@ import { commands, type ForgeItemView } from "../bindings";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { openApps } from "./AppsSettings";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CI_LABELS, INVOLVEMENT_LABELS, inboxOrder, reference } from "./forges";
-import { focusPaneIfIdle, openBlock, setSettingsOpen, showToast } from "./state";
+import { focusPaneIfIdle, openBlock, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Keys of the forge inbox; listed in the help screen. */
@@ -173,10 +174,10 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
                         <p>Connecte GitHub ou GitLab pour voir tes PR et issues.</p>
                         <button
                           type="button"
-                          onClick={() => setSettingsOpen(true)}
+                          onClick={() => openApps("github")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Ouvrir les réglages
+                          Lier GitHub ou GitLab dans Apps
                         </button>
                       </>
                     }

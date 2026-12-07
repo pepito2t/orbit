@@ -44,7 +44,7 @@ describe("WelcomeScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continuer" }));
     await waitFor(() => expect(calls).toEqual([{ clientId: "Ov23liAbCdEfGh" }]));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Se connecter avec GitHub" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuer avec GitHub" }));
     expect((await screen.findByLabelText("Code GitHub")).textContent).toBe("WDJB-MJHT");
     expect(signedIn).toEqual([]);
     await waitFor(() => expect(approve).toBeDefined());
@@ -61,8 +61,8 @@ describe("WelcomeScreen", () => {
       return null;
     });
     render(() => <WelcomeScreen onSignedIn={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Se connecter avec GitHub" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continuer avec GitHub" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Accès refusé");
-    expect(screen.getByRole("button", { name: "Se connecter avec GitHub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continuer avec GitHub" })).toBeTruthy();
   });
 });

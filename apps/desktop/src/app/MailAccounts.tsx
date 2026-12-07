@@ -62,8 +62,11 @@ const message = (failure: unknown, fallback: string) =>
   (failure as { message?: string }).message ?? fallback;
 
 /** Connected mail accounts. Passwords and Google tokens go to the system keychain only. */
-export function MailAccounts(): JSX.Element {
-  const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
+/** Mail accounts; `part` keeps only Google ones (Gmail + Agenda) or only the others (IMAP). */
+export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element {
+  const [all] = createResource(dataVersion, () => commands.mailAccounts());
+  const shown = (google: boolean) => !props.part || props.part === (google ? "google" : "other");
+  const accounts = () => (ready(all) ?? []).filter((account) => shown(account.google));
   const [error, setError] = createSignal<string | null>(null);
   const [toRemove, setToRemove] = createSignal<MailAccountView | null>(null);
 
@@ -81,11 +84,11 @@ export function MailAccounts(): JSX.Element {
   return (
     <section class="flex flex-col gap-4">
       <Show
-        when={(ready(accounts) ?? []).length > 0}
+        when={accounts().length > 0}
         fallback={<p class="text-muted">Aucun compte connecté.</p>}
       >
         <ul class="flex flex-col gap-1">
-          <For each={ready(accounts)}>
+          <For each={accounts()}>
             {(account) => (
               <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
                 <Avatar name={account.name || account.email} src={account.avatar} size={28} />
@@ -151,13 +154,17 @@ export function MailAccounts(): JSX.Element {
         </ul>
       </Show>
 
-      <GoogleSection onError={setError} />
+      <Show when={shown(true)}>
+        <GoogleSection onError={setError} />
+      </Show>
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
           {error()}
         </p>
       </Show>
-      <OtherAccounts />
+      <Show when={shown(false)}>
+        <OtherAccounts />
+      </Show>
       <p class="text-xs text-muted">
         Mots de passe et jetons Google restent dans le trousseau du système. Le mail n'est jamais
         transmis via MCP ; un agent ne le lit que chez les fournisseurs IA où tu l'autorises.

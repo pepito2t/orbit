@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Command } from "../keymap/keymap";
 import { keysFor, resetAllShortcuts, withOverrides } from "../keymap/overrides";
 import { SettingsDialog } from "./Settings";
-import { setSettingsOpen } from "./state";
+import { setSettingsOpen, setSettingsSection } from "./state";
 
 const commands: Command[] = [
   { id: "create", title: "Créer", group: "Général", keys: ["c"], run: vi.fn() },
@@ -14,6 +14,7 @@ const commands: Command[] = [
 
 afterEach(() => {
   setSettingsOpen(false);
+  setSettingsSection("appearance");
   resetAllShortcuts();
   clearMocks();
 });
@@ -55,9 +56,17 @@ describe("Settings", () => {
     expect(keysFor(commands[1] as Command)).toEqual(["?"]);
   });
 
-  it("shows a ready-to-paste Claude Code command", async () => {
+  it("lists apps, greys out those still to come and opens one", async () => {
     await openShortcuts();
-    await userEvent.setup().click(screen.getByRole("tab", { name: "Claude (MCP)" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "Apps" }));
+    const whatsapp = await screen.findByRole("button", { name: /WhatsApp/ });
+    expect((whatsapp as HTMLButtonElement).disabled).toBe(true);
+    expect(whatsapp.textContent).toContain("Bientôt");
+    expect((screen.getByRole("button", { name: /^G.*Google/ }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    await user.click(screen.getByRole("button", { name: /Claude et clients MCP/ }));
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
     );

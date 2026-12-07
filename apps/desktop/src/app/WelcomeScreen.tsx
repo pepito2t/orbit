@@ -62,8 +62,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
           <div class="flex flex-col gap-2">
             <h1 class="text-2xl font-semibold tracking-tight">Bienvenue dans Orbit</h1>
             <p class="text-muted">
-              Mail, docs, tâches et recherche au même endroit. Connecte-toi avec GitHub pour
-              commencer.
+              Mail, docs, tâches et recherche au même endroit. Crée ton compte Orbit pour commencer.
             </p>
           </div>
           <Switch>
@@ -115,10 +114,14 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
                 disabled={starting()}
                 onClick={() => void signIn()}
               >
-                {starting() ? "Ouverture de GitHub…" : "Se connecter avec GitHub"}
+                {starting() ? "Ouverture de GitHub…" : "Continuer avec GitHub"}
               </button>
             </Match>
           </Switch>
+          <p class="text-xs text-muted">
+            GitHub sert seulement à t'identifier. Tes dépôts, issues et PR se lient ensuite, à part,
+            dans Réglages › Apps, avec le compte GitHub de ton choix.
+          </p>
           <Show when={error() ?? (configured.error ? "Impossible de démarrer." : null)}>
             {(text) => (
               <p role="alert" class="text-sm text-danger">

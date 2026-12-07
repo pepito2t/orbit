@@ -1,16 +1,11 @@
 import { Tabs } from "@kobalte/core/tabs";
 import Bell from "lucide-solid/icons/bell";
-import Bot from "lucide-solid/icons/bot";
 import CircleUser from "lucide-solid/icons/circle-user";
-import Copy from "lucide-solid/icons/copy";
 import Database from "lucide-solid/icons/database";
-import FolderOpen from "lucide-solid/icons/folder-open";
-import GitBranch from "lucide-solid/icons/git-branch";
 import Keyboard from "lucide-solid/icons/keyboard";
-import Mail from "lucide-solid/icons/mail";
+import LayoutGrid from "lucide-solid/icons/layout-grid";
 import Palette from "lucide-solid/icons/palette";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
-import Sparkles from "lucide-solid/icons/sparkles";
 import { createResource, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import {
@@ -32,25 +27,25 @@ import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { AccountSettings } from "./AccountSettings";
-import { AiSettings } from "./AiSettings";
+import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
-import { ForgeAccounts } from "./ForgeAccounts";
-import { MailAccounts } from "./MailAccounts";
-import { setSettingsOpen, settingsOpen } from "./state";
+import { CopyBlock } from "./ClaudeSettings";
+import {
+  setOpenedApp,
+  setSettingsOpen,
+  setSettingsSection,
+  settingsOpen,
+  settingsSection,
+} from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
-import { VaultList } from "./VaultList";
 
 const SECTIONS = [
+  { value: "account", label: "Compte Orbit", icon: CircleUser },
   { value: "appearance", label: "Apparence", icon: Palette },
   { value: "shortcuts", label: "Raccourcis", icon: Keyboard },
-  { value: "mail", label: "Mail", icon: Mail },
-  { value: "forges", label: "GitHub / GitLab", icon: GitBranch },
   { value: "notifications", label: "Notifications", icon: Bell },
-  { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
-  { value: "ai", label: "IA et agents", icon: Sparkles },
-  { value: "claude", label: "Claude (MCP)", icon: Bot },
+  { value: "apps", label: "Apps", icon: LayoutGrid },
   { value: "data", label: "Données", icon: Database },
-  { value: "account", label: "Compte", icon: CircleUser },
 ] as const;
 
 const card = "rounded-lg border border-border bg-bg p-4";
@@ -65,13 +60,21 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
       title="Réglages"
       class="flex h-[80vh] max-w-4xl flex-col p-5"
     >
-      <Tabs orientation="vertical" defaultValue="appearance" class="flex min-h-0 flex-1 gap-5">
+      <Tabs
+        orientation="vertical"
+        value={settingsSection()}
+        onChange={(section) => {
+          setSettingsSection(section);
+          if (section === "apps") setOpenedApp(null);
+        }}
+        class="flex min-h-0 flex-1 gap-5"
+      >
         <Tabs.List class="flex w-48 shrink-0 flex-col gap-0.5">
           <For each={SECTIONS}>
             {(section) => (
               <Tabs.Trigger
                 value={section.value}
-                autofocus={section.value === "appearance"}
+                autofocus={section.value === settingsSection()}
                 class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-muted hover:text-text data-[selected]:bg-elev-2 data-[selected]:text-text"
               >
                 <Dynamic component={section.icon} size={15} />
@@ -87,25 +90,11 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           <Tabs.Content value="shortcuts">
             <ShortcutSettings commands={props.commands} />
           </Tabs.Content>
-          <Tabs.Content value="mail">
-            <MailAccounts />
-          </Tabs.Content>
-          <Tabs.Content value="forges">
-            <ForgeAccounts />
-          </Tabs.Content>
           <Tabs.Content value="notifications">
             <NotificationSettingsPanel />
           </Tabs.Content>
-          <Tabs.Content value="vaults">
-            <div class={card}>
-              <VaultList />
-            </div>
-          </Tabs.Content>
-          <Tabs.Content value="ai">
-            <AiSettings />
-          </Tabs.Content>
-          <Tabs.Content value="claude">
-            <ClaudeSettings />
+          <Tabs.Content value="apps">
+            <AppsSettings />
           </Tabs.Content>
           <Tabs.Content value="data">
             <DataSettings />
@@ -269,102 +258,6 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
           )}
         </For>
       </ul>
-    </section>
-  );
-}
-
-function CopyBlock(props: { label: string; text: string }): JSX.Element {
-  const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.text);
-      setCopied("done");
-    } catch (error) {
-      console.warn("clipboard write failed", error);
-      setCopied("failed");
-    }
-  };
-  return (
-    <div class="flex flex-col gap-1.5">
-      <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-muted">{props.label}</span>
-        <button type="button" class={smallButton} onClick={() => void copy()}>
-          <Copy size={12} />
-          {copied() === "done" ? "Copié" : copied() === "failed" ? "Copie impossible" : "Copier"}
-        </button>
-      </div>
-      <pre class="overflow-x-auto rounded-md border border-border bg-elev-1 p-3 font-mono text-xs whitespace-pre-wrap break-all">
-        {props.text}
-      </pre>
-    </div>
-  );
-}
-
-const quote = (text: string) => `"${text.replace(/"/g, '\\"')}"`;
-
-function ClaudeSettings(): JSX.Element {
-  const [info] = createResource(() => ipc.appInfo());
-  return (
-    <section class="flex flex-col gap-4">
-      <div>
-        <h3 class="font-medium">Connecter Claude à Orbit</h3>
-        <p class="mt-1 text-muted">
-          Orbit inclut un serveur MCP. Claude Code, Claude Desktop ou tout client MCP (opencode…)
-          peut alors chercher et lire tes docs et tâches, créer des tâches et des docs, changer un
-          statut ou ajouter du texte. Le serveur ne tourne que lorsque le client le lance.
-        </p>
-      </div>
-      <Show when={info.error}>
-        <p role="alert" class="text-danger">
-          Impossible de lire l'emplacement de l'app.
-        </p>
-      </Show>
-      <Show when={ready(info)}>
-        {(current) => (
-          <>
-            <CopyBlock
-              label="Claude Code : colle dans ton terminal"
-              text={`claude mcp add orbit --scope user -- ${quote(current().executable_path)} --mcp --db ${quote(current().database_path)}`}
-            />
-            <CopyBlock
-              label="Claude Desktop et autres clients : bloc mcpServers"
-              text={JSON.stringify(
-                {
-                  mcpServers: {
-                    orbit: {
-                      command: current().executable_path,
-                      args: ["--mcp", "--db", current().database_path],
-                    },
-                  },
-                },
-                null,
-                2,
-              )}
-            />
-          </>
-        )}
-      </Show>
-      <div class={card}>
-        <h4 class="mb-2 text-xs font-medium text-muted">Outils exposés</h4>
-        <ul class="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs">
-          <For
-            each={[
-              "search_blocks",
-              "read_block",
-              "list_tasks",
-              "create_task",
-              "update_task",
-              "create_doc",
-              "append_to_doc",
-            ]}
-          >
-            {(tool) => <li>{tool}</li>}
-          </For>
-        </ul>
-        <p class="mt-3 text-xs text-muted">
-          Rien n'est supprimé par Claude. Ce qu'il écrit apparaît dans Orbit en quelques secondes.
-        </p>
-      </div>
     </section>
   );
 }

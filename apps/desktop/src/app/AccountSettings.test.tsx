@@ -19,7 +19,7 @@ describe("AccountSettings", () => {
       return null;
     });
     render(() => <AccountSettings />);
-    expect(await screen.findByText("@thomas")).toBeTruthy();
+    expect(await screen.findByText(/Identifié via GitHub \(@thomas\)/)).toBeTruthy();
     expect(await screen.findByText(/tout reste sur cet appareil/)).toBeTruthy();
 
     fireEvent.input(screen.getByLabelText("Adresse du serveur"), {

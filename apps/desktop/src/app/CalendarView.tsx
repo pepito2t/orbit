@@ -16,6 +16,7 @@ import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/Acc
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { openApps } from "./AppsSettings";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { CalendarWeek, weekStart } from "./CalendarWeek";
 import {
@@ -29,7 +30,7 @@ import {
   timeRange,
 } from "./calendar";
 import { openExternal } from "./ForgeView";
-import { focusPaneIfIdle, setSettingsOpen, showToast } from "./state";
+import { focusPaneIfIdle, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
 export const CALENDAR_KEYS = [
@@ -386,10 +387,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                         </p>
                         <button
                           type="button"
-                          onClick={() => setSettingsOpen(true)}
+                          onClick={() => openApps("google")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          Ouvrir les réglages Mail
+                          Ouvrir Google dans Apps
                         </button>
                       </>
                     }

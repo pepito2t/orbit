@@ -14,9 +14,10 @@ import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/Acc
 import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { openApps } from "./AppsSettings";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { setComposing } from "./mail";
-import { focusPaneIfIdle, openBlock, pushUndo, setSettingsOpen, showToast } from "./state";
+import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
 
 /** Keys of the mail list; listed in the help screen. */
@@ -324,7 +325,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                         <p>Aucun compte mail connecté.</p>
                         <button
                           type="button"
-                          onClick={() => setSettingsOpen(true)}
+                          onClick={() => openApps("google")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
                           Connecter un compte

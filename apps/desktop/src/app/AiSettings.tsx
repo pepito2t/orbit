@@ -61,6 +61,7 @@ const blank = (preset: Preset): ProviderConfig => ({
   base_url: preset.base_url,
   model: preset.model,
   reads_mail: false,
+  reads_calendar: false,
 });
 
 export function AiSettings(): JSX.Element {
@@ -123,6 +124,7 @@ function Providers(): JSX.Element {
               <p class="truncate text-xs text-muted">
                 {entry.config.model} · {entry.config.base_url}
                 {entry.config.reads_mail ? " · lit le mail" : ""}
+                {entry.config.reads_calendar ? " · lit l'agenda" : ""}
                 {entry.has_key ? "" : " · sans clé"}
               </p>
             </div>
@@ -212,6 +214,21 @@ function Providers(): JSX.Element {
                 <span class="block text-xs text-muted">
                   Les mails que l'agent cherche ou lit sont envoyés à ce fournisseur. Sans cette
                   case, l'agent n'a pas d'outil mail.
+                </span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                class="mt-1"
+                checked={current().reads_calendar ?? false}
+                onChange={(event) => update({ reads_calendar: event.currentTarget.checked })}
+              />
+              <span>
+                Autoriser la lecture de mon agenda
+                <span class="block text-xs text-muted">
+                  Les événements que l'agent consulte sont envoyés à ce fournisseur. Sans cette
+                  case, l'agent n'a pas d'outil agenda.
                 </span>
               </span>
             </label>

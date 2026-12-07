@@ -104,6 +104,13 @@ export async function undoLast(): Promise<void> {
 }
 export const [helpOpen, setHelpOpen] = createSignal(false);
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
+/** The Settings section shown, and the app open inside Settings › Apps. */
+export const [settingsSection, setSettingsSection] = createSignal("appearance");
+export const [openedApp, setOpenedAppSignal] = createSignal<string | null>(null);
+export function setOpenedApp(app: string | null): void {
+  setOpenedAppSignal(app);
+  setSettingsSection("apps");
+}
 export const [exOpen, setExOpen] = createSignal(false);
 export const [notificationsOpen, setNotificationsOpen] = createSignal(false);
 /** Bumped when notifications change, so the bell and the panel reload (not the whole UI). */

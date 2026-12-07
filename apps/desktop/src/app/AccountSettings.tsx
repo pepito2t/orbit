@@ -4,6 +4,7 @@ import { createEffect, createResource, createSignal, type JSX, onCleanup, Show }
 import { commands } from "../bindings";
 import { Avatar } from "../ui/Avatar";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { relativeTime } from "./time-groups";
 
@@ -24,14 +25,22 @@ export function AccountSettings(): JSX.Element {
 
   return (
     <section class="flex flex-col gap-4">
+      <div>
+        <h3 class="font-medium">Ton compte Orbit</h3>
+        <p class="mt-1 text-muted">
+          Ton identité dans Orbit et la synchronisation entre tes appareils. Il est créé avec
+          GitHub, mais n'y lit rien : pour travailler avec tes dépôts, issues et PR, lie un compte
+          dans Apps.
+        </p>
+      </div>
       <Show when={ready(user)}>
         {(current) => (
-          <div class="flex items-center gap-3 rounded-lg border border-border p-4">
+          <div class="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent/5 p-4">
             <Avatar name={current().name ?? current().login} src={current().avatar} size={40} />
             <div class="flex min-w-0 flex-1 flex-col">
               <span class="truncate font-medium">{current().name ?? current().login}</span>
               <span class="truncate text-xs text-muted">
-                @{current().login}
+                Identifié via GitHub (@{current().login})
                 {current().email ? ` · ${current().email}` : ""}
               </span>
             </div>
@@ -45,6 +54,13 @@ export function AccountSettings(): JSX.Element {
           </div>
         )}
       </Show>
+      <button
+        type="button"
+        onClick={() => openApps("github")}
+        class="w-fit text-xs text-accent hover:underline"
+      >
+        Lier un compte GitHub de travail dans Apps →
+      </button>
       <SyncSettings />
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
