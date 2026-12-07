@@ -128,7 +128,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           if (event.shiftKey) props.onOpen?.(index, true);
         }}
         onDblClick={() => props.onOpen?.(index, false)}
-        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/60 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:shadow-[inset_2px_0_0_var(--accent)]"
+        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/50 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:ring-1 group-focus:data-[selected]:ring-border"
         style={style()}
       >
         {props.renderRow(props.items[index] as T, index)}
