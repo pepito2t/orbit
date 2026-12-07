@@ -3,6 +3,7 @@ name = "orbit-server"
 description = "Orbit sync server: GitHub sign-in, sessions, and the record log devices sync through."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

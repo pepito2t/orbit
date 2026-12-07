@@ -3,6 +3,7 @@ name = "orbit-git"
 description = "Local Git through the git command: status, history, diffs, staging by hunk or line, commits, branches, remotes."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

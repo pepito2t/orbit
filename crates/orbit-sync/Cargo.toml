@@ -3,6 +3,7 @@ name = "orbit-sync"
 description = "Client side of multi-device sync: talks to orbit-server, feeds the local store."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

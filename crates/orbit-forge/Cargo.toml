@@ -3,6 +3,7 @@ name = "orbit-forge"
 description = "GitHub and GitLab clients: who you are, and the issues and pull requests involving you."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "orbit-ai"
 description = "LLM providers (Anthropic, OpenAI-compatible) with streaming and tool use, and the agent loop with its confirmation gate."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
