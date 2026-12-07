@@ -58,6 +58,7 @@ impl Store {
 
     async fn migrate(pool: SqlitePool) -> Result<Self, StoreError> {
         sqlx::migrate!().run(&pool).await?;
+        blocks::backfill_search_titles(&pool).await?;
         Ok(Self { pool })
     }
 

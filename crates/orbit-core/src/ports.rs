@@ -29,9 +29,6 @@ pub trait BlockRepository {
         query: &str,
         limit: u32,
     ) -> impl Future<Output = Result<Vec<Block>, Self::Error>> + Send;
-    fn count_by_kind(
-        &self,
-    ) -> impl Future<Output = Result<Vec<(BlockKind, u32)>, Self::Error>> + Send;
 }
 
 pub trait LinkRepository {

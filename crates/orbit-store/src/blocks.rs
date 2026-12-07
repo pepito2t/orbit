@@ -2,6 +2,9 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{Block, BlockKind, Uuid};
 use sqlx::SqlitePool;
 
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
+
 use crate::codec::{from_millis, parse_uuid, to_millis};
 use crate::StoreError;
 
@@ -41,14 +44,42 @@ impl BlockRow {
     }
 }
 
+/// Lowercase without accents, so "ecole" and "école" both find "École".
+pub(crate) fn fold(text: &str) -> String {
+    text.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect::<String>()
+        .to_lowercase()
+}
+
 /// `%` and `_` typed by the user must match literally, not as LIKE wildcards.
 fn like_pattern(query: &str) -> String {
-    let escaped = query
-        .trim()
+    let escaped = fold(query.trim())
         .replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_");
     format!("%{escaped}%")
+}
+
+/// Fills `search_title` for rows written before migration 0002.
+pub(crate) async fn backfill_search_titles(pool: &SqlitePool) -> Result<(), StoreError> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, title FROM blocks WHERE search_title = '' AND title <> ''")
+            .fetch_all(pool)
+            .await?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let mut transaction = pool.begin().await?;
+    for (id, title) in rows {
+        sqlx::query("UPDATE blocks SET search_title = ? WHERE id = ?")
+            .bind(fold(&title))
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+    }
+    transaction.commit().await?;
+    Ok(())
 }
 
 impl BlockRepository for SqliteBlocks {
@@ -56,12 +87,14 @@ impl BlockRepository for SqliteBlocks {
 
     async fn insert(&self, block: &Block) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO blocks (id, kind, title, created_at, updated_at, archived_at, done_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO blocks
+                 (id, kind, title, search_title, created_at, updated_at, archived_at, done_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(block.id.to_string())
         .bind(block.kind.as_str())
         .bind(&block.title)
+        .bind(fold(&block.title))
         .bind(to_millis(block.created_at))
         .bind(to_millis(block.updated_at))
         .bind(block.archived_at.map(to_millis))
@@ -86,11 +119,12 @@ impl BlockRepository for SqliteBlocks {
     async fn update(&self, block: &Block) -> Result<(), StoreError> {
         let result = sqlx::query(
             "UPDATE blocks
-             SET kind = ?, title = ?, updated_at = ?, archived_at = ?, done_at = ?
+             SET kind = ?, title = ?, search_title = ?, updated_at = ?, archived_at = ?, done_at = ?
              WHERE id = ?",
         )
         .bind(block.kind.as_str())
         .bind(&block.title)
+        .bind(fold(&block.title))
         .bind(to_millis(block.updated_at))
         .bind(block.archived_at.map(to_millis))
         .bind(block.done_at.map(to_millis))
@@ -112,17 +146,34 @@ impl BlockRepository for SqliteBlocks {
     }
 
     async fn list(&self, kind: Option<BlockKind>, limit: u32) -> Result<Vec<Block>, StoreError> {
-        let rows: Vec<BlockRow> = sqlx::query_as(
-            "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
-             FROM blocks
-             WHERE archived_at IS NULL AND (?1 IS NULL OR kind = ?1)
-             ORDER BY updated_at DESC, id DESC
-             LIMIT ?2",
-        )
-        .bind(kind.map(BlockKind::as_str))
-        .bind(limit)
-        .fetch_all(&self.pool)
-        .await?;
+        // Two fixed queries rather than `(? IS NULL OR kind = ?)`, which keeps SQLite off the indexes.
+        let rows: Vec<BlockRow> = match kind {
+            Some(kind) => {
+                sqlx::query_as(
+                    "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+                     FROM blocks
+                     WHERE archived_at IS NULL AND kind = ?
+                     ORDER BY updated_at DESC, id DESC
+                     LIMIT ?",
+                )
+                .bind(kind.as_str())
+                .bind(limit)
+                .fetch_all(&self.pool)
+                .await?
+            }
+            None => {
+                sqlx::query_as(
+                    "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
+                     FROM blocks
+                     WHERE archived_at IS NULL
+                     ORDER BY updated_at DESC, id DESC
+                     LIMIT ?",
+                )
+                .bind(limit)
+                .fetch_all(&self.pool)
+                .await?
+            }
+        };
         rows.into_iter().map(BlockRow::into_block).collect()
     }
 
@@ -130,7 +181,7 @@ impl BlockRepository for SqliteBlocks {
         let rows: Vec<BlockRow> = sqlx::query_as(
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
-             WHERE archived_at IS NULL AND title LIKE ? ESCAPE '\\'
+             WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )
@@ -139,19 +190,5 @@ impl BlockRepository for SqliteBlocks {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(BlockRow::into_block).collect()
-    }
-
-    async fn count_by_kind(&self) -> Result<Vec<(BlockKind, u32)>, StoreError> {
-        let rows: Vec<(String, i64)> =
-            sqlx::query_as("SELECT kind, COUNT(*) FROM blocks GROUP BY kind ORDER BY kind")
-                .fetch_all(&self.pool)
-                .await?;
-        rows.into_iter()
-            .map(|(kind, count)| {
-                let count = u32::try_from(count)
-                    .map_err(|_| StoreError::Corrupt(format!("count {count}")))?;
-                Ok((kind.parse()?, count))
-            })
-            .collect()
     }
 }

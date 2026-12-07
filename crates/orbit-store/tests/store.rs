@@ -52,17 +52,6 @@ async fn update_of_missing_block_fails() {
 }
 
 #[tokio::test]
-async fn counts_blocks_by_kind() {
-    let store = store().await;
-    insert_block(&store, BlockKind::Doc, "a").await;
-    insert_block(&store, BlockKind::Doc, "b").await;
-    insert_block(&store, BlockKind::Task, "c").await;
-
-    let counts = store.blocks().count_by_kind().await.unwrap();
-    assert_eq!(counts, vec![(BlockKind::Doc, 2), (BlockKind::Task, 1)]);
-}
-
-#[tokio::test]
 async fn links_are_readable_from_both_ends() {
     let store = store().await;
     let doc = insert_block(&store, BlockKind::Doc, "Plan").await;
@@ -222,8 +211,8 @@ async fn file_database_uses_wal() {
     drop(store);
 
     let reopened = Store::open(&path).await.unwrap();
-    let counts = reopened.blocks().count_by_kind().await.unwrap();
-    assert_eq!(counts, vec![(BlockKind::Doc, 1)]);
+    let blocks = reopened.blocks().list(None, 10).await.unwrap();
+    assert_eq!(blocks.len(), 1);
 
     drop(reopened);
     std::fs::remove_dir_all(&dir).ok();
@@ -273,4 +262,62 @@ async fn title_search_is_case_insensitive_and_literal() {
     assert_eq!(found("launch plan").await, vec![plan.id]);
     assert_eq!(found("0%").await, vec![percent.id]);
     assert_eq!(found("e_c").await, vec![underscore.id]);
+}
+
+#[tokio::test]
+async fn title_search_ignores_accents_and_case() {
+    let store = store().await;
+    let mut school = insert_block(&store, BlockKind::Doc, "École d'été").await;
+    insert_block(&store, BlockKind::Doc, "Ecosystème").await;
+
+    for query in ["école", "ECOLE", "ecole d'ete"] {
+        let found = store.blocks().search_title(query, 10).await.unwrap();
+        assert_eq!(
+            found.iter().map(|b| b.id).collect::<Vec<_>>(),
+            vec![school.id],
+            "{query}"
+        );
+    }
+
+    school.rename("Réunion", now());
+    store.blocks().update(&school).await.unwrap();
+    let found = store.blocks().search_title("reunion", 10).await.unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(store
+        .blocks()
+        .search_title("ecole", 10)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn reopening_backfills_search_titles_of_older_rows() {
+    let dir = std::env::temp_dir().join(format!("orbit-backfill-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("orbit.db");
+    let store = Store::open(&path).await.unwrap();
+    insert_block(&store, BlockKind::Doc, "Évaluation").await;
+    drop(store);
+
+    // Simulates a row written before migration 0002 added the folded column.
+    let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE blocks SET search_title = ''")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+
+    let reopened = Store::open(&path).await.unwrap();
+    let found = reopened
+        .blocks()
+        .search_title("evaluation", 10)
+        .await
+        .unwrap();
+    assert_eq!(found.len(), 1);
+
+    drop(reopened);
+    std::fs::remove_dir_all(&dir).ok();
 }
