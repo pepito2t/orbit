@@ -4,6 +4,7 @@
 
 mod diff;
 mod graph;
+mod ops;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,9 @@ use std::time::Duration;
 
 pub use diff::{parse_diff, partial_patch, FileDiff, Hunk, Line, LineKind};
 pub use graph::{lanes, GraphRow};
+pub use ops::{
+    is_commit_id, parse_blame, valid_ref_name, BlameLine, Operation, Outcome, Stash, Tag,
+};
 
 /// Network operations (fetch, pull, push) give up after this.
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -64,6 +68,7 @@ pub struct Status {
     pub ahead: u32,
     pub behind: u32,
     pub files: Vec<FileStatus>,
+    pub operation: Option<Operation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,13 +235,15 @@ impl Repo {
     }
 
     pub fn status(&self) -> Result<Status, GitError> {
-        parse_status(&self.git(&[
+        let mut status = parse_status(&self.git(&[
             "status",
             "--porcelain=v2",
             "--branch",
             "-z",
             "--untracked-files=all",
-        ])?)
+        ])?)?;
+        status.operation = self.operation()?;
+        Ok(status)
     }
 
     /// Newest first, branches drawn in topological order. `all`: every branch, not only HEAD.
@@ -253,14 +260,7 @@ impl Repo {
         if all {
             args.push("--all");
         }
-        // An empty repository has no HEAD yet: no history.
-        match self.git(&args) {
-            Ok(output) => parse_log(&output),
-            Err(GitError::Failed { message }) if message.contains("does not have any commits") => {
-                Ok(Vec::new())
-            }
-            Err(error) => Err(error),
-        }
+        self.read_log(&args)
     }
 
     /// The changes of one file: staged (index vs HEAD) or not (work tree vs index). An
@@ -301,6 +301,7 @@ impl Repo {
 
     /// Every file changed by a commit.
     pub fn commit_diff(&self, id: &str) -> Result<Vec<FileDiff>, GitError> {
+        ops::check_id(id)?;
         Ok(parse_diff(&self.git(&[
             "show",
             "--no-color",
@@ -391,18 +392,6 @@ impl Repo {
         git_at(&self.root, &args, Some(message)).map(drop)
     }
 
-    pub fn checkout(&self, branch: &str) -> Result<(), GitError> {
-        self.git(&["switch", branch]).map(drop)
-    }
-
-    pub fn create_branch(&self, name: &str, start: Option<&str>) -> Result<(), GitError> {
-        let mut args = vec!["switch", "--create", name];
-        if let Some(start) = start {
-            args.push(start);
-        }
-        self.git(&args).map(drop)
-    }
-
     pub fn fetch(&self) -> Result<(), GitError> {
         network(&self.root, &["fetch", "--all", "--prune"])
     }
@@ -438,6 +427,8 @@ fn command(at: &Path, args: &[&str]) -> Command {
         .env("GIT_TERMINAL_PROMPT", "0")
         // Reading status must not take the index lock from the user's own git.
         .env("GIT_OPTIONAL_LOCKS", "0")
+        // No editor can open here: a merge or `--continue` keeps the message git prepared.
+        .env("GIT_EDITOR", "true")
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use orbit_git::{lanes, Repo};
+use orbit_git::{lanes, Operation, Outcome, Repo};
 
 fn sh(at: &Path, args: &[&str]) -> String {
     let output = Command::new("git")
@@ -51,6 +51,7 @@ fn repo() -> PathBuf {
     sh(&dir, &["config", "user.name", "Test"]);
     sh(&dir, &["config", "user.email", "test@orbit.test"]);
     sh(&dir, &["config", "commit.gpgsign", "false"]);
+    sh(&dir, &["config", "tag.gpgsign", "false"]);
     std::fs::write(dir.join("plan.md"), "un\ndeux\nquatre\n").unwrap();
     sh(&dir, &["add", "plan.md"]);
     sh(&dir, &["commit", "--quiet", "-m", "Premier"]);
@@ -255,4 +256,293 @@ fn unstages_part_of_a_new_file() {
     let staged = git.diff("notes.md", true, false).unwrap();
     git.apply_to_index(&staged, 0, &[1], true).unwrap();
     assert_eq!(sh(&dir, &["show", ":notes.md"]), "a\nc\n");
+}
+
+fn commit_file(git: &Repo, dir: &Path, file: &str, text: &str, message: &str) {
+    std::fs::write(dir.join(file), text).unwrap();
+    git.stage(&[file]).unwrap();
+    git.commit(message, false, false).unwrap();
+}
+
+fn head(dir: &Path) -> String {
+    sh(dir, &["rev-parse", "HEAD"]).trim().to_owned()
+}
+
+#[test]
+fn creates_renames_switches_and_deletes_branches() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    git.create_branch("feature", None).unwrap();
+    commit_file(&git, &dir, "f.md", "f\n", "Feature");
+    git.checkout("main").unwrap();
+    git.rename_branch("feature", "feature/sync").unwrap();
+    let names: Vec<String> = git
+        .branches()
+        .unwrap()
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    assert!(names.contains(&"feature/sync".to_owned()) && !names.contains(&"feature".to_owned()));
+
+    // Not merged: refused without force, then deleted with it.
+    assert!(git.delete_branch("feature/sync", false).is_err());
+    git.delete_branch("feature/sync", true).unwrap();
+    assert!(!git
+        .branches()
+        .unwrap()
+        .iter()
+        .any(|b| b.name == "feature/sync"));
+
+    for bad in ["-D", "x..y", "--orphan"] {
+        assert!(git.create_branch(bad, None).is_err(), "{bad}");
+        assert!(git.checkout(bad).is_err(), "{bad}");
+        assert!(git.delete_branch(bad, true).is_err(), "{bad}");
+    }
+    assert!(git.rename_branch("main", "-f").is_err());
+}
+
+#[test]
+fn checking_out_a_remote_branch_creates_a_tracking_branch() {
+    let remote = temp("remote");
+    sh(
+        &remote,
+        &["init", "--quiet", "--bare", "--initial-branch=main"],
+    );
+    let dir = repo();
+    sh(&dir, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    sh(
+        &dir,
+        &["push", "--quiet", "origin", "main:main", "main:topic"],
+    );
+    let git = Repo::open(&dir).unwrap();
+    git.fetch().unwrap();
+    assert_eq!(git.remotes().unwrap(), ["origin"]);
+    git.checkout("origin/topic").unwrap();
+    let status = git.status().unwrap();
+    assert_eq!(status.branch.as_deref(), Some("topic"));
+    assert_eq!(status.upstream.as_deref(), Some("origin/topic"));
+}
+
+#[test]
+fn discards_tracked_and_untracked_changes_but_keeps_the_index() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    std::fs::write(dir.join("plan.md"), "staged\n").unwrap();
+    git.stage(&["plan.md"]).unwrap();
+    std::fs::write(dir.join("plan.md"), "staged\nthen more\n").unwrap();
+    std::fs::write(dir.join("new.md"), "draft\n").unwrap();
+    git.discard(&["plan.md", "new.md"]).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("plan.md")).unwrap(),
+        "staged\n"
+    );
+    assert!(!dir.join("new.md").exists());
+    let status = git.status().unwrap();
+    assert_eq!(status.files.len(), 1);
+    assert!(status.files[0].staged.is_some() && status.files[0].unstaged.is_none());
+}
+
+#[test]
+fn stashes_push_apply_pop_and_drop() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    std::fs::write(dir.join("plan.md"), "changed\n").unwrap();
+    std::fs::write(dir.join("new.md"), "new\n").unwrap();
+    git.stash_push("Work in progress").unwrap();
+    assert!(git.status().unwrap().files.is_empty(), "clean after stash");
+    let stashes = git.stashes().unwrap();
+    assert_eq!(stashes.len(), 1);
+    assert_eq!(stashes[0].index, 0);
+    assert!(
+        stashes[0].message.contains("Work in progress"),
+        "{}",
+        stashes[0].message
+    );
+    let shown = git.stash_diff(0).unwrap();
+    assert!(
+        shown.iter().any(|file| file.path == "new.md"),
+        "untracked files kept"
+    );
+
+    git.stash_apply(0, false).unwrap();
+    assert!(dir.join("new.md").exists());
+    assert_eq!(git.stashes().unwrap().len(), 1, "apply keeps the stash");
+    git.discard(&["plan.md", "new.md"]).unwrap();
+    git.stash_apply(0, true).unwrap();
+    assert!(git.stashes().unwrap().is_empty(), "pop drops it");
+
+    git.stash_push("").unwrap();
+    git.stash_drop(0).unwrap();
+    assert!(git.stashes().unwrap().is_empty());
+    assert!(
+        git.status().unwrap().files.is_empty(),
+        "drop changes nothing on disk"
+    );
+}
+
+#[test]
+fn creates_lists_and_deletes_tags() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    let first = head(&dir);
+    commit_file(&git, &dir, "b.md", "b\n", "Second");
+    git.create_tag("v1", &first, "").unwrap();
+    git.create_tag("v2", &head(&dir), "Release 2\n\nNotes")
+        .unwrap();
+    let tags = git.tags().unwrap();
+    let v1 = tags.iter().find(|tag| tag.name == "v1").unwrap();
+    let v2 = tags.iter().find(|tag| tag.name == "v2").unwrap();
+    assert_eq!(v1.commit, first);
+    assert_eq!(
+        v2.commit,
+        head(&dir),
+        "an annotated tag points to its commit"
+    );
+    assert_eq!(v2.message, "Release 2");
+    git.delete_tag("v1").unwrap();
+    assert_eq!(git.tags().unwrap().len(), 1);
+    assert!(git.create_tag("-f", &first, "").is_err());
+    assert!(git.create_tag("v3", "HEAD", "").is_err(), "ids only");
+}
+
+#[test]
+fn searches_history_by_message_author_and_id() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    git.create_branch("side", None).unwrap();
+    commit_file(&git, &dir, "s.md", "s\n", "Fix the Sync loop");
+    git.checkout("main").unwrap();
+    let by_message = git.search("sync", 50).unwrap();
+    assert_eq!(by_message.len(), 1, "every branch is searched, any case");
+    assert_eq!(by_message[0].subject, "Fix the Sync loop");
+    assert_eq!(git.search("test", 50).unwrap().len(), 2, "author");
+    let id = by_message[0].id[..8].to_owned();
+    assert_eq!(git.search(&id, 50).unwrap()[0].subject, "Fix the Sync loop");
+    assert!(
+        git.search("--all", 50).unwrap().is_empty(),
+        "a query is never an option"
+    );
+    assert!(git.search("  ", 50).unwrap().is_empty());
+}
+
+#[test]
+fn compares_two_commits_and_blames_lines() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    let first = head(&dir);
+    sh(&dir, &["config", "user.name", "Camille"]);
+    commit_file(&git, &dir, "plan.md", "un\ndeux\ntrois\nquatre\n", "Trois");
+    commit_file(&git, &dir, "other.md", "o\n", "Other");
+    let changes = git.compare(&first, &head(&dir)).unwrap();
+    let paths: Vec<&str> = changes.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["other.md", "plan.md"]);
+    assert!(git.compare("HEAD~1", &first).is_err(), "ids only");
+
+    let blame = git.blame("plan.md", None).unwrap();
+    assert_eq!(blame.len(), 4);
+    assert_eq!(
+        (blame[0].author.as_str(), blame[0].text.as_str()),
+        ("Test", "un")
+    );
+    assert_eq!(
+        (blame[2].author.as_str(), blame[2].summary.as_str()),
+        ("Camille", "Trois")
+    );
+    let then = git.blame("plan.md", Some(&first)).unwrap();
+    assert_eq!(then.len(), 3);
+}
+
+#[test]
+fn cherry_picks_and_reverts() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    git.create_branch("side", None).unwrap();
+    commit_file(&git, &dir, "s.md", "s\n", "Side work");
+    let side = head(&dir);
+    git.checkout("main").unwrap();
+    assert_eq!(git.cherry_pick(&side).unwrap(), Outcome::Done);
+    assert!(dir.join("s.md").exists());
+    assert_eq!(git.revert(&head(&dir)).unwrap(), Outcome::Done);
+    assert!(!dir.join("s.md").exists());
+    assert!(git.cherry_pick("--abort").is_err());
+}
+
+/// `main` and `side` both rewrite line 2 of plan.md.
+fn diverged() -> (PathBuf, Repo) {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    git.create_branch("side", None).unwrap();
+    commit_file(&git, &dir, "plan.md", "un\nSIDE\nquatre\n", "Side");
+    git.checkout("main").unwrap();
+    commit_file(&git, &dir, "plan.md", "un\nMAIN\nquatre\n", "Main");
+    (dir, git)
+}
+
+#[test]
+fn a_merge_stops_on_conflicts_then_continues() {
+    let (dir, git) = diverged();
+    assert_eq!(git.merge("side").unwrap(), Outcome::Conflicts);
+    let status = git.status().unwrap();
+    assert_eq!(status.operation, Some(Operation::Merge));
+    assert!(status
+        .files
+        .iter()
+        .any(|file| file.conflicted && file.path == "plan.md"));
+    assert!(git.rebase("side").is_err(), "one operation at a time");
+
+    std::fs::write(dir.join("plan.md"), "un\nBOTH\nquatre\n").unwrap();
+    git.stage(&["plan.md"]).unwrap();
+    assert_eq!(git.continue_operation().unwrap(), Outcome::Done);
+    assert_eq!(git.status().unwrap().operation, None);
+    let log = git.log(1, false).unwrap();
+    assert_eq!(log[0].parents.len(), 2, "a merge commit, without an editor");
+}
+
+#[test]
+fn a_clean_merge_creates_a_merge_commit_without_an_editor() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    git.create_branch("side", None).unwrap();
+    commit_file(&git, &dir, "s.md", "s\n", "Side");
+    git.checkout("main").unwrap();
+    commit_file(&git, &dir, "m.md", "m\n", "Main");
+    assert_eq!(git.merge("side").unwrap(), Outcome::Done);
+    assert_eq!(git.log(1, false).unwrap()[0].parents.len(), 2);
+}
+
+#[test]
+fn a_rebase_stops_on_conflicts_and_aborts() {
+    let (dir, git) = diverged();
+    let before = head(&dir);
+    assert_eq!(git.rebase("side").unwrap(), Outcome::Conflicts);
+    assert_eq!(git.status().unwrap().operation, Some(Operation::Rebase));
+    git.abort_operation().unwrap();
+    assert_eq!(git.status().unwrap().operation, None);
+    assert_eq!(head(&dir), before);
+    assert!(git.abort_operation().is_err(), "nothing left to abort");
+}
+
+#[test]
+fn a_rebase_continues_after_resolution() {
+    let (dir, git) = diverged();
+    assert_eq!(git.rebase("side").unwrap(), Outcome::Conflicts);
+    std::fs::write(dir.join("plan.md"), "un\nBOTH\nquatre\n").unwrap();
+    git.stage(&["plan.md"]).unwrap();
+    assert_eq!(git.continue_operation().unwrap(), Outcome::Done);
+    let log = git.log(3, false).unwrap();
+    assert_eq!(log[0].subject, "Main");
+    assert_eq!(log[1].subject, "Side");
+}
+
+#[test]
+fn a_conflicting_cherry_pick_stops_then_aborts() {
+    let (dir, git) = diverged();
+    let side = sh(&dir, &["rev-parse", "side"]).trim().to_owned();
+    assert_eq!(git.cherry_pick(&side).unwrap(), Outcome::Conflicts);
+    assert_eq!(git.status().unwrap().operation, Some(Operation::CherryPick));
+    git.abort_operation().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("plan.md")).unwrap(),
+        "un\nMAIN\nquatre\n"
+    );
 }
