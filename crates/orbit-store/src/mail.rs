@@ -317,6 +317,35 @@ async fn refresh_read_state(
     Ok(())
 }
 
+/// A message moved back to the inbox from another device (or restored from the trash) brings
+/// its conversation back there, unless Orbit still has a change of its own to send for it.
+async fn back_in_inbox(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<(), StoreError> {
+    let thread: Option<(String,)> = sqlx::query_as(
+        "SELECT m.thread_id FROM mail_messages m
+         JOIN mail_folders f ON f.account_id = m.account_id AND f.role = 'inbox'
+         WHERE m.id = ?1 AND m.folder = f.name
+           AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1)",
+    )
+    .bind(message)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((thread,)) = thread else {
+        return Ok(());
+    };
+    sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
+        .bind(&thread)
+        .execute(&mut **transaction)
+        .await?;
+    sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
+        .bind(&thread)
+        .execute(&mut **transaction)
+        .await?;
+    Ok(())
+}
+
 /// Hides the conversation as trashed, remembering whether it was archived. `false` if unknown.
 async fn mark_trashed(
     transaction: &mut Transaction<'_, Sqlite>,
@@ -559,17 +588,17 @@ impl SqliteMail {
         let mut transaction = self.pool.begin().await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
-            let existing: Option<(String,)> = sqlx::query_as(
-                "SELECT id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+            let existing: Option<(String, Option<String>)> = sqlx::query_as(
+                "SELECT id, folder FROM mail_messages WHERE account_id = ? AND message_id = ?",
             )
             .bind(&account_text)
             .bind(message_id)
             .fetch_optional(&mut *transaction)
             .await?;
-            if let Some((id,)) = existing {
+            if let Some((id, folder)) = existing {
                 // Seen again in a synced folder (moved back, or the sent copy got its UID).
                 if mail.uid.is_some() {
-                    sqlx::query(
+                    let updated = sqlx::query(
                         "UPDATE mail_messages SET folder = ?, uid = ?
                          WHERE id = ? AND NOT EXISTS (SELECT 1 FROM mail_messages
                              WHERE account_id = ? AND folder = ? AND uid = ?)",
@@ -582,6 +611,9 @@ impl SqliteMail {
                     .bind(mail.uid)
                     .execute(&mut *transaction)
                     .await?;
+                    if updated.rows_affected() > 0 && folder != mail.folder {
+                        back_in_inbox(&mut transaction, &id).await?;
+                    }
                 }
                 transaction.commit().await?;
                 return Ok(None);

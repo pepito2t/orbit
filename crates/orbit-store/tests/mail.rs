@@ -805,3 +805,71 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
     assert!(store.mail().pending(account).await.unwrap().is_empty());
     assert_eq!(inbox(true).await, 1);
 }
+
+#[tokio::test]
+async fn mail_moved_back_to_the_inbox_elsewhere_brings_its_thread_back() {
+    let (store, account) = setup().await;
+    with_trash_folder(&store, account).await;
+    let ingest = |message: IncomingMail| {
+        let store = store.clone();
+        async move { store.mail().ingest(account, &message).await.unwrap() }
+    };
+    let shown = |archived| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .threads("signal", archived, None, 10)
+                .await
+                .unwrap()
+                .len()
+        }
+    };
+    let archived = ingest(mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let sent = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .finish_pending(&sent, Some("Archive"))
+        .await
+        .unwrap();
+    let trashed = ingest(mail(2, "b@x", "b@x", "ana@x.com", 0))
+        .await
+        .unwrap()
+        .thread_id;
+    store.mail().trash_thread(trashed).await.unwrap();
+    let sent = store.mail().pending(account).await.unwrap().remove(0);
+    store
+        .mail()
+        .finish_pending(&sent, Some("Trash"))
+        .await
+        .unwrap();
+    assert_eq!(shown(false).await, 0);
+
+    // Both read already, so only the move back can bring them to the inbox.
+    let mut back = mail(10, "a@x", "a@x", "camille@x.com", 0);
+    back.seen = true;
+    assert!(ingest(back).await.is_none());
+    let mut restored = mail(11, "b@x", "b@x", "ana@x.com", 0);
+    restored.seen = true;
+    assert!(ingest(restored).await.is_none());
+    assert_eq!(shown(false).await, 2);
+
+    // Archived in Orbit, not sent yet: a new listing of the same inbox mail leaves it archived.
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let mut again = mail(12, "a@x", "a@x", "camille@x.com", 0);
+    again.seen = true;
+    ingest(again).await;
+    assert_eq!(shown(true).await, 1);
+}
