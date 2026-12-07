@@ -169,6 +169,11 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Coffres Markdown (Obsidian, ZenNotes…) : monter un ou plusieurs dossiers `.md` ; chaque fichier devient un block Doc, les `[[wikiliens]]` deviennent des Links (backlinks), l'édition dans Orbit réécrit le fichier, les modifications externes sont détectées (watcher). Le fichier reste la source de vérité pour ces docs.
 - ✅ Critère : mentionner une tâche dans un doc fait apparaître le doc dans les References de la tâche, et le statut de la tâche se met à jour en direct dans la pill. Un coffre Obsidian existant s'ouvre, ses wikiliens apparaissent en backlinks, et une modification faite dans Obsidian apparaît dans Orbit.
 
+### Transverse — Réglages et serveur MCP (livrés en Phase 2)
+
+- Réglages (`⌘,`) : thème clair / sombre / système, raccourcis reconfigurables, coffres Markdown, connexion Claude (MCP), données. Chaque phase y ajoute sa section (comptes mail, calendriers, forges, fournisseurs LLM).
+- Serveur MCP intégré au binaire (`--mcp --db <base>`) : recherche, lecture, création et mise à jour de tâches et de docs (ADR 0010).
+
 ### Phase 3 — Sync multi-appareils
 
 - Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS, auth OIDC.
@@ -196,9 +201,10 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 ### Phase 6 — Calendrier
 
-- Multi-comptes : Google, Microsoft, CalDAV (Infomaniak, iCloud, Nextcloud…). Identifiants et jetons dans le trousseau OS.
+- Multi-comptes : plusieurs comptes Google (OAuth), Microsoft, CalDAV (Infomaniak, iCloud, Nextcloud…). Identifiants et jetons dans le trousseau OS.
 - Vues jour / semaine / mois, agenda « à venir » dans la sidebar, création et modification d'événements, invitations (accepter / refuser).
-- Événements = blocks : mentionnables, liables aux docs, tâches et mails ; rappels via le centre de notifications.
+- Événements = blocks : mentionnables, liables aux docs, tâches et mails.
+- Rappels : notification OS et dans le centre de notifications avant chaque événement (délai par défaut réglable, par compte et par événement), avec un bouton pour rejoindre la visio.
 - ✅ Critère : un compte Google et un compte CalDAV affichés ensemble ; un événement créé dans Orbit apparaît chez le fournisseur et inversement.
 
 ### Phase 7 — Forges Git (GitHub / GitLab)
@@ -215,7 +221,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Client LLM multi-fournisseurs en streaming (Anthropic, compatibles OpenAI dont OpenCode Zen, Ollama…) ; clés dans le trousseau ; fournisseur et modèle configurables par agent.
 - Outils exposés à l'agent : search, read_block, create_task, update_task, create_doc, draft_email (jamais d'envoi sans confirmation), list_backlinks.
 - Les chats d'agent sont des blocks (cherchables, mentionnables).
-- Serveur MCP (orbit-mcp) exposant les mêmes outils, pour brancher Claude Code, opencode ou d'autres clients sur le workspace.
+- Serveur MCP : déjà livré dès la Phase 2 (ADR 0010) ; cette phase y ajoute les outils mail, calendrier et agents.
 - ✅ Critère : « Résume les mails de la semaine de X et crée les tâches correspondantes » fonctionne de bout en bout, avec confirmation avant écriture.
 
 ### Backlog (ne pas implémenter sans demande)

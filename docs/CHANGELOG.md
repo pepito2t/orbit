@@ -18,6 +18,12 @@ Livré :
 - Mentions vivantes, liens remplacés dans la même transaction que le contenu, panneau Références (ADR 0008).
 - Coffres Markdown avec watcher, écriture atomique, conflits détectés (ADR 0009).
 - Recherche insensible aux accents, listes jusqu'à 10 000 blocks, erreurs de démarrage affichées (audit).
+- Notes de coffre avec frontmatter, callouts, embeds, maths… ouvertes en lecture seule (Orbit ne les réécrit jamais de façon approximative) ; date du fichier vérifiée avant chaque écriture.
+
+### En plus : Réglages et serveur MCP
+
+8. `⌘,` ouvre les Réglages : thème (système possible), raccourcis (Modifier → tape la combinaison ; conflits refusés), coffres, Données.
+9. Réglages → Claude (MCP) : copie la commande `claude mcp add …` dans un terminal. Claude peut alors chercher, lire, créer et mettre à jour tes tâches et docs ; les changements apparaissent dans Orbit en quelques secondes.
 
 ## Phase 1 — Shell keyboard-first
 

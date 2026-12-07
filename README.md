@@ -31,6 +31,16 @@ pnpm test                       # vitest
 pnpm bindings                   # régénère apps/desktop/src/bindings.ts
 ```
 
+## Claude (MCP)
+
+Orbit inclut un serveur MCP. Le plus simple : Réglages → Claude (MCP) → copier la commande. À la main :
+
+```bash
+claude mcp add orbit --scope user -- /chemin/vers/orbit-desktop --mcp --db "$HOME/Library/Application Support/dev.orbit.workspace/orbit.db"
+```
+
+Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`.
+
 ## Raccourcis
 
 `⌘` = Ctrl hors macOS. `?` dans l'app affiche la liste complète.
@@ -48,6 +58,7 @@ pnpm bindings                   # régénère apps/desktop/src/bindings.ts
 | `⇧H` / `⇧L` | Split de gauche / de droite |
 | `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
 | `⌘B` | Afficher / masquer la sidebar |
+| `⌘,` | Réglages (raccourcis modifiables) |
 | `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
 | `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |
 | `Entrée` (sur le titre) | Renommer |
