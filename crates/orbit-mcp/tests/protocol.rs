@@ -60,7 +60,10 @@ impl Client {
 }
 
 async fn connect() -> Client {
-    let store = Store::in_memory().await.unwrap();
+    connect_to(Store::in_memory().await.unwrap()).await
+}
+
+async fn connect_to(store: Store) -> Client {
     let (client_side, server_side) = tokio::io::duplex(64 * 1024);
     tokio::spawn(async move {
         let running = OrbitServer::new(store).serve(server_side).await.unwrap();
@@ -214,4 +217,36 @@ async fn explains_bad_input_instead_of_failing_silently() {
         .await
         .unwrap_err();
     assert!(error.contains("YYYY-MM-DD"), "{error}");
+}
+
+#[tokio::test]
+async fn mail_is_never_shared() {
+    use orbit_core::ports::BlockRepository;
+    let store = Store::in_memory().await.unwrap();
+    let mail = orbit_core::Block::new(
+        orbit_core::BlockKind::MailThread,
+        "Salaire confidentiel",
+        orbit_core::OffsetDateTime::now_utc(),
+    );
+    store.blocks().insert(&mail).await.unwrap();
+    let mut client = connect_to(store).await;
+
+    let recent = client
+        .call("search_blocks", json!({"query": ""}))
+        .await
+        .unwrap();
+    assert_eq!(recent, json!([]));
+    let found = client
+        .call("search_blocks", json!({"query": "salaire"}))
+        .await
+        .unwrap();
+    assert_eq!(found, json!([]));
+    let by_kind = client
+        .call("search_blocks", json!({"query": "", "kind": "mail_thread"}))
+        .await;
+    assert!(by_kind.unwrap_err().contains("not shared"));
+    let read = client
+        .call("read_block", json!({"id": mail.id.to_string()}))
+        .await;
+    assert!(read.unwrap_err().contains("not shared"));
 }

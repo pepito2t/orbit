@@ -328,6 +328,13 @@ impl OrbitServer {
     }
 }
 
+/// Mail stays on this machine: Claude never reads it through MCP.
+fn is_private(kind: BlockKind) -> bool {
+    matches!(kind, BlockKind::MailThread | BlockKind::Mail)
+}
+
+const PRIVATE_MAIL: &str = "mail is not shared with MCP clients";
+
 #[tool_router(router = tool_router)]
 impl OrbitServer {
     #[tool(
@@ -344,6 +351,9 @@ impl OrbitServer {
             .as_deref()
             .map(|kind| parse_choice::<BlockKind>("kind", kind, KINDS))
             .transpose()?;
+        if kind.is_some_and(is_private) {
+            return Err(PRIVATE_MAIL.into());
+        }
         let blocks = if args.query.trim().is_empty() {
             self.store.blocks().list(kind, limit).await.map_err(fail)?
         } else {
@@ -359,7 +369,11 @@ impl OrbitServer {
                 .take(limit as usize)
                 .collect()
         };
-        json(&self.summaries(blocks).await?)
+        let shared = blocks
+            .into_iter()
+            .filter(|block| !is_private(block.kind))
+            .collect();
+        json(&self.summaries(shared).await?)
     }
 
     #[tool(
@@ -369,6 +383,9 @@ impl OrbitServer {
     pub async fn read_block(&self, Parameters(args): Parameters<IdArgs>) -> Result<String, String> {
         let id = parse_id(&args.id)?;
         let summary = self.summary(id).await?;
+        if is_private(summary.block.kind) {
+            return Err(PRIVATE_MAIL.into());
+        }
         let markdown = self.markdown_of(id).await?;
         let backlinks = self.store.links().backlinks(id).await.map_err(fail)?;
         let outgoing = self.store.links().outgoing(id).await.map_err(fail)?;
@@ -386,7 +403,7 @@ impl OrbitServer {
         let describe = |id: Uuid, context: String| {
             related
                 .iter()
-                .find(|block| block.id == id)
+                .find(|block| block.id == id && !is_private(block.kind))
                 .map(|block| LinkOut {
                     id,
                     kind: block.kind,
