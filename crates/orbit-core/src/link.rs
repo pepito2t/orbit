@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::CoreError;
@@ -11,7 +11,8 @@ pub struct Link {
     pub source: Uuid,
     pub target: Uuid,
     pub context: String,
-    pub created_at: DateTime<Utc>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
 }
 
 impl Link {
@@ -19,7 +20,7 @@ impl Link {
         source: Uuid,
         target: Uuid,
         context: impl Into<String>,
-        now: DateTime<Utc>,
+        now: OffsetDateTime,
     ) -> Result<Self, CoreError> {
         if source == target {
             return Err(CoreError::SelfLink);
@@ -40,12 +41,20 @@ mod tests {
     #[test]
     fn rejects_self_links() {
         let id = Uuid::now_v7();
-        assert_eq!(Link::new(id, id, "", Utc::now()), Err(CoreError::SelfLink));
+        assert_eq!(
+            Link::new(id, id, "", OffsetDateTime::now_utc()),
+            Err(CoreError::SelfLink)
+        );
     }
 
     #[test]
     fn keeps_mention_context() {
-        let link = Link::new(Uuid::now_v7(), Uuid::now_v7(), "see @task", Utc::now());
+        let link = Link::new(
+            Uuid::now_v7(),
+            Uuid::now_v7(),
+            "see @task",
+            OffsetDateTime::now_utc(),
+        );
         assert_eq!(link.map(|l| l.context), Ok("see @task".to_owned()));
     }
 }

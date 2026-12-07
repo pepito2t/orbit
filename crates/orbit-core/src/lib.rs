@@ -13,5 +13,5 @@ pub use link::Link;
 pub use property::{Property, PropertyValue};
 pub use tag::Tag;
 
-pub use chrono::{DateTime, Utc};
+pub use time::OffsetDateTime;
 pub use uuid::Uuid;

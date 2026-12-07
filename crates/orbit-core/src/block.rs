@@ -1,8 +1,8 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::CoreError;
@@ -67,15 +67,19 @@ pub struct Block {
     pub id: Uuid,
     pub kind: BlockKind,
     pub title: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub archived_at: Option<DateTime<Utc>>,
-    pub done_at: Option<DateTime<Utc>>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub updated_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub archived_at: Option<OffsetDateTime>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub done_at: Option<OffsetDateTime>,
 }
 
 impl Block {
     /// UUID v7 ids sort by creation time, so lists ordered by id are chronological.
-    pub fn new(kind: BlockKind, title: impl Into<String>, now: DateTime<Utc>) -> Self {
+    pub fn new(kind: BlockKind, title: impl Into<String>, now: OffsetDateTime) -> Self {
         Self {
             id: Uuid::now_v7(),
             kind,
@@ -87,27 +91,27 @@ impl Block {
         }
     }
 
-    pub fn rename(&mut self, title: impl Into<String>, now: DateTime<Utc>) {
+    pub fn rename(&mut self, title: impl Into<String>, now: OffsetDateTime) {
         self.title = title.into();
         self.updated_at = now;
     }
 
-    pub fn archive(&mut self, now: DateTime<Utc>) {
+    pub fn archive(&mut self, now: OffsetDateTime) {
         self.archived_at.get_or_insert(now);
         self.updated_at = now;
     }
 
-    pub fn unarchive(&mut self, now: DateTime<Utc>) {
+    pub fn unarchive(&mut self, now: OffsetDateTime) {
         self.archived_at = None;
         self.updated_at = now;
     }
 
-    pub fn mark_done(&mut self, now: DateTime<Utc>) {
+    pub fn mark_done(&mut self, now: OffsetDateTime) {
         self.done_at.get_or_insert(now);
         self.updated_at = now;
     }
 
-    pub fn reopen(&mut self, now: DateTime<Utc>) {
+    pub fn reopen(&mut self, now: OffsetDateTime) {
         self.done_at = None;
         self.updated_at = now;
     }
@@ -123,7 +127,7 @@ impl Block {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Duration;
+    use time::Duration;
 
     use super::*;
 
@@ -140,7 +144,7 @@ mod tests {
 
     #[test]
     fn ids_are_ordered_by_creation() {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let first = Block::new(BlockKind::Doc, "a", now);
         let second = Block::new(BlockKind::Doc, "b", now);
         assert!(first.id < second.id);
@@ -149,7 +153,7 @@ mod tests {
 
     #[test]
     fn archive_keeps_the_first_timestamp() {
-        let t0 = Utc::now();
+        let t0 = OffsetDateTime::now_utc();
         let t1 = t0 + Duration::minutes(1);
         let mut block = Block::new(BlockKind::Mail, "hello", t0);
 
@@ -164,7 +168,7 @@ mod tests {
 
     #[test]
     fn done_and_reopen_toggle_done_at() {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let mut task = Block::new(BlockKind::Task, "ship", now);
         assert!(!task.is_done());
 
@@ -177,7 +181,7 @@ mod tests {
 
     #[test]
     fn rename_bumps_updated_at() {
-        let t0 = Utc::now();
+        let t0 = OffsetDateTime::now_utc();
         let t1 = t0 + Duration::seconds(5);
         let mut doc = Block::new(BlockKind::Doc, "draft", t0);
         doc.rename("final", t1);

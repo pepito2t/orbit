@@ -16,7 +16,7 @@ Local-first : toute la donnée vit dans une base SQLite par utilisateur (`<app_d
 | Mode | WAL, `synchronous = NORMAL`, `foreign_keys = ON`, `busy_timeout` 5 s | Lectures concurrentes pendant les écritures |
 | Tables | `STRICT` ; jointures en `WITHOUT ROWID` | Types vérifiés par SQLite |
 | UUID | `TEXT` (v7) | Lisible au debug ; v7 trie dans l'ordre de création |
-| Dates | `INTEGER` en millisecondes Unix | Tri et comparaison simples ; la précision sous la milliseconde est perdue |
+| Dates | `INTEGER` en millisecondes Unix ; côté Rust `time::OffsetDateTime` (UTC), sérialisé en RFC 3339 | Tri et comparaison simples ; la précision sous la milliseconde est perdue. `chrono` écarté : non maintenu (RUSTSEC-2026-0543) |
 | Propriétés | `value` = JSON tagué (`{"type":"number","value":3}`) | Typage géré par `PropertyValue` |
 | Liens | PK `(source_block, target_block)` | Voir ci-dessous |
 

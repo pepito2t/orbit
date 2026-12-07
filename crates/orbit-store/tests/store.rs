@@ -1,12 +1,13 @@
 #![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
 
 use orbit_core::ports::{BlockRepository, LinkRepository, PropertyRepository, TagRepository};
-use orbit_core::{Block, BlockKind, DateTime, Link, Property, PropertyValue, Tag, Utc, Uuid};
+use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Property, PropertyValue, Tag, Uuid};
 use orbit_store::{Store, StoreError};
 
 /// The store keeps millisecond precision, so fixtures must too.
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp_millis(Utc::now().timestamp_millis()).unwrap()
+fn now() -> OffsetDateTime {
+    let nanos = OffsetDateTime::now_utc().unix_timestamp_nanos();
+    OffsetDateTime::from_unix_timestamp_nanos(nanos / 1_000_000 * 1_000_000).unwrap()
 }
 
 async fn store() -> Store {

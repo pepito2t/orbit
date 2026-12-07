@@ -2374,11 +2374,11 @@ version = "0.1.0"
 name = "orbit-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "serde",
  "serde_json",
  "specta",
  "thiserror 2.0.21",
+ "time",
  "uuid",
 ]
 
@@ -2423,7 +2423,6 @@ version = "0.1.0"
 name = "orbit-store"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "orbit-core",
  "serde_json",
  "sqlx",
@@ -3187,10 +3186,10 @@ version = "2.0.0-rc.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3fa60a95f1bed059a9e9b1f4052dfa8fee47813c429223c8590b338f719ac12e"
 dependencies = [
- "chrono",
  "paste",
  "rustc_version",
  "specta-macros",
+ "time",
  "uuid",
 ]
 

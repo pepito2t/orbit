@@ -9,10 +9,10 @@ publish.workspace = true
 specta = ["dep:specta"]
 
 [dependencies]
-chrono.workspace = true
 serde.workspace = true
 specta = { workspace = true, optional = true }
 thiserror.workspace = true
+time.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

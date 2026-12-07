@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::CoreError;
@@ -11,7 +11,7 @@ use crate::CoreError;
 pub enum PropertyValue {
     Text(String),
     Number(f64),
-    Date(DateTime<Utc>),
+    Date(#[serde(with = "time::serde::rfc3339")] OffsetDateTime),
     Select(String),
     Person(Uuid),
 }
@@ -47,7 +47,7 @@ mod tests {
         let values = [
             PropertyValue::Text("hello".into()),
             PropertyValue::Number(4.5),
-            PropertyValue::Date(Utc::now()),
+            PropertyValue::Date(OffsetDateTime::now_utc()),
             PropertyValue::Select("high".into()),
             PropertyValue::Person(Uuid::now_v7()),
         ];
