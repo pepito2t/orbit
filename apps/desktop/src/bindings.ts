@@ -45,9 +45,37 @@ export const commands = {
 	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
 	/**  Marks one notification read, or all of them without an id. */
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
+	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
+	/**  Checks IMAP and SMTP with these settings before saving anything. */
+	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
+	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
+	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
+	mailThreads: (category: MailCategory, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { category, archived }, options),
+	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
+	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
+	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
+	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
+	/**  "Always Signal / always Noise" for this sender, existing threads included. */
+	setSenderCategory: (address: string, category: MailCategory, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sender_category", { address, category }, options),
+	/**  Sends now, shows the message in its conversation at once, and files a copy in Sent. */
+	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("send_mail", { draft }, options),
+	/**  Creates a task linked to the conversation, so the mail stays one click away. */
+	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 };
 
 /* Types */
+export type AddressView = AddressView_Serialize | AddressView_Deserialize;
+
+export type AddressView_Deserialize = {
+	name?: string | null,
+	address: string,
+};
+
+export type AddressView_Serialize = {
+	name: string | null,
+	address: string,
+};
+
 /**  What the Settings screen shows about this install, and what an MCP client needs to start it. */
 export type AppInfo = {
 	version: string,
@@ -158,6 +186,30 @@ export type DocPayload_Serialize = {
 	version: number | null,
 };
 
+export type Draft = Draft_Serialize | Draft_Deserialize;
+
+export type Draft_Deserialize = {
+	account_id: string,
+	/**  Addresses separated by commas or semicolons. */
+	to: string,
+	cc: string,
+	subject: string,
+	text: string,
+	/**  The message this answers, to keep the reply in its conversation. */
+	reply_to?: string | null,
+};
+
+export type Draft_Serialize = {
+	account_id: string,
+	/**  Addresses separated by commas or semicolons. */
+	to: string,
+	cc: string,
+	subject: string,
+	text: string,
+	/**  The message this answers, to keep the reply in its conversation. */
+	reply_to: string | null,
+};
+
 export type DueState = "today" | "overdue";
 
 export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
@@ -180,21 +232,92 @@ export type Highlight = {
 	end: number,
 };
 
+export type MailAccountView = MailAccountView_Serialize | MailAccountView_Deserialize;
+
+export type MailAccountView_Deserialize = {
+	id: string,
+	name: string,
+	email: string,
+	last_sync_at?: string | null,
+	last_error?: string | null,
+};
+
+export type MailAccountView_Serialize = {
+	id: string,
+	name: string,
+	email: string,
+	last_sync_at: string | null,
+	last_error: string | null,
+};
+
+export type MailCategory = "signal" | "noise";
+
+export type MailSecurity = "tls" | "starttls" | "plain";
+
+export type MailView = MailView_Serialize | MailView_Deserialize;
+
+export type MailView_Deserialize = {
+	id: string,
+	account_id: string,
+	subject: string,
+	from: AddressView_Deserialize,
+	to: AddressView_Deserialize[],
+	cc: AddressView_Deserialize[],
+	sent_at: string,
+	body: string,
+	attachments: string[],
+	truncated: boolean,
+	outgoing: boolean,
+};
+
+export type MailView_Serialize = {
+	id: string,
+	account_id: string,
+	subject: string,
+	from: AddressView_Serialize,
+	to: AddressView_Serialize[],
+	cc: AddressView_Serialize[],
+	sent_at: string,
+	body: string,
+	attachments: string[],
+	truncated: boolean,
+	outgoing: boolean,
+};
+
 export type MentionInput = {
 	target: string,
 	context: string,
+};
+
+/**  The password travels from the form to the keychain only; it is never stored in SQLite. */
+export type NewMailAccount = {
+	name: string,
+	email: string,
+	/**  Empty: the email address. */
+	username: string,
+	password: string,
+	imap_host: string,
+	imap_port: number,
+	imap_security: MailSecurity,
+	smtp_host: string,
+	smtp_port: number,
+	smtp_security: MailSecurity,
 };
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
 export type NotificationSettings_Deserialize = {
 	task_due?: Delivery,
+	/**  New unread Signal mail; Noise never notifies. */
+	mail?: Delivery,
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb?: boolean,
 };
 
 export type NotificationSettings_Serialize = {
 	task_due: Delivery,
+	/**  New unread Signal mail; Noise never notifies. */
+	mail: Delivery,
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb: boolean,
 };
@@ -241,6 +364,18 @@ export type Tag = {
 };
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
+
+export type ThreadView = {
+	id: string,
+	subject: string,
+	category: MailCategory,
+	last_at: string,
+	account_email: string,
+	people: string[],
+	snippet: string,
+	messages: number,
+	unread: number,
+};
 
 /**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…). */
 export type Vault = {

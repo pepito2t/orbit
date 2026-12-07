@@ -3,6 +3,7 @@ mod commands;
 mod docs;
 mod error;
 mod indexer;
+mod mail;
 mod notifications;
 mod vaults;
 
@@ -48,6 +49,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
         notifications::list_notifications,
         notifications::unread_notification_count,
         notifications::mark_notifications_read,
+        mail::mail_accounts,
+        mail::add_mail_account,
+        mail::remove_mail_account,
+        mail::sync_mail_now,
+        mail::mail_threads,
+        mail::mail_thread,
+        mail::open_mail_thread,
+        mail::archive_mail_thread,
+        mail::set_sender_category,
+        mail::send_mail,
+        mail::mail_to_task,
     ])
 }
 
@@ -113,6 +125,9 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(vaults::VaultWatchers::default())
+        .manage(mail::MailSecrets(std::sync::Arc::from(
+            mail::secrets::from_env(),
+        )))
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
@@ -124,6 +139,7 @@ pub fn run() -> anyhow::Result<()> {
                     app.manage(store);
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
+                    mail::start(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

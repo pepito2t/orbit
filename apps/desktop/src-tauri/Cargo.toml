@@ -16,6 +16,7 @@ tauri-build.workspace = true
 anyhow.workspace = true
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-docs.workspace = true
+orbit-mail = { path = "../../../crates/orbit-mail" }
 orbit-mcp = { path = "../../../crates/orbit-mcp" }
 orbit-search = { path = "../../../crates/orbit-search" }
 orbit-store.workspace = true
@@ -24,6 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
+thiserror.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-notification.workspace = true
@@ -32,6 +34,7 @@ time.workspace = true
 tokio = { workspace = true, features = ["fs", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+keyring = "=4.2.0"
 
 [lints]
 workspace = true

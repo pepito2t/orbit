@@ -1,0 +1,683 @@
+//! Mail: accounts, the background sync worker, and the commands behind the Mail module.
+
+pub mod secrets;
+mod sync;
+
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+
+use orbit_core::ports::LinkRepository;
+use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
+use orbit_mail::{
+    append_message, build_message, check_smtp, connect, normalize_subject, parse_message, send,
+    thread_key, Address, MailError, Outgoing,
+};
+use orbit_store::mail::{Endpoint, IncomingMail, MailAccount, MailAddress, StoredMail};
+use orbit_store::{workspace, Store};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+use tokio::sync::Notify;
+
+use crate::changes::mark_seen;
+use crate::error::CommandError;
+use crate::notifications::{self, Delivery, NotificationSettings};
+use secrets::Secrets;
+use sync::{server_config, sync_account, NewMail};
+
+const SYNC_EVERY: Duration = Duration::from_secs(120);
+/// A pass stuck on a dead connection must not block the next ones.
+const PASS_TIMEOUT: Duration = Duration::from_secs(180);
+const THREAD_LIMIT: u32 = 500;
+
+static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
+
+/// Managed state: where mail passwords are kept.
+pub struct MailSecrets(pub Arc<dyn Secrets>);
+
+/// Asks the worker for a pass now (after a change made in Orbit, or "sync now").
+pub fn kick() {
+    WAKE.notify_one();
+}
+
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let store = app.state::<Store>().inner().clone();
+        let secrets = app.state::<MailSecrets>().0.clone();
+        loop {
+            sync_all(&app, &store, secrets.as_ref()).await;
+            // Either a kick or the timer: both lead to the next pass.
+            let _ = tokio::time::timeout(SYNC_EVERY, WAKE.notified()).await;
+        }
+    });
+}
+
+/// What the user can act on, without server internals.
+fn describe(error: &MailError) -> String {
+    match error {
+        MailError::Login(_) => "Identifiants refusés par le serveur.".into(),
+        MailError::Connect { host, port, .. } => format!("Serveur injoignable ({host}:{port})."),
+        MailError::Tls(_) => "Connexion chiffrée impossible (TLS).".into(),
+        MailError::PlainTextRefused(_) => "Connexion non chiffrée refusée.".into(),
+        MailError::Smtp(_) => "Le serveur d'envoi (SMTP) a refusé la connexion.".into(),
+        MailError::Build(message) => format!("Message invalide : {message}"),
+        MailError::Imap(_) | MailError::Unsupported(_) => "Erreur du serveur IMAP.".into(),
+    }
+}
+
+async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
+    let accounts = match store.mail().accounts().await {
+        Ok(accounts) => accounts,
+        Err(error) => {
+            tracing::error!(%error, "cannot list mail accounts");
+            return;
+        }
+    };
+    for account in accounts {
+        let status = match secrets.get(account.id) {
+            Ok(Some(password)) => {
+                match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &password))
+                    .await
+                {
+                    Ok(Ok(fresh)) => {
+                        announce(app, store, fresh).await;
+                        None
+                    }
+                    Ok(Err(sync::SyncError::Mail(error))) => {
+                        tracing::warn!(%error, account = %account.id, "mail sync failed");
+                        Some(describe(&error))
+                    }
+                    Ok(Err(sync::SyncError::Store(error))) => {
+                        tracing::error!(%error, "mail sync could not store mail");
+                        Some("Erreur locale pendant la synchronisation.".into())
+                    }
+                    Err(_) => Some("Synchronisation trop longue, réessai plus tard.".into()),
+                }
+            }
+            Ok(None) => Some("Mot de passe introuvable : reconnecte le compte.".into()),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the mail password");
+                Some("Trousseau inaccessible.".into())
+            }
+        };
+        if let Err(error) = store
+            .mail()
+            .set_sync_status(account.id, status.as_deref())
+            .await
+        {
+            tracing::error!(%error, "cannot record the mail sync status");
+        }
+    }
+    crate::indexer::kick();
+}
+
+async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
+    let settings: NotificationSettings = match store.setting(notifications::SETTINGS_KEY).await {
+        Ok(settings) => settings,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read notification settings");
+            return;
+        }
+    };
+    if settings.mail == Delivery::Muted {
+        return;
+    }
+    for mail in fresh {
+        let created = store
+            .notifications()
+            .create_once(
+                "mail",
+                Some(mail.thread_id),
+                &format!("mail:{}", mail.message_id),
+                &mail.from,
+                &mail.subject,
+            )
+            .await;
+        match created {
+            Ok(true) if settings.mail == Delivery::System && !settings.do_not_disturb => {
+                notifications::show_system(app, &mail.from, &mail.subject);
+            }
+            Ok(_) => {}
+            Err(error) => tracing::warn!(%error, "cannot store the mail notification"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MailSecurity {
+    Tls,
+    Starttls,
+    Plain,
+}
+
+impl MailSecurity {
+    fn as_str(self) -> &'static str {
+        match self {
+            MailSecurity::Tls => "tls",
+            MailSecurity::Starttls => "starttls",
+            MailSecurity::Plain => "plain",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MailCategory {
+    Signal,
+    Noise,
+}
+
+impl MailCategory {
+    fn as_str(self) -> &'static str {
+        match self {
+            MailCategory::Signal => "signal",
+            MailCategory::Noise => "noise",
+        }
+    }
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailAccountView {
+    pub id: Uuid,
+    pub name: String,
+    pub email: String,
+    pub last_sync_at: Option<String>,
+    pub last_error: Option<String>,
+}
+
+fn rfc3339(time: OffsetDateTime) -> String {
+    time.format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+impl From<MailAccount> for MailAccountView {
+    fn from(account: MailAccount) -> Self {
+        MailAccountView {
+            id: account.id,
+            name: account.name,
+            email: account.email,
+            last_sync_at: account.last_sync_at.map(rfc3339),
+            last_error: account.last_error,
+        }
+    }
+}
+
+/// The password travels from the form to the keychain only; it is never stored in SQLite.
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct NewMailAccount {
+    pub name: String,
+    pub email: String,
+    /// Empty: the email address.
+    pub username: String,
+    pub password: String,
+    pub imap_host: String,
+    pub imap_port: u16,
+    pub imap_security: MailSecurity,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: MailSecurity,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct ThreadView {
+    pub id: Uuid,
+    pub subject: String,
+    pub category: MailCategory,
+    pub last_at: String,
+    pub account_email: String,
+    pub people: Vec<String>,
+    pub snippet: String,
+    pub messages: u32,
+    pub unread: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct AddressView {
+    pub name: Option<String>,
+    pub address: String,
+}
+
+impl From<MailAddress> for AddressView {
+    fn from(address: MailAddress) -> Self {
+        AddressView {
+            name: address.name,
+            address: address.address,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailView {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub subject: String,
+    pub from: AddressView,
+    pub to: Vec<AddressView>,
+    pub cc: Vec<AddressView>,
+    pub sent_at: String,
+    pub body: String,
+    pub attachments: Vec<String>,
+    pub truncated: bool,
+    pub outgoing: bool,
+}
+
+impl From<StoredMail> for MailView {
+    fn from(mail: StoredMail) -> Self {
+        MailView {
+            id: mail.id,
+            account_id: mail.account_id,
+            subject: mail.subject,
+            from: mail.from.into(),
+            to: mail.to.into_iter().map(Into::into).collect(),
+            cc: mail.cc.into_iter().map(Into::into).collect(),
+            sent_at: rfc3339(mail.sent_at),
+            body: mail.body,
+            attachments: mail.attachments,
+            truncated: mail.truncated,
+            outgoing: mail.outgoing,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct Draft {
+    pub account_id: Uuid,
+    /// Addresses separated by commas or semicolons.
+    pub to: String,
+    pub cc: String,
+    pub subject: String,
+    pub text: String,
+    /// The message this answers, to keep the reply in its conversation.
+    pub reply_to: Option<Uuid>,
+}
+
+fn password_of(secrets: &dyn Secrets, account: Uuid) -> Result<String, CommandError> {
+    secrets
+        .get(account)
+        .map_err(CommandError::internal)?
+        .ok_or_else(|| CommandError::invalid("Mot de passe introuvable : reconnecte le compte."))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_accounts(store: State<'_, Store>) -> Result<Vec<MailAccountView>, CommandError> {
+    Ok(store
+        .mail()
+        .accounts()
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Checks IMAP and SMTP with these settings before saving anything.
+#[tauri::command]
+#[specta::specta]
+pub async fn add_mail_account(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    input: NewMailAccount,
+) -> Result<MailAccountView, CommandError> {
+    let email = input.email.trim().to_lowercase();
+    if !email.contains('@')
+        || input.imap_host.trim().is_empty()
+        || input.smtp_host.trim().is_empty()
+    {
+        return Err(CommandError::invalid(
+            "Adresse, serveur IMAP et serveur SMTP sont requis.",
+        ));
+    }
+    let username = match input.username.trim() {
+        "" => email.clone(),
+        name => name.to_owned(),
+    };
+    let account = MailAccount {
+        id: Uuid::now_v7(),
+        name: match input.name.trim() {
+            "" => email.clone(),
+            name => name.to_owned(),
+        },
+        email,
+        username,
+        imap: Endpoint {
+            host: input.imap_host.trim().to_owned(),
+            port: input.imap_port,
+            security: input.imap_security.as_str().to_owned(),
+        },
+        smtp: Endpoint {
+            host: input.smtp_host.trim().to_owned(),
+            port: input.smtp_port,
+            security: input.smtp_security.as_str().to_owned(),
+        },
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+    };
+    let imap = server_config(&account.imap, &account.username, &input.password);
+    let mut session = connect(&imap)
+        .await
+        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    if let Err(error) = session.logout().await {
+        tracing::debug!(%error, "IMAP logout failed");
+    }
+    check_smtp(&server_config(
+        &account.smtp,
+        &account.username,
+        &input.password,
+    ))
+    .await
+    .map_err(|error| CommandError::invalid(describe(&error)))?;
+    secrets
+        .0
+        .set(account.id, &input.password)
+        .map_err(CommandError::internal)?;
+    if let Err(error) = store.mail().add_account(&account).await {
+        if let Err(cleanup) = secrets.0.delete(account.id) {
+            tracing::warn!(%cleanup, "cannot remove the password of a failed account");
+        }
+        return Err(match error {
+            orbit_store::StoreError::Database(sqlx_error)
+                if sqlx_error.to_string().contains("UNIQUE") =>
+            {
+                CommandError::invalid("Ce compte est déjà connecté.")
+            }
+            other => other.into(),
+        });
+    }
+    kick();
+    Ok(account.into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_mail_account(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+) -> Result<(), CommandError> {
+    store.mail().remove_account(id).await?;
+    secrets.0.delete(id).map_err(CommandError::internal)?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_mail_now() -> Result<(), CommandError> {
+    kick();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_threads(
+    store: State<'_, Store>,
+    category: MailCategory,
+    archived: bool,
+) -> Result<Vec<ThreadView>, CommandError> {
+    store
+        .mail()
+        .threads(category.as_str(), archived, THREAD_LIMIT)
+        .await?
+        .into_iter()
+        .map(|thread| {
+            Ok(ThreadView {
+                id: thread.id,
+                subject: thread.subject,
+                category: if thread.category == "noise" {
+                    MailCategory::Noise
+                } else {
+                    MailCategory::Signal
+                },
+                last_at: rfc3339(thread.last_at),
+                account_email: thread.account_email,
+                people: thread.people,
+                snippet: thread.snippet,
+                messages: thread.messages,
+                unread: thread.unread,
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_thread(store: State<'_, Store>, id: Uuid) -> Result<Vec<MailView>, CommandError> {
+    Ok(store
+        .mail()
+        .thread_messages(id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Opening a conversation reads it: here at once, on the server at the next pass.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+    if store.mail().mark_thread_seen(id).await? > 0 {
+        mark_seen(&store).await;
+        kick();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_mail_thread(
+    store: State<'_, Store>,
+    id: Uuid,
+    archived: bool,
+) -> Result<(), CommandError> {
+    store.mail().set_thread_archived(id, archived).await?;
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
+/// "Always Signal / always Noise" for this sender, existing threads included.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_sender_category(
+    store: State<'_, Store>,
+    address: String,
+    category: MailCategory,
+) -> Result<(), CommandError> {
+    if !address.contains('@') {
+        return Err(CommandError::invalid("Adresse invalide."));
+    }
+    store
+        .mail()
+        .set_sender_rule(address.trim(), category.as_str())
+        .await?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
+fn recipients(text: &str) -> Result<Vec<Address>, CommandError> {
+    text.split([',', ';', '\n'])
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            // "Camille <camille@x.ch>" or a bare address.
+            let (name, address) = match (part.rfind('<'), part.rfind('>')) {
+                (Some(open), Some(close)) if open < close => (
+                    Some(part[..open].trim().trim_matches('"').to_owned())
+                        .filter(|name| !name.is_empty()),
+                    part[open + 1..close].trim(),
+                ),
+                _ => (None, part),
+            };
+            if address.contains('@') && !address.contains(char::is_whitespace) {
+                Ok(Address {
+                    name,
+                    address: address.to_lowercase(),
+                })
+            } else {
+                Err(CommandError::invalid(format!("Adresse invalide : {part}")))
+            }
+        })
+        .collect()
+}
+
+/// Gmail files sent mail in "Sent Mail" by itself; other servers need the copy appended.
+fn server_keeps_sent_copy(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    host.ends_with("gmail.com") || host.ends_with("googlemail.com")
+}
+
+/// Sends now, shows the message in its conversation at once, and files a copy in Sent.
+#[tauri::command]
+#[specta::specta]
+pub async fn send_mail(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    draft: Draft,
+) -> Result<Uuid, CommandError> {
+    let account = store.mail().account(draft.account_id).await?;
+    let password = password_of(secrets.0.as_ref(), account.id)?;
+    let to = recipients(&draft.to)?;
+    let cc = recipients(&draft.cc)?;
+    if to.is_empty() && cc.is_empty() {
+        return Err(CommandError::invalid("Ajoute au moins un destinataire."));
+    }
+    let (in_reply_to, references) = match draft.reply_to {
+        Some(id) => {
+            let original = store.mail().message(id).await?;
+            let mut references = original.references.clone();
+            references.extend(original.message_id.clone());
+            (original.message_id, references)
+        }
+        None => (None, Vec::new()),
+    };
+    let (message, raw) = build_message(&Outgoing {
+        from: Address {
+            name: Some(account.name.clone()),
+            address: account.email.clone(),
+        },
+        to,
+        cc,
+        subject: draft.subject.trim().to_owned(),
+        text: draft.text,
+        in_reply_to,
+        references,
+    })
+    .map_err(|error| CommandError::invalid(describe(&error)))?;
+    send(
+        &server_config(&account.smtp, &account.username, &password),
+        message,
+    )
+    .await
+    .map_err(|error| CommandError::invalid(describe(&error)))?;
+
+    let sent_folder = store
+        .mail()
+        .folder(account.id, "sent")
+        .await?
+        .map(|cursor| cursor.name);
+    let parsed =
+        parse_message(&raw).ok_or_else(|| CommandError::internal("sent mail unreadable"))?;
+    let address = |a: &Address| MailAddress {
+        name: a.name.clone(),
+        address: a.address.clone(),
+    };
+    let stored = store
+        .mail()
+        .ingest(
+            account.id,
+            &IncomingMail {
+                folder: sent_folder.clone(),
+                uid: None,
+                message_id: parsed.message_id.clone(),
+                thread_key: thread_key(&parsed),
+                thread_title: normalize_subject(&parsed.subject),
+                subject: parsed.subject.clone(),
+                from: MailAddress {
+                    name: Some(account.name.clone()),
+                    address: account.email.clone(),
+                },
+                to: parsed.to.iter().map(address).collect(),
+                cc: parsed.cc.iter().map(address).collect(),
+                references: parsed.references.clone(),
+                sent_at: OffsetDateTime::now_utc(),
+                body: parsed.text.clone(),
+                attachments: Vec::new(),
+                truncated: false,
+                seen: true,
+                outgoing: true,
+                category: "signal".into(),
+            },
+        )
+        .await?;
+    mark_seen(&store).await;
+
+    if let Some(folder) = sent_folder.filter(|_| !server_keeps_sent_copy(&account.imap.host)) {
+        let imap = server_config(&account.imap, &account.username, &password);
+        tauri::async_runtime::spawn(async move {
+            let filed = async {
+                let mut session = connect(&imap).await?;
+                append_message(&mut session, &folder, &raw).await?;
+                session.logout().await.ok();
+                Ok::<(), MailError>(())
+            };
+            if let Err(error) = filed.await {
+                tracing::warn!(%error, "sent mail not filed in the Sent folder");
+            }
+            kick();
+        });
+    }
+    stored
+        .map(|ingested| ingested.thread_id)
+        .ok_or_else(|| CommandError::internal("sent mail already stored"))
+}
+
+/// Creates a task linked to the conversation, so the mail stays one click away.
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_to_task(store: State<'_, Store>, id: Uuid) -> Result<Block, CommandError> {
+    let thread = workspace::existing(&store, id).await?;
+    if thread.kind != BlockKind::MailThread {
+        return Err(CommandError::invalid(
+            "Ce block n'est pas une conversation.",
+        ));
+    }
+    let task = workspace::create_block(&store, BlockKind::Task, &thread.title).await?;
+    store
+        .links()
+        .upsert(&Link::new(
+            task.id,
+            thread.id,
+            "Créée depuis ce mail",
+            OffsetDateTime::now_utc(),
+        )?)
+        .await?;
+    mark_seen(&store).await;
+    Ok(task)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn parses_recipient_lists() {
+        let parsed =
+            recipients("Camille <Camille@X.ch>; ana@y.com,\n \"Léo B\" <leo@z.io>").unwrap();
+        let addresses: Vec<&str> = parsed.iter().map(|a| a.address.as_str()).collect();
+        assert_eq!(addresses, ["camille@x.ch", "ana@y.com", "leo@z.io"]);
+        assert_eq!(parsed[2].name.as_deref(), Some("Léo B"));
+        assert!(recipients("").unwrap().is_empty());
+        assert!(recipients("pas une adresse").is_err());
+        assert!(recipients("a b@c.d").is_err());
+    }
+
+    #[test]
+    fn only_gmail_files_sent_mail_itself() {
+        assert!(server_keeps_sent_copy("imap.gmail.com"));
+        assert!(!server_keeps_sent_copy("mail.infomaniak.com"));
+    }
+}

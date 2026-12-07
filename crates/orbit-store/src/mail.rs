@@ -753,6 +753,20 @@ impl SqliteMail {
         rows.into_iter().map(MessageRow::into_mail).collect()
     }
 
+    pub async fn message(&self, id: Uuid) -> Result<StoredMail, StoreError> {
+        let row: Option<MessageRow> = sqlx::query_as(
+            "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
+                    to_json, cc_json, references_json, sent_at, body, attachments_json,
+                    truncated, seen, outgoing
+             FROM mail_messages WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.ok_or_else(|| StoreError::NotFound(format!("mail {id}")))?
+            .into_mail()
+    }
+
     pub async fn thread_category(&self, thread: Uuid) -> Result<Option<String>, StoreError> {
         let row: Option<(String,)> =
             sqlx::query_as("SELECT category FROM mail_threads WHERE block_id = ?")
@@ -846,12 +860,15 @@ impl SqliteMail {
                 "INSERT INTO mail_pending (message_id, action, created_at)
                  SELECT m.id, ?, ? FROM mail_messages m
                  JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
-                 WHERE m.thread_id = ? AND m.folder = f.name",
+                 WHERE m.thread_id = ?
+                   AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
             )
             .bind(action)
             .bind(now)
             .bind(from_role)
             .bind(&thread_text)
+            // Mail archived from another device has no known folder; look for it in Archive.
+            .bind(!archived)
             .execute(&mut *transaction)
             .await?;
         }

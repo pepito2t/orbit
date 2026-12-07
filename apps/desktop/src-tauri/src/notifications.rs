@@ -9,7 +9,7 @@ use tauri_plugin_notification::{NotificationExt, PermissionState};
 
 use crate::error::CommandError;
 
-const SETTINGS_KEY: &str = "notifications";
+pub(crate) const SETTINGS_KEY: &str = "notifications";
 const LIST_LIMIT: u32 = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
@@ -27,6 +27,8 @@ pub enum Delivery {
 #[serde(default)]
 pub struct NotificationSettings {
     pub task_due: Delivery,
+    /// New unread Signal mail; Noise never notifies.
+    pub mail: Delivery,
     /// No system notifications at all; the center still collects them.
     pub do_not_disturb: bool,
 }
@@ -50,7 +52,7 @@ pub enum DueState {
 }
 
 /// Shows a system notification, asking for permission the first time.
-fn show_system(app: &AppHandle, title: &str, body: &str) {
+pub(crate) fn show_system(app: &AppHandle, title: &str, body: &str) {
     let notifier = app.notification();
     let allowed = match notifier.permission_state() {
         Ok(PermissionState::Granted) => true,

@@ -1,0 +1,463 @@
+//! One sync pass for one account: send the changes made in Orbit, download new mail, then
+//! align read state and folders with what other devices did.
+
+use orbit_core::{OffsetDateTime, Uuid};
+use orbit_mail::{
+    batches, classify, connect, fetch_batch, find_by_message_id, find_folders, list_messages,
+    move_message, normalize_subject, parse_message, set_seen, thread_key, Category, FetchedMessage,
+    Folders, ImapSession, MailError, Security, ServerConfig,
+};
+use orbit_store::mail::{
+    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ACTION_ARCHIVE,
+    ACTION_SEEN, ACTION_UNARCHIVE,
+};
+use orbit_store::{Store, StoreError};
+
+/// Mail downloaded on the first sync of a folder: recent enough to be useful, small enough
+/// not to pull years of history.
+const FIRST_SYNC_INBOX: usize = 200;
+const FIRST_SYNC_SENT: usize = 50;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SyncError {
+    #[error(transparent)]
+    Mail(#[from] MailError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
+
+/// New unread Signal mail in the inbox, to announce.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewMail {
+    pub thread_id: Uuid,
+    pub message_id: Uuid,
+    pub from: String,
+    pub subject: String,
+}
+
+pub fn security(text: &str) -> Security {
+    match text {
+        "starttls" => Security::StartTls,
+        "plain" => Security::Plain,
+        _ => Security::Tls,
+    }
+}
+
+pub fn server_config(endpoint: &Endpoint, username: &str, password: &str) -> ServerConfig {
+    ServerConfig {
+        host: endpoint.host.clone(),
+        port: endpoint.port,
+        security: security(&endpoint.security),
+        username: username.to_owned(),
+        password: password.to_owned(),
+    }
+}
+
+pub async fn sync_account(
+    store: &Store,
+    account: &MailAccount,
+    password: &str,
+) -> Result<Vec<NewMail>, SyncError> {
+    let mut session = connect(&server_config(&account.imap, &account.username, password)).await?;
+    let folders = find_folders(&mut session).await?;
+    for (role, name) in [("archive", &folders.archive), ("trash", &folders.trash)] {
+        if let Some(name) = name {
+            remember_folder(store, account.id, role, name).await?;
+        }
+    }
+    send_pending(store, &mut session, account.id, &folders).await?;
+    let mut fresh = sync_folder(store, &mut session, account, "inbox", &folders.inbox).await?;
+    if let Some(sent) = &folders.sent {
+        fresh.extend(sync_folder(store, &mut session, account, "sent", sent).await?);
+    }
+    if let Err(error) = session.logout().await {
+        tracing::debug!(%error, "IMAP logout failed");
+    }
+    Ok(fresh)
+}
+
+/// Folders only used as move targets: their name is needed, not a download cursor.
+async fn remember_folder(
+    store: &Store,
+    account: Uuid,
+    role: &str,
+    name: &str,
+) -> Result<(), StoreError> {
+    if store
+        .mail()
+        .folder(account, role)
+        .await?
+        .is_none_or(|cursor| cursor.name != name)
+    {
+        let cursor = FolderCursor {
+            name: name.to_owned(),
+            uid_validity: 0,
+            last_uid: 0,
+        };
+        store.mail().set_folder(account, role, &cursor).await?;
+    }
+    Ok(())
+}
+
+async fn uid_of(
+    session: &mut ImapSession,
+    action: &PendingAction,
+    folder: &str,
+) -> Result<Option<u32>, MailError> {
+    match (action.uid, &action.message_id) {
+        (Some(uid), _) => Ok(Some(uid)),
+        (None, Some(message_id)) => find_by_message_id(session, folder, message_id).await,
+        (None, None) => Ok(None),
+    }
+}
+
+/// Sends the changes made in Orbit since the last pass. An action that can no longer apply
+/// (message gone, no Archive folder, server without MOVE) is dropped; a network error stops
+/// the pass so the action is retried next time.
+async fn send_pending(
+    store: &Store,
+    session: &mut ImapSession,
+    account: Uuid,
+    folders: &Folders,
+) -> Result<(), SyncError> {
+    for action in store.mail().pending(account).await? {
+        // Archived from another device: Orbit does not know where it went; Archive is likeliest.
+        let folder = action.folder.clone().or_else(|| {
+            (action.action == ACTION_UNARCHIVE)
+                .then(|| folders.archive.clone())
+                .flatten()
+        });
+        let Some(folder) = folder else {
+            store.mail().finish_pending(&action, None).await?;
+            continue;
+        };
+        let target = match action.action.as_str() {
+            ACTION_ARCHIVE => folders.archive.as_deref(),
+            ACTION_UNARCHIVE => Some(folders.inbox.as_str()),
+            _ => None,
+        };
+        let result = match (action.action.as_str(), target) {
+            (ACTION_SEEN, _) => match action.uid {
+                Some(uid) => set_seen(session, &folder, uid, true).await.map(|()| None),
+                None => Ok(None),
+            },
+            (ACTION_ARCHIVE | ACTION_UNARCHIVE, Some(target)) => {
+                match uid_of(session, &action, &folder).await? {
+                    Some(uid) => move_message(session, &folder, uid, target)
+                        .await
+                        .map(|()| Some(target)),
+                    None => Ok(None),
+                }
+            }
+            (other, _) => {
+                tracing::warn!(action = other, "mail action dropped: nowhere to apply it");
+                Ok(None)
+            }
+        };
+        match result {
+            Ok(moved_to) => store.mail().finish_pending(&action, moved_to).await?,
+            Err(MailError::Unsupported(reason)) => {
+                tracing::warn!(%reason, "mail action dropped");
+                store.mail().finish_pending(&action, None).await?;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+async fn sync_folder(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    role: &str,
+    name: &str,
+) -> Result<Vec<NewMail>, SyncError> {
+    let mut cursor = store
+        .mail()
+        .folder(account.id, role)
+        .await?
+        .filter(|cursor| cursor.name == name);
+    let from = match &cursor {
+        Some(cursor) => {
+            let next = cursor.last_uid.saturating_add(1);
+            store
+                .mail()
+                .oldest_uid(account.id, name)
+                .await?
+                .map_or(next, |oldest| oldest.min(next))
+        }
+        None => 1,
+    };
+    let (mut validity, mut listed) = list_messages(session, name, from).await?;
+    let mut from = from;
+    if cursor
+        .as_ref()
+        .is_some_and(|cursor| cursor.uid_validity != validity)
+    {
+        // The server renumbered the folder: start over; stored messages are matched by
+        // Message-ID instead of being downloaded twice.
+        store.mail().forget_uids(account.id, name).await?;
+        cursor = None;
+        from = 1;
+        (validity, listed) = list_messages(session, name, 1).await?;
+    }
+    let first_sync = cursor.is_none();
+    let last_uid = cursor.as_ref().map_or(0, |cursor| cursor.last_uid);
+    let mut new: Vec<_> = listed
+        .iter()
+        .copied()
+        .filter(|message| message.uid > last_uid)
+        .collect();
+    if first_sync {
+        let window = if role == "inbox" {
+            FIRST_SYNC_INBOX
+        } else {
+            FIRST_SYNC_SENT
+        };
+        new = new.split_off(new.len().saturating_sub(window));
+    }
+
+    let mut fresh = Vec::new();
+    let mut progress = last_uid;
+    for batch in batches(&new) {
+        for fetched in fetch_batch(session, name, &batch).await? {
+            let uid = fetched.uid;
+            if let Some(found) = store_message(store, account, role, name, fetched).await? {
+                if role == "inbox" && !first_sync {
+                    fresh.push(found);
+                }
+            }
+            progress = progress.max(uid);
+        }
+        let saved = FolderCursor {
+            name: name.to_owned(),
+            uid_validity: validity,
+            last_uid: progress,
+        };
+        store.mail().set_folder(account.id, role, &saved).await?;
+    }
+
+    let flags: Vec<(u32, bool)> = listed
+        .iter()
+        .map(|message| (message.uid, message.seen))
+        .collect();
+    store
+        .mail()
+        .reconcile(account.id, name, from, &flags, role == "inbox")
+        .await?;
+    let newest = listed
+        .iter()
+        .map(|message| message.uid)
+        .max()
+        .unwrap_or(0)
+        .max(progress);
+    let saved = FolderCursor {
+        name: name.to_owned(),
+        uid_validity: validity,
+        last_uid: newest,
+    };
+    store.mail().set_folder(account.id, role, &saved).await?;
+    Ok(fresh)
+}
+
+fn address(parsed: &orbit_mail::Address) -> MailAddress {
+    MailAddress {
+        name: parsed.name.clone(),
+        address: parsed.address.clone(),
+    }
+}
+
+/// Parses and stores one downloaded message. Returns it when it is new, unread, incoming
+/// Signal mail (what deserves a notification).
+async fn store_message(
+    store: &Store,
+    account: &MailAccount,
+    role: &str,
+    folder: &str,
+    fetched: FetchedMessage,
+) -> Result<Option<NewMail>, SyncError> {
+    let Some(parsed) = parse_message(&fetched.raw) else {
+        tracing::warn!(uid = fetched.uid, folder, "unreadable message skipped");
+        return Ok(None);
+    };
+    let from = parsed.from.as_ref().map(address).unwrap_or(MailAddress {
+        name: None,
+        address: String::new(),
+    });
+    let outgoing = role == "sent" || from.address.eq_ignore_ascii_case(&account.email);
+    let category = match store.mail().sender_rule(&from.address).await? {
+        Some(rule) => rule,
+        None => classify(&parsed).as_str().to_owned(),
+    };
+    let sent_at = parsed
+        .date
+        .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
+        .unwrap_or_else(OffsetDateTime::now_utc);
+    let incoming = IncomingMail {
+        folder: Some(folder.to_owned()),
+        uid: Some(fetched.uid),
+        message_id: parsed.message_id.clone(),
+        thread_key: thread_key(&parsed),
+        thread_title: normalize_subject(&parsed.subject),
+        subject: parsed.subject.clone(),
+        to: parsed.to.iter().map(address).collect(),
+        cc: parsed.cc.iter().map(address).collect(),
+        references: parsed.references.clone(),
+        sent_at,
+        body: parsed.text.clone(),
+        attachments: parsed.attachment_names.clone(),
+        truncated: fetched.truncated,
+        seen: fetched.seen || outgoing,
+        outgoing,
+        category: category.clone(),
+        from: from.clone(),
+    };
+    let Some(ingested) = store.mail().ingest(account.id, &incoming).await? else {
+        return Ok(None);
+    };
+    let announce = !incoming.seen && !outgoing && category == Category::Signal.as_str();
+    Ok(announce.then(|| NewMail {
+        thread_id: ingested.thread_id,
+        message_id: ingested.message_id,
+        from: from.name.unwrap_or(from.address),
+        subject: parsed.subject,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    //! Against a local GreenMail server, see `crates/orbit-mail/tests/greenmail.rs`.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use orbit_mail::{build_message, send, Address, Outgoing};
+
+    fn local(port: u16) -> Endpoint {
+        Endpoint {
+            host: "localhost".into(),
+            port,
+            security: "plain".into(),
+        }
+    }
+
+    async fn deliver(to: &str, subject: &str) {
+        let (message, _) = build_message(&Outgoing {
+            from: Address {
+                name: Some("Alice".into()),
+                address: "alice@orbit.test".into(),
+            },
+            to: vec![Address {
+                name: None,
+                address: to.into(),
+            }],
+            subject: subject.into(),
+            text: format!("Corps de {subject}"),
+            ..Outgoing::default()
+        })
+        .unwrap();
+        let config = server_config(&local(3025), "alice@orbit.test", "secret");
+        send(&config, message).await.unwrap();
+    }
+
+    async fn archived(store: &Store, id: Uuid) -> bool {
+        use orbit_core::ports::BlockRepository;
+        store.blocks().get(id).await.unwrap().unwrap().is_archived()
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the GreenMail container"]
+    async fn first_sync_then_changes_from_both_sides() {
+        let run = std::process::id();
+        let store = Store::in_memory().await.unwrap();
+        let account = MailAccount {
+            id: Uuid::now_v7(),
+            name: "Bob".into(),
+            email: "bob@orbit.test".into(),
+            username: "bob@orbit.test".into(),
+            imap: local(3143),
+            smtp: local(3025),
+            created_at: OffsetDateTime::now_utc(),
+            last_sync_at: None,
+            last_error: None,
+        };
+        store.mail().add_account(&account).await.unwrap();
+        let config = server_config(&account.imap, &account.username, "secret");
+        let mut admin = connect(&config).await.unwrap();
+        admin.create("Archive").await.ok();
+
+        deliver("bob@orbit.test", &format!("Budget {run}")).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let first = sync_account(&store, &account, "secret").await.unwrap();
+        assert!(first.is_empty(), "the first sync announces nothing");
+        let threads = store.mail().threads("signal", false, 500).await.unwrap();
+        let budget = threads
+            .iter()
+            .find(|t| t.subject == format!("Budget {run}"))
+            .unwrap()
+            .id;
+
+        // New mail after the first sync is announced.
+        deliver("bob@orbit.test", &format!("Relance {run}")).await;
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let second = sync_account(&store, &account, "secret").await.unwrap();
+        assert_eq!(second.len(), 1);
+        assert_eq!(second[0].subject, format!("Relance {run}"));
+        let relance = second[0].thread_id;
+
+        // Read and archived in Orbit: applied on the server at the next pass.
+        store.mail().mark_thread_seen(budget).await.unwrap();
+        store
+            .mail()
+            .set_thread_archived(budget, true)
+            .await
+            .unwrap();
+        sync_account(&store, &account, "secret").await.unwrap();
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+        let message_id = store.mail().thread_messages(budget).await.unwrap()[0]
+            .message_id
+            .clone()
+            .unwrap();
+        assert!(find_by_message_id(&mut admin, "INBOX", &message_id)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(find_by_message_id(&mut admin, "Archive", &message_id)
+            .await
+            .unwrap()
+            .is_some());
+
+        // Read elsewhere: Orbit follows.
+        assert!(store.unread_ids().await.unwrap().contains(&relance));
+        let relance_id = store.mail().thread_messages(relance).await.unwrap()[0]
+            .message_id
+            .clone()
+            .unwrap();
+        let uid = find_by_message_id(&mut admin, "INBOX", &relance_id)
+            .await
+            .unwrap()
+            .unwrap();
+        set_seen(&mut admin, "INBOX", uid, true).await.unwrap();
+        sync_account(&store, &account, "secret").await.unwrap();
+        assert!(!store.unread_ids().await.unwrap().contains(&relance));
+
+        // Archived elsewhere: Orbit archives it too. Then undo in Orbit brings it back.
+        let archive = "Archive";
+        move_message(&mut admin, "INBOX", uid, archive)
+            .await
+            .unwrap();
+        sync_account(&store, &account, "secret").await.unwrap();
+        assert!(archived(&store, relance).await);
+        store
+            .mail()
+            .set_thread_archived(relance, false)
+            .await
+            .unwrap();
+        sync_account(&store, &account, "secret").await.unwrap();
+        assert!(find_by_message_id(&mut admin, "INBOX", &relance_id)
+            .await
+            .unwrap()
+            .is_some());
+        admin.logout().await.ok();
+    }
+}
