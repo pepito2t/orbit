@@ -56,7 +56,7 @@ pub async fn list_models(
     let list: ModelList = response
         .json()
         .await
-        .map_err(|error| AiError::Api(format!("réponse inattendue : {error}")))?;
+        .map_err(|error| AiError::Api(format!("unexpected response: {error}")))?;
     let mut ids: Vec<String> = list.data.into_iter().map(|model| model.id).collect();
     ids.sort();
     ids.dedup();

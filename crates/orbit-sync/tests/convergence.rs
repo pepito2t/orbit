@@ -375,7 +375,7 @@ async fn vault_notes_travel_and_nothing_is_lost() {
     );
     assert_eq!(
         on_a.iter()
-            .filter(|(path, _)| path.contains("(conflit"))
+            .filter(|(path, _)| path.contains("(conflict"))
             .count(),
         1,
         "one conflict copy, not one per time the other version was seen: {on_a:?}"
@@ -579,7 +579,7 @@ async fn a_vault_added_again_gets_what_changed_meanwhile() {
     let on_b = files(&vb);
     assert!(
         on_b.iter()
-            .any(|(path, text)| path == "Plan (conflit).md" && text.contains("Étape 1")),
+            .any(|(path, text)| path == "Plan (conflict).md" && text.contains("Étape 1")),
         "{on_b:?}"
     );
     round(&a, vec![va.clone()]).await;

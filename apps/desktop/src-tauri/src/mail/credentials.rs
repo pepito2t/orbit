@@ -85,10 +85,10 @@ pub async fn credential_for(
 ) -> Result<Credential, String> {
     let stored = secrets.get(&account.id.to_string()).map_err(|error| {
         tracing::warn!(%error, "cannot read the keychain");
-        "Trousseau inaccessible.".to_owned()
+        "Keychain unavailable.".to_owned()
     })?;
     let Some(stored) = stored else {
-        return Err("Identifiants introuvables : reconnecte le compte.".into());
+        return Err("Credentials not found: reconnect the account.".into());
     };
     if account.auth != AUTH_GOOGLE {
         return Ok(Credential::Password(stored));
@@ -98,19 +98,17 @@ pub async fn credential_for(
     }
     let client = google_client(store, secrets)
         .await
-        .map_err(|_| "Réglages Google illisibles.".to_owned())?
-        .ok_or("Identifiants Google Cloud manquants dans les Réglages.")?;
+        .map_err(|_| "Google settings unreadable.".to_owned())?
+        .ok_or("Google Cloud credentials missing in Settings.")?;
     match google::refresh(&Endpoints::google(), &client, &stored).await {
         Ok(token) => {
             google_state.remember(account.id, token.clone());
             Ok(Credential::OAuth2(token.token))
         }
-        Err(GoogleError::Revoked) => {
-            Err("Connexion Google expirée : clique « Reconnecter ».".into())
-        }
+        Err(GoogleError::Revoked) => Err("Google sign-in expired: click \"Reconnect\".".into()),
         Err(error) => {
             tracing::warn!(%error, "Google token refresh failed");
-            Err("Google injoignable, nouvel essai à la prochaine synchro.".into())
+            Err("Google unreachable, will retry on the next sync.".into())
         }
     }
 }
@@ -157,7 +155,7 @@ pub async fn set_google_client(
     }
     if let Some(secret) = client_secret.map(|secret| secret.trim().to_owned()) {
         if secret.is_empty() {
-            return Err(CommandError::invalid("Le code secret client est vide."));
+            return Err(CommandError::invalid("The client secret is empty."));
         }
         secrets
             .0
@@ -193,9 +191,7 @@ pub async fn connect_google(
     let client = google_client(&store, secrets.0.as_ref())
         .await?
         .ok_or_else(|| {
-            CommandError::invalid(
-                "Renseigne d'abord l'identifiant et le secret client Google Cloud.",
-            )
+            CommandError::invalid("Enter the Google Cloud client ID and secret first.")
         })?;
     let open = |url: &str| {
         app.opener()
@@ -211,11 +207,11 @@ pub async fn connect_google(
     )
         .await
         .map_err(|error| match error {
-            GoogleError::Cancelled => CommandError::invalid("Connexion annulée."),
-            GoogleError::TimedOut => CommandError::invalid("Délai dépassé : réessaie."),
-            GoogleError::Denied(_) => CommandError::invalid("Accès refusé dans Google."),
+            GoogleError::Cancelled => CommandError::invalid("Sign-in cancelled."),
+            GoogleError::TimedOut => CommandError::invalid("Timed out: try again."),
+            GoogleError::Denied(_) => CommandError::invalid("Access denied in Google."),
             GoogleError::NoRefreshToken => CommandError::invalid(
-                "Google n'a pas donné d'accès durable : retire Orbit de ton compte Google puis réessaie.",
+                "Google didn't grant lasting access: remove Orbit from your Google account, then try again.",
             ),
             other => CommandError::internal(other),
         })?;

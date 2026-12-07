@@ -32,7 +32,7 @@ impl DroppedPaths {
             .iter()
             .find(|(known, at)| known == wanted && at.elapsed() < KEEP)
             .map(|(known, _)| known.clone())
-            .ok_or_else(|| CommandError::invalid("Dépose le fichier à nouveau."))
+            .ok_or_else(|| CommandError::invalid("Drop the file again."))
     }
 }
 

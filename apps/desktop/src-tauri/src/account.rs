@@ -76,7 +76,7 @@ pub async fn set_github_client_id(
     let client_id = client_id.trim().to_owned();
     if client_id.len() < 10 || client_id.contains(char::is_whitespace) {
         return Err(CommandError::invalid(
-            "Copie le « Client ID » de ton OAuth App GitHub.",
+            "Copy the \"Client ID\" of your GitHub OAuth App.",
         ));
     }
     store
@@ -93,14 +93,14 @@ pub struct DeviceCodeView {
 
 fn describe(error: GitHubError) -> CommandError {
     match error {
-        GitHubError::Cancelled => CommandError::invalid("Connexion annulée."),
-        GitHubError::Expired => CommandError::invalid("Le code a expiré : recommence."),
-        GitHubError::Denied => CommandError::invalid("Accès refusé sur GitHub."),
+        GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
+        GitHubError::Expired => CommandError::invalid("The code expired: start again."),
+        GitHubError::Denied => CommandError::invalid("Access denied on GitHub."),
         GitHubError::Network(_) => {
-            CommandError::invalid("GitHub injoignable : vérifie ta connexion internet.")
+            CommandError::invalid("GitHub unreachable: check your internet connection.")
         }
         GitHubError::Protocol(detail) if detail.contains("Device Flow") => CommandError::invalid(
-            "GitHub refuse ce Client ID : vérifie-le et coche « Enable Device Flow » dans l'OAuth App.",
+            "GitHub rejects this Client ID: check it and tick \"Enable Device Flow\" in the OAuth App.",
         ),
         other => CommandError::internal(other),
     }
@@ -116,7 +116,7 @@ pub async fn start_github_sign_in(
 ) -> Result<DeviceCodeView, CommandError> {
     let client_id = client_id(&store)
         .await?
-        .ok_or_else(|| CommandError::invalid("Renseigne d'abord le Client ID GitHub."))?;
+        .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
     let code = github::request_code(&Endpoints::github(), &client_id)
         .await
         .map_err(describe)?;
@@ -145,13 +145,13 @@ pub async fn finish_github_sign_in(
 ) -> Result<OrbitUser, CommandError> {
     let client_id = client_id(&store)
         .await?
-        .ok_or_else(|| CommandError::invalid("Client ID GitHub manquant."))?;
+        .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let code = github_state
         .pending
         .lock()
         .map_err(|_| CommandError::internal("sign-in state poisoned"))?
         .take()
-        .ok_or_else(|| CommandError::invalid("Aucune connexion en cours."))?;
+        .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
     let endpoints = Endpoints::github();
     let token = github::poll_token(&endpoints, &client_id, &code, &github_state.cancel)
         .await

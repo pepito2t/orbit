@@ -276,7 +276,7 @@ async fn a_redirect_is_refused_and_the_token_never_follows_it() {
         .user()
         .await;
     assert!(
-        matches!(&result, Err(ForgeError::Protocol(message)) if message.contains("redirection")),
+        matches!(&result, Err(ForgeError::Protocol(message)) if message.contains("redirect")),
         "{:?}",
         result.map(|user| user.login)
     );

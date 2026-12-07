@@ -73,7 +73,7 @@ fn truncate(text: String, max: usize) -> String {
         return text;
     }
     let kept: String = text.chars().take(max).collect();
-    format!("{kept}\n[… tronqué : résultat trop long]")
+    format!("{kept}\n[… truncated: result too long]")
 }
 
 fn error(id: &str, message: &str) -> ToolOutcome {
@@ -103,8 +103,8 @@ pub async fn run_agent(
         host.saved(history).await;
         if turn.calls.is_empty() {
             return Ok(match turn.stop {
-                Stop::Refusal => Outcome::Stopped("Le fournisseur a refusé de répondre.".into()),
-                Stop::MaxTokens => Outcome::Stopped("Réponse coupée (limite de longueur).".into()),
+                Stop::Refusal => Outcome::Stopped("The provider refused to answer.".into()),
+                Stop::MaxTokens => Outcome::Stopped("Reply cut off (length limit).".into()),
                 _ => Outcome::Answered(turn.text),
             });
         }
@@ -114,22 +114,19 @@ pub async fn run_agent(
             let skipped: Vec<ToolOutcome> = turn
                 .calls
                 .iter()
-                .map(|call| error(&call.id, "Non exécuté : réponse interrompue."))
+                .map(|call| error(&call.id, "Not run: the reply was interrupted."))
                 .collect();
             provider.push_results(history, &skipped);
             host.saved(history).await;
             return Ok(Outcome::Stopped(
-                "Réponse interrompue ; rien n'a été exécuté.".into(),
+                "Reply interrupted; nothing was run.".into(),
             ));
         }
         let mut results = Vec::with_capacity(turn.calls.len());
         let mut refused = false;
         for call in &turn.calls {
             let result = if refused {
-                error(
-                    &call.id,
-                    "Non exécuté : une action précédente a été refusée.",
-                )
+                error(&call.id, "Not run: an earlier action was refused.")
             } else {
                 match outcome(host, call, limits).await {
                     Step::Done(result) => result,
@@ -157,23 +154,15 @@ enum Step {
 
 async fn outcome(host: &impl ToolHost, call: &ToolCall, limits: Limits) -> Step {
     let Some(kind) = host.kind(&call.name) else {
-        return Step::Done(error(&call.id, &format!("Outil inconnu : {}", call.name)));
+        return Step::Done(error(&call.id, &format!("Unknown tool: {}", call.name)));
     };
     let input = match &call.input {
         Ok(input) if input.is_object() => input,
-        Ok(_) => {
-            return Step::Done(error(
-                &call.id,
-                "L'entrée de l'outil doit être un objet JSON.",
-            ))
-        }
+        Ok(_) => return Step::Done(error(&call.id, "The tool input must be a JSON object.")),
         Err(problem) => return Step::Done(error(&call.id, problem)),
     };
     if kind == ToolKind::Write && !host.confirm(&call.id, &call.name, input).await {
-        return Step::Refused(error(
-            &call.id,
-            "Refusé par l'utilisateur : rien n'a été modifié.",
-        ));
+        return Step::Refused(error(&call.id, "Refused by the user: nothing was changed."));
     }
     Step::Done(match host.run(&call.name, input).await {
         Ok(content) => ToolOutcome {

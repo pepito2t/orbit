@@ -68,11 +68,11 @@ pub async fn rename_block(
 ) -> Result<Block, CommandError> {
     if store.vaults().file_of_block(id).await?.is_some() {
         return Err(CommandError::invalid(
-            "Renomme le fichier dans ton coffre : son nom est le titre.",
+            "Rename the file in your vault: its name is the title.",
         ));
     }
     if title.trim().is_empty() {
-        return Err(CommandError::invalid("Le titre ne peut pas être vide."));
+        return Err(CommandError::invalid("The title can't be empty."));
     }
     let block = workspace::rename(&store, id, &title).await?;
     mark_seen(&store).await;
@@ -160,7 +160,7 @@ pub async fn create_tag(
         .any(|existing| existing.name.to_lowercase() == tag.name.to_lowercase());
     if taken {
         return Err(CommandError::invalid(format!(
-            "Le tag « {} » existe déjà.",
+            "The tag \"{}\" already exists.",
             tag.name
         )));
     }

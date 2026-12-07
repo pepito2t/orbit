@@ -107,8 +107,8 @@ pub async fn notify_task_due(
         return Ok(false);
     };
     let title = match state {
-        DueState::Today => "Échéance aujourd'hui",
-        DueState::Overdue => "Échéance dépassée",
+        DueState::Today => "Due today",
+        DueState::Overdue => "Overdue",
     };
     let created = store
         .notifications()
@@ -129,7 +129,7 @@ pub async fn notify_task_due(
 #[tauri::command]
 #[specta::specta]
 pub async fn send_test_notification(app: AppHandle) -> Result<(), CommandError> {
-    show_system(&app, "Orbit", "Les notifications système fonctionnent.");
+    show_system(&app, "Orbit", "System notifications are working.");
     Ok(())
 }
 

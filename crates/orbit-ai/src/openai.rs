@@ -121,7 +121,7 @@ impl OpenAiCompatible {
                 }
             }
         }
-        let mut stop = stop.ok_or_else(|| AiError::Network("réponse interrompue".into()))?;
+        let mut stop = stop.ok_or_else(|| AiError::Network("reply interrupted".into()))?;
         // Some local servers send no call id: results must still match their call.
         for call in partial.iter_mut().filter(|call| call.id.is_empty()) {
             call.id = format!("call_{}", uuid::Uuid::now_v7().simple());

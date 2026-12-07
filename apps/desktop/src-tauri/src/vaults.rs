@@ -312,7 +312,7 @@ pub async fn add_vault(
         },
     };
     if !path.is_dir() {
-        return Err(CommandError::invalid("Dépose un dossier, pas un fichier."));
+        return Err(CommandError::invalid("Drop a folder, not a file."));
     }
     let path_text = path.to_string_lossy().into_owned();
     if store
@@ -322,7 +322,7 @@ pub async fn add_vault(
         .iter()
         .any(|vault| vault.path == path_text)
     {
-        return Err(CommandError::invalid("Ce dossier est déjà un coffre."));
+        return Err(CommandError::invalid("This folder is already a vault."));
     }
     let vault = Vault {
         id: Uuid::now_v7(),

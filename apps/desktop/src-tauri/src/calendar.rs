@@ -102,7 +102,7 @@ async fn token(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<
     let google = app.state::<GoogleState>();
     match credential_for(store, secrets.as_ref(), &google, account).await? {
         Credential::OAuth2(token) => Ok(token),
-        Credential::Password(_) => Err("Le calendrier demande une connexion Google.".into()),
+        Credential::Password(_) => Err("The calendar needs a Google sign-in.".into()),
     }
 }
 
@@ -111,20 +111,18 @@ async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> 
     let token = token(store, app, account).await?;
     let client = CalendarClient::new(&Endpoints::google()).map_err(|error| error.to_string())?;
     let describe = |error: CalendarError| match error {
-        CalendarError::MissingScope => {
-            "Autorisation calendrier manquante : reconnecte Google.".to_owned()
-        }
+        CalendarError::MissingScope => "Calendar permission missing: reconnect Google.".to_owned(),
         CalendarError::ApiDisabled => {
-            "Active « Google Calendar API » dans ton projet Google Cloud.".to_owned()
+            "Enable \"Google Calendar API\" in your Google Cloud project.".to_owned()
         }
         CalendarError::Unauthorized => {
             app.state::<GoogleState>().forget(account.id);
-            "Session Google expirée, nouvel essai bientôt.".to_owned()
+            "Google session expired, will retry soon.".to_owned()
         }
-        CalendarError::Network(_) => "Google Agenda injoignable.".to_owned(),
+        CalendarError::Network(_) => "Google Calendar unreachable.".to_owned(),
         other => {
             tracing::warn!(error = %other, "calendar sync failed");
-            "Erreur de Google Agenda.".to_owned()
+            "Google Calendar error.".to_owned()
         }
     };
     let calendars = client.calendars(&token).await.map_err(describe)?;
@@ -253,9 +251,9 @@ async fn remind(app: &AppHandle, store: &Store) {
         let event = &stored.event;
         let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
         let title = if minutes <= 1 {
-            "Maintenant".to_owned()
+            "Now".to_owned()
         } else {
-            format!("Dans {minutes} min")
+            format!("In {minutes} min")
         };
         let body = match &event.location {
             Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
@@ -466,7 +464,7 @@ pub async fn events(
     account: Option<Uuid>,
 ) -> Result<Vec<EventView>, CommandError> {
     let parse = |text: &str| {
-        OffsetDateTime::parse(text, &Rfc3339).map_err(|_| CommandError::invalid("Date invalide."))
+        OffsetDateTime::parse(text, &Rfc3339).map_err(|_| CommandError::invalid("Invalid date."))
     };
     Ok(store
         .calendar()
@@ -526,26 +524,26 @@ pub enum EventScope {
 
 /// `with_repeat`: false for one occurrence of a series, which has no rule of its own.
 fn input(draft: &EventDraft, with_repeat: bool) -> Result<EventInput, CommandError> {
-    let invalid = || CommandError::invalid("Dates invalides.");
+    let invalid = || CommandError::invalid("Invalid dates.");
     let (start, end) = if draft.all_day {
         let format = time::macros::format_description!("[year]-[month]-[day]");
         let start = Date::parse(&draft.start, &format).map_err(|_| invalid())?;
         let last = Date::parse(&draft.end, &format).map_err(|_| invalid())?;
         let after = last.next_day().ok_or_else(invalid)?;
         if last < start {
-            return Err(CommandError::invalid("La fin précède le début."));
+            return Err(CommandError::invalid("The end is before the start."));
         }
         (When::Date(start), When::Date(after))
     } else {
         let start = OffsetDateTime::parse(&draft.start, &Rfc3339).map_err(|_| invalid())?;
         let end = OffsetDateTime::parse(&draft.end, &Rfc3339).map_err(|_| invalid())?;
         if end <= start {
-            return Err(CommandError::invalid("La fin doit suivre le début."));
+            return Err(CommandError::invalid("The end must be after the start."));
         }
         (When::At(start), When::At(end))
     };
     if draft.title.trim().is_empty() {
-        return Err(CommandError::invalid("Donne un titre à l'événement."));
+        return Err(CommandError::invalid("Give the event a title."));
     }
     let clean = |text: &Option<String>| {
         text.as_ref()
@@ -562,14 +560,14 @@ fn input(draft: &EventDraft, with_repeat: bool) -> Result<EventInput, CommandErr
         .iter()
         .find(|email| !email.contains('@') || email.contains(char::is_whitespace))
     {
-        return Err(CommandError::invalid(format!("Adresse invalide : {wrong}")));
+        return Err(CommandError::invalid(format!("Invalid address: {wrong}")));
     }
     let repeat = clean(&draft.repeat);
     if repeat
         .as_deref()
         .is_some_and(|rule| !rule.starts_with("RRULE:FREQ="))
     {
-        return Err(CommandError::invalid("Répétition invalide."));
+        return Err(CommandError::invalid("Invalid repeat rule."));
     }
     Ok(EventInput {
         title: draft.title.trim().to_owned(),
@@ -594,24 +592,22 @@ fn input(draft: &EventDraft, with_repeat: bool) -> Result<EventInput, CommandErr
 
 fn offline(error: CalendarError) -> CommandError {
     match error {
-        CalendarError::Network(_) => {
-            CommandError::invalid("Hors ligne : l'événement n'a pas été enregistré.")
-        }
+        CalendarError::Network(_) => CommandError::invalid("Offline: the event wasn't saved."),
         CalendarError::MissingScope => {
-            CommandError::invalid("Autorisation calendrier manquante : reconnecte Google.")
+            CommandError::invalid("Calendar permission missing: reconnect Google.")
         }
         CalendarError::ApiDisabled => {
-            CommandError::invalid("Active « Google Calendar API » dans ton projet Google Cloud.")
+            CommandError::invalid("Enable \"Google Calendar API\" in your Google Cloud project.")
         }
         CalendarError::NotFound => {
-            CommandError::invalid("Cet événement n'existe plus dans Google Agenda.")
+            CommandError::invalid("This event no longer exists in Google Calendar.")
         }
-        CalendarError::NotInvited => CommandError::invalid("Tu n'es pas invité à cet événement."),
+        CalendarError::NotInvited => CommandError::invalid("You aren't invited to this event."),
         CalendarError::Protocol(detail) if detail.starts_with("invalid guest") => {
-            CommandError::invalid("Une adresse d'invité est invalide.")
+            CommandError::invalid("A guest address is invalid.")
         }
         CalendarError::Protocol(detail) if detail.contains("time zone") => {
-            CommandError::invalid("Fuseau horaire inconnu : un événement répété en a besoin.")
+            CommandError::invalid("Unknown time zone: a repeating event needs one.")
         }
         other => CommandError::internal(other),
     }
@@ -630,7 +626,7 @@ async fn calendar_and_token(
         .find(|known| known.id == calendar)
         .ok_or(CommandError::NotFound)?;
     if !found.writable {
-        return Err(CommandError::invalid("Ce calendrier est en lecture seule."));
+        return Err(CommandError::invalid("This calendar is read-only."));
     }
     let account = store.mail().account(found.account_id).await?;
     let token = token(store, app, &account)
@@ -689,7 +685,7 @@ async fn own_event(store: &Store, calendar: Uuid, id: &str) -> Result<StoredEven
     let stored = store.calendar().event(calendar, id).await?;
     if !stored.event.mine {
         return Err(CommandError::invalid(
-            "Seuls tes propres événements se modifient ; réponds aux invitations.",
+            "You can only edit your own events; reply to invitations instead.",
         ));
     }
     Ok(stored)
@@ -710,7 +706,7 @@ pub async fn event_series(
         .extras
         .series_id
         .clone()
-        .ok_or_else(|| CommandError::invalid("Cet événement ne se répète pas."))?;
+        .ok_or_else(|| CommandError::invalid("This event doesn't repeat."))?;
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let master = client()?
         .get(&token, &found.remote_id, &series)
