@@ -11,8 +11,8 @@ import {
 import { commands, type DiffView, type FileView, type RemoteAction } from "../bindings";
 import { t } from "../i18n";
 import { SkeletonText, Spinner } from "../ui/Feedback";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { loadState, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -213,7 +213,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         });
       }}
       aria-label={t("Repos")}
-      class="flex h-full min-h-0 flex-col"
+      class="group/hints relative flex h-full min-h-0 flex-col"
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
@@ -450,23 +450,15 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         </Show>
       </Show>
       <Show when={active()}>
-        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-          <span class="flex items-center gap-1">
-            <Shortcut keys="space" /> {t("stage")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="enter" /> {t("diff")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="c" /> {t("commit")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="p" /> {t("pull")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="shift+p" /> {t("push")}
-          </span>
-        </p>
+        <KeyHints
+          hints={[
+            { keys: ["space"], label: t("stage") },
+            { keys: ["enter"], label: t("diff") },
+            { keys: ["c"], label: t("commit") },
+            { keys: ["p"], label: t("pull") },
+            { keys: ["shift+p"], label: t("push") },
+          ]}
+        />
       </Show>
     </section>
   );

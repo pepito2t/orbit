@@ -1,8 +1,14 @@
 import type { JSX } from "solid-js";
 
-export function Kbd(props: { children: JSX.Element }): JSX.Element {
+export function Kbd(props: { children: JSX.Element; small?: boolean }): JSX.Element {
   return (
-    <kbd class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-elev-2 px-1 font-mono text-[11px] leading-none text-muted">
+    <kbd
+      class="inline-flex items-center justify-center rounded border border-border bg-elev-2 font-mono leading-none text-muted"
+      classList={{
+        "h-5 min-w-5 px-1 text-[11px]": !props.small,
+        "h-3.5 min-w-3.5 px-0.5 text-[9px]": props.small,
+      }}
+    >
       {props.children}
     </kbd>
   );

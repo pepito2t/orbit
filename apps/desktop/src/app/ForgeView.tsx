@@ -14,6 +14,7 @@ import {
 import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
@@ -130,7 +131,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
       <section
         aria-label={t("Forges")}
         onKeyDown={onKeyDown}
-        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
           <AccountSwitcher
@@ -200,17 +201,13 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
             renderRow={(item) => <ForgeRow item={item} gitlab={isGitlab(item.account_id)} />}
           />
         </div>
-        <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-          <span class="flex items-center gap-1">
-            <Shortcut keys="enter" /> {t("open")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="o" /> {t("browser")}
-          </span>
-          <span class="flex items-center gap-1">
-            <Shortcut keys="t" /> {t("task")}
-          </span>
-        </p>
+        <KeyHints
+          hints={[
+            { keys: ["enter"], label: t("open") },
+            { keys: ["o"], label: t("browser") },
+            { keys: ["t"], label: t("task") },
+          ]}
+        />
       </section>
       <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
@@ -250,7 +247,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
 
 export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
   return (
-    <div class="flex w-full flex-col gap-4 p-8">
+    <div class="group/hints relative flex w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
         {reference(props.item, props.gitlab)} · {props.item.state}
         <CiBadge ci={props.item.ci} />

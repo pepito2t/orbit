@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
@@ -182,7 +183,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       <section
         aria-label={t("Home")}
         onKeyDown={onKeyDown}
-        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
+        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
       >
         <div
           ref={filters}
@@ -267,17 +268,13 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           />
         </div>
         <Show when={items().length > 0}>
-          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-            <span class="flex items-center gap-1">
-              <Shortcut keys="e" /> {t("done")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="f" /> {t("filters")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="mod+z" /> {t("undo")}
-            </span>
-          </p>
+          <KeyHints
+            hints={[
+              { keys: ["e"], label: t("done") },
+              { keys: ["f"], label: t("filters") },
+              { keys: ["mod+z"], label: t("undo") },
+            ]}
+          />
         </Show>
       </section>
       <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">

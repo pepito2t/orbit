@@ -13,6 +13,7 @@ import { commands, type MailCategory, type ThreadView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
@@ -350,7 +351,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         ref={section}
         aria-label={t("Mail")}
         onKeyDown={onKeyDown}
-        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
         <Show when={switchable().length > 1}>
           <div class="border-b border-border px-3 py-2">
@@ -448,28 +449,16 @@ export function MailView(props: MailViewProps): JSX.Element {
           />
         </div>
         <Show when={items().length > 0}>
-          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-            <span class="flex items-center gap-1">
-              <Shortcut keys="e" /> {t("archive")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="s" /> {t("star")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="#" /> {t("trash")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="m" /> {t("move")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="c" /> {t("compose")}
-            </span>
-            <span class="flex items-center gap-1">
-              <Shortcut keys="1" />
-              <Shortcut keys="2" />
-              <Shortcut keys="3" /> {t("tabs")}
-            </span>
-          </p>
+          <KeyHints
+            hints={[
+              { keys: ["e"], label: t("archive") },
+              { keys: ["s"], label: t("star") },
+              { keys: ["#"], label: t("trash") },
+              { keys: ["m"], label: t("move") },
+              { keys: ["c"], label: t("compose") },
+              { keys: ["1", "2", "3"], label: t("tabs") },
+            ]}
+          />
         </Show>
       </section>
       <aside ref={aside} aria-label={t("Reading")} class="hidden min-w-0 flex-1 @3xl:flex">
@@ -554,19 +543,17 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
 
 function ThreadPreview(props: { thread: ThreadView }): JSX.Element {
   return (
-    <div class="flex w-full flex-col gap-4 p-8">
+    <div class="group/hints relative flex w-full flex-col gap-4 p-8">
       <div class="text-xs text-muted">{props.thread.account_email}</div>
       <h2 class="text-xl font-semibold tracking-tight">{props.thread.subject}</h2>
       <p class="text-sm text-muted">{props.thread.people.join(", ") || t("Me")}</p>
       <p class="line-clamp-6 leading-relaxed">{props.thread.snippet}</p>
-      <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-        <span class="flex items-center gap-1.5">
-          <Shortcut keys="enter" /> {t("read")}
-        </span>
-        <span class="flex items-center gap-1.5">
-          <Shortcut keys="shift+enter" /> {t("In a new split")}
-        </span>
-      </p>
+      <KeyHints
+        hints={[
+          { keys: ["enter"], label: t("read") },
+          { keys: ["shift+enter"], label: t("In a new split") },
+        ]}
+      />
     </div>
   );
 }

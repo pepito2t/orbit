@@ -15,6 +15,7 @@ import { commands, type EventScope, type EventView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Dialog } from "../ui/Dialog";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
@@ -296,7 +297,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         ref={root}
         aria-label={t("Calendar")}
         onKeyDown={onKeyDown}
-        class="flex min-w-0 flex-1 flex-col border-r border-border"
+        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border"
         classList={{ "@3xl:max-w-lg": view() === "agenda" }}
       >
         <Show when={switchable().length > 1}>
@@ -467,19 +468,17 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           />
         </div>
         <Show when={(ready(accounts) ?? []).length > 0 && !needsPermission()}>
-          <p class="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted">
-            <span class="flex items-center gap-1">
-              <Shortcut keys="c" /> {t("create")}
-            </span>
-            <Show when={items().length > 0}>
-              <span class="flex items-center gap-1">
-                <Shortcut keys="e" /> {t("edit")}
-              </span>
-              <span class="flex items-center gap-1">
-                <Shortcut keys="#" /> {t("delete")}
-              </span>
-            </Show>
-          </p>
+          <KeyHints
+            hints={[
+              { keys: ["c"], label: t("create") },
+              ...(items().length > 0
+                ? [
+                    { keys: ["e"], label: t("edit") },
+                    { keys: ["#"], label: t("delete") },
+                  ]
+                : []),
+            ]}
+          />
         </Show>
       </section>
       <aside aria-label={t("Details")} class="hidden min-w-0 flex-1 @3xl:flex">

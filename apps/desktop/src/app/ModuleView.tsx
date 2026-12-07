@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
@@ -170,7 +171,7 @@ export function BlockPreview(props: { block: Block }): JSX.Element {
     ({ block }) => loadPreview(block),
   );
   return (
-    <div class="flex min-h-0 w-full flex-col gap-4 p-8">
+    <div class="group/hints relative flex min-h-0 w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
         <BlockIcon kind={props.block.kind} size={14} />
         {t(meta().label)}
@@ -191,14 +192,12 @@ export function BlockPreview(props: { block: Block }): JSX.Element {
           )}
         </For>
       </div>
-      <p class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-        <span class="flex items-center gap-1.5">
-          <Shortcut keys="enter" /> {t("Open")}
-        </span>
-        <span class="flex items-center gap-1.5">
-          <Shortcut keys="shift+enter" /> {t("In a new split")}
-        </span>
-      </p>
+      <KeyHints
+        hints={[
+          { keys: ["enter"], label: t("Open") },
+          { keys: ["shift+enter"], label: t("In a new split") },
+        ]}
+      />
     </div>
   );
 }
