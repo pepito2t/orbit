@@ -20,7 +20,12 @@ export function personName(address: AddressView): string {
 }
 
 export function formatAddress(address: AddressView): string {
-  return address.name?.trim() ? `${address.name} <${address.address}>` : address.address;
+  const name = address.name?.trim();
+  if (!name) return address.address;
+  // A comma or semicolon would split the recipient list: quote the name.
+  return /[,;]/.test(name)
+    ? `"${name.replaceAll('"', "")}" <${address.address}>`
+    : `${name} <${address.address}>`;
 }
 
 function withPrefix(subject: string): string {

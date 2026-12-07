@@ -584,8 +584,28 @@ pub async fn set_sender_category(
     Ok(())
 }
 
+/// Splits on commas, semicolons and new lines, except inside quotes ("Dupont, Marie" <m@x.ch>).
+fn split_recipients(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut quoted = false;
+    for (index, character) in text.char_indices() {
+        match character {
+            '"' => quoted = !quoted,
+            ',' | ';' | '\n' if !quoted => {
+                parts.push(&text[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
 fn recipients(text: &str) -> Result<Vec<Address>, CommandError> {
-    text.split([',', ';', '\n'])
+    split_recipients(text)
+        .into_iter()
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .map(|part| {
@@ -785,6 +805,10 @@ mod tests {
         assert!(recipients("").unwrap().is_empty());
         assert!(recipients("pas une adresse").is_err());
         assert!(recipients("a b@c.d").is_err());
+        let quoted = recipients("\"Dupont, Marie\" <M@x.ch>; ana@y.com").unwrap();
+        assert_eq!(quoted.len(), 2);
+        assert_eq!(quoted[0].name.as_deref(), Some("Dupont, Marie"));
+        assert_eq!(quoted[0].address, "m@x.ch");
     }
 
     #[test]

@@ -34,6 +34,13 @@ describe("replyTo", () => {
     expect(replyTo(message({}), true, ["me@orbit.test"]).cc).toBe("ana@y.com, leo@z.io");
   });
 
+  it("quotes a sender name holding a comma so the list still splits", () => {
+    const from = { name: "Dupont, Marie", address: "m@x.ch" };
+    expect(replyTo(message({ from }), false, ["me@orbit.test"]).to).toBe(
+      '"Dupont, Marie" <m@x.ch>',
+    );
+  });
+
   it("answers my own message to its recipients and keeps an existing Re:", () => {
     const mine = message({ outgoing: true, subject: "RE: Budget", cc: [] });
     expect(replyTo(mine, false, ["me@orbit.test"])).toMatchObject({
