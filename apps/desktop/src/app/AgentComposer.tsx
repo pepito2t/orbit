@@ -2,9 +2,11 @@ import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands, type Skill } from "../bindings";
 import { t } from "../i18n";
+import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { lastProvider, rememberProvider } from "./agents";
+import { presetOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
 import { RowIcon } from "./tasks";
 
@@ -178,6 +180,12 @@ export function AgentComposer(props: {
                   }}
                   class={chip}
                 >
+                  <BrandIcon
+                    icon={presetOf(entry.config.base_url)?.icon}
+                    name={entry.config.label}
+                    color={presetOf(entry.config.base_url)?.color ?? "var(--text-muted)"}
+                    size={14}
+                  />
                   {entry.config.label}
                 </button>
               )}

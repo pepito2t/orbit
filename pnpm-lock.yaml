@@ -245,6 +245,9 @@ importers:
       lucide-solid:
         specifier: 1.88.0
         version: 1.88.0(solid-js@1.9.20)
+      simple-icons:
+        specifier: 16.39.0
+        version: 16.39.0
       solid-js:
         specifier: 1.9.20
         version: 1.9.20
@@ -1601,6 +1604,10 @@ packages:
   seroval@1.6.12:
     resolution: {integrity: sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==}
     engines: {node: '>=10'}
+
+  simple-icons@16.39.0:
+    resolution: {integrity: sha512-LHSABBcOUtTnBTclT0cNigYQkcYrJQONMD3E3FTIfkg3i2BOH7y8U8dYJapwxODMLgK5QRNlmKGzLZF1gLE6mQ==}
+    engines: {node: '>=0.12.18'}
 
   solid-js@1.9.20:
     resolution: {integrity: sha512-7zEbPxRU5/hHX8O/rYtQ34p/wq44w09gv0u4+myOW5Ode8unKhoG5FbcGlqRXKqqDuDW9yOJ1OXoHgUUl/1f3Q==}
@@ -2969,6 +2976,8 @@ snapshots:
       seroval: 1.6.12
 
   seroval@1.6.12: {}
+
+  simple-icons@16.39.0: {}
 
   solid-js@1.9.20:
     dependencies:

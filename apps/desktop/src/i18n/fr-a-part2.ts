@@ -169,4 +169,9 @@ export const PART2: Readonly<Record<string, string>> = {
   "Pages and databases": "Pages et bases de données",
   "Files as blocks": "Fichiers en blocs",
   "Files and comments": "Fichiers et commentaires",
+  "Name and address": "Nom et adresse",
+  "Running · {count} models": "En marche · {count} modèles",
+  "Open LM Studio and turn on its local server": "Ouvre LM Studio et active son serveur local",
+  "Open Ollama": "Ouvre Ollama",
+  "Not running": "Pas lancé",
 };

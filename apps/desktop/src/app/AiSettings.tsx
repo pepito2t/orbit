@@ -2,11 +2,13 @@ import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ProviderConfig, type Skill } from "../bindings";
 import { t } from "../i18n";
+import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
+import { checkLocalServer, type LocalServer } from "./local-server";
 import { showToast } from "./state";
 
 const field =
@@ -39,7 +41,8 @@ export function AiSettings(props: { preset?: string }): JSX.Element {
 function Providers(props: { preset?: string }): JSX.Element {
   const [providers, { refetch }] = createResource(() => commands.aiProviders());
   const initial = AI_PRESETS.find((preset) => preset.id === props.preset);
-  const [form, setForm] = createSignal<ProviderConfig | null>(initial ? blank(initial) : null);
+  const [form, setForm] = createSignal<ProviderConfig | null>(null);
+  const [local, setLocal] = createSignal<LocalServer | "checking" | null>(null);
   const [key, setKey] = createSignal("");
   const [models, setModels] = createSignal<string[]>([]);
   const [loadingModels, setLoadingModels] = createSignal(false);
@@ -58,6 +61,28 @@ function Providers(props: { preset?: string }): JSX.Element {
     } finally {
       setLoadingModels(false);
     }
+  };
+  const localPreset = () => {
+    const preset = presetOf(form()?.base_url ?? "");
+    return preset && !preset.needsKey ? preset : undefined;
+  };
+  const checkLocal = async () => {
+    const config = form();
+    if (!config) return;
+    setLocal("checking");
+    const result = await checkLocalServer(config);
+    setLocal(result);
+    if (!result.running) return;
+    setModels(result.models);
+    const [first] = result.models;
+    if (!config.model && first) update({ model: first });
+  };
+  const openForm = (config: ProviderConfig) => {
+    setModels([]);
+    setKey("");
+    setLocal(null);
+    setForm(config);
+    if (localPreset()) void checkLocal();
   };
   const keyUrl = () => presetOf(form()?.base_url ?? "")?.keyUrl;
   const [busy, setBusy] = createSignal(false);
@@ -80,6 +105,7 @@ function Providers(props: { preset?: string }): JSX.Element {
       setBusy(false);
     }
   };
+  if (initial) openForm(blank(initial));
   const remove = async (id: string) => {
     try {
       await commands.removeAiProvider(id);
@@ -102,6 +128,11 @@ function Providers(props: { preset?: string }): JSX.Element {
       <For each={ready(providers)}>
         {(entry) => (
           <div class="flex items-center gap-3 rounded-lg border border-border p-3">
+            <BrandIcon
+              icon={presetOf(entry.config.base_url)?.icon}
+              name={entry.config.label}
+              color={presetOf(entry.config.base_url)?.color ?? "var(--text-muted)"}
+            />
             <div class="min-w-0 flex-1">
               <p class="font-medium">{entry.config.label}</p>
               <p class="truncate text-xs text-muted">
@@ -111,7 +142,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                 {entry.has_key ? "" : ` · ${t("no key")}`}
               </p>
             </div>
-            <button type="button" class={smallButton} onClick={() => setForm({ ...entry.config })}>
+            <button type="button" class={smallButton} onClick={() => openForm({ ...entry.config })}>
               {t("Edit")}
             </button>
             <button
@@ -131,15 +162,14 @@ function Providers(props: { preset?: string }): JSX.Element {
           <div class="flex flex-wrap gap-1.5">
             <For each={AI_PRESETS}>
               {(preset) => (
-                <button
-                  type="button"
-                  class={smallButton}
-                  onClick={() => {
-                    setModels([]);
-                    setForm(blank(preset));
-                  }}
-                >
-                  + {t(preset.label)}
+                <button type="button" class={smallButton} onClick={() => openForm(blank(preset))}>
+                  <BrandIcon
+                    icon={preset.icon}
+                    name={preset.label}
+                    color={preset.color}
+                    size={16}
+                  />
+                  {t(preset.label)}
                 </button>
               )}
             </For>
@@ -154,25 +184,31 @@ function Providers(props: { preset?: string }): JSX.Element {
               void save();
             }}
           >
-            <label class="flex flex-col gap-1 text-xs text-muted">
-              {t("Name")}
-              <input
-                {...NO_TEXT_ASSIST}
-                class={field}
-                value={current().label}
-                onInput={(event) => update({ label: event.currentTarget.value })}
-              />
-            </label>
-            <label class="flex flex-col gap-1 text-xs text-muted">
-              {t("API address")}
-              <input
-                {...NO_TEXT_ASSIST}
-                class={field}
-                value={current().base_url}
-                onInput={(event) => update({ base_url: event.currentTarget.value })}
-              />
-            </label>
-            <label class="flex flex-col gap-1 text-xs text-muted">
+            <details open={!presetOf(current().base_url)} class="flex flex-col gap-2">
+              <summary class="cursor-pointer text-xs text-muted">{t("Name and address")}</summary>
+              <label class="flex flex-col gap-1 text-xs text-muted">
+                {t("Name")}
+                <input
+                  {...NO_TEXT_ASSIST}
+                  class={field}
+                  value={current().label}
+                  onInput={(event) => update({ label: event.currentTarget.value })}
+                />
+              </label>
+              <label class="flex flex-col gap-1 text-xs text-muted">
+                {t("API address")}
+                <input
+                  {...NO_TEXT_ASSIST}
+                  class={field}
+                  value={current().base_url}
+                  onInput={(event) => update({ base_url: event.currentTarget.value })}
+                />
+              </label>
+            </details>
+            <label
+              class="flex flex-col gap-1 text-xs text-muted"
+              classList={{ hidden: localPreset() !== undefined }}
+            >
               <span class="flex items-center justify-between gap-2">
                 <span>
                   {t("API key")}
@@ -196,6 +232,9 @@ function Providers(props: { preset?: string }): JSX.Element {
                 class={field}
                 value={key()}
                 onInput={(event) => setKey(event.currentTarget.value)}
+                onChange={() => {
+                  if (key() && models().length === 0) void loadModels();
+                }}
               />
             </label>
             <div class="flex flex-col gap-1 text-xs text-muted">
@@ -213,16 +252,50 @@ function Providers(props: { preset?: string }): JSX.Element {
                 <datalist id="ai-models">
                   <For each={models()}>{(model) => <option value={model} />}</For>
                 </datalist>
-                <button
-                  type="button"
-                  class={smallButton}
-                  disabled={loadingModels()}
-                  onClick={() => void loadModels()}
-                >
-                  {loadingModels() ? t("Loading…") : t("Load models")}
-                </button>
+                <Show when={!localPreset()}>
+                  <button
+                    type="button"
+                    class={smallButton}
+                    disabled={loadingModels()}
+                    onClick={() => void loadModels()}
+                  >
+                    {loadingModels() ? t("Loading…") : t("Load models")}
+                  </button>
+                </Show>
               </div>
-              <Show when={models().length > 0}>
+              <Show when={localPreset()}>
+                {(preset) => (
+                  <div class="flex items-center gap-2" role="status">
+                    <Show
+                      when={(() => {
+                        const status = local();
+                        return typeof status === "object" && status !== null ? status : undefined;
+                      })()}
+                      fallback={<span>{t("Checking…")}</span>}
+                    >
+                      {(status) => (
+                        <>
+                          <span>
+                            {status().running
+                              ? t("Running · {count} models", { count: models().length })
+                              : t(preset().hint ?? "Not running")}
+                          </span>
+                          <Show when={!status().running}>
+                            <button
+                              type="button"
+                              class={smallButton}
+                              onClick={() => void checkLocal()}
+                            >
+                              {t("Retry")}
+                            </button>
+                          </Show>
+                        </>
+                      )}
+                    </Show>
+                  </div>
+                )}
+              </Show>
+              <Show when={models().length > 0 && !localPreset()}>
                 <span>
                   {t("{count} models available: pick one from the field's list.", {
                     count: models().length,

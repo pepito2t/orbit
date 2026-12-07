@@ -1,7 +1,22 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
+import {
+  type SimpleIcon,
+  siFigma,
+  siGit,
+  siGithub,
+  siGitlab,
+  siGoogle,
+  siGoogledrive,
+  siJira,
+  siLinear,
+  siNotion,
+  siTelegram,
+  siWhatsapp,
+} from "simple-icons";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { BrandIcon } from "../ui/BrandIcon";
 import { AiSettings } from "./AiSettings";
 import { AI_PRESETS, presetOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
@@ -16,8 +31,9 @@ export interface AppEntry {
   id: string;
   name: string;
   tagline: string;
-  /** Tile color and letter: no brand logos. */
+  /** Letter tile colour, used when the brand has no icon. */
   color: string;
+  icon?: SimpleIcon;
   category: "Communication" | "Development" | "AI" | "Notes and files";
   /** Not built yet: shown greyed with "Soon". */
   soon?: boolean;
@@ -34,6 +50,7 @@ export const APPS: AppEntry[] = [
     name: "Google",
     tagline: "Gmail and Google Calendar, one connection",
     color: "#4285f4",
+    icon: siGoogle,
     category: "Communication",
   },
   {
@@ -48,6 +65,7 @@ export const APPS: AppEntry[] = [
     name: "GitHub",
     tagline: "Issues, pull requests, reviews and CI",
     color: "#24292f",
+    icon: siGithub,
     category: "Development",
   },
   {
@@ -55,6 +73,7 @@ export const APPS: AppEntry[] = [
     name: "GitLab",
     tagline: "Issues, merge requests and pipelines",
     color: "#e24329",
+    icon: siGitlab,
     category: "Development",
   },
   {
@@ -62,6 +81,7 @@ export const APPS: AppEntry[] = [
     name: "Git",
     tagline: "Your local repos: stage, commit, push",
     color: "#f05032",
+    icon: siGit,
     category: "Development",
   },
   ...AI_PRESETS.map(
@@ -70,6 +90,7 @@ export const APPS: AppEntry[] = [
       name: preset.id === "custom" ? "Other AI provider" : preset.label,
       tagline: preset.needsKey ? "Models via API key" : "Models on this computer, no key",
       color: preset.color,
+      icon: preset.icon,
       category: "AI",
       guide: "ai",
     }),
@@ -101,6 +122,7 @@ export const APPS: AppEntry[] = [
     name: "WhatsApp",
     tagline: "Your chats in Orbit",
     color: "#25d366",
+    icon: siWhatsapp,
     category: "Communication",
     soon: true,
   },
@@ -125,6 +147,7 @@ export const APPS: AppEntry[] = [
     name: "Telegram",
     tagline: "Chats and channels",
     color: "#229ed9",
+    icon: siTelegram,
     category: "Communication",
     soon: true,
   },
@@ -133,6 +156,7 @@ export const APPS: AppEntry[] = [
     name: "Linear",
     tagline: "Issues and cycles",
     color: "#5e6ad2",
+    icon: siLinear,
     category: "Development",
     soon: true,
   },
@@ -141,6 +165,7 @@ export const APPS: AppEntry[] = [
     name: "Jira",
     tagline: "Tickets and sprints",
     color: "#0052cc",
+    icon: siJira,
     category: "Development",
     soon: true,
   },
@@ -149,6 +174,7 @@ export const APPS: AppEntry[] = [
     name: "Notion",
     tagline: "Pages and databases",
     color: "#111111",
+    icon: siNotion,
     category: "Notes and files",
     soon: true,
   },
@@ -157,6 +183,7 @@ export const APPS: AppEntry[] = [
     name: "Google Drive",
     tagline: "Files as blocks",
     color: "#0f9d58",
+    icon: siGoogledrive,
     category: "Notes and files",
     soon: true,
   },
@@ -165,6 +192,7 @@ export const APPS: AppEntry[] = [
     name: "Figma",
     tagline: "Files and comments",
     color: "#a259ff",
+    icon: siFigma,
     category: "Development",
     soon: true,
   },
@@ -178,20 +206,13 @@ const CATEGORIES: AppEntry["category"][] = [
 ];
 
 function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
-  const size = () => props.size ?? 32;
   return (
-    <span
-      aria-hidden="true"
-      class="flex shrink-0 items-center justify-center rounded-lg font-semibold text-white"
-      style={{
-        background: props.app.color,
-        width: `${size()}px`,
-        height: `${size()}px`,
-        "font-size": `${size() / 2.4}px`,
-      }}
-    >
-      {props.app.name.charAt(0)}
-    </span>
+    <BrandIcon
+      icon={props.app.icon}
+      name={props.app.name}
+      color={props.app.color}
+      size={props.size}
+    />
   );
 }
 

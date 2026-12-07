@@ -1,3 +1,14 @@
+import {
+  type SimpleIcon,
+  siClaude,
+  siDeepseek,
+  siGooglegemini,
+  siLmstudio,
+  siMistralai,
+  siOllama,
+  siOpencode,
+  siOpenrouter,
+} from "simple-icons";
 import type { ProviderKind } from "../bindings";
 
 export interface AiPreset {
@@ -11,6 +22,10 @@ export interface AiPreset {
   keyUrl?: string;
   /** Tile colour in Apps. */
   color: string;
+  /** Real logo; absent when simple-icons doesn't carry the brand (OpenAI, Groq, xAI). */
+  icon?: SimpleIcon;
+  /** What to do when the local server isn't running. */
+  hint?: string;
 }
 
 /** Providers Orbit knows how to reach; anything else that speaks the OpenAI API works as "Other". */
@@ -24,6 +39,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://console.anthropic.com/settings/keys",
     color: "#d97757",
+    icon: siClaude,
   },
   {
     id: "chatgpt",
@@ -44,6 +60,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://aistudio.google.com/apikey",
     color: "#4285f4",
+    icon: siGooglegemini,
   },
   {
     id: "mistral",
@@ -54,6 +71,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://console.mistral.ai/api-keys",
     color: "#fa520f",
+    icon: siMistralai,
   },
   {
     id: "openrouter",
@@ -64,6 +82,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://openrouter.ai/keys",
     color: "#6566f1",
+    icon: siOpenrouter,
   },
   {
     id: "groq",
@@ -84,6 +103,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://platform.deepseek.com/api_keys",
     color: "#4d6bfe",
+    icon: siDeepseek,
   },
   {
     id: "xai",
@@ -103,6 +123,7 @@ export const AI_PRESETS: AiPreset[] = [
     model: "",
     needsKey: true,
     color: "#3b3b3b",
+    icon: siOpencode,
   },
   {
     id: "ollama",
@@ -113,6 +134,8 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: false,
     keyUrl: "https://ollama.com/download",
     color: "#1f1f1f",
+    icon: siOllama,
+    hint: "Open Ollama",
   },
   {
     id: "lmstudio",
@@ -123,6 +146,8 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: false,
     keyUrl: "https://lmstudio.ai",
     color: "#4338ca",
+    icon: siLmstudio,
+    hint: "Open LM Studio and turn on its local server",
   },
   {
     id: "custom",
