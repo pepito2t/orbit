@@ -7,6 +7,8 @@ export default defineConfig({
   plugins: [solid(), tailwindcss()],
   resolve: {
     // One Loro build everywhere (app, tests, loro-prosemirror), with its WebAssembly inlined.
+    // shortcut: base64 inflates the lazy editor chunk by about a third; use vite-plugin-wasm if
+    // opening the first doc gets slow.
     alias: [{ find: /^loro-crdt$/, replacement: "loro-crdt/base64" }],
   },
   clearScreen: false,

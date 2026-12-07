@@ -1,5 +1,5 @@
-import Mention from "@tiptap/extension-mention";
 import type { MarkdownToken } from "@tiptap/core";
+import Mention from "@tiptap/extension-mention";
 
 export interface MentionAttrs {
   id: string | null;
@@ -11,6 +11,8 @@ export interface MentionAttrs {
 interface OrbitMentionOptions {
   /** Lowercased wikilink name → block id, for notes of the current vault. */
   wikiTargets: Map<string, string>;
+  /** Draws the live pill into `dom`; returns its cleanup. Without it, mentions render as text. */
+  renderPill: ((attrs: MentionAttrs, dom: HTMLElement) => () => void) | null;
 }
 
 const WIKILINK = /^\[\[([^\]\n]+?)\]\]/;
@@ -41,7 +43,7 @@ export function mentionToMarkdown(attrs: MentionAttrs): string {
  */
 export const OrbitMention = Mention.extend<OrbitMentionOptions & Record<string, unknown>>({
   addOptions() {
-    return { ...this.parent?.(), wikiTargets: new Map<string, string>() };
+    return { ...this.parent?.(), wikiTargets: new Map<string, string>(), renderPill: null };
   },
 
   addAttributes() {
@@ -53,6 +55,23 @@ export const OrbitMention = Mention.extend<OrbitMentionOptions & Record<string, 
         renderHTML: (attrs: { wiki: string | null }) =>
           attrs.wiki ? { "data-wiki": attrs.wiki } : {},
       },
+    };
+  },
+
+  addNodeView() {
+    const renderPill = (this.options as OrbitMentionOptions).renderPill;
+    if (!renderPill) return null;
+    return ({ node }) => {
+      const dom = document.createElement("span");
+      dom.contentEditable = "false";
+      const dispose = renderPill(node.attrs as MentionAttrs, dom);
+      return {
+        dom,
+        // Mentions are atoms: new attributes mean a new pill.
+        update: (next) => next.type === node.type && next.attrs.id === node.attrs.id,
+        ignoreMutation: () => true,
+        destroy: dispose,
+      };
     };
   },
 

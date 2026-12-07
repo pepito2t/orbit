@@ -19,9 +19,9 @@ export const LoroCollab = Extension.create<{ doc: LoroDoc | null }>({
   },
 
   addKeyboardShortcuts() {
-    if (!this.options.doc) return {};
+    const doc = this.options.doc;
     const run = (command: typeof undo) => () =>
-      command(this.editor.state, this.editor.view.dispatch, this.editor.view);
+      doc !== null && command(this.editor.state, this.editor.view.dispatch, this.editor.view);
     return { "Mod-z": run(undo), "Mod-Shift-z": run(redo), "Mod-y": run(redo) };
   },
 });

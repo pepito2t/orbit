@@ -1,0 +1,178 @@
+import { Editor, Extension } from "@tiptap/core";
+import { LoroDoc } from "loro-crdt";
+import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
+import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
+import { editorExtensions } from "../editor/extensions";
+import { SlashCommands } from "../editor/slash";
+import { notifyDataChanged } from "./blocks";
+import { mentionSuggestion, renderPill } from "./mention-suggestion";
+import { focusPaneElement } from "./state";
+
+const SAVE_DELAY_MS = 600;
+const CONTEXT_MAX = 200;
+
+type SaveState = "saved" | "saving" | "error" | "reloaded";
+
+interface DocEditorProps {
+  blockId: string;
+  payload: DocPayload_Serialize;
+  placeholder?: string;
+}
+
+/** Each mention with the text of the paragraph it sits in, for the References panel. */
+export function collectMentions(editor: Editor): MentionInput[] {
+  const found = new Map<string, MentionInput>();
+  editor.state.doc.descendants((node, _pos, parent) => {
+    const id = node.type.name === "mention" ? (node.attrs.id as string | null) : null;
+    if (id && !found.has(id)) {
+      // Mentions are atoms with no text of their own: render them by their label.
+      const text = parent
+        ? parent.textBetween(0, parent.content.size, " ", (leaf) => String(leaf.attrs.label ?? ""))
+        : "";
+      const context = text.trim().slice(0, CONTEXT_MAX);
+      found.set(id, { target: id, context });
+    }
+  });
+  return [...found.values()];
+}
+
+/** Esc leaves the editor for the page title, so the keyboard shortcuts work again. */
+const EscapeToTitle = Extension.create({
+  name: "escapeToTitle",
+  addKeyboardShortcuts() {
+    return {
+      Escape: () => {
+        this.editor.commands.blur();
+        focusPaneElement();
+        return true;
+      },
+    };
+  },
+});
+
+export function DocEditor(props: DocEditorProps): JSX.Element {
+  let element: HTMLDivElement | undefined;
+  let editor: Editor | null = null;
+  let loroDoc: LoroDoc | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastSaved = props.payload.markdown;
+  let lastTargets = "";
+  const [saveState, setSaveState] = createSignal<SaveState>("saved");
+  const inVault = () => props.payload.vault !== null;
+
+  const reloadFromDisk = async () => {
+    const fresh = await commands.getDoc(props.blockId);
+    editor?.commands.setContent(fresh.markdown, { contentType: "markdown", emitUpdate: false });
+    lastSaved = fresh.markdown;
+    setSaveState("reloaded");
+  };
+
+  const save = async () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!editor) return;
+    const markdown = editor.getMarkdown();
+    // Opening a doc replays its content into the editor; that alone is not an edit.
+    if (markdown === lastSaved) return;
+    const mentions = collectMentions(editor);
+    const snapshot = loroDoc ? Array.from(loroDoc.export({ mode: "snapshot" })) : null;
+    setSaveState("saving");
+    try {
+      await commands.saveDoc(props.blockId, snapshot, markdown, mentions);
+      lastSaved = markdown;
+      setSaveState("saved");
+      const targets = mentions
+        .map((mention) => mention.target)
+        .sort()
+        .join(",");
+      if (targets !== lastTargets) {
+        lastTargets = targets;
+        notifyDataChanged();
+      }
+    } catch (error) {
+      if ((error as { kind?: string }).kind === "Conflict") {
+        await reloadFromDisk();
+        return;
+      }
+      console.error("save_doc failed", error);
+      setSaveState("error");
+    }
+  };
+
+  onMount(() => {
+    if (!element) return;
+    const vault = props.payload.vault;
+    if (!vault) {
+      loroDoc = new LoroDoc();
+      if (props.payload.snapshot) loroDoc.import(new Uint8Array(props.payload.snapshot));
+    }
+    editor = new Editor({
+      element,
+      extensions: editorExtensions({
+        loroDoc,
+        wikiTargets: new Map(
+          (vault?.wikilinks ?? []).map((link) => [link.name.toLowerCase(), link.block_id]),
+        ),
+        renderPill,
+        mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
+        placeholder: props.placeholder,
+        extra: [SlashCommands, EscapeToTitle],
+      }),
+      editorProps: { attributes: { class: "orbit-editor", "aria-label": "Contenu" } },
+    });
+    if (vault || !props.payload.snapshot) {
+      // Vault notes and imported Markdown start from text; a Loro doc then records it.
+      editor.commands.setContent(props.payload.markdown, {
+        contentType: "markdown",
+        emitUpdate: false,
+      });
+    }
+    lastTargets = collectMentions(editor)
+      .map((mention) => mention.target)
+      .sort()
+      .join(",");
+    if (!vault && !props.payload.snapshot && props.payload.markdown) {
+      // Imported Markdown has no Loro history yet: save once to create it.
+      lastSaved = "";
+      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+    }
+    editor.on("update", () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+    });
+  });
+
+  // A vault note edited in another app: take the new text unless there are unsaved edits here.
+  createEffect(
+    on(
+      () => props.payload.markdown,
+      (markdown) => {
+        if (!editor || !inVault() || timer !== undefined || markdown === lastSaved) return;
+        editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
+        lastSaved = markdown;
+        setSaveState("reloaded");
+      },
+      { defer: true },
+    ),
+  );
+
+  onCleanup(() => {
+    if (timer !== undefined) void save();
+    editor?.destroy();
+  });
+
+  return (
+    <div class="flex flex-col gap-1">
+      <div ref={element} class="min-h-40" />
+      <p aria-live="polite" class="h-4 text-right text-xs text-muted">
+        <Show when={saveState() === "saving"}>Enregistrement…</Show>
+        <Show when={saveState() === "error"}>
+          <span class="text-danger">
+            Échec de l'enregistrement : tes modifications restent ici.
+          </span>
+        </Show>
+        <Show when={saveState() === "reloaded"}>Mis à jour depuis le fichier.</Show>
+      </p>
+    </div>
+  );
+}

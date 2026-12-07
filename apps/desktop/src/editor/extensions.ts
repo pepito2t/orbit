@@ -4,14 +4,17 @@ import { TableKit } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
+import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
 import { LoroCollab } from "./loro";
-import { OrbitMention } from "./mention";
+import { type MentionAttrs, OrbitMention } from "./mention";
 
 export interface EditorSetup {
   /** Orbit docs sync with Loro; vault docs edit plain Markdown. */
   loroDoc: LoroDoc | null;
   wikiTargets: Map<string, string>;
+  renderPill?: (attrs: MentionAttrs, dom: HTMLElement) => () => void;
+  mentionSuggestion?: Partial<SuggestionOptions>;
   placeholder?: string;
   extra?: AnyExtension[];
 }
@@ -27,7 +30,11 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: setup.placeholder ?? "Écris, ou tape / pour insérer…" }),
     Markdown,
-    OrbitMention.configure({ wikiTargets: setup.wikiTargets }),
+    OrbitMention.configure({
+      wikiTargets: setup.wikiTargets,
+      renderPill: setup.renderPill ?? null,
+      ...(setup.mentionSuggestion ? { suggestion: setup.mentionSuggestion } : {}),
+    }),
     LoroCollab.configure({ doc: setup.loroDoc }),
     ...(setup.extra ?? []),
   ];

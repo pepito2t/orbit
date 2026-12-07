@@ -55,7 +55,15 @@ describe("editor markdown", () => {
     const editor = makeEditor();
     editor.commands.setContent(markdown, { contentType: "markdown" });
     const out = editor.getMarkdown();
-    for (const part of ["# Titre", "**gras**", "- deux", "- [ ] à faire", "- [x] fait", "> citation", "let x = 1;"]) {
+    for (const part of [
+      "# Titre",
+      "**gras**",
+      "- deux",
+      "- [ ] à faire",
+      "- [x] fait",
+      "> citation",
+      "let x = 1;",
+    ]) {
       expect(out).toContain(part);
     }
   });

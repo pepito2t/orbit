@@ -1,8 +1,28 @@
-import { createEffect, createResource, type JSX, Show } from "solid-js";
-import { commands } from "../bindings";
+import FolderOpen from "lucide-solid/icons/folder-open";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  type JSX,
+  lazy,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
+import { type Block_Serialize, commands } from "../bindings";
 import { Shortcut } from "../ui/Shortcut";
-import { BlockIcon, dataVersion, displayTitle, KIND_META } from "./blocks";
+import {
+  BlockIcon,
+  dataVersion,
+  displayTitle,
+  KIND_META,
+  notifyDataChanged,
+  ready,
+} from "./blocks";
+import { References } from "./References";
 import { focusPaneIfIdle } from "./state";
+import { TaskFields } from "./TaskFields";
+import { TagPicker } from "./tags";
 import { relativeTime } from "./time-groups";
 
 interface BlockViewProps {
@@ -11,26 +31,40 @@ interface BlockViewProps {
   focused: boolean;
 }
 
+const hasBody = (kind: string) => kind === "doc" || kind === "task";
+
+// The editor and Loro's WebAssembly are big: load them on the first opened doc, not at startup.
+const DocEditor = lazy(() =>
+  import("./DocEditor").then((module) => ({ default: module.DocEditor })),
+);
+
 export function BlockView(props: BlockViewProps): JSX.Element {
-  const [block] = createResource(
+  const [summary] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
-    ({ id }) => commands.getBlock(id),
+    async ({ id }) => (await commands.blockSummaries([id]))[0] ?? null,
+  );
+  const [doc] = createResource(
+    () => {
+      const block = ready(summary)?.block;
+      return block && hasBody(block.kind) ? { id: block.id, version: dataVersion() } : false;
+    },
+    ({ id }) => commands.getDoc(id),
   );
 
   createEffect(() => {
-    if (block.state === "ready" && props.focused) {
+    if (summary.state === "ready" && props.focused) {
       queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
     }
   });
 
   return (
     <div class="h-full overflow-y-auto">
-      <Show when={block.error}>
+      <Show when={summary.error}>
         <p role="alert" class="p-8 text-danger">
           Impossible de charger ce block.
         </p>
       </Show>
-      <Show when={block.state === "ready" && block() === null}>
+      <Show when={summary.state === "ready" && ready(summary) === null}>
         <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
           <p tabIndex={-1} data-autofocus class="outline-none">
             Ce block n'existe plus.
@@ -40,29 +74,129 @@ export function BlockView(props: BlockViewProps): JSX.Element {
           </p>
         </div>
       </Show>
-      <Show when={block()}>
+      <Show when={ready(summary)}>
         {(current) => (
-          <article class="mx-auto flex max-w-3xl flex-col gap-5 px-10 py-12">
+          <article class="mx-auto flex max-w-3xl flex-col gap-4 px-10 py-10">
             <div class="flex items-center gap-2 text-xs text-muted">
-              <BlockIcon kind={current().kind} size={14} />
-              {KIND_META[current().kind].label}
+              <BlockIcon kind={current().block.kind} size={14} />
+              {KIND_META[current().block.kind].label}
+              <Show when={ready(doc)?.vault}>
+                {(vault) => (
+                  <span class="flex items-center gap-1" title={vault().rel_path}>
+                    · <FolderOpen size={12} /> {vault().vault_name}
+                  </span>
+                )}
+              </Show>
             </div>
-            <h1
-              tabIndex={-1}
-              data-autofocus
-              class="rounded text-2xl font-semibold tracking-tight outline-none focus-visible:outline-2"
-            >
-              {displayTitle(current())}
-            </h1>
+            <Title block={current().block} renamable={!current().in_vault} />
             <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-              <span>Créé {relativeTime(new Date(current().created_at))}</span>
-              <span>Modifié {relativeTime(new Date(current().updated_at))}</span>
+              <span>Créé {relativeTime(new Date(current().block.created_at))}</span>
+              <span>Modifié {relativeTime(new Date(current().block.updated_at))}</span>
             </div>
-            <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-              L'éditeur arrive en Phase 2.
-            </div>
+            <Switch fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}>
+              <Match when={current().block.kind === "task"}>
+                <TaskFields summary={current()} />
+              </Match>
+            </Switch>
+            <Show
+              when={hasBody(current().block.kind)}
+              fallback={
+                <div class="rounded-lg border border-dashed border-border p-6 text-muted">
+                  Ce type de block arrive dans une prochaine phase.
+                </div>
+              }
+            >
+              <Show when={doc.error}>
+                <p role="alert" class="text-danger">
+                  Impossible d'ouvrir le contenu.
+                </p>
+              </Show>
+              <Show when={ready(doc)}>
+                {(payload) => (
+                  <DocEditor
+                    blockId={current().block.id}
+                    payload={payload()}
+                    placeholder={
+                      current().block.kind === "task"
+                        ? "Description… tape @ pour mentionner, / pour insérer"
+                        : undefined
+                    }
+                  />
+                )}
+              </Show>
+            </Show>
+            <References blockId={current().block.id} />
           </article>
         )}
+      </Show>
+    </div>
+  );
+}
+
+/** The page title; `Enter` turns it into a field, `Enter` saves, `Esc` cancels. */
+function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Element {
+  const [editing, setEditing] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  let heading: HTMLHeadingElement | undefined;
+
+  const commit = async (value: string) => {
+    setEditing(false);
+    if (value.trim() !== props.block.title) {
+      try {
+        await commands.renameBlock(props.block.id, value);
+        setError(null);
+        notifyDataChanged();
+      } catch (failure) {
+        console.error("rename_block failed", failure);
+        setError((failure as { message?: string }).message ?? "Impossible de renommer.");
+      }
+    }
+    queueMicrotask(() => heading?.focus());
+  };
+
+  return (
+    <div>
+      <Show
+        when={editing()}
+        fallback={
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            data-autofocus
+            title={props.renamable ? "Entrée pour renommer" : undefined}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && props.renamable) {
+                event.preventDefault();
+                setEditing(true);
+              }
+            }}
+            onDblClick={() => props.renamable && setEditing(true)}
+            class="rounded text-2xl font-semibold tracking-tight outline-none focus-visible:outline-2"
+          >
+            {displayTitle(props.block)}
+          </h1>
+        }
+      >
+        <input
+          aria-label="Titre"
+          value={props.block.title}
+          ref={(input) => queueMicrotask(() => input.select())}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void commit(event.currentTarget.value);
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setEditing(false);
+              queueMicrotask(() => heading?.focus());
+            }
+          }}
+          onBlur={(event) => editing() && void commit(event.currentTarget.value)}
+          class="w-full rounded border border-accent bg-transparent px-1 text-2xl font-semibold tracking-tight text-text outline-none"
+        />
+      </Show>
+      <Show when={error()}>
+        <p role="alert" class="mt-1 text-xs text-danger">
+          {error()}
+        </p>
       </Show>
     </div>
   );
