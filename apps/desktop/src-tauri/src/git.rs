@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use orbit_git::{lanes, FileDiff, GitError, LineKind, Repo};
+use orbit_git::{lanes, Commit, FileDiff, GitError, GraphRow, LineKind, Operation, Outcome, Repo};
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -135,6 +135,8 @@ pub struct StatusView {
     pub ahead: u32,
     pub behind: u32,
     pub files: Vec<FileView>,
+    /// "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort.
+    pub operation: Option<String>,
 }
 
 fn change_name(change: orbit_git::Change) -> String {
@@ -159,6 +161,15 @@ pub async fn git_status(store: State<'_, Store>, repo: String) -> Result<StatusV
         upstream: status.upstream,
         ahead: status.ahead,
         behind: status.behind,
+        operation: status.operation.map(|operation| {
+            match operation {
+                Operation::Merge => "merge",
+                Operation::Rebase => "rebase",
+                Operation::CherryPick => "cherry_pick",
+                Operation::Revert => "revert",
+            }
+            .into()
+        }),
         files: status
             .files
             .into_iter()
@@ -362,6 +373,30 @@ pub struct CommitView {
     pub width: u32,
 }
 
+fn commit_view(commit: Commit, row: Option<GraphRow>) -> CommitView {
+    let small =
+        |pairs: &[(usize, usize)]| pairs.iter().map(|(a, b)| (*a as u32, *b as u32)).collect();
+    let row = row.unwrap_or(GraphRow {
+        column: 0,
+        above: Vec::new(),
+        below: Vec::new(),
+        width: 1,
+    });
+    CommitView {
+        short: commit.id.chars().take(7).collect(),
+        id: commit.id,
+        parents: commit.parents,
+        author: commit.author,
+        at: commit.at,
+        subject: commit.subject,
+        refs: commit.refs,
+        column: row.column as u32,
+        above: small(&row.above),
+        below: small(&row.below),
+        width: row.width as u32,
+    }
+}
+
 /// History of every branch, with where to draw each commit in the graph.
 #[tauri::command]
 #[specta::specta]
@@ -372,24 +407,26 @@ pub async fn git_log(
     let path = registered(&store, &repo).await?;
     let commits = with_repo(path, |repo| repo.log(LOG_LIMIT, true)).await?;
     let rows = lanes(&commits);
-    let small =
-        |pairs: &[(usize, usize)]| pairs.iter().map(|(a, b)| (*a as u32, *b as u32)).collect();
     Ok(commits
         .into_iter()
         .zip(rows)
-        .map(|(commit, row)| CommitView {
-            short: commit.id.chars().take(7).collect(),
-            id: commit.id,
-            parents: commit.parents,
-            author: commit.author,
-            at: commit.at,
-            subject: commit.subject,
-            refs: commit.refs,
-            column: row.column as u32,
-            above: small(&row.above),
-            below: small(&row.below),
-            width: row.width as u32,
-        })
+        .map(|(commit, row)| commit_view(commit, Some(row)))
+        .collect())
+}
+
+/// Commits whose message or author contains `query`, or whose id starts with it; no graph.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_search(
+    store: State<'_, Store>,
+    repo: String,
+    query: String,
+) -> Result<Vec<CommitView>, CommandError> {
+    let path = registered(&store, &repo).await?;
+    Ok(with_repo(path, move |repo| repo.search(&query, LOG_LIMIT))
+        .await?
+        .into_iter()
+        .map(|commit| commit_view(commit, None))
         .collect())
 }
 
@@ -417,55 +454,331 @@ pub struct BranchView {
     pub current: bool,
     pub remote: bool,
     pub upstream: Option<String>,
+    pub commit: String,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct TagView {
+    pub name: String,
+    pub commit: String,
+    pub message: String,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct StashView {
+    pub index: u32,
+    pub message: String,
+    #[specta(type = f64)]
+    pub at: i64,
+}
+
+/// What the module's sidebar lists for a repository.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct RefsView {
+    /// Local and remote-tracking branches.
+    pub branches: Vec<BranchView>,
+    pub remotes: Vec<String>,
+    pub tags: Vec<TagView>,
+    pub stashes: Vec<StashView>,
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn git_branches(
+pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView, CommandError> {
+    let path = registered(&store, &repo).await?;
+    let (branches, remotes, tags, stashes) = with_repo(path, |repo| {
+        Ok((
+            repo.branches()?,
+            repo.remotes()?,
+            repo.tags()?,
+            repo.stashes()?,
+        ))
+    })
+    .await?;
+    Ok(RefsView {
+        branches: branches
+            .into_iter()
+            .map(|branch| BranchView {
+                name: branch.name,
+                current: branch.current,
+                remote: branch.remote,
+                upstream: branch.upstream,
+                commit: branch.commit,
+            })
+            .collect(),
+        remotes,
+        tags: tags
+            .into_iter()
+            .map(|tag| TagView {
+                name: tag.name,
+                commit: tag.commit,
+                message: tag.message,
+            })
+            .collect(),
+        stashes: stashes
+            .into_iter()
+            .map(|stash| StashView {
+                index: stash.index,
+                message: stash.message,
+                at: stash.at,
+            })
+            .collect(),
+    })
+}
+
+/// Names are validated by `orbit-git` before they reach git.
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BranchAction {
+    /// A remote branch (`origin/x`) gets a local branch tracking it.
+    Checkout {
+        name: String,
+    },
+    Create {
+        name: String,
+        start: Option<String>,
+    },
+    Rename {
+        from: String,
+        to: String,
+    },
+    /// Without `force`, git refuses a branch that isn't merged.
+    Delete {
+        name: String,
+        force: bool,
+    },
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_branch(
     store: State<'_, Store>,
     repo: String,
-) -> Result<Vec<BranchView>, CommandError> {
+    action: BranchAction,
+) -> Result<(), CommandError> {
     let path = registered(&store, &repo).await?;
-    Ok(with_repo(path, |repo| repo.branches())
+    with_repo(path, move |repo| match action {
+        BranchAction::Checkout { name } => repo.checkout(&name),
+        BranchAction::Create { name, start } => repo.create_branch(&name, start.as_deref()),
+        BranchAction::Rename { from, to } => repo.rename_branch(&from, &to),
+        BranchAction::Delete { name, force } => repo.delete_branch(&name, force),
+    })
+    .await
+}
+
+/// Throws away the work tree changes of these files (untracked ones are deleted).
+#[tauri::command]
+#[specta::specta]
+pub async fn git_discard(
+    store: State<'_, Store>,
+    repo: String,
+    files: Vec<String>,
+) -> Result<(), CommandError> {
+    let path = registered(&store, &repo).await?;
+    if !files.iter().all(|file| is_inside(file)) {
+        return Err(CommandError::invalid("Path outside the repository."));
+    }
+    with_repo(path, move |repo| {
+        let files: Vec<&str> = files.iter().map(String::as_str).collect();
+        repo.discard(&files)
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StashAction {
+    /// Every change, untracked files included.
+    Push {
+        message: String,
+    },
+    Apply {
+        index: u32,
+    },
+    Pop {
+        index: u32,
+    },
+    Drop {
+        index: u32,
+    },
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_stash(
+    store: State<'_, Store>,
+    repo: String,
+    action: StashAction,
+) -> Result<(), CommandError> {
+    let path = registered(&store, &repo).await?;
+    with_repo(path, move |repo| match action {
+        StashAction::Push { message } => repo.stash_push(&message),
+        StashAction::Apply { index } => repo.stash_apply(index, false),
+        StashAction::Pop { index } => repo.stash_apply(index, true),
+        StashAction::Drop { index } => repo.stash_drop(index),
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_stash_diff(
+    store: State<'_, Store>,
+    repo: String,
+    index: u32,
+) -> Result<Vec<DiffView>, CommandError> {
+    let path = registered(&store, &repo).await?;
+    Ok(with_repo(path, move |repo| repo.stash_diff(index))
         .await?
         .into_iter()
-        .map(|branch| BranchView {
-            name: branch.name,
-            current: branch.current,
-            remote: branch.remote,
-            upstream: branch.upstream,
-        })
+        .map(diff_view)
         .collect())
 }
 
-/// A branch name git would accept, refused before it reaches git (no option injection).
-fn valid_branch(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with('-')
-        && !name.contains(char::is_whitespace)
-        && !name.contains("..")
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TagAction {
+    /// With a message, an annotated tag.
+    Create {
+        name: String,
+        commit: String,
+        message: String,
+    },
+    Delete {
+        name: String,
+    },
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn git_checkout(
+pub async fn git_tag(
     store: State<'_, Store>,
     repo: String,
-    branch: String,
-    create: bool,
+    action: TagAction,
 ) -> Result<(), CommandError> {
-    if !valid_branch(&branch) {
-        return Err(CommandError::invalid("Invalid branch name."));
-    }
     let path = registered(&store, &repo).await?;
-    with_repo(path, move |repo| {
-        if create {
-            repo.create_branch(&branch, None)
-        } else {
-            repo.checkout(&branch)
-        }
+    with_repo(path, move |repo| match action {
+        TagAction::Create {
+            name,
+            commit,
+            message,
+        } => repo.create_tag(&name, &commit, &message),
+        TagAction::Delete { name } => repo.delete_tag(&name),
     })
     .await
+}
+
+/// What changed from one commit to another.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_compare(
+    store: State<'_, Store>,
+    repo: String,
+    from: String,
+    to: String,
+) -> Result<Vec<DiffView>, CommandError> {
+    let path = registered(&store, &repo).await?;
+    Ok(with_repo(path, move |repo| repo.compare(&from, &to))
+        .await?
+        .into_iter()
+        .map(diff_view)
+        .collect())
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct BlameLineView {
+    /// Empty for a line not committed yet.
+    pub short: String,
+    pub author: String,
+    #[specta(type = f64)]
+    pub at: i64,
+    pub summary: String,
+    pub text: String,
+}
+
+/// Who last changed each line of `file`: in the work tree, or as of `commit`.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_blame(
+    store: State<'_, Store>,
+    repo: String,
+    file: String,
+    commit: Option<String>,
+) -> Result<Vec<BlameLineView>, CommandError> {
+    let path = registered(&store, &repo).await?;
+    if !is_inside(&file) {
+        return Err(CommandError::invalid("Path outside the repository."));
+    }
+    Ok(
+        with_repo(path, move |repo| repo.blame(&file, commit.as_deref()))
+            .await?
+            .into_iter()
+            .map(|line| BlameLineView {
+                short: if line.commit.chars().all(|c| c == '0') {
+                    String::new()
+                } else {
+                    line.commit.chars().take(7).collect()
+                },
+                author: line.author,
+                at: line.at,
+                summary: line.summary,
+                text: line.text.trim_end_matches('\r').to_owned(),
+            })
+            .collect(),
+    )
+}
+
+/// Operations that may stop on conflicts, and what to do once they have.
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OperationAction {
+    /// Into the current branch.
+    Merge {
+        branch: String,
+    },
+    /// The current branch, on top of `onto`.
+    Rebase {
+        onto: String,
+    },
+    CherryPick {
+        commit: String,
+    },
+    Revert {
+        commit: String,
+    },
+    Continue,
+    Abort,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum OutcomeView {
+    Done,
+    /// Stopped: resolve the conflicted files, stage them, then continue (or abort).
+    Conflicts,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn git_operation(
+    store: State<'_, Store>,
+    repo: String,
+    action: OperationAction,
+) -> Result<OutcomeView, CommandError> {
+    let path = registered(&store, &repo).await?;
+    let outcome = with_repo(path, move |repo| match action {
+        OperationAction::Merge { branch } => repo.merge(&branch),
+        OperationAction::Rebase { onto } => repo.rebase(&onto),
+        OperationAction::CherryPick { commit } => repo.cherry_pick(&commit),
+        OperationAction::Revert { commit } => repo.revert(&commit),
+        OperationAction::Continue => repo.continue_operation(),
+        OperationAction::Abort => repo.abort_operation().map(|()| Outcome::Done),
+    })
+    .await?;
+    Ok(match outcome {
+        Outcome::Done => OutcomeView::Done,
+        Outcome::Conflicts => OutcomeView::Conflicts,
+    })
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
@@ -517,13 +830,5 @@ mod tests {
             matches!(&refused, Err(crate::error::CommandError::Invalid { message }) if message.contains("outside the repository")),
             "{refused:?}"
         );
-    }
-
-    #[test]
-    fn branch_names_cannot_smuggle_options() {
-        assert!(super::valid_branch("feature/sync"));
-        for bad in ["", "-D", "a b", "x..y"] {
-            assert!(!super::valid_branch(bad), "{bad}");
-        }
     }
 }

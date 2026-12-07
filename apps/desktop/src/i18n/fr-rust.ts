@@ -76,7 +76,11 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Path outside the repository.": "Chemin hors du dépôt.",
   "The file changed in the meantime: try again.": "Le fichier a changé entre-temps : réessaie.",
   "Invalid commit id.": "Identifiant de commit invalide.",
-  "Invalid branch name.": "Nom de branche invalide.",
+  "Invalid name.": "Nom invalide.",
+  "Finish or abort the operation in progress first.":
+    "Termine ou annule d'abord l'opération en cours.",
+  "No merge, rebase, cherry-pick or revert in progress.":
+    "Aucun merge, rebase, cherry-pick ou revert en cours.",
   "Only web addresses can be opened.": "Seules les adresses web s'ouvrent.",
   "Credentials not found: reconnect the account.":
     "Identifiants introuvables : reconnecte le compte.",
