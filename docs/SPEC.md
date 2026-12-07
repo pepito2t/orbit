@@ -30,7 +30,8 @@ Développeur solo. Connaît bien TypeScript, Python, Bash et apprend Rust. Comme
 | Listes longues | @tanstack/solid-virtual | 60 fps sur 10k+ items |
 | Email | async-imap + lettre (SMTP) + mail-parser ; OAuth Gmail/Microsoft en phase ultérieure | IMAP d'abord (compatible Infomaniak, Gmail, etc.) |
 | Secrets | crate keyring (trousseau de l'OS) | Jamais de mot de passe/token en clair dans SQLite |
-| IA | API Anthropic (Claude) via reqwest + streaming SSE ; serveur MCP via le SDK Rust officiel rmcp | Agents avec accès aux données locales |
+| IA | Multi-fournisseurs derrière un port `LlmProvider` : adapter Anthropic natif + adapter compatible OpenAI (OpenRouter, Ollama, LM Studio, Mistral, OpenCode Zen…), via reqwest + streaming SSE ; serveur MCP via le SDK Rust officiel rmcp | Aucun fournisseur imposé ; agents avec accès aux données locales |
+| Sync serveur | Axum + Postgres, déployé sur Dokploy (Traefik, HTTPS, auth OIDC) | Multi-appareils ; SQLite local reste la référence |
 | Qualité | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
 | CI | GitHub Actions, matrice macOS / Windows / Ubuntu, build tauri build | |
 
@@ -68,7 +69,7 @@ orbit/
 Principes :
 
 - **Architecture hexagonale** : orbit-core ne dépend de rien ; les adapters (SQLite, IMAP, Claude) implémentent des traits définis dans le core.
-- **Local-first** : tout fonctionne hors-ligne ; le réseau sert uniquement à la sync mail et à l'IA. Prévoir (sans l'implémenter en v1) une sync multi-appareils via Loro + un petit serveur Axum.
+- **Local-first** : tout fonctionne hors-ligne ; le réseau sert à la sync mail, à l'IA et à la sync multi-appareils (Phase 3). SQLite local reste la source de vérité ; le serveur de sync échange un journal d'opérations (alimenté par le bus d'événements) et les docs Loro. Le client ne se connecte jamais directement à la base serveur.
 - **UI optimiste** : chaque action (archiver, marquer fait, changer un statut) est appliquée instantanément côté UI, persistée en arrière-plan, et annulable.
 - **Événements** : toute mutation émet un événement (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consommé par l'indexeur de recherche, le feed Home et, plus tard, les routines IA.
 
@@ -94,6 +95,7 @@ Langage visuel : sombre par défaut, quasi monochrome, dense, typographique, dan
 - Police sans-serif (Inter ou Geist) pour l'UI, monospace (JetBrains Mono ou Geist Mono) pour les chips de raccourcis `<Kbd>` et le code.
 - Densité élevée : rangées de liste ~32 px desktop, 13–14 px de texte de corps.
 - Animations ≤ 120 ms, uniquement opacité/transform. Respecter `prefers-reduced-motion`.
+- UI riche et visuelle, pas seulement du texte : icônes par module et par type de block, avatars, statuts et priorités en icônes colorées, tags en couleur, événements de calendrier en blocs colorés. Chaque couleur passe quand même par les tokens.
 - Les @mentions s'affichent comme des pills inline vivantes (icône du type + titre + métadonnée courante, ex. statut de tâche) ; survol = aperçu.
 - Chaque bouton/menu affiche son raccourci clavier à droite.
 - Toutes les couleurs passent par des variables CSS (`--bg`, `--bg-elev-1`, `--bg-elev-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--danger`). Aucune couleur en dur dans les composants.
@@ -109,6 +111,8 @@ Langage visuel : sombre par défaut, quasi monochrome, dense, typographique, dan
 └──────────┴───────────────────────────┴─────────────────────────────┘
 ```
 
+- Rail d'icônes à gauche (créer, recherche, modules), sidebar du module courant, puis contenu.
+- Onglets dans la barre de titre, avec back/forward ; fil d'Ariane en tête du contenu.
 - Pattern liste + aperçu partout.
 - Splits : panneaux côte à côte dans une seule fenêtre, chacun avec son propre historique back/forward. Maximiser / fermer un split.
 - Sidebar repliable.
@@ -163,14 +167,21 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Tags colorés partagés entre tous les types de blocks.
 - ✅ Critère : mentionner une tâche dans un doc fait apparaître le doc dans les References de la tâche, et le statut de la tâche se met à jour en direct dans la pill.
 
-### Phase 3 — Recherche unifiée + Home
+### Phase 3 — Sync multi-appareils
+
+- Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS, auth OIDC.
+- Journal d'opérations local (mutations issues du bus d'événements), push/pull incrémental, résolution des conflits documentée en ADR ; docs synchronisés via Loro.
+- L'app reste 100 % fonctionnelle hors-ligne ; la sync reprend à la reconnexion.
+- ✅ Critère : deux appareils modifient hors-ligne, se reconnectent et convergent vers le même état (test d'intégration reproductible).
+
+### Phase 4 — Recherche unifiée + Home
 
 - Index tantivy incrémental (titres, corps de docs, tâches, mails, messages d'agents), alimenté par le bus d'événements.
 - Recherche `/` : résultats < 50 ms sur 50k items, filtres par type et par tags (Any/All), recherche exacte entre guillemets, aperçu `l` / fermer `h`.
 - Home : feed unifié groupé par temps (« Il y a quelques minutes », « Dernière heure », « Ce matin », puis par date) des éléments récents et à traiter ; `e` = fait, `f` = filtres (Non lu / Lu / Tout, type), undo.
 - ✅ Critère : bench reproductible (cargo bench ou script) qui prouve le budget de latence.
 
-### Phase 4 — Email
+### Phase 5 — Email
 
 - Multi-comptes IMAP/SMTP (identifiants dans le trousseau OS), sync incrémentale (IDLE si dispo), threads, pièces jointes stockées comme blocks File.
 - Inbox unifiée avec onglets Signal / Noise : Noise = newsletters, reçus, notifications, promos (heuristiques sur en-têtes List-Unsubscribe, Precedence, expéditeurs noreply, puis classification IA optionnelle). Clic droit → reclasser l'expéditeur.
@@ -180,18 +191,26 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Notifications OS uniquement pour le Signal non lu.
 - ✅ Critère : fonctionne avec un compte IMAP standard (Infomaniak) et Gmail (mot de passe d'application) ; OAuth Gmail/Microsoft = phase ultérieure.
 
-### Phase 5 — Agents IA
+### Phase 6 — Forges Git (GitHub / GitLab)
+
+- Multi-comptes et multi-instances : GitHub.com, GitHub Enterprise, GitLab.com, GitLab auto-hébergé. Jetons (PAT d'abord, OAuth plus tard) dans le trousseau OS.
+- Issues, PR/MR, reviews et statuts de pipeline synchronisés comme blocks : cherchables, mentionnables, liables aux tâches.
+- Inbox des notifications de forge (review demandée, mention, pipeline en échec) dans le feed Home.
+- Actions depuis Orbit : commenter, assigner, ouvrir dans le navigateur ; « Transformer en tâche ».
+- ✅ Critère : deux comptes GitHub et une instance GitLab auto-hébergée connectés en même temps ; une PR mentionnée dans un doc apparaît dans ses References avec son statut à jour.
+
+### Phase 7 — Agents IA
 
 - Panneau agent (et composer « Sur quoi on travaille ? » dans Home quand rien n'est sélectionné) : Enter lance un chat, `@` référence des blocks, `/` attache une « skill » (instructions sauvegardées).
-- Client Claude en streaming ; clé API dans le trousseau ; modèle configurable.
+- Client LLM multi-fournisseurs en streaming (Anthropic, compatibles OpenAI dont OpenCode Zen, Ollama…) ; clés dans le trousseau ; fournisseur et modèle configurables par agent.
 - Outils exposés à l'agent : search, read_block, create_task, update_task, create_doc, draft_email (jamais d'envoi sans confirmation), list_backlinks.
 - Les chats d'agent sont des blocks (cherchables, mentionnables).
-- Serveur MCP (orbit-mcp) exposant les mêmes outils, pour brancher Claude Code ou d'autres clients sur le workspace.
+- Serveur MCP (orbit-mcp) exposant les mêmes outils, pour brancher Claude Code, opencode ou d'autres clients sur le workspace.
 - ✅ Critère : « Résume les mails de la semaine de X et crée les tâches correspondantes » fonctionne de bout en bout, avec confirmation avant écriture.
 
 ### Backlog (ne pas implémenter sans demande)
 
-Chat/canaux d'équipe, calendrier (Google/Microsoft), sync multi-appareils et collaboration temps réel (Loro + serveur Axum), CRM construit depuis les mails, routines (agents déclenchés par événements ou cron), canvas infini, intégration GitHub (PR liées aux tâches), apps mobiles Tauri, snippets via `;`.
+Chat/canaux d'équipe, calendrier (Google/Microsoft), appels, collaboration temps réel multi-utilisateurs (Loro + serveur de sync), CRM construit depuis les mails, routines (agents déclenchés par événements ou cron), canvas infini, apps mobiles Tauri, snippets via `;`.
 
 ## 6. Budgets de performance (à tester)
 

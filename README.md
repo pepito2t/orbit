@@ -50,6 +50,8 @@ Le registre global arrive en Phase 1. Disponibles aujourd'hui :
 | 0 | Fondations | ✅ en revue |
 | 1 | Shell keyboard-first | — |
 | 2 | Docs, tâches, @mentions | — |
-| 3 | Recherche unifiée, Home | — |
-| 4 | Email | — |
-| 5 | Agents IA | — |
+| 3 | Sync multi-appareils (serveur Dokploy) | — |
+| 4 | Recherche unifiée, Home | — |
+| 5 | Email | — |
+| 6 | Forges Git (GitHub / GitLab multi-comptes) | — |
+| 7 | Agents IA (multi-fournisseurs, MCP) | — |

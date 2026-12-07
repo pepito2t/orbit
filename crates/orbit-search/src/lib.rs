@@ -1,1 +1,1 @@
-//! Full-text index (tantivy) — Phase 3.
+//! Full-text index (tantivy) — Phase 4.

@@ -1,1 +1,1 @@
-//! Claude client and agent tools — Phase 5.
+//! LLM providers (Anthropic, OpenAI-compatible) and agent tools — Phase 7.

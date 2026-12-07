@@ -1,1 +1,1 @@
-//! MCP server exposing the workspace — Phase 5.
+//! MCP server exposing the workspace (Claude Code, opencode…) — Phase 7.
