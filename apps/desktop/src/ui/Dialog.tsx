@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog";
-import { createComputed, type JSX, Show } from "solid-js";
+import { createComputed, type JSX, Show, untrack } from "solid-js";
 import { Kbd } from "./Kbd";
 
 /** Fired when a closing dialog's opener is gone; the shell answers by focusing the active pane. */
@@ -27,7 +27,8 @@ export function Dialog(props: DialogProps): JSX.Element {
     const target = content?.querySelector<HTMLElement>("[autofocus], [data-autofocus]");
     if (target) {
       event.preventDefault();
-      target.focus();
+      // Kobalte fires this inside an effect: signals read by focus handlers would re-run it and unmount the scope.
+      untrack(() => target.focus());
     }
   };
   const restoreFocus = (event: Event) => {
@@ -39,7 +40,7 @@ export function Dialog(props: DialogProps): JSX.Element {
   return (
     <DialogPrimitive open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay class="fixed inset-0 z-40 bg-bg/70 data-[expanded]:animate-pop-in" />
+        <DialogPrimitive.Overlay class="fixed inset-0 z-50 bg-bg/70 data-[expanded]:animate-pop-in" />
         <div class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
           <DialogPrimitive.Content
             ref={content}
