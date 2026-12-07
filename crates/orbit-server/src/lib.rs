@@ -33,6 +33,8 @@ pub struct Config {
     pub github_api: String,
     pub access_ttl: Duration,
     pub refresh_ttl: Duration,
+    /// GitHub user ids allowed to sign in; `None`: any GitHub account.
+    pub allowed_github_ids: Option<Vec<i64>>,
 }
 
 #[derive(Clone)]

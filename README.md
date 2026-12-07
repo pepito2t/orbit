@@ -72,6 +72,10 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `v` (Tâches) | Liste / kanban |
 | `h` `j` `k` `l`, `⇧←` / `⇧→` (kanban) | Naviguer, déplacer la carte |
 
+## Serveur de synchro
+
+`orbit-server` lit `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `ORBIT_ALLOWED_GITHUB_IDS` (ids GitHub numériques séparés par des virgules, seuls comptes admis ; absente, tout compte GitHub peut s'inscrire).
+
 ## Avancement
 
 | Phase | Contenu | État |

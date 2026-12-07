@@ -73,6 +73,11 @@ pub struct TestServer {
 
 /// A server on a random port, with two GitHub users (ids unique per run).
 pub async fn start() -> (TestServer, String, String) {
+    start_with(false).await
+}
+
+/// `only_alice`: the server is opened to Alice's GitHub account alone.
+async fn start_with(only_alice: bool) -> (TestServer, String, String) {
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .connect(&database_url())
@@ -100,6 +105,7 @@ pub async fn start() -> (TestServer, String, String) {
             github_api: github,
             access_ttl: Duration::from_secs(600),
             refresh_ttl: Duration::from_secs(3600),
+            allowed_github_ids: only_alice.then(|| vec![run * 10 + 1]),
         }),
         http: reqwest::Client::new(),
     };
@@ -171,6 +177,22 @@ async fn only_tokens_issued_to_orbit_sign_in() {
     assert_eq!(me["login"], "alice");
     let (status, _) = server.get("/me", "not-a-jwt").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn only_allowed_github_accounts_sign_in() {
+    let (server, alice, bob) = start_with(true).await;
+    let (status, answer) = server
+        .post("/auth/github", None, json!({ "access_token": bob }))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        answer,
+        json!({ "error": "unauthorized" }),
+        "nothing more said"
+    );
+    assert_eq!(server.sign_in(&alice).await["user"]["login"], "alice");
 }
 
 #[tokio::test]

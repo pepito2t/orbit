@@ -90,6 +90,7 @@ async fn start_on(url: &str) -> (SyncClient, String, String) {
             github_api: github,
             access_ttl: Duration::from_secs(600),
             refresh_ttl: Duration::from_secs(3600),
+            allowed_github_ids: None,
         }),
         http: reqwest_client(),
     };
