@@ -4,6 +4,7 @@ mod changes;
 mod commands;
 mod docs;
 mod error;
+mod forge;
 mod github;
 mod google;
 mod indexer;
@@ -90,6 +91,14 @@ fn specta_builder() -> Builder<tauri::Wry> {
         calendar::create_event,
         calendar::update_event,
         calendar::delete_event,
+        forge::forge_accounts,
+        forge::add_forge_account,
+        forge::remove_forge_account,
+        forge::forge_inbox,
+        forge::forge_item,
+        forge::sync_forges_now,
+        forge::comment_on_forge_item,
+        forge::forge_item_to_task,
     ])
 }
 
@@ -177,6 +186,7 @@ pub fn run() -> anyhow::Result<()> {
                     mail::start(app.handle());
                     sync::start(app.handle());
                     calendar::start(app.handle());
+                    forge::start(app.handle());
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

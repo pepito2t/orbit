@@ -1,0 +1,125 @@
+#![allow(clippy::unwrap_used)] // Test helpers are not `#[test]` fns, so clippy.toml does not exempt them.
+
+use orbit_core::ports::{BlockRepository, LinkRepository};
+use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
+use orbit_store::forge::{ForgeAccount, ItemRecord};
+use orbit_store::Store;
+
+async fn setup() -> (Store, Uuid) {
+    let store = Store::in_memory().await.unwrap();
+    let account = ForgeAccount {
+        id: Uuid::now_v7(),
+        kind: "github".into(),
+        api: "https://api.github.com".into(),
+        host: "github.com".into(),
+        login: "thomas".into(),
+        name: None,
+        avatar: None,
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+    };
+    store.forge().add_account(&account).await.unwrap();
+    (store, account.id)
+}
+
+fn pr(number: i64, title: &str, state: &str, ci: Option<&str>) -> ItemRecord {
+    ItemRecord {
+        block_id: Uuid::from_u128(1_000 + number as u128),
+        kind: "pull_request".into(),
+        title: title.into(),
+        repo: "orbit/app".into(),
+        number,
+        state: state.into(),
+        url: format!("https://github.com/orbit/app/pull/{number}"),
+        author: "camille".into(),
+        involvement: "review_requested".into(),
+        ci: ci.map(Into::into),
+        labels: vec!["urgent".into()],
+        updated_at: OffsetDateTime::from_unix_timestamp(1_796_600_000 + number).unwrap(),
+    }
+}
+
+#[tokio::test]
+async fn the_inbox_follows_the_forge_and_mentioned_items_stay_known() {
+    let (store, account) = setup().await;
+    store
+        .forge()
+        .record(
+            account,
+            &[
+                pr(12, "Sync des coffres", "open", Some("pending")),
+                pr(13, "Docs", "open", None),
+            ],
+            true,
+        )
+        .await
+        .unwrap();
+    let inbox = store.forge().inbox(None).await.unwrap();
+    assert_eq!(
+        inbox.iter().map(|i| i.item.number).collect::<Vec<_>>(),
+        [13, 12]
+    );
+    let block = store
+        .blocks()
+        .get(pr(12, "", "", None).block_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(block.kind, BlockKind::PullRequest);
+    assert_eq!(block.title, "Sync des coffres");
+
+    // A doc mentions #12; then #12 is merged and leaves the inbox.
+    let doc = Block::new(
+        BlockKind::Doc,
+        "Notes de release",
+        OffsetDateTime::now_utc(),
+    );
+    store.blocks().insert(&doc).await.unwrap();
+    store
+        .links()
+        .upsert(&Link::new(doc.id, block.id, "voir #12", OffsetDateTime::now_utc()).unwrap())
+        .await
+        .unwrap();
+    store
+        .forge()
+        .record(account, &[pr(13, "Docs", "open", None)], true)
+        .await
+        .unwrap();
+    assert_eq!(store.forge().inbox(Some(account)).await.unwrap().len(), 1);
+    let stale = store
+        .forge()
+        .mentioned_outside_inbox(account, 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        stale.iter().map(|i| i.item.number).collect::<Vec<_>>(),
+        [12],
+        "#13 is not mentioned"
+    );
+
+    // Its refreshed state is recorded without putting it back in the inbox.
+    store
+        .forge()
+        .record(
+            account,
+            &[pr(12, "Sync des coffres", "merged", Some("success"))],
+            false,
+        )
+        .await
+        .unwrap();
+    let known = store.forge().item(block.id).await.unwrap().unwrap();
+    assert_eq!(
+        (
+            known.item.state.as_str(),
+            known.item.ci.as_deref(),
+            known.in_inbox
+        ),
+        ("merged", Some("success"), false)
+    );
+
+    // Removing the account keeps the block (the doc still points to it).
+    store.forge().remove_account(account).await.unwrap();
+    assert!(store.blocks().get(block.id).await.unwrap().is_some());
+    assert!(store.forge().item(block.id).await.unwrap().is_none());
+}
