@@ -215,6 +215,14 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Inbox des notifications de forge (review demandée, mention, pipeline en échec) dans le feed Home.
 - Actions depuis Orbit : commenter, assigner, ouvrir dans le navigateur ; « Transformer en tâche ».
 - ✅ Critère : deux comptes GitHub et une instance GitLab auto-hébergée connectés en même temps ; une PR mentionnée dans un doc apparaît dans ses References avec son statut à jour.
+- **Client Git local, au niveau de GitFourchette** (mêmes fonctions, code écrit pour Orbit : GitFourchette est sous GPL, on ne reprend ni son code ni son look). Module « Dépôts », moteur `git2`/`gix` côté Rust :
+  - historique en graphe, recherche dans les commits, blame, comparaison de deux commits ;
+  - indexation fine : stage / unstage / discard par fichier, par hunk et par ligne ;
+  - commit (amend, sign-off), branches (créer, renommer, supprimer, suivre, « masquer toutes les autres »), merge, rebase, cherry-pick, revert, tags, stash ;
+  - résolution de conflits guidée, fetch / pull / push par remote ;
+  - parcourir les fichiers d'un commit, ouvrir le dossier dans le terminal ou l'éditeur ;
+  - un commit, une branche ou un fichier est un block : mentionnable avec `@`, liable aux tâches et aux PR de la forge.
+- ✅ Critère (client Git) : sur un vrai dépôt, indexer quelques lignes d'un fichier, committer, rebaser une branche avec un conflit résolu dans Orbit, pousser ; `git log` en ligne de commande montre le même résultat.
 
 ### Phase 8 — Agents IA
 
