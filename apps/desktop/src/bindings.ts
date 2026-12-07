@@ -64,6 +64,19 @@ export const commands = {
 	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("send_mail", { draft }, options),
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
+	googleClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<GoogleClientView>("google_client_settings", undefined, options),
+	/**
+	 *  Stores the user's Google Cloud "Desktop app" client. The secret goes to the keychain;
+	 *  `None` keeps the one already stored.
+	 */
+	setGoogleClient: (clientId: string, clientSecret: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_google_client", { clientId, clientSecret }, options),
+	/**
+	 *  Opens Google's consent page in the browser and waits for the answer. The account is
+	 *  created, or, if this address is already in Orbit (app password, expired sign-in), switched
+	 *  to Google in place: its conversations stay.
+	 */
+	connectGoogle: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", undefined, options),
+	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 };
 
 /* Types */
@@ -229,6 +242,11 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
+export type GoogleClientView = {
+	client_id: string,
+	has_secret: boolean,
+};
+
 /**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
 export type Highlight = {
 	start: number,
@@ -241,6 +259,10 @@ export type MailAccountView_Deserialize = {
 	id: string,
 	name: string,
 	email: string,
+	/**  Signed in with Google (OAuth) rather than an app password. */
+	google: boolean,
+	/**  Profile photo as a `data:` URL. */
+	avatar?: string | null,
 	last_sync_at?: string | null,
 	last_error?: string | null,
 };
@@ -249,6 +271,10 @@ export type MailAccountView_Serialize = {
 	id: string,
 	name: string,
 	email: string,
+	/**  Signed in with Google (OAuth) rather than an app password. */
+	google: boolean,
+	/**  Profile photo as a `data:` URL. */
+	avatar: string | null,
 	last_sync_at: string | null,
 	last_error: string | null,
 };

@@ -25,6 +25,8 @@ async fn setup() -> (Store, Uuid) {
         created_at: OffsetDateTime::now_utc(),
         last_sync_at: None,
         last_error: None,
+        auth: "password".into(),
+        avatar: None,
     };
     store.mail().add_account(&account).await.unwrap();
     for (role, name) in [("inbox", "INBOX"), ("archive", "Archive")] {
@@ -386,4 +388,39 @@ async fn mail_text_is_indexed_and_removing_an_account_removes_its_threads() {
     store.mail().remove_account(account).await.unwrap();
     assert!(store.blocks().get(thread).await.unwrap().is_none());
     assert!(store.mail().accounts().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn switching_to_google_sign_in_keeps_the_conversations() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .set_sync_status(account, Some("Identifiants refusés"))
+        .await
+        .unwrap();
+
+    let found = store
+        .mail()
+        .account_by_email("ME@orbit.test")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.id, account);
+    store
+        .mail()
+        .set_account_auth(account, "google", Some("data:image/png;base64,AA"))
+        .await
+        .unwrap();
+    let updated = store.mail().account(account).await.unwrap();
+    assert_eq!(updated.auth, "google");
+    assert_eq!(updated.avatar.as_deref(), Some("data:image/png;base64,AA"));
+    assert_eq!(updated.last_error, None);
+    assert_eq!(store.mail().thread_messages(thread).await.unwrap().len(), 1);
 }

@@ -30,6 +30,9 @@ pub struct MailAccount {
     pub created_at: OffsetDateTime,
     pub last_sync_at: Option<OffsetDateTime>,
     pub last_error: Option<String>,
+    /// "password" or "google".
+    pub auth: String,
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,6 +145,8 @@ struct AccountRow {
     created_at: i64,
     last_sync_at: Option<i64>,
     last_error: Option<String>,
+    auth: String,
+    avatar: Option<String>,
 }
 
 fn port(value: i64) -> Result<u16, StoreError> {
@@ -176,6 +181,8 @@ impl AccountRow {
             created_at: from_millis(self.created_at)?,
             last_sync_at: self.last_sync_at.map(from_millis).transpose()?,
             last_error: self.last_error,
+            auth: self.auth,
+            avatar: self.avatar,
         })
     }
 }
@@ -287,8 +294,8 @@ impl SqliteMail {
     pub async fn add_account(&self, account: &MailAccount) -> Result<(), StoreError> {
         sqlx::query(
             "INSERT INTO mail_accounts (id, name, email, username, imap_host, imap_port,
-                 imap_security, smtp_host, smtp_port, smtp_security, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 imap_security, smtp_host, smtp_port, smtp_security, created_at, auth, avatar)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(account.id.to_string())
         .bind(&account.name)
@@ -301,6 +308,36 @@ impl SqliteMail {
         .bind(account.smtp.port)
         .bind(&account.smtp.security)
         .bind(to_millis(account.created_at))
+        .bind(&account.auth)
+        .bind(&account.avatar)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn account_by_email(&self, email: &str) -> Result<Option<MailAccount>, StoreError> {
+        let row: Option<AccountRow> = sqlx::query_as("SELECT * FROM mail_accounts WHERE email = ?")
+            .bind(email.to_lowercase())
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(AccountRow::into_account).transpose()
+    }
+
+    /// Switches how the account signs in (an app password becomes a Google sign-in, or a
+    /// reconnect), keeping its conversations. Clears the last error.
+    pub async fn set_account_auth(
+        &self,
+        id: Uuid,
+        auth: &str,
+        avatar: Option<&str>,
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_accounts SET auth = ?, avatar = coalesce(?, avatar), last_error = NULL
+             WHERE id = ?",
+        )
+        .bind(auth)
+        .bind(avatar)
+        .bind(id.to_string())
         .execute(&self.pool)
         .await?;
         Ok(())

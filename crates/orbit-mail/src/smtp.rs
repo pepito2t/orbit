@@ -1,10 +1,10 @@
 use lettre::message::header::ContentType;
 use lettre::message::Mailbox;
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::parse::Address;
-use crate::{is_loopback, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
+use crate::{is_loopback, Credential, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
 
 /// A message to send. `in_reply_to` / `references` keep a reply in its conversation.
 #[derive(Debug, Clone, Default)]
@@ -82,10 +82,14 @@ fn transport(config: &ServerConfig) -> Result<AsyncSmtpTransport<Tokio1Executor>
     };
     let mut builder = builder.port(config.port).timeout(Some(CONNECT_TIMEOUT));
     if !config.username.is_empty() {
-        builder = builder.credentials(Credentials::new(
-            config.username.clone(),
-            config.password.clone(),
-        ));
+        builder = match &config.credential {
+            Credential::Password(password) => {
+                builder.credentials(Credentials::new(config.username.clone(), password.clone()))
+            }
+            Credential::OAuth2(token) => builder
+                .credentials(Credentials::new(config.username.clone(), token.clone()))
+                .authentication(vec![Mechanism::Xoauth2]),
+        };
     }
     Ok(builder.build())
 }

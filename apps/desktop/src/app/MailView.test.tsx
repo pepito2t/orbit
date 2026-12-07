@@ -11,6 +11,8 @@ const account: MailAccountView = {
   id: "a1",
   name: "Thomas",
   email: "me@orbit.test",
+  google: false,
+  avatar: null,
   last_sync_at: new Date().toISOString(),
   last_error: null,
 };

@@ -1,5 +1,6 @@
 //! Mail: accounts, the background sync worker, and the commands behind the Mail module.
 
+pub mod credentials;
 pub mod secrets;
 mod sync;
 
@@ -10,7 +11,7 @@ use orbit_core::ports::LinkRepository;
 use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
 use orbit_mail::{
     append_message, build_message, check_smtp, connect, normalize_subject, parse_message, send,
-    thread_key, Address, MailError, Outgoing,
+    thread_key, Address, Credential, MailError, Outgoing,
 };
 use orbit_store::mail::{Endpoint, IncomingMail, MailAccount, MailAddress, StoredMail};
 use orbit_store::{workspace, Store};
@@ -21,6 +22,7 @@ use tokio::sync::Notify;
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::notifications::{self, Delivery, NotificationSettings};
+use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
 use sync::{server_config, sync_account, NewMail};
 
@@ -45,7 +47,8 @@ pub fn start(app: &AppHandle) {
         let store = app.state::<Store>().inner().clone();
         let secrets = app.state::<MailSecrets>().0.clone();
         loop {
-            sync_all(&app, &store, secrets.as_ref()).await;
+            let google_state = app.state::<GoogleState>();
+            sync_all(&app, &store, secrets.as_ref(), &google_state).await;
             // Either a kick or the timer: both lead to the next pass.
             let _ = tokio::time::timeout(SYNC_EVERY, WAKE.notified()).await;
         }
@@ -65,7 +68,12 @@ fn describe(error: &MailError) -> String {
     }
 }
 
-async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
+async fn sync_all(
+    app: &AppHandle,
+    store: &Store,
+    secrets: &dyn Secrets,
+    google_state: &GoogleState,
+) {
     let accounts = match store.mail().accounts().await {
         Ok(accounts) => accounts,
         Err(error) => {
@@ -74,9 +82,9 @@ async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
         }
     };
     for account in accounts {
-        let status = match secrets.get(account.id) {
-            Ok(Some(password)) => {
-                match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &password))
+        let status = match credential_for(store, secrets, google_state, &account).await {
+            Ok(credential) => {
+                match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &credential))
                     .await
                 {
                     Ok(Ok(outcome)) => {
@@ -85,6 +93,10 @@ async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
                     }
                     Ok(Err(sync::SyncError::Mail(error))) => {
                         tracing::warn!(%error, account = %account.id, "mail sync failed");
+                        if matches!(error, MailError::Login(_)) && account.auth == AUTH_GOOGLE {
+                            // A token Google no longer accepts: get a fresh one next time.
+                            google_state.forget(account.id);
+                        }
                         Some(describe(&error))
                     }
                     Ok(Err(sync::SyncError::Store(error))) => {
@@ -94,11 +106,7 @@ async fn sync_all(app: &AppHandle, store: &Store, secrets: &dyn Secrets) {
                     Err(_) => Some("Synchronisation trop longue, réessai plus tard.".into()),
                 }
             }
-            Ok(None) => Some("Mot de passe introuvable : reconnecte le compte.".into()),
-            Err(error) => {
-                tracing::warn!(%error, "cannot read the mail password");
-                Some("Trousseau inaccessible.".into())
-            }
+            Err(message) => Some(message),
         };
         if let Err(error) = store
             .mail()
@@ -182,6 +190,10 @@ pub struct MailAccountView {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    /// Signed in with Google (OAuth) rather than an app password.
+    pub google: bool,
+    /// Profile photo as a `data:` URL.
+    pub avatar: Option<String>,
     pub last_sync_at: Option<String>,
     pub last_error: Option<String>,
 }
@@ -197,6 +209,8 @@ impl From<MailAccount> for MailAccountView {
             id: account.id,
             name: account.name,
             email: account.email,
+            google: account.auth == AUTH_GOOGLE,
+            avatar: account.avatar,
             last_sync_at: account.last_sync_at.map(rfc3339),
             last_error: account.last_error,
         }
@@ -293,13 +307,6 @@ pub struct Draft {
     pub reply_to: Option<Uuid>,
 }
 
-fn password_of(secrets: &dyn Secrets, account: Uuid) -> Result<String, CommandError> {
-    secrets
-        .get(account)
-        .map_err(CommandError::internal)?
-        .ok_or_else(|| CommandError::invalid("Mot de passe introuvable : reconnecte le compte."))
-}
-
 #[tauri::command]
 #[specta::specta]
 pub async fn mail_accounts(store: State<'_, Store>) -> Result<Vec<MailAccountView>, CommandError> {
@@ -354,8 +361,11 @@ pub async fn add_mail_account(
         created_at: OffsetDateTime::now_utc(),
         last_sync_at: None,
         last_error: None,
+        auth: AUTH_PASSWORD.into(),
+        avatar: None,
     };
-    let imap = server_config(&account.imap, &account.username, &input.password);
+    let credential = Credential::Password(input.password.clone());
+    let imap = server_config(&account.imap, &account.username, &credential);
     let mut session = connect(&imap)
         .await
         .map_err(|error| CommandError::invalid(describe(&error)))?;
@@ -365,26 +375,32 @@ pub async fn add_mail_account(
     check_smtp(&server_config(
         &account.smtp,
         &account.username,
-        &input.password,
+        &credential,
     ))
     .await
     .map_err(|error| CommandError::invalid(describe(&error)))?;
+    // Same address already in Orbit: a reconnect with a new password, conversations kept.
+    if let Some(existing) = store.mail().account_by_email(&account.email).await? {
+        secrets
+            .0
+            .set(&existing.id.to_string(), &input.password)
+            .map_err(CommandError::internal)?;
+        store
+            .mail()
+            .set_account_auth(existing.id, AUTH_PASSWORD, None)
+            .await?;
+        kick();
+        return Ok(store.mail().account(existing.id).await?.into());
+    }
     secrets
         .0
-        .set(account.id, &input.password)
+        .set(&account.id.to_string(), &input.password)
         .map_err(CommandError::internal)?;
     if let Err(error) = store.mail().add_account(&account).await {
-        if let Err(cleanup) = secrets.0.delete(account.id) {
+        if let Err(cleanup) = secrets.0.delete(&account.id.to_string()) {
             tracing::warn!(%cleanup, "cannot remove the password of a failed account");
         }
-        return Err(match error {
-            orbit_store::StoreError::Database(sqlx_error)
-                if sqlx_error.to_string().contains("UNIQUE") =>
-            {
-                CommandError::invalid("Ce compte est déjà connecté.")
-            }
-            other => other.into(),
-        });
+        return Err(error.into());
     }
     kick();
     Ok(account.into())
@@ -395,10 +411,15 @@ pub async fn add_mail_account(
 pub async fn remove_mail_account(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
     id: Uuid,
 ) -> Result<(), CommandError> {
     store.mail().remove_account(id).await?;
-    secrets.0.delete(id).map_err(CommandError::internal)?;
+    secrets
+        .0
+        .delete(&id.to_string())
+        .map_err(CommandError::internal)?;
+    google_state.forget(id);
     mark_seen(&store).await;
     Ok(())
 }
@@ -536,10 +557,13 @@ fn server_keeps_sent_copy(host: &str) -> bool {
 pub async fn send_mail(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
     draft: Draft,
 ) -> Result<Option<Uuid>, CommandError> {
     let account = store.mail().account(draft.account_id).await?;
-    let password = password_of(secrets.0.as_ref(), account.id)?;
+    let credential = credential_for(&store, secrets.0.as_ref(), &google_state, &account)
+        .await
+        .map_err(CommandError::invalid)?;
     let to = recipients(&draft.to)?;
     let cc = recipients(&draft.cc)?;
     if to.is_empty() && cc.is_empty() {
@@ -568,7 +592,7 @@ pub async fn send_mail(
     })
     .map_err(|error| CommandError::invalid(describe(&error)))?;
     send(
-        &server_config(&account.smtp, &account.username, &password),
+        &server_config(&account.smtp, &account.username, &credential),
         message,
     )
     .await
@@ -586,7 +610,7 @@ pub async fn send_mail(
     if let Ok(Some(cursor)) = store.mail().folder(account.id, "sent").await {
         if !server_keeps_sent_copy(&account.imap.host) {
             let folder = cursor.name;
-            let imap = server_config(&account.imap, &account.username, &password);
+            let imap = server_config(&account.imap, &account.username, &credential);
             tauri::async_runtime::spawn(async move {
                 let filed = async {
                     let mut session = connect(&imap).await?;

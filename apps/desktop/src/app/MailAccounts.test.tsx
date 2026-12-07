@@ -13,7 +13,15 @@ describe("MailAccounts", () => {
       if (command === "mail_accounts") return [];
       if (command === "add_mail_account") {
         sent.push((args as { input: NewMailAccount }).input);
-        return { id: "a1", name: "x", email: "x", last_sync_at: null, last_error: null };
+        return {
+          id: "a1",
+          name: "x",
+          email: "x",
+          google: false,
+          avatar: null,
+          last_sync_at: null,
+          last_error: null,
+        };
       }
       return null;
     });

@@ -4,8 +4,8 @@
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     batches, classify, connect, fetch_batch, find_by_message_id, find_folders, list_messages,
-    move_message, normalize_subject, parse_message, set_seen, thread_key, Category, FetchedMessage,
-    Folders, ImapSession, MailError, Security, ServerConfig,
+    move_message, normalize_subject, parse_message, restore_to_inbox, set_seen, thread_key,
+    Category, Credential, FetchedMessage, Folders, ImapSession, MailError, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ACTION_ARCHIVE,
@@ -43,13 +43,13 @@ pub fn security(text: &str) -> Security {
     }
 }
 
-pub fn server_config(endpoint: &Endpoint, username: &str, password: &str) -> ServerConfig {
+pub fn server_config(endpoint: &Endpoint, username: &str, credential: &Credential) -> ServerConfig {
     ServerConfig {
         host: endpoint.host.clone(),
         port: endpoint.port,
         security: security(&endpoint.security),
         username: username.to_owned(),
-        password: password.to_owned(),
+        credential: credential.clone(),
     }
 }
 
@@ -63,9 +63,9 @@ pub struct SyncOutcome {
 pub async fn sync_account(
     store: &Store,
     account: &MailAccount,
-    password: &str,
+    credential: &Credential,
 ) -> Result<SyncOutcome, SyncError> {
-    let mut session = connect(&server_config(&account.imap, &account.username, password)).await?;
+    let mut session = connect(&server_config(&account.imap, &account.username, credential)).await?;
     let folders = find_folders(&mut session).await?;
     for (role, name) in [("archive", &folders.archive), ("trash", &folders.trash)] {
         if let Some(name) = name {
@@ -149,14 +149,18 @@ async fn send_pending(
                 Some(uid) => set_seen(session, &folder, uid, true).await.map(|()| None),
                 None => Ok(None),
             },
-            (ACTION_ARCHIVE | ACTION_UNARCHIVE, Some(target)) => {
-                match uid_of(session, &action, &folder).await? {
-                    Some(uid) => move_message(session, &folder, uid, target)
-                        .await
-                        .map(|()| Some(target)),
-                    None => Ok(None),
-                }
-            }
+            (ACTION_ARCHIVE, Some(target)) => match uid_of(session, &action, &folder).await? {
+                Some(uid) => move_message(session, &folder, uid, target)
+                    .await
+                    .map(|()| Some(target)),
+                None => Ok(None),
+            },
+            (ACTION_UNARCHIVE, Some(target)) => match uid_of(session, &action, &folder).await? {
+                Some(uid) => restore_to_inbox(session, &folder, uid, target)
+                    .await
+                    .map(|()| Some(target)),
+                None => Ok(None),
+            },
             (ACTION_ARCHIVE, None) => {
                 warning = Some(
                     "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.".into(),
@@ -359,6 +363,10 @@ mod tests {
     use super::*;
     use orbit_mail::{build_message, send, Address, Outgoing};
 
+    fn secret() -> Credential {
+        Credential::Password("secret".into())
+    }
+
     fn local(port: u16) -> Endpoint {
         Endpoint {
             host: "localhost".into(),
@@ -382,7 +390,7 @@ mod tests {
             ..Outgoing::default()
         })
         .unwrap();
-        let config = server_config(&local(3025), "alice@orbit.test", "secret");
+        let config = server_config(&local(3025), "alice@orbit.test", &secret());
         send(&config, message).await.unwrap();
     }
 
@@ -406,9 +414,11 @@ mod tests {
             created_at: OffsetDateTime::now_utc(),
             last_sync_at: None,
             last_error: None,
+            auth: "password".into(),
+            avatar: None,
         };
         store.mail().add_account(&account).await.unwrap();
-        let config = server_config(&account.imap, &account.username, "secret");
+        let config = server_config(&account.imap, &account.username, &secret());
         let mut admin = connect(&config).await.unwrap();
         // Gmail-shaped names: spaces and brackets must survive quoting in every command.
         admin.create("[Gmail]/All Mail").await.ok();
@@ -418,7 +428,7 @@ mod tests {
 
         deliver("bob@orbit.test", &format!("Budget {run}")).await;
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let first = sync_account(&store, &account, "secret").await.unwrap();
+        let first = sync_account(&store, &account, &secret()).await.unwrap();
         assert!(first.fresh.is_empty(), "the first sync announces nothing");
         let threads = store.mail().threads("signal", false, 500).await.unwrap();
         let budget = threads
@@ -430,7 +440,7 @@ mod tests {
         // New mail after the first sync is announced.
         deliver("bob@orbit.test", &format!("Relance {run}")).await;
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-        let second = sync_account(&store, &account, "secret")
+        let second = sync_account(&store, &account, &secret())
             .await
             .unwrap()
             .fresh;
@@ -445,7 +455,7 @@ mod tests {
             .set_thread_archived(budget, true)
             .await
             .unwrap();
-        sync_account(&store, &account, "secret").await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
         assert!(store.mail().pending(account.id).await.unwrap().is_empty());
         let message_id = store.mail().thread_messages(budget).await.unwrap()[0]
             .message_id
@@ -471,7 +481,7 @@ mod tests {
             .unwrap()
             .unwrap();
         set_seen(&mut admin, "INBOX", uid, true).await.unwrap();
-        sync_account(&store, &account, "secret").await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
         assert!(!store.unread_ids().await.unwrap().contains(&relance));
 
         // Archived elsewhere: Orbit archives it too. Then undo in Orbit brings it back.
@@ -479,14 +489,14 @@ mod tests {
         move_message(&mut admin, "INBOX", uid, archive)
             .await
             .unwrap();
-        sync_account(&store, &account, "secret").await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
         assert!(archived(&store, relance).await);
         store
             .mail()
             .set_thread_archived(relance, false)
             .await
             .unwrap();
-        sync_account(&store, &account, "secret").await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
         assert!(find_by_message_id(&mut admin, "INBOX", &relance_id)
             .await
             .unwrap()

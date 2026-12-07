@@ -1,0 +1,503 @@
+//! Google sign-in for a desktop app: the system browser, PKCE, and a one-shot listener on
+//! 127.0.0.1 that receives the redirect. No embedded web view ever sees the password.
+
+use std::time::Duration;
+
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::Engine;
+use orbit_core::OffsetDateTime;
+use serde::Deserialize;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
+
+/// Full IMAP/SMTP access to Gmail, plus who signed in.
+pub const SCOPES: &str = "https://mail.google.com/ openid email profile";
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_PICTURE_BYTES: usize = 512 * 1024;
+
+pub struct Endpoints {
+    pub authorize: String,
+    pub token: String,
+    pub userinfo: String,
+}
+
+impl Endpoints {
+    pub fn google() -> Self {
+        Endpoints {
+            authorize: "https://accounts.google.com/o/oauth2/v2/auth".into(),
+            token: "https://oauth2.googleapis.com/token".into(),
+            userinfo: "https://openidconnect.googleapis.com/v1/userinfo".into(),
+        }
+    }
+}
+
+/// The user's own Google Cloud "Desktop app" client. No `Debug`: it holds the secret.
+#[derive(Clone)]
+pub struct Client {
+    pub id: String,
+    pub secret: String,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GoogleError {
+    #[error("sign-in cancelled")]
+    Cancelled,
+    #[error("sign-in timed out")]
+    TimedOut,
+    #[error("Google refused: {0}")]
+    Denied(String),
+    #[error("Google returned no refresh token")]
+    NoRefreshToken,
+    /// The refresh token was revoked or expired: the user must sign in again.
+    #[error("the Google connection expired")]
+    Revoked,
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("unexpected answer from Google: {0}")]
+    Protocol(String),
+    #[error("local callback failed: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+impl From<reqwest::Error> for GoogleError {
+    fn from(error: reqwest::Error) -> Self {
+        GoogleError::Network(error.to_string())
+    }
+}
+
+/// No `Debug`: holds the token.
+#[derive(Clone)]
+pub struct AccessToken {
+    pub token: String,
+    pub expires_at: OffsetDateTime,
+}
+
+impl AccessToken {
+    /// Still good for at least a minute (a sync pass must not start with a dying token).
+    pub fn is_fresh(&self) -> bool {
+        self.expires_at - time::Duration::minutes(1) > OffsetDateTime::now_utc()
+    }
+}
+
+/// No `Debug`: holds tokens.
+pub struct SignedIn {
+    pub refresh_token: String,
+    pub access: AccessToken,
+    pub email: String,
+    pub name: Option<String>,
+    pub picture: Option<String>,
+}
+
+fn random_token(bytes: usize) -> Result<String, GoogleError> {
+    let mut buffer = vec![0u8; bytes];
+    aws_lc_rs::rand::fill(&mut buffer)
+        .map_err(|_| GoogleError::Protocol("no system randomness".into()))?;
+    Ok(URL_SAFE_NO_PAD.encode(buffer))
+}
+
+/// PKCE S256: the browser only ever sees the hash of the verifier.
+fn challenge(verifier: &str) -> String {
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, verifier.as_bytes());
+    URL_SAFE_NO_PAD.encode(digest.as_ref())
+}
+
+fn http() -> Result<reqwest::Client, GoogleError> {
+    Ok(reqwest::Client::builder().timeout(HTTP_TIMEOUT).build()?)
+}
+
+#[derive(Deserialize)]
+struct TokenAnswer {
+    access_token: Option<String>,
+    expires_in: Option<i64>,
+    refresh_token: Option<String>,
+    error: Option<String>,
+}
+
+async fn post_token(
+    endpoints: &Endpoints,
+    form: &[(&str, &str)],
+) -> Result<TokenAnswer, GoogleError> {
+    let response = http()?.post(&endpoints.token).form(form).send().await?;
+    let answer: TokenAnswer = response
+        .json()
+        .await
+        .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+    match answer.error.as_deref() {
+        None => Ok(answer),
+        Some("invalid_grant") => Err(GoogleError::Revoked),
+        Some(other) => Err(GoogleError::Protocol(other.to_owned())),
+    }
+}
+
+fn access_from(answer: &TokenAnswer) -> Result<AccessToken, GoogleError> {
+    let token = answer
+        .access_token
+        .clone()
+        .ok_or_else(|| GoogleError::Protocol("no access token".into()))?;
+    Ok(AccessToken {
+        token,
+        expires_at: OffsetDateTime::now_utc()
+            + time::Duration::seconds(answer.expires_in.unwrap_or(3600)),
+    })
+}
+
+/// A new access token from the stored refresh token.
+pub async fn refresh(
+    endpoints: &Endpoints,
+    client: &Client,
+    refresh_token: &str,
+) -> Result<AccessToken, GoogleError> {
+    let answer = post_token(
+        endpoints,
+        &[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token),
+            ("client_id", &client.id),
+            ("client_secret", &client.secret),
+        ],
+    )
+    .await?;
+    access_from(&answer)
+}
+
+pub fn authorize_url(
+    endpoints: &Endpoints,
+    client_id: &str,
+    redirect: &str,
+    state: &str,
+    code_challenge: &str,
+) -> Result<String, GoogleError> {
+    let url = reqwest::Url::parse_with_params(
+        &endpoints.authorize,
+        &[
+            ("client_id", client_id),
+            ("redirect_uri", redirect),
+            ("response_type", "code"),
+            ("scope", SCOPES),
+            ("state", state),
+            ("code_challenge", code_challenge),
+            ("code_challenge_method", "S256"),
+            // A refresh token every time, also when signing in again to reconnect.
+            ("access_type", "offline"),
+            ("prompt", "consent"),
+        ],
+    )
+    .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+    Ok(url.into())
+}
+
+const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
+<body style=\"font:16px system-ui;padding:3rem\"><p>Connexion réussie. Tu peux revenir dans Orbit.";
+const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
+<body style=\"font:16px system-ui;padding:3rem\"><p>Connexion annulée. Tu peux fermer cet onglet.";
+
+async fn respond(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await?;
+    stream.write_all(body.as_bytes()).await?;
+    stream.shutdown().await
+}
+
+/// The request line's path, e.g. "/?code=…&state=…".
+async fn read_path(stream: &mut TcpStream) -> std::io::Result<String> {
+    let mut buffer = vec![0u8; 8192];
+    let mut read = 0;
+    while read < buffer.len() {
+        let count = stream.read(&mut buffer[read..]).await?;
+        if count == 0 {
+            break;
+        }
+        read += count;
+        if buffer[..read]
+            .windows(4)
+            .any(|window| window == b"\r\n\r\n")
+        {
+            break;
+        }
+    }
+    let head = String::from_utf8_lossy(&buffer[..read]);
+    Ok(head
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .unwrap_or("/")
+        .to_owned())
+}
+
+/// Waits for Google's redirect carrying our `state`. Anything else (a favicon request, a
+/// stray visit) gets a 404 and the wait goes on.
+async fn wait_for_code(listener: &TcpListener, state: &str) -> Result<String, GoogleError> {
+    loop {
+        let (mut stream, _) = listener.accept().await?;
+        let path = read_path(&mut stream).await?;
+        let url = reqwest::Url::parse(&format!("http://127.0.0.1{path}"))
+            .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+        let param = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        if param("state").as_deref() != Some(state) {
+            respond(&mut stream, "404 Not Found", "").await?;
+            continue;
+        }
+        if let Some(error) = param("error") {
+            respond(&mut stream, "200 OK", DENIED_PAGE).await?;
+            return Err(GoogleError::Denied(error));
+        }
+        if let Some(code) = param("code") {
+            respond(&mut stream, "200 OK", DONE_PAGE).await?;
+            return Ok(code);
+        }
+        respond(&mut stream, "400 Bad Request", "").await?;
+    }
+}
+
+#[derive(Deserialize)]
+struct UserInfo {
+    email: Option<String>,
+    name: Option<String>,
+    picture: Option<String>,
+}
+
+/// The profile photo as a `data:` URL (the window only loads local images), if small enough.
+async fn picture_data(url: &str) -> Option<String> {
+    let response = http().ok()?.get(url).send().await.ok()?;
+    let kind = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)?
+        .to_str()
+        .ok()?
+        .to_owned();
+    if !kind.starts_with("image/") {
+        return None;
+    }
+    let bytes = response.bytes().await.ok()?;
+    (bytes.len() <= MAX_PICTURE_BYTES)
+        .then(|| format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
+}
+
+/// Runs the whole sign-in: opens the consent page with `open`, waits for the redirect (up to
+/// 5 minutes, or until `cancel` fires), then trades the code for tokens and reads the profile.
+pub async fn sign_in(
+    endpoints: &Endpoints,
+    client: &Client,
+    open: impl FnOnce(&str) -> Result<(), String>,
+    cancel: &Notify,
+) -> Result<SignedIn, GoogleError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let redirect = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
+    let state = random_token(24)?;
+    let verifier = random_token(48)?;
+    let url = authorize_url(
+        endpoints,
+        &client.id,
+        &redirect,
+        &state,
+        &challenge(&verifier),
+    )?;
+    open(&url)
+        .map_err(|error| GoogleError::Protocol(format!("cannot open the browser: {error}")))?;
+
+    let code = tokio::select! {
+        code = wait_for_code(&listener, &state) => code?,
+        () = cancel.notified() => return Err(GoogleError::Cancelled),
+        () = tokio::time::sleep(SIGN_IN_TIMEOUT) => return Err(GoogleError::TimedOut),
+    };
+    let answer = post_token(
+        endpoints,
+        &[
+            ("grant_type", "authorization_code"),
+            ("code", &code),
+            ("redirect_uri", &redirect),
+            ("code_verifier", &verifier),
+            ("client_id", &client.id),
+            ("client_secret", &client.secret),
+        ],
+    )
+    .await?;
+    let access = access_from(&answer)?;
+    let refresh_token = answer.refresh_token.ok_or(GoogleError::NoRefreshToken)?;
+
+    let info: UserInfo = http()?
+        .get(&endpoints.userinfo)
+        .bearer_auth(&access.token)
+        .send()
+        .await?
+        .json()
+        .await
+        .map_err(|error| GoogleError::Protocol(error.to_string()))?;
+    let email = info
+        .email
+        .ok_or_else(|| GoogleError::Protocol("no email in the profile".into()))?
+        .to_lowercase();
+    let picture = match &info.picture {
+        Some(url) => picture_data(url).await,
+        None => None,
+    };
+    Ok(SignedIn {
+        refresh_token,
+        access,
+        email,
+        name: info.name,
+        picture,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// A fake Google: /token and /userinfo, answering like the real endpoints.
+    async fn fake_google(revoked: bool) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 16384];
+                let count = stream.read(&mut buffer).await.unwrap();
+                let request = String::from_utf8_lossy(&buffer[..count]).to_string();
+                let body = if request.starts_with("POST /token") {
+                    if revoked && request.contains("grant_type=refresh_token") {
+                        r#"{"error":"invalid_grant"}"#.to_owned()
+                    } else if request.contains("grant_type=authorization_code")
+                        && request.contains("code=the-code")
+                        && request.contains("code_verifier=")
+                        && request.contains("client_secret=s3cret")
+                    {
+                        r#"{"access_token":"ya29.a","expires_in":3599,"refresh_token":"1//r"}"#
+                            .to_owned()
+                    } else {
+                        r#"{"access_token":"ya29.b","expires_in":3599}"#.to_owned()
+                    }
+                } else if request.starts_with("GET /userinfo")
+                    && request
+                        .to_lowercase()
+                        .contains("authorization: bearer ya29.a")
+                {
+                    r#"{"email":"Me@Gmail.com","name":"Thomas"}"#.to_owned()
+                } else {
+                    r#"{"error":"unexpected"}"#.to_owned()
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                stream.write_all(head.as_bytes()).await.unwrap();
+                stream.write_all(body.as_bytes()).await.unwrap();
+            }
+        });
+        base
+    }
+
+    fn endpoints(base: &str) -> Endpoints {
+        Endpoints {
+            authorize: format!("{base}/authorize"),
+            token: format!("{base}/token"),
+            userinfo: format!("{base}/userinfo"),
+        }
+    }
+
+    fn client() -> Client {
+        Client {
+            id: "id.apps.googleusercontent.com".into(),
+            secret: "s3cret".into(),
+        }
+    }
+
+    /// Plays the browser: a stray favicon request first, then Google's redirect.
+    fn browser(url: &str, approve: bool) -> Result<(), String> {
+        let url = reqwest::Url::parse(url).unwrap();
+        let get = |name: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == name)
+                .unwrap()
+                .1
+                .into_owned()
+        };
+        assert_eq!(get("code_challenge_method"), "S256");
+        assert_eq!(get("access_type"), "offline");
+        assert_eq!(get("scope"), SCOPES);
+        let redirect = get("redirect_uri");
+        let state = get("state");
+        tokio::spawn(async move {
+            let http = reqwest::Client::new();
+            let _ = http.get(format!("{redirect}/favicon.ico")).send().await;
+            let answer = if approve {
+                "code=the-code".to_owned()
+            } else {
+                "error=access_denied".into()
+            };
+            let page = http
+                .get(format!("{redirect}/?{answer}&state={state}"))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+            assert!(page.contains("Orbit"));
+        });
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn signs_in_with_pkce_through_the_loopback() {
+        let base = fake_google(false).await;
+        let signed = sign_in(
+            &endpoints(&base),
+            &client(),
+            |url| browser(url, true),
+            &Notify::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(signed.email, "me@gmail.com");
+        assert_eq!(signed.name.as_deref(), Some("Thomas"));
+        assert_eq!(signed.refresh_token, "1//r");
+        assert_eq!(signed.access.token, "ya29.a");
+        assert!(signed.access.is_fresh());
+
+        let renewed = refresh(&endpoints(&base), &client(), "1//r").await.unwrap();
+        assert_eq!(renewed.token, "ya29.b");
+    }
+
+    #[tokio::test]
+    async fn refusal_cancel_and_revocation_are_distinct() {
+        let base = fake_google(true).await;
+        let denied = sign_in(
+            &endpoints(&base),
+            &client(),
+            |url| browser(url, false),
+            &Notify::new(),
+        )
+        .await;
+        assert!(matches!(denied, Err(GoogleError::Denied(reason)) if reason == "access_denied"));
+
+        let cancel = Notify::new();
+        cancel.notify_one();
+        let cancelled = sign_in(&endpoints(&base), &client(), |_| Ok(()), &cancel).await;
+        assert!(matches!(cancelled, Err(GoogleError::Cancelled)));
+
+        let revoked = refresh(&endpoints(&base), &client(), "1//old").await;
+        assert!(matches!(revoked, Err(GoogleError::Revoked)));
+    }
+
+    #[test]
+    fn pkce_challenge_is_base64url_sha256_without_padding() {
+        // Expected value computed independently with Python's hashlib + base64.
+        assert_eq!(
+            challenge("dBjftJeZ4CVP-mB92K9uhyHgPeubO4E7ROk7gjPiC1k"),
+            "Iwnolz1HwUOUdT8_-QVKgGRy8yeTd0BW20cqVoui6_g"
+        );
+    }
+}

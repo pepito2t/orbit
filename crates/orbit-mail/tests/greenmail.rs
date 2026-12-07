@@ -9,8 +9,8 @@
 
 use orbit_mail::{
     append_message, batches, build_message, check_smtp, connect, fetch_batch, find_by_message_id,
-    list_messages, move_message, parse_message, send, set_seen, Address, FetchedMessage,
-    ImapSession, MailError, Outgoing, Security, ServerConfig,
+    list_messages, move_message, parse_message, send, set_seen, Address, Credential,
+    FetchedMessage, ImapSession, MailError, Outgoing, Security, ServerConfig,
 };
 
 async fn fetch_all(session: &mut ImapSession, folder: &str) -> Vec<FetchedMessage> {
@@ -28,7 +28,7 @@ fn account(user: &str, port: u16) -> ServerConfig {
         port,
         security: Security::Plain,
         username: format!("{user}@orbit.test"),
-        password: "secret".into(),
+        credential: Credential::Password("secret".into()),
     }
 }
 
@@ -127,7 +127,7 @@ async fn refuses_plain_text_to_remote_hosts() {
         port: 143,
         security: Security::Plain,
         username: "x".into(),
-        password: "y".into(),
+        credential: Credential::Password("y".into()),
     };
     let Err(error) = connect(&config).await else {
         panic!("plain text to a remote host must fail");
@@ -148,7 +148,7 @@ async fn tls_handshakes_with_real_servers() {
         port,
         security,
         username: "orbit-tls-check@invalid.example".into(),
-        password: "not-a-password".into(),
+        credential: Credential::Password("not-a-password".into()),
     };
     for host in ["imap.gmail.com", "mail.infomaniak.com"] {
         let error = connect(&config(host, 993, Security::Tls)).await.err();

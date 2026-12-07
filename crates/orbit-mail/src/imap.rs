@@ -10,7 +10,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{self, ClientConfig};
 use tokio_rustls::TlsConnector;
 
-use crate::{is_loopback, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
+use crate::{is_loopback, Credential, MailError, Security, ServerConfig, CONNECT_TIMEOUT};
 
 /// Any byte stream async-imap can run on (TLS or, for local test servers, plain TCP).
 pub trait Io: AsyncRead + AsyncWrite + Unpin + Send + Debug {}
@@ -77,10 +77,48 @@ pub async fn connect(config: &ServerConfig) -> Result<ImapSession, MailError> {
         .await
         .map_err(|error| MailError::Login(format!("no greeting: {error}")))?
         .ok_or_else(|| MailError::Login("connection closed before the greeting".into()))?;
-    client
-        .login(&config.username, &config.password)
-        .await
-        .map_err(|(error, _client)| MailError::Login(error.to_string()))
+    match &config.credential {
+        Credential::Password(password) => client
+            .login(&config.username, password)
+            .await
+            .map_err(|(error, _client)| MailError::Login(error.to_string())),
+        Credential::OAuth2(token) => client
+            .authenticate(
+                "XOAUTH2",
+                XOAuth2 {
+                    payload: xoauth2_payload(&config.username, token),
+                    sent: false,
+                },
+            )
+            .await
+            .map_err(|(error, _client)| MailError::Login(error.to_string())),
+    }
+}
+
+/// The SASL XOAUTH2 initial response, as Gmail documents it.
+pub fn xoauth2_payload(user: &str, token: &str) -> String {
+    format!("user={user}\x01auth=Bearer {token}\x01\x01")
+}
+
+/// Sends the token once. If the server answers with an error challenge (a JSON body), the
+/// client must reply with an empty line, after which the server fails the command; sending
+/// the token again would leave both sides waiting.
+struct XOAuth2 {
+    payload: String,
+    sent: bool,
+}
+
+impl async_imap::Authenticator for XOAuth2 {
+    type Response = String;
+
+    fn process(&mut self, _challenge: &[u8]) -> String {
+        if self.sent {
+            String::new()
+        } else {
+            self.sent = true;
+            self.payload.clone()
+        }
+    }
 }
 
 /// The folders Orbit uses, as the server names them.
@@ -342,6 +380,23 @@ pub async fn move_message(
     Ok(())
 }
 
+/// Puts an archived message back in the inbox. On Gmail, folders are labels and taking a
+/// message out of "All Mail" can delete it: there, copying to INBOX just adds the label back.
+pub async fn restore_to_inbox(
+    session: &mut ImapSession,
+    from: &str,
+    uid: u32,
+    inbox: &str,
+) -> Result<(), MailError> {
+    session.select(from).await?;
+    if session.capabilities().await?.has_str("X-GM-EXT-1") {
+        session.uid_copy(uid.to_string(), inbox).await?;
+        Ok(())
+    } else {
+        move_message(session, from, uid, inbox).await
+    }
+}
+
 pub async fn set_seen(
     session: &mut ImapSession,
     folder: &str,
@@ -375,7 +430,7 @@ pub async fn append_message(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     /// Gmail with its folders in French: names are localized, attributes are not.
     const GMAIL_LIST: &str = "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n\
@@ -385,27 +440,91 @@ mod tests {
 * LIST (\\HasNoChildren \\Trash) \"/\" \"[Gmail]/Corbeille\"\r\n\
 * LIST (\\Drafts \\HasNoChildren) \"/\" \"[Gmail]/Brouillons\"\r\n";
 
-    /// Answers LOGIN and LIST like Gmail; enough to drive `find_folders`.
-    async fn fake_gmail(stream: DuplexStream) {
+    /// Answers LOGIN, AUTHENTICATE XOAUTH2 (accepting only `token`) and LIST like Gmail.
+    async fn fake_gmail<S>(stream: S, token: &'static str)
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
+        use base64::Engine;
         let (reader, mut writer) = tokio::io::split(stream);
         let mut lines = BufReader::new(reader).lines();
         writer.write_all(b"* OK Gimap ready\r\n").await.unwrap();
         while let Ok(Some(line)) = lines.next_line().await {
             let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
-            if command.starts_with("LIST") {
-                writer.write_all(GMAIL_LIST.as_bytes()).await.unwrap();
-            }
+            let reply = if command.starts_with("AUTHENTICATE XOAUTH2") {
+                writer.write_all(b"+ \r\n").await.unwrap();
+                let sent = lines.next_line().await.unwrap().unwrap_or_default();
+                let decoded = base64::engine::general_purpose::STANDARD
+                    .decode(sent.trim())
+                    .unwrap_or_default();
+                if decoded == xoauth2_payload("me@gmail.com", token).as_bytes() {
+                    format!("{tag} OK me@gmail.com authenticated (Success)")
+                } else {
+                    // Gmail's error challenge; the client must answer with an empty line.
+                    writer
+                        .write_all(b"+ eyJzdGF0dXMiOiI0MDAifQ==\r\n")
+                        .await
+                        .unwrap();
+                    let empty = lines.next_line().await.unwrap().unwrap_or_default();
+                    assert!(empty.trim().is_empty(), "the token must not be resent");
+                    format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
+                }
+            } else {
+                if command.starts_with("LIST") {
+                    writer.write_all(GMAIL_LIST.as_bytes()).await.unwrap();
+                }
+                format!("{tag} OK done")
+            };
             writer
-                .write_all(format!("{tag} OK done\r\n").as_bytes())
+                .write_all(format!("{reply}\r\n").as_bytes())
                 .await
                 .unwrap();
         }
     }
 
+    async fn fake_gmail_on_port(token: &'static str) -> u16 {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            fake_gmail(stream, token).await;
+        });
+        port
+    }
+
+    fn google(port: u16, token: &str) -> ServerConfig {
+        ServerConfig {
+            host: "127.0.0.1".into(),
+            port,
+            security: Security::Plain,
+            username: "me@gmail.com".into(),
+            credential: Credential::OAuth2(token.into()),
+        }
+    }
+
+    #[tokio::test]
+    async fn signs_in_with_an_oauth_token() {
+        let port = fake_gmail_on_port("ya29.good").await;
+        let mut session = connect(&google(port, "ya29.good")).await.unwrap();
+        assert_eq!(find_folders(&mut session).await.unwrap().inbox, "INBOX");
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_fails_cleanly_instead_of_hanging() {
+        let port = fake_gmail_on_port("ya29.good").await;
+        let attempt = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            connect(&google(port, "ya29.expired")),
+        )
+        .await
+        .expect("must not hang");
+        assert!(matches!(attempt, Err(MailError::Login(_))));
+    }
+
     #[tokio::test]
     async fn finds_localized_gmail_folders_by_attribute() {
         let (client_side, server_side) = tokio::io::duplex(16 * 1024);
-        tokio::spawn(fake_gmail(server_side));
+        tokio::spawn(fake_gmail(server_side, "unused"));
         let stream: Box<dyn Io> = Box::new(client_side);
         let mut client = async_imap::Client::new(stream);
         client.read_response().await.unwrap();

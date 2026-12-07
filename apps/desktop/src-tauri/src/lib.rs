@@ -2,6 +2,7 @@ mod changes;
 mod commands;
 mod docs;
 mod error;
+mod google;
 mod indexer;
 mod mail;
 mod notifications;
@@ -60,6 +61,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
         mail::set_sender_category,
         mail::send_mail,
         mail::mail_to_task,
+        mail::credentials::google_client_settings,
+        mail::credentials::set_google_client,
+        mail::credentials::connect_google,
+        mail::credentials::cancel_google_sign_in,
     ])
 }
 
@@ -124,7 +129,9 @@ pub fn run() -> anyhow::Result<()> {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(vaults::VaultWatchers::default())
+        .manage(mail::credentials::GoogleState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))

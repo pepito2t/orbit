@@ -10,7 +10,8 @@ mod thread;
 pub use classify::{classify, Category};
 pub use imap::{
     append_message, batches, connect, fetch_batch, find_by_message_id, find_folders, list_messages,
-    move_message, set_seen, FetchedMessage, Folders, ImapSession, RemoteMessage, MAX_MESSAGE_BYTES,
+    move_message, restore_to_inbox, set_seen, xoauth2_payload, FetchedMessage, Folders,
+    ImapSession, RemoteMessage, MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
 pub use smtp::{build_message, check_smtp, send, Outgoing};
@@ -31,13 +32,30 @@ pub enum Security {
     Plain,
 }
 
+/// How to prove who we are. No `Debug` derive: both variants hold a secret.
+#[derive(Clone)]
+pub enum Credential {
+    Password(String),
+    /// A Google access token, sent with XOAUTH2.
+    OAuth2(String),
+}
+
+impl std::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Credential::Password(_) => "Password(<redacted>)",
+            Credential::OAuth2(_) => "OAuth2(<redacted>)",
+        })
+    }
+}
+
 #[derive(Clone)]
 pub struct ServerConfig {
     pub host: String,
     pub port: u16,
     pub security: Security,
     pub username: String,
-    pub password: String,
+    pub credential: Credential,
 }
 
 impl std::fmt::Debug for ServerConfig {
@@ -47,7 +65,7 @@ impl std::fmt::Debug for ServerConfig {
             .field("port", &self.port)
             .field("security", &self.security)
             .field("username", &self.username)
-            .field("password", &"<redacted>")
+            .field("credential", &self.credential)
             .finish()
     }
 }
@@ -91,8 +109,10 @@ mod tests {
             port: 993,
             security: Security::Tls,
             username: "me".into(),
-            password: "hunter2".into(),
+            credential: Credential::Password("hunter2".into()),
         };
         assert!(!format!("{config:?}").contains("hunter2"));
+        let token = Credential::OAuth2("ya29.secret".into());
+        assert!(!format!("{token:?}").contains("ya29"));
     }
 }
