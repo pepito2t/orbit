@@ -179,6 +179,7 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 - Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS, auth OIDC.
 - Journal d'opérations local (mutations issues du bus d'événements), push/pull incrémental, résolution des conflits documentée en ADR ; docs synchronisés via Loro.
 - L'app reste 100 % fonctionnelle hors-ligne ; la sync reprend à la reconnexion.
+- **Orbit Cloud pour les vaults** : les notes restent des fichiers `.md` sur chaque machine (source de vérité locale, Obsidian continue de marcher) ; leur contenu est aussi poussé vers la base hébergée et redescendu sur les autres appareils, qui réécrivent le fichier. Un vault se synchronise sans Dropbox/iCloud/Git.
 - ✅ Critère : deux appareils modifient hors-ligne, se reconnectent et convergent vers le même état (test d'intégration reproductible).
 
 ### Phase 4 — Recherche unifiée + Home
