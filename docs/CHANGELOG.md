@@ -1,5 +1,24 @@
 # Changelog
 
+## Phase 1 — Shell keyboard-first
+
+Démo (`pnpm dev`) :
+
+1. `⌘K` → « Créer des données de démo » (en dev) remplit le workspace.
+2. Rail d'icônes à gauche, sidebar du module (récents, bouton Nouveau), liste groupée par temps et aperçu.
+3. `g h` / `g m` / `g d` / `g t` changent de module ; `j`/`k` naviguent ; `Entrée` ouvre ; `⇧Entrée` ouvre dans un nouveau split.
+4. `⌘\` crée un split, `⇧H` / `⇧L` changent de split, `⌥[` / `⌥]` reculent et avancent dans l'historique du split, `⇧Esc` maximise, `⌘Esc` ferme. La disposition est conservée au redémarrage.
+5. `⌘K` ouvre la palette : recherche floue dans les commandes et par titre dans tous les blocks.
+6. `c` crée un doc ou une tâche selon le module, `?` affiche tous les raccourcis.
+
+Livré :
+
+- Registre de raccourcis (séquences, suspension dans les champs et dialogues), palette, aide générée (ADR 0005).
+- Modèle de splits pur et persistant (ADR 0006).
+- Commandes `list_blocks`, `search_blocks`, `get_block`, `create_block`.
+- Couleurs par type de block (contraste vérifié), icônes Lucide, barre de titre intégrée sur macOS.
+- Test de parcours clavier de bout en bout.
+
 ## Phase 0 — Fondations
 
 Démo :
