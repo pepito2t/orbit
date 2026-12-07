@@ -1,7 +1,9 @@
+mod account;
 mod changes;
 mod commands;
 mod docs;
 mod error;
+mod github;
 mod google;
 mod indexer;
 mod mail;
@@ -68,6 +70,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
         mail::credentials::set_google_client,
         mail::credentials::connect_google,
         mail::credentials::cancel_google_sign_in,
+        account::current_user,
+        account::github_client_configured,
+        account::set_github_client_id,
+        account::start_github_sign_in,
+        account::finish_github_sign_in,
+        account::cancel_github_sign_in,
+        account::sign_out,
     ])
 }
 
@@ -135,6 +144,7 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_opener::init())
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
+        .manage(account::GitHubState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))

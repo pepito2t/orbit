@@ -280,7 +280,7 @@ struct UserInfo {
 }
 
 /// The profile photo as a `data:` URL (the window only loads local images), if small enough.
-async fn picture_data(url: &str) -> Option<String> {
+pub(crate) async fn picture_data(url: &str) -> Option<String> {
     let response = http().ok()?.get(url).send().await.ok()?;
     let kind = response
         .headers()

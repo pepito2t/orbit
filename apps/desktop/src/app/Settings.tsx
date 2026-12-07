@@ -1,6 +1,7 @@
 import { Tabs } from "@kobalte/core/tabs";
 import Bell from "lucide-solid/icons/bell";
 import Bot from "lucide-solid/icons/bot";
+import CircleUser from "lucide-solid/icons/circle-user";
 import Copy from "lucide-solid/icons/copy";
 import Database from "lucide-solid/icons/database";
 import FolderOpen from "lucide-solid/icons/folder-open";
@@ -28,6 +29,7 @@ import { applyTheme, type ThemePreference, themePreference } from "../theme/them
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { AccountSettings } from "./AccountSettings";
 import { ready } from "./blocks";
 import { MailAccounts } from "./MailAccounts";
 import { setSettingsOpen, settingsOpen } from "./state";
@@ -42,6 +44,7 @@ const SECTIONS = [
   { value: "vaults", label: "Coffres Markdown", icon: FolderOpen },
   { value: "claude", label: "Claude (MCP)", icon: Bot },
   { value: "data", label: "Données", icon: Database },
+  { value: "account", label: "Compte", icon: CircleUser },
 ] as const;
 
 const card = "rounded-lg border border-border bg-bg p-4";
@@ -94,6 +97,9 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           </Tabs.Content>
           <Tabs.Content value="data">
             <DataSettings />
+          </Tabs.Content>
+          <Tabs.Content value="account">
+            <AccountSettings />
           </Tabs.Content>
         </div>
       </Tabs>

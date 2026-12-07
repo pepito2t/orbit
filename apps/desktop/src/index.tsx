@@ -5,6 +5,8 @@ import { createResource, ErrorBoundary, type JSX, Show } from "solid-js";
 import { render } from "solid-js/web";
 import { App } from "./app/App";
 import { StartupError } from "./app/StartupError";
+import { WelcomeScreen } from "./app/WelcomeScreen";
+import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
 import { applyTheme } from "./theme/theme";
 
@@ -16,6 +18,31 @@ async function loadStartupError(): Promise<string | null> {
     console.warn("startup_error unavailable", error);
     return null;
   }
+}
+
+/** `undefined`: no backend (plain browser, `vite dev`), so no sign-in to ask for. */
+async function loadUser(): Promise<OrbitUser | null | undefined> {
+  try {
+    return await commands.currentUser();
+  } catch (error) {
+    console.warn("current_user unavailable", error);
+    return undefined;
+  }
+}
+
+/** The app opens only once someone is signed in with GitHub. */
+function SignedIn(props: { children: JSX.Element }): JSX.Element {
+  const [user, { mutate }] = createResource(loadUser);
+  return (
+    <Show when={user.state === "ready"}>
+      <Show
+        when={user() !== null}
+        fallback={<WelcomeScreen onSignedIn={(signed) => mutate(signed)} />}
+      >
+        {props.children}
+      </Show>
+    </Show>
+  );
 }
 
 function Root(): JSX.Element {
@@ -33,7 +60,9 @@ function Root(): JSX.Element {
               );
             }}
           >
-            <App />
+            <SignedIn>
+              <App />
+            </SignedIn>
           </ErrorBoundary>
         }
       >

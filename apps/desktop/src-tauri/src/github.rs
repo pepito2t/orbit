@@ -1,0 +1,318 @@
+//! GitHub sign-in with the device flow: Orbit shows a short code, the user enters it on
+//! github.com, and Orbit polls until GitHub hands over a token. No secret ships in the app.
+
+use std::time::Duration;
+
+use serde::Deserialize;
+use tokio::sync::Notify;
+
+/// Who signed in, plus a public email when GitHub shares one.
+const SCOPES: &str = "read:user user:email";
+const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
+const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
+
+pub struct Endpoints {
+    pub device_code: String,
+    pub token: String,
+    pub api: String,
+}
+
+impl Endpoints {
+    pub fn github() -> Self {
+        Endpoints {
+            device_code: "https://github.com/login/device/code".into(),
+            token: "https://github.com/login/oauth/access_token".into(),
+            api: "https://api.github.com".into(),
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum GitHubError {
+    #[error("sign-in cancelled")]
+    Cancelled,
+    #[error("the code expired")]
+    Expired,
+    #[error("access denied on GitHub")]
+    Denied,
+    #[error("network error: {0}")]
+    Network(String),
+    #[error("unexpected answer from GitHub: {0}")]
+    Protocol(String),
+}
+
+impl From<reqwest::Error> for GitHubError {
+    fn from(error: reqwest::Error) -> Self {
+        GitHubError::Network(error.to_string())
+    }
+}
+
+/// What the user needs to finish on github.com. `device_code` stays on this side.
+#[derive(Clone, Deserialize)]
+pub struct DeviceCode {
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    pub expires_in: u64,
+    #[serde(default = "default_interval")]
+    pub interval: u64,
+}
+
+fn default_interval() -> u64 {
+    5
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitHubUser {
+    pub id: u64,
+    pub login: String,
+    pub name: Option<String>,
+    pub email: Option<String>,
+    pub avatar_url: Option<String>,
+}
+
+fn http() -> Result<reqwest::Client, GitHubError> {
+    Ok(reqwest::Client::builder()
+        .timeout(HTTP_TIMEOUT)
+        // GitHub's API refuses requests without a User-Agent.
+        .user_agent("Orbit")
+        .build()?)
+}
+
+pub async fn request_code(
+    endpoints: &Endpoints,
+    client_id: &str,
+) -> Result<DeviceCode, GitHubError> {
+    let response = http()?
+        .post(&endpoints.device_code)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .form(&[("client_id", client_id), ("scope", SCOPES)])
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(GitHubError::Protocol(format!(
+            "device code refused ({}): check the Client ID and that Device Flow is enabled",
+            response.status()
+        )));
+    }
+    response
+        .json()
+        .await
+        .map_err(|error| GitHubError::Protocol(error.to_string()))
+}
+
+#[derive(Deserialize)]
+struct TokenAnswer {
+    access_token: Option<String>,
+    error: Option<String>,
+    interval: Option<u64>,
+}
+
+/// Waits for the user to approve on github.com, at the pace GitHub asks for.
+pub async fn poll_token(
+    endpoints: &Endpoints,
+    client_id: &str,
+    code: &DeviceCode,
+    cancel: &Notify,
+) -> Result<String, GitHubError> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(code.expires_in);
+    let mut interval = Duration::from_secs(code.interval);
+    loop {
+        tokio::select! {
+            () = cancel.notified() => return Err(GitHubError::Cancelled),
+            () = tokio::time::sleep(interval) => {}
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Err(GitHubError::Expired);
+        }
+        let answer: TokenAnswer = http()?
+            .post(&endpoints.token)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .form(&[
+                ("client_id", client_id),
+                ("device_code", code.device_code.as_str()),
+                ("grant_type", DEVICE_GRANT),
+            ])
+            .send()
+            .await?
+            .json()
+            .await
+            .map_err(|error| GitHubError::Protocol(error.to_string()))?;
+        match (answer.access_token, answer.error.as_deref()) {
+            (Some(token), _) => return Ok(token),
+            (None, Some("authorization_pending")) => {}
+            (None, Some("slow_down")) => {
+                interval = Duration::from_secs(answer.interval.unwrap_or(interval.as_secs() + 5));
+            }
+            (None, Some("expired_token")) => return Err(GitHubError::Expired),
+            (None, Some("access_denied")) => return Err(GitHubError::Denied),
+            (None, other) => return Err(GitHubError::Protocol(other.unwrap_or("no token").into())),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct UserAnswer {
+    id: u64,
+    login: String,
+    name: Option<String>,
+    email: Option<String>,
+    avatar_url: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct EmailAnswer {
+    email: String,
+    primary: bool,
+    verified: bool,
+}
+
+/// The signed-in user; the email falls back to the verified primary one when the profile
+/// keeps it private.
+pub async fn fetch_user(endpoints: &Endpoints, token: &str) -> Result<GitHubUser, GitHubError> {
+    let client = http()?;
+    let get = |path: &str| {
+        client
+            .get(format!("{}{path}", endpoints.api))
+            .bearer_auth(token)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+    };
+    let user: UserAnswer = get("/user")
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await
+        .map_err(|error| GitHubError::Protocol(error.to_string()))?;
+    let email = match user.email {
+        Some(email) => Some(email),
+        None => match get("/user/emails").send().await?.error_for_status() {
+            Ok(response) => response
+                .json::<Vec<EmailAnswer>>()
+                .await
+                .ok()
+                .and_then(|emails| {
+                    emails
+                        .into_iter()
+                        .find(|email| email.primary && email.verified)
+                        .map(|email| email.email)
+                }),
+            Err(error) => {
+                tracing::debug!(%error, "GitHub emails unavailable");
+                None
+            }
+        },
+    };
+    Ok(GitHubUser {
+        id: user.id,
+        login: user.login,
+        name: user.name.filter(|name| !name.trim().is_empty()),
+        email,
+        avatar_url: user.avatar_url,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    /// A fake GitHub: the device code, a token after one "pending" poll, the user.
+    async fn fake_github(deny: bool) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let polls = Arc::new(AtomicUsize::new(0));
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 16384];
+                let count = stream.read(&mut buffer).await.unwrap();
+                let request = String::from_utf8_lossy(&buffer[..count]).to_string();
+                let lower = request.to_lowercase();
+                let body = if request.starts_with("POST /device") {
+                    assert!(request.contains("client_id=Iv1.test"));
+                    r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":0}"#.to_owned()
+                } else if request.starts_with("POST /token") {
+                    assert!(request.contains("device_code=dc"));
+                    if polls.fetch_add(1, Ordering::SeqCst) == 0 {
+                        r#"{"error":"authorization_pending"}"#.to_owned()
+                    } else if deny {
+                        r#"{"error":"access_denied"}"#.to_owned()
+                    } else {
+                        r#"{"access_token":"gho_x","token_type":"bearer"}"#.to_owned()
+                    }
+                } else if request.starts_with("GET /user/emails") {
+                    r#"[{"email":"old@x.ch","primary":false,"verified":true},{"email":"thomas@x.ch","primary":true,"verified":true}]"#.to_owned()
+                } else if request.starts_with("GET /user ") {
+                    assert!(lower.contains("authorization: bearer gho_x"));
+                    assert!(lower.contains("user-agent: orbit"));
+                    r#"{"id":42,"login":"thomas","name":"Thomas","email":null,"avatar_url":null}"#
+                        .to_owned()
+                } else {
+                    "{}".to_owned()
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                stream.write_all(head.as_bytes()).await.unwrap();
+                stream.write_all(body.as_bytes()).await.unwrap();
+            }
+        });
+        base
+    }
+
+    fn endpoints(base: &str) -> Endpoints {
+        Endpoints {
+            device_code: format!("{base}/device"),
+            token: format!("{base}/token"),
+            api: base.to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn signs_in_with_the_device_flow_and_reads_the_user() {
+        let base = fake_github(false).await;
+        let code = request_code(&endpoints(&base), "Iv1.test").await.unwrap();
+        assert_eq!(code.user_code, "WDJB-MJHT");
+        let token = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(token, "gho_x");
+        let user = fetch_user(&endpoints(&base), &token).await.unwrap();
+        assert_eq!(
+            user,
+            GitHubUser {
+                id: 42,
+                login: "thomas".into(),
+                name: Some("Thomas".into()),
+                email: Some("thomas@x.ch".into()),
+                avatar_url: None,
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn denial_and_cancel_end_the_wait() {
+        let base = fake_github(true).await;
+        let code = request_code(&endpoints(&base), "Iv1.test").await.unwrap();
+        let denied = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new()).await;
+        assert!(matches!(denied, Err(GitHubError::Denied)));
+
+        let cancel = Notify::new();
+        cancel.notify_one();
+        let slow = DeviceCode {
+            interval: 30,
+            ..code
+        };
+        let cancelled = poll_token(&endpoints(&base), "Iv1.test", &slow, &cancel).await;
+        assert!(matches!(cancelled, Err(GitHubError::Cancelled)));
+    }
+}

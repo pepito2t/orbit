@@ -81,6 +81,17 @@ export const commands = {
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
+	currentUser: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize | null>("current_user", undefined, options),
+	/**  Whether a GitHub OAuth App client ID is known (built in, or entered once). */
+	githubClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("github_client_configured", undefined, options),
+	setGithubClientId: (clientId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_github_client_id", { clientId }, options),
+	/**  Asks GitHub for a code, opens github.com/login/device, and returns the code to show. */
+	startGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_github_sign_in", undefined, options),
+	/**  Waits for approval on github.com, then stores the token (keychain) and the user. */
+	finishGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize>("finish_github_sign_in", undefined, options),
+	cancelGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_github_sign_in", undefined, options),
+	/**  Forgets the GitHub session on this device. Workspace data stays. */
+	signOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sign_out", undefined, options),
 };
 
 /* Types */
@@ -177,6 +188,11 @@ export type Delivery =
 "system" | 
 /**  Only in Orbit's notification center. */
 "in_app" | "muted";
+
+export type DeviceCodeView = {
+	user_code: string,
+	verification_uri: string,
+};
 
 export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;
 
@@ -384,6 +400,28 @@ export type NotificationView_Serialize = {
 	body: string,
 	created_at: string,
 	unread: boolean,
+};
+
+export type OrbitUser = OrbitUser_Serialize | OrbitUser_Deserialize;
+
+export type OrbitUser_Deserialize = {
+	/**  GitHub's numeric id: stable even if the login changes. */
+	github_id: number | null,
+	login: string,
+	name?: string | null,
+	email?: string | null,
+	/**  Profile photo as a `data:` URL. */
+	avatar?: string | null,
+};
+
+export type OrbitUser_Serialize = {
+	/**  GitHub's numeric id: stable even if the login changes. */
+	github_id: number | null,
+	login: string,
+	name: string | null,
+	email: string | null,
+	/**  Profile photo as a `data:` URL. */
+	avatar: string | null,
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
