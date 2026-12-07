@@ -33,6 +33,7 @@ import {
   paletteOpen,
   setPaletteOpen,
   sidebarOpen,
+  toast,
 } from "./state";
 import { Titlebar } from "./Titlebar";
 
@@ -119,6 +120,22 @@ export function App(): JSX.Element {
           >
             <For each={formatBinding(chord().key)[0]}>{(cap) => <Kbd>{cap}</Kbd>}</For>
             <span>…</span>
+          </div>
+        )}
+      </Show>
+
+      <Show when={toast()}>
+        {(current) => (
+          <div
+            role="status"
+            aria-live="polite"
+            class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 animate-pop-in rounded-md border border-border bg-elev-2 px-3 py-1.5 text-xs shadow-lg"
+            classList={{
+              "text-danger": current().tone === "error",
+              "text-text": current().tone === "info",
+            }}
+          >
+            {current().message}
           </div>
         )}
       </Show>

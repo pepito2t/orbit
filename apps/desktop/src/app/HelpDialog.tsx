@@ -3,6 +3,7 @@ import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
+import { HOME_KEYS } from "./HomeView";
 import { helpOpen, setHelpOpen } from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
 
@@ -21,6 +22,7 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
   }
   groups.set("Liste", LIST_KEYS);
   groups.set("Kanban", BOARD_KEYS);
+  groups.set("Home", HOME_KEYS);
   return [...groups];
 }
 

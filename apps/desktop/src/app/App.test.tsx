@@ -50,6 +50,14 @@ beforeAll(() => {
             tags: [],
             in_vault: false,
           }));
+      case "home_feed":
+        return blocks.map((block) => ({
+          summary: { block, status: null, priority: null, due: null, tags: [], in_vault: false },
+          unread: true,
+        }));
+      case "mark_read":
+      case "set_archived":
+        return null;
       case "list_task_summaries":
         return blocks
           .filter((block) => block.kind === "task")

@@ -51,6 +51,17 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     ({ id }) => commands.getDoc(id),
   );
 
+  // Opening a block marks it read for the Home feed.
+  let markedRead: string | null = null;
+  createEffect(() => {
+    if (summary.state === "ready" && ready(summary) && markedRead !== props.id) {
+      markedRead = props.id;
+      commands
+        .markRead(props.id)
+        .catch((error: unknown) => console.warn("mark_read failed", error));
+    }
+  });
+
   createEffect(() => {
     if (summary.state === "ready" && props.focused) {
       queueMicrotask(() => focusPaneIfIdle(props.paneIndex));

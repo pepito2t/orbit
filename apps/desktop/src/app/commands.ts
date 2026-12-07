@@ -1,5 +1,5 @@
 import { commands as ipc } from "../bindings";
-import type { Command } from "../keymap/keymap";
+import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
 import { toggleTheme } from "../theme/theme";
 import { notifyDataChanged } from "./blocks";
 import {
@@ -24,6 +24,7 @@ import {
   setSidebarOpen,
   setTaskView,
   taskView,
+  undoLast,
   updateLayout,
 } from "./state";
 
@@ -92,6 +93,15 @@ export function appCommands(): Command[] {
       group: "Général",
       keys: ["?"],
       run: () => setHelpOpen(true),
+    },
+    {
+      id: "undo",
+      title: "Annuler la dernière action",
+      group: "Général",
+      keys: ["mod+z"],
+      // Fields and the editor keep their own undo.
+      when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
+      run: () => void undoLast(),
     },
     {
       id: "settings.open",

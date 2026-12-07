@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import type { BlockKind } from "../bindings";
 import { isOverlayOpen } from "../keymap/keymap";
+import { notifyDataChanged } from "./blocks";
 import {
   currentRoute,
   focusedPane,
@@ -56,6 +57,51 @@ export function activeRoute(): Route | undefined {
 }
 
 export const [paletteOpen, setPaletteOpen] = createSignal(false);
+
+export interface Toast {
+  message: string;
+  tone: "info" | "error";
+}
+const [toast, setToast] = createSignal<Toast | null>(null);
+
+export { toast };
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function showToast(message: string, tone: Toast["tone"] = "info"): void {
+  clearTimeout(toastTimer);
+  setToast({ message, tone });
+  toastTimer = setTimeout(() => setToast(null), 4000);
+}
+
+interface UndoEntry {
+  label: string;
+  undo: () => Promise<unknown>;
+}
+const UNDO_DEPTH = 20;
+const [undoStack, setUndoStack] = createSignal<UndoEntry[]>([]);
+
+/** Records how to revert an action the user just made, and says so in a toast. */
+export function pushUndo(entry: UndoEntry): void {
+  setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), entry]);
+  showToast(`${entry.label} · ⌘Z pour annuler`);
+}
+
+export async function undoLast(): Promise<void> {
+  const last = undoStack().at(-1);
+  if (!last) {
+    showToast("Rien à annuler");
+    return;
+  }
+  setUndoStack((stack) => stack.slice(0, -1));
+  try {
+    await last.undo();
+    notifyDataChanged();
+    showToast(`Annulé : ${last.label.toLowerCase()}`);
+  } catch (error) {
+    console.error("undo failed", error);
+    showToast("Impossible d'annuler.", "error");
+  }
+}
 export const [helpOpen, setHelpOpen] = createSignal(false);
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
 export const [createKind, setCreateKind] = createSignal<BlockKind | null>(null);

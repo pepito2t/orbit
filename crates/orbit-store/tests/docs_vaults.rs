@@ -195,3 +195,57 @@ async fn writes_queue_blocks_for_indexing_and_skip_archived_ones() {
     let (_, removed) = take_index_batch(&store, 100).await.unwrap();
     assert_eq!(removed, vec![doc.id]);
 }
+
+#[tokio::test]
+async fn home_feed_shows_open_work_with_unread_state() {
+    use orbit_core::TaskStatus;
+    use orbit_store::workspace::{home_feed, set_archived, set_task_status, ReadFilter};
+    let store = Store::in_memory().await.unwrap();
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let task = block(&store, BlockKind::Task, "Ship").await;
+    let done = block(&store, BlockKind::Task, "Done").await;
+    let archived = block(&store, BlockKind::Doc, "Old").await;
+    set_task_status(&store, done.id, TaskStatus::Done)
+        .await
+        .unwrap();
+    set_archived(&store, archived.id, true).await.unwrap();
+    store.mark_read(doc.id).await.unwrap();
+
+    let titles = |items: Vec<(orbit_core::BlockSummary, bool)>| {
+        let mut titles: Vec<(String, bool)> = items
+            .into_iter()
+            .map(|(s, unread)| (s.block.title, unread))
+            .collect();
+        titles.sort();
+        titles
+    };
+    let all = home_feed(&store, ReadFilter::All, &[], 100).await.unwrap();
+    assert_eq!(
+        titles(all),
+        vec![("Plan".into(), false), ("Ship".into(), true)]
+    );
+    let unread = home_feed(&store, ReadFilter::Unread, &[], 100)
+        .await
+        .unwrap();
+    assert_eq!(titles(unread), vec![("Ship".into(), true)]);
+    let docs = home_feed(&store, ReadFilter::All, &[BlockKind::Doc], 100)
+        .await
+        .unwrap();
+    assert_eq!(titles(docs), vec![("Plan".into(), false)]);
+
+    // A change after reading makes it unread again; unarchiving brings it back.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    orbit_store::workspace::touch(&store, doc.id).await.unwrap();
+    set_archived(&store, archived.id, false).await.unwrap();
+    let unread = home_feed(&store, ReadFilter::Unread, &[], 100)
+        .await
+        .unwrap();
+    assert_eq!(
+        titles(unread),
+        vec![
+            ("Old".into(), true),
+            ("Plan".into(), true),
+            ("Ship".into(), true)
+        ]
+    );
+}

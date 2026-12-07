@@ -89,7 +89,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
   );
 }
 
-function BlockPreview(props: { block: Block }): JSX.Element {
+export function BlockPreview(props: { block: Block }): JSX.Element {
   const meta = () => KIND_META[props.block.kind];
   return (
     <div class="flex w-full flex-col gap-4 p-8">

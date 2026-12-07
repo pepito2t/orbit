@@ -67,6 +67,33 @@ impl Store {
         Ok(Self { pool })
     }
 
+    /// Records that this device opened the block now.
+    pub async fn mark_read(&self, id: orbit_core::Uuid) -> Result<(), StoreError> {
+        let now = codec::to_millis(orbit_core::OffsetDateTime::now_utc());
+        sqlx::query(
+            "INSERT INTO block_reads (block_id, read_at) VALUES (?, ?)
+             ON CONFLICT (block_id) DO UPDATE SET read_at = excluded.read_at",
+        )
+        .bind(id.to_string())
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Blocks never opened, or changed since they were last opened.
+    pub async fn unread_ids(
+        &self,
+    ) -> Result<std::collections::HashSet<orbit_core::Uuid>, StoreError> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT b.id FROM blocks b LEFT JOIN block_reads r ON r.block_id = b.id
+             WHERE b.archived_at IS NULL AND (r.read_at IS NULL OR r.read_at < b.updated_at)",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter().map(|(id,)| codec::parse_uuid(id)).collect()
+    }
+
     /// Takes up to `limit` ids from the search index queue (filled by triggers).
     pub async fn take_index_queue(&self, limit: u32) -> Result<Vec<orbit_core::Uuid>, StoreError> {
         let mut transaction = self.pool.begin().await?;

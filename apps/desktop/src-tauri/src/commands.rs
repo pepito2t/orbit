@@ -206,3 +206,57 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, CommandError> {
         executable_path: executable.to_string_lossy().into_owned(),
     })
 }
+
+#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadState {
+    Unread,
+    Read,
+    All,
+}
+
+#[derive(Debug, serde::Serialize, specta::Type)]
+pub struct FeedItem {
+    pub summary: BlockSummary,
+    /// Changed since this device last opened it.
+    pub unread: bool,
+}
+
+const FEED_LIMIT: u32 = 2_000;
+
+#[tauri::command]
+#[specta::specta]
+pub async fn home_feed(
+    store: State<'_, Store>,
+    read: ReadState,
+    kinds: Vec<BlockKind>,
+) -> Result<Vec<FeedItem>, CommandError> {
+    let filter = match read {
+        ReadState::Unread => workspace::ReadFilter::Unread,
+        ReadState::Read => workspace::ReadFilter::Read,
+        ReadState::All => workspace::ReadFilter::All,
+    };
+    Ok(workspace::home_feed(&store, filter, &kinds, FEED_LIMIT)
+        .await?
+        .into_iter()
+        .map(|(summary, unread)| FeedItem { summary, unread })
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mark_read(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+    Ok(store.mark_read(id).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_archived(
+    store: State<'_, Store>,
+    id: Uuid,
+    archived: bool,
+) -> Result<(), CommandError> {
+    workspace::set_archived(&store, id, archived).await?;
+    mark_seen(&store).await;
+    Ok(())
+}

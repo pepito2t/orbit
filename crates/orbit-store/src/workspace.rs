@@ -201,3 +201,53 @@ pub async fn take_index_batch(
     }
     Ok((sources, removed))
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadFilter {
+    Unread,
+    Read,
+    All,
+}
+
+/// Home feed: open work (not archived, not a closed task), most recently changed first,
+/// each with whether it changed since it was last opened.
+pub async fn home_feed(
+    store: &Store,
+    read: ReadFilter,
+    kinds: &[BlockKind],
+    limit: u32,
+) -> Result<Vec<(BlockSummary, bool)>, StoreError> {
+    let unread = store.unread_ids().await?;
+    let blocks: Vec<Block> = store
+        .blocks()
+        .list(None, limit)
+        .await?
+        .into_iter()
+        .filter(|block| block.done_at.is_none())
+        .filter(|block| kinds.is_empty() || kinds.contains(&block.kind))
+        .filter(|block| match read {
+            ReadFilter::All => true,
+            ReadFilter::Unread => unread.contains(&block.id),
+            ReadFilter::Read => !unread.contains(&block.id),
+        })
+        .collect();
+    Ok(summarize(store, blocks)
+        .await?
+        .into_iter()
+        .map(|summary| {
+            let is_unread = unread.contains(&summary.block.id);
+            (summary, is_unread)
+        })
+        .collect())
+}
+
+pub async fn set_archived(store: &Store, id: Uuid, archived: bool) -> Result<(), StoreError> {
+    let mut block = existing(store, id).await?;
+    let now = OffsetDateTime::now_utc();
+    if archived {
+        block.archive(now);
+    } else {
+        block.unarchive(now);
+    }
+    store.blocks().update(&block).await
+}

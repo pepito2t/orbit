@@ -20,6 +20,9 @@ export const commands = {
 	listTags: (options?: InvokeOptions) => __TAURI_INVOKE<Tag[]>("list_tags", undefined, options),
 	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
 	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
+	homeFeed: (read: ReadState, kinds: BlockKind[], options?: InvokeOptions) => __TAURI_INVOKE<FeedItem_Serialize[]>("home_feed", { read, kinds }, options),
+	markRead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_read", { id }, options),
+	setArchived: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_archived", { id, archived }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
 	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
 	listBacklinks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Backlink_Serialize[]>("list_backlinks", { id }, options),
@@ -140,6 +143,20 @@ export type DocPayload_Serialize = {
 	version: number | null,
 };
 
+export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
+
+export type FeedItem_Deserialize = {
+	summary: BlockSummary_Deserialize,
+	/**  Changed since this device last opened it. */
+	unread: boolean,
+};
+
+export type FeedItem_Serialize = {
+	summary: BlockSummary_Serialize,
+	/**  Changed since this device last opened it. */
+	unread: boolean,
+};
+
 /**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
 export type Highlight = {
 	start: number,
@@ -152,6 +169,8 @@ export type MentionInput = {
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
+
+export type ReadState = "unread" | "read" | "all";
 
 export type SearchResult = {
 	id: string,
