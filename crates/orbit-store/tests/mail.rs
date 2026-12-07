@@ -58,6 +58,7 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
             name: None,
             address: from.into(),
         },
+        reply_to: Vec::new(),
         to: vec![MailAddress {
             name: None,
             address: "me@orbit.test".into(),

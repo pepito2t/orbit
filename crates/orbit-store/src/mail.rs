@@ -60,6 +60,7 @@ pub struct IncomingMail {
     pub thread_title: String,
     pub subject: String,
     pub from: MailAddress,
+    pub reply_to: Vec<MailAddress>,
     pub to: Vec<MailAddress>,
     pub cc: Vec<MailAddress>,
     pub references: Vec<String>,
@@ -117,6 +118,7 @@ pub struct StoredMail {
     pub message_id: Option<String>,
     pub subject: String,
     pub from: MailAddress,
+    pub reply_to: Vec<MailAddress>,
     pub to: Vec<MailAddress>,
     pub cc: Vec<MailAddress>,
     pub references: Vec<String>,
@@ -221,6 +223,7 @@ struct MessageRow {
     subject: String,
     from_name: Option<String>,
     from_address: String,
+    reply_to_json: String,
     to_json: String,
     cc_json: String,
     references_json: String,
@@ -246,6 +249,7 @@ impl MessageRow {
                 name: self.from_name,
                 address: self.from_address,
             },
+            reply_to: serde_json::from_str(&self.reply_to_json)?,
             to: serde_json::from_str(&self.to_json)?,
             cc: serde_json::from_str(&self.cc_json)?,
             references: serde_json::from_str(&self.references_json)?,
@@ -713,8 +717,9 @@ impl SqliteMail {
         sqlx::query(
             "INSERT INTO mail_messages (id, thread_id, account_id, folder, uid, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
-                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json,
+                 reply_to_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(message_id.to_string())
         .bind(&thread_text)
@@ -736,6 +741,7 @@ impl SqliteMail {
         .bind(mail.outgoing)
         .bind(mail.flagged)
         .bind(serde_json::to_string(&mail.labels)?)
+        .bind(serde_json::to_string(&mail.reply_to)?)
         .execute(&mut *transaction)
         .await?;
 
@@ -932,7 +938,7 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json
+                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
         .bind(thread.to_string())
@@ -945,7 +951,7 @@ impl SqliteMail {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json
+                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE id = ?",
         )
         .bind(id.to_string())
@@ -968,7 +974,8 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
                     m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
-                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json
+                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json,
+                    m.reply_to_json
              FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
              WHERE t.trashed = 0
                AND (?1 IS NULL OR instr(lower(coalesce(m.from_name, '') || ' ' || m.from_address), lower(?1)) > 0)

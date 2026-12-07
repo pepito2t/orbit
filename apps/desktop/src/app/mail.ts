@@ -32,10 +32,15 @@ function withPrefix(subject: string): string {
   return /^re\s*:/i.test(subject.trim()) ? subject.trim() : `Re: ${subject.trim()}`;
 }
 
+/** The addresses an answer goes to: Reply-To when the sender set one. */
+function senderTarget(message: MailView): AddressView[] {
+  return message.reply_to.length > 0 ? message.reply_to : [message.from];
+}
+
 /** Answers the sender (or, for my own message, its recipients); "all" keeps everyone in copy. */
 export function replyTo(message: MailView, all: boolean, myAddresses: string[]): ComposeInit {
   const mine = (address: AddressView) => myAddresses.includes(address.address.toLowerCase());
-  const to = message.outgoing ? message.to.filter((a) => !mine(a)) : [message.from];
+  const to = message.outgoing ? message.to.filter((a) => !mine(a)) : senderTarget(message);
   const cc = all ? [...message.to, ...message.cc].filter((a) => !mine(a) && !to.includes(a)) : [];
   return {
     accountId: message.account_id,
