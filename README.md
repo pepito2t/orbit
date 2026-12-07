@@ -52,7 +52,7 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | `e` / `f` / `⌘Z` (Home) | Fait ou archiver / filtres / annuler |
 | `g n` | Notifications |
 | `?` | Aide des raccourcis |
-| `g h` / `g m` / `g d` / `g t` | Home / Mail / Docs / Tâches |
+| `g h` / `g m` / `g c` / `g d` / `g t` | Home / Mail / Calendrier / Docs / Tâches |
 | `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
 | `Entrée` / `⇧Entrée` | Ouvrir / ouvrir dans un nouveau split |
 | `c` | Créer (doc ou tâche selon le module) |
@@ -82,6 +82,6 @@ Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_tas
 | 3 | Compte GitHub, sync multi-appareils, coffres via Orbit Cloud | livré, testé en local (Postgres Docker) ; déploiement Dokploy à configurer |
 | 4 | Recherche unifiée, Home, notifications | ✅ |
 | 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
-| 6 | Calendrier (Google, Microsoft, CalDAV) | — |
+| 6 | Calendrier Google (agenda, création, rappels) | livré, à essayer avec ton compte (Microsoft, CalDAV à venir) |
 | 7 | Forges Git (GitHub / GitLab multi-comptes) | — |
 | 8 | Agents IA (multi-fournisseurs, MCP) | — |

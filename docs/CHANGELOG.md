@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 6 — Calendrier (Google)
+
+Démo :
+
+1. Réglages → Mail → « Reconnecter » (ou « Continuer avec Google ») : la connexion demande maintenant aussi le calendrier.
+2. `g c` : l'agenda des 30 prochains jours, groupé par jour ; puces pour afficher / masquer chaque calendrier ; sélecteur d'avatars si plusieurs comptes.
+3. `c` crée un événement (journée entière possible), `e` modifie les tiens, `#` supprime (après confirmation). Rien n'est envoyé aux invités.
+4. 10 minutes avant un événement : notification (Réglages → Notifications → Événements du calendrier).
+
 ## Phase 3 — Compte GitHub et synchronisation multi-appareils
 
 Démo :

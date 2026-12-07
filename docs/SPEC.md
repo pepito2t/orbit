@@ -205,7 +205,8 @@ Travailler phase par phase. À la fin de chaque phase : tests verts, clippy prop
 
 ### Phase 6 — Calendrier
 
-- Multi-comptes : plusieurs comptes Google (OAuth), Microsoft, CalDAV (Infomaniak, iCloud, Nextcloud…). Identifiants et jetons dans le trousseau OS.
+- Multi-comptes : plusieurs comptes Google (OAuth) d'abord ; Microsoft et CalDAV (Infomaniak, iCloud, Nextcloud…) ensuite. Identifiants et jetons dans le trousseau OS.
+- **Sélecteur de compte visuel** dans chaque section multi-comptes (Mail, Calendrier, forges) : avatars, « Tous », bascule en un clic ou `[` / `]`.
 - Vues jour / semaine / mois, agenda « à venir » dans la sidebar, création et modification d'événements, invitations (accepter / refuser).
 - Événements = blocks : mentionnables, liables aux docs, tâches et mails.
 - Rappels : notification OS et dans le centre de notifications avant chaque événement (délai par défaut réglable, par compte et par événement), avec un bouton pour rejoindre la visio.

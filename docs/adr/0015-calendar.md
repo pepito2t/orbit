@@ -1,0 +1,14 @@
+# 0015 — Calendrier
+
+- Statut : accepté
+- Date : 2026-12-07
+
+## Décisions
+
+- **Google d'abord** (l'utilisateur est sur Gmail) : la connexion Google demande aussi `https://www.googleapis.com/auth/calendar`. Les permissions réellement accordées (l'écran de consentement permet d'en décocher) sont enregistrées par compte ; sans celle du calendrier, le module dit « reconnecte Google ». Microsoft et CalDAV viendront plus tard.
+- **Événements hors des blocks** : tables `calendars` et `events`, par appareil. Ils n'entrent ni dans la synchro multi-appareils (chaque appareil lit Google) ni dans MCP.
+- **Synchro par fenêtre** : toutes les 5 minutes, de J-7 à J+60, par calendrier affiché, remplacée d'un coup (ce que Google ne renvoie plus disparaît). Pas de `syncToken` : Google interdit de le combiner avec une fenêtre de dates. Les récurrences sont dépliées par l'API (`singleEvents`).
+- **Temps** : événements datés en instants UTC ; journées entières gardées comme **dates** (fin exclusive), jamais converties en instants, sinon elles glissent d'un jour selon le fuseau.
+- **Écriture** : en ligne seulement (message clair hors ligne). Création, modification et suppression limitées aux événements de l'utilisateur, non récurrents (pas d'édition de série en v1), sans invités, avec `sendUpdates=none` explicite.
+- **Rappels** : un worker Rust chaque minute, 10 minutes avant, dédupliqués par événement et heure de début. Jamais pour une journée entière, un événement refusé ou annulé, ni pour ce qui a déjà commencé (pas de rafale au démarrage). Règle Système / Dans Orbit / Muet dans les réglages.
+- **Plusieurs comptes** : un sélecteur d'avatars (« Tous » ou un compte, `[` / `]`), le même que dans Mail.
