@@ -16,6 +16,7 @@ mod mail;
 mod notifications;
 mod sync;
 mod vaults;
+mod windows;
 
 use anyhow::Context;
 use orbit_store::Store;
@@ -27,6 +28,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::startup_error,
+            windows::open_agent_window,
+            windows::close_agent_window,
             agent::ai_providers,
             agent::save_ai_provider,
             agent::remove_ai_provider,

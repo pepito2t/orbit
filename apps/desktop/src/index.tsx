@@ -3,6 +3,7 @@ import "@fontsource-variable/geist-mono";
 import "./theme/styles.css";
 import { createResource, ErrorBoundary, type JSX, Show } from "solid-js";
 import { render } from "solid-js/web";
+import { AgentWindow } from "./app/AgentWindow";
 import { App } from "./app/App";
 import { GuideDialog } from "./app/Guide";
 import { StartupError } from "./app/StartupError";
@@ -82,4 +83,5 @@ applyTheme();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
-render(() => <Root />, root);
+const detachedAgent = new URLSearchParams(window.location.search).get("view") === "agent";
+render(() => (detachedAgent ? <AgentWindow /> : <Root />), root);

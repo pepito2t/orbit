@@ -6,6 +6,7 @@ import { type JSX, Show } from "solid-js";
 import { IS_MAC } from "../keymap/keymap";
 import { OrbitMark } from "../ui/OrbitMark";
 import { Shortcut } from "../ui/Shortcut";
+import { panelOpen, toggleAgentPanel } from "./agents";
 import { type Block, BlockIcon, displayTitle } from "./blocks";
 import { back, focusedPane, forward } from "./layout";
 import { moduleForKind, moduleMeta } from "./modules";
@@ -75,6 +76,17 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         <Search size={14} />
         <span class="flex-1 text-left">Rechercher ou lancer…</span>
         <Shortcut keys="mod+k" />
+      </button>
+      <button
+        type="button"
+        aria-label="Agent"
+        aria-pressed={panelOpen()}
+        title="Agent (⌘J)"
+        onClick={toggleAgentPanel}
+        class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
+      >
+        <OrbitMark size={14} tone="mono" />
+        <span class="text-xs">Agent</span>
       </button>
     </header>
   );

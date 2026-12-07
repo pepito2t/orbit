@@ -9,7 +9,11 @@ import { errorMessage } from "./errors";
 import { showToast } from "./state";
 
 /** A conversation with an agent. Model text is shown as plain text, never as HTML. */
-export function AgentChat(props: { id: string }): JSX.Element {
+export function AgentChat(props: {
+  id: string;
+  /** Blocks added to every message (what is on screen, in the side panel). */
+  extraContext?: () => string[];
+}): JSX.Element {
   const [chat, { refetch }] = createResource(
     () => ({ id: props.id, version: agentVersion() }),
     ({ id }) => commands.agentChat(id),
@@ -28,7 +32,7 @@ export function AgentChat(props: { id: string }): JSX.Element {
       await commands.sendAgentMessage(
         props.id,
         message.text,
-        message.context,
+        [...new Set([...message.context, ...(props.extraContext?.() ?? [])])],
         message.skill,
         clock(),
       );

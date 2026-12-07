@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleX from "lucide-solid/icons/circle-x";
 import Info from "lucide-solid/icons/info";
@@ -23,8 +23,18 @@ import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Kbd } from "../ui/Kbd";
-import { listenToAgents } from "./agents";
-import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { AgentPanel } from "./AgentPanel";
+import {
+  DOCK_EVENT,
+  listenToAgents,
+  ON_SCREEN_EVENT,
+  ON_SCREEN_REQUEST,
+  onScreen,
+  panelOpen,
+  setOnScreen,
+  setPanelOpen,
+} from "./agents";
+import { dataVersion, displayTitle, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { appCommands } from "./commands";
 import { listenToDrops } from "./drop";
@@ -46,6 +56,7 @@ import {
   openBlock,
   paletteOpen,
   setPaletteOpen,
+  showError,
   sidebarOpen,
   toast,
 } from "./state";
@@ -111,6 +122,24 @@ export function App(): JSX.Element {
     ({ id }) => ipc.getBlock(id),
   );
 
+  // What the agent sees: the block open in the focused pane, here and in the detached window.
+  createEffect(() => {
+    const block = activeRoute()?.type === "block" ? ready(activeBlock) : null;
+    const seen = block ? { id: block.id, title: displayTitle(block), kind: block.kind } : null;
+    setOnScreen(seen);
+    void emit(ON_SCREEN_EVENT, seen).catch(() => {});
+  });
+  onMount(() => {
+    const stopRequests = listen(ON_SCREEN_REQUEST, () => {
+      void emit(ON_SCREEN_EVENT, onScreen()).catch(() => {});
+    }).catch(() => () => {});
+    const stopDock = listen(DOCK_EVENT, () => setPanelOpen(true)).catch(() => () => {});
+    onCleanup(() => {
+      void stopRequests.then((stop) => stop());
+      void stopDock.then((stop) => stop());
+    });
+  });
+
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
@@ -135,6 +164,19 @@ export function App(): JSX.Element {
               {(pane) => <PaneView pane={pane()} index={layout.focused} />}
             </Show>
           </main>
+          <Show when={panelOpen()}>
+            <div class="w-[min(400px,40vw)] shrink-0 animate-pop-in">
+              <AgentPanel
+                onClose={() => setPanelOpen(false)}
+                onDetach={() => {
+                  setPanelOpen(false);
+                  ipc
+                    .openAgentWindow()
+                    .catch((error: unknown) => showError(error, "Impossible de détacher l'agent."));
+                }}
+              />
+            </div>
+          </Show>
         </div>
       </div>
 

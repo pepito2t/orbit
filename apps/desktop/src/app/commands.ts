@@ -1,6 +1,7 @@
 import { commands as ipc } from "../bindings";
 import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
 import { toggleTheme } from "../theme/theme";
+import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
 import {
   back,
@@ -43,7 +44,6 @@ const DEMO_BLOCKS = [
   { kind: "task", title: "Choisir les fournisseurs LLM" },
   { kind: "task", title: "Relire l'ADR keymap" },
   { kind: "person", title: "Camille Rochat" },
-  { kind: "agent_chat", title: "Résumé de la semaine" },
 ] as const;
 
 async function createDemoBlocks(): Promise<void> {
@@ -134,6 +134,13 @@ export function appCommands(): Command[] {
       group: "Général",
       keys: ["g n"],
       run: () => setNotificationsOpen(true),
+    },
+    {
+      id: "agent.panel",
+      title: "Agent (panneau)",
+      group: "Général",
+      keys: ["mod+j"],
+      run: toggleAgentPanel,
     },
     {
       id: "settings.open",

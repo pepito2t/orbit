@@ -90,3 +90,41 @@ export function describeCall(name: string, input: string, target?: string | null
       return name;
   }
 }
+
+const PANEL_KEY = "orbit.agent.panel";
+const PANEL_CHAT_KEY = "orbit.agent.panelChat";
+const [panelOpen, setPanelOpenSignal] = createSignal(localStorage.getItem(PANEL_KEY) === "open");
+const [panelChat, setPanelChatSignal] = createSignal<string | null>(
+  localStorage.getItem(PANEL_CHAT_KEY),
+);
+
+export { panelChat, panelOpen };
+
+export function setPanelOpen(open: boolean): void {
+  setPanelOpenSignal(open);
+  localStorage.setItem(PANEL_KEY, open ? "open" : "closed");
+}
+
+export const toggleAgentPanel = (): void => setPanelOpen(!panelOpen());
+
+export function setPanelChat(id: string | null): void {
+  setPanelChatSignal(id);
+  if (id) localStorage.setItem(PANEL_CHAT_KEY, id);
+  else localStorage.removeItem(PANEL_CHAT_KEY);
+}
+
+/** The block the user is looking at in Orbit, offered to the agent as context. */
+export interface OnScreen {
+  id: string;
+  title: string;
+  kind: string;
+}
+
+const [onScreen, setOnScreen] = createSignal<OnScreen | null>(null);
+
+export { onScreen, setOnScreen };
+
+/** Between the main window and the detached agent window. */
+export const ON_SCREEN_EVENT = "orbit://on-screen";
+export const ON_SCREEN_REQUEST = "orbit://on-screen-request";
+export const DOCK_EVENT = "orbit://agent-dock";
