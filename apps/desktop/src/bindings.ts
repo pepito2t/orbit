@@ -145,7 +145,11 @@ export type Backlink_Serialize = {
 
 export type Block = Block_Serialize | Block_Deserialize;
 
-export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person";
+export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person" | 
+/**  A forge issue (GitHub, GitLab). */
+"issue" | 
+/**  A pull request (GitHub) or merge request (GitLab). */
+"pull_request";
 
 /**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;

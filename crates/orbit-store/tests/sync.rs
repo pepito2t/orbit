@@ -422,3 +422,42 @@ async fn held_docs_do_not_hide_later_changes() {
         "{found:?}"
     );
 }
+
+#[tokio::test]
+async fn a_kind_from_a_newer_version_waits_instead_of_breaking_the_sync() {
+    let store = Store::in_memory().await.unwrap();
+    let fields = |pairs: &[(&str, serde_json::Value)]| {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect::<orbit_store::sync::Fields>()
+    };
+    let future_block = RemoteRecord {
+        entity: "block".into(),
+        key: "f1".into(),
+        data: Some(fields(&[
+            ("kind", "hologram".into()),
+            ("title", "Futur".into()),
+            ("created_at", 1.into()),
+            ("updated_at", 1.into()),
+        ])),
+        seq: 1,
+    };
+    let its_property = RemoteRecord {
+        entity: "property".into(),
+        key: r#"["f1","status"]"#.into(),
+        data: Some(fields(&[("value", "\"todo\"".into())])),
+        seq: 2,
+    };
+    store
+        .sync()
+        .apply(&[future_block, its_property])
+        .await
+        .unwrap();
+    // Every read still works; nothing of the unknown kind was stored.
+    assert!(store.blocks().list(None, 10).await.unwrap().is_empty());
+    let waiting = store.sync().deferred_count().await.unwrap();
+    assert_eq!(waiting, 2);
+    // Later pulls keep working.
+    store.sync().apply(&[]).await.unwrap();
+}

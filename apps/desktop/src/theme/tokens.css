@@ -16,6 +16,7 @@
   --kind-agent: #b49cfc;
   --kind-file: #9a9aa3;
   --kind-person: #f47ab6;
+  --kind-forge: #8ad4f0;
 }
 
 [data-theme="light"] {
@@ -35,4 +36,5 @@
   --kind-agent: #6d3fd8;
   --kind-file: #5c5c66;
   --kind-person: #b3185a;
+  --kind-forge: #0b6f94;
 }

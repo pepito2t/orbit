@@ -32,6 +32,43 @@ pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
 pub use vaults::SqliteVaults;
 
+/// Before a new version changes the schema of an existing workspace, keep a consistent copy
+/// next to it (`orbit.db.before-v14.db`): a failed or faulty migration never costs the data.
+async fn backup_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), StoreError> {
+    let latest = sqlx::migrate!()
+        .iter()
+        .map(|migration| migration.version)
+        .max()
+        .unwrap_or(0);
+    let (has_table,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has_table == 0 {
+        return Ok(()); // A new workspace: nothing to protect.
+    }
+    let (current,): (Option<i64>,) =
+        sqlx::query_as("SELECT max(version) FROM _sqlx_migrations WHERE success = 1")
+            .fetch_one(pool)
+            .await?;
+    if current.unwrap_or(0) >= latest {
+        return Ok(());
+    }
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".before-v{latest}.db"));
+    let target = std::path::PathBuf::from(name);
+    if target.exists() {
+        return Ok(());
+    }
+    // VACUUM INTO writes a consistent copy, WAL included.
+    sqlx::query("VACUUM INTO ?")
+        .bind(target.to_string_lossy().into_owned())
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Handle to the workspace database. Cloning is cheap: the pool is reference-counted.
 #[derive(Clone)]
 pub struct Store {
@@ -51,6 +88,7 @@ impl Store {
             .max_connections(8)
             .connect_with(options)
             .await?;
+        backup_before_migrating(&pool, path).await?;
         Self::migrate(pool).await
     }
 

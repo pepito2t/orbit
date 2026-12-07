@@ -32,6 +32,7 @@
   --color-kind-agent: var(--kind-agent);
   --color-kind-file: var(--kind-file);
   --color-kind-person: var(--kind-person);
+  --color-kind-forge: var(--kind-forge);
 }
 
 @layer base {

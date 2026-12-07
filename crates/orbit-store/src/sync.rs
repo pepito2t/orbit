@@ -278,6 +278,43 @@ async fn set_base(
     Ok(())
 }
 
+/// Keeps a record for a later version of this app (see `sync_deferred`).
+async fn defer(
+    transaction: &mut Transaction<'_, Sqlite>,
+    record: &RemoteRecord,
+) -> Result<(), StoreError> {
+    let data = record
+        .data
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    sqlx::query(
+        "INSERT INTO sync_deferred (entity, key, data, seq) VALUES (?, ?, ?, ?)
+         ON CONFLICT (entity, key) DO UPDATE SET data = excluded.data, seq = excluded.seq",
+    )
+    .bind(&record.entity)
+    .bind(&record.key)
+    .bind(data)
+    .bind(record.seq)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// Whether `block` was set aside: what hangs off it waits with it.
+async fn block_deferred(
+    transaction: &mut Transaction<'_, Sqlite>,
+    block: &str,
+) -> Result<bool, StoreError> {
+    let (deferred,): (i64,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM sync_deferred WHERE entity = 'block' AND key = ?)",
+    )
+    .bind(block)
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(deferred != 0)
+}
+
 async fn quiet(transaction: &mut Transaction<'_, Sqlite>, on: bool) -> Result<(), StoreError> {
     let statement = if on {
         "INSERT OR IGNORE INTO sync_applying (id) VALUES (1)"
@@ -401,6 +438,23 @@ impl SqliteSync {
     pub async fn apply(&self, records: &[RemoteRecord]) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;
         quiet(&mut transaction, true).await?;
+        // Records set aside by an older version of this app: maybe applicable now.
+        let deferred: Vec<(String, String, Option<String>, i64)> =
+            sqlx::query_as("SELECT entity, key, data, seq FROM sync_deferred ORDER BY seq")
+                .fetch_all(&mut *transaction)
+                .await?;
+        sqlx::query("DELETE FROM sync_deferred")
+            .execute(&mut *transaction)
+            .await?;
+        for (entity, key, data, seq) in deferred {
+            let record = RemoteRecord {
+                entity,
+                key,
+                data: json_fields(data)?,
+                seq,
+            };
+            self.apply_one(&mut transaction, &record).await?;
+        }
         for record in records {
             self.apply_one(&mut transaction, record).await?;
         }
@@ -414,6 +468,20 @@ impl SqliteSync {
         transaction: &mut Transaction<'_, Sqlite>,
         record: &RemoteRecord,
     ) -> Result<(), StoreError> {
+        let parents: Vec<String> = match record.entity.as_str() {
+            PROPERTY | BLOCK_TAG => vec![key_pair(&record.key)?.0],
+            LINK => {
+                let (source, target) = key_pair(&record.key)?;
+                vec![source, target]
+            }
+            DOC => vec![record.key.clone()],
+            _ => Vec::new(),
+        };
+        for parent in &parents {
+            if block_deferred(transaction, parent).await? {
+                return defer(transaction, record).await;
+            }
+        }
         let (pending,): (i64,) = sqlx::query_as(
             "SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE entity = ? AND key = ?)",
         )
@@ -448,6 +516,10 @@ impl SqliteSync {
                 let kind = text(&fields, "kind").unwrap_or("doc");
                 if matches!(kind, "mail" | "mail_thread") {
                     return Ok(());
+                }
+                if kind.parse::<orbit_core::BlockKind>().is_err() {
+                    // From a newer version: stored raw, it would break every read here.
+                    return defer(transaction, record).await;
                 }
                 let title = text(&fields, "title").unwrap_or_default();
                 sqlx::query(
@@ -843,6 +915,13 @@ impl SqliteSync {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    /// Records waiting for a newer version of this app.
+    pub async fn deferred_count(&self) -> Result<i64, StoreError> {
+        Ok(sqlx::query_scalar("SELECT count(*) FROM sync_deferred")
+            .fetch_one(&self.pool)
+            .await?)
     }
 
     pub async fn pending_count(&self) -> Result<i64, StoreError> {

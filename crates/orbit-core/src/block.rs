@@ -18,10 +18,14 @@ pub enum BlockKind {
     AgentChat,
     File,
     Person,
+    /// A forge issue (GitHub, GitLab).
+    Issue,
+    /// A pull request (GitHub) or merge request (GitLab).
+    PullRequest,
 }
 
 impl BlockKind {
-    pub const ALL: [BlockKind; 7] = [
+    pub const ALL: [BlockKind; 9] = [
         BlockKind::Doc,
         BlockKind::Task,
         BlockKind::MailThread,
@@ -29,6 +33,8 @@ impl BlockKind {
         BlockKind::AgentChat,
         BlockKind::File,
         BlockKind::Person,
+        BlockKind::Issue,
+        BlockKind::PullRequest,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -40,6 +46,8 @@ impl BlockKind {
             BlockKind::AgentChat => "agent_chat",
             BlockKind::File => "file",
             BlockKind::Person => "person",
+            BlockKind::Issue => "issue",
+            BlockKind::PullRequest => "pull_request",
         }
     }
 }

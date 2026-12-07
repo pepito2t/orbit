@@ -1,6 +1,8 @@
 import Bot from "lucide-solid/icons/bot";
 import CircleCheck from "lucide-solid/icons/circle-check";
+import CircleDot from "lucide-solid/icons/circle-dot";
 import FileText from "lucide-solid/icons/file-text";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Mail from "lucide-solid/icons/mail";
 import Paperclip from "lucide-solid/icons/paperclip";
@@ -27,6 +29,8 @@ export const KIND_META: Record<BlockKind, KindMeta> = {
   agent_chat: { label: "Agent", icon: Bot, colorClass: "text-kind-agent" },
   file: { label: "Fichier", icon: Paperclip, colorClass: "text-kind-file" },
   person: { label: "Personne", icon: User, colorClass: "text-kind-person" },
+  issue: { label: "Issue", icon: CircleDot, colorClass: "text-kind-forge" },
+  pull_request: { label: "Pull request", icon: GitPullRequest, colorClass: "text-kind-forge" },
 };
 
 export function BlockIcon(props: { kind: BlockKind; size?: number }): JSX.Element {
