@@ -77,7 +77,8 @@ jobs:
       matrix:
         include:
           - platform: macos
-            runner: '"macos-latest"'
+            # Intel: arm64 macOS runners often can't be acquired; the universal build works from either.
+            runner: '"macos-15-intel"'
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin --bundles app,dmg
           - platform: windows
