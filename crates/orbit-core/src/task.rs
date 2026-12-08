@@ -9,6 +9,7 @@ use crate::CoreError;
 pub const STATUS_KEY: &str = "status";
 pub const PRIORITY_KEY: &str = "priority";
 pub const DUE_KEY: &str = "due";
+pub const REMIND_KEY: &str = "remind_at";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {

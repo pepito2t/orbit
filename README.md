@@ -125,7 +125,7 @@ Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…
 
 ### Tasks
 
-Status, priority, due date and colored tags, as a list or a kanban board. Due tasks raise notifications.
+Status, priority, due date, a "Remind me" time and colored tags, as a list or a kanban board. Today's tasks arrive as one morning summary; overdue tasks and reminders notify on their own.
 
 <p align="center">
   <picture>
@@ -185,6 +185,21 @@ claude mcp add orbit --scope user -- /path/to/orbit-desktop --mcp --db "$HOME/Li
 ```
 
 Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`.
+
+### Notifications and badges
+
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner, stay in Orbit's notification center, or be muted, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join, Done or Snooze. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-dark.webp">
+    <img alt="The notification center: an event reminder, a mail, a task due today, a review request and an agent answer" width="560" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-light.webp">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">
+    <img alt="The rail with badges on Mail, Calendar, Tasks and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
+  </picture>
+</p>
 
 ### Apps
 

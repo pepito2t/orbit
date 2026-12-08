@@ -302,6 +302,34 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "rail",
+    route: { type: "module", module: "home" },
+    full: false,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await visible(page.getByRole("button", { name: "Notifications (3 unread)" }));
+    },
+    crops: [
+      {
+        name: "badges",
+        target: (page) => page.getByRole("navigation", { name: "Modules" }),
+        margin: 12,
+        maxHeight: 420,
+      },
+    ],
+  },
+  {
+    name: "notifications",
+    route: { type: "module", module: "home" },
+    full: false,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await page.getByRole("button", { name: "Notifications (3 unread)" }).click();
+      await visible(page.getByRole("dialog").getByText("Finalize pricing tiers"));
+    },
+    crops: [{ name: "center", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "update",
     // The board's empty column bottoms make a quiet backdrop for the toast.
     route: { type: "module", module: "tasks" },

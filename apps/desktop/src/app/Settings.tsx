@@ -9,11 +9,7 @@ import Palette from "lucide-solid/icons/palette";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createResource, createSignal, For, type JSX, onCleanup, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import {
-  type Delivery,
-  commands as ipc,
-  type NotificationSettings_Serialize as NotificationSettings,
-} from "../bindings";
+import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import {
@@ -33,6 +29,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { CopyBlock } from "./ClaudeSettings";
+import { NotificationSettingsPanel } from "./NotificationSettings";
 import {
   setOpenedApp,
   setSettingsOpen,
@@ -257,115 +254,6 @@ function DataSettings(): JSX.Element {
               <p>Orbit {current().version}</p>
             </div>
           </>
-        )}
-      </Show>
-    </section>
-  );
-}
-
-const DELIVERIES: { value: Delivery; label: string; hint: string }[] = [
-  { value: "system", label: "System", hint: "OS notification and Orbit notification center" },
-  { value: "in_app", label: "In Orbit", hint: "Notification center only" },
-  { value: "muted", label: "Muted", hint: "Nothing" },
-];
-
-const SOURCES: { key: "task_due" | "mail" | "events"; title: string; hint: string }[] = [
-  {
-    key: "task_due",
-    title: "Task due dates",
-    hint: "On the due date at 09:00, and right away for an overdue task.",
-  },
-  {
-    key: "mail",
-    title: "New mail",
-    hint: "Unread Important mail only; “Other” never notifies.",
-  },
-  {
-    key: "events",
-    title: "Calendar events",
-    hint: "10 minutes before the start; never for a declined or cancelled event.",
-  },
-];
-
-function NotificationSettingsPanel(): JSX.Element {
-  const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
-  const [error, setError] = createSignal<string | null>(null);
-
-  const save = async (next: NotificationSettings) => {
-    mutate(next);
-    try {
-      await ipc.setNotificationSettings(next);
-      setError(null);
-    } catch (failure) {
-      console.error("set_notification_settings failed", failure);
-      setError(t("Couldn't save these settings."));
-    }
-  };
-
-  return (
-    <section class="flex flex-col gap-4">
-      <Show when={ready(settings)}>
-        {(current) => (
-          <>
-            <For each={SOURCES}>
-              {(source) => (
-                <div class="flex flex-col gap-2">
-                  <h3 class="font-medium">{t(source.title)}</h3>
-                  <p class="text-xs text-muted">{t(source.hint)}</p>
-                  <fieldset class="flex flex-wrap gap-2">
-                    <legend class="sr-only">{t(source.title)}</legend>
-                    <For each={DELIVERIES}>
-                      {(option) => (
-                        <button
-                          type="button"
-                          aria-pressed={current()[source.key] === option.value}
-                          title={t(option.hint)}
-                          onClick={() => void save({ ...current(), [source.key]: option.value })}
-                          class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
-                        >
-                          {t(option.label)}
-                        </button>
-                      )}
-                    </For>
-                  </fieldset>
-                </div>
-              )}
-            </For>
-            <label class="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={current().do_not_disturb}
-                onChange={(event) =>
-                  void save({ ...current(), do_not_disturb: event.currentTarget.checked })
-                }
-                class="accent-[var(--accent)]"
-              />
-              {t(
-                "Do not disturb: no system notifications (the notification center still receives them)",
-              )}
-            </label>
-            <div>
-              <button
-                type="button"
-                class={smallButton}
-                onClick={() =>
-                  ipc.sendTestNotification().catch((failure: unknown) => {
-                    console.error("test notification failed", failure);
-                    setError(t("The test notification failed."));
-                  })
-                }
-              >
-                <Bell size={12} /> {t("Send a test notification")}
-              </button>
-            </div>
-          </>
-        )}
-      </Show>
-      <Show when={error() ?? (settings.error ? t("Couldn't read settings.") : null)}>
-        {(message) => (
-          <p role="alert" class="text-xs text-danger">
-            {message()}
-          </p>
         )}
       </Show>
     </section>

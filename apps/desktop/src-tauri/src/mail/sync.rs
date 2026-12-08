@@ -27,13 +27,20 @@ pub enum SyncError {
     Store(#[from] StoreError),
 }
 
-/// New unread Signal mail in the inbox, to announce.
+/// New unread mail in the inbox, to announce.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewMail {
     pub thread_id: Uuid,
     pub message_id: Uuid,
+    pub account_id: Uuid,
+    /// The sender's name, else address.
     pub from: String,
+    pub from_address: String,
     pub subject: String,
+    /// The account's address is among the To recipients (not only in copy or on a list).
+    pub direct: bool,
+    /// Sorted in Signal ("Important").
+    pub important: bool,
 }
 
 pub fn security(text: &str) -> Security {
@@ -351,8 +358,8 @@ fn address(parsed: &orbit_mail::Address) -> MailAddress {
     }
 }
 
-/// Parses and stores one downloaded message. Returns it when it is new, unread, incoming
-/// Signal mail (what deserves a notification).
+/// Parses and stores one downloaded message. Returns it when it is new, unread, incoming mail
+/// (what may deserve a notification).
 async fn store_message(
     store: &Store,
     account: &MailAccount,
@@ -413,15 +420,20 @@ async fn store_message(
         return Ok(None);
     };
     // Mail older than the account is backlog (an interrupted first sync), never "new".
-    let announce = !incoming.seen
-        && !outgoing
-        && category == Category::Signal.as_str()
-        && sent_at > account.created_at;
+    let announce = !incoming.seen && !outgoing && sent_at > account.created_at;
+    let direct = parsed
+        .to
+        .iter()
+        .any(|to| to.address.eq_ignore_ascii_case(&account.email));
     Ok(announce.then(|| NewMail {
         thread_id: ingested.thread_id,
         message_id: ingested.message_id,
-        from: from.name.unwrap_or(from.address),
+        account_id: account.id,
+        from: from.name.clone().unwrap_or_else(|| from.address.clone()),
+        from_address: from.address.to_lowercase(),
         subject: parsed.subject,
+        direct,
+        important: category == Category::Signal.as_str(),
     }))
 }
 

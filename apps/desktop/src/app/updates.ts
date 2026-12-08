@@ -50,6 +50,15 @@ export function dismissUpdate(version: string): void {
 }
 
 function offer(version: string): void {
+  ipc
+    .postNotification({
+      kind: "system.update",
+      dedupe_key: `update:${version}`,
+      title: t("Orbit {version} is available.", { version }),
+      body: "",
+      data: { url: null, sender: null, chat: null, session: null },
+    })
+    .catch((error: unknown) => console.warn("cannot post the update notification", error));
   showToast(t("Orbit {version} is available.", { version }), "info", {
     actions: [
       { label: t("Update"), run: () => void installUpdate() },

@@ -11,6 +11,8 @@ pub struct BlockSummary {
     pub priority: Option<Priority>,
     /// `YYYY-MM-DD`.
     pub due: Option<String>,
+    /// When to remind the user of the task (RFC 3339, UTC).
+    pub remind_at: Option<String>,
     pub tags: Vec<Tag>,
     /// True for docs mirroring a vault file; mentions of them are written as `[[title]]`.
     pub in_vault: bool,

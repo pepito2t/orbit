@@ -6,7 +6,7 @@ use orbit_core::ports::{
 };
 use orbit_core::{
     Block, BlockKind, BlockSummary, CoreError, OffsetDateTime, Priority, Property, PropertyValue,
-    Tag, TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, STATUS_KEY,
+    Tag, TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, REMIND_KEY, STATUS_KEY,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -107,6 +107,24 @@ pub async fn set_task_due(
     touch(store, id).await
 }
 
+/// When to remind the user of a task; `None` removes the reminder.
+pub async fn set_task_reminder(
+    store: &Store,
+    id: Uuid,
+    at: Option<OffsetDateTime>,
+) -> Result<(), StoreError> {
+    match at {
+        Some(at) => {
+            store
+                .properties()
+                .set(&Property::new(id, REMIND_KEY, PropertyValue::Date(at))?)
+                .await?
+        }
+        None => store.properties().remove(id, REMIND_KEY).await?,
+    }
+    touch(store, id).await
+}
+
 /// One query per table for all blocks, never one per block.
 pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSummary>, StoreError> {
     let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
@@ -136,6 +154,12 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
                 priority: select_value(property(PRIORITY_KEY)),
                 due: match property(DUE_KEY) {
                     Some(PropertyValue::Date(date)) => Some(date.date().to_string()),
+                    _ => None,
+                },
+                remind_at: match property(REMIND_KEY) {
+                    Some(PropertyValue::Date(at)) => at
+                        .format(&time::format_description::well_known::Rfc3339)
+                        .ok(),
                     _ => None,
                 },
                 tags: tags_by_block.get(&block.id).cloned().unwrap_or_default(),

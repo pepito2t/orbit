@@ -31,6 +31,7 @@ describe("HomeView", () => {
               status: statuses.get(b.id) ?? null,
               priority: null,
               due: null,
+              remind_at: null,
               tags: [],
               in_vault: false,
             },

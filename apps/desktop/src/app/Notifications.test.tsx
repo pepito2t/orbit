@@ -19,10 +19,11 @@ describe("notifications", () => {
         return [
           {
             id: "n1",
-            source: "task_due",
+            kind: "task.due",
             block_id: "task-1",
             title: "Échéance aujourd'hui",
             body: "Livrer la phase 4",
+            data: { url: null, sender: null, chat: null, session: null },
             created_at: new Date().toISOString(),
             unread: unread > 0,
           },
@@ -36,7 +37,7 @@ describe("notifications", () => {
     });
     render(() => (
       <>
-        <NotificationBell />
+        <NotificationBell unread={1} dot={false} />
         <NotificationsDialog />
       </>
     ));
@@ -49,8 +50,56 @@ describe("notifications", () => {
 
     fireEvent.keyDown(list, { key: "Enter" });
     await waitFor(() => expect(marked).toEqual(["n1"]));
-    await screen.findByRole("button", { name: "Notifications" });
-    const pane = layout.panes[layout.focused];
-    expect(pane?.history[pane.index]).toEqual({ type: "block", id: "task-1" });
+    await waitFor(() => {
+      const pane = layout.panes[layout.focused];
+      expect(pane?.history[pane.index]).toEqual({ type: "block", id: "task-1" });
+    });
+  });
+
+  it("offers each kind's actions: a task is done or moved to tomorrow", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      if (command === "list_notifications") {
+        return [
+          {
+            id: "n2",
+            kind: "calendar.reminder",
+            block_id: null,
+            title: "In 10 min",
+            body: "Weekly sync",
+            data: { url: "https://meet.example/abc", sender: null, chat: null, session: null },
+            created_at: new Date().toISOString(),
+            unread: true,
+          },
+          {
+            id: "n3",
+            kind: "task.overdue",
+            block_id: "task-2",
+            title: "Overdue",
+            body: "Ship",
+            data: { url: null, sender: null, chat: null, session: null },
+            created_at: new Date().toISOString(),
+            unread: true,
+          },
+        ];
+      }
+      return null;
+    });
+    render(() => <NotificationsDialog />);
+    setNotificationsOpen(true);
+    await screen.findByText("Weekly sync");
+    fireEvent.click(screen.getByRole("button", { name: "Join" }));
+    fireEvent.click(screen.getByRole("button", { name: "Snooze 5 min" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() =>
+      expect(calls).toEqual(
+        expect.arrayContaining([
+          ["open_external", { url: "https://meet.example/abc" }],
+          ["snooze_notification", { id: "n2", minutes: 5 }],
+          ["set_task_status", { id: "task-2", status: "done" }],
+        ]),
+      ),
+    );
   });
 });

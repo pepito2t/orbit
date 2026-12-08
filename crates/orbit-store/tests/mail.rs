@@ -189,11 +189,13 @@ async fn read_state_follows_the_seen_flag_and_noise_stays_out_of_home() {
     let recent = store.blocks().recent_without_mail(50).await.unwrap();
     assert!(recent.iter().all(|b| b.kind != BlockKind::MailThread));
 
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 1);
     assert_eq!(
         store.mail().mark_thread_seen(unread_thread).await.unwrap(),
         1
     );
     assert!(!store.unread_ids().await.unwrap().contains(&unread_thread));
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 0);
     let pending = store.mail().pending(account).await.unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].action, ACTION_SEEN);

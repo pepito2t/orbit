@@ -16,6 +16,7 @@ use tokio::sync::Notify;
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::mail::MailSecrets;
+use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Mentioned items outside the inbox refreshed per pass.
@@ -115,12 +116,106 @@ fn describe(error: &ForgeError) -> String {
     }
 }
 
+fn forge_text(locale: Locale, english: &'static str) -> &'static str {
+    if locale == Locale::En {
+        return english;
+    }
+    match english {
+        "Review requested" => "Relecture demandée",
+        "CI failed" => "CI en échec",
+        "Mentioned" => "Mention",
+        "Assigned to you" => "Assigné à toi",
+        "Merged" => "Fusionnée",
+        _ => english,
+    }
+}
+
+fn forge_notice(
+    kind: NotificationKind,
+    key: String,
+    title: &'static str,
+    item: &ItemRecord,
+    locale: Locale,
+) -> Notice {
+    Notice {
+        kind,
+        block_id: Some(item.block_id),
+        dedupe_key: key,
+        title: forge_text(locale, title).to_owned(),
+        body: format!("{}#{} {}", item.repo, item.number, item.title),
+        data: NoticeData {
+            url: Some(item.url.clone()),
+            ..NoticeData::default()
+        },
+    }
+}
+
+/// What the new inbox brings compared to the stored one: review requests, assignments and
+/// mentions new to the user, and their pull requests whose CI turned red.
+fn inbox_changes(before: &[ItemRecord], after: &[ItemRecord], locale: Locale) -> Vec<Notice> {
+    let before: std::collections::HashMap<Uuid, &ItemRecord> =
+        before.iter().map(|item| (item.block_id, item)).collect();
+    let mut notices = Vec::new();
+    for item in after {
+        let previous = before.get(&item.block_id).copied();
+        let updated = item.updated_at.unix_timestamp();
+        let became = |involvement: &str| {
+            item.involvement == involvement
+                && previous.is_none_or(|previous| previous.involvement != involvement)
+        };
+        let involvement = if became("review_requested") {
+            Some((NotificationKind::ForgeReviewRequested, "Review requested"))
+        } else if became("assigned") {
+            Some((NotificationKind::ForgeAssigned, "Assigned to you"))
+        } else if became("mentioned") {
+            Some((NotificationKind::ForgeMentioned, "Mentioned"))
+        } else {
+            None
+        };
+        if let Some((kind, title)) = involvement {
+            let key = format!("forge:{}:{}:{updated}", item.involvement, item.block_id);
+            notices.push(forge_notice(kind, key, title, item, locale));
+        }
+        let failing = |item: &ItemRecord| item.ci.as_deref() == Some("failure");
+        if item.kind == "pull_request"
+            && item.involvement == "authored"
+            && failing(item)
+            && previous.is_none_or(|previous| !failing(previous))
+        {
+            let key = format!("forge:ci:{}:{updated}", item.block_id);
+            notices.push(forge_notice(
+                NotificationKind::ForgeCiFailed,
+                key,
+                "CI failed",
+                item,
+                locale,
+            ));
+        }
+    }
+    notices
+}
+
+fn merged_notice(item: &ItemRecord, locale: Locale) -> Notice {
+    forge_notice(
+        NotificationKind::ForgeMerged,
+        format!("forge:merged:{}", item.block_id),
+        "Merged",
+        item,
+        locale,
+    )
+}
+
+fn store_error(error: orbit_store::StoreError) -> ForgeError {
+    ForgeError::Protocol(error.to_string())
+}
+
 /// One pass for one account: its inbox, then the state of mentioned items outside it.
+/// Returns what deserves a notification (nothing on the account's first pass).
 pub async fn sync_account(
     store: &Store,
     account: &ForgeAccount,
     token: &str,
-) -> Result<(), ForgeError> {
+) -> Result<Vec<Notice>, ForgeError> {
     let client = Client::new(&account.kind, &account.api, token)?;
     let host = client.host();
     let inbox: Vec<ItemRecord> = client
@@ -129,17 +224,61 @@ pub async fn sync_account(
         .into_iter()
         .map(|item| record(&host, item))
         .collect();
+    let before: Vec<ItemRecord> = store
+        .forge()
+        .inbox(Some(account.id))
+        .await
+        .map_err(store_error)?
+        .into_iter()
+        .map(|stored| stored.item)
+        .collect();
+    let locale = crate::notifications::locale(store).await;
+    // Nothing stored for the account yet: its whole inbox is not news.
+    let first_pass = !store
+        .forge()
+        .knows_items(account.id)
+        .await
+        .map_err(store_error)?;
+    let mut notices = if first_pass {
+        Vec::new()
+    } else {
+        inbox_changes(&before, &inbox, locale)
+    };
     store
         .forge()
         .record(account.id, &inbox, true)
         .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        .map_err(store_error)?;
+    // The user's open pull requests that left the inbox: merged, or closed.
+    let mut refreshed = Vec::new();
+    if !first_pass {
+        for gone in before.iter().filter(|item| {
+            item.kind == "pull_request"
+                && item.involvement == "authored"
+                && item.state != "merged"
+                && !inbox.iter().any(|now| now.block_id == item.block_id)
+        }) {
+            match client
+                .refresh(ItemKind::PullRequest, &gone.repo, gone.number)
+                .await
+            {
+                Ok(item) => {
+                    let item = record(&host, item);
+                    if item.state == "merged" {
+                        notices.push(merged_notice(&item, locale));
+                    }
+                    refreshed.push(item);
+                }
+                Err(ForgeError::Protocol(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
     let stale = store
         .forge()
         .mentioned_outside_inbox(account.id, MENTIONED_REFRESH)
         .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
-    let mut refreshed = Vec::new();
+        .map_err(store_error)?;
     for known in stale {
         let kind = if known.item.kind == "issue" {
             ItemKind::Issue
@@ -160,8 +299,8 @@ pub async fn sync_account(
         .forge()
         .record(account.id, &refreshed, false)
         .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
-    Ok(())
+        .map_err(store_error)?;
+    Ok(notices)
 }
 
 pub fn start(app: &AppHandle) {
@@ -183,7 +322,10 @@ pub fn start(app: &AppHandle) {
                         }
                         let status = match secrets.get(&token_key(account.id)) {
                             Ok(Some(token)) => match sync_account(&store, &account, &token).await {
-                                Ok(()) => None,
+                                Ok(notices) => {
+                                    notifications::notify(&app, &store, notices).await;
+                                    None
+                                }
                                 Err(ForgeError::RateLimited(until)) => {
                                     paused.insert(account.id, until);
                                     Some(describe(&ForgeError::RateLimited(until)))
@@ -199,6 +341,16 @@ pub fn start(app: &AppHandle) {
                                 Some("Keychain unavailable.".into())
                             }
                         };
+                        notifications::account_status(
+                            &app,
+                            &store,
+                            "forge",
+                            account.id,
+                            &format!("{}@{}", account.login, account.host),
+                            status.as_deref(),
+                            account.last_error.is_some(),
+                        )
+                        .await;
                         if let Err(error) = store
                             .forge()
                             .set_status(account.id, status.as_deref())
@@ -684,6 +836,65 @@ mod tests {
         );
         let backlinks = store.links().backlinks(pr_id).await.unwrap();
         assert_eq!(backlinks.len(), 1, "the doc shows in the PR's references");
+    }
+
+    fn item(number: i64, involvement: &str, ci: Option<&str>) -> ItemRecord {
+        ItemRecord {
+            block_id: item_id("github.com", "orbit/app", ItemKind::PullRequest, number),
+            kind: "pull_request".into(),
+            title: "Sync des coffres".into(),
+            repo: "orbit/app".into(),
+            number,
+            state: "open".into(),
+            url: format!("https://github.com/orbit/app/pull/{number}"),
+            author: "camille".into(),
+            involvement: involvement.into(),
+            ci: ci.map(str::to_owned),
+            labels: Vec::new(),
+            updated_at: OffsetDateTime::UNIX_EPOCH,
+        }
+    }
+
+    #[test]
+    fn the_inbox_diff_finds_what_needs_the_user() {
+        let before = [
+            item(1, "authored", Some("pending")),
+            item(2, "mentioned", None),
+            item(3, "authored", Some("failure")),
+        ];
+        let after = [
+            item(1, "authored", Some("failure")),
+            item(2, "review_requested", None),
+            item(3, "authored", Some("failure")),
+            item(4, "assigned", None),
+            item(5, "mentioned", None),
+        ];
+        let notices = inbox_changes(&before, &after, Locale::En);
+        let found: Vec<(NotificationKind, i64)> = notices
+            .iter()
+            .map(|notice| {
+                let number = notice.body.split(' ').next().unwrap();
+                (
+                    notice.kind,
+                    number.trim_start_matches("orbit/app#").parse().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                (NotificationKind::ForgeCiFailed, 1),
+                (NotificationKind::ForgeReviewRequested, 2),
+                (NotificationKind::ForgeAssigned, 4),
+                (NotificationKind::ForgeMentioned, 5),
+            ]
+        );
+        assert_eq!(
+            notices[0].data.url.as_deref(),
+            Some("https://github.com/orbit/app/pull/1")
+        );
+        assert!(inbox_changes(&after, &after, Locale::En).is_empty());
+        assert_eq!(merged_notice(&after[0], Locale::Fr).title, "Fusionnée");
     }
 
     #[test]

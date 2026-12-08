@@ -1,5 +1,7 @@
 use orbit_core::ports::{BlockRepository, TagRepository, VaultRepository};
-use orbit_core::{parse_due_date, Block, BlockKind, BlockSummary, Priority, Tag, TaskStatus, Uuid};
+use orbit_core::{
+    parse_due_date, Block, BlockKind, BlockSummary, OffsetDateTime, Priority, Tag, TaskStatus, Uuid,
+};
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Manager, State};
 
@@ -134,6 +136,26 @@ pub async fn set_task_due(
 ) -> Result<(), CommandError> {
     let date = due.as_deref().map(parse_due_date).transpose()?;
     workspace::set_task_due(&store, id, date).await?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
+/// When to remind the user of a task (RFC 3339); `None` removes the reminder.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_task_reminder(
+    store: State<'_, Store>,
+    id: Uuid,
+    at: Option<String>,
+) -> Result<(), CommandError> {
+    let at = at
+        .as_deref()
+        .map(|text| {
+            OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339)
+                .map_err(|_| CommandError::invalid("Invalid reminder time."))
+        })
+        .transpose()?;
+    workspace::set_task_reminder(&store, id, at).await?;
     mark_seen(&store).await;
     Ok(())
 }

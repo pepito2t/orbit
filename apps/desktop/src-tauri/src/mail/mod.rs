@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::notifications::{self, Delivery, Locale, NotificationSettings};
+use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
 use sync::{server_config, sync_account, NewMail};
@@ -85,12 +85,14 @@ async fn sync_all(
         }
     };
     for account in accounts.into_iter().filter(|account| account.has_mail) {
+        let mut failed = true;
         let status = match credential_for(store, secrets, google_state, &account).await {
             Ok(credential) => {
                 match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &credential))
                     .await
                 {
                     Ok(Ok(outcome)) => {
+                        failed = false;
                         announce(app, store, outcome.fresh).await;
                         outcome.warning
                     }
@@ -111,6 +113,16 @@ async fn sync_all(
             }
             Err(message) => Some(message),
         };
+        notifications::account_status(
+            app,
+            store,
+            "mail",
+            account.id,
+            &account.email,
+            status.as_deref().filter(|_| failed),
+            account.last_error.is_some(),
+        )
+        .await;
         if let Err(error) = store
             .mail()
             .set_sync_status(account.id, status.as_deref())
@@ -122,55 +134,52 @@ async fn sync_all(
     crate::indexer::kick();
 }
 
+/// Which kind of notification a new mail makes, if any.
+fn mail_kind(mail: &NewMail, settings: &NotificationSettings) -> Option<NotificationKind> {
+    if settings.muted_accounts.contains(&mail.account_id)
+        || settings.is_muted_sender(&mail.from_address)
+    {
+        return None;
+    }
+    Some(if settings.is_vip(&mail.from_address) {
+        NotificationKind::MailVip
+    } else if !mail.important {
+        NotificationKind::MailOther
+    } else if mail.direct {
+        NotificationKind::MailDirect
+    } else {
+        NotificationKind::MailImportant
+    })
+}
+
 async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
-    let settings: NotificationSettings = match store.setting(notifications::SETTINGS_KEY).await {
+    if fresh.is_empty() {
+        return;
+    }
+    let settings = match notifications::settings::load(store).await {
         Ok(settings) => settings,
         Err(error) => {
             tracing::warn!(%error, "cannot read notification settings");
             return;
         }
     };
-    if settings.mail == Delivery::Muted {
-        return;
-    }
-    let mut created = Vec::new();
-    for mail in fresh {
-        let stored = store
-            .notifications()
-            .create_once(
-                "mail",
-                Some(mail.thread_id),
-                &format!("mail:{}", mail.message_id),
-                &mail.from,
-                &mail.subject,
-            )
-            .await;
-        match stored {
-            Ok(true) => created.push((mail.from, mail.subject)),
-            Ok(false) => {}
-            Err(error) => tracing::warn!(%error, "cannot store the mail notification"),
-        }
-    }
-    if settings.mail == Delivery::System && !settings.do_not_disturb {
-        for (title, body) in banners(created, notifications::locale(store).await) {
-            notifications::show_system(app, &title, &body);
-        }
-    }
-}
-
-/// Beyond this many new mails in one pass, one summary banner replaces the individual ones.
-const MAX_MAIL_BANNERS: usize = 3;
-
-/// System banners for the mail a pass announced, as (title, body).
-fn banners(created: Vec<(String, String)>, locale: Locale) -> Vec<(String, String)> {
-    if created.len() > MAX_MAIL_BANNERS {
-        vec![(
-            "Mail".into(),
-            notifications::new_mail_summary(locale, created.len()),
-        )]
-    } else {
-        created
-    }
+    let notices = fresh
+        .into_iter()
+        .filter_map(|mail| {
+            Some(Notice {
+                kind: mail_kind(&mail, &settings)?,
+                block_id: Some(mail.thread_id),
+                dedupe_key: format!("mail:{}", mail.message_id),
+                title: mail.from,
+                body: mail.subject,
+                data: NoticeData {
+                    sender: Some(mail.from_address).filter(|address| !address.is_empty()),
+                    ..NoticeData::default()
+                },
+            })
+        })
+        .collect();
+    notifications::notify(app, store, notices).await;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -905,22 +914,42 @@ mod tests {
     }
 
     #[test]
-    fn many_new_mails_make_one_banner() {
-        let mails = |count: usize| -> Vec<(String, String)> {
-            (0..count)
-                .map(|index| (format!("Camille {index}"), "Budget".to_owned()))
-                .collect()
+    fn new_mail_is_sorted_into_kinds() {
+        let mail = |from: &str, direct: bool, important: bool| NewMail {
+            thread_id: Uuid::now_v7(),
+            message_id: Uuid::now_v7(),
+            account_id: Uuid::nil(),
+            from: "Camille".into(),
+            from_address: from.into(),
+            subject: "Budget".into(),
+            direct,
+            important,
         };
-        assert_eq!(banners(mails(3), Locale::En), mails(3));
+        let mut settings = NotificationSettings {
+            vip: vec!["Boss@X.ch".into()],
+            muted_senders: vec!["news@x.ch".into()],
+            ..NotificationSettings::default()
+        };
+        let kind = |mail: &NewMail, settings: &NotificationSettings| mail_kind(mail, settings);
         assert_eq!(
-            banners(mails(150), Locale::En),
-            vec![("Mail".to_owned(), "150 new messages".to_owned())]
+            kind(&mail("a@x.ch", true, true), &settings),
+            Some(NotificationKind::MailDirect)
         );
         assert_eq!(
-            banners(mails(150), Locale::Fr),
-            vec![("Mail".to_owned(), "150 nouveaux messages".to_owned())]
+            kind(&mail("a@x.ch", false, true), &settings),
+            Some(NotificationKind::MailImportant)
         );
-        assert!(banners(Vec::new(), Locale::En).is_empty());
+        assert_eq!(
+            kind(&mail("a@x.ch", true, false), &settings),
+            Some(NotificationKind::MailOther)
+        );
+        assert_eq!(
+            kind(&mail("boss@x.ch", false, false), &settings),
+            Some(NotificationKind::MailVip)
+        );
+        assert_eq!(kind(&mail("news@x.ch", true, true), &settings), None);
+        settings.muted_accounts.push(Uuid::nil());
+        assert_eq!(kind(&mail("boss@x.ch", true, true), &settings), None);
     }
 
     #[test]

@@ -59,6 +59,8 @@ export const commands = {
 	setTaskStatus: (id: string, status: TaskStatus, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_status", { id, status }, options),
 	setTaskPriority: (id: string, priority: Priority | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_priority", { id, priority }, options),
 	setTaskDue: (id: string, due: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_due", { id, due }, options),
+	/**  When to remind the user of a task (RFC 3339); `None` removes the reminder. */
+	setTaskReminder: (id: string, at: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_reminder", { id, at }, options),
 	listTags: (options?: InvokeOptions) => __TAURI_INVOKE<Tag[]>("list_tags", undefined, options),
 	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
 	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
@@ -93,13 +95,25 @@ export const commands = {
 	trayIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string>("tray_icon", undefined, options),
 	setTrayIcon: (icon: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_tray_icon", { icon }, options),
 	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
-	/**  Announces a task's due date once per date. Returns whether a new notification was made. */
-	notifyTaskDue: (id: string, due: string, state: DueState, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due, state }, options),
+	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
+	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
 	listNotifications: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationView_Serialize[]>("list_notifications", undefined, options),
 	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
 	/**  Marks one notification read, or all of them without an id. */
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
+	/**  Hides a notification and delivers it again in `minutes`. */
+	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
+	/**  The window's UTC offset, kept for the workers (and the next launch, before the window). */
+	setUtcOffset: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes }, options),
+	/**  The morning summary: the tasks due today, in one notification per day. */
+	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
+	/**  A task's reminder, once per reminder time. */
+	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
+	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
+	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
+	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
+	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -307,6 +321,48 @@ export type Backlink_Serialize = {
 	context: string,
 };
 
+export type BadgeCounts = {
+	/**  Inbox conversations with unread Important mail. */
+	mail: number,
+	/**  A timed event starts within 15 minutes. */
+	event_soon: boolean,
+	/**  Invitations still waiting for an answer. */
+	invitations: number,
+	tasks_overdue: number,
+	tasks_today: number,
+	/**  Review requests and the user's pull requests whose CI fails. */
+	forges: number,
+	/**  An agent (chat or coding session) waits for a confirmation. */
+	agent_waiting: boolean,
+	/**  Unread notifications in the center. */
+	unread: number,
+};
+
+export type BadgeStyle = "number" | "dot" | "none";
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles = BadgeStyles_Serialize | BadgeStyles_Deserialize;
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles_Deserialize = {
+	mail?: BadgeStyle,
+	calendar?: BadgeStyle,
+	tasks?: BadgeStyle,
+	forges?: BadgeStyle,
+	agent?: BadgeStyle,
+	bell?: BadgeStyle,
+};
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles_Serialize = {
+	mail: BadgeStyle,
+	calendar: BadgeStyle,
+	tasks: BadgeStyle,
+	forges: BadgeStyle,
+	agent: BadgeStyle,
+	bell: BadgeStyle,
+};
+
 export type BlameLineView = {
 	/**  Empty for a line not committed yet. */
 	short: string,
@@ -336,6 +392,8 @@ export type BlockSummary_Deserialize = {
 	priority?: Priority | null,
 	/**  `YYYY-MM-DD`. */
 	due?: string | null,
+	/**  When to remind the user of the task (RFC 3339, UTC). */
+	remind_at?: string | null,
 	tags: Tag[],
 	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
 	in_vault: boolean,
@@ -348,6 +406,8 @@ export type BlockSummary_Serialize = {
 	priority: Priority | null,
 	/**  `YYYY-MM-DD`. */
 	due: string | null,
+	/**  When to remind the user of the task (RFC 3339, UTC). */
+	remind_at: string | null,
 	tags: Tag[],
 	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
 	in_vault: boolean,
@@ -718,8 +778,6 @@ export type Draft_Serialize = {
 	attachments: string[],
 };
 
-export type DueState = "today" | "overdue";
-
 /**
  *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
  *  last day `end_date`, both `YYYY-MM-DD` (inclusive here; Google wants the day after).
@@ -1036,6 +1094,12 @@ export type Item_Serialize =
 /**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
 { type: "error"; text: string; detail: string | null };
 
+export type KindRule = {
+	kind: NotificationKind,
+	delivery: Delivery,
+	sound: boolean,
+};
+
 /**  Some lines of one hunk, as the UI showed them. */
 export type LineSelection = {
 	file: string,
@@ -1188,48 +1252,123 @@ export type NewMailAccount = {
 	smtp_security: MailSecurity,
 };
 
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData = NoticeData_Serialize | NoticeData_Deserialize;
+
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData_Deserialize = {
+	/**  A link to open: a meeting to join, a pull request. */
+	url?: string | null,
+	/**  A mail's sender, to mute. */
+	sender?: string | null,
+	/**  The agent chat or coding session to open. */
+	chat?: string | null,
+	session?: string | null,
+};
+
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData_Serialize = {
+	/**  A link to open: a meeting to join, a pull request. */
+	url: string | null,
+	/**  A mail's sender, to mute. */
+	sender: string | null,
+	/**  The agent chat or coding session to open. */
+	chat: string | null,
+	session: string | null,
+};
+
+/**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
 export type NotificationSettings_Deserialize = {
-	task_due?: Delivery,
-	/**  New unread Signal mail; Noise never notifies. */
-	mail?: Delivery,
-	/**  Calendar events, a few minutes before they start. */
-	events?: Delivery,
+	/**  One per kind, in `NotificationKind::ALL` order. */
+	rules?: KindRule[],
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb?: boolean,
+	/**  Mail accounts whose mail never notifies. */
+	muted_accounts?: string[],
+	/**  Addresses whose mail is `mail.vip`. */
+	vip?: string[],
+	/**  Addresses whose mail never notifies. */
+	muted_senders?: string[],
+	badges?: BadgeStyles_Deserialize,
+	/**  The unread count on the Dock icon (macOS, Linux). */
+	dock_badge?: boolean,
+	/**  A dot on the menu bar icon while something is unread. */
+	tray_dot?: boolean,
+	/**  The local hour of the morning summary of tasks due today. */
+	summary_hour?: number,
+	quiet_hours?: QuietHours_Deserialize,
 };
 
 export type NotificationSettings_Serialize = {
-	task_due: Delivery,
-	/**  New unread Signal mail; Noise never notifies. */
-	mail: Delivery,
-	/**  Calendar events, a few minutes before they start. */
-	events: Delivery,
+	/**  One per kind, in `NotificationKind::ALL` order. */
+	rules: KindRule[],
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb: boolean,
+	/**  Mail accounts whose mail never notifies. */
+	muted_accounts: string[],
+	/**  Addresses whose mail is `mail.vip`. */
+	vip: string[],
+	/**  Addresses whose mail never notifies. */
+	muted_senders: string[],
+	badges: BadgeStyles_Serialize,
+	/**  The unread count on the Dock icon (macOS, Linux). */
+	dock_badge: boolean,
+	/**  A dot on the menu bar icon while something is unread. */
+	tray_dot: boolean,
+	/**  The local hour of the morning summary of tasks due today. */
+	summary_hour: number,
+	quiet_hours: QuietHours_Serialize,
 };
 
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
 
 export type NotificationView_Deserialize = {
 	id: string,
-	source: string,
+	/**  A `NotificationKind` code; older notifications may carry another text. */
+	kind: string,
 	block_id?: string | null,
 	title: string,
 	body: string,
+	data: NoticeData_Deserialize,
 	created_at: string,
 	unread: boolean,
 };
 
 export type NotificationView_Serialize = {
 	id: string,
-	source: string,
+	/**  A `NotificationKind` code; older notifications may carry another text. */
+	kind: string,
 	block_id: string | null,
 	title: string,
 	body: string,
+	data: NoticeData_Serialize,
 	created_at: string,
 	unread: boolean,
+};
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent = NotificationsEvent_Serialize | NotificationsEvent_Deserialize;
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent_Deserialize = {
+	/**
+	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
+	 *  when Orbit is in front.
+	 */
+	shown: NotificationView_Deserialize[],
+};
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent_Serialize = {
+	/**
+	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
+	 *  when Orbit is in front.
+	 */
+	shown: NotificationView_Serialize[],
 };
 
 /**  Operations that may stop on conflicts, and what to do once they have. */
@@ -1287,6 +1426,36 @@ export type PendingCall_Serialize = {
 	target: string | null,
 };
 
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice = PostedNotice_Serialize | PostedNotice_Deserialize;
+
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice_Deserialize = {
+	kind: NotificationKind,
+	dedupe_key: string,
+	title: string,
+	body: string,
+	data: NoticeData_Deserialize,
+};
+
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice_Serialize = {
+	kind: NotificationKind,
+	dedupe_key: string,
+	title: string,
+	body: string,
+	data: NoticeData_Serialize,
+};
+
 export type Priority = "low" | "medium" | "high" | "urgent";
 
 export type ProviderConfig = ProviderConfig_Serialize | ProviderConfig_Deserialize;
@@ -1329,6 +1498,33 @@ export type ProviderView_Deserialize = {
 export type ProviderView_Serialize = {
 	config: ProviderConfig_Serialize,
 	has_key: boolean,
+};
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours_Deserialize = {
+	enabled?: boolean,
+	/**  Minutes after local midnight; `from > to` spans midnight. */
+	from?: number,
+	to?: number,
+	/**  Saturday and Sunday are quiet all day. */
+	weekends?: boolean,
+	allow_vip?: boolean,
+	allow_calendar?: boolean,
+};
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours_Serialize = {
+	enabled: boolean,
+	/**  Minutes after local midnight; `from > to` spans midnight. */
+	from: number,
+	to: number,
+	/**  Saturday and Sunday are quiet all day. */
+	weekends: boolean,
+	allow_vip: boolean,
+	allow_calendar: boolean,
 };
 
 export type ReadState = "unread" | "read" | "all";

@@ -15,6 +15,7 @@ const task = (title: string, extra: Partial<BlockSummary> = {}): BlockSummary =>
   status: "todo",
   priority: null,
   due: null,
+  remind_at: null,
   tags: [],
   in_vault: false,
   ...extra,

@@ -1,6 +1,8 @@
+import { NOTIFICATION_KINDS } from "../src/app/NotificationSettings";
 import type {
   AppInfo,
   Backlink_Serialize,
+  BadgeCounts,
   Block_Serialize,
   BlockKind,
   BlockSummary_Serialize,
@@ -202,6 +204,7 @@ const summaryOf = (entry: DemoBlock): BlockSummary_Serialize => ({
   status: entry.status,
   priority: entry.priority,
   due: entry.due,
+  remind_at: null,
   tags: entry.tags,
   in_vault: entry.in_vault,
 });
@@ -1094,21 +1097,58 @@ const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "
 const NOTIFICATIONS: NotificationView_Serialize[] = [
   {
     id: "n1",
-    source: "task_due",
+    kind: "task.due",
     block_id: PRICING_TASK,
     title: "Due today",
     body: "Finalize pricing tiers",
+    data: { url: null, sender: null, chat: null, session: null },
     created_at: ago(30),
     unread: true,
   },
   {
     id: "n2",
-    source: "mail",
+    kind: "mail.direct",
     block_id: LAUNCH_THREAD,
     title: "Priya Shah",
     body: "Re: Launch date for Lumen 2.0",
+    data: { url: null, sender: "priya@lumen.dev", chat: null, session: null },
     created_at: ago(12),
     unread: true,
+  },
+  {
+    id: "n3",
+    kind: "calendar.reminder",
+    block_id: null,
+    title: "In 10 min",
+    body: "Design review · Lumen 2.0",
+    data: { url: "https://meet.google.com/abc-defg-hij", sender: null, chat: null, session: null },
+    created_at: ago(2),
+    unread: true,
+  },
+  {
+    id: "n4",
+    kind: "forge.review_requested",
+    block_id: null,
+    title: "Review requested",
+    body: "lumen/app#128 Fix sync conflict on rename",
+    data: {
+      url: "https://github.com/lumen/app/pull/128",
+      sender: null,
+      chat: null,
+      session: null,
+    },
+    created_at: ago(95),
+    unread: false,
+  },
+  {
+    id: "n5",
+    kind: "agent.done",
+    block_id: null,
+    title: "The agent has answered",
+    body: "Launch week planned: 6 tasks added.",
+    data: { url: null, sender: null, chat: null, session: null },
+    created_at: ago(140),
+    unread: false,
   },
 ];
 
@@ -1146,10 +1186,45 @@ const SKILLS: Skill[] = [
 ];
 
 const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
-  task_due: "system",
-  mail: "system",
-  events: "in_app",
+  rules: NOTIFICATION_KINDS.map((kind) => ({
+    kind,
+    delivery: kind === "mail.other" ? "muted" : "system",
+    sound: kind === "calendar.reminder",
+  })),
   do_not_disturb: false,
+  muted_accounts: [],
+  vip: [],
+  muted_senders: [],
+  badges: {
+    mail: "number",
+    calendar: "number",
+    tasks: "number",
+    forges: "number",
+    agent: "dot",
+    bell: "number",
+  },
+  dock_badge: false,
+  tray_dot: false,
+  summary_hour: 9,
+  quiet_hours: {
+    enabled: false,
+    from: 20 * 60,
+    to: 8 * 60,
+    weekends: false,
+    allow_vip: true,
+    allow_calendar: true,
+  },
+};
+
+const BADGE_COUNTS: BadgeCounts = {
+  mail: 2,
+  event_soon: false,
+  invitations: 1,
+  tasks_overdue: 0,
+  tasks_today: 2,
+  forges: 2,
+  agent_waiting: false,
+  unread: NOTIFICATIONS.filter((entry) => entry.unread).length,
 };
 
 const SYNC_STATUS: SyncStatus_Serialize = {
@@ -1233,9 +1308,18 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   save_doc: () => null,
 
   notification_settings: () => NOTIFICATION_SETTINGS,
-  list_notifications: () => NOTIFICATIONS,
+  list_notifications: () =>
+    [...NOTIFICATIONS].sort((a, b) => b.created_at.localeCompare(a.created_at)),
   unread_notification_count: () => NOTIFICATIONS.filter((entry) => entry.unread).length,
   notify_task_due: () => false,
+  snooze_notification: () => null,
+  badge_counts: () => BADGE_COUNTS,
+  set_app_badge: () => null,
+  set_utc_offset: () => null,
+  set_task_reminder: () => null,
+  notify_due_today: () => false,
+  notify_task_reminder: () => false,
+  post_notification: () => false,
 
   mail_accounts: () => [MAIL_ACCOUNT],
   mail_threads: (args) =>

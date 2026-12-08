@@ -1,12 +1,14 @@
 import { FR_A } from "./fr-a";
 import { FR_B } from "./fr-b";
 import { FR_CODE } from "./fr-code";
+import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_RUST } from "./fr-rust";
 
 /** French texts, keyed by the English text they translate. */
 export const FR: Readonly<Record<string, string>> = {
   ...FR_RUST,
+  ...FR_NOTIFICATIONS,
   ...FR_PROVIDERS,
   ...FR_CODE,
   ...FR_B,

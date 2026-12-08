@@ -27,6 +27,7 @@ import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { Kbd } from "../ui/Kbd";
 import { AgentPanel } from "./AgentPanel";
+import { useAgentNotices } from "./agent-notices";
 import {
   DOCK_EVENT,
   listenToAgents,
@@ -48,7 +49,7 @@ import { openGitAt } from "./git";
 import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
-import { NotificationsDialog, useReminders } from "./Notifications";
+import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { SettingsDialog } from "./Settings";
@@ -74,6 +75,8 @@ export function App(): JSX.Element {
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
+  useNotificationEvents();
+  useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
 

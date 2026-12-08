@@ -287,6 +287,16 @@ impl SqliteForge {
         Ok(())
     }
 
+    /// Whether an account has ever had items recorded (in its inbox or not).
+    pub async fn knows_items(&self, account: Uuid) -> Result<bool, StoreError> {
+        let (known,): (i64,) =
+            sqlx::query_as("SELECT EXISTS (SELECT 1 FROM forge_items WHERE account_id = ?)")
+                .bind(account.to_string())
+                .fetch_one(&self.pool)
+                .await?;
+        Ok(known != 0)
+    }
+
     /// The inbox of one account or all, newest first.
     pub async fn inbox(&self, account: Option<Uuid>) -> Result<Vec<StoredItem>, StoreError> {
         let rows: Vec<ItemRow> = sqlx::query_as(item_query!(
