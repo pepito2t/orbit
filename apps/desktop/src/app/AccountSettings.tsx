@@ -168,7 +168,7 @@ function SyncSettings(): JSX.Element {
           </div>
         )}
       </Show>
-      <GuideLauncher id="sync" firstTime={false} />
+      <GuideLauncher id="sync" />
       <Show when={ready(status)?.url && ready(status)?.other_user}>
         {(login) => (
           <div role="alert" class="flex flex-col gap-2 rounded-md border border-border p-3 text-xs">

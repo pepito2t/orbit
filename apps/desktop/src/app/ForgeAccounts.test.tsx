@@ -43,9 +43,7 @@ describe("ForgeAccounts", () => {
 
     expect(await screen.findByText(/full access to your repositories/)).toBeTruthy();
     expect(screen.getByLabelText("Token").closest("details")).toBeTruthy();
-    expect(
-      screen.getByText("First time connecting? Follow the guide").closest("details"),
-    ).toBeTruthy();
+    expect(screen.getByText("Step-by-step guide").closest("details")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
     expect((await screen.findByLabelText("GitHub code")).textContent).toBe("WDJB-MJHT");
@@ -88,10 +86,9 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="github" />);
-    const guide = await screen.findByText("First time connecting? Follow the guide");
-    expect(guide.closest("details")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ GitHub account" }));
     const token = await screen.findByLabelText("Token");
+    expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(token));
     expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();
     fireEvent.input(token, { target: { value: "ghp_x" } });
@@ -184,12 +181,35 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="gitlab" />);
-    const guide = await screen.findByText("First time connecting? Follow the guide");
-    expect(guide.closest("details")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ GitLab account" }));
     const token = await screen.findByLabelText("Token");
+    expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(token));
     expect(screen.queryByText(/the “api” scope/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect GitLab" })).toBeNull();
+  });
+
+  it("reconnects an expired GitLab sign-in in one click", async () => {
+    const expired: ForgeAccountView_Serialize = {
+      ...camille,
+      kind: "gitlab",
+      host: "gitlab.com",
+      last_error: 'GitLab sign-in expired: click "Reconnect".',
+    };
+    const started: string[] = [];
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [expired];
+      if (command === "gitlab_client_configured") return true;
+      if (command === "start_forge_gitlab_sign_in") {
+        started.push(command);
+        return { user_code: "0A44L90H", verification_uri: "https://gitlab.com/oauth/device" };
+      }
+      if (command === "finish_forge_gitlab_sign_in") return new Promise(() => {});
+      return null;
+    });
+    render(() => <ForgeAccounts only="gitlab" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
+    expect((await screen.findByLabelText("GitLab code")).textContent).toBe("0A44L90H");
+    expect(started).toEqual(["start_forge_gitlab_sign_in"]);
   });
 });

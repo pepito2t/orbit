@@ -205,8 +205,6 @@ export const APPS: AppEntry[] = [
   },
 ];
 
-/** Their panel leads with one button or field; the step-by-step guide is only a link below. */
-const SIMPLE_APPS = ["mail", "calendar", "web-apps"];
 const FORGE_APPS = ["github", "gitlab"];
 
 const CATEGORIES: AppEntry["category"][] = [
@@ -359,16 +357,10 @@ export function AppsSettings(): JSX.Element {
               <p class="text-xs text-muted">{t(app().tagline)}</p>
             </div>
           </div>
-          {/* Forge token guides sit behind one-click Connect, so ForgeAccounts places them. */}
-          <Show when={!FORGE_APPS.includes(app().id) && !SIMPLE_APPS.includes(app().id)}>
-            <GuideLauncher
-              id={app().guide ?? app().id}
-              firstTime={(ready(linked)?.[app().id] ?? 0) === 0}
-            />
-          </Show>
           <AppPanel id={app().id} />
-          <Show when={SIMPLE_APPS.includes(app().id)}>
-            <GuideLauncher id={app().id} firstTime={false} />
+          {/* Forge and AI panels keep their guide inside "Advanced", beside the manual path. */}
+          <Show when={!FORGE_APPS.includes(app().id) && !app().id.startsWith("ai-")}>
+            <GuideLauncher id={app().guide ?? app().id} />
           </Show>
         </section>
       )}

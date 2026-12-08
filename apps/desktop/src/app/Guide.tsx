@@ -172,44 +172,17 @@ export function GuideDialog(): JSX.Element {
   );
 }
 
-/** The way into a guide: a card the first time, a small link afterwards. */
-export function GuideLauncher(props: { id: string; firstTime: boolean }): JSX.Element {
-  const guide = () => GUIDES[props.id];
+/** The way into a guide: a quiet link, kept beside the manual path. */
+export function GuideLauncher(props: { id: string }): JSX.Element {
   return (
-    <Show when={guide()}>
-      {(found) => (
-        <Show
-          when={props.firstTime}
-          fallback={
-            <button
-              type="button"
-              onClick={() => openGuide(props.id)}
-              class="inline-flex w-fit items-center gap-1.5 text-xs text-accent hover:underline"
-            >
-              <CirclePlay size={13} /> {t("Replay the step-by-step guide")}
-            </button>
-          }
-        >
-          <button
-            type="button"
-            onClick={() => openGuide(props.id)}
-            class="group flex items-center gap-3 rounded-lg border border-accent/40 bg-accent/5 p-3 text-left hover:border-accent"
-          >
-            <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast transition-transform group-hover:scale-105">
-              <CirclePlay size={18} />
-            </span>
-            <span class="flex flex-col">
-              <span class="font-medium">{t("First time connecting? Follow the guide")}</span>
-              <span class="text-xs text-muted">
-                {t("{count} animated steps · ≈ {minutes} min", {
-                  count: found().steps.length,
-                  minutes: found().minutes,
-                })}
-              </span>
-            </span>
-          </button>
-        </Show>
-      )}
+    <Show when={GUIDES[props.id]}>
+      <button
+        type="button"
+        onClick={() => openGuide(props.id)}
+        class="inline-flex w-fit items-center gap-1.5 text-xs text-accent hover:underline"
+      >
+        <CirclePlay size={13} /> {t("Step-by-step guide")}
+      </button>
     </Show>
   );
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppsSettings } from "./AppsSettings";
@@ -8,8 +8,6 @@ afterEach(() => {
   clearMocks();
   setOpenedApp(null);
 });
-
-const BIG_CARD = "First time connecting? Follow the guide";
 
 function mockApps(gitlabClient = false): void {
   mockIPC((command) => {
@@ -22,20 +20,22 @@ function mockApps(gitlabClient = false): void {
   });
 }
 
-describe("AppsSettings guide card", () => {
-  it("is not shown on a one-click app, only a quiet replay link", async () => {
+describe("AppsSettings guides", () => {
+  it("is a quiet link below the panel, never a card", async () => {
     mockApps();
     setOpenedApp("mail");
     render(() => <AppsSettings />);
-    expect(await screen.findByText("Replay the step-by-step guide")).toBeTruthy();
-    expect(screen.queryByText(BIG_CARD)).toBeNull();
+    expect(await screen.findByText("Step-by-step guide")).toBeTruthy();
+    expect(screen.queryByText(/First time connecting/)).toBeNull();
   });
 
-  it("stays on an app whose guide is the main path", async () => {
+  it("sits beside the GitLab token form, not above the button", async () => {
     mockApps();
     setOpenedApp("gitlab");
     render(() => <AppsSettings />);
-    await waitFor(() => expect(screen.getByText(BIG_CARD)).toBeTruthy());
+    fireEvent.click(await screen.findByRole("button", { name: "+ GitLab account" }));
+    await screen.findByLabelText("Token");
+    expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
   });
 
   it("moves behind Advanced once GitLab connects in one click", async () => {
@@ -43,6 +43,6 @@ describe("AppsSettings guide card", () => {
     setOpenedApp("gitlab");
     render(() => <AppsSettings />);
     await screen.findByText(/the “api” scope/);
-    expect(screen.getByText(BIG_CARD).closest("details")).toBeTruthy();
+    expect(screen.getByText("Step-by-step guide").closest("details")).toBeTruthy();
   });
 });

@@ -10,6 +10,7 @@ import { ready } from "./blocks";
 import { AGENT_NAMES } from "./code";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
+import { GuideLauncher } from "./Guide";
 import { checkLocalServer, type LocalServer } from "./local-server";
 import { showToast } from "./state";
 
@@ -248,6 +249,9 @@ function Providers(props: { preset?: string }): JSX.Element {
             <summary class="cursor-pointer text-xs text-muted">
               {t("Advanced: providers with an API key")}
             </summary>
+            <div class="mt-2">
+              <GuideLauncher id="ai" />
+            </div>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <For each={AI_PRESETS}>
                 {(preset) => (
