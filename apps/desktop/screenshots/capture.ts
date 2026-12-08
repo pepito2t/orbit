@@ -64,6 +64,12 @@ const portfolioDir = path.join(outRoot, "portfolio");
 
 const visible = (locator: Locator) =>
   locator.first().waitFor({ state: "visible", timeout: 15_000 });
+// Forges opens on its inbox; `g r` switches to the repo, as a user would.
+const openRepo = async (page: Page) => {
+  await visible(page.getByRole("listbox", { name: "Pull requests & issues" }));
+  await page.keyboard.press("g");
+  await page.keyboard.press("r");
+};
 const openSettings = async (page: Page, section: string) => {
   await page.keyboard.press("Meta+Comma");
   await page.getByRole("tab", { name: section }).click();
@@ -148,7 +154,7 @@ const SHOTS: Shot[] = [
     storage: { "orbit.git.repo": REPO },
     portfolio: "git",
     prepare: async (page) => {
-      await page.getByRole("tab", { name: "lumen", exact: true }).click();
+      await openRepo(page);
       await visible(page.getByText("isRetryable"));
     },
     crops: [
@@ -165,11 +171,9 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
     prepare: async (page) => {
-      await page.getByRole("tab", { name: "lumen", exact: true }).click();
+      await openRepo(page);
       await visible(page.getByText("isRetryable"));
-      // Back into the content first, so the clicked tab doesn't keep a focus ring.
-      await page.keyboard.press("Escape");
-      await page.keyboard.press("2");
+      await page.getByRole("region", { name: "Forges" }).press("2");
       await visible(page.getByText("Merge pull request #212"));
     },
   },

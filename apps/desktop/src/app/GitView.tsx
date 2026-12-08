@@ -180,7 +180,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             type="button"
             aria-label={t("Show the sidebar")}
             title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
-            onClick={() => setSidebarOpen(true)}
+            onClick={focusSidebar}
             class={iconButton}
           >
             <PanelLeftOpen size={13} />

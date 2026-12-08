@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CommitView, ForgeItemView, RefsView, StatusView } from "../bindings";
 import { GitSidebar } from "./GitSidebar";
 import { GitView } from "./GitView";
 import { setGitPlace, setGitRepo } from "./git";
+import { setSidebarOpen, sidebarOpen } from "./state";
 
 beforeEach(() => setGitPlace({ kind: "changes" }));
 
@@ -296,5 +298,22 @@ describe("Forges module", () => {
     expect(await screen.findByText(/or add a Git repo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Link GitHub or GitLab in Apps" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(2);
+  });
+
+  it("brings a hidden sidebar back with the focus in it", async () => {
+    mockGit();
+    setSidebarOpen(false);
+    render(() => (
+      <>
+        <Show when={sidebarOpen()}>
+          <GitSidebar />
+        </Show>
+        <GitView paneIndex={0} focused={false} />
+      </>
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Show the sidebar" }));
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await waitFor(() => expect(document.activeElement).toBe(sidebar));
+    expect(screen.queryByRole("button", { name: "Show the sidebar" })).toBeNull();
   });
 });
