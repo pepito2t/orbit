@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Block_Serialize, BlockKind } from "../bindings";
@@ -157,8 +157,11 @@ describe("App keyboard journey", () => {
     const search = await screen.findByRole("combobox");
     await waitFor(() => expect(document.activeElement).toBe(search));
     fireEvent.input(search, { target: { value: "plan" } });
+    // Kobalte hides the panes behind a dialog only a timer and a frame later: their selected
+    // rows stay in the accessibility tree until then, so look inside the palette.
+    const palette = screen.getByRole("dialog", { name: "Command palette" });
     await waitFor(() =>
-      expect(screen.getByRole("option", { selected: true }).textContent).toContain("Plan"),
+      expect(within(palette).getByRole("option", { selected: true }).textContent).toContain("Plan"),
     );
     press({ key: "Enter", code: "Enter" });
     const opened = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
