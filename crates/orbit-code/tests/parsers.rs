@@ -4,8 +4,8 @@
 //! shapes (Claude Code stream-json, the Codex app-server README, opencode's v2 OpenAPI spec),
 //! not captured from a real run: Orbit never runs a real agent in its tests.
 
-use orbit_code::{ClaudeParser, CodexParser, Item, OpencodeParser, Parsed};
 use orbit_ai::sse::SseReader;
+use orbit_code::{ClaudeParser, CodexParser, Item, OpencodeParser, Parsed};
 use serde_json::Value;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");

@@ -344,5 +344,9 @@ where
 /// `orbit --code-approval <address>`: the token comes from the environment.
 pub async fn serve_stdio(address: String) -> Result<(), CodeError> {
     let token = std::env::var(TOKEN_VAR).unwrap_or_default();
-    serve(ApprovalServer::new(address, token), rmcp::transport::stdio()).await
+    serve(
+        ApprovalServer::new(address, token),
+        rmcp::transport::stdio(),
+    )
+    .await
 }

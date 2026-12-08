@@ -130,10 +130,18 @@ async fn claude_gets_the_prompt_on_stdin_and_resumes_its_own_session() {
 #[tokio::test]
 async fn a_failing_cli_tells_why() {
     let dir = temp();
-    let program = script(&dir, "claude", "echo 'Not logged in. Run claude /login' >&2\nexit 1\n");
-    let (result, _, _) = collect(&launch(Agent::Claude, program, &dir, Mode::Auto), "x", true).await;
+    let program = script(
+        &dir,
+        "claude",
+        "echo 'Not logged in. Run claude /login' >&2\nexit 1\n",
+    );
+    let (result, _, _) =
+        collect(&launch(Agent::Claude, program, &dir, Mode::Auto), "x", true).await;
     let error = result.unwrap_err();
-    assert!(error.detail().unwrap().contains("Not logged in"), "{error:?}");
+    assert!(
+        error.detail().unwrap().contains("Not logged in"),
+        "{error:?}"
+    );
 }
 
 #[tokio::test]
@@ -215,13 +223,13 @@ exit 0
     assert_eq!(requests[1]["method"], "initialized");
     assert_eq!(requests[2]["params"]["approvalPolicy"], "untrusted");
     assert_eq!(requests[3]["params"]["threadId"], "thr_123");
-    assert_eq!(
-        requests[3]["params"]["input"][0]["text"],
-        "Fix the parser"
-    );
+    assert_eq!(requests[3]["params"]["input"][0]["text"], "Fix the parser");
     let answer: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("answer")).unwrap()).unwrap();
-    assert_eq!(answer, json!({ "id": "srv-1", "result": { "decision": "accept" } }));
+    assert_eq!(
+        answer,
+        json!({ "id": "srv-1", "result": { "decision": "accept" } })
+    );
     assert!(items.contains(&Item::Denied {
         name: "command".into(),
         input: "cargo test".into()
@@ -260,45 +268,65 @@ async fn fake_opencode_server(recorded: Recorded) -> u16 {
             std::fs::read_to_string(format!("{FIXTURES}/opencode.sse")).unwrap()
         )
     };
-    let app = Router::new()
-        .route("/api/info", get(|| async { Json(json!({ "version": "2" })) }))
-        .route(
-            "/api/session",
-            post(
-                |State(recorded): State<Recorded>, headers: HeaderMap, Json(body): Json<Value>| async move {
-                    recorded.requests.lock().unwrap().push(("session".into(), body, auth(&headers)));
-                    Json(json!({ "data": { "id": "ses_1" } }))
-                },
-            ),
-        )
-        .route(
-            "/api/event",
-            get(move || {
-                let events = events.clone();
-                async move { ([("content-type", "text/event-stream")], events) }
-            }),
-        )
-        .route(
-            "/api/session/{id}/prompt",
-            post(
-                |State(recorded): State<Recorded>, headers: HeaderMap, Json(body): Json<Value>| async move {
-                    recorded.requests.lock().unwrap().push(("prompt".into(), body, auth(&headers)));
-                    Json(json!({ "data": {} }))
-                },
-            ),
-        )
-        .route(
-            "/api/session/{id}/permission/{request}/reply",
-            post(
-                |State(recorded): State<Recorded>,
-                 UrlPath((_, request)): UrlPath<(String, String)>,
-                 Json(body): Json<Value>| async move {
-                    recorded.requests.lock().unwrap().push((format!("reply {request}"), body, String::new()));
-                    axum::http::StatusCode::NO_CONTENT
-                },
-            ),
-        )
-        .with_state(recorded);
+    let app =
+        Router::new()
+            .route(
+                "/api/info",
+                get(|| async { Json(json!({ "version": "2" })) }),
+            )
+            .route(
+                "/api/session",
+                post(
+                    |State(recorded): State<Recorded>,
+                     headers: HeaderMap,
+                     Json(body): Json<Value>| async move {
+                        recorded.requests.lock().unwrap().push((
+                            "session".into(),
+                            body,
+                            auth(&headers),
+                        ));
+                        Json(json!({ "data": { "id": "ses_1" } }))
+                    },
+                ),
+            )
+            .route(
+                "/api/event",
+                get(move || {
+                    let events = events.clone();
+                    async move { ([("content-type", "text/event-stream")], events) }
+                }),
+            )
+            .route(
+                "/api/session/{id}/prompt",
+                post(
+                    |State(recorded): State<Recorded>,
+                     headers: HeaderMap,
+                     Json(body): Json<Value>| async move {
+                        recorded.requests.lock().unwrap().push((
+                            "prompt".into(),
+                            body,
+                            auth(&headers),
+                        ));
+                        Json(json!({ "data": {} }))
+                    },
+                ),
+            )
+            .route(
+                "/api/session/{id}/permission/{request}/reply",
+                post(
+                    |State(recorded): State<Recorded>,
+                     UrlPath((_, request)): UrlPath<(String, String)>,
+                     Json(body): Json<Value>| async move {
+                        recorded.requests.lock().unwrap().push((
+                            format!("reply {request}"),
+                            body,
+                            String::new(),
+                        ));
+                        axum::http::StatusCode::NO_CONTENT
+                    },
+                ),
+            )
+            .with_state(recorded);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -322,7 +350,10 @@ async fn opencode_runs_a_private_server_and_answers_its_permission_requests() {
     result.unwrap();
     assert_eq!(sessions, ["ses_1"]);
     let argv = std::fs::read_to_string(dir.join("argv")).unwrap();
-    assert!(argv.starts_with("serve\n--hostname\n127.0.0.1\n--port\n"), "{argv}");
+    assert!(
+        argv.starts_with("serve\n--hostname\n127.0.0.1\n--port\n"),
+        "{argv}"
+    );
     let env = std::fs::read_to_string(dir.join("env")).unwrap();
     assert_scrubbed(&env);
     let password = env
@@ -341,9 +372,15 @@ async fn opencode_runs_a_private_server_and_answers_its_permission_requests() {
     assert_eq!(session["permissions"][0]["action"], "edit");
     assert_eq!(session["location"]["directory"], dir.display().to_string());
     use base64_check::encoded;
-    assert_eq!(auth, &format!("Basic {}", encoded(&format!("opencode:{password}"))));
+    assert_eq!(
+        auth,
+        &format!("Basic {}", encoded(&format!("opencode:{password}")))
+    );
     assert_eq!(requests[1].1, json!({ "text": "Fix the parser" }));
-    let reply = requests.iter().find(|(what, _, _)| what == "reply per_1").unwrap();
+    let reply = requests
+        .iter()
+        .find(|(what, _, _)| what == "reply per_1")
+        .unwrap();
     assert_eq!(reply.1, json!({ "decision": "reject" }));
 }
 
@@ -354,7 +391,11 @@ mod base64_check {
         let bytes = text.as_bytes();
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+            let b = [
+                chunk[0],
+                *chunk.get(1).unwrap_or(&0),
+                *chunk.get(2).unwrap_or(&0),
+            ];
             let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
             for i in 0..4 {
                 if i <= chunk.len() {
@@ -389,7 +430,10 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
 
     let input = json!({ "command": "rm -rf target" });
     assert!(!approval::ask(server.address(), "wrong", "Bash", &input).await);
-    assert!(receiver.try_recv().is_err(), "a wrong token never reaches the user");
+    assert!(
+        receiver.try_recv().is_err(),
+        "a wrong token never reaches the user"
+    );
 
     let address = server.address().to_owned();
     let token = server.token().to_owned();
@@ -397,7 +441,9 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
         let (address, token, input) = (address.clone(), token.clone(), input.clone());
         async move { approval::ask(&address, &token, "Bash", &input).await }
     });
-    let Some(Event::Ask(ask)) = receiver.recv().await else { panic!("no question") };
+    let Some(Event::Ask(ask)) = receiver.recv().await else {
+        panic!("no question")
+    };
     assert_eq!(ask.name, "Bash");
     ask.reply.send(true).unwrap();
     assert!(asking.await.unwrap());
@@ -407,7 +453,9 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
         let (address, token, input) = (address.clone(), token.clone(), input.clone());
         async move { approval::ask(&address, &token, "Bash", &input).await }
     });
-    let Some(Event::Ask(ask)) = receiver.recv().await else { panic!("no question") };
+    let Some(Event::Ask(ask)) = receiver.recv().await else {
+        panic!("no question")
+    };
     drop(ask);
     assert!(!asking.await.unwrap());
 
@@ -440,7 +488,10 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
         json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
     ] {
-        write.write_all(format!("{message}\n").as_bytes()).await.unwrap();
+        write
+            .write_all(format!("{message}\n").as_bytes())
+            .await
+            .unwrap();
     }
     let _init = lines.next_line().await.unwrap().unwrap();
     let list: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
@@ -452,15 +503,24 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
         let call = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
             "name": "approve",
             "arguments": { "tool_name": "Edit", "input": { "file_path": "a.rs" }, "tool_use_id": "toolu_1" } } });
-        write.write_all(format!("{call}\n").as_bytes()).await.unwrap();
-        let Some(Event::Ask(ask)) = receiver.recv().await else { panic!("no question") };
+        write
+            .write_all(format!("{call}\n").as_bytes())
+            .await
+            .unwrap();
+        let Some(Event::Ask(ask)) = receiver.recv().await else {
+            panic!("no question")
+        };
         assert_eq!(ask.name, "Edit");
         ask.reply.send(allow).unwrap();
-        let reply: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        let reply: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
         let text = reply["result"]["content"][0]["text"].as_str().unwrap();
         let decision: Value = serde_json::from_str(text).unwrap();
         if allow {
-            assert_eq!(decision, json!({ "behavior": "allow", "updatedInput": { "file_path": "a.rs" } }));
+            assert_eq!(
+                decision,
+                json!({ "behavior": "allow", "updatedInput": { "file_path": "a.rs" } })
+            );
         } else {
             assert_eq!(decision["behavior"], "deny");
         }

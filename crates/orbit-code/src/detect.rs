@@ -167,10 +167,19 @@ mod tests {
         let home = dir.join("home");
         let path = bin.to_string_lossy().into_owned();
 
-        assert_eq!(find_program(Agent::Codex, None, &path, &home), Some(fake.clone()));
+        assert_eq!(
+            find_program(Agent::Codex, None, &path, &home),
+            Some(fake.clone())
+        );
         let missing = dir.join("nope");
-        assert_eq!(find_program(Agent::Codex, Some(&missing), &path, &home), None);
-        assert_eq!(find_program(Agent::Codex, Some(&fake), "", &home), Some(fake));
+        assert_eq!(
+            find_program(Agent::Codex, Some(&missing), &path, &home),
+            None
+        );
+        assert_eq!(
+            find_program(Agent::Codex, Some(&fake), "", &home),
+            Some(fake)
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 

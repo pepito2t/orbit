@@ -20,11 +20,20 @@ const READY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The session's rules (the last match wins). Action names follow opencode's v2 docs.
 pub fn permission_rules(mode: Mode) -> Value {
-    let rule = |action: &str, effect: &str| json!({ "action": action, "resource": "*", "effect": effect });
+    let rule =
+        |action: &str, effect: &str| json!({ "action": action, "resource": "*", "effect": effect });
     match mode {
-        Mode::Ask => json!([rule("edit", "ask"), rule("shell", "ask"), rule("webfetch", "ask")]),
+        Mode::Ask => json!([
+            rule("edit", "ask"),
+            rule("shell", "ask"),
+            rule("webfetch", "ask")
+        ]),
         Mode::AcceptEdits => {
-            json!([rule("edit", "allow"), rule("shell", "ask"), rule("webfetch", "ask")])
+            json!([
+                rule("edit", "allow"),
+                rule("shell", "ask"),
+                rule("webfetch", "ask")
+            ])
         }
         Mode::Auto => json!([rule("*", "allow")]),
     }
@@ -306,7 +315,10 @@ async fn turn(
     Err(CodeError::Protocol("the event stream ended".into()))
 }
 
-async fn ready(api: &mut Api, announced: &watch::Receiver<Option<String>>) -> Result<(), CodeError> {
+async fn ready(
+    api: &mut Api,
+    announced: &watch::Receiver<Option<String>>,
+) -> Result<(), CodeError> {
     let started = tokio::time::Instant::now();
     loop {
         if let Some(url) = announced.borrow().clone() {
@@ -342,7 +354,10 @@ fn ask(
         .unwrap_or_default();
     let (reply, answer) = oneshot::channel();
     let _ = events.send(Event::Ask(Ask {
-        name: request["action"].as_str().unwrap_or("permission").to_owned(),
+        name: request["action"]
+            .as_str()
+            .unwrap_or("permission")
+            .to_owned(),
         input: request["message"]
             .as_str()
             .map(str::to_owned)
@@ -358,7 +373,11 @@ fn ask(
         } else {
             "reject"
         };
-        if let Err(error) = api.post(&path, &json!({ "decision": decision })).send().await {
+        if let Err(error) = api
+            .post(&path, &json!({ "decision": decision }))
+            .send()
+            .await
+        {
             tracing::warn!(%error, "opencode permission reply not delivered");
         }
     });

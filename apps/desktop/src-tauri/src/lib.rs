@@ -3,6 +3,7 @@ mod account;
 mod agent;
 mod calendar;
 mod changes;
+mod code;
 mod commands;
 mod docs;
 mod drop;
@@ -15,6 +16,7 @@ mod indexer;
 mod links;
 mod mail;
 mod notifications;
+mod orchestrator;
 mod sync;
 mod tray;
 mod vaults;
@@ -44,6 +46,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
             agent::send_agent_message,
             agent::answer_agent_call,
             agent::cancel_agent,
+            agent::regenerate_agent_message,
+            agent::branch_agent_chat,
+            code::code_agents,
+            code::set_code_agent_path,
+            code::start_code_session,
+            code::send_code_message,
+            code::code_session,
+            code::code_children,
+            code::answer_code_call,
+            code::stop_code_session,
+            code::delete_code_session,
             commands::app_info,
             commands::list_blocks,
             commands::search_blocks,
@@ -152,6 +165,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_remote,
         ])
         .typ::<agent::AgentEvent>()
+        .typ::<code::CodeEvent>()
 }
 
 /// Opening SQLite and running migrations takes a few ms; the window waits for it.
@@ -204,6 +218,37 @@ pub fn run_mcp(args: &[String]) -> i32 {
     }
 }
 
+/// `orbit-desktop --code-approval <address>`: the approval tool Claude Code calls before acting
+/// (MCP over stdio), relaying each question to the running app. Returns the exit code.
+pub fn run_code_approval(address: Option<&String>) -> i32 {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_env_filter(EnvFilter::new("warn"))
+        .init();
+    let Some(address) = address else {
+        tracing::error!("usage: orbit-desktop --code-approval <address>");
+        return 2;
+    };
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            tracing::error!(%error, "cannot start the async runtime");
+            return 1;
+        }
+    };
+    match runtime.block_on(orbit_code::approval::serve_stdio(address.clone())) {
+        Ok(()) => 0,
+        Err(error) => {
+            tracing::error!("{error}");
+            1
+        }
+    }
+}
+
 pub fn run() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -224,6 +269,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
         .manage(agent::AgentState::default())
+        .manage(code::CodeState::default())
         .manage(mail::MailSecrets(std::sync::Arc::from(
             mail::secrets::from_env(),
         )))

@@ -4162,6 +4162,7 @@ dependencies = [
  "notify",
  "orbit-ai",
  "orbit-calendar",
+ "orbit-code",
  "orbit-core",
  "orbit-docs",
  "orbit-forge",

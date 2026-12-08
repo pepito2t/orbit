@@ -97,9 +97,9 @@ impl SqliteCode {
 
     pub async fn session(&self, id: Uuid) -> Result<Option<CodeSession>, StoreError> {
         let row: Option<SessionRow> = sqlx::query_as(select_sessions!("WHERE block_id = ?"))
-        .bind(id.to_string())
-        .fetch_optional(&self.pool)
-        .await?;
+            .bind(id.to_string())
+            .fetch_optional(&self.pool)
+            .await?;
         row.map(SessionRow::into_session).transpose()
     }
 

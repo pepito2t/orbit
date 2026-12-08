@@ -11,7 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::error::CommandError;
 
-const REPOS_SETTING: &str = "git_repos";
+pub(crate) const REPOS_SETTING: &str = "git_repos";
 const LOG_LIMIT: u32 = 400;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
@@ -20,7 +20,7 @@ pub struct RepoEntry {
     pub name: String,
 }
 
-async fn registered(store: &Store, path: &str) -> Result<PathBuf, CommandError> {
+pub(crate) async fn registered(store: &Store, path: &str) -> Result<PathBuf, CommandError> {
     let repos: Vec<RepoEntry> = store.setting(REPOS_SETTING).await?;
     repos
         .into_iter()
@@ -41,7 +41,7 @@ fn is_inside(file: &str) -> bool {
         })
 }
 
-fn git_error(error: GitError) -> CommandError {
+pub(crate) fn git_error(error: GitError) -> CommandError {
     match error {
         // git's own words: what to do is in them (conflict, rejected push…).
         GitError::Failed { message } => CommandError::invalid(message),

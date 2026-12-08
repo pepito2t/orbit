@@ -3,6 +3,9 @@
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if let Some(at) = args.iter().position(|arg| arg == "--code-approval") {
+        std::process::exit(orbit_desktop_lib::run_code_approval(args.get(at + 1)));
+    }
     if args.iter().any(|arg| arg == "--mcp") {
         std::process::exit(orbit_desktop_lib::run_mcp(&args));
     }

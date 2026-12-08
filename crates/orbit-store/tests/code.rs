@@ -54,16 +54,30 @@ async fn sessions_are_listed_under_their_orchestrator_and_never_shown_to_mcp() {
         .unwrap();
     store.agents().set_orchestrator(chat, "ask").await.unwrap();
     assert_eq!(
-        store.agents().chat(chat).await.unwrap().unwrap().orchestrator.as_deref(),
+        store
+            .agents()
+            .chat(chat)
+            .await
+            .unwrap()
+            .unwrap()
+            .orchestrator
+            .as_deref(),
         Some("ask")
     );
-    let child = create_session(&store, new_session(Some(chat))).await.unwrap();
+    let child = create_session(&store, new_session(Some(chat)))
+        .await
+        .unwrap();
     create_session(&store, new_session(None)).await.unwrap();
     let children = store.code().children(chat).await.unwrap();
     assert_eq!(children.len(), 1);
     assert_eq!(children[0].block_id, child);
 
-    assert!(store.blocks().recent_without_mail(50).await.unwrap().is_empty());
+    assert!(store
+        .blocks()
+        .recent_without_mail(50)
+        .await
+        .unwrap()
+        .is_empty());
     assert!(store
         .blocks()
         .search_title_without_mail("parser", None, 50)
