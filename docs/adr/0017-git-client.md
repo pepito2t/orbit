@@ -15,7 +15,11 @@ Objectif : les fonctions de GitFourchette dans Orbit (GitFourchette est sous GPL
 - **Sûreté** : seuls les dépôts ajoutés par l'utilisateur sont touchés ; noms de branches et ids de commit validés avant d'atteindre git ; `pull` en avance rapide seulement (jamais de merge implicite) ; le premier push fixe l'upstream.
 - **Graphe** : calculé en Rust (colonnes stables, segments par demi-ligne), dessiné en SVG ligne par ligne.
 - Les objets Git ne deviennent pas des blocks (volume) ; plus tard, seulement quand on les mentionne.
+- **Tout Git sous une icône** : un onglet par dépôt ; la colonne latérale commune aux modules liste Modifications, Historique, Branches, Remotes, Tags et Stashes, et pilote la zone principale. Les actions passent par un seul menu (`Entrée` ou `a`) plutôt que par une touche chacune.
+- **Noms validés en Rust** (règles de `check-ref-format`, rien qui commence par `-`), ids de commit en hexadécimal, chemins après `--`, stash désigné par son numéro.
+- **Opérations interrompues** : merge, rebase, cherry-pick et revert non interactifs. L'état vient des fichiers que git garde (`MERGE_HEAD`, `rebase-merge`…, via `rev-parse --git-path`), jamais de ses messages. `GIT_EDITOR=true` : aucun éditeur ne peut bloquer, le message préparé par git est gardé.
+- **Destructif, avec confirmation** : annuler un fichier (un fichier non suivi est supprimé), supprimer une branche (`-d`, puis `-D` seulement si l'utilisateur confirme), un tag, un stash, abandonner une opération. Le stash inclut les fichiers non suivis.
 
 ## Reporté (pour la parité GitFourchette)
 
-Rebase / merge / cherry-pick / revert avec résolution de conflits guidée, stash, tags, blame, comparaison de deux commits, recherche dans l'historique, annuler les modifications d'un fichier.
+Rebase interactif, choix « nous / eux » d'un conflit en un geste, push des tags et suppression de branches distantes, sous-modules.

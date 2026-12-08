@@ -133,8 +133,16 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_commit,
             git::git_log,
             git::git_commit_diff,
-            git::git_branches,
-            git::git_checkout,
+            git::git_refs,
+            git::git_branch,
+            git::git_discard,
+            git::git_stash,
+            git::git_stash_diff,
+            git::git_tag,
+            git::git_search,
+            git::git_compare,
+            git::git_blame,
+            git::git_operation,
             git::git_remote,
         ])
         .typ::<agent::AgentEvent>()

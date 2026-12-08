@@ -1,0 +1,353 @@
+import { createSignal } from "solid-js";
+import {
+  type BranchView,
+  type CommitView,
+  commands,
+  type OperationAction,
+  type StashView,
+  type TagView,
+} from "../bindings";
+import { t } from "../i18n";
+import { errorMessage } from "./errors";
+import { showToast } from "./state";
+
+/** What the Repos module shows, picked in its sidebar or with 1 / 2. */
+export type GitPlace =
+  | { kind: "changes" }
+  /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
+  | { kind: "history"; commit?: string; ref?: string }
+  | { kind: "stash"; index: number; message: string };
+
+export interface GitAction {
+  label: string;
+  run: () => void;
+  danger?: boolean;
+}
+
+/** A question before acting: a confirmation, optionally with a name and a message to type. */
+export interface GitAsk {
+  title: string;
+  body?: string;
+  confirm: string;
+  danger?: boolean;
+  /** A line to type first (a name), with its label and starting text. */
+  name?: { label: string; initial: string; optional?: boolean };
+  /** A free text under it (an annotated tag's message). */
+  message?: boolean;
+  run: (name: string, message: string) => void;
+}
+
+const REPO_KEY = "orbit.git.repo";
+
+const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
+export const gitRepo = repo;
+export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "changes" });
+export const [gitVersion, setGitVersion] = createSignal(0);
+export const [gitBusy, setGitBusy] = createSignal<string | null>(null);
+export const [gitActions, setGitActions] = createSignal<{
+  title: string;
+  actions: GitAction[];
+} | null>(null);
+export const [gitAsk, setGitAsk] = createSignal<GitAsk | null>(null);
+/** The commit being written: it outlives a look at the history. */
+export const [commitDraft, setCommitDraft] = createSignal({
+  message: "",
+  amend: false,
+  signOff: false,
+});
+
+/** Opens the action menu, unless there is nothing to do. */
+export function showActions(title: string, actions: GitAction[]): void {
+  if (actions.length > 0) setGitActions({ title, actions });
+}
+
+export function setGitRepo(path: string | null): void {
+  if (path === repo()) return;
+  setRepoSignal(path);
+  if (path) localStorage.setItem(REPO_KEY, path);
+  setGitPlace({ kind: "changes" });
+}
+
+export const refreshGit = (): void => {
+  setGitVersion((version) => version + 1);
+};
+
+/** Runs one git action: busy label, a toast when it fails (or `done` when it succeeds), refresh. */
+export async function runGit(
+  label: string,
+  work: () => Promise<unknown>,
+  done?: string,
+): Promise<boolean> {
+  setGitBusy(label);
+  try {
+    await work();
+    if (done) showToast(done, "success");
+    return true;
+  } catch (failure) {
+    console.error(`${label} failed`, failure);
+    showToast(errorMessage(failure, t("{label} failed.", { label })), "error");
+    return false;
+  } finally {
+    setGitBusy(null);
+    refreshGit();
+  }
+}
+
+/** Merge, rebase, cherry-pick, revert, continue: they may stop on conflicts. */
+export function runOperation(path: string, label: string, action: OperationAction): void {
+  void runGit(label, async () => {
+    const outcome = await commands.gitOperation(path, action);
+    if (outcome === "conflicts") {
+      setGitPlace({ kind: "changes" });
+      showToast(t("Conflicts: resolve them, stage the files, then Continue."));
+    } else {
+      showToast(t("{label} done", { label }), "success");
+    }
+  });
+}
+
+const askName = (
+  title: string,
+  initial: string,
+  run: (name: string, message: string) => void,
+  options: { message?: boolean; label?: string } = {},
+) =>
+  setGitAsk({
+    title,
+    confirm: title,
+    name: { label: options.label ?? t("Name"), initial, optional: options.label !== undefined },
+    message: options.message,
+    run,
+  });
+
+const newBranch = (path: string, start: string) =>
+  askName(t("New branch"), "", (name) => {
+    void runGit(
+      t("New branch"),
+      () => commands.gitBranch(path, { kind: "create", name, start }),
+      t("On {name}", { name }),
+    );
+  });
+
+const newTag = (path: string, commit: string) =>
+  askName(
+    t("New tag"),
+    "",
+    (name, message) => {
+      void runGit(
+        t("New tag"),
+        () => commands.gitTag(path, { kind: "create", name, commit, message }),
+        t("Tag {name} created", { name }),
+      );
+    },
+    { message: true },
+  );
+
+/** `git branch -d` first: an unmerged branch is only deleted once the user says so. */
+async function deleteBranch(path: string, name: string): Promise<void> {
+  try {
+    await commands.gitBranch(path, { kind: "delete", name, force: false });
+    showToast(t("Branch {name} deleted", { name }), "success");
+    refreshGit();
+  } catch (failure) {
+    const message = errorMessage(failure, t("Couldn't delete the branch."));
+    if (!message.includes("not fully merged")) {
+      showToast(message, "error");
+      return;
+    }
+    setGitAsk({
+      title: t("{name} isn't merged", { name }),
+      body: t("Its commits are in no other branch. Delete it anyway?"),
+      confirm: t("Delete anyway"),
+      danger: true,
+      run: () =>
+        void runGit(
+          t("Delete"),
+          () => commands.gitBranch(path, { kind: "delete", name, force: true }),
+          t("Branch {name} deleted", { name }),
+        ),
+    });
+  }
+}
+
+export function branchActions(
+  path: string,
+  branch: BranchView,
+  current: string | null,
+): GitAction[] {
+  const name = branch.name;
+  const actions: GitAction[] = [];
+  if (!branch.current) {
+    actions.push({
+      label: t("Switch to {name}", { name }),
+      run: () =>
+        void runGit(
+          t("Switch"),
+          () => commands.gitBranch(path, { kind: "checkout", name }),
+          t("Switched to {name}", { name }),
+        ),
+    });
+  }
+  actions.push({ label: t("New branch from {name}…", { name }), run: () => newBranch(path, name) });
+  if (!branch.current && current) {
+    actions.push(
+      {
+        label: t("Merge {name} into {current}", { name, current }),
+        run: () => runOperation(path, t("Merge"), { kind: "merge", branch: name }),
+      },
+      {
+        label: t("Rebase {current} onto {name}", { name, current }),
+        run: () => runOperation(path, t("Rebase"), { kind: "rebase", onto: name }),
+      },
+    );
+  }
+  if (!branch.remote) {
+    actions.push({
+      label: t("Rename…"),
+      run: () =>
+        askName(t("Rename {name}", { name }), name, (to) => {
+          void runGit(t("Rename"), () =>
+            commands.gitBranch(path, { kind: "rename", from: name, to }),
+          );
+        }),
+    });
+    if (!branch.current) {
+      actions.push({
+        label: t("Delete…"),
+        danger: true,
+        run: () =>
+          setGitAsk({
+            title: t("Delete branch {name}?", { name }),
+            confirm: t("Delete"),
+            danger: true,
+            run: () => void deleteBranch(path, name),
+          }),
+      });
+    }
+  }
+  return actions;
+}
+
+export function tagActions(path: string, tag: TagView, current: string | null): GitAction[] {
+  const name = tag.name;
+  return [
+    { label: t("New branch from {name}…", { name }), run: () => newBranch(path, name) },
+    ...(current
+      ? [
+          {
+            label: t("Merge {name} into {current}", { name, current }),
+            run: () => runOperation(path, t("Merge"), { kind: "merge", branch: name }),
+          },
+        ]
+      : []),
+    {
+      label: t("Delete…"),
+      danger: true,
+      run: () =>
+        setGitAsk({
+          title: t("Delete tag {name}?", { name }),
+          body: t("Only here: a tag already pushed stays on the remote."),
+          confirm: t("Delete"),
+          danger: true,
+          run: () =>
+            void runGit(
+              t("Delete"),
+              () => commands.gitTag(path, { kind: "delete", name }),
+              t("Tag {name} deleted", { name }),
+            ),
+        }),
+    },
+  ];
+}
+
+export function stashActions(path: string, stash: StashView): GitAction[] {
+  const index = stash.index;
+  // Its number now belongs to the next stash: show the changes instead.
+  const leave = (ok: boolean) => ok && setGitPlace({ kind: "changes" });
+  return [
+    {
+      label: t("Apply and delete the stash"),
+      run: () =>
+        void runGit(
+          t("Apply"),
+          () => commands.gitStash(path, { kind: "pop", index }),
+          t("Applied"),
+        ).then(leave),
+    },
+    {
+      label: t("Apply and keep the stash"),
+      run: () =>
+        void runGit(
+          t("Apply"),
+          () => commands.gitStash(path, { kind: "apply", index }),
+          t("Applied"),
+        ),
+    },
+    {
+      label: t("Delete…"),
+      danger: true,
+      run: () =>
+        setGitAsk({
+          title: t("Delete the stash “{name}”?", { name: stash.message }),
+          body: t("Its changes are lost."),
+          confirm: t("Delete"),
+          danger: true,
+          run: () =>
+            void runGit(t("Delete"), () => commands.gitStash(path, { kind: "drop", index })).then(
+              leave,
+            ),
+        }),
+    },
+  ];
+}
+
+export function stashAll(path: string): void {
+  askName(
+    t("Stash all changes"),
+    "",
+    (message) => {
+      void runGit(
+        t("Stash"),
+        () => commands.gitStash(path, { kind: "push", message }),
+        t("Changes put aside"),
+      );
+    },
+    { label: t("Message (optional)") },
+  );
+}
+
+export function commitActions(
+  path: string,
+  commit: CommitView,
+  current: string | null,
+  files: readonly string[],
+  blame: (file: string) => void,
+): GitAction[] {
+  const target = current ?? t("Detached HEAD");
+  return [
+    {
+      label: t("Cherry-pick onto {current}", { current: target }),
+      run: () => runOperation(path, t("Cherry-pick"), { kind: "cherry_pick", commit: commit.id }),
+    },
+    {
+      label: t("Revert this commit"),
+      run: () => runOperation(path, t("Revert"), { kind: "revert", commit: commit.id }),
+    },
+    { label: t("New branch here…"), run: () => newBranch(path, commit.id) },
+    { label: t("New tag here…"), run: () => newTag(path, commit.id) },
+    ...files.map((file) => ({
+      label: t("Blame {path}", { path: file }),
+      run: () => blame(file),
+    })),
+  ];
+}
+
+export function discard(path: string, file: string): void {
+  setGitAsk({
+    title: t("Discard changes to {path}?", { path: file }),
+    body: t("The changes not staged are lost; a new file is deleted. This can't be undone."),
+    confirm: t("Discard"),
+    danger: true,
+    run: () => void runGit(t("Discard"), () => commands.gitDiscard(path, [file])),
+  });
+}

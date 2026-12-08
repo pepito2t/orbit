@@ -168,8 +168,20 @@ export const commands = {
 	/**  History of every branch, with where to draw each commit in the graph. */
 	gitLog: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_log", { repo }, options),
 	gitCommitDiff: (repo: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_commit_diff", { repo, id }, options),
-	gitBranches: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<BranchView_Serialize[]>("git_branches", { repo }, options),
-	gitCheckout: (repo: string, branch: string, create: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_checkout", { repo, branch, create }, options),
+	gitRefs: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<RefsView_Serialize>("git_refs", { repo }, options),
+	gitBranch: (repo: string, action: BranchAction_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_branch", { repo, action }, options),
+	/**  Throws away the work tree changes of these files (untracked ones are deleted). */
+	gitDiscard: (repo: string, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("git_discard", { repo, files }, options),
+	gitStash: (repo: string, action: StashAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_stash", { repo, action }, options),
+	gitStashDiff: (repo: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_stash_diff", { repo, index }, options),
+	gitTag: (repo: string, action: TagAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_tag", { repo, action }, options),
+	/**  Commits whose message or author contains `query`, or whose id starts with it; no graph. */
+	gitSearch: (repo: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<CommitView[]>("git_search", { repo, query }, options),
+	/**  What changed from one commit to another. */
+	gitCompare: (repo: string, from: string, to: string, options?: InvokeOptions) => __TAURI_INVOKE<DiffView_Serialize[]>("git_compare", { repo, from, to }, options),
+	/**  Who last changed each line of `file`: in the work tree, or as of `commit`. */
+	gitBlame: (repo: string, file: string, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BlameLineView[]>("git_blame", { repo, file, commit }, options),
+	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 };
 
@@ -244,6 +256,15 @@ export type Backlink_Serialize = {
 	context: string,
 };
 
+export type BlameLineView = {
+	/**  Empty for a line not committed yet. */
+	short: string,
+	author: string,
+	at: number | null,
+	summary: string,
+	text: string,
+};
+
 export type Block = Block_Serialize | Block_Deserialize;
 
 export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" | "file" | "person" | 
@@ -299,6 +320,23 @@ export type Block_Serialize = {
 	done_at: string | null,
 };
 
+/**  Names are validated by `orbit-git` before they reach git. */
+export type BranchAction = BranchAction_Serialize | BranchAction_Deserialize;
+
+/**  Names are validated by `orbit-git` before they reach git. */
+export type BranchAction_Deserialize = 
+/**  A remote branch (`origin/x`) gets a local branch tracking it. */
+{ kind: "checkout"; name: string } | { kind: "create"; name: string; start?: string | null } | { kind: "rename"; from: string; to: string } | 
+/**  Without `force`, git refuses a branch that isn't merged. */
+{ kind: "delete"; name: string; force: boolean };
+
+/**  Names are validated by `orbit-git` before they reach git. */
+export type BranchAction_Serialize = 
+/**  A remote branch (`origin/x`) gets a local branch tracking it. */
+{ kind: "checkout"; name: string } | { kind: "create"; name: string; start: string | null } | { kind: "rename"; from: string; to: string } | 
+/**  Without `force`, git refuses a branch that isn't merged. */
+{ kind: "delete"; name: string; force: boolean };
+
 export type BranchView = BranchView_Serialize | BranchView_Deserialize;
 
 export type BranchView_Deserialize = {
@@ -306,6 +344,7 @@ export type BranchView_Deserialize = {
 	current: boolean,
 	remote: boolean,
 	upstream?: string | null,
+	commit: string,
 };
 
 export type BranchView_Serialize = {
@@ -313,6 +352,7 @@ export type BranchView_Serialize = {
 	current: boolean,
 	remote: boolean,
 	upstream: string | null,
+	commit: string,
 };
 
 export type CalendarAccountView = CalendarAccountView_Serialize | CalendarAccountView_Deserialize;
@@ -949,6 +989,13 @@ export type NotificationView_Serialize = {
 	unread: boolean,
 };
 
+/**  Operations that may stop on conflicts, and what to do once they have. */
+export type OperationAction = 
+/**  Into the current branch. */
+{ kind: "merge"; branch: string } | 
+/**  The current branch, on top of `onto`. */
+{ kind: "rebase"; onto: string } | { kind: "cherry_pick"; commit: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" };
+
 export type OrbitUser = OrbitUser_Serialize | OrbitUser_Deserialize;
 
 export type OrbitUser_Deserialize = {
@@ -970,6 +1017,10 @@ export type OrbitUser_Serialize = {
 	/**  Profile photo as a `data:` URL. */
 	avatar: string | null,
 };
+
+export type OutcomeView = "done" | 
+/**  Stopped: resolve the conflicted files, stage them, then continue (or abort). */
+"conflicts";
 
 export type PendingCall = PendingCall_Serialize | PendingCall_Deserialize;
 
@@ -1039,6 +1090,27 @@ export type ProviderView_Serialize = {
 
 export type ReadState = "unread" | "read" | "all";
 
+/**  What the module's sidebar lists for a repository. */
+export type RefsView = RefsView_Serialize | RefsView_Deserialize;
+
+/**  What the module's sidebar lists for a repository. */
+export type RefsView_Deserialize = {
+	/**  Local and remote-tracking branches. */
+	branches: BranchView_Deserialize[],
+	remotes: string[],
+	tags: TagView[],
+	stashes: StashView[],
+};
+
+/**  What the module's sidebar lists for a repository. */
+export type RefsView_Serialize = {
+	/**  Local and remote-tracking branches. */
+	branches: BranchView_Serialize[],
+	remotes: string[],
+	tags: TagView[],
+	stashes: StashView[],
+};
+
 export type RemoteAction = "fetch" | "pull" | "push";
 
 export type RepoEntry = {
@@ -1059,6 +1131,16 @@ export type Skill = {
 	instructions: string,
 };
 
+export type StashAction = 
+/**  Every change, untracked files included. */
+{ kind: "push"; message: string } | { kind: "apply"; index: number } | { kind: "pop"; index: number } | { kind: "drop"; index: number };
+
+export type StashView = {
+	index: number,
+	message: string,
+	at: number | null,
+};
+
 export type StatusView = StatusView_Serialize | StatusView_Deserialize;
 
 export type StatusView_Deserialize = {
@@ -1067,6 +1149,8 @@ export type StatusView_Deserialize = {
 	ahead: number,
 	behind: number,
 	files: FileView_Deserialize[],
+	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
+	operation?: string | null,
 };
 
 export type StatusView_Serialize = {
@@ -1075,6 +1159,8 @@ export type StatusView_Serialize = {
 	ahead: number,
 	behind: number,
 	files: FileView_Serialize[],
+	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
+	operation: string | null,
 };
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
@@ -1098,6 +1184,16 @@ export type Tag = {
 	name: string,
 	/**  Lowercase `#rrggbb`. */
 	color: string,
+};
+
+export type TagAction = 
+/**  With a message, an annotated tag. */
+{ kind: "create"; name: string; commit: string; message: string } | { kind: "delete"; name: string };
+
+export type TagView = {
+	name: string,
+	commit: string,
+	message: string,
 };
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";

@@ -1,6 +1,6 @@
 [package]
 name = "orbit-git"
-description = "Local Git through the git command: status, history, diffs, staging by hunk or line, commits, branches, remotes."
+description = "Local Git through the git command: status, history, diffs, staging by hunk or line, commits, branches, tags, stashes, blame, merge, rebase, cherry-pick, revert."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
