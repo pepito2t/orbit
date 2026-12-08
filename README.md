@@ -27,11 +27,11 @@ Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your wo
 
 | Platform | How |
 |---|---|
-| macOS (Apple Silicon and Intel) | `brew install --cask pepito2t/tap/orbit` |
+| macOS (Apple Silicon and Intel) | `brew tap pepito2t/tap && brew trust pepito2t/tap && brew install --cask pepito2t/tap/orbit` |
 | Windows | `Orbit_X.Y.Z_x64-setup.exe` from [Releases](https://github.com/pepito2t/orbit/releases/latest) |
 | Linux | `.AppImage` or `.deb` from [Releases](https://github.com/pepito2t/orbit/releases/latest) |
 
-The macOS build is signed ad hoc and **not notarized** (no Apple Developer account). The Homebrew cask removes the quarantine flag for you; with a `.dmg` downloaded by hand, run `xattr -dr com.apple.quarantine /Applications/Orbit.app` once.
+Recent Homebrew versions only load casks from third-party taps you trust, hence `brew trust`. The macOS build is signed ad hoc and **not notarized** (no Apple Developer account). The Homebrew cask removes the quarantine flag for you; with a `.dmg` downloaded by hand, run `xattr -dr com.apple.quarantine /Applications/Orbit.app` once.
 
 Release builds signed for the in-app updater offer each new version on startup, and Settings › About checks on demand ([`docs/RELEASING.md`](docs/RELEASING.md) explains the signing key).
 

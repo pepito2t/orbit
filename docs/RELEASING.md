@@ -52,6 +52,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 - **Homebrew** (macOS):
 
   ```bash
+  brew tap pepito2t/tap && brew trust pepito2t/tap   # once: Homebrew only loads trusted third-party taps
   brew install --cask pepito2t/tap/orbit
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```

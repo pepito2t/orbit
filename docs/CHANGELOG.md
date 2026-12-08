@@ -30,7 +30,7 @@ Try this:
 1. A `vX.Y.Z` tag builds Orbit for macOS (universal), Windows and Linux and publishes the GitHub Release (`docs/RELEASING.md`, ADR 0019). Every push to `main` also checks that the app compiles on macOS and Windows.
 2. A few seconds after launching a published version: "Orbit X.Y.Z is available." with "Update" (download with a percentage, install, restart) and "Dismiss" (no longer offered at launch for that version).
 3. Settings › About: version, "Check for updates", links (repo, releases, report an issue, license) and the repo's contributors.
-4. macOS: `brew install --cask pepito2t/tap/orbit`.
+4. macOS: `brew tap pepito2t/tap && brew trust pepito2t/tap && brew install --cask pepito2t/tap/orbit`.
 
 ## After Phase 8 — Full calendar, Apps, visual feedback
 
