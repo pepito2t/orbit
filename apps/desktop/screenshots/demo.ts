@@ -1433,10 +1433,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   forge_accounts: () => FORGE_ACCOUNTS,
   forge_inbox: () => FORGE_INBOX,
   forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
-  forge_review: () => PULL_REVIEW,
+  forge_review: () => structuredClone(PULL_REVIEW),
   forge_review_reply: () => null,
   forge_review_resolve: () => null,
-  forge_review_submit: () => ({ sent: 0, error: null }),
+  forge_review_submit: () => ({ sent: 0, summary_sent: true, error: null }),
 
   git_repos: () => REPOS,
   git_status: () => STATUS,

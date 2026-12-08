@@ -960,6 +960,8 @@ pub struct ReviewInput {
 #[derive(Debug, Serialize, specta::Type)]
 pub struct SubmittedView {
     pub sent: u32,
+    /// The summary went out: the UI clears it so a retry does not post it twice.
+    pub summary_sent: bool,
     pub error: Option<String>,
 }
 
@@ -1022,6 +1024,7 @@ pub async fn forge_review_submit(
     kick();
     Ok(SubmittedView {
         sent: u32::try_from(submitted.sent).unwrap_or(u32::MAX),
+        summary_sent: submitted.summary_sent,
         error: submitted.error.as_ref().map(describe),
     })
 }

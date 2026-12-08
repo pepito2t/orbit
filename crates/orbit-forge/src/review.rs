@@ -128,6 +128,8 @@ pub struct Review {
 pub struct Submitted {
     /// The first `sent` draft comments are on the forge.
     pub sent: usize,
+    /// The summary is on the forge: sending again must not repeat it.
+    pub summary_sent: bool,
     pub error: Option<crate::ForgeError>,
 }
 

@@ -282,7 +282,8 @@ fn gitlab_discussion(index: usize) -> Value {
 }
 
 /// A GitLab where `ops/infra!5` has 101 changed files and three discussions. Every write is
-/// recorded; the discussion number `fail_at` (from 0) fails.
+/// recorded; the discussion number `fail_at` (from 0) fails, and `usize::MAX` refuses the
+/// approval as GitLab does for one's own merge request.
 async fn fake_gitlab(seen: Seen, fail_at: Option<usize>) -> String {
     let pages = seen.clone();
     let diffs = move |Query(query): Query<HashMap<String, String>>| {
@@ -312,6 +313,7 @@ async fn fake_gitlab(seen: Seen, fail_at: Option<usize>) -> String {
             writes.push(json!({ "method": method.as_str(), "path": path,
                                 "body": body.map(|Json(body)| body) }));
             match path {
+                "/approve" if fail_at == Some(usize::MAX) => StatusCode::UNAUTHORIZED,
                 // The user had not approved: nothing to withdraw.
                 "/unapprove" => StatusCode::NOT_FOUND,
                 _ => StatusCode::CREATED,
@@ -445,8 +447,17 @@ async fn gitlab_request_changes_withdraws_an_approval_and_says_how_far_it_got() 
         partial.sent, 1,
         "the first comment went out, the second did not"
     );
-    assert!(partial.error.is_some());
+    assert!(partial.error.is_some() && !partial.summary_sent);
     assert_eq!(seen.lock().unwrap().len(), 1, "nothing after the failure");
+
+    // Approving one's own merge request: everything else went out, the summary included.
+    let gitlab = GitLab::new(&fake_gitlab(Seen::default(), Some(usize::MAX)).await, "t").unwrap();
+    let refused = gitlab
+        .submit("ops/infra", 5, &two_comments(Verdict::Approve))
+        .await
+        .unwrap();
+    assert_eq!((refused.sent, refused.summary_sent), (2, true));
+    assert!(matches!(refused.error, Some(ForgeError::Rejected(_))));
 }
 
 #[tokio::test]

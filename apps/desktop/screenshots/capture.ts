@@ -151,26 +151,22 @@ const SHOTS: Shot[] = [
   {
     name: "forges-review",
     route: { type: "module", module: "forges" },
-    storage: {
-      "orbit.git.repo": REPO,
-      "orbit.review.drafts": JSON.stringify({
-        "forge-lumen-app/lumen-214": [
-          {
-            id: "demo-draft",
-            path: "src/sync/queue.ts",
-            old_path: null,
-            start: null,
-            end: { kind: "added", old_line: 23, new_line: 24 },
-            body: "Resetting after a success: good, keeps the next failure short.",
-          },
-        ],
-      }),
-    },
+    storage: { "orbit.git.repo": REPO },
+    // Keys only, as a reviewer would: the shot fails if focus gets lost on the way.
     prepare: async (page) => {
       const inbox = page.getByRole("listbox", { name: "Pull requests & issues" });
       await inbox.getByText("Retry queued writes with jittered backoff").click();
-      await inbox.press("r");
+      await page.keyboard.press("r");
       await visible(page.getByText("Should a non-retryable error still reset the timer?"));
+      await page.keyboard.press("Enter");
+      for (let line = 0; line < 8; line += 1) await page.keyboard.press("j");
+      await page.keyboard.press("c");
+      await page.keyboard.type("Resetting after a success: good, keeps the next failure short.");
+      await page.keyboard.press("Meta+Enter");
+      await page.keyboard.press("n");
+      await visible(page.getByRole("region", { name: "Diff of src/sync/backoff.test.ts" }));
+      await page.keyboard.press("p");
+      await visible(page.getByRole("article", { name: "Pending comment" }));
     },
   },
   {

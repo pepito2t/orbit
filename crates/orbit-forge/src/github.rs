@@ -626,6 +626,7 @@ impl GitHub {
         .await?;
         Ok(Submitted {
             sent: review.comments.len(),
+            summary_sent: true,
             error: None,
         })
     }

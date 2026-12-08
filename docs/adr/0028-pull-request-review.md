@@ -18,7 +18,7 @@ Forges showed a pull request's state and took a general comment (GitHub only), b
 - **Drafts** stay on the device (localStorage, per pull request) until the review is sent: they survive a restart and need no migration. Viewed files are local too, keyed by the head SHA, so a new push shows every file again.
 - **Submit**:
   - GitHub: one `POST /pulls/{n}/reviews` with the verdict (`APPROVE`, `REQUEST_CHANGES`, `COMMENT`), the summary and every draft. It is all or nothing.
-  - GitLab has no single review call in every tier: each draft becomes a diff discussion, the summary a note, then `approve`. A failure midway stops there and reports how many drafts went out; only those are dropped, so a retry never posts them twice.
+  - GitLab has no single review call in every tier: each draft becomes a diff discussion, the summary a note, then `approve`. A failure midway (network or refusal) stops there and reports how many drafts went out and whether the summary did; only those are dropped and cleared, so a retry never posts them twice (approving one's own merge request fails after the comments and summary are posted).
 - **GitLab "Request changes"**: the reviewer state that blocks a merge request is not in the REST API of every tier. Orbit posts the comments and summary and withdraws the user's approval (`unapprove`, a 404 meaning there was none), and the submit form says so.
 - **Threads**: GitHub resolution exists only in GraphQL. Threads are read with `reviewThreads` (paginated, `/graphql`, or `/api/graphql` beside Enterprise's `/api/v3`) and resolved with `resolveReviewThread` / `unresolveReviewThread`. A GraphQL error answered with a 200 is a failure (`FORBIDDEN` means a missing scope). Replies go through REST (`/comments/{id}/replies`). GitLab threads are diff discussions (`DiffNote`), answered with a note and resolved with `PUT ?resolved`. Outdated GitHub threads (no line any more) are listed above the diff.
 - **Large pull requests**: files are read 100 per page until a short page, up to 30 pages (GitHub's 3000-file ceiling), and GitLab diffs and discussions the same way. A diff over 1500 lines stays folded until asked for, and a file without a patch (binary, too large) offers the browser.
@@ -29,4 +29,4 @@ Forges showed a pull request's state and took a general comment (GitHub only), b
 - Viewed state is not synced with the forge (GitHub's `markFileAsViewed`), and drafts are not GitHub pending reviews.
 - GitLab threads carry no "outdated" flag: they show on the line of their latest position.
 - A comment thread over 100 comments shows its first 100.
-- Not checked against the live APIs: the tests run against local fakes of the documented payloads.
+- Not checked against the live APIs, and the payload shapes (notably GitLab's `line_range` `type` and `line_code` for unchanged lines) come from the API references as known when writing, not re-read for this change: the tests run against local fakes of those shapes.

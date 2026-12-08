@@ -456,38 +456,42 @@ impl GitLab {
         review: &Review,
     ) -> Result<Submitted, ForgeError> {
         let base = format!("/projects/{}/merge_requests/{iid}", project_segment(repo));
-        for (sent, draft) in review.comments.iter().enumerate() {
-            let posted = check_write(
-                self.write(reqwest::Method::POST, &format!("{base}/discussions"))
-                    .json(&json!({ "body": draft.body, "position": gitlab_position(draft, &review.refs) }))
-                    .send()
-                    .await?,
-                "api",
-            )
-            .await;
-            if let Err(error) = posted {
-                return Ok(Submitted {
-                    sent,
-                    error: Some(error),
-                });
+        let mut done = Submitted {
+            sent: 0,
+            summary_sent: false,
+            error: None,
+        };
+        for draft in &review.comments {
+            let body =
+                json!({ "body": draft.body, "position": gitlab_position(draft, &review.refs) });
+            if let Err(error) = self.post(&format!("{base}/discussions"), &body).await {
+                done.error = Some(error);
+                return Ok(done);
             }
+            done.sent += 1;
         }
-        let sent = review.comments.len();
-        let rest = self.conclude(&base, review).await.err();
-        Ok(Submitted { sent, error: rest })
+        if !review.body.trim().is_empty() {
+            let note = json!({ "body": review.body });
+            if let Err(error) = self.post(&format!("{base}/notes"), &note).await {
+                done.error = Some(error);
+                return Ok(done);
+            }
+            done.summary_sent = true;
+        }
+        done.error = self.verdict(&base, review).await.err();
+        Ok(done)
     }
 
-    async fn conclude(&self, base: &str, review: &Review) -> Result<(), ForgeError> {
-        if !review.body.trim().is_empty() {
-            check_write(
-                self.write(reqwest::Method::POST, &format!("{base}/notes"))
-                    .json(&json!({ "body": review.body }))
-                    .send()
-                    .await?,
-                "api",
-            )
+    async fn post(&self, path: &str, body: &serde_json::Value) -> Result<(), ForgeError> {
+        let response = self
+            .write(reqwest::Method::POST, path)
+            .json(body)
+            .send()
             .await?;
-        }
+        check_write(response, "api").await.map(drop)
+    }
+
+    async fn verdict(&self, base: &str, review: &Review) -> Result<(), ForgeError> {
         match review.verdict {
             Verdict::Comment => Ok(()),
             Verdict::Approve => {

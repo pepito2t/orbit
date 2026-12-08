@@ -19,6 +19,7 @@ import {
   type LineView,
   type ReviewFileView,
   type ReviewThreadView,
+  type ReviewThreadView_Serialize,
   type VerdictInput,
 } from "../bindings";
 import { t } from "../i18n";
@@ -80,7 +81,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
   const [accounts] = createResource(() => commands.forgeAccounts());
   const gitlab = () =>
     ready(accounts)?.find((entry) => entry.id === ready(item)?.account_id)?.kind === "gitlab";
-  const [review, { refetch }] = createResource(
+  const [review, { refetch, mutate }] = createResource(
     () => props.id,
     (id) => commands.forgeReview(id),
   );
@@ -106,10 +107,37 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
 
   createEffect(on(file, () => setComposer(null)));
 
-  const focusDiff = () => root?.querySelector<HTMLElement>("[data-git-diff]")?.focus();
+  const diffElement = () => root?.querySelector<HTMLElement>("[data-git-diff]");
+  const focusDiff = () => diffElement()?.focus();
   const focusList = () =>
     root?.querySelector<HTMLElement>(`[aria-label="${t(FILES_LABEL)}"]`)?.focus();
-  const step = (by: number) => setIndex(Math.min(files().length - 1, Math.max(0, index() + by)));
+  // Opened with `r` from the inbox, whose list is gone: the files take the focus.
+  createEffect(() => {
+    if (review.state !== "ready") return;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (!active || (root && active.contains(root))) focusList();
+    });
+  });
+  const step = (by: number) => {
+    const fromDiff = diffElement()?.contains(document.activeElement) ?? false;
+    setIndex(Math.min(files().length - 1, Math.max(0, index() + by)));
+    // The diff that had the focus is gone with its file: the next one takes it.
+    if (fromDiff) queueMicrotask(() => (diffElement() ? focusDiff() : focusList()));
+  };
+  /** Changes threads in place: reloading would remount the diff and lose the cursor. */
+  const updateThread = (
+    id: string,
+    change: (thread: ReviewThreadView_Serialize) => ReviewThreadView_Serialize,
+  ) =>
+    mutate((current) =>
+      current
+        ? {
+            ...current,
+            threads: current.threads.map((thread) => (thread.id === id ? change(thread) : thread)),
+          }
+        : current,
+    );
 
   const threadsAtCursor = (): ReviewThreadView[] => {
     const line = cursorLine();
@@ -139,7 +167,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
     if (!thread?.can_resolve) return;
     try {
       await commands.forgeReviewResolve(props.id, thread.id, !thread.resolved);
-      await refetch();
+      updateThread(thread.id, (known) => ({ ...known, resolved: !thread.resolved }));
     } catch (failure) {
       showToast(errorMessage(failure, t("Couldn't update the thread.")), "error");
     }
@@ -161,7 +189,14 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
     } else {
       try {
         await commands.forgeReviewReply(props.id, open.thread.reply_to, text);
-        await refetch();
+        const author = ready(item)?.account_login ?? "";
+        updateThread(open.thread.id, (known) => ({
+          ...known,
+          comments: [
+            ...known.comments,
+            { author, body: text.trim(), created_at: new Date().toISOString() },
+          ],
+        }));
       } catch (failure) {
         showToast(errorMessage(failure, t("Couldn't post the reply.")), "error");
         return;
@@ -187,21 +222,25 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
         refs,
       });
       dropSentDrafts(props.id, done.sent);
+      if (done.summary_sent) setSummary("");
       if (done.error) {
+        const reason = t(done.error);
         showToast(
-          t("{sent} of {total} comments sent, then: {error}", {
-            sent: done.sent,
-            total: sending.length,
-            error: t(done.error),
-          }),
+          sending.length > 0
+            ? t("{sent} of {total} comments sent, then: {error}", {
+                sent: done.sent,
+                total: sending.length,
+                error: reason,
+              })
+            : reason,
           "error",
         );
       } else {
-        setSummary("");
         setSubmitOpen(false);
         showToast(t("Review sent"), "success");
       }
-      await refetch();
+      // The sent drafts are threads now; reloading moves the cursor back to the top.
+      if (done.sent > 0) await refetch();
     } catch (failure) {
       showToast(errorMessage(failure, t("Couldn't send the review.")), "error");
     } finally {
@@ -394,7 +433,12 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
                       when={current.diff}
                       fallback={
                         <>
-                          <p>{t("No diff to show: a binary file, or too large for the forge.")}</p>
+                          <p>
+                            {current.status === "renamed" &&
+                            current.additions + current.deletions === 0
+                              ? t("Renamed, no changes.")
+                              : t("No diff to show: a binary file, or too large for the forge.")}
+                          </p>
                           <Show when={ready(item)}>
                             {(known) => (
                               <button

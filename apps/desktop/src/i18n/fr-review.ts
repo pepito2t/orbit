@@ -31,6 +31,7 @@ export const FR_REVIEW: Readonly<Record<string, string>> = {
   "On code that changed since": "Sur du code modifié depuis",
   "No diff to show: a binary file, or too large for the forge.":
     "Pas de diff à afficher : fichier binaire, ou trop gros pour la forge.",
+  "Renamed, no changes.": "Renommé, sans modification.",
   "Large diff: {count} lines.": "Gros diff : {count} lignes.",
   "Show the diff": "Afficher le diff",
   "No changed files.": "Aucun fichier modifié.",

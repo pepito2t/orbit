@@ -1752,12 +1752,16 @@ export type SubmittedView = SubmittedView_Serialize | SubmittedView_Deserialize;
 /**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
 export type SubmittedView_Deserialize = {
 	sent: number,
+	/**  The summary went out: the UI clears it so a retry does not post it twice. */
+	summary_sent: boolean,
 	error?: string | null,
 };
 
 /**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
 export type SubmittedView_Serialize = {
 	sent: number,
+	/**  The summary went out: the UI clears it so a retry does not post it twice. */
+	summary_sent: boolean,
 	error: string | null,
 };
 

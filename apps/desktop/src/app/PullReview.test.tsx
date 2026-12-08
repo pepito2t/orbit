@@ -38,6 +38,26 @@ const review: PullReviewView_Serialize = {
       },
     },
     {
+      path: "src/b.ts",
+      old_path: null,
+      status: "added",
+      additions: 1,
+      deletions: 0,
+      diff: {
+        path: "src/b.ts",
+        old_path: null,
+        binary: false,
+        hunks: [
+          {
+            range: "-0,0 +1",
+            section: "",
+            signature: "t",
+            lines: [{ kind: "added", text: "export {};", old_line: 0, new_line: 1 }],
+          },
+        ],
+      },
+    },
+    {
       path: "assets/logo.png",
       old_path: null,
       status: "added",
@@ -61,52 +81,68 @@ const review: PullReviewView_Serialize = {
   ],
 };
 
+/** Keys go where the focus is, as in the app. */
+const press = (key: string, options: KeyboardEventInit = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options });
+
 describe("PullReview", () => {
   it("drafts comments from the keyboard and sends them as one review", async () => {
     const calls: [string, unknown][] = [];
     mockIPC((command, args) => {
-      if (command === "forge_review") return review;
+      // A fresh copy each time, as real IPC gives.
+      if (command === "forge_review") return structuredClone(review);
       if (command === "forge_item") return null;
       if (command === "forge_accounts") return [];
       if (command.startsWith("forge_review_")) calls.push([command, args]);
-      if (command === "forge_review_submit") return { sent: 1, error: null };
+      if (command === "forge_review_submit") return { sent: 1, summary_sent: true, error: null };
       return null;
     });
     let left = false;
     render(() => <PullReview id="b12" onLeave={() => (left = true)} />);
-    const diff = await screen.findByRole("region", { name: "Diff of src/a.ts" });
+    const list = await screen.findByRole("listbox", { name: "Files in the pull request" });
+    await waitFor(() => expect(document.activeElement).toBe(list));
     expect(screen.getByRole("article", { name: "Review thread" }).textContent).toContain(
       "Why two?",
     );
 
+    press("Enter");
+    const diff = screen.getByRole("region", { name: "Diff of src/a.ts" });
+    expect(document.activeElement).toBe(diff);
     // A range from the first line to the second, then a comment on it.
-    fireEvent.keyDown(diff, { key: "v" });
-    fireEvent.keyDown(diff, { key: "j" });
-    fireEvent.keyDown(diff, { key: "c" });
+    press("v");
+    press("j");
+    press("c");
     const box = await screen.findByRole("textbox", { name: "Comment on line 1–2" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
     fireEvent.input(box, { target: { value: "Name it." } });
-    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+    press("Enter", { metaKey: true });
     await waitFor(() => expect(draftsOf("b12")).toHaveLength(1));
+    expect(document.activeElement).toBe(diff);
     expect(screen.getByRole("article", { name: "Pending comment" }).textContent).toContain(
       "Name it.",
     );
 
-    // Reply and resolve the thread on the line under the cursor.
-    fireEvent.keyDown(diff, { key: "R" });
-    await waitFor(() =>
-      expect(calls).toContainEqual([
-        "forge_review_resolve",
-        { id: "b12", thread: "T1", resolved: true },
-      ]),
-    );
+    // Resolve the thread on the line under the cursor: the diff stays as it was.
+    press("R");
+    await waitFor(() => expect(screen.getByText("Reopen")).toBeTruthy());
+    expect(calls).toContainEqual([
+      "forge_review_resolve",
+      { id: "b12", thread: "T1", resolved: true },
+    ]);
+    expect(document.activeElement).toBe(diff);
 
-    // Next file: a binary one, marked viewed.
-    fireEvent.keyDown(diff, { key: "n" });
+    // Next file: its diff takes the focus; the one after is binary, the list takes it.
+    press("n");
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("region", { name: "Diff of src/b.ts" })),
+    );
+    press("n");
     expect(await screen.findByText(/No diff to show/)).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "x" });
+    await waitFor(() => expect(document.activeElement).toBe(list));
+    press("x");
     expect(screen.getByText("1 viewed", { exact: false })).toBeTruthy();
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "s" });
+    press("s");
     const dialog = await screen.findByRole("dialog", { name: "Submit review" });
     fireEvent.click(screen.getByRole("radio", { name: "Approve" }));
     fireEvent.input(screen.getByRole("textbox", { name: "Summary" }), {
@@ -135,7 +171,28 @@ describe("PullReview", () => {
       },
     ]);
 
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Files in the pull request" }), {
+      key: "Escape",
+    });
     expect(left).toBe(true);
+  });
+
+  it("keeps the summary for a retry only when it did not go out", async () => {
+    mockIPC((command) => {
+      if (command === "forge_review") return structuredClone(review);
+      if (command === "forge_accounts") return [];
+      if (command === "forge_review_submit")
+        return { sent: 0, summary_sent: true, error: "The forge refused: no" };
+      return null;
+    });
+    render(() => <PullReview id="b13" onLeave={() => {}} />);
+    await screen.findByRole("listbox", { name: "Files in the pull request" });
+    press("s");
+    const dialog = await screen.findByRole("dialog", { name: "Submit review" });
+    const summary = screen.getByRole("textbox", { name: "Summary" }) as HTMLTextAreaElement;
+    fireEvent.input(summary, { target: { value: "Looks right." } });
+    fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+    await waitFor(() => expect(summary.value).toBe(""));
+    expect(screen.getByRole("dialog", { name: "Submit review" })).toBeTruthy();
   });
 });
