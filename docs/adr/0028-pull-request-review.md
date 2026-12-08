@@ -24,9 +24,26 @@ Forges showed a pull request's state and took a general comment (GitHub only), b
 - **Large pull requests**: files are read 100 per page until a short page, up to 30 pages (GitHub's 3000-file ceiling), and GitLab diffs and discussions the same way. A diff over 1500 lines stays folded until asked for, and a file without a patch (binary, too large) offers the browser.
 - **Errors**: a write refused with 403 means the token can read but not write (`repo` on GitHub, `api` on GitLab, whose accounts may have been added with `read_api`). A 422 carries the forge's own reason, shown as is (approving one's own pull request, an empty body). Thread ids from the UI are checked (a number on GitHub, hex on GitLab) before they go into a URL. Comment bodies render as text, not HTML.
 
+## Acting on pull requests and issues
+
+Added after the review: merge, close / reopen, re-run failed CI, draft / ready. Each is a write on an explicit action only, through `forge_token::current` like the review (no retry of a write on 401), followed by a read of the item recorded without touching its inbox membership, then a sync pass: the page and the inbox change at once, and the pass moves the item out of the inbox if it left.
+
+- **Merge readiness** is read live when an open pull request's page shows (`forge_merge_options`), and the merge sends back the head SHA it was about, so a push in between is refused by the forge rather than merged unseen.
+  - GitHub: `GET /pulls/{n}` (`mergeable`, `mergeable_state`, `draft`, head and base repositories) and `GET /repos/{repo}` (`allow_merge_commit` / `allow_squash_merge` / `allow_rebase_merge`, `delete_branch_on_merge`; a missing field allows). `dirty` or `mergeable: false` is a conflict, `blocked` branch protection, `draft` a draft; `mergeable: null` / `unknown` is "still checking". `behind` (out of date) is not taken as blocked: GitHub's documentation does not say it refuses, and the merge itself answers if it does. Every reason comes with "Check again", and any action, refused or not, reads the item again. Merging is `PUT /pulls/{n}/merge` with `merge_method` and `sha`; the branch is then deleted with `DELETE /git/refs/heads/{branch}` only when head and base are the same repository, a 422 meaning the repository already deleted it. A failed deletion is reported beside a successful merge, never as a failed merge.
+  - GitLab: `detailed_merge_status` (or `merge_status` on older instances) maps to one sentence per status, an unknown one shown as GitLab names it; `checking` / `unchecked` / `preparing` are "still checking". The merge method is the project's: only squashing is a choice, from `squash_option` (`always` / `never` lock it) and the request's own `squash`. `PUT /merge` sends `sha`, `squash` and `should_remove_source_branch` (default: the request's `force_remove_source_branch`, else the project's `remove_source_branch_after_merge`). A 401 there is GitLab refusing the merge to this user, as for approvals.
+- **Close / reopen**: GitHub `PATCH /issues/{n}` with `state` (pull requests too); GitLab `PUT` with `state_event`.
+- **Draft / ready**: GitHub only in GraphQL (`convertPullRequestToDraft` / `markPullRequestReadyForReview` on the REST `node_id`); GitLab through the title, adding `Draft: ` or stripping every `Draft:` / `[Draft]` / `(Draft)` prefix. GraphQL errors now come back as the forge's message.
+- **Re-run failed CI**: GitHub re-runs the failed jobs (`POST /actions/runs/{id}/rerun-failed-jobs`) of every failed, cancelled or timed-out Actions run of the head SHA; GitLab retries the request's head pipeline (`POST /pipelines/{id}/retry`, in the pipeline's own project for a fork) when it failed or was cancelled. Zero restarted says so: CI outside Actions cannot be re-run from here.
+- **Refusals**: for these actions a 403, 405, 406 or 409 keeps the forge's message (a fine-grained token without Actions write, a merge the forge blocks, a head that moved), a bare 403 still meaning a missing permission.
+- **Keys**: on the item's page, `⇧M` merge (a dialog: method radios, the default first, the branch checkbox, `Enter` to confirm), `⇧D` draft / ready, `⇧B` re-run failed CI, `⇧X` close / reopen. They are palette commands scoped to the focused forge page, so the palette, the help screen and the key overrides list them.
+
 ## Limits
 
 - Viewed state is not synced with the forge (GitHub's `markFileAsViewed`), and drafts are not GitHub pending reviews.
 - GitLab threads carry no "outdated" flag: they show on the line of their latest position.
 - A comment thread over 100 comments shows its first 100.
+- Auto-merge (merge when the pipeline succeeds) is not offered.
+- GitHub's `blocked` does not say whether failing required checks or missing approvals block the merge: the reason stays generic.
+- The actions live on the item's page only, not in the inbox list nor in the review place.
+- GitLab's 405 refusal is a bare "405 Method Not Allowed": the readiness line above it is the useful reason.
 - Not checked against the live APIs: the payload shapes follow the GitHub and GitLab API references, and the tests run against local fakes of them.

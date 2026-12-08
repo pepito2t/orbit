@@ -3,6 +3,7 @@
 //! of their pull requests. Each item gets a stable id from where it lives, so a mention of
 //! it points to the same item on every device.
 
+mod actions;
 mod github;
 mod gitlab;
 mod review;
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub use actions::{MergeMethod, MergeOptions, Merged, Readiness};
 pub use github::{contributors, GitHub};
 pub use gitlab::GitLab;
 pub use review::{
@@ -184,9 +186,7 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
     };
-    let exhausted = header("x-ratelimit-remaining").as_deref() == Some("0")
-        || header("ratelimit-remaining").as_deref() == Some("0");
-    if (status.as_u16() == 403 || status.as_u16() == 429) && exhausted {
+    if (status.as_u16() == 403 || status.as_u16() == 429) && exhausted(&response) {
         let reset = header("x-ratelimit-reset")
             .or_else(|| header("ratelimit-reset"))
             .and_then(|value| value.parse::<i64>().ok())
@@ -221,9 +221,42 @@ pub(crate) async fn check_write(
     }
 }
 
+fn exhausted(response: &reqwest::Response) -> bool {
+    ["x-ratelimit-remaining", "ratelimit-remaining"]
+        .iter()
+        .any(|name| {
+            response
+                .headers()
+                .get(*name)
+                .is_some_and(|value| value == "0")
+        })
+}
+
+/// [`check_write`] for an action the forge may refuse for reasons of its own (a merge it
+/// blocks, CI the token may not re-run): their 403, 405, 406 and 409 keep that reason.
+pub(crate) async fn check_action(
+    response: reqwest::Response,
+    scope: &str,
+) -> Result<reqwest::Response, ForgeError> {
+    let status = response.status().as_u16();
+    if !matches!(status, 403 | 405 | 406 | 409) || exhausted(&response) {
+        return check_write(response, scope).await;
+    }
+    let text = response.text().await.unwrap_or_default();
+    Err(match refusal(&text) {
+        Some(reason) => ForgeError::Rejected(reason),
+        None if status == 403 => ForgeError::MissingScopes(scope.to_owned()),
+        None => ForgeError::Protocol(status.to_string()),
+    })
+}
+
+fn refusal_reason(text: &str) -> String {
+    refusal(text).unwrap_or_else(|| "422".into())
+}
+
 /// GitHub: `{"message": …, "errors": ["Can not approve your own pull request"]}`; GitLab:
 /// `{"message": …}` or `{"error": …}`.
-fn refusal_reason(text: &str) -> String {
+fn refusal(text: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
     let detail = value
         .get("errors")
@@ -238,10 +271,7 @@ fn refusal_reason(text: &str) -> String {
             serde_json::Value::Null => None,
             other => Some(other.to_string()),
         });
-    detail
-        .map(str::to_owned)
-        .or(message)
-        .unwrap_or_else(|| "422".into())
+    detail.map(str::to_owned).or(message)
 }
 
 /// Every page of a list, 100 at a time, until a short page (or the cap).

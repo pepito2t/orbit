@@ -3,11 +3,13 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::actions::{github_methods, github_readiness};
 use crate::review::{github_comment, github_event, MAX_PAGES};
 use crate::{
-    all_pages, check, check_write, http, optional_ci, pages, parse_time, ChangedFile, CiState,
-    Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind,
-    PullReview, Review, ReviewThread, Side, Submitted, ThreadComment, INBOX_PAGES,
+    all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
+    CiState, Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind,
+    MergeMethod, MergeOptions, Merged, PullReview, Review, ReviewThread, Side, Submitted,
+    ThreadComment, INBOX_PAGES,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -448,12 +450,14 @@ impl GitHub {
             .json()
             .await
             .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+            let state = pull.state.unwrap_or(item.state);
+            // A closed pull request may still say draft.
             item.state = if pull.merged {
                 "merged".into()
-            } else if pull.draft {
+            } else if pull.draft && state == "open" {
                 "draft".into()
             } else {
-                pull.state.unwrap_or(item.state)
+                state
             };
             if item.state == "open" || item.state == "draft" {
                 item.ci = optional_ci(self.ci(repo, number).await)?;
@@ -498,8 +502,11 @@ impl GitHub {
             if first.get("type").and_then(Value::as_str) == Some("FORBIDDEN") {
                 return Err(ForgeError::MissingScopes("repo".into()));
             }
-            let message = first.get("message").and_then(Value::as_str).unwrap_or("");
-            return Err(ForgeError::Protocol(format!("graphql: {message}")));
+            let message = first
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("graphql");
+            return Err(ForgeError::Rejected(message.to_owned()));
         }
         Ok(answer.get_mut("data").map(Value::take).unwrap_or_default())
     }
@@ -650,6 +657,222 @@ impl GitHub {
         )
         .await?;
         Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct WireRepoName {
+    full_name: String,
+}
+
+#[derive(Deserialize)]
+struct WireBranch {
+    sha: String,
+    #[serde(rename = "ref")]
+    name: String,
+    /// `None` once a fork's repository is deleted.
+    repo: Option<WireRepoName>,
+}
+
+#[derive(Deserialize)]
+struct WireMergeable {
+    node_id: String,
+    head: WireBranch,
+    base: WireBranch,
+    #[serde(default)]
+    draft: bool,
+    mergeable: Option<bool>,
+    mergeable_state: Option<String>,
+}
+
+impl WireMergeable {
+    fn same_repository(&self) -> bool {
+        matches!((&self.head.repo, &self.base.repo), (Some(head), Some(base)) if head.full_name == base.full_name)
+    }
+}
+
+/// Absent fields (a token without push access may not see them) leave the choice open.
+#[derive(Deserialize)]
+struct WireRepoSettings {
+    allow_merge_commit: Option<bool>,
+    allow_squash_merge: Option<bool>,
+    allow_rebase_merge: Option<bool>,
+    delete_branch_on_merge: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct WireWorkflowRun {
+    id: u64,
+    conclusion: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WorkflowRuns {
+    #[serde(default)]
+    workflow_runs: Vec<WireWorkflowRun>,
+}
+
+impl GitHub {
+    fn send(&self, method: reqwest::Method, url: reqwest::Url) -> reqwest::RequestBuilder {
+        self.http
+            .request(method, url)
+            .bearer_auth(&self.token)
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+    }
+
+    fn url(&self, path: &str) -> Result<reqwest::Url, ForgeError> {
+        reqwest::Url::parse(&format!("{}{path}", self.api))
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    }
+
+    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
+        check(self.get(path).send().await?)
+            .await?
+            .json()
+            .await
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    }
+
+    async fn mergeable(&self, repo: &str, number: i64) -> Result<WireMergeable, ForgeError> {
+        self.json(&format!("/repos/{repo}/pulls/{number}")).await
+    }
+
+    /// What merging the pull request would take: the allowed methods, and why not if not.
+    pub async fn merge_options(&self, repo: &str, number: i64) -> Result<MergeOptions, ForgeError> {
+        let pull = self.mergeable(repo, number).await?;
+        let settings: WireRepoSettings = self.json(&format!("/repos/{repo}")).await?;
+        let allowed = |setting: Option<bool>| setting.unwrap_or(true);
+        Ok(MergeOptions {
+            methods: github_methods(
+                allowed(settings.allow_merge_commit),
+                allowed(settings.allow_squash_merge),
+                allowed(settings.allow_rebase_merge),
+            ),
+            delete_branch: pull
+                .same_repository()
+                .then_some(settings.delete_branch_on_merge.unwrap_or(false)),
+            readiness: github_readiness(
+                pull.draft,
+                pull.mergeable,
+                pull.mergeable_state.as_deref().unwrap_or("unknown"),
+            ),
+            head: pull.head.sha,
+        })
+    }
+
+    /// Merges the head the user saw (`head`), then deletes its branch if asked and it lives in
+    /// the same repository. The deletion failing does not undo the merge.
+    pub async fn merge(
+        &self,
+        repo: &str,
+        number: i64,
+        method: MergeMethod,
+        head: &str,
+        delete_branch: bool,
+    ) -> Result<Merged, ForgeError> {
+        let pull = self.mergeable(repo, number).await?;
+        check_action(
+            self.send(
+                reqwest::Method::PUT,
+                self.url(&format!("/repos/{repo}/pulls/{number}/merge"))?,
+            )
+            .json(&json!({ "merge_method": method, "sha": head }))
+            .send()
+            .await?,
+            "repo",
+        )
+        .await?;
+        let branch_error = if delete_branch && pull.same_repository() {
+            self.delete_branch(repo, &pull.head.name).await.err()
+        } else {
+            None
+        };
+        Ok(Merged { branch_error })
+    }
+
+    async fn delete_branch(&self, repo: &str, branch: &str) -> Result<(), ForgeError> {
+        let mut url = self.url(&format!("/repos/{repo}/git/refs/heads"))?;
+        url.path_segments_mut()
+            .map_err(|()| ForgeError::Protocol("bad API address".into()))?
+            .extend(branch.split('/'));
+        let response = self.send(reqwest::Method::DELETE, url).send().await?;
+        // The repository deletes merged branches itself: already gone.
+        if response.status().as_u16() == 422 {
+            return Ok(());
+        }
+        check_action(response, "repo").await.map(drop)
+    }
+
+    /// Closes or reopens an issue or a pull request.
+    pub async fn set_open(&self, repo: &str, number: i64, open: bool) -> Result<(), ForgeError> {
+        let state = if open { "open" } else { "closed" };
+        check_action(
+            self.send(
+                reqwest::Method::PATCH,
+                self.url(&format!("/repos/{repo}/issues/{number}"))?,
+            )
+            .json(&json!({ "state": state }))
+            .send()
+            .await?,
+            "repo",
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Draft and ready for review only exist in GraphQL, on the pull request's node id.
+    pub async fn set_draft(&self, repo: &str, number: i64, draft: bool) -> Result<(), ForgeError> {
+        let pull = self.mergeable(repo, number).await?;
+        let mutation = if draft {
+            "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id}) { pullRequest { id } } }"
+        } else {
+            "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { id } } }"
+        };
+        self.graphql(mutation, json!({ "id": pull.node_id }))
+            .await?;
+        Ok(())
+    }
+
+    /// Re-runs the failed jobs of the head commit's failed GitHub Actions runs; how many runs.
+    pub async fn rerun_failed(&self, repo: &str, number: i64) -> Result<usize, ForgeError> {
+        let pull = self.mergeable(repo, number).await?;
+        let runs: WorkflowRuns = check_action(
+            self.get(&format!("/repos/{repo}/actions/runs"))
+                .query(&[("head_sha", pull.head.sha.as_str()), ("per_page", "100")])
+                .send()
+                .await?,
+            "actions",
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let failed: Vec<u64> = runs
+            .workflow_runs
+            .iter()
+            .filter(|run| {
+                matches!(
+                    run.conclusion.as_deref(),
+                    Some("failure" | "cancelled" | "timed_out" | "startup_failure")
+                )
+            })
+            .map(|run| run.id)
+            .collect();
+        for id in &failed {
+            check_action(
+                self.send(
+                    reqwest::Method::POST,
+                    self.url(&format!(
+                        "/repos/{repo}/actions/runs/{id}/rerun-failed-jobs"
+                    ))?,
+                )
+                .send()
+                .await?,
+                "actions",
+            )
+            .await?;
+        }
+        Ok(failed.len())
     }
 }
 

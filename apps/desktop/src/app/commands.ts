@@ -5,6 +5,7 @@ import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
 import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
+import { forgeCommands } from "./forge-actions";
 import { gitRepo, openGitAt } from "./git";
 import {
   back,
@@ -199,6 +200,7 @@ export function appCommands(): Command[] {
     },
     ...goCommands,
     ...webAppCommands,
+    ...forgeCommands(),
     {
       id: "go.repos",
       title: t("Go to {label}", { label: t("Repos") }),

@@ -1,0 +1,47 @@
+/** French texts of the actions on a pull request or issue (merge, close, CI, draft). */
+export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
+  "Merge the pull request": "Fusionner la pull request",
+  "Mark as draft / ready for review": "Passer en brouillon / prête pour relecture",
+  "Re-run failed CI": "Relancer la CI en échec",
+  "Close / reopen": "Fermer / rouvrir",
+  Reopened: "Rouverte",
+  Closed: "Fermée",
+  Merged: "Fusionnée",
+  "Couldn't change its state.": "Impossible de changer son état.",
+  "Marked as draft": "Passée en brouillon",
+  "Ready for review": "Prête pour relecture",
+  "Mark as draft": "Passer en brouillon",
+  "Failed CI restarted": "CI en échec relancée",
+  "No failed CI to re-run.": "Aucune CI en échec à relancer.",
+  "Couldn't re-run the CI.": "Impossible de relancer la CI.",
+  "Merged, but the branch was not deleted: {error}":
+    "Fusionnée, mais la branche n'a pas été supprimée : {error}",
+  "Couldn't merge.": "Impossible de fusionner.",
+  "Squash and merge": "Squash puis merge",
+  "Rebase and merge": "Rebase puis merge",
+  "Merge method": "Méthode de fusion",
+  "Delete the branch after merging": "Supprimer la branche après la fusion",
+  "Can't merge: {reason}": "Fusion impossible : {reason}",
+  "Check again": "Vérifier à nouveau",
+  "The forge is still checking whether it can merge.":
+    "La forge vérifie encore si la fusion est possible.",
+  "Couldn't check whether it can merge.": "Impossible de vérifier si la fusion est possible.",
+  "Draft: mark it ready for review first.": "Brouillon : passe-la d'abord en prête pour relecture.",
+  "Conflicts with the base branch.": "Conflits avec la branche de base.",
+  "Conflicts with the target branch.": "Conflits avec la branche cible.",
+  "Blocked by branch protection: required reviews or checks.":
+    "Bloquée par la protection de branche : relectures ou vérifications requises.",
+  "The branch is out of date with its base: update it first.":
+    "La branche est en retard sur sa base : mets-la d'abord à jour.",
+  "The pipeline must pass first.": "Le pipeline doit d'abord réussir.",
+  "The pipeline is still running.": "Le pipeline tourne encore.",
+  "Missing approvals.": "Approbations manquantes.",
+  "A reviewer requested changes.": "Un relecteur a demandé des changements.",
+  "Open threads must be resolved first.": "Les fils ouverts doivent d'abord être résolus.",
+  "The branch needs a rebase on its target.": "La branche doit être rebasée sur sa cible.",
+  "Blocked by another merge request.": "Bloquée par une autre merge request.",
+  "The merge request is not open.": "La merge request n'est pas ouverte.",
+  "External status checks must pass first.": "Les vérifications externes doivent d'abord réussir.",
+  "The source branch is missing or has no commits.":
+    "La branche source manque ou n'a aucun commit.",
+};
