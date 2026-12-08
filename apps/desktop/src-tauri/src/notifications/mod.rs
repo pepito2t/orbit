@@ -5,7 +5,7 @@ pub(crate) mod settings;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, RwLock};
 
 use orbit_core::ports::BlockRepository;
 use orbit_core::{OffsetDateTime, Uuid};
@@ -98,13 +98,45 @@ pub(crate) fn local_offset() -> time::UtcOffset {
         .unwrap_or(time::UtcOffset::UTC)
 }
 
-/// The window's UTC offset, kept for the workers (and the next launch, before the window).
+/// The window's IANA zone: an event weeks away can be on the other side of a DST change.
+static TIME_ZONE: RwLock<Option<String>> = RwLock::new(None);
+const ZONE_KEY: &str = "time_zone";
+
+/// Keeps a zone Orbit knows; `true` when it changed.
+pub(crate) fn remember_zone(zone: &str) -> bool {
+    if orbit_calendar::offset_in(zone, OffsetDateTime::now_utc()).is_none() {
+        return false;
+    }
+    match TIME_ZONE.write() {
+        Ok(mut known) if known.as_deref() != Some(zone) => {
+            *known = Some(zone.to_owned());
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The user's UTC offset at `at`: from their zone when known, else the window's current one.
+pub(crate) fn offset_at(at: OffsetDateTime) -> time::UtcOffset {
+    let zone = TIME_ZONE.read().ok().and_then(|zone| zone.clone());
+    zone.and_then(|zone| orbit_calendar::offset_in(&zone, at))
+        .unwrap_or_else(local_offset)
+}
+
+/// The window's UTC offset and zone, kept for the workers (and the next launch, before the window).
 #[tauri::command]
 #[specta::specta]
-pub async fn set_utc_offset(store: State<'_, Store>, minutes: i32) -> Result<(), CommandError> {
+pub async fn set_utc_offset(
+    store: State<'_, Store>,
+    minutes: i32,
+    time_zone: String,
+) -> Result<(), CommandError> {
     let minutes = minutes.clamp(-18 * 60, 18 * 60);
     if UTC_OFFSET_MINUTES.swap(minutes, Ordering::Relaxed) != minutes {
         store.set_setting(OFFSET_KEY, &minutes).await?;
+    }
+    if remember_zone(&time_zone) {
+        store.set_setting(ZONE_KEY, &time_zone).await?;
     }
     Ok(())
 }
@@ -472,6 +504,12 @@ pub(crate) fn start(app: &AppHandle) {
         match store.setting::<i32>(OFFSET_KEY).await {
             Ok(minutes) => UTC_OFFSET_MINUTES.store(minutes, Ordering::Relaxed),
             Err(error) => tracing::warn!(%error, "cannot read the UTC offset"),
+        }
+        match store.setting::<String>(ZONE_KEY).await {
+            Ok(zone) => {
+                remember_zone(&zone);
+            }
+            Err(error) => tracing::warn!(%error, "cannot read the time zone"),
         }
         loop {
             match store

@@ -592,6 +592,15 @@ fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, in
     }
 }
 
+/// The UTC offset a zone has at an instant, DST included; `None` for an unknown zone.
+pub fn offset_in(zone: &str, at: OffsetDateTime) -> Option<time::UtcOffset> {
+    use chrono::{Offset as _, TimeZone as _};
+    let tz = ical::zone(zone)?;
+    let utc = chrono::DateTime::from_timestamp(at.unix_timestamp(), 0)?.naive_utc();
+    let seconds = tz.offset_from_utc_datetime(&utc).fix().local_minus_utc();
+    time::UtcOffset::from_whole_seconds(seconds).ok()
+}
+
 /// A Google start as an iCalendar value and TZID, to move EXDATE lines with the series.
 fn ical_start(start: &serde_json::Value) -> Option<(String, Option<String>)> {
     if let Some(date) = start["date"].as_str() {
@@ -884,6 +893,14 @@ mod tests {
 
     use super::*;
     use time::macros::datetime;
+
+    #[test]
+    fn offsets_follow_daylight_saving_time() {
+        let hours = |at| offset_in("Europe/Zurich", at).map(|offset| offset.whole_hours());
+        assert_eq!(hours(datetime!(2027-03-27 12:00 UTC)), Some(1));
+        assert_eq!(hours(datetime!(2027-03-28 12:00 UTC)), Some(2));
+        assert_eq!(offset_in("Mars/Olympus", datetime!(2027-03-28 12:00 UTC)), None);
+    }
 
     #[test]
     fn moving_a_google_series_moves_its_exdates() {

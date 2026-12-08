@@ -125,7 +125,7 @@ fn when(event: &EventRow, locale: Locale) -> String {
     let local = if event.all_day {
         start
     } else {
-        start.to_offset(notifications::local_offset())
+        start.to_offset(notifications::offset_at(start))
     };
     let weekday = usize::from(local.weekday().number_days_from_monday());
     let month = usize::from(u8::from(local.month()) - 1);
@@ -375,6 +375,14 @@ mod tests {
             response: Some("accepted".into()),
             extras: EventExtras::default(),
         }
+    }
+
+    #[test]
+    fn event_times_use_the_offset_of_their_own_day() {
+        notifications::remember_zone("Europe/Zurich");
+        // Summer time in Zurich, whatever the window's offset today (winter, or none in tests).
+        let spring = event("s", 1_806_912_000_000);
+        assert_eq!(when(&spring, Locale::En), "Mon 5 Apr, 10:00");
     }
 
     #[test]

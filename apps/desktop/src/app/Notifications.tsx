@@ -48,7 +48,10 @@ export function useReminders(): void {
   const check = async () => {
     try {
       const now = new Date();
-      await commands.setUtcOffset(-now.getTimezoneOffset());
+      await commands.setUtcOffset(
+        -now.getTimezoneOffset(),
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      );
       const [tasks, settings] = await Promise.all([
         commands.listTaskSummaries(),
         commands.notificationSettings(),
