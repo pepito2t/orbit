@@ -11,7 +11,7 @@ Release builds of Orbit sign in to Google with Orbit's own OAuth client, so user
 
 1. Google Auth Platform › Get started (<https://console.cloud.google.com/auth/overview>): app name `Orbit`, a support email, audience **External**, a contact email.
 2. Branding: the app logo, home page `https://github.com/pepito2t/orbit`, privacy policy link if you have one.
-3. Data Access › Add or remove scopes, add both:
+3. Data Access › Add or remove scopes: tick `userinfo.email`, `userinfo.profile` and `openid` (Orbit shows which account is connected), then under "Manually add scopes" add:
    - `https://mail.google.com/`
    - `https://www.googleapis.com/auth/calendar`
 
