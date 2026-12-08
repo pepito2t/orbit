@@ -1530,6 +1530,7 @@ mod tests {
             truncated: false,
             seen: false,
             outgoing: false,
+            draft: false,
             category: "signal".into(),
             flagged: false,
             labels: Vec::new(),

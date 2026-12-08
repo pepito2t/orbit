@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
-import { setMailPlace } from "./mail";
+import { composing, setComposing, setMailPlace } from "./mail";
 import { layout, setSidebarOpen, sidebarOpen, toast, undoLast } from "./state";
 
 afterEach(() => {
   clearMocks();
   setMailPlace({ account: null, mailbox: "signal" });
+  setComposing(null);
   setSidebarOpen(true);
 });
 
@@ -28,6 +29,7 @@ const account: MailAccountView = {
 
 const thread = (id: string, subject: string, category: ThreadView["category"]): ThreadView => ({
   id,
+  account_id: account.id,
   subject,
   category,
   last_at: new Date().toISOString(),
@@ -120,11 +122,13 @@ describe("MailView", () => {
     );
   });
 
-  it("] steps to the next mailbox, and e does nothing in the trash", async () => {
+  it("] steps to the next mailbox; in the trash e restores from the reader and # does nothing", async () => {
     const asked: unknown[] = [];
     const calls: string[] = [];
+    const moves: unknown[] = [];
     mockIPC((command, args) => {
       calls.push(command);
+      if (command === "move_mail_thread") moves.push(args);
       if (command === "mail_accounts") return [account];
       if (command === "mail_threads") {
         asked.push(args);
@@ -136,18 +140,21 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Important" });
     fireEvent.keyDown(list, { key: "]" });
     await screen.findByRole("listbox", { name: "Other" });
-    expect(asked).toContainEqual({ mailbox: "noise", account: null });
+    expect(asked).toContainEqual({ mailbox: "noise", account: null, folder: null });
 
     setMailPlace({ account: null, mailbox: "trash" });
     const trash = await screen.findByRole("listbox", { name: "Trash" });
     await waitFor(() => expect(trash.textContent).toContain("Budget Q1"));
-    fireEvent.keyDown(trash, { key: "e" });
     fireEvent.keyDown(trash, { key: "#" });
+    expect(calls).not.toContain("trash_mail_thread");
     fireEvent.keyDown(trash, { key: "Enter" });
     const reader = await screen.findByRole("article", { name: "Budget Q1" });
-    fireEvent.keyDown(reader, { key: "e" });
+    expect(screen.queryByRole("button", { name: /^Trash/ })).toBeNull();
     fireEvent.keyDown(reader, { key: "#" });
-    expect(screen.queryByRole("button", { name: /Archive/ })).toBeNull();
+    fireEvent.keyDown(reader, { key: "e" });
+    await waitFor(() =>
+      expect(moves).toContainEqual({ id: "t1", from: { role: "trash" }, to: { role: "inbox" } }),
+    );
     expect(calls).not.toContain("archive_mail_thread");
     expect(calls).not.toContain("trash_mail_thread");
   });
@@ -200,7 +207,7 @@ describe("MailView", () => {
     expect(screen.queryByText(/archiver/)).toBeNull();
   });
 
-  it("stars with s, trashes with #, and undo takes it out of the trash", async () => {
+  it("stars with s, trashes with #, and undo moves it from the trash back here", async () => {
     const calls: unknown[] = [];
     const trashed = new Set<string>();
     mockIPC((command, args) => {
@@ -217,8 +224,8 @@ describe("MailView", () => {
         calls.push("trash");
         trashed.add("t1");
       }
-      if (command === "untrash_mail_thread") {
-        calls.push("untrash");
+      if (command === "move_mail_thread") {
+        calls.push(args);
         trashed.delete("t1");
       }
       return null;
@@ -239,7 +246,9 @@ describe("MailView", () => {
     await waitFor(() => expect(calls).toContain("trash"));
     await waitFor(() => expect(toast()?.message).toContain("trash"));
     await undoLast();
-    await waitFor(() => expect(calls).toContain("untrash"));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ id: "t1", from: { role: "trash" }, to: { role: "inbox" } }),
+    );
     await waitFor(() =>
       expect(screen.getByRole("listbox", { name: "Important" }).textContent).toContain("Budget Q1"),
     );
@@ -266,6 +275,7 @@ describe("MailView", () => {
             attachments: [],
             truncated: false,
             outgoing: false,
+            draft: false,
             starred: false,
             labels: [],
           },
@@ -298,5 +308,216 @@ describe("MailView", () => {
       expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" })),
     );
     expect(JSON.stringify(layout)).toBe(before);
+  });
+
+  const folders = [
+    {
+      account_id: "a1",
+      name: "INBOX",
+      display: "INBOX",
+      delimiter: "/",
+      role: "inbox",
+      selectable: true,
+    },
+    {
+      account_id: "a1",
+      name: "Junk",
+      display: "Junk",
+      delimiter: "/",
+      role: "spam",
+      selectable: true,
+    },
+    {
+      account_id: "a1",
+      name: "Archive",
+      display: "Archive",
+      delimiter: "/",
+      role: "archive",
+      selectable: true,
+    },
+    {
+      account_id: "a1",
+      name: "INBOX.Clients",
+      display: "Clients",
+      delimiter: "/",
+      role: null,
+      selectable: true,
+    },
+    {
+      account_id: "a1",
+      name: "INBOX.Receipts",
+      display: "Receipts",
+      delimiter: "/",
+      role: null,
+      selectable: true,
+    },
+    {
+      account_id: "a2",
+      name: "Elsewhere",
+      display: "Elsewhere",
+      delimiter: "/",
+      role: null,
+      selectable: true,
+    },
+  ];
+
+  function mockFolders(moves: unknown[], extra: (command: string) => unknown = () => null) {
+    const moved = new Set<string>();
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_folders") return folders;
+      if (command === "mail_threads") {
+        const { mailbox, folder } = args as { mailbox: string; folder: string | null };
+        if (mailbox === "folder")
+          return folder === "INBOX.Clients" ? [thread("t2", "Offer", "signal")] : [];
+        return mailbox === "signal" && !moved.has("t1")
+          ? [thread("t1", "Budget Q1", "signal")]
+          : [];
+      }
+      if (command === "move_mail_thread") {
+        moves.push(args);
+        const { to } = args as { to: { role?: string } };
+        if (to.role === "inbox") moved.delete("t1");
+        else moved.add("t1");
+      }
+      return extra(command);
+    });
+  }
+
+  it("v moves to a folder picked by typing, and undo moves it back", async () => {
+    const moves: unknown[] = [];
+    mockFolders(moves);
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+
+    fireEvent.keyDown(list, { key: "v" });
+    const picker = await screen.findByRole("listbox", { name: "Folders" });
+    expect(picker.textContent).toBe("ArchivedSpamClientsReceipts");
+    const filter = screen.getByRole("textbox", { name: "Folder" });
+    fireEvent.input(filter, { target: { value: "rec" } });
+    await waitFor(() => expect(picker.textContent).toBe("Receipts"));
+    fireEvent.keyDown(filter, { key: "Enter" });
+    await waitFor(() =>
+      expect(moves).toEqual([
+        { id: "t1", from: { role: "inbox" }, to: { folder: "INBOX.Receipts" } },
+      ]),
+    );
+    await waitFor(() => expect(toast()?.message).toContain("Moved to Receipts"));
+    expect(screen.queryByRole("listbox", { name: "Folders" })).toBeNull();
+
+    await undoLast();
+    expect(moves.at(-1)).toEqual({
+      id: "t1",
+      from: { folder: "INBOX.Receipts" },
+      to: { role: "inbox" },
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("listbox", { name: "Important" }).textContent).toContain("Budget Q1"),
+    );
+  });
+
+  it("keys typed in the picker's list stay there", async () => {
+    const calls: string[] = [];
+    mockFolders([], (command) => {
+      calls.push(command);
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    fireEvent.keyDown(list, { key: "v" });
+    const picker = await screen.findByRole("listbox", { name: "Folders" });
+    fireEvent.keyDown(picker, { key: "e" });
+    fireEvent.keyDown(picker, { key: "u" });
+    fireEvent.keyDown(picker, { key: "j" });
+    expect(calls).not.toContain("archive_mail_thread");
+    expect(calls).not.toContain("set_mail_thread_seen");
+    expect(picker.querySelector("[aria-selected='true']")?.textContent).toBe("Spam");
+  });
+
+  it("! marks spam from a folder, ! in Spam brings it back, u toggles read", async () => {
+    const moves: unknown[] = [];
+    const seen: unknown[] = [];
+    mockFolders(moves);
+    setMailPlace({ account: "a1", mailbox: "folder", folder: "INBOX.Clients" });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Clients" });
+    await waitFor(() => expect(list.textContent).toContain("Offer"));
+    mockFolders(moves, () => null);
+
+    fireEvent.keyDown(list, { key: "!" });
+    await waitFor(() =>
+      expect(moves).toEqual([
+        { id: "t2", from: { folder: "INBOX.Clients" }, to: { role: "spam" } },
+      ]),
+    );
+    await waitFor(() => expect(toast()?.message).toContain("Marked as spam"));
+
+    setMailPlace({ account: null, mailbox: "spam" });
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_folders") return folders;
+      if (command === "mail_threads") return [thread("t3", "Prize", "noise")];
+      if (command === "move_mail_thread") moves.push(args);
+      if (command === "set_mail_thread_seen") seen.push(args);
+      return null;
+    });
+    const spam = await screen.findByRole("listbox", { name: "Spam" });
+    await waitFor(() => expect(spam.textContent).toContain("Prize"));
+    fireEvent.keyDown(spam, { key: "u" });
+    await waitFor(() => expect(seen).toEqual([{ id: "t3", seen: true }]));
+    fireEvent.keyDown(spam, { key: "!" });
+    await waitFor(() =>
+      expect(moves.at(-1)).toEqual({ id: "t3", from: { role: "spam" }, to: { role: "inbox" } }),
+    );
+  });
+
+  it("opens a draft in the composer, ready to send from it", async () => {
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_folders") {
+        return [
+          { account_id: "a1", name: "Drafts", display: "Drafts", role: "drafts", selectable: true },
+        ];
+      }
+      if (command === "mail_threads") return [thread("t1", "Plan", "signal")];
+      if (command === "mail_thread") {
+        return [
+          {
+            id: "d1",
+            account_id: "a1",
+            subject: "Plan",
+            from: { name: null, address: "me@orbit.test" },
+            reply_to: [],
+            to: [{ name: "Ana", address: "ana@y.com" }],
+            cc: [],
+            sent_at: new Date().toISOString(),
+            body: "Half written",
+            attachments: [],
+            truncated: false,
+            outgoing: true,
+            draft: true,
+            starred: false,
+            labels: [],
+          },
+        ];
+      }
+      return null;
+    });
+    setMailPlace({ account: null, mailbox: "drafts" });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drafts" });
+    await waitFor(() => expect(list.textContent).toContain("Plan"));
+    fireEvent.keyDown(list, { key: "Enter" });
+    await waitFor(() =>
+      expect(composing()).toMatchObject({
+        accountId: "a1",
+        to: "Ana <ana@y.com>",
+        subject: "Plan",
+        text: "Half written",
+        fromDraft: "d1",
+      }),
+    );
   });
 });

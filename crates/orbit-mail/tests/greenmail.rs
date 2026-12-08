@@ -9,8 +9,8 @@
 
 use orbit_mail::{
     append_message, batches, build_message, check_smtp, connect, fetch_batch, find_by_message_id,
-    list_messages, message_ids, move_message, parse_message, send, set_seen, Address, Credential,
-    FetchedMessage, ImapSession, MailError, Outgoing, Security, ServerConfig,
+    list_messages, message_ids, move_message, parse_message, send, set_flag, Address, Credential,
+    FetchedMessage, ImapSession, MailError, MailFlag, Outgoing, Security, ServerConfig,
 };
 
 async fn fetch_all(session: &mut ImapSession, folder: &str) -> Vec<FetchedMessage> {
@@ -77,7 +77,7 @@ async fn sends_fetches_flags_and_moves_mail() {
         "listing from a UID skips older ones, even with the N:* quirk"
     );
 
-    set_seen(&mut session, "INBOX", fetched.uid, true)
+    set_flag(&mut session, "INBOX", fetched.uid, MailFlag::Seen, true)
         .await
         .unwrap();
     let (_, listed) = list_messages(&mut session, "INBOX", fetched.uid, false)

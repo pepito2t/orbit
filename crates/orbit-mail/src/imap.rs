@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use async_imap::types::{Flag, NameAttribute};
-use futures::TryStreamExt;
+use futures::{StreamExt, TryStreamExt};
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -121,13 +121,41 @@ impl async_imap::Authenticator for XOAuth2 {
     }
 }
 
-/// The folders Orbit uses, as the server names them.
+/// What a folder is for, from its RFC 6154 attribute or its usual name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FolderRole {
+    Inbox,
+    Sent,
+    Drafts,
+    Archive,
+    Junk,
+    Trash,
+}
+
+impl FolderRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FolderRole::Inbox => "inbox",
+            FolderRole::Sent => "sent",
+            FolderRole::Drafts => "drafts",
+            FolderRole::Archive => "archive",
+            FolderRole::Junk => "junk",
+            FolderRole::Trash => "trash",
+        }
+    }
+}
+
+/// A folder as the server lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Folders {
-    pub inbox: String,
-    pub sent: Option<String>,
-    pub archive: Option<String>,
-    pub trash: Option<String>,
+pub struct RemoteFolder {
+    /// The server's spelling (modified UTF-7), for commands.
+    pub name: String,
+    /// Decoded for display ("Messages envoyés").
+    pub display: String,
+    pub delimiter: Option<String>,
+    pub role: Option<FolderRole>,
+    /// `false` for a parent that only holds other folders (\Noselect).
+    pub selectable: bool,
 }
 
 const SENT_NAMES: &[&str] = &[
@@ -138,7 +166,24 @@ const SENT_NAMES: &[&str] = &[
     "Envoyés",
     "[Gmail]/Sent Mail",
 ];
+const DRAFTS_NAMES: &[&str] = &[
+    "Drafts",
+    "Draft",
+    "INBOX.Drafts",
+    "Brouillons",
+    "[Gmail]/Drafts",
+];
 const ARCHIVE_NAMES: &[&str] = &["Archive", "Archives", "INBOX.Archive", "[Gmail]/All Mail"];
+const JUNK_NAMES: &[&str] = &[
+    "Junk",
+    "Spam",
+    "Junk E-mail",
+    "Junk Email",
+    "INBOX.Junk",
+    "INBOX.Spam",
+    "Courrier indésirable",
+    "[Gmail]/Spam",
+];
 const TRASH_NAMES: &[&str] = &[
     "Trash",
     "Deleted Items",
@@ -148,48 +193,127 @@ const TRASH_NAMES: &[&str] = &[
     "[Gmail]/Trash",
 ];
 
-/// Finds special folders by their RFC 6154 attribute, else by common names.
-pub async fn find_folders(session: &mut ImapSession) -> Result<Folders, MailError> {
-    let names: Vec<(String, Vec<String>)> = session
+struct Listed {
+    name: String,
+    delimiter: Option<String>,
+    attributes: Vec<String>,
+}
+
+fn attribute_name(attribute: &NameAttribute<'_>) -> String {
+    match attribute {
+        NameAttribute::NoSelect => "noselect".to_owned(),
+        NameAttribute::Sent => "sent".to_owned(),
+        NameAttribute::Drafts => "drafts".to_owned(),
+        NameAttribute::Archive => "archive".to_owned(),
+        NameAttribute::Junk => "junk".to_owned(),
+        NameAttribute::Trash => "trash".to_owned(),
+        NameAttribute::All => "all".to_owned(),
+        NameAttribute::Flagged => "flagged".to_owned(),
+        NameAttribute::Extension(name) => name.trim_start_matches('\\').to_ascii_lowercase(),
+        other => format!("{other:?}").to_ascii_lowercase(),
+    }
+}
+
+/// Every folder of the account (subscribed or not: IMAP subscriptions are rarely kept up to
+/// date), each special one with its role: RFC 6154 attribute first, else a usual name.
+/// Virtual views (an "All mail" that is not the archive, "Flagged", Gmail's "Important") are
+/// left out: their mail is already in a real folder.
+pub async fn find_folders(session: &mut ImapSession) -> Result<Vec<RemoteFolder>, MailError> {
+    let listed: Vec<Listed> = session
         .list(Some(""), Some("*"))
         .await?
-        .map_ok(|name| {
-            let attributes = name
-                .attributes()
-                .iter()
-                .map(|attribute| match attribute {
-                    NameAttribute::Sent => "sent".to_owned(),
-                    NameAttribute::Archive => "archive".to_owned(),
-                    NameAttribute::All => "all".to_owned(),
-                    NameAttribute::Trash => "trash".to_owned(),
-                    other => format!("{other:?}").to_ascii_lowercase(),
-                })
-                .collect();
-            (name.name().to_owned(), attributes)
+        .map_ok(|name| Listed {
+            name: name.name().to_owned(),
+            delimiter: name.delimiter().map(str::to_owned),
+            attributes: name.attributes().iter().map(attribute_name).collect(),
         })
         .try_collect()
         .await?;
     let by_attribute = |attribute: &str| {
-        names
+        listed
             .iter()
-            .find(|(_, attributes)| attributes.iter().any(|a| a == attribute))
-            .map(|(name, _)| name.clone())
+            .find(|folder| folder.attributes.iter().any(|a| a == attribute))
+            .map(|folder| folder.name.as_str())
     };
     let by_name = |candidates: &[&str]| {
         candidates.iter().find_map(|candidate| {
-            names
+            listed
                 .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(candidate))
-                .map(|(name, _)| name.clone())
+                .find(|folder| folder.name.eq_ignore_ascii_case(candidate))
+                .map(|folder| folder.name.as_str())
         })
     };
-    Ok(Folders {
-        inbox: by_name(&["INBOX"]).unwrap_or_else(|| "INBOX".to_owned()),
-        sent: by_attribute("sent").or_else(|| by_name(SENT_NAMES)),
-        archive: by_attribute("archive")
-            .or_else(|| by_attribute("all"))
-            .or_else(|| by_name(ARCHIVE_NAMES)),
-        trash: by_attribute("trash").or_else(|| by_name(TRASH_NAMES)),
+    let roles: Vec<(FolderRole, Option<&str>)> = vec![
+        (FolderRole::Inbox, by_name(&["INBOX"])),
+        (
+            FolderRole::Sent,
+            by_attribute("sent").or_else(|| by_name(SENT_NAMES)),
+        ),
+        (
+            FolderRole::Drafts,
+            by_attribute("drafts").or_else(|| by_name(DRAFTS_NAMES)),
+        ),
+        (
+            FolderRole::Archive,
+            by_attribute("archive")
+                .or_else(|| by_attribute("all"))
+                .or_else(|| by_name(ARCHIVE_NAMES)),
+        ),
+        (
+            FolderRole::Junk,
+            by_attribute("junk").or_else(|| by_name(JUNK_NAMES)),
+        ),
+        (
+            FolderRole::Trash,
+            by_attribute("trash").or_else(|| by_name(TRASH_NAMES)),
+        ),
+    ];
+    let role_of = |name: &str| {
+        roles
+            .iter()
+            .find(|(_, found)| *found == Some(name))
+            .map(|(role, _)| *role)
+    };
+    Ok(listed
+        .iter()
+        .filter_map(|folder| {
+            let role = role_of(&folder.name);
+            let has = |attribute: &str| folder.attributes.iter().any(|a| a == attribute);
+            let hidden = has("nonexistent")
+                || has("flagged")
+                || has("important")
+                || (has("all") && role.is_none());
+            (!hidden).then(|| RemoteFolder {
+                name: folder.name.clone(),
+                display: decode_modified_utf7(&folder.name),
+                delimiter: folder.delimiter.clone(),
+                role,
+                selectable: !has("noselect"),
+            })
+        })
+        .collect())
+}
+
+/// The extensions sync relies on, read once per connection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Features {
+    /// Gmail (X-GM-EXT-1): labels, categories, and folders that are labels.
+    pub gmail: bool,
+    pub condstore: bool,
+    pub qresync: bool,
+}
+
+pub async fn features(session: &mut ImapSession) -> Result<Features, MailError> {
+    let capabilities = session.capabilities().await?;
+    let qresync = capabilities.has_str("QRESYNC");
+    if qresync {
+        // VANISHED is only sent once QRESYNC is enabled.
+        session.run_command_and_check_ok("ENABLE QRESYNC").await?;
+    }
+    Ok(Features {
+        gmail: capabilities.has_str("X-GM-EXT-1"),
+        condstore: qresync || capabilities.has_str("CONDSTORE"),
+        qresync,
     })
 }
 
@@ -276,9 +400,40 @@ pub fn decode_modified_utf7(text: &str) -> String {
     out
 }
 
-/// Gmail announces its extensions (labels, categories): everything Gmail-specific is gated on it.
-pub async fn is_gmail(session: &mut ImapSession) -> Result<bool, MailError> {
-    Ok(session.capabilities().await?.has_str("X-GM-EXT-1"))
+fn listing_items(gmail: bool) -> &'static str {
+    if gmail {
+        "(UID FLAGS RFC822.SIZE X-GM-LABELS)"
+    } else {
+        "(UID FLAGS RFC822.SIZE)"
+    }
+}
+
+async fn fetch_listing(
+    session: &mut ImapSession,
+    set: String,
+    query: &str,
+    by_uid: bool,
+) -> Result<Vec<RemoteMessage>, MailError> {
+    let fetched = if by_uid {
+        session.uid_fetch(set, query).await?.boxed()
+    } else {
+        session.fetch(set, query).await?.boxed()
+    };
+    let mut messages: Vec<RemoteMessage> = fetched
+        .try_filter_map(|fetch| async move {
+            Ok(fetch.uid.map(|uid| RemoteMessage {
+                uid,
+                seen: has_flag(&fetch, Flag::Seen),
+                flagged: has_flag(&fetch, Flag::Flagged),
+                size: fetch.size.unwrap_or(0),
+                labels: labels(&fetch),
+            }))
+        })
+        .try_collect()
+        .await?;
+    messages.sort_by_key(|message| message.uid);
+    messages.dedup_by_key(|message| message.uid);
+    Ok(messages)
 }
 
 /// Every message of `folder` with a UID of at least `from_uid`: flags and size only, so it is
@@ -295,31 +450,155 @@ pub async fn list_messages(
     if mailbox.exists == 0 {
         return Ok((validity, Vec::new()));
     }
-    let mut messages: Vec<RemoteMessage> = session
-        .uid_fetch(
-            format!("{}:*", from_uid.max(1)),
-            if gmail {
-                "(UID FLAGS RFC822.SIZE X-GM-LABELS)"
-            } else {
-                "(UID FLAGS RFC822.SIZE)"
-            },
-        )
-        .await?
-        .try_filter_map(|fetch| async move {
-            Ok(fetch.uid.map(|uid| RemoteMessage {
-                uid,
-                seen: has_flag(&fetch, Flag::Seen),
-                flagged: has_flag(&fetch, Flag::Flagged),
-                size: fetch.size.unwrap_or(0),
-                labels: labels(&fetch),
-            }))
-        })
-        .try_collect()
-        .await?;
+    let mut messages = fetch_listing(
+        session,
+        format!("{}:*", from_uid.max(1)),
+        listing_items(gmail),
+        true,
+    )
+    .await?;
     // "N:*" always includes the newest message, even when its UID is below N.
     messages.retain(|message| message.uid >= from_uid);
-    messages.sort_by_key(|message| message.uid);
     Ok((validity, messages))
+}
+
+/// Where a folder stood at the last pass.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FolderState {
+    pub uid_validity: u32,
+    pub last_uid: u32,
+    pub highest_modseq: u64,
+    pub uid_next: u32,
+    pub message_count: u32,
+}
+
+/// How a listing tells which known messages left the folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Removed {
+    /// Every message from this UID up was listed: any other one is gone.
+    Unlisted { from_uid: u32 },
+    /// Only changes were listed; these UIDs are gone (QRESYNC's VANISHED).
+    Vanished(Vec<u32>),
+}
+
+/// A folder's state now, and what changed in it since [`FolderState`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub state: FolderState,
+    /// New mail and changed mail (or, after [`Removed::Unlisted`], every message from that UID).
+    pub messages: Vec<RemoteMessage>,
+    pub removed: Removed,
+}
+
+/// What changed in `folder` since `known`, `from_uid` being the oldest UID Orbit keeps there.
+/// `None`: nothing at all (CONDSTORE: same HIGHESTMODSEQ, UIDNEXT and message count).
+/// With QRESYNC, only new and changed messages are fetched, and expunged ones come as VANISHED;
+/// otherwise every message from `from_uid` is listed. A folder never listed lists only its
+/// newest `first_window` messages; a new UIDVALIDITY lists the whole folder.
+pub async fn list_changes(
+    session: &mut ImapSession,
+    folder: &str,
+    known: &FolderState,
+    from_uid: u32,
+    features: &Features,
+    first_window: u32,
+) -> Result<Option<Listing>, MailError> {
+    let mailbox = if features.condstore {
+        session.select_condstore(folder).await?
+    } else {
+        session.select(folder).await?
+    };
+    let state = FolderState {
+        uid_validity: mailbox.uid_validity.unwrap_or(0),
+        last_uid: known.last_uid,
+        highest_modseq: mailbox.highest_modseq.unwrap_or(0),
+        uid_next: mailbox.uid_next.unwrap_or(0),
+        message_count: mailbox.exists,
+    };
+    let same_folder = known.uid_validity != 0 && state.uid_validity == known.uid_validity;
+    // An expunge need not move HIGHESTMODSEQ without QRESYNC: the count and UIDNEXT catch it.
+    if same_folder
+        && state.highest_modseq != 0
+        && state.highest_modseq == known.highest_modseq
+        && state.uid_next == known.uid_next
+        && state.message_count == known.message_count
+    {
+        return Ok(None);
+    }
+    let from_uid = if same_folder { from_uid.max(1) } else { 1 };
+    let items = listing_items(features.gmail);
+    if mailbox.exists == 0 {
+        return Ok(Some(Listing {
+            state,
+            messages: Vec::new(),
+            removed: Removed::Unlisted { from_uid },
+        }));
+    }
+    if known.uid_validity == 0 && mailbox.exists > first_window {
+        // By position: the newest messages, whatever their UIDs.
+        let start = mailbox.exists - first_window.max(1) + 1;
+        let messages = fetch_listing(session, format!("{start}:*"), items, false).await?;
+        let from_uid = messages.first().map_or(1, |message| message.uid);
+        return Ok(Some(Listing {
+            state,
+            messages,
+            removed: Removed::Unlisted { from_uid },
+        }));
+    }
+    if same_folder && features.qresync && known.highest_modseq != 0 && known.last_uid != 0 {
+        while session.unsolicited_responses.try_recv().is_ok() {}
+        let mut messages = fetch_listing(
+            session,
+            format!("{}:*", known.last_uid.saturating_add(1)),
+            items,
+            true,
+        )
+        .await?;
+        messages.retain(|message| message.uid > known.last_uid);
+        if from_uid <= known.last_uid {
+            let changed = fetch_listing(
+                session,
+                format!("{from_uid}:{}", known.last_uid),
+                &format!("{items} (CHANGEDSINCE {} VANISHED)", known.highest_modseq),
+                true,
+            )
+            .await?;
+            messages.extend(changed);
+        }
+        messages.sort_by_key(|message| message.uid);
+        messages.dedup_by_key(|message| message.uid);
+        return Ok(Some(Listing {
+            state,
+            messages,
+            removed: Removed::Vanished(vanished(session)),
+        }));
+    }
+    let mut messages = fetch_listing(session, format!("{from_uid}:*"), items, true).await?;
+    messages.retain(|message| message.uid >= from_uid);
+    Ok(Some(Listing {
+        state,
+        messages,
+        removed: Removed::Unlisted { from_uid },
+    }))
+}
+
+/// The UIDs the server reported expunged (VANISHED) since the channel was last drained.
+fn vanished(session: &mut ImapSession) -> Vec<u32> {
+    let mut uids = Vec::new();
+    while let Ok(response) = session.unsolicited_responses.try_recv() {
+        if let async_imap::types::UnsolicitedResponse::Other(data) = response {
+            if let async_imap::imap_proto::Response::Vanished { uids: ranges, .. } = data.parsed() {
+                uids.extend(ranges.iter().flat_map(|range| range.clone()));
+            }
+        }
+    }
+    uids
+}
+
+/// The folder's UIDVALIDITY now: a UID stored under another one points at nothing (or at
+/// another message).
+pub async fn uid_validity(session: &mut ImapSession, folder: &str) -> Result<u32, MailError> {
+    Ok(session.select(folder).await?.uid_validity.unwrap_or(0))
 }
 
 /// Splits messages into download batches small enough to hold in memory at once.
@@ -485,38 +764,29 @@ pub async fn move_message(
     Ok(())
 }
 
-/// Puts an archived message back in the inbox. On Gmail, folders are labels and taking a
-/// message out of "All Mail" can delete it: there, copying to INBOX just adds the label back.
-pub async fn restore_to_inbox(
+/// Puts one message in `to`: moved, or only copied when `copy` (see [`gmail_copies`]).
+pub async fn transfer(
     session: &mut ImapSession,
     from: &str,
     uid: u32,
-    inbox: &str,
+    to: &str,
+    copy: bool,
 ) -> Result<(), MailError> {
-    session.select(from).await?;
-    if session.capabilities().await?.has_str("X-GM-EXT-1") {
-        session.uid_copy(uid.to_string(), inbox).await?;
+    if copy {
+        session.select(from).await?;
+        session.uid_copy(uid.to_string(), to).await?;
         Ok(())
     } else {
-        move_message(session, from, uid, inbox).await
+        move_message(session, from, uid, to).await
     }
 }
 
-/// Sends one message to the trash. On Gmail, copying to the Trash folder is what trashes it;
-/// removing it from "All Mail" ourselves could delete it for good.
-pub async fn trash_message(
-    session: &mut ImapSession,
-    from: &str,
-    uid: u32,
-    trash: &str,
-) -> Result<(), MailError> {
-    session.select(from).await?;
-    if session.capabilities().await?.has_str("X-GM-EXT-1") {
-        session.uid_copy(uid.to_string(), trash).await?;
-        Ok(())
-    } else {
-        move_message(session, from, uid, trash).await
-    }
+/// On Gmail, folders are labels: a message leaving All Mail (the archive) is copied, since
+/// taking it out of All Mail could delete it, and one going to Trash or Spam is copied, which
+/// is what moves it there (Gmail then takes it out of every label itself).
+pub fn gmail_copies(from_role: Option<&str>, to_role: Option<&str>) -> bool {
+    from_role == Some(FolderRole::Archive.as_str())
+        || matches!(to_role, Some(role) if role == FolderRole::Trash.as_str() || role == FolderRole::Junk.as_str())
 }
 
 /// Gmail sorts mail into categories; Promotions, Social, Updates and Forums are what Orbit
@@ -542,41 +812,32 @@ pub async fn gmail_noise(
         .await?)
 }
 
-/// Stars or unstars one message.
-pub async fn set_flagged(
-    session: &mut ImapSession,
-    folder: &str,
-    uid: u32,
-    flagged: bool,
-) -> Result<(), MailError> {
-    session.select(folder).await?;
-    let change = if flagged {
-        "+FLAGS.SILENT (\\Flagged)"
-    } else {
-        "-FLAGS.SILENT (\\Flagged)"
-    };
-    session
-        .uid_store(uid.to_string(), change)
-        .await?
-        .try_collect::<Vec<_>>()
-        .await?;
-    Ok(())
+/// The system flags Orbit sets on the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailFlag {
+    Seen,
+    /// Starred.
+    Flagged,
+    Answered,
 }
 
-pub async fn set_seen(
+/// Sets or clears one flag on one message.
+pub async fn set_flag(
     session: &mut ImapSession,
     folder: &str,
     uid: u32,
-    seen: bool,
+    flag: MailFlag,
+    on: bool,
 ) -> Result<(), MailError> {
     session.select(folder).await?;
-    let change = if seen {
-        "+FLAGS.SILENT (\\Seen)"
-    } else {
-        "-FLAGS.SILENT (\\Seen)"
+    let name = match flag {
+        MailFlag::Seen => "\\Seen",
+        MailFlag::Flagged => "\\Flagged",
+        MailFlag::Answered => "\\Answered",
     };
+    let sign = if on { '+' } else { '-' };
     session
-        .uid_store(uid.to_string(), change)
+        .uid_store(uid.to_string(), format!("{sign}FLAGS.SILENT ({name})"))
         .await?
         .try_collect::<Vec<_>>()
         .await?;
@@ -692,14 +953,15 @@ mod tests {
     async fn signs_in_with_an_oauth_token() {
         let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
-        assert_eq!(find_folders(&mut session).await.unwrap().inbox, "INBOX");
+        let folders = find_folders(&mut session).await.unwrap();
+        assert_eq!(folders[0].role, Some(FolderRole::Inbox));
     }
 
     #[tokio::test]
     async fn reads_gmail_stars_labels_and_categories() {
         let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
-        assert!(is_gmail(&mut session).await.unwrap());
+        assert!(features(&mut session).await.unwrap().gmail);
         let (validity, listed) = list_messages(&mut session, "INBOX", 1, true).await.unwrap();
         assert_eq!(validity, 42);
         assert_eq!(
@@ -736,13 +998,17 @@ mod tests {
     async fn on_gmail_trash_and_unarchive_only_copy() {
         let (port, log) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
-        trash_message(&mut session, "INBOX", 7, "[Gmail]/Trash")
+        let trash = gmail_copies(Some("inbox"), Some("trash"));
+        transfer(&mut session, "INBOX", 7, "[Gmail]/Trash", trash)
             .await
             .unwrap();
-        restore_to_inbox(&mut session, "[Gmail]/All Mail", 7, "INBOX")
+        let unarchive = gmail_copies(Some("archive"), Some("inbox"));
+        transfer(&mut session, "[Gmail]/All Mail", 7, "INBOX", unarchive)
             .await
             .unwrap();
-        set_flagged(&mut session, "INBOX", 7, true).await.unwrap();
+        set_flag(&mut session, "INBOX", 7, MailFlag::Flagged, true)
+            .await
+            .unwrap();
         let commands = log.lock().unwrap().clone();
         assert_eq!(
             commands
@@ -787,14 +1053,40 @@ mod tests {
             .map_err(|(e, _)| e)
             .unwrap();
         let folders = find_folders(&mut session).await.unwrap();
+        let roles: Vec<(&str, &str, Option<FolderRole>, bool)> = folders
+            .iter()
+            .map(|f| (f.name.as_str(), f.display.as_str(), f.role, f.selectable))
+            .collect();
         assert_eq!(
-            folders,
-            Folders {
-                inbox: "INBOX".into(),
-                sent: Some("[Gmail]/Messages envoy&AOk-s".into()),
-                archive: Some("[Gmail]/Tous les messages".into()),
-                trash: Some("[Gmail]/Corbeille".into()),
-            }
+            roles,
+            [
+                ("INBOX", "INBOX", Some(FolderRole::Inbox), true),
+                ("[Gmail]", "[Gmail]", None, false),
+                (
+                    "[Gmail]/Tous les messages",
+                    "[Gmail]/Tous les messages",
+                    Some(FolderRole::Archive),
+                    true
+                ),
+                (
+                    "[Gmail]/Messages envoy&AOk-s",
+                    "[Gmail]/Messages envoyés",
+                    Some(FolderRole::Sent),
+                    true
+                ),
+                (
+                    "[Gmail]/Corbeille",
+                    "[Gmail]/Corbeille",
+                    Some(FolderRole::Trash),
+                    true
+                ),
+                (
+                    "[Gmail]/Brouillons",
+                    "[Gmail]/Brouillons",
+                    Some(FolderRole::Drafts),
+                    true
+                ),
+            ]
         );
     }
 

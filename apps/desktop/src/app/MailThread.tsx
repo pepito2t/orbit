@@ -64,13 +64,16 @@ const action =
 /**
  * A mail conversation, in its block page or Mail's reading pane. Opening it marks it read.
  * `onGone` runs once it leaves the box (archived, trashed); without it, trashing goes back.
- * `trashed`: already on its way to the server's trash, so it can't be archived or trashed again.
+ * `trashed`: already in the trash, so it can't be trashed again.
+ * `onArchive` / `onTrash` replace the default actions (Mail's list knows the folder it shows).
  */
 export function MailThread(props: {
   id: string;
   archived: boolean;
   trashed?: boolean;
   onGone?: () => void;
+  onArchive?: () => void;
+  onTrash?: () => void;
 }): JSX.Element {
   const [messages] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
@@ -98,6 +101,10 @@ export function MailThread(props: {
   };
 
   const archive = async () => {
+    if (props.onArchive) {
+      props.onArchive();
+      return;
+    }
     const archived = !props.archived;
     try {
       await commands.archiveMailThread(props.id, archived);
@@ -127,6 +134,10 @@ export function MailThread(props: {
   };
 
   const trash = async () => {
+    if (props.onTrash) {
+      props.onTrash();
+      return;
+    }
     try {
       await commands.trashMailThread(props.id);
       notifyDataChanged();
@@ -162,7 +173,8 @@ export function MailThread(props: {
       R: () => reply(true),
       s: () => void toggleStar(),
       t: () => void toTask(),
-      ...(props.trashed ? {} : { e: () => void archive(), "#": () => void trash() }),
+      e: () => void archive(),
+      ...(props.trashed ? {} : { "#": () => void trash() }),
     };
     const handler = run[event.key];
     if (handler) {
@@ -188,12 +200,10 @@ export function MailThread(props: {
         <button type="button" class={action} onClick={() => reply(true)}>
           <ReplyAll size={13} /> {t("Reply all")} <Shortcut keys="shift+r" />
         </button>
-        <Show when={!props.trashed}>
-          <button type="button" class={action} onClick={() => void archive()}>
-            <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
-            <Shortcut keys="e" />
-          </button>
-        </Show>
+        <button type="button" class={action} onClick={() => void archive()}>
+          <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
+          <Shortcut keys="e" />
+        </button>
         <button type="button" class={action} onClick={() => void toTask()}>
           <SquareCheck size={13} /> {t("Task")} <Shortcut keys="t" />
         </button>
@@ -242,6 +252,11 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         <span class="font-medium" title={props.message.from.address}>
           {props.message.outgoing ? t("Me") : personName(props.message.from)}
         </span>
+        <Show when={props.message.draft}>
+          <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
+            {t("Draft")}
+          </span>
+        </Show>
         <span class="truncate text-xs text-muted">
           {t("to {recipients}", { recipients: recipients() })}
         </span>

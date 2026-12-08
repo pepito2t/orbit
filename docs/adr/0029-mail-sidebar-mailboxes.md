@@ -1,6 +1,6 @@
 # 0029 — Mail sidebar: mailboxes as views over stored mail
 
-- Status: accepted
+- Status: accepted; the mailboxes as views over stored mail and the folders left out are superseded by [0030](0030-mail-folder-memberships.md)
 - Date: 2026-12-08
 
 ## Context
@@ -20,6 +20,8 @@ Mail showed one list with Important / Other / Archived chips and an avatar row t
 - **One account**: no "All accounts" section; the account's group holds Inbox, Important, Other, Sent, Archived and Trash.
 
 ## Consequences
+
+(Since ADR 0030 every server folder is synced; the limits below no longer hold.)
 
 - No migration and no change to the sync: nothing new is downloaded.
 - Mail deleted on another device shows under Archived, not Trash. Mail archived or trashed elsewhere before it reached Orbit's inbox shows in neither; Sent shows only what the Sent folder held since the first sync (its last 50 messages, then new ones).

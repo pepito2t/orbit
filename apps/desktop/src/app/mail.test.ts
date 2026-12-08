@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MailAccountView, MailView } from "../bindings";
-import { mailEntries, replyTo } from "./mail";
+import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
+import { type MailEntry, mailEntries, placeTarget, replyTo } from "./mail";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -18,6 +18,7 @@ const message = (overrides: Partial<MailView>): MailView => ({
   attachments: [],
   truncated: false,
   outgoing: false,
+  draft: false,
   starred: false,
   labels: [],
   ...overrides,
@@ -103,5 +104,108 @@ describe("mailEntries", () => {
       "all:archive",
       "all:trash",
     ]);
+  });
+
+  const folder = (
+    account_id: string,
+    display: string,
+    role: MailFolderRole | null = null,
+    selectable = true,
+  ): MailFolderView => ({
+    account_id,
+    name: `srv:${display}`,
+    display,
+    delimiter: "/",
+    role,
+    selectable,
+  });
+  const rows = (entries: MailEntry[]) =>
+    entries.map((entry) =>
+      entry.kind === "account"
+        ? entry.key
+        : `${"  ".repeat(entry.depth ?? 0)}${entry.kind === "group" ? "+" : ""}${entry.label}${
+            entry.kind === "mailbox" && entry.unread ? ` ${entry.unread}` : ""
+          }`,
+    );
+  const FOLDERS = [
+    folder("a", "INBOX", "inbox"),
+    folder("a", "[Gmail]", null, false),
+    folder("a", "[Gmail]/Sent Mail", "sent"),
+    folder("a", "[Gmail]/Spam", "spam"),
+    folder("a", "Travel/2026"),
+    folder("a", "Projects"),
+    folder("a", "Projects/Orbit"),
+    folder("a", "Clients"),
+  ];
+
+  it("shows the special folders an account has, then its own folders as a tree", () => {
+    const counts = [
+      {
+        account_id: "a",
+        folder: "INBOX",
+        role: "inbox" as const,
+        category: "signal" as const,
+        unread: 2,
+      },
+      {
+        account_id: "a",
+        folder: "INBOX",
+        role: "inbox" as const,
+        category: "noise" as const,
+        unread: 1,
+      },
+      { account_id: "a", folder: "[Gmail]/Spam", role: "spam" as const, category: null, unread: 4 },
+      { account_id: "a", folder: "srv:Projects/Orbit", role: null, category: null, unread: 5 },
+    ];
+    const entries = mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS);
+    expect(rows(entries)).toEqual([
+      "All inboxes 3",
+      "Important 2",
+      "Other 1",
+      "Archived",
+      "account:a",
+      "Inbox 3",
+      "Sent",
+      "Spam",
+      "Clients",
+      "Projects",
+      "  Orbit 5",
+      "+Travel",
+      "  2026",
+      "account:b",
+      "Inbox",
+      "Sent",
+      "Archived",
+      "Trash",
+    ]);
+    const orbit = entries.find((entry) => entry.kind === "mailbox" && entry.label === "Orbit");
+    expect(orbit?.kind === "mailbox" && orbit.place).toEqual({
+      account: "a",
+      mailbox: "folder",
+      folder: "srv:Projects/Orbit",
+    });
+  });
+
+  it("folds a parent folder and keeps the folders of a single account under it", () => {
+    const collapsed = new Set(["folder:a:Projects", "folder:a:Travel"]);
+    expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS))).toEqual([
+      "account:a",
+      "Inbox",
+      "Important",
+      "Other",
+      "Sent",
+      "Spam",
+      "Clients",
+      "Projects",
+      "+Travel",
+    ]);
+  });
+});
+
+describe("placeTarget", () => {
+  it("moves from the inbox for its categories, else from the place's own folder", () => {
+    expect(placeTarget({ account: null, mailbox: "signal" })).toEqual({ role: "inbox" });
+    expect(placeTarget({ account: "a", mailbox: "spam" })).toEqual({ role: "spam" });
+    expect(placeTarget({ account: "a", mailbox: "folder", folder: "X" })).toEqual({ folder: "X" });
   });
 });

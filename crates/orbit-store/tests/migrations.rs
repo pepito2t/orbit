@@ -290,3 +290,187 @@ async fn existing_accounts_get_their_provider() {
         ]
     );
 }
+
+/// Mail as Orbit 0027 stored it: one server position per message, and moves named by action.
+async fn populated_mail_v27(path: &Path) {
+    let pool = raw(path).await;
+    let mut migrator = sqlx::migrate!("./migrations");
+    let before: Vec<_> = migrator
+        .migrations
+        .iter()
+        .filter(|m| m.version <= 27)
+        .cloned()
+        .collect();
+    migrator.migrations = std::borrow::Cow::Owned(before);
+    migrator.run(&pool).await.unwrap();
+    for statement in [
+        "INSERT INTO mail_accounts (id, name, email, username, imap_host, imap_port,
+             imap_security, smtp_host, smtp_port, smtp_security, created_at)
+         VALUES ('01900000-0000-7000-8000-00000000000a', 'Me', 'me@x.ch', 'me@x.ch', 'imap.x.ch',
+                 993, 'tls', 'smtp.x.ch', 465, 'tls', 1)",
+        "INSERT INTO mail_folders VALUES
+             ('01900000-0000-7000-8000-00000000000a', 'inbox', 'INBOX', 7, 30),
+             ('01900000-0000-7000-8000-00000000000a', 'sent', 'Sent', 3, 4),
+             ('01900000-0000-7000-8000-00000000000a', 'archive', 'Archive', 0, 0),
+             ('01900000-0000-7000-8000-00000000000a', 'trash', 'Trash', 0, 0)",
+    ] {
+        sqlx::query(statement).execute(&pool).await.unwrap();
+    }
+    // (thread, archived, trashed, message folder, uid, pending action)
+    type Old = (
+        u8,
+        bool,
+        bool,
+        Option<&'static str>,
+        Option<i64>,
+        Option<&'static str>,
+    );
+    let threads: [Old; 7] = [
+        (1, false, false, Some("INBOX"), Some(10), None),
+        (2, true, false, Some("INBOX"), Some(11), Some("archive")),
+        (3, true, false, Some("Archive"), None, None),
+        (4, true, false, None, None, None),
+        (5, true, true, Some("INBOX"), Some(12), Some("trash")),
+        (6, true, false, Some("INBOX"), Some(13), None),
+        (7, false, false, Some("INBOX"), Some(14), Some("star")),
+    ];
+    for (n, archived, trashed, folder, uid, action) in threads {
+        let thread = format!("01900000-0000-7000-8000-0000000001{n:02}");
+        let message = format!("01900000-0000-7000-8000-0000000002{n:02}");
+        sqlx::query(
+            "INSERT INTO blocks (id, kind, title, search_title, created_at, updated_at, archived_at)
+             VALUES (?, 'mail_thread', ?, '', 1, 1, ?)",
+        )
+        .bind(&thread)
+        .bind(format!("Thread {n}"))
+        .bind(archived.then_some(5))
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO mail_threads (block_id, account_id, thread_key, category, last_at, trashed)
+             VALUES (?, '01900000-0000-7000-8000-00000000000a', ?, 'signal', 1, ?)",
+        )
+        .bind(&thread)
+        .bind(format!("key-{n}"))
+        .bind(trashed)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO mail_messages (id, thread_id, account_id, folder, uid, message_id,
+                 subject, from_address, to_json, cc_json, references_json, sent_at, body,
+                 attachments_json, truncated, seen, outgoing)
+             VALUES (?, ?, '01900000-0000-7000-8000-00000000000a', ?, ?, ?, 'S', 'a@x.ch',
+                     '[]', '[]', '[]', 1, 'body', '[]', 0, 0, 0)",
+        )
+        .bind(&message)
+        .bind(&thread)
+        .bind(folder)
+        .bind(uid)
+        .bind(format!("m{n}@x.ch"))
+        .execute(&pool)
+        .await
+        .unwrap();
+        if let Some(action) = action {
+            sqlx::query(
+                "INSERT INTO mail_pending (message_id, action, created_at) VALUES (?, ?, 1)",
+            )
+            .bind(&message)
+            .bind(action)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn mail_positions_become_memberships_without_losing_anything() {
+    use orbit_store::mail::{Mailbox, ACTION_MOVE};
+    let path = temp_db();
+    populated_mail_v27(&path).await;
+    let account = orbit_core::Uuid::parse_str("01900000-0000-7000-8000-00000000000a").unwrap();
+
+    for _ in 0..2 {
+        // Opening twice runs the migration once: nothing doubles.
+        let store = Store::open(&path).await.unwrap();
+        let pool = raw(&path).await;
+        assert_eq!(count(&pool, "mail_messages").await, 7);
+        assert_eq!(count(&pool, "mail_memberships").await, 6);
+        let (positioned,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM mail_messages WHERE folder IS NOT NULL OR uid IS NOT NULL",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(positioned, 0, "the old columns are no longer used");
+        pool.close().await;
+
+        let inbox = store
+            .mail()
+            .folder(account, "inbox")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (
+                inbox.name.as_str(),
+                inbox.cursor.uid_validity,
+                inbox.cursor.last_uid
+            ),
+            ("INBOX", 7, 30),
+            "download cursors kept"
+        );
+        let pending = store.mail().pending(account).await.unwrap();
+        let moves: Vec<(Option<&str>, Option<u32>, Option<&str>)> = pending
+            .iter()
+            .filter(|action| action.action == ACTION_MOVE)
+            .map(|action| {
+                (
+                    action.folder.as_deref(),
+                    action.uid,
+                    action.target.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            moves,
+            [
+                (Some("INBOX"), Some(11), Some("Archive")),
+                (Some("INBOX"), Some(12), Some("Trash")),
+            ],
+            "waiting moves converted; nothing new is sent to the server"
+        );
+        assert!(pending.iter().any(|action| action.action == "star"));
+
+        let titles = |mailbox| {
+            let store = store.clone();
+            async move {
+                let mut titles: Vec<String> = store
+                    .mail()
+                    .mailbox_threads(mailbox, None, None, 50)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .map(|thread| thread.subject)
+                    .collect();
+                titles.sort();
+                titles
+            }
+        };
+        assert_eq!(
+            titles(Mailbox::Inbox).await,
+            ["Thread 1", "Thread 6", "Thread 7"],
+            "archived in Orbit only, still in the server's INBOX: the server wins"
+        );
+        assert_eq!(
+            titles(Mailbox::Archive).await,
+            ["Thread 2", "Thread 3", "Thread 4"],
+            "archived elsewhere (no folder) still shows under Archive"
+        );
+        assert_eq!(titles(Mailbox::Trash).await, ["Thread 5"]);
+    }
+    std::fs::remove_dir_all(path.parent().unwrap()).ok();
+}

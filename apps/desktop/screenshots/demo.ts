@@ -23,7 +23,8 @@ import type {
   LineView,
   MailAccountView_Serialize,
   Mailbox,
-  MailboxUnread,
+  MailFolderView_Serialize,
+  MailUnread_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
   NotificationView_Serialize,
@@ -289,6 +290,8 @@ interface DemoThread {
   messages: MailView_Serialize[];
   accountId: string;
   archived: boolean;
+  /** Server name of the user folder holding it, out of the inbox. */
+  folder?: string;
 }
 
 function thread(
@@ -304,6 +307,7 @@ function thread(
     account?: MailAccountView_Serialize;
     subject?: string;
     archived?: boolean;
+    folder?: string;
   } = {},
 ): DemoThread {
   const account = options.account ?? MAIL_ACCOUNT;
@@ -322,6 +326,7 @@ function thread(
       attachments: [],
       truncated: false,
       outgoing: message.from === "me",
+      draft: false,
       starred: options.starred ?? false,
       labels: options.labels ?? [],
     }),
@@ -329,6 +334,7 @@ function thread(
   return {
     view: {
       id,
+      account_id: account.id,
       subject,
       category,
       last_at: ago(bodies.at(-1)?.minutesAgo ?? 0),
@@ -343,6 +349,7 @@ function thread(
     messages,
     accountId: account.id,
     archived: options.archived ?? false,
+    folder: options.folder,
   };
 }
 
@@ -455,30 +462,107 @@ const THREADS: DemoThread[] = [
     [{ minutesAgo: 60 * 50, body: "Invoice 1042 is paid. Thank you!" }],
     { archived: true, subject: "Invoice 1042 paid" },
   ),
+  thread(
+    uuid(960),
+    "signal",
+    { name: "Lena Fischer", address: "lena@example.com" },
+    "Attached is the signed statement of work for the Q1 rollout.",
+    [{ minutesAgo: 60 * 6, body: "Attached is the signed statement of work for the Q1 rollout." }],
+    { unread: 1, folder: "Clients", subject: "Signed SOW for Q1" },
+  ),
+  thread(
+    uuid(961),
+    "noise",
+    { name: "Northwind Air", address: "trips@example.com" },
+    "Your booking to Lisbon is confirmed: seat 14A, 18 March.",
+    [{ minutesAgo: 60 * 70, body: "Your booking to Lisbon is confirmed: seat 14A, 18 March." }],
+    { folder: "Travel/2026", subject: "Booking confirmed: Lisbon" },
+  ),
+  thread(
+    uuid(962),
+    "signal",
+    { name: "Theo Martin", address: "theo@example.net" },
+    "Pushed the sidebar branch, folders now fold with the arrow keys.",
+    [
+      {
+        minutesAgo: 60 * 2,
+        body: "Pushed the sidebar branch, folders now fold with the arrow keys.",
+      },
+    ],
+    {
+      unread: 2,
+      account: PERSONAL_MAIL_ACCOUNT,
+      folder: "Projects/Orbit",
+      subject: "Sidebar branch",
+    },
+  ),
 ];
 
-function inMailbox(entry: DemoThread, mailbox: Mailbox): boolean {
+function demoFolder(
+  account: MailAccountView_Serialize,
+  name: string,
+  role: MailFolderView_Serialize["role"] = null,
+  selectable = true,
+): MailFolderView_Serialize {
+  return { account_id: account.id, name, display: name, delimiter: "/", role, selectable };
+}
+
+const MAIL_FOLDERS: MailFolderView_Serialize[] = [
+  demoFolder(MAIL_ACCOUNT, "INBOX", "inbox"),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]", null, false),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]/All Mail", "archive"),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]/Drafts", "drafts"),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]/Sent Mail", "sent"),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]/Spam", "spam"),
+  demoFolder(MAIL_ACCOUNT, "[Gmail]/Trash", "trash"),
+  demoFolder(MAIL_ACCOUNT, "Clients"),
+  demoFolder(MAIL_ACCOUNT, "Receipts"),
+  demoFolder(MAIL_ACCOUNT, "Travel"),
+  demoFolder(MAIL_ACCOUNT, "Travel/2026"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "INBOX", "inbox"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Archive", "archive"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Drafts", "drafts"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Sent Messages", "sent"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Junk", "spam"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Deleted Messages", "trash"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Newsletters"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Projects"),
+  demoFolder(PERSONAL_MAIL_ACCOUNT, "Projects/Orbit"),
+];
+
+function inMailbox(entry: DemoThread, mailbox: Mailbox, folder: unknown): boolean {
+  const inInbox = !entry.archived && !entry.folder;
   switch (mailbox) {
     case "inbox":
-      return !entry.archived;
+      return inInbox;
     case "signal":
     case "noise":
-      return !entry.archived && entry.view.category === mailbox;
+      return inInbox && entry.view.category === mailbox;
     case "archive":
       return entry.archived;
     case "sent":
       return entry.messages.some((message) => message.outgoing);
-    case "trash":
+    case "folder":
+      return entry.folder === folder;
+    default:
       return false;
   }
 }
 
-function unreadCounts(): MailboxUnread[] {
-  const counts = new Map<string, MailboxUnread>();
+function unreadCounts(): MailUnread_Serialize[] {
+  const counts = new Map<string, MailUnread_Serialize>();
   for (const entry of THREADS.filter((candidate) => candidate.view.unread > 0)) {
-    const mailbox: Mailbox = entry.archived ? "archive" : entry.view.category;
-    const key = `${entry.accountId}:${mailbox}`;
-    const count = counts.get(key) ?? { account_id: entry.accountId, mailbox, unread: 0 };
+    const folder = entry.folder ?? (entry.archived ? "Archive" : "INBOX");
+    const role = entry.folder ? null : entry.archived ? "archive" : "inbox";
+    const category = role === "inbox" ? entry.view.category : null;
+    const key = `${entry.accountId}:${folder}:${category}`;
+    const count = counts.get(key) ?? {
+      account_id: entry.accountId,
+      folder,
+      role,
+      category,
+      unread: 0,
+    };
     counts.set(key, { ...count, unread: count.unread + 1 });
   }
   return [...counts.values()];
@@ -1557,12 +1641,15 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   mail_threads: (args) =>
     THREADS.filter(
       (entry) =>
-        inMailbox(entry, args.mailbox as Mailbox) &&
+        inMailbox(entry, args.mailbox as Mailbox, args.folder) &&
         (args.account == null || entry.accountId === args.account),
     )
       .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
       .map((entry) => entry.view),
   mail_unread_counts: unreadCounts,
+  mail_folders: () => MAIL_FOLDERS,
+  move_mail_thread: () => null,
+  set_mail_thread_seen: () => null,
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),

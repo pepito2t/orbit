@@ -1,23 +1,29 @@
-//! One sync pass for one account: send the changes made in Orbit, download new mail, then
-//! align read state and folders with what other devices did.
+//! One sync pass for one account, in two steps: first send the changes made in Orbit and
+//! download new inbox mail, then the other folders (so a slow folder never holds the inbox back).
+
+use std::collections::HashSet;
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
-    batches, classify, connect, fetch_batch, find_by_message_id, find_folders, gmail_noise,
-    is_gmail, list_messages, message_ids, move_message, normalize_subject, parse_message,
-    restore_to_inbox, set_flagged, set_seen, thread_key, trash_message, Category, Credential,
-    FetchedMessage, Folders, ImapSession, MailError, Security, ServerConfig,
+    batches, classify, connect, features, fetch_batch, find_by_message_id, find_folders,
+    gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject, parse_message,
+    set_flag, thread_key, transfer, uid_validity, Category, Credential, Features, FetchedMessage,
+    FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage, Removed, Security,
+    ServerConfig,
 };
 use orbit_store::mail::{
-    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, PendingAction, ServerState,
-    ACTION_ARCHIVE, ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE, ACTION_UNSTAR,
+    Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
+    Outcome, PendingAction, ServerState, ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
+    ACTION_UNSEEN, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT,
+    ROLE_TRASH,
 };
 use orbit_store::{Store, StoreError};
 
 /// Mail downloaded on the first sync of a folder: recent enough to be useful, small enough
-/// not to pull years of history.
+/// not to pull years of history. Gmail's All Mail holds the archive and every label.
 const FIRST_SYNC_INBOX: usize = 200;
-const FIRST_SYNC_SENT: usize = 50;
+const FIRST_SYNC_ALL_MAIL: usize = 200;
+const FIRST_SYNC_FOLDER: usize = 50;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
@@ -68,60 +74,178 @@ pub struct SyncOutcome {
     pub warning: Option<String>,
 }
 
+/// An open session after the inbox step, kept for the folders step.
+pub struct Connection {
+    session: ImapSession,
+    features: Features,
+    folders: Vec<MailFolder>,
+}
+
+/// Both steps; the worker runs them separately to do every account's inbox first.
+#[cfg(test)]
 pub async fn sync_account(
     store: &Store,
     account: &MailAccount,
     credential: &Credential,
 ) -> Result<SyncOutcome, SyncError> {
+    let (outcome, connection) = sync_inbox(store, account, credential, false).await?;
+    sync_folders(store, account, connection, false).await?;
+    Ok(outcome)
+}
+
+/// Connects, learns the folders, sends Orbit's changes, then downloads new inbox mail.
+/// `full_refresh` lists flags even where CONDSTORE says nothing changed.
+pub async fn sync_inbox(
+    store: &Store,
+    account: &MailAccount,
+    credential: &Credential,
+    full_refresh: bool,
+) -> Result<(SyncOutcome, Connection), SyncError> {
     let mut session = connect(&server_config(&account.imap, &account.username, credential)).await?;
-    let folders = find_folders(&mut session).await?;
-    let gmail = is_gmail(&mut session).await?;
-    for (role, name) in [("archive", &folders.archive), ("trash", &folders.trash)] {
-        if let Some(name) = name {
-            remember_folder(store, account.id, role, name).await?;
-        }
+    let features = features(&mut session).await?;
+    let folders = discover(store, &mut session, account, &features).await?;
+    let warning = send_pending(store, &mut session, account.id, &folders, &features).await?;
+    let mut fresh = Vec::new();
+    if let Some(inbox) = folders
+        .iter()
+        .find(|f| f.role.as_deref() == Some(ROLE_INBOX))
+    {
+        let window = FIRST_SYNC_INBOX;
+        fresh = sync_folder(
+            store,
+            &mut session,
+            account,
+            inbox,
+            &features,
+            window,
+            full_refresh,
+        )
+        .await?;
     }
-    let warning = send_pending(store, &mut session, account.id, &folders).await?;
-    let mut fresh =
-        sync_folder(store, &mut session, account, "inbox", &folders.inbox, gmail).await?;
-    if let Some(sent) = &folders.sent {
-        fresh.extend(sync_folder(store, &mut session, account, "sent", sent, gmail).await?);
+    let connection = Connection {
+        session,
+        features,
+        folders,
+    };
+    Ok((SyncOutcome { fresh, warning }, connection))
+}
+
+/// Every other folder: special ones first, then the user's. Gmail's labels are read from All
+/// Mail; only Spam and Trash, which All Mail leaves out, are listed on their own.
+pub async fn sync_folders(
+    store: &Store,
+    account: &MailAccount,
+    connection: Connection,
+    full_refresh: bool,
+) -> Result<(), SyncError> {
+    let Connection {
+        mut session,
+        features,
+        folders,
+    } = connection;
+    let order = |folder: &MailFolder| match folder.role.as_deref() {
+        Some(ROLE_SENT) => 0,
+        Some(ROLE_DRAFTS) => 1,
+        Some(ROLE_ARCHIVE) => 2,
+        Some(ROLE_JUNK) => 3,
+        Some(ROLE_TRASH) => 4,
+        _ => 5,
+    };
+    let mut others: Vec<&MailFolder> = folders
+        .iter()
+        .filter(|folder| folder.selectable && folder.role.as_deref() != Some(ROLE_INBOX))
+        .filter(|folder| {
+            !features.gmail
+                || matches!(
+                    folder.role.as_deref(),
+                    Some(ROLE_ARCHIVE | ROLE_JUNK | ROLE_TRASH)
+                )
+        })
+        .collect();
+    others.sort_by_key(|folder| order(folder));
+    for folder in others {
+        let window = if features.gmail && folder.role.as_deref() == Some(ROLE_ARCHIVE) {
+            FIRST_SYNC_ALL_MAIL
+        } else {
+            FIRST_SYNC_FOLDER
+        };
+        let synced = sync_folder(
+            store,
+            &mut session,
+            account,
+            folder,
+            &features,
+            window,
+            full_refresh,
+        )
+        .await;
+        match synced {
+            Ok(_) => {}
+            // Deleted or renamed since the listing: the next pass lists folders again.
+            Err(SyncError::Mail(error)) if error.is_refused() => {
+                tracing::warn!(%error, "mail folder skipped");
+            }
+            Err(error) => return Err(error),
+        }
     }
     if let Err(error) = session.logout().await {
         tracing::debug!(%error, "IMAP logout failed");
     }
-    Ok(SyncOutcome { fresh, warning })
-}
-
-/// Folders only used as move targets: their name is needed, not a download cursor.
-async fn remember_folder(
-    store: &Store,
-    account: Uuid,
-    role: &str,
-    name: &str,
-) -> Result<(), StoreError> {
-    if store
-        .mail()
-        .folder(account, role)
-        .await?
-        .is_none_or(|cursor| cursor.name != name)
-    {
-        let cursor = FolderCursor {
-            name: name.to_owned(),
-            uid_validity: 0,
-            last_uid: 0,
-        };
-        store.mail().set_folder(account, role, &cursor).await?;
-    }
     Ok(())
 }
 
+/// Lists the account's folders and records them. A server without an archive folder gets one
+/// named "Archive", as other mail apps do, so archiving can reach the server.
+async fn discover(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    features: &Features,
+) -> Result<Vec<MailFolder>, SyncError> {
+    let mut remote = find_folders(session).await?;
+    let has_archive = remote
+        .iter()
+        .any(|folder| folder.role == Some(FolderRole::Archive));
+    if !features.gmail && !has_archive {
+        match session.create("Archive").await {
+            Ok(()) => remote = find_folders(session).await?,
+            Err(error) => tracing::warn!(%error, "no Archive folder, and none could be made"),
+        }
+    }
+    let folders: Vec<MailFolder> = remote
+        .into_iter()
+        .map(|folder| MailFolder {
+            name: folder.name,
+            display: folder.display,
+            delimiter: folder.delimiter,
+            role: folder.role.map(|role| role.as_str().to_owned()),
+            selectable: folder.selectable,
+            cursor: FolderCursor::default(),
+        })
+        .collect();
+    store.mail().set_folders(account.id, &folders).await?;
+    Ok(store.mail().folders(account.id).await?)
+}
+
+/// The message's UID in `folder`: the stored one while the folder keeps the UIDVALIDITY it
+/// was stored under (else it may name another message), otherwise found by Message-ID.
 async fn uid_of(
     session: &mut ImapSession,
     action: &PendingAction,
     folder: &str,
+    folders: &[MailFolder],
 ) -> Result<Option<u32>, MailError> {
-    match (action.uid, &action.message_id) {
+    let stored_validity = folders
+        .iter()
+        .find(|known| known.name == folder)
+        .map_or(0, |known| known.cursor.uid_validity);
+    let trusted = match action.uid {
+        Some(uid) if stored_validity != 0 => {
+            (uid_validity(session, folder).await? == stored_validity).then_some(uid)
+        }
+        _ => None,
+    };
+    match (trusted, &action.message_id) {
         (Some(uid), _) => Ok(Some(uid)),
         (None, Some(message_id)) => find_by_message_id(session, folder, message_id).await,
         (None, None) => Ok(None),
@@ -129,33 +253,38 @@ async fn uid_of(
 }
 
 /// Sends the changes made in Orbit since the last pass. An action that can no longer apply
-/// (message gone, folder renamed or deleted, no Archive folder, server without MOVE) is dropped;
-/// a network error stops the pass so the action is retried next time.
+/// (message gone, folder renamed or deleted, server without MOVE) is dropped; a network error
+/// stops the pass so the action is retried next time.
 async fn send_pending(
     store: &Store,
     session: &mut ImapSession,
     account: Uuid,
-    folders: &Folders,
+    folders: &[MailFolder],
+    features: &Features,
 ) -> Result<Option<String>, SyncError> {
     let mut warning = None;
     let mut after = 0;
     while let Some(action) = store.mail().next_pending(account, after).await? {
         after = action.id;
-        // Archived from another device: Orbit does not know where it went; Archive is likeliest.
-        let folder = action.folder.clone().or_else(|| {
-            (action.action == ACTION_UNARCHIVE)
-                .then(|| folders.archive.clone())
-                .flatten()
-        });
-        let Some(folder) = folder else {
-            store.mail().finish_pending(&action, None).await?;
+        let Some(folder) = action.folder.clone() else {
+            store
+                .mail()
+                .finish_pending(&action, Outcome::Dropped)
+                .await?;
             continue;
         };
-        match apply(session, &action, &folder, folders, &mut warning).await {
-            Ok(moved_to) => store.mail().finish_pending(&action, moved_to).await?,
+        match apply(session, &action, &folder, folders, features).await {
+            Ok(outcome) => store.mail().finish_pending(&action, outcome).await?,
             Err(error) if error.is_refused() || matches!(error, MailError::Unsupported(_)) => {
                 tracing::warn!(%error, action = %action.action, "mail action dropped");
-                store.mail().finish_pending(&action, None).await?;
+                if action.action == ACTION_MOVE {
+                    warning =
+                        Some("The server refused to move a message: it stays where it was.".into());
+                }
+                store
+                    .mail()
+                    .finish_pending(&action, Outcome::Dropped)
+                    .await?;
             }
             Err(error) => return Err(error.into()),
         }
@@ -163,128 +292,137 @@ async fn send_pending(
     Ok(warning)
 }
 
-/// Applies one action on the server. Returns the folder the message moved to, if it moved.
-async fn apply<'a>(
+/// Applies one action on the server.
+async fn apply(
     session: &mut ImapSession,
     action: &PendingAction,
     folder: &str,
-    folders: &'a Folders,
-    warning: &mut Option<String>,
-) -> Result<Option<&'a str>, MailError> {
-    let target = match action.action.as_str() {
-        ACTION_ARCHIVE => folders.archive.as_deref(),
-        ACTION_UNARCHIVE => Some(folders.inbox.as_str()),
-        ACTION_TRASH => folders.trash.as_deref(),
-        _ => None,
+    folders: &[MailFolder],
+    features: &Features,
+) -> Result<Outcome, MailError> {
+    let Some(uid) = uid_of(session, action, folder, folders).await? else {
+        return Ok(Outcome::Dropped);
     };
-    match (action.action.as_str(), target) {
-        (ACTION_SEEN, _) => match uid_of(session, action, folder).await? {
-            Some(uid) => set_seen(session, folder, uid, true).await.map(|()| None),
-            None => Ok(None),
-        },
-        (ACTION_STAR | ACTION_UNSTAR, _) => match uid_of(session, action, folder).await? {
-            Some(uid) => set_flagged(session, folder, uid, action.action == ACTION_STAR)
-                .await
-                .map(|()| None),
-            None => Ok(None),
-        },
-        (ACTION_TRASH, Some(target)) => match uid_of(session, action, folder).await? {
-            Some(uid) => trash_message(session, folder, uid, target)
-                .await
-                .map(|()| Some(target)),
-            None => Ok(None),
-        },
-        (ACTION_TRASH, None) => {
-            *warning = Some("No Trash folder on the server: deleted in Orbit only.".into());
-            Ok(None)
+    let flag = |flag, on| (flag, on);
+    let (flag, on) = match action.action.as_str() {
+        ACTION_SEEN => flag(MailFlag::Seen, true),
+        ACTION_UNSEEN => flag(MailFlag::Seen, false),
+        ACTION_STAR => flag(MailFlag::Flagged, true),
+        ACTION_UNSTAR => flag(MailFlag::Flagged, false),
+        ACTION_ANSWERED => flag(MailFlag::Answered, true),
+        ACTION_MOVE => {
+            let Some(target) = action.target.as_deref() else {
+                return Ok(Outcome::Dropped);
+            };
+            let role_of = |name: &str| {
+                folders
+                    .iter()
+                    .find(|known| known.name == name)
+                    .and_then(|known| known.role.as_deref())
+            };
+            let copy = features.gmail && gmail_copies(role_of(folder), role_of(target));
+            transfer(session, folder, uid, target, copy).await?;
+            let into_bin = matches!(role_of(target), Some(ROLE_TRASH | ROLE_JUNK));
+            return Ok(Outcome::Done {
+                keep_source: copy && !into_bin,
+            });
         }
-        (ACTION_ARCHIVE, Some(target)) => match uid_of(session, action, folder).await? {
-            Some(uid) => move_message(session, folder, uid, target)
-                .await
-                .map(|()| Some(target)),
-            None => Ok(None),
-        },
-        (ACTION_UNARCHIVE, Some(target)) => match uid_of(session, action, folder).await? {
-            Some(uid) => restore_to_inbox(session, folder, uid, target)
-                .await
-                .map(|()| Some(target)),
-            None => Ok(None),
-        },
-        (ACTION_ARCHIVE, None) => {
-            *warning = Some("No Archive folder on the server: archived in Orbit only.".into());
-            Ok(None)
+        other => {
+            tracing::warn!(action = other, "mail action dropped: unknown");
+            return Ok(Outcome::Dropped);
         }
-        (other, _) => {
-            tracing::warn!(action = other, "mail action dropped: nowhere to apply it");
-            Ok(None)
-        }
-    }
+    };
+    set_flag(session, folder, uid, flag, on).await?;
+    Ok(Outcome::Done { keep_source: true })
 }
 
+/// Downloads what is new in one folder and aligns what is stored with the server.
 async fn sync_folder(
     store: &Store,
     session: &mut ImapSession,
     account: &MailAccount,
-    role: &str,
-    name: &str,
-    gmail: bool,
+    folder: &MailFolder,
+    features: &Features,
+    window: usize,
+    full_refresh: bool,
 ) -> Result<Vec<NewMail>, SyncError> {
-    let mut cursor = store
-        .mail()
-        .folder(account.id, role)
-        .await?
-        .filter(|cursor| cursor.name == name);
-    let from = match &cursor {
-        Some(cursor) => {
-            let next = cursor.last_uid.saturating_add(1);
-            store
-                .mail()
-                .oldest_uid(account.id, name)
-                .await?
-                .map_or(next, |oldest| oldest.min(next))
-        }
-        None => 1,
+    let name = folder.name.as_str();
+    let role = folder.role.as_deref();
+    let cursor = folder.cursor;
+    let known = FolderState {
+        uid_validity: cursor.uid_validity,
+        last_uid: cursor.last_uid,
+        highest_modseq: if full_refresh {
+            0
+        } else {
+            cursor.highest_modseq
+        },
+        uid_next: cursor.uid_next,
+        message_count: cursor.message_count,
     };
-    let (mut validity, mut listed) = list_messages(session, name, from, gmail).await?;
-    let mut from = from;
-    if cursor
-        .as_ref()
-        .is_some_and(|cursor| cursor.uid_validity != validity)
-    {
-        // The server renumbered the folder: start over; stored messages are matched by
-        // Message-ID instead of being downloaded twice.
-        store.mail().forget_uids(account.id, name).await?;
-        cursor = None;
-        from = 1;
-        (validity, listed) = list_messages(session, name, 1, gmail).await?;
-        let uids: Vec<u32> = listed.iter().map(|message| message.uid).collect();
-        // shortcut: the whole folder in one pass, inside its 3-minute limit; save progress per
-        // batch if a huge mailbox keeps timing out here.
+    let next = cursor.last_uid.saturating_add(1);
+    let from = store
+        .mail()
+        .oldest_uid(account.id, name)
+        .await?
+        .map_or(next, |oldest| oldest.min(next));
+    let first_window = u32::try_from(window).unwrap_or(u32::MAX);
+    let Some(listing) = list_changes(session, name, &known, from, features, first_window).await?
+    else {
+        return Ok(Vec::new());
+    };
+    let validity = listing.state.uid_validity;
+    let renumbered = cursor.uid_validity != 0 && cursor.uid_validity != validity;
+    if renumbered {
+        // Stored messages are found again by Message-ID instead of being downloaded twice.
+        // shortcut: the whole folder in one pass, inside the pass's time limit; save progress
+        // per batch if a huge mailbox keeps timing out here.
+        let uids: Vec<u32> = listing.messages.iter().map(|message| message.uid).collect();
         let found = message_ids(session, name, &uids).await?;
-        store.mail().attach_uids(account.id, name, &found).await?;
+        store.mail().rebind_folder(account.id, name, &found).await?;
     }
-    let first_sync = cursor.is_none();
-    let last_uid = cursor.as_ref().map_or(0, |cursor| cursor.last_uid);
-    let mut new: Vec<_> = listed
+    let first_sync = cursor.uid_validity == 0 || renumbered;
+    let last_uid = if first_sync { 0 } else { cursor.last_uid };
+    let mut new: Vec<RemoteMessage> = listing
+        .messages
         .iter()
         .filter(|message| message.uid > last_uid)
         .cloned()
         .collect();
     if first_sync {
-        let window = if role == "inbox" {
-            FIRST_SYNC_INBOX
-        } else {
-            FIRST_SYNC_SENT
-        };
         new = new.split_off(new.len().saturating_sub(window));
     }
-
+    let is_inbox = role == Some(ROLE_INBOX);
     let mut fresh = Vec::new();
+    if !new.is_empty() {
+        // Mail already stored from another folder is recorded here, not downloaded again.
+        let uids: Vec<u32> = new.iter().map(|message| message.uid).collect();
+        let ids = message_ids(session, name, &uids).await?;
+        let attached = store.mail().attach_uids(account.id, name, &ids).await?;
+        if is_inbox && features.gmail {
+            let arrived: Vec<Attached> = attached.iter().filter(|a| a.arrived).copied().collect();
+            let found = arrived_in_inbox(store, session, account, name, &arrived).await?;
+            if !first_sync {
+                fresh.extend(found);
+            }
+        }
+        let stored: HashSet<u32> = attached.iter().map(|found| found.uid).collect();
+        new.retain(|message| !stored.contains(&message.uid));
+    }
+
     let mut progress = last_uid;
+    // Listed but returned without content: the cursor stays below the first one.
+    let mut missing: Vec<u32> = Vec::new();
+    let below_missing = |uid: u32, missing: &[u32]| {
+        missing
+            .iter()
+            .min()
+            .map_or(uid, |first| uid.min(first.saturating_sub(1)))
+    };
     for batch in batches(&new) {
-        let downloaded = fetch_batch(session, name, &batch, gmail).await?;
+        let downloaded = fetch_batch(session, name, &batch, features.gmail).await?;
         // Gmail's own sorting (Promotions, Social…) decides Signal / Noise in the inbox.
-        let noise = if gmail && role == "inbox" {
+        let noise = if features.gmail && is_inbox {
             let uids: Vec<u32> = batch.iter().map(|message| message.uid).collect();
             Some(gmail_noise(session, name, &uids).await?)
         } else {
@@ -292,9 +430,15 @@ async fn sync_folder(
         };
         if downloaded.len() < batch.len() {
             tracing::warn!(
-                folder = name,
                 missing = batch.len() - downloaded.len(),
-                "listed messages came back without content and were skipped"
+                "listed messages came back without content: retried next pass"
+            );
+            let returned: HashSet<u32> = downloaded.iter().map(|message| message.uid).collect();
+            missing.extend(
+                batch
+                    .iter()
+                    .map(|message| message.uid)
+                    .filter(|uid| !returned.contains(uid)),
             );
         }
         for fetched in downloaded {
@@ -309,21 +453,23 @@ async fn sync_folder(
             if let Some(found) =
                 store_message(store, account, role, name, fetched, gmail_category).await?
             {
-                if role == "inbox" && !first_sync {
+                if is_inbox && !first_sync {
                     fresh.push(found);
                 }
             }
             progress = progress.max(uid);
         }
+        // Progress only: the folder's change markers are saved once everything is in.
         let saved = FolderCursor {
-            name: name.to_owned(),
             uid_validity: validity,
-            last_uid: progress,
+            last_uid: below_missing(progress, &missing).max(last_uid),
+            ..FolderCursor::default()
         };
-        store.mail().set_folder(account.id, role, &saved).await?;
+        store.mail().save_cursor(account.id, name, &saved).await?;
     }
 
-    let flags: Vec<ServerState> = listed
+    let states: Vec<ServerState> = listing
+        .messages
         .iter()
         .map(|message| ServerState {
             uid: message.uid,
@@ -332,23 +478,102 @@ async fn sync_folder(
             labels: message.labels.clone(),
         })
         .collect();
+    let gone = match &listing.removed {
+        Removed::Unlisted { from_uid } => Gone::Unlisted {
+            from_uid: *from_uid,
+        },
+        Removed::Vanished(uids) => Gone::Vanished(uids),
+    };
     store
         .mail()
-        .reconcile(account.id, name, from, &flags, role == "inbox")
+        .reconcile(account.id, name, &states, gone)
         .await?;
-    let newest = listed
+    let newest = listing
+        .messages
         .iter()
         .map(|message| message.uid)
         .max()
         .unwrap_or(0)
         .max(progress);
+    let newest = below_missing(newest, &missing).max(last_uid);
     let saved = FolderCursor {
-        name: name.to_owned(),
         uid_validity: validity,
         last_uid: newest,
+        highest_modseq: listing.state.highest_modseq,
+        uid_next: listing.state.uid_next,
+        message_count: listing.state.message_count,
     };
-    store.mail().set_folder(account.id, role, &saved).await?;
+    store.mail().save_cursor(account.id, name, &saved).await?;
     Ok(fresh)
+}
+
+/// Gmail mail that All Mail listed before INBOX did: once in the inbox, Gmail's category
+/// sorts its conversation and it is announced like any new inbox mail.
+async fn arrived_in_inbox(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    folder: &str,
+    arrived: &[Attached],
+) -> Result<Vec<NewMail>, SyncError> {
+    if arrived.is_empty() {
+        return Ok(Vec::new());
+    }
+    let uids: Vec<u32> = arrived.iter().map(|found| found.uid).collect();
+    let noise = gmail_noise(session, folder, &uids).await?;
+    let mut fresh = Vec::new();
+    for found in arrived {
+        let mail = store.mail().message(found.message).await?;
+        let category = match store.mail().sender_rule(&mail.from.address).await? {
+            Some(rule) => Some(rule),
+            None => noise
+                .contains(&found.uid)
+                .then(|| Category::Noise.as_str().to_owned()),
+        };
+        if let Some(category) = &category {
+            store
+                .mail()
+                .sort_from_inbox(found.message, category)
+                .await?;
+        }
+        if mail.seen || mail.outgoing || mail.sent_at <= account.created_at {
+            continue;
+        }
+        let important = store
+            .mail()
+            .thread_category(mail.thread_id)
+            .await?
+            .as_deref()
+            == Some(Category::Signal.as_str());
+        fresh.push(NewMail {
+            thread_id: mail.thread_id,
+            message_id: mail.id,
+            account_id: account.id,
+            from: mail
+                .from
+                .name
+                .clone()
+                .unwrap_or_else(|| mail.from.address.clone()),
+            from_address: mail.from.address.to_lowercase(),
+            direct: mail
+                .to
+                .iter()
+                .any(|to| to.address.eq_ignore_ascii_case(&account.email)),
+            subject: mail.subject,
+            important,
+        });
+    }
+    Ok(fresh)
+}
+
+/// What a reply to this message must reference. A message with In-Reply-To but no References
+/// counts its parent as its references (RFC 5322 §3.6.4), so replies stay in the thread.
+fn references_of(parsed: &orbit_mail::ParsedMessage) -> Vec<String> {
+    if parsed.references.is_empty() {
+        parsed.in_reply_to.iter().cloned().collect()
+    } else {
+        parsed.references.clone()
+    }
 }
 
 fn address(parsed: &orbit_mail::Address) -> MailAddress {
@@ -363,20 +588,26 @@ fn address(parsed: &orbit_mail::Address) -> MailAddress {
 async fn store_message(
     store: &Store,
     account: &MailAccount,
-    role: &str,
+    role: Option<&str>,
     folder: &str,
     fetched: FetchedMessage,
     gmail_category: Option<Category>,
 ) -> Result<Option<NewMail>, SyncError> {
     let Some(parsed) = parse_message(&fetched.raw) else {
-        tracing::warn!(uid = fetched.uid, folder, "unreadable message skipped");
+        tracing::warn!(uid = fetched.uid, "unreadable message skipped");
         return Ok(None);
     };
     let from = parsed.from.as_ref().map(address).unwrap_or(MailAddress {
         name: None,
         address: String::new(),
     });
-    let outgoing = role == "sent" || from.address.eq_ignore_ascii_case(&account.email);
+    let draft = role == Some(ROLE_DRAFTS)
+        || fetched
+            .labels
+            .as_ref()
+            .is_some_and(|labels| labels.iter().any(|label| label == "\\Draft"));
+    let outgoing =
+        draft || role == Some(ROLE_SENT) || from.address.eq_ignore_ascii_case(&account.email);
     // The user's rule for this sender wins, then Gmail's category or the header heuristics.
     // (A conversation the user wrote in stays Signal: the store enforces that.)
     let category = match store.mail().sender_rule(&from.address).await? {
@@ -404,13 +635,14 @@ async fn store_message(
         reply_to: parsed.reply_to.iter().map(address).collect(),
         to: parsed.to.iter().map(address).collect(),
         cc: parsed.cc.iter().map(address).collect(),
-        references: parsed.references.clone(),
+        references: references_of(&parsed),
         sent_at,
         body: parsed.text.clone(),
         attachments: parsed.attachment_names.clone(),
         truncated: fetched.truncated,
         seen: fetched.seen || outgoing,
         outgoing,
+        draft,
         category: category.clone(),
         flagged: fetched.flagged,
         labels: fetched.labels.clone().unwrap_or_default(),
@@ -443,7 +675,17 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use orbit_mail::{build_message, send, Address, Outgoing};
+    use orbit_mail::{build_message, list_messages, move_message, send, Address, Outgoing};
+
+    async fn archive_of(session: &mut ImapSession) -> String {
+        find_folders(session)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|folder| folder.role == Some(FolderRole::Archive))
+            .unwrap()
+            .name
+    }
 
     fn secret() -> Credential {
         Credential::Password("secret".into())
@@ -542,6 +784,7 @@ mod tests {
             truncated: false,
             seen: true,
             outgoing: false,
+            draft: false,
             category: "signal".into(),
             flagged: false,
             labels: Vec::new(),
@@ -571,7 +814,7 @@ mod tests {
         let config = server_config(&account.imap, &account.username, &secret());
         let mut admin = connect(&config).await.unwrap();
         admin.create("Archive").await.ok();
-        let archive = find_folders(&mut admin).await.unwrap().archive.unwrap();
+        let archive = archive_of(&mut admin).await;
 
         let subject = format!("Étoile {run}");
         deliver("alice@orbit.test", &subject).await;
@@ -631,7 +874,7 @@ mod tests {
         admin.create("[Gmail]/Sent Mail").await.ok();
         admin.create("Trash").await.ok();
         // Another test may have made an "Archive" folder: use whichever Orbit picks.
-        let archive_folder = find_folders(&mut admin).await.unwrap().archive.unwrap();
+        let archive_folder = archive_of(&mut admin).await;
 
         deliver("bob@orbit.test", &format!("Budget {run}")).await;
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -691,7 +934,9 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        set_seen(&mut admin, "INBOX", uid, true).await.unwrap();
+        set_flag(&mut admin, "INBOX", uid, MailFlag::Seen, true)
+            .await
+            .unwrap();
         sync_account(&store, &account, &secret()).await.unwrap();
         assert!(!store.unread_ids().await.unwrap().contains(&relance));
 
@@ -741,5 +986,333 @@ mod tests {
             .unwrap()
             .is_some());
         admin.logout().await.ok();
+    }
+}
+
+#[cfg(test)]
+mod fake_server_tests {
+    //! Whole passes against `orbit_mail::fake_server`: no container needed.
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use orbit_mail::fake_server::{message, FakeServer};
+    use orbit_store::mail::{Mailbox, Place};
+
+    const ME: &str = "me@orbit.test";
+
+    async fn account_on(server: &FakeServer) -> (Store, MailAccount) {
+        let store = Store::in_memory().await.unwrap();
+        let local = Endpoint {
+            host: "127.0.0.1".into(),
+            port: server.port,
+            security: "plain".into(),
+        };
+        let account = MailAccount {
+            id: Uuid::now_v7(),
+            name: "Me".into(),
+            email: ME.into(),
+            username: ME.into(),
+            imap: local.clone(),
+            smtp: local,
+            created_at: OffsetDateTime::UNIX_EPOCH,
+            last_sync_at: None,
+            last_error: None,
+            auth: "password".into(),
+            avatar: None,
+            scopes: String::new(),
+            provider: "imap".into(),
+            has_mail: true,
+            caldav: None,
+        };
+        store.mail().add_account(&account).await.unwrap();
+        (store, account)
+    }
+
+    fn secret() -> Credential {
+        Credential::Password("secret".into())
+    }
+
+    fn mail(id: &str, from: &str, subject: &str) -> Vec<u8> {
+        message(id, from, ME, subject)
+    }
+
+    async fn titles(store: &Store, mailbox: Mailbox, folder: Option<&str>) -> Vec<String> {
+        let mut titles: Vec<String> = store
+            .mail()
+            .mailbox_threads(mailbox, None, folder, 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|thread| thread.subject)
+            .collect();
+        titles.sort();
+        titles
+    }
+
+    fn downloads(server: &FakeServer) -> usize {
+        server
+            .commands()
+            .iter()
+            .filter(|command| command.contains("BODY.PEEK[]"))
+            .count()
+    }
+
+    async fn dovecot() -> FakeServer {
+        let server = FakeServer::start(&["MOVE", "UIDPLUS", "CONDSTORE"]).await;
+        for (name, attributes) in [
+            ("Sent", &["\\Sent"][..]),
+            ("Drafts", &["\\Drafts"]),
+            ("Archive", &["\\Archive"]),
+            ("Junk", &["\\Junk"]),
+            ("Trash", &["\\Trash"]),
+            ("Projects", &[]),
+        ] {
+            server.add_folder(name, attributes);
+        }
+        server
+    }
+
+    #[tokio::test]
+    async fn every_folder_syncs_without_pulling_mail_into_the_inbox() {
+        let server = dovecot().await;
+        let budget = server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        server.deliver("Junk", &mail("s@x", "win@spam.biz", "You won"), &[], &[]);
+        server.deliver("Trash", &mail("t@x", "old@x.ch", "Old"), &["\\Seen"], &[]);
+        server.deliver(
+            "Archive",
+            &mail("r@x", "ana@x.ch", "Archived"),
+            &["\\Seen"],
+            &[],
+        );
+        server.deliver("Projects", &mail("p@x", "leo@x.ch", "Plan"), &[], &[]);
+        server.deliver("Sent", &mail("o@x", ME, "Sent by me"), &["\\Seen"], &[]);
+        server.deliver(
+            "Drafts",
+            &mail("d@x", ME, "Unfinished"),
+            &["\\Seen", "\\Draft"],
+            &[],
+        );
+        let (store, account) = account_on(&server).await;
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Budget"]);
+        assert_eq!(titles(&store, Mailbox::Junk, None).await, ["You won"]);
+        assert_eq!(titles(&store, Mailbox::Trash, None).await, ["Old"]);
+        assert_eq!(titles(&store, Mailbox::Archive, None).await, ["Archived"]);
+        assert_eq!(
+            titles(&store, Mailbox::Folder, Some("Projects")).await,
+            ["Plan"]
+        );
+        assert_eq!(titles(&store, Mailbox::Sent, None).await, ["Sent by me"]);
+        assert_eq!(titles(&store, Mailbox::Drafts, None).await, ["Unfinished"]);
+        assert_eq!(
+            store.mail().unread_threads("signal").await.unwrap(),
+            1,
+            "unread spam and unread folders stay out of the badge"
+        );
+
+        // Nothing new: nothing downloaded, and CONDSTORE skips the unchanged folders.
+        server.clear_commands();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(downloads(&server), 0);
+        assert!(server
+            .commands()
+            .iter()
+            .all(|c| !c.starts_with("UID FETCH")));
+
+        // Filed in Projects from another device: recognised by Message-ID, not downloaded again.
+        server.move_to("INBOX", budget, "Projects");
+        let spam = server.deliver("Junk", &mail("s2@x", "win@spam.biz", "Won again"), &[], &[]);
+        let fresh = server.deliver("INBOX", &mail("n@x", "camille@x.ch", "Next"), &[], &[]);
+        server.clear_commands();
+        let outcome = sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(downloads(&server), 2, "only the two new messages");
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Next"]);
+        assert_eq!(
+            titles(&store, Mailbox::Folder, Some("Projects")).await,
+            ["Budget", "Plan"]
+        );
+        let announced: Vec<&str> = outcome.fresh.iter().map(|m| m.subject.as_str()).collect();
+        assert_eq!(announced, ["Next"], "spam is never announced");
+        assert!(spam > 0 && fresh > 0);
+    }
+
+    #[tokio::test]
+    async fn actions_in_orbit_reach_the_server() {
+        let server = dovecot().await;
+        let raw = mail("a@x", "camille@x.ch", "Budget");
+        server.deliver("INBOX", &raw, &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let at = |folder: &str| server.find(folder, "a@x");
+
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+        store
+            .mail()
+            .move_thread(
+                thread,
+                Some(Place::Role(ROLE_INBOX)),
+                Place::Folder("Projects"),
+            )
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(at("INBOX").is_empty());
+        let uid = at("Projects")[0];
+        assert!(server
+            .flags("Projects", uid)
+            .contains(&"\\Flagged".to_owned()));
+        assert_eq!(
+            titles(&store, Mailbox::Folder, Some("Projects")).await,
+            ["Budget"]
+        );
+
+        // Spam, then not spam, then trash and restore: each lands on the server.
+        let spam = Some(Place::Folder("Projects"));
+        store
+            .mail()
+            .move_thread(thread, spam, Place::Role(ROLE_JUNK))
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(at("Junk").len(), 1);
+        store
+            .mail()
+            .move_thread(
+                thread,
+                Some(Place::Role(ROLE_JUNK)),
+                Place::Role(ROLE_INBOX),
+            )
+            .await
+            .unwrap();
+        store.mail().trash_thread(thread).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(
+            at("Trash").len(),
+            1,
+            "not spam then trash: one move straight to Trash"
+        );
+        assert!(at("Junk").is_empty());
+        store.mail().untrash_thread(thread).await.unwrap();
+        store.mail().set_thread_seen(thread, false).await.unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let back = at("INBOX");
+        assert_eq!(back.len(), 1, "restored from the server's trash");
+        assert!(!server
+            .flags("INBOX", back[0])
+            .contains(&"\\Seen".to_owned()));
+        assert_eq!(titles(&store, Mailbox::Inbox, None).await, ["Budget"]);
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_server_without_an_archive_folder_gets_one() {
+        let server = FakeServer::start(&["MOVE"]).await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        store
+            .mail()
+            .set_thread_archived(thread, true)
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Archive", "a@x").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn gmail_labels_come_from_all_mail_and_mail_never_leaves_it() {
+        let server = FakeServer::start(&["X-GM-EXT-1", "MOVE", "UIDPLUS", "CONDSTORE"]).await;
+        for (name, attributes) in [
+            ("[Gmail]", &["\\Noselect", "\\HasChildren"][..]),
+            ("[Gmail]/All Mail", &["\\All"]),
+            ("[Gmail]/Sent Mail", &["\\Sent"]),
+            ("[Gmail]/Drafts", &["\\Drafts"]),
+            ("[Gmail]/Spam", &["\\Junk"]),
+            ("[Gmail]/Trash", &["\\Trash"]),
+            ("[Gmail]/Starred", &["\\Flagged"]),
+            ("[Gmail]/Important", &["\\Important"]),
+            ("Clients", &[]),
+        ] {
+            server.add_folder(name, attributes);
+        }
+        let inbox = mail("a@x", "camille@x.ch", "Offer");
+        server.deliver("INBOX", &inbox, &[], &["\\Inbox", "Clients"]);
+        server.deliver("[Gmail]/All Mail", &inbox, &[], &["\\Inbox", "Clients"]);
+        let archived = mail("b@x", "ana@x.ch", "Invoice");
+        server.deliver("[Gmail]/All Mail", &archived, &["\\Seen"], &["Clients"]);
+        let sent = mail("c@x", ME, "My answer");
+        server.deliver("[Gmail]/All Mail", &sent, &["\\Seen"], &["\\Sent"]);
+        let (store, account) = account_on(&server).await;
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(
+            downloads(&server),
+            2,
+            "All Mail's copy of inbox mail is not downloaded"
+        );
+        assert_eq!(
+            titles(&store, Mailbox::Folder, Some("Clients")).await,
+            ["Invoice", "Offer"]
+        );
+        assert_eq!(
+            titles(&store, Mailbox::Archive, None).await,
+            ["Invoice", "My answer"]
+        );
+        assert_eq!(titles(&store, Mailbox::Sent, None).await, ["My answer"]);
+        let selected: Vec<String> = server
+            .commands()
+            .into_iter()
+            .filter(|c| c.starts_with("SELECT"))
+            .collect();
+        assert!(
+            selected
+                .iter()
+                .all(|c| !c.contains("Clients") && !c.contains("Sent Mail")),
+            "labels are read from All Mail, not downloaded folder by folder: {selected:?}"
+        );
+
+        let invoice = store
+            .mail()
+            .mailbox_threads(Mailbox::Archive, None, None, 5)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|thread| thread.subject == "Invoice")
+            .unwrap()
+            .id;
+        server.clear_commands();
+        store
+            .mail()
+            .set_thread_archived(invoice, false)
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let commands = server.commands();
+        assert!(commands
+            .iter()
+            .any(|c| c.starts_with("UID COPY") && c.contains("INBOX")));
+        for forbidden in ["MOVE", "EXPUNGE", "Deleted"] {
+            assert!(
+                commands.iter().all(|c| !c.contains(forbidden)),
+                "{forbidden} sent to Gmail: {commands:?}"
+            );
+        }
+        assert_eq!(
+            titles(&store, Mailbox::Inbox, None).await,
+            ["Invoice", "Offer"]
+        );
     }
 }

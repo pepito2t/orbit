@@ -51,6 +51,7 @@ tauri-plugin-opener = "=2.7.3"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 
 [dev-dependencies]
+orbit-mail = { path = "../../../crates/orbit-mail", features = ["fake-server"] }
 tauri = { workspace = true, features = ["test"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 

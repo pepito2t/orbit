@@ -8,6 +8,18 @@
 - A vault's first download resumes after an interruption instead of leaving notes behind.
 - Saving a doc no longer overwrites a version that arrived from another device meanwhile; incoming docs are merged into the local copy.
 
+## Mail: every server folder, Gmail labels, move to and spam
+
+Try it:
+
+1. Open Mail (`g m`) after a sync: each account now lists its real folders — Inbox, Drafts, Sent, Archive (All Mail on Gmail), Spam and Trash, then your own folders and Gmail labels as a tree, with unread counts. In the sidebar (`b`), `←` / `→` fold and unfold a folder with subfolders, and Orbit remembers it. "All accounts" works as before.
+2. Mail that arrives in Spam stays there: it never reaches Important, the inbox counts, the rail badge or a notification. Mail in Trash or Archive does not come back to the inbox either, unless it is moved back.
+3. Select a conversation and press `v`: "Move to…" lists the account's folders; type to filter, `Enter` moves it. `!` marks it as spam (in Spam: not spam, back to the inbox), `u` marks it read or unread. Each move can be undone (`⌘Z`), and goes to the server at the next sync (offline too).
+4. In Trash or Spam, `e` puts the conversation back in the inbox — also after the server has emptied it into its Trash. `#` from a folder, then undo, puts it back in that folder.
+5. Open Drafts and press `Enter` on one: it opens in the composer with its recipients and text. Send it and the server's draft goes to Trash.
+6. Star, read, archive or move a message on your phone: Orbit follows at the next sync. On servers with CONDSTORE / QRESYNC (Fastmail, Dovecot…), folders that did not change are skipped and only changes are fetched.
+
+Each folder downloads its newest 50 messages the first time (200 for the inbox and Gmail's All Mail); older mail is not fetched. Gmail labels come from All Mail, so a message with three labels is downloaded once. A conversation only you wrote in now shows in Sent, not in the inbox (ADR 0030).
 ## Security fixes
 
 - Workflows: every action is pinned to a commit SHA (Dependabot keeps them current) and release checkouts drop the job token. The site uploads and deploys in two jobs, so the deploy no longer looks for the artifact in the same instant it was uploaded.

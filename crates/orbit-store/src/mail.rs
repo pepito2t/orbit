@@ -1,4 +1,5 @@
-//! Mail storage: accounts, sync cursors, threads (as blocks) and messages.
+//! Mail storage: accounts, folders and their sync cursors, threads (as blocks), messages and
+//! where each message is on the server (one membership per folder or Gmail label).
 //! Network work lives in `orbit-mail`; this module only records what it found.
 
 use std::collections::{HashMap, HashSet};
@@ -52,11 +53,38 @@ pub struct CalDavLink {
     pub addresses: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+pub const ROLE_INBOX: &str = "inbox";
+pub const ROLE_SENT: &str = "sent";
+pub const ROLE_DRAFTS: &str = "drafts";
+pub const ROLE_ARCHIVE: &str = "archive";
+pub const ROLE_JUNK: &str = "junk";
+pub const ROLE_TRASH: &str = "trash";
+
+/// Where the download of a folder stands. UIDs only mean something within one UIDVALIDITY.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FolderCursor {
-    pub name: String,
     pub uid_validity: u32,
     pub last_uid: u32,
+    /// CONDSTORE's HIGHESTMODSEQ at the last pass; 0 when the server has none.
+    pub highest_modseq: u64,
+    pub uid_next: u32,
+    pub message_count: u32,
+}
+
+/// A folder of the account, as the server lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFolder {
+    /// The server's spelling, for IMAP commands.
+    pub name: String,
+    /// Decoded, for display and to match Gmail labels.
+    pub display: String,
+    pub delimiter: Option<String>,
+    /// One of the `ROLE_*` constants; `None` for the user's own folders.
+    pub role: Option<String>,
+    /// `false` for a parent that only holds other folders.
+    pub selectable: bool,
+    /// Ignored by [`SqliteMail::set_folders`], which keeps the stored cursor.
+    pub cursor: FolderCursor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +96,7 @@ pub struct MailAddress {
 /// A message found on the server (or just sent), ready to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncomingMail {
+    /// The folder it was found in (or filed in, for mail just sent).
     pub folder: Option<String>,
     pub uid: Option<u32>,
     pub message_id: Option<String>,
@@ -85,6 +114,8 @@ pub struct IncomingMail {
     pub truncated: bool,
     pub seen: bool,
     pub outgoing: bool,
+    /// Not sent yet: found in the Drafts folder.
+    pub draft: bool,
     /// "signal" or "noise".
     pub category: String,
     pub flagged: bool,
@@ -102,6 +133,24 @@ pub struct ServerState {
     pub labels: Option<Vec<String>>,
 }
 
+/// How a listing tells which stored messages left the folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gone<'a> {
+    /// Every message from this UID up was listed: any other one is gone.
+    Unlisted { from_uid: u32 },
+    /// Only changes were listed (CONDSTORE); these UIDs are gone (QRESYNC's VANISHED).
+    Vanished(&'a [u32]),
+}
+
+/// A stored message recognised in a folder listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attached {
+    pub uid: u32,
+    pub message: Uuid,
+    /// It was not known in that folder before (it just arrived there).
+    pub arrived: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ingested {
     pub thread_id: Uuid,
@@ -112,6 +161,7 @@ pub struct Ingested {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadSummary {
     pub id: Uuid,
+    pub account_id: Uuid,
     pub subject: String,
     pub category: String,
     pub last_at: OffsetDateTime,
@@ -143,75 +193,95 @@ pub struct StoredMail {
     pub truncated: bool,
     pub seen: bool,
     pub outgoing: bool,
+    pub draft: bool,
     pub flagged: bool,
     pub labels: Vec<String>,
 }
 
-/// A server change waiting to be sent, with where the message is now.
+/// A server change waiting to be sent, with where to apply it now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingAction {
     pub id: i64,
     pub message: Uuid,
     pub action: String,
+    /// The folder to act in: where a move leaves from, or where a flag is set.
     pub folder: Option<String>,
+    /// The message's UID in `folder`, when known.
     pub uid: Option<u32>,
+    /// Where a move goes.
+    pub target: Option<String>,
     pub message_id: Option<String>,
 }
 
-/// A list of conversations: the inbox (both categories or one), or a mailbox derived from what
-/// is stored (archived, written in, sent to the trash from Orbit).
+/// How sending a pending action went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Applied (a flag), or a move the server did. `keep_source`: it was a copy (Gmail's All
+    /// Mail keeps the message).
+    Done { keep_source: bool },
+    /// Can no longer apply (message or folder gone): forgotten.
+    Dropped,
+}
+
+/// A list of conversations: the inbox (whole or one category), one of the special folders, or
+/// one of the user's folders (with its name).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mailbox {
     Inbox,
     Signal,
     Noise,
+    /// Not in the inbox: the Archive folder (Gmail's All Mail), and mail that left the inbox
+    /// for a place Orbit does not know.
     Archive,
     Sent,
+    Drafts,
+    Junk,
     Trash,
+    Folder,
 }
 
-/// Conversations with unread incoming mail in one account's mailbox (`Signal`, `Noise` or
-/// `Archive`; the inbox is the first two).
+/// Where a conversation is moved from or to: a special folder of its account, or a folder by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place<'a> {
+    Role(&'a str),
+    Folder(&'a str),
+}
+
+/// Conversations with unread incoming mail in one folder of an account. The inbox is split by
+/// category; the archive leaves out what is also in the inbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnreadCount {
     pub account: Uuid,
-    pub mailbox: Mailbox,
+    pub folder: String,
+    pub role: Option<String>,
+    /// "signal" or "noise" for the inbox; `None` elsewhere.
+    pub category: Option<String>,
     pub unread: u32,
 }
 
-/// Which conversations a listing keeps; `None` leaves that criterion out.
-struct ThreadFilter<'a> {
-    category: Option<&'a str>,
-    archived: Option<bool>,
-    trashed: bool,
-    written_in: bool,
-}
-
 impl Mailbox {
-    fn filter(self) -> ThreadFilter<'static> {
-        let (category, archived, trashed, written_in) = match self {
-            Mailbox::Inbox => (None, Some(false), false, false),
-            Mailbox::Signal => (Some("signal"), Some(false), false, false),
-            Mailbox::Noise => (Some("noise"), Some(false), false, false),
-            Mailbox::Archive => (None, Some(true), false, false),
-            Mailbox::Sent => (None, None, false, true),
-            Mailbox::Trash => (None, None, true, false),
-        };
-        ThreadFilter {
-            category,
-            archived,
-            trashed,
-            written_in,
+    /// The category and folder role a listing keeps.
+    fn criteria(self) -> (Option<&'static str>, Option<&'static str>) {
+        match self {
+            Mailbox::Inbox => (None, Some(ROLE_INBOX)),
+            Mailbox::Signal => (Some("signal"), Some(ROLE_INBOX)),
+            Mailbox::Noise => (Some("noise"), Some(ROLE_INBOX)),
+            Mailbox::Archive => (None, Some(ROLE_ARCHIVE)),
+            Mailbox::Sent => (None, Some(ROLE_SENT)),
+            Mailbox::Drafts => (None, Some(ROLE_DRAFTS)),
+            Mailbox::Junk => (None, Some(ROLE_JUNK)),
+            Mailbox::Trash => (None, Some(ROLE_TRASH)),
+            Mailbox::Folder => (None, None),
         }
     }
 }
 
 pub const ACTION_SEEN: &str = "seen";
-pub const ACTION_ARCHIVE: &str = "archive";
-pub const ACTION_UNARCHIVE: &str = "unarchive";
+pub const ACTION_UNSEEN: &str = "unseen";
 pub const ACTION_STAR: &str = "star";
 pub const ACTION_UNSTAR: &str = "unstar";
-pub const ACTION_TRASH: &str = "trash";
+pub const ACTION_ANSWERED: &str = "answered";
+pub const ACTION_MOVE: &str = "move";
 
 #[derive(Clone)]
 pub struct SqliteMail {
@@ -302,6 +372,43 @@ impl AccountRow {
 }
 
 #[derive(sqlx::FromRow)]
+struct FolderRow {
+    name: String,
+    display: String,
+    delimiter: Option<String>,
+    role: Option<String>,
+    selectable: i64,
+    uid_validity: i64,
+    last_uid: i64,
+    highest_modseq: i64,
+    uid_next: i64,
+    message_count: i64,
+}
+
+impl FolderRow {
+    fn into_folder(self) -> Result<MailFolder, StoreError> {
+        Ok(MailFolder {
+            name: self.name,
+            display: self.display,
+            delimiter: self.delimiter,
+            role: self.role,
+            selectable: self.selectable != 0,
+            cursor: FolderCursor {
+                uid_validity: uid(self.uid_validity)?,
+                last_uid: uid(self.last_uid)?,
+                highest_modseq: u64::try_from(self.highest_modseq)
+                    .map_err(|_| StoreError::Corrupt(format!("modseq {}", self.highest_modseq)))?,
+                uid_next: uid(self.uid_next)?,
+                message_count: count(self.message_count)?,
+            },
+        })
+    }
+}
+
+const FOLDER_COLUMNS: &str = "name, display, delimiter, role, selectable, uid_validity, last_uid,
+     highest_modseq, uid_next, message_count";
+
+#[derive(sqlx::FromRow)]
 struct MessageRow {
     id: String,
     thread_id: String,
@@ -320,6 +427,7 @@ struct MessageRow {
     truncated: i64,
     seen: i64,
     outgoing: i64,
+    draft: i64,
     flagged: i64,
     labels_json: String,
 }
@@ -346,6 +454,7 @@ impl MessageRow {
             truncated: self.truncated != 0,
             seen: self.seen != 0,
             outgoing: self.outgoing != 0,
+            draft: self.draft != 0,
             flagged: self.flagged != 0,
             labels: serde_json::from_str(&self.labels_json)?,
         })
@@ -355,6 +464,7 @@ impl MessageRow {
 #[derive(sqlx::FromRow)]
 struct ThreadRow {
     id: String,
+    account_id: String,
     subject: String,
     category: String,
     last_at: i64,
@@ -372,8 +482,8 @@ struct PendingRow {
     id: i64,
     message: String,
     action: String,
-    folder: Option<String>,
-    uid: Option<i64>,
+    source: Option<String>,
+    target: Option<String>,
     header_id: Option<String>,
 }
 
@@ -408,32 +518,54 @@ async fn refresh_read_state(
     Ok(())
 }
 
-/// A message moved back to the inbox from another device (or restored from the trash) brings
-/// its conversation back there, unless Orbit still has a change of its own to send for it.
-async fn back_in_inbox(
+/// Keeps the conversation's block in step with where its mail is: archived unless some of it
+/// is in the inbox, trashed when all of it is in the trash or spam. Home, search and the rest
+/// of Orbit read these two flags.
+async fn refresh_placement(
     transaction: &mut Transaction<'_, Sqlite>,
-    message: &str,
+    thread: &str,
 ) -> Result<(), StoreError> {
-    let thread: Option<(String,)> = sqlx::query_as(
-        "SELECT m.thread_id FROM mail_messages m
-         JOIN mail_folders f ON f.account_id = m.account_id AND f.role = 'inbox'
-         WHERE m.id = ?1 AND m.folder = f.name
-           AND NOT EXISTS (SELECT 1 FROM mail_pending WHERE message_id = ?1)",
+    let (in_inbox, placed, outside_bin): (bool, bool, bool) = sqlx::query_as(
+        "SELECT
+             EXISTS (SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
+                     JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                     WHERE m.thread_id = ?1 AND f.role = 'inbox'),
+             EXISTS (SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
+                     WHERE m.thread_id = ?1),
+             EXISTS (SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
+                     LEFT JOIN mail_folders f
+                         ON f.account_id = p.account_id AND f.name = p.folder
+                     WHERE m.thread_id = ?1 AND coalesce(f.role, '') NOT IN ('trash', 'junk'))",
     )
-    .bind(message)
-    .fetch_optional(&mut **transaction)
+    .bind(thread)
+    .fetch_one(&mut **transaction)
     .await?;
-    let Some((thread,)) = thread else {
-        return Ok(());
-    };
-    sqlx::query("UPDATE blocks SET archived_at = NULL WHERE id = ?")
-        .bind(&thread)
+    sqlx::query(
+        "UPDATE blocks SET archived_at = CASE WHEN ?2 THEN NULL ELSE ?3 END
+         WHERE id = ?1 AND (archived_at IS NULL) <> ?2",
+    )
+    .bind(thread)
+    .bind(in_inbox)
+    .bind(to_millis(OffsetDateTime::now_utc()))
+    .execute(&mut **transaction)
+    .await?;
+    let trashed = placed && !outside_bin;
+    sqlx::query("UPDATE mail_threads SET trashed = ?2 WHERE block_id = ?1 AND trashed <> ?2")
+        .bind(thread)
+        .bind(trashed)
         .execute(&mut **transaction)
         .await?;
-    sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
-        .bind(&thread)
-        .execute(&mut **transaction)
-        .await?;
+    Ok(())
+}
+
+async fn refresh_threads(
+    transaction: &mut Transaction<'_, Sqlite>,
+    threads: &HashSet<String>,
+) -> Result<(), StoreError> {
+    for thread in threads {
+        refresh_placement(transaction, thread).await?;
+        refresh_read_state(transaction, thread).await?;
+    }
     Ok(())
 }
 
@@ -456,29 +588,359 @@ async fn refile_sender(
     Ok(())
 }
 
-/// Hides the conversation as trashed, remembering whether it was archived. `false` if unknown.
-async fn mark_trashed(
+/// Records that the message is in `folder`, at `uid` when known. A UID another message
+/// already holds there (a stale one) is left alone. `true` when something changed.
+async fn place(
     transaction: &mut Transaction<'_, Sqlite>,
-    thread: &str,
-    now: i64,
+    account: &str,
+    message: &str,
+    folder: &str,
+    server_uid: Option<u32>,
 ) -> Result<bool, StoreError> {
-    let updated = sqlx::query(
-        "UPDATE mail_threads SET trashed = 1,
-             archived_before_trash = CASE WHEN trashed = 1 THEN archived_before_trash
-                 ELSE (SELECT archived_at IS NOT NULL FROM blocks WHERE id = ?1) END
-         WHERE block_id = ?1",
-    )
-    .bind(thread)
-    .execute(&mut **transaction)
-    .await?;
-    sqlx::query("UPDATE blocks SET archived_at = coalesce(archived_at, ?) WHERE id = ?")
-        .bind(now)
-        .bind(thread)
-        .execute(&mut **transaction)
-        .await?;
-    Ok(updated.rows_affected() > 0)
+    let done = match server_uid {
+        Some(server_uid) => {
+            sqlx::query(
+                "INSERT INTO mail_memberships (message_id, account_id, folder, uid)
+                 SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (
+                     SELECT 1 FROM mail_memberships WHERE account_id = ?2 AND folder = ?3 AND uid = ?4)
+                 ON CONFLICT (message_id, folder) DO UPDATE SET uid = excluded.uid, via_label = 0
+                 WHERE uid IS NOT excluded.uid OR via_label = 1",
+            )
+            .bind(message)
+            .bind(account)
+            .bind(folder)
+            .bind(server_uid)
+            .execute(&mut **transaction)
+            .await?
+        }
+        None => {
+            sqlx::query(
+                "INSERT OR IGNORE INTO mail_memberships (message_id, account_id, folder)
+                 VALUES (?, ?, ?)",
+            )
+            .bind(message)
+            .bind(account)
+            .bind(folder)
+            .execute(&mut **transaction)
+            .await?
+        }
+    };
+    Ok(done.rows_affected() > 0)
 }
 
+/// Queues moving one message from `source` to `target`. Moving it back where a waiting move
+/// took it from cancels that move (an undo); moving it on from there redirects the move.
+async fn queue_move(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    source: &str,
+    target: &str,
+    now: i64,
+) -> Result<(), StoreError> {
+    if source == target {
+        return Ok(());
+    }
+    let arriving: Vec<(Option<String>,)> = sqlx::query_as(
+        "SELECT source FROM mail_pending WHERE message_id = ? AND action = 'move' AND target = ?",
+    )
+    .bind(message)
+    .bind(source)
+    .fetch_all(&mut **transaction)
+    .await?;
+    if arriving.is_empty() {
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at, source, target)
+             VALUES (?, 'move', ?, ?, ?)",
+        )
+        .bind(message)
+        .bind(now)
+        .bind(source)
+        .bind(target)
+        .execute(&mut **transaction)
+        .await?;
+    } else if arriving
+        .iter()
+        .any(|(from,)| from.as_deref() == Some(target))
+    {
+        // Taken back before the server saw it: every move that brought it here is cancelled.
+        sqlx::query(
+            "DELETE FROM mail_pending WHERE message_id = ? AND action = 'move' AND target = ?",
+        )
+        .bind(message)
+        .bind(source)
+        .execute(&mut **transaction)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE mail_pending SET target = ? WHERE message_id = ? AND action = 'move' AND target = ?",
+        )
+        .bind(target)
+        .bind(message)
+        .bind(source)
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The folder whose flags speak for the message: the inbox copy first, else the first other
+/// copy with a UID. Copies on other servers than Gmail can disagree; one of them must win.
+async fn flag_source(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<Option<(String, Option<i64>)>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT ms.folder, ms.uid FROM mail_memberships ms
+         LEFT JOIN mail_folders f ON f.account_id = ms.account_id AND f.name = ms.folder
+         WHERE ms.message_id = ?
+         ORDER BY ms.uid IS NULL, coalesce(f.role = 'inbox', 0) DESC, ms.folder
+         LIMIT 1",
+    )
+    .bind(message)
+    .fetch_optional(&mut **transaction)
+    .await?)
+}
+
+/// Gmail labels as folders: user labels by their decoded name, Sent and Drafts by role.
+struct LabelFolders {
+    by_name: HashMap<String, String>,
+    sent: Option<String>,
+    drafts: Option<String>,
+}
+
+impl LabelFolders {
+    async fn load(
+        transaction: &mut Transaction<'_, Sqlite>,
+        account: &str,
+    ) -> Result<Self, StoreError> {
+        let rows: Vec<(String, String, Option<String>)> =
+            sqlx::query_as("SELECT name, display, role FROM mail_folders WHERE account_id = ?")
+                .bind(account)
+                .fetch_all(&mut **transaction)
+                .await?;
+        let mut folders = LabelFolders {
+            by_name: HashMap::new(),
+            sent: None,
+            drafts: None,
+        };
+        for (name, display, role) in rows {
+            match role.as_deref() {
+                Some(ROLE_SENT) => folders.sent = Some(name),
+                Some(ROLE_DRAFTS) => folders.drafts = Some(name),
+                Some(_) => {}
+                None => {
+                    folders.by_name.insert(display, name);
+                }
+            }
+        }
+        Ok(folders)
+    }
+
+    fn folder_of(&self, label: &str) -> Option<String> {
+        match label {
+            "\\Sent" => self.sent.clone(),
+            "\\Draft" => self.drafts.clone(),
+            system if system.starts_with('\\') => None,
+            user => self.by_name.get(user).cloned(),
+        }
+    }
+}
+
+/// Makes the message's label folders match `labels`. `true` when something changed.
+async fn set_labels(
+    transaction: &mut Transaction<'_, Sqlite>,
+    account: &str,
+    message: &str,
+    labels: &[String],
+    folders: &LabelFolders,
+) -> Result<bool, StoreError> {
+    let wanted: HashSet<String> = labels
+        .iter()
+        .filter_map(|label| folders.folder_of(label))
+        .collect();
+    let existing: Vec<(String,)> = sqlx::query_as(
+        "SELECT folder FROM mail_memberships WHERE message_id = ? AND via_label = 1",
+    )
+    .bind(message)
+    .fetch_all(&mut **transaction)
+    .await?;
+    let mut changed = false;
+    for (folder,) in &existing {
+        if !wanted.contains(folder) {
+            sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
+                .bind(message)
+                .bind(folder)
+                .execute(&mut **transaction)
+                .await?;
+            changed = true;
+        }
+    }
+    for folder in wanted {
+        if existing.iter().any(|(known,)| *known == folder) {
+            continue;
+        }
+        // A copy known without its UID (mail just sent) becomes a label.
+        let added = sqlx::query(
+            "INSERT INTO mail_memberships (message_id, account_id, folder, via_label)
+             VALUES (?, ?, ?, 1)
+             ON CONFLICT (message_id, folder) DO UPDATE SET via_label = 1 WHERE uid IS NULL",
+        )
+        .bind(message)
+        .bind(account)
+        .bind(&folder)
+        .execute(&mut **transaction)
+        .await?;
+        changed |= added.rows_affected() > 0;
+    }
+    Ok(changed)
+}
+
+/// Labels only exist on a message that is somewhere: once its last real copy is gone, they go.
+async fn drop_lone_labels(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "DELETE FROM mail_memberships WHERE message_id = ?1 AND via_label = 1
+           AND NOT EXISTS (SELECT 1 FROM mail_memberships WHERE message_id = ?1 AND via_label = 0)",
+    )
+    .bind(message)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+async fn thread_of(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+) -> Result<Option<String>, StoreError> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT thread_id FROM mail_messages WHERE id = ?")
+        .bind(message)
+        .fetch_optional(&mut **transaction)
+        .await?;
+    Ok(row.map(|(thread,)| thread))
+}
+
+/// Queues a flag change unless the opposite one is still waiting (then both cancel out).
+/// Mail that is on no server folder (not synced yet) has nowhere to send it.
+async fn queue_flag(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    action: &str,
+    opposite: &str,
+    now: i64,
+) -> Result<(), StoreError> {
+    let cancelled = sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
+        .bind(message)
+        .bind(opposite)
+        .execute(&mut **transaction)
+        .await?;
+    if cancelled.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO mail_pending (message_id, action, created_at)
+             SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM mail_memberships WHERE message_id = ?1)",
+        )
+        .bind(message)
+        .bind(action)
+        .bind(now)
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The user undid a flag change while a pass was sending it: the server did it anyway, so it
+/// is sent again the other way when Orbit now shows the opposite.
+async fn follow_undo(
+    transaction: &mut Transaction<'_, Sqlite>,
+    action: &PendingAction,
+) -> Result<(), StoreError> {
+    let message = action.message.to_string();
+    // Done again after the undo: the server already has it.
+    sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
+        .bind(&message)
+        .bind(&action.action)
+        .execute(&mut **transaction)
+        .await?;
+    let opposite = match action.action.as_str() {
+        ACTION_STAR => ACTION_UNSTAR,
+        ACTION_UNSTAR => ACTION_STAR,
+        ACTION_SEEN => ACTION_UNSEEN,
+        ACTION_UNSEEN => ACTION_SEEN,
+        _ => return Ok(()),
+    };
+    sqlx::query(
+        "INSERT INTO mail_pending (message_id, action, created_at)
+         SELECT m.id, ?1, ?2 FROM mail_messages m
+         WHERE m.id = ?3 AND CASE ?4
+             WHEN 'star' THEN m.flagged = 0
+             WHEN 'unstar' THEN m.flagged = 1
+             WHEN 'seen' THEN m.seen = 0
+             ELSE m.seen = 1 END",
+    )
+    .bind(opposite)
+    .bind(to_millis(OffsetDateTime::now_utc()))
+    .bind(&message)
+    .bind(&action.action)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+/// Records stored messages (found by Message-ID) at their UID in `folder`. Returns the UIDs
+/// that matched a stored message, and the threads touched.
+async fn attach(
+    transaction: &mut Transaction<'_, Sqlite>,
+    account: &str,
+    folder: &str,
+    found: &[(u32, String)],
+) -> Result<(Vec<Attached>, HashSet<String>), StoreError> {
+    let mut known = Vec::new();
+    let mut touched = HashSet::new();
+    for (server_uid, message_id) in found {
+        let row: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT m.id, m.thread_id, EXISTS (SELECT 1 FROM mail_memberships ms
+                                               WHERE ms.message_id = m.id AND ms.folder = ?)
+             FROM mail_messages m WHERE m.account_id = ? AND m.message_id = ?",
+        )
+        .bind(folder)
+        .bind(account)
+        .bind(message_id)
+        .fetch_optional(&mut **transaction)
+        .await?;
+        if let Some((id, thread, was_there)) = row {
+            known.push(Attached {
+                uid: *server_uid,
+                message: parse_uuid(&id)?,
+                arrived: !was_there,
+            });
+            if place(transaction, account, &id, folder, Some(*server_uid)).await? {
+                touched.insert(thread);
+            }
+        }
+    }
+    Ok((known, touched))
+}
+
+/// The server name of a place in this account (`None`: no folder with that role).
+async fn resolve_place(
+    transaction: &mut Transaction<'_, Sqlite>,
+    account: &str,
+    place: Place<'_>,
+) -> Result<Option<String>, StoreError> {
+    match place {
+        Place::Folder(name) => Ok(Some(name.to_owned())),
+        Place::Role(role) => {
+            let row: Option<(String,)> =
+                sqlx::query_as("SELECT name FROM mail_folders WHERE account_id = ? AND role = ?")
+                    .bind(account)
+                    .bind(role)
+                    .fetch_optional(&mut **transaction)
+                    .await?;
+            Ok(row.map(|(name,)| name))
+        }
+    }
+}
 impl SqliteMail {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -634,66 +1096,147 @@ impl SqliteMail {
         Ok(())
     }
 
+    /// The account's folder with this role (`ROLE_*`), if the server has one.
     pub async fn folder(
         &self,
         account: Uuid,
         role: &str,
-    ) -> Result<Option<FolderCursor>, StoreError> {
-        let row: Option<(String, i64, i64)> = sqlx::query_as(
-            "SELECT name, uid_validity, last_uid FROM mail_folders
-             WHERE account_id = ? AND role = ?",
-        )
+    ) -> Result<Option<MailFolder>, StoreError> {
+        let row: Option<FolderRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {FOLDER_COLUMNS} FROM mail_folders WHERE account_id = ? AND role = ?"
+        )))
         .bind(account.to_string())
         .bind(role)
         .fetch_optional(&self.pool)
         .await?;
-        row.map(|(name, validity, last)| {
-            Ok(FolderCursor {
-                name,
-                uid_validity: uid(validity)?,
-                last_uid: uid(last)?,
-            })
-        })
-        .transpose()
+        row.map(FolderRow::into_folder).transpose()
     }
 
-    pub async fn set_folder(
+    /// Every folder of the account, in name order.
+    pub async fn folders(&self, account: Uuid) -> Result<Vec<MailFolder>, StoreError> {
+        Ok(self
+            .every_folder()
+            .await?
+            .into_iter()
+            .filter(|(owner, _)| *owner == account)
+            .map(|(_, folder)| folder)
+            .collect())
+    }
+
+    /// The folders of every account, by account then name.
+    pub async fn every_folder(&self) -> Result<Vec<(Uuid, MailFolder)>, StoreError> {
+        #[derive(sqlx::FromRow)]
+        struct Owned {
+            account_id: String,
+            #[sqlx(flatten)]
+            folder: FolderRow,
+        }
+        let rows: Vec<Owned> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT account_id, {FOLDER_COLUMNS} FROM mail_folders ORDER BY account_id, name"
+        )))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| Ok((parse_uuid(&row.account_id)?, row.folder.into_folder()?)))
+            .collect()
+    }
+
+    /// Records the folders the server lists, keeping each one's download cursor. A folder no
+    /// longer listed is forgotten with what Orbit knew was in it.
+    pub async fn set_folders(
         &self,
         account: Uuid,
-        role: &str,
+        folders: &[MailFolder],
+    ) -> Result<(), StoreError> {
+        if folders.is_empty() {
+            return Ok(());
+        }
+        let account = account.to_string();
+        let mut transaction = self.pool.begin().await?;
+        // Roles are unique per account: clear them first, in case one moved to another folder.
+        sqlx::query("UPDATE mail_folders SET role = NULL WHERE account_id = ?")
+            .bind(&account)
+            .execute(&mut *transaction)
+            .await?;
+        for folder in folders {
+            sqlx::query(
+                "INSERT INTO mail_folders (account_id, name, display, delimiter, role, selectable)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (account_id, name) DO UPDATE SET display = excluded.display,
+                     delimiter = excluded.delimiter, role = excluded.role,
+                     selectable = excluded.selectable",
+            )
+            .bind(&account)
+            .bind(&folder.name)
+            .bind(&folder.display)
+            .bind(&folder.delimiter)
+            .bind(&folder.role)
+            .bind(folder.selectable)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        let known: Vec<(String,)> =
+            sqlx::query_as("SELECT name FROM mail_folders WHERE account_id = ?")
+                .bind(&account)
+                .fetch_all(&mut *transaction)
+                .await?;
+        let mut touched = HashSet::new();
+        for (name,) in known {
+            if folders.iter().any(|folder| folder.name == name) {
+                continue;
+            }
+            let threads: Vec<(String,)> = sqlx::query_as(
+                "SELECT DISTINCT m.thread_id FROM mail_memberships ms
+                 JOIN mail_messages m ON m.id = ms.message_id
+                 WHERE ms.account_id = ? AND ms.folder = ?",
+            )
+            .bind(&account)
+            .bind(&name)
+            .fetch_all(&mut *transaction)
+            .await?;
+            touched.extend(threads.into_iter().map(|(thread,)| thread));
+            for statement in [
+                "DELETE FROM mail_memberships WHERE account_id = ? AND folder = ?",
+                "DELETE FROM mail_folders WHERE account_id = ? AND name = ?",
+            ] {
+                sqlx::query(statement)
+                    .bind(&account)
+                    .bind(&name)
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+        }
+        refresh_threads(&mut transaction, &touched).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    pub async fn save_cursor(
+        &self,
+        account: Uuid,
+        folder: &str,
         cursor: &FolderCursor,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO mail_folders (account_id, role, name, uid_validity, last_uid)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (account_id, role) DO UPDATE
-             SET name = excluded.name, uid_validity = excluded.uid_validity,
-                 last_uid = excluded.last_uid",
+            "UPDATE mail_folders SET uid_validity = ?, last_uid = ?, highest_modseq = ?,
+                 uid_next = ?, message_count = ?
+             WHERE account_id = ? AND name = ?",
         )
-        .bind(account.to_string())
-        .bind(role)
-        .bind(&cursor.name)
         .bind(cursor.uid_validity)
         .bind(cursor.last_uid)
+        .bind(i64::try_from(cursor.highest_modseq).unwrap_or(0))
+        .bind(cursor.uid_next)
+        .bind(cursor.message_count)
+        .bind(account.to_string())
+        .bind(folder)
         .execute(&self.pool)
         .await?;
         Ok(())
     }
 
-    /// The UIDVALIDITY changed: the stored UIDs of this folder point at nothing anymore.
-    /// Messages stay; the next download finds them again by Message-ID.
-    pub async fn forget_uids(&self, account: Uuid, folder: &str) -> Result<(), StoreError> {
-        sqlx::query("UPDATE mail_messages SET uid = NULL WHERE account_id = ? AND folder = ?")
-            .bind(account.to_string())
-            .bind(folder)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// After the server renumbered `folder`: its stored messages get their new UID back, found
-    /// by Message-ID, so reconciliation, read state and stars work for them again.
-    pub async fn attach_uids(
+    /// The server renumbered `folder` (new UIDVALIDITY): stored messages get their new UID back
+    /// through their Message-ID (`found`), and those no longer there leave the folder.
+    pub async fn rebind_folder(
         &self,
         account: Uuid,
         folder: &str,
@@ -701,28 +1244,59 @@ impl SqliteMail {
     ) -> Result<(), StoreError> {
         let account = account.to_string();
         let mut transaction = self.pool.begin().await?;
-        for (server_uid, message_id) in found {
-            sqlx::query(
-                "UPDATE mail_messages SET uid = ?1
-                 WHERE account_id = ?2 AND folder = ?3 AND message_id = ?4 AND uid IS NULL
-                   AND NOT EXISTS (SELECT 1 FROM mail_messages
-                                   WHERE account_id = ?2 AND folder = ?3 AND uid = ?1)",
-            )
-            .bind(server_uid)
-            .bind(&account)
-            .bind(folder)
-            .bind(message_id)
-            .execute(&mut *transaction)
-            .await?;
+        sqlx::query(
+            "UPDATE mail_memberships SET uid = NULL
+             WHERE account_id = ? AND folder = ? AND via_label = 0",
+        )
+        .bind(&account)
+        .bind(folder)
+        .execute(&mut *transaction)
+        .await?;
+        let mut touched = attach(&mut transaction, &account, folder, found).await?.1;
+        let left: Vec<(String, String)> = sqlx::query_as(
+            "SELECT ms.message_id, m.thread_id FROM mail_memberships ms
+             JOIN mail_messages m ON m.id = ms.message_id
+             WHERE ms.account_id = ? AND ms.folder = ? AND ms.uid IS NULL AND ms.via_label = 0
+               AND ms.message_id NOT IN (SELECT message_id FROM mail_pending)",
+        )
+        .bind(&account)
+        .bind(folder)
+        .fetch_all(&mut *transaction)
+        .await?;
+        for (message, thread) in left {
+            sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
+                .bind(&message)
+                .bind(folder)
+                .execute(&mut *transaction)
+                .await?;
+            drop_lone_labels(&mut transaction, &message).await?;
+            touched.insert(thread);
         }
+        refresh_threads(&mut transaction, &touched).await?;
         transaction.commit().await?;
         Ok(())
+    }
+
+    /// Mail listed in `folder` that is already stored (seen in another folder, by Message-ID):
+    /// it is recorded there instead of being downloaded again. Returns the messages recognised.
+    pub async fn attach_uids(
+        &self,
+        account: Uuid,
+        folder: &str,
+        found: &[(u32, String)],
+    ) -> Result<Vec<Attached>, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let (known, touched) =
+            attach(&mut transaction, &account.to_string(), folder, found).await?;
+        refresh_threads(&mut transaction, &touched).await?;
+        transaction.commit().await?;
+        Ok(known)
     }
 
     /// Oldest UID stored for this folder: the start of the range to reconcile.
     pub async fn oldest_uid(&self, account: Uuid, folder: &str) -> Result<Option<u32>, StoreError> {
         let (oldest,): (Option<i64>,) = sqlx::query_as(
-            "SELECT min(uid) FROM mail_messages WHERE account_id = ? AND folder = ?",
+            "SELECT min(uid) FROM mail_memberships WHERE account_id = ? AND folder = ?",
         )
         .bind(account.to_string())
         .bind(folder)
@@ -772,8 +1346,9 @@ impl SqliteMail {
         Ok(())
     }
 
-    /// Stores a message in its thread, creating the thread block if needed.
-    /// `None` when the message is already stored (its server position is refreshed then).
+    /// Stores a message in its thread, creating the thread block if needed. `None` when the
+    /// message is already stored: it is then recorded in `mail.folder` too (a copy in another
+    /// folder, a Gmail label, or the sent copy getting its UID).
     pub async fn ingest(
         &self,
         account: Uuid,
@@ -782,51 +1357,47 @@ impl SqliteMail {
         let mut transaction = self.pool.begin().await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
-            let existing: Option<(String, Option<String>)> = sqlx::query_as(
-                "SELECT id, folder FROM mail_messages WHERE account_id = ? AND message_id = ?",
+            let existing: Option<(String, String)> = sqlx::query_as(
+                "SELECT id, thread_id FROM mail_messages WHERE account_id = ? AND message_id = ?",
             )
             .bind(&account_text)
             .bind(message_id)
             .fetch_optional(&mut *transaction)
             .await?;
-            if let Some((id, folder)) = existing {
-                // Seen again in a synced folder (moved back, or the sent copy got its UID).
-                if mail.uid.is_some() {
-                    let updated = sqlx::query(
-                        "UPDATE mail_messages SET folder = ?, uid = ?
-                         WHERE id = ? AND NOT EXISTS (SELECT 1 FROM mail_messages
-                             WHERE account_id = ? AND folder = ? AND uid = ?)",
-                    )
-                    .bind(&mail.folder)
-                    .bind(mail.uid)
-                    .bind(&id)
-                    .bind(&account_text)
-                    .bind(&mail.folder)
-                    .bind(mail.uid)
-                    .execute(&mut *transaction)
-                    .await?;
-                    if updated.rows_affected() > 0 && folder != mail.folder {
-                        back_in_inbox(&mut transaction, &id).await?;
+            if let Some((id, thread)) = existing {
+                if let Some(folder) = &mail.folder {
+                    if place(&mut transaction, &account_text, &id, folder, mail.uid).await? {
+                        refresh_placement(&mut transaction, &thread).await?;
                     }
                 }
                 transaction.commit().await?;
                 return Ok(None);
             }
         }
-        if mail.uid.is_some() {
-            let (exists,): (i64,) = sqlx::query_as(
-                "SELECT EXISTS (SELECT 1 FROM mail_messages
+        if let (Some(folder), Some(server_uid)) = (&mail.folder, mail.uid) {
+            let (exists,): (bool,) = sqlx::query_as(
+                "SELECT EXISTS (SELECT 1 FROM mail_memberships
                                 WHERE account_id = ? AND folder = ? AND uid = ?)",
             )
             .bind(&account_text)
-            .bind(&mail.folder)
-            .bind(mail.uid)
+            .bind(folder)
+            .bind(server_uid)
             .fetch_one(&mut *transaction)
             .await?;
-            if exists != 0 {
+            if exists {
                 return Ok(None);
             }
         }
+        // Only inbox mail sorts its conversation: a newsletter in another folder (Gmail's All
+        // Mail skips Gmail's categories) must not flip it to Important.
+        let (in_inbox,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM mail_folders
+                            WHERE account_id = ? AND name = ? AND role = 'inbox')",
+        )
+        .bind(&account_text)
+        .bind(&mail.folder)
+        .fetch_one(&mut *transaction)
+        .await?;
 
         let sent_at = to_millis(mail.sent_at);
         let found: Option<(String,)> = sqlx::query_as(
@@ -859,6 +1430,7 @@ impl SqliteMail {
                     .bind(sent_at)
                     .execute(&mut *transaction)
                     .await?;
+                    let sent = mail.outgoing && !mail.draft;
                     sqlx::query(
                     "INSERT INTO mail_threads (block_id, account_id, thread_key, category, last_at)
                      VALUES (?, ?, ?, ?, ?)",
@@ -866,7 +1438,7 @@ impl SqliteMail {
                 .bind(id.to_string())
                 .bind(&account_text)
                 .bind(&mail.thread_key)
-                .bind(if mail.outgoing { "signal" } else { mail.category.as_str() })
+                .bind(if sent { "signal" } else { mail.category.as_str() })
                 .bind(sent_at)
                 .execute(&mut *transaction)
                 .await?;
@@ -876,18 +1448,17 @@ impl SqliteMail {
         let thread_text = thread_id.to_string();
 
         let message_id = Uuid::now_v7();
+        let message_text = message_id.to_string();
         sqlx::query(
-            "INSERT INTO mail_messages (id, thread_id, account_id, folder, uid, message_id,
+            "INSERT INTO mail_messages (id, thread_id, account_id, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
-                 body, attachments_json, truncated, seen, outgoing, flagged, labels_json,
+                 body, attachments_json, truncated, seen, outgoing, draft, flagged, labels_json,
                  reply_to_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
-        .bind(message_id.to_string())
+        .bind(&message_text)
         .bind(&thread_text)
         .bind(&account_text)
-        .bind(&mail.folder)
-        .bind(mail.uid)
         .bind(&mail.message_id)
         .bind(&mail.subject)
         .bind(&mail.from.name)
@@ -901,47 +1472,49 @@ impl SqliteMail {
         .bind(mail.truncated)
         .bind(mail.seen)
         .bind(mail.outgoing)
+        .bind(mail.draft)
         .bind(mail.flagged)
         .bind(serde_json::to_string(&mail.labels)?)
         .bind(serde_json::to_string(&mail.reply_to)?)
         .execute(&mut *transaction)
         .await?;
+        if let Some(folder) = &mail.folder {
+            place(
+                &mut transaction,
+                &account_text,
+                &message_text,
+                folder,
+                mail.uid,
+            )
+            .await?;
+        }
 
         if !new_thread {
-            // Writing in a thread makes it Signal; otherwise the newest incoming mail decides.
+            // Writing in a thread makes it Signal; otherwise the newest inbox mail decides.
             sqlx::query(
                 "UPDATE mail_threads
                  SET last_at = max(last_at, ?2),
                      category = CASE
                          WHEN EXISTS (SELECT 1 FROM mail_messages
-                                      WHERE thread_id = ?1 AND outgoing = 1) THEN 'signal'
-                         WHEN ?2 >= last_at THEN ?3
+                                      WHERE thread_id = ?1 AND outgoing = 1 AND draft = 0)
+                             THEN 'signal'
+                         WHEN ?4 AND ?2 >= last_at THEN ?3
                          ELSE category END
                  WHERE block_id = ?1",
             )
             .bind(&thread_text)
             .bind(sent_at)
             .bind(&mail.category)
+            .bind(in_inbox)
             .execute(&mut *transaction)
             .await?;
-            // New unread mail brings an archived conversation back to the inbox.
-            sqlx::query(
-                "UPDATE blocks SET updated_at = max(updated_at, ?),
-                     archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
-                 WHERE id = ?",
-            )
-            .bind(sent_at)
-            .bind(!mail.seen && !mail.outgoing)
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-            if !mail.seen && !mail.outgoing {
-                sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
-                    .bind(&thread_text)
-                    .execute(&mut *transaction)
-                    .await?;
-            }
+            sqlx::query("UPDATE blocks SET updated_at = max(updated_at, ?) WHERE id = ?")
+                .bind(sent_at)
+                .bind(&thread_text)
+                .execute(&mut *transaction)
+                .await?;
         }
+        refresh_placement(&mut transaction, &thread_text).await?;
         refresh_read_state(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
         Ok(Some(Ingested {
@@ -951,92 +1524,87 @@ impl SqliteMail {
         }))
     }
 
-    /// Aligns stored messages of `folder` (UID ≥ `from_uid`) with the server listing: read state
-    /// changed elsewhere, and mail moved or deleted elsewhere. Messages with a change still
-    /// waiting to be sent are left alone. An inbox conversation left with nothing in the inbox
-    /// is archived, as the other device did.
+    /// Aligns the stored copies in `folder` with a server listing: flags and Gmail labels
+    /// changed elsewhere, and mail moved or deleted elsewhere (as `gone` tells). Messages with a
+    /// change still waiting to be sent are left alone.
     pub async fn reconcile(
         &self,
         account: Uuid,
         folder: &str,
-        from_uid: u32,
         listed: &[ServerState],
-        is_inbox: bool,
+        gone: Gone<'_>,
     ) -> Result<(), StoreError> {
         let server: HashMap<u32, &ServerState> =
             listed.iter().map(|state| (state.uid, state)).collect();
+        let account_text = account.to_string();
         let mut transaction = self.pool.begin().await?;
-        let local: Vec<(String, i64, i64, String, i64, String)> = sqlx::query_as(
-            "SELECT id, uid, seen, thread_id, flagged, labels_json FROM mail_messages
-             WHERE account_id = ? AND folder = ? AND uid >= ?
-               AND id NOT IN (SELECT message_id FROM mail_pending)",
+        let labels = LabelFolders::load(&mut transaction, &account_text).await?;
+        let local: Vec<(String, i64, bool, String, bool, String)> = sqlx::query_as(
+            "SELECT ms.message_id, ms.uid, m.seen, m.thread_id, m.flagged, m.labels_json
+             FROM mail_memberships ms JOIN mail_messages m ON m.id = ms.message_id
+             WHERE ms.account_id = ? AND ms.folder = ? AND ms.uid IS NOT NULL
+               AND ms.message_id NOT IN (SELECT message_id FROM mail_pending)",
         )
-        .bind(account.to_string())
+        .bind(&account_text)
         .bind(folder)
-        .bind(from_uid)
         .fetch_all(&mut *transaction)
         .await?;
         let mut touched = HashSet::new();
-        let mut emptied = HashSet::new();
-        for (id, local_uid, seen, thread, flagged, labels_json) in local {
-            match server.get(&uid(local_uid)?) {
-                None => {
-                    sqlx::query("UPDATE mail_messages SET folder = NULL, uid = NULL WHERE id = ?")
-                        .bind(&id)
+        for (message, local_uid, seen, thread, flagged, labels_json) in local {
+            let local_uid = uid(local_uid)?;
+            let Some(state) = server.get(&local_uid) else {
+                let left = match gone {
+                    Gone::Unlisted { from_uid } => local_uid >= from_uid,
+                    Gone::Vanished(uids) => uids.contains(&local_uid),
+                };
+                if left {
+                    sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
+                        .bind(&message)
+                        .bind(folder)
                         .execute(&mut *transaction)
                         .await?;
-                    emptied.insert(thread.clone());
+                    drop_lone_labels(&mut transaction, &message).await?;
                     touched.insert(thread);
                 }
-                Some(state) => {
-                    let labels = match &state.labels {
-                        Some(labels) => serde_json::to_string(labels)?,
-                        None => labels_json.clone(),
-                    };
-                    let changed = state.seen != (seen != 0)
-                        || state.flagged != (flagged != 0)
-                        || labels != labels_json;
-                    if changed {
-                        sqlx::query(
-                            "UPDATE mail_messages SET seen = ?, flagged = ?, labels_json = ?
-                             WHERE id = ?",
-                        )
-                        .bind(state.seen)
-                        .bind(state.flagged)
-                        .bind(&labels)
-                        .bind(&id)
-                        .execute(&mut *transaction)
-                        .await?;
-                        touched.insert(thread);
-                    }
+                continue;
+            };
+            let speaks = flag_source(&mut transaction, &message)
+                .await?
+                .is_some_and(|(source, _)| source == folder);
+            let (new_seen, new_flagged) = if speaks {
+                (state.seen, state.flagged)
+            } else {
+                (seen, flagged)
+            };
+            let new_labels = match &state.labels {
+                Some(labels) => serde_json::to_string(labels)?,
+                None => labels_json.clone(),
+            };
+            if new_seen != seen || new_flagged != flagged || new_labels != labels_json {
+                sqlx::query(
+                    "UPDATE mail_messages SET seen = ?, flagged = ?, labels_json = ? WHERE id = ?",
+                )
+                .bind(new_seen)
+                .bind(new_flagged)
+                .bind(&new_labels)
+                .bind(&message)
+                .execute(&mut *transaction)
+                .await?;
+                touched.insert(thread.clone());
+            }
+            if let Some(names) = &state.labels {
+                if set_labels(&mut transaction, &account_text, &message, names, &labels).await? {
+                    touched.insert(thread);
                 }
             }
         }
-        if is_inbox {
-            for thread in &emptied {
-                sqlx::query(
-                    "UPDATE blocks SET archived_at = ?
-                     WHERE id = ? AND archived_at IS NULL
-                       AND NOT EXISTS (SELECT 1 FROM mail_messages
-                                       WHERE thread_id = ? AND folder = ?)",
-                )
-                .bind(to_millis(OffsetDateTime::now_utc()))
-                .bind(thread)
-                .bind(thread)
-                .bind(folder)
-                .execute(&mut *transaction)
-                .await?;
-            }
-        }
-        for thread in &touched {
-            refresh_read_state(&mut transaction, thread).await?;
-        }
+        refresh_threads(&mut transaction, &touched).await?;
         transaction.commit().await?;
         Ok(())
     }
 
-    /// Conversations of one category, newest first: in the inbox, or archived.
-    /// `account`: only this account's conversations; `None` for every account.
+    /// Inbox conversations of one category (`archived` false), or of the archive (true),
+    /// newest first. `account`: only this account's conversations; `None` for every account.
     pub async fn threads(
         &self,
         category: &str,
@@ -1044,69 +1612,83 @@ impl SqliteMail {
         account: Option<Uuid>,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
-        let filter = ThreadFilter {
-            category: Some(category),
-            archived: Some(archived),
-            trashed: false,
-            written_in: false,
-        };
-        self.list_threads(&filter, account, limit).await
+        let role = if archived { ROLE_ARCHIVE } else { ROLE_INBOX };
+        self.list_threads(Some(category), Some(role), None, account, limit)
+            .await
     }
 
     /// The conversations of one mailbox, newest first; `account` as in [`Self::threads`].
+    /// `folder` names the folder of [`Mailbox::Folder`].
     pub async fn mailbox_threads(
         &self,
         mailbox: Mailbox,
         account: Option<Uuid>,
+        folder: Option<&str>,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
-        self.list_threads(&mailbox.filter(), account, limit).await
+        let (category, role) = mailbox.criteria();
+        if role.is_none() && folder.is_none() {
+            return Ok(Vec::new());
+        }
+        self.list_threads(category, role, folder, account, limit)
+            .await
     }
 
-    /// Per account, conversations with unread incoming mail in the inbox (by category) and in
-    /// the archive. Accounts and mailboxes with nothing unread are left out.
+    /// Per account and folder, conversations with unread incoming mail there. Folders with
+    /// nothing unread are left out.
     pub async fn unread_counts(&self) -> Result<Vec<UnreadCount>, StoreError> {
-        let rows: Vec<(String, String, i64)> = sqlx::query_as(
-            "SELECT t.account_id,
-                    CASE WHEN b.archived_at IS NOT NULL THEN 'archive' ELSE t.category END AS box,
-                    count(*)
-             FROM mail_threads t JOIN blocks b ON b.id = t.block_id
-             WHERE t.trashed = 0
-               AND EXISTS (SELECT 1 FROM mail_messages m
-                           WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0)
-             GROUP BY t.account_id, box
-             ORDER BY t.account_id, box",
+        #[derive(sqlx::FromRow)]
+        struct CountRow {
+            account_id: String,
+            name: String,
+            role: Option<String>,
+            category: Option<String>,
+            unread: i64,
+        }
+        let rows: Vec<CountRow> = sqlx::query_as(
+            "SELECT t.account_id, f.name, f.role,
+                    CASE WHEN f.role = 'inbox' THEN t.category END AS category,
+                    count(DISTINCT t.block_id) AS unread
+             FROM mail_threads t
+             JOIN mail_messages m ON m.thread_id = t.block_id
+             JOIN mail_places p ON p.message_id = m.id
+             JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+             WHERE m.seen = 0 AND m.outgoing = 0
+               AND (f.role IS NOT 'archive' OR NOT EXISTS (
+                   SELECT 1 FROM mail_messages im JOIN mail_places ip ON ip.message_id = im.id
+                   JOIN mail_folders inf ON inf.account_id = ip.account_id AND inf.name = ip.folder
+                   WHERE im.thread_id = t.block_id AND inf.role = 'inbox'))
+             GROUP BY t.account_id, f.name, f.role, category
+             ORDER BY t.account_id, f.name, category",
         )
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
-            .filter_map(|(account, mailbox, unread)| {
-                let mailbox = match mailbox.as_str() {
-                    "archive" => Mailbox::Archive,
-                    "noise" => Mailbox::Noise,
-                    "signal" => Mailbox::Signal,
-                    _ => return None,
-                };
-                Some((account, mailbox, unread))
-            })
-            .map(|(account, mailbox, unread)| {
+            .map(|row| {
                 Ok(UnreadCount {
-                    account: parse_uuid(&account)?,
-                    mailbox,
-                    unread: count(unread)?,
+                    account: parse_uuid(&row.account_id)?,
+                    folder: row.name,
+                    role: row.role,
+                    category: row.category,
+                    unread: count(row.unread)?,
                 })
             })
             .collect()
     }
 
+    /// `role` keeps conversations with mail in the account's folder of that role, else `folder`
+    /// names the folder. The archive leaves out what is also in the inbox, and takes in mail
+    /// that is in no known folder (it left the inbox from another device).
     async fn list_threads(
         &self,
-        filter: &ThreadFilter<'_>,
+        category: Option<&str>,
+        role: Option<&str>,
+        folder: Option<&str>,
         account: Option<Uuid>,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
-            "SELECT t.block_id AS id, b.title AS subject, t.category, t.last_at,
+            "SELECT t.block_id AS id, t.account_id, b.title AS subject, t.category, t.last_at,
                     a.email AS account_email,
                     (SELECT json_group_array(DISTINCT coalesce(m.from_name, m.from_address))
                      FROM mail_messages m WHERE m.thread_id = t.block_id AND m.outgoing = 0)
@@ -1127,18 +1709,27 @@ impl SqliteMail {
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
                  WHERE (?1 IS NULL OR t.category = ?1)
-                   AND (?2 IS NULL OR (b.archived_at IS NOT NULL) = ?2)
-                   AND t.trashed = ?3
-                   AND (NOT ?4 OR EXISTS (SELECT 1 FROM mail_messages m
-                                          WHERE m.thread_id = t.block_id AND m.outgoing = 1))
-                   AND (?5 IS NULL OR t.account_id = ?5)
+                   AND (?4 IS NULL OR t.account_id = ?4)
+                   AND (EXISTS (SELECT 1 FROM mail_messages m
+                                JOIN mail_places p ON p.message_id = m.id
+                                JOIN mail_folders f
+                                    ON f.account_id = p.account_id AND f.name = p.folder
+                                WHERE m.thread_id = t.block_id
+                                  AND CASE WHEN ?2 IS NULL THEN f.name = ?3 ELSE f.role = ?2 END)
+                        OR (?2 = 'archive' AND NOT EXISTS (
+                                SELECT 1 FROM mail_messages m
+                                JOIN mail_places p ON p.message_id = m.id
+                                WHERE m.thread_id = t.block_id)))
+                   AND (?2 IS NOT 'archive' OR NOT EXISTS (
+                        SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
+                        JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+                        WHERE m.thread_id = t.block_id AND f.role = 'inbox'))
                  ORDER BY t.last_at DESC
-                 LIMIT ?6",
+                 LIMIT ?5",
         )
-        .bind(filter.category)
-        .bind(filter.archived)
-        .bind(filter.trashed)
-        .bind(filter.written_in)
+        .bind(category)
+        .bind(role)
+        .bind(folder)
         .bind(account.map(|id| id.to_string()))
         .bind(limit)
         .fetch_all(&self.pool)
@@ -1147,6 +1738,7 @@ impl SqliteMail {
             .map(|row| {
                 Ok(ThreadSummary {
                     id: parse_uuid(&row.id)?,
+                    account_id: parse_uuid(&row.account_id)?,
                     subject: row.subject,
                     category: row.category,
                     last_at: from_millis(row.last_at)?,
@@ -1162,13 +1754,14 @@ impl SqliteMail {
             .collect()
     }
 
-    /// Inbox conversations of a category with unread incoming mail.
+    /// Inbox conversations of a category with unread incoming mail in the inbox (the rail badge).
     pub async fn unread_threads(&self, category: &str) -> Result<u32, StoreError> {
         let (unread,): (i64,) = sqlx::query_as(
-            "SELECT count(*) FROM mail_threads t JOIN blocks b ON b.id = t.block_id
-             WHERE t.category = ? AND b.archived_at IS NULL AND t.trashed = 0
-               AND EXISTS (SELECT 1 FROM mail_messages m
-                           WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0)",
+            "SELECT count(DISTINCT t.block_id) FROM mail_threads t
+             JOIN mail_messages m ON m.thread_id = t.block_id
+             JOIN mail_places p ON p.message_id = m.id
+             JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
+             WHERE t.category = ? AND f.role = 'inbox' AND m.seen = 0 AND m.outgoing = 0",
         )
         .bind(category)
         .fetch_one(&self.pool)
@@ -1180,7 +1773,7 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
+                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
         .bind(thread.to_string())
@@ -1193,7 +1786,7 @@ impl SqliteMail {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
                     to_json, cc_json, references_json, sent_at, body, attachments_json,
-                    truncated, seen, outgoing, flagged, labels_json, reply_to_json
+                    truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE id = ?",
         )
         .bind(id.to_string())
@@ -1204,7 +1797,7 @@ impl SqliteMail {
     }
 
     /// Messages matching a sender (name or address, any case), a period and words in the
-    /// subject or body, newest first; trashed conversations left out.
+    /// subject or body, newest first; conversations in the trash or spam left out.
     pub async fn search_messages(
         &self,
         from: Option<&str>,
@@ -1216,8 +1809,8 @@ impl SqliteMail {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
                     m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
-                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.flagged, m.labels_json,
-                    m.reply_to_json
+                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft, m.flagged,
+                    m.labels_json, m.reply_to_json
              FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
              WHERE t.trashed = 0
                AND (?1 IS NULL OR instr(lower(coalesce(m.from_name, '') || ' ' || m.from_address), lower(?1)) > 0)
@@ -1263,86 +1856,49 @@ impl SqliteMail {
 
     /// Marks the conversation read here at once, and on the server at the next sync.
     pub async fn mark_thread_seen(&self, thread: Uuid) -> Result<u32, StoreError> {
+        self.set_thread_seen(thread, true).await
+    }
+
+    /// Read: every unread incoming message. Unread: the newest incoming one (as Gmail does).
+    /// Here at once, on the server at the next sync. Returns how many messages changed.
+    pub async fn set_thread_seen(&self, thread: Uuid, seen: bool) -> Result<u32, StoreError> {
         let thread_text = thread.to_string();
         let mut transaction = self.pool.begin().await?;
-        let unseen: Vec<(String, Option<i64>)> = sqlx::query_as(
-            "SELECT id, uid FROM mail_messages WHERE thread_id = ? AND seen = 0 AND outgoing = 0",
-        )
-        .bind(&thread_text)
-        .fetch_all(&mut *transaction)
-        .await?;
+        let targets: Vec<(String,)> = if seen {
+            sqlx::query_as(
+                "SELECT id FROM mail_messages WHERE thread_id = ? AND seen = 0 AND outgoing = 0",
+            )
+            .bind(&thread_text)
+            .fetch_all(&mut *transaction)
+            .await?
+        } else {
+            sqlx::query_as(
+                "SELECT id FROM (SELECT id, seen FROM mail_messages
+                                 WHERE thread_id = ? AND outgoing = 0
+                                 ORDER BY sent_at DESC LIMIT 1)
+                 WHERE seen = 1",
+            )
+            .bind(&thread_text)
+            .fetch_all(&mut *transaction)
+            .await?
+        };
+        let (action, opposite) = if seen {
+            (ACTION_SEEN, ACTION_UNSEEN)
+        } else {
+            (ACTION_UNSEEN, ACTION_SEEN)
+        };
         let now = to_millis(OffsetDateTime::now_utc());
-        for (id, server_uid) in &unseen {
-            sqlx::query("UPDATE mail_messages SET seen = 1 WHERE id = ?")
+        for (id,) in &targets {
+            sqlx::query("UPDATE mail_messages SET seen = ? WHERE id = ?")
+                .bind(seen)
                 .bind(id)
                 .execute(&mut *transaction)
                 .await?;
-            if server_uid.is_some() {
-                sqlx::query(
-                    "INSERT INTO mail_pending (message_id, action, created_at) VALUES (?, ?, ?)",
-                )
-                .bind(id)
-                .bind(ACTION_SEEN)
-                .bind(now)
-                .execute(&mut *transaction)
-                .await?;
-            }
+            queue_flag(&mut transaction, id, action, opposite, now).await?;
         }
         refresh_read_state(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
-        count(i64::try_from(unseen.len()).unwrap_or(i64::MAX))
-    }
-
-    /// Archives (or brings back) a conversation here at once; its inbox messages move on the
-    /// server at the next sync. Undoing before that sync cancels the move instead.
-    pub async fn set_thread_archived(
-        &self,
-        thread: Uuid,
-        archived: bool,
-    ) -> Result<(), StoreError> {
-        let thread_text = thread.to_string();
-        let now = to_millis(OffsetDateTime::now_utc());
-        let mut transaction = self.pool.begin().await?;
-        let updated = sqlx::query("UPDATE blocks SET archived_at = ? WHERE id = ?")
-            .bind(archived.then_some(now))
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        if updated.rows_affected() == 0 {
-            return Err(StoreError::NotFound(format!("mail thread {thread}")));
-        }
-        let (from_role, action, opposite) = if archived {
-            ("inbox", ACTION_ARCHIVE, ACTION_UNARCHIVE)
-        } else {
-            ("archive", ACTION_UNARCHIVE, ACTION_ARCHIVE)
-        };
-        let cancelled = sqlx::query(
-            "DELETE FROM mail_pending WHERE action = ?
-             AND message_id IN (SELECT id FROM mail_messages WHERE thread_id = ?)",
-        )
-        .bind(opposite)
-        .bind(&thread_text)
-        .execute(&mut *transaction)
-        .await?;
-        // Even after a cancel: part of the conversation may have moved already in this pass.
-        sqlx::query(
-            "INSERT INTO mail_pending (message_id, action, created_at)
-             SELECT m.id, ?, ? FROM mail_messages m
-             JOIN mail_folders f ON f.account_id = m.account_id AND f.role = ?
-             WHERE m.thread_id = ?
-               AND (m.folder = f.name OR (? AND m.folder IS NULL AND m.outgoing = 0))",
-        )
-        .bind(action)
-        .bind(now)
-        .bind(from_role)
-        .bind(&thread_text)
-        // Mail archived from another device has no known folder; look for it in Archive
-        // (not on an undo, which only takes back what Orbit itself moved).
-        .bind(!archived && cancelled.rows_affected() == 0)
-        .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
-        Ok(())
+        count(i64::try_from(targets.len()).unwrap_or(i64::MAX))
     }
 
     /// Stars the conversation (its newest incoming message, as Gmail does) or removes every
@@ -1376,88 +1932,145 @@ impl SqliteMail {
                 .bind(id)
                 .execute(&mut *transaction)
                 .await?;
-            let cancelled =
-                sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
-                    .bind(id)
-                    .bind(opposite)
-                    .execute(&mut *transaction)
-                    .await?;
-            if cancelled.rows_affected() == 0 {
-                sqlx::query(
-                    "INSERT INTO mail_pending (message_id, action, created_at)
-                     SELECT id, ?, ? FROM mail_messages WHERE id = ? AND uid IS NOT NULL",
-                )
-                .bind(action)
-                .bind(now)
-                .bind(id)
-                .execute(&mut *transaction)
+            queue_flag(&mut transaction, id, action, opposite, now).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// The message was answered: \Answered goes to the server at the next sync.
+    pub async fn mark_answered(&self, message: Uuid) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        queue_flag(
+            &mut transaction,
+            &message.to_string(),
+            ACTION_ANSWERED,
+            ACTION_ANSWERED,
+            to_millis(OffsetDateTime::now_utc()),
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// A stored message just reached the inbox (it was first seen in another folder): if it is
+    /// the conversation's newest, it sorts the conversation, as new inbox mail does.
+    pub async fn sort_from_inbox(&self, message: Uuid, category: &str) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_threads SET category = CASE
+                 WHEN EXISTS (SELECT 1 FROM mail_messages
+                              WHERE thread_id = mail_threads.block_id AND outgoing = 1 AND draft = 0)
+                     THEN 'signal'
+                 ELSE ?1 END
+             WHERE block_id = (SELECT thread_id FROM mail_messages WHERE id = ?2)
+               AND (SELECT sent_at FROM mail_messages WHERE id = ?2) >= last_at",
+        )
+        .bind(category)
+        .bind(message.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Moves a conversation's mail from `from` (`None`: from everywhere) to `to`: here at once,
+    /// on the server at the next sync. Moving it back before that sync cancels the move.
+    /// Returns how many copies move; an error when `to` is a role the account has no folder for.
+    pub async fn move_thread(
+        &self,
+        thread: Uuid,
+        from: Option<Place<'_>>,
+        to: Place<'_>,
+    ) -> Result<u32, StoreError> {
+        let thread_text = thread.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let account: Option<(String,)> =
+            sqlx::query_as("SELECT account_id FROM mail_threads WHERE block_id = ?")
+                .bind(&thread_text)
+                .fetch_optional(&mut *transaction)
                 .await?;
+        let Some((account,)) = account else {
+            return Err(StoreError::NotFound(format!("mail thread {thread}")));
+        };
+        let Some(target) = resolve_place(&mut transaction, &account, to).await? else {
+            return Err(StoreError::NotFound(format!("mail folder {to:?}")));
+        };
+        let source = match from {
+            Some(place) => match resolve_place(&mut transaction, &account, place).await? {
+                Some(name) => Some(name),
+                None => return Ok(0),
+            },
+            None => None,
+        };
+        let places: Vec<(String, String)> = sqlx::query_as(
+            "SELECT DISTINCT m.id, p.folder FROM mail_messages m
+             JOIN mail_places p ON p.message_id = m.id WHERE m.thread_id = ?",
+        )
+        .bind(&thread_text)
+        .fetch_all(&mut *transaction)
+        .await?;
+        let now = to_millis(OffsetDateTime::now_utc());
+        let mut moved = 0;
+        for (message, folder) in &places {
+            if source.as_ref().is_none_or(|source| source == folder) && *folder != target {
+                queue_move(&mut transaction, message, folder, &target, now).await?;
+                moved += 1;
             }
         }
+        // Mail that left the inbox from another device has no known folder: look for it in Archive.
+        if from == Some(Place::Role(ROLE_ARCHIVE)) {
+            if let Some(archive) = &source {
+                let lost: Vec<(String,)> = sqlx::query_as(
+                    "SELECT m.id FROM mail_messages m
+                     WHERE m.thread_id = ? AND m.outgoing = 0
+                       AND NOT EXISTS (SELECT 1 FROM mail_places p WHERE p.message_id = m.id)",
+                )
+                .bind(&thread_text)
+                .fetch_all(&mut *transaction)
+                .await?;
+                for (message,) in &lost {
+                    queue_move(&mut transaction, message, archive, &target, now).await?;
+                    moved += 1;
+                }
+            }
+        }
+        refresh_placement(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
-        Ok(())
+        Ok(moved)
     }
 
-    /// Sends the conversation to the trash: gone from every list here, moved on the server
-    /// at the next sync.
+    /// Archives the conversation (out of the inbox) or brings it back from the archive.
+    pub async fn set_thread_archived(
+        &self,
+        thread: Uuid,
+        archived: bool,
+    ) -> Result<(), StoreError> {
+        let (from, to) = if archived {
+            (ROLE_INBOX, ROLE_ARCHIVE)
+        } else {
+            (ROLE_ARCHIVE, ROLE_INBOX)
+        };
+        self.move_thread(thread, Some(Place::Role(from)), Place::Role(to))
+            .await
+            .map(|_| ())
+    }
+
+    /// Sends the conversation to the trash, from every folder it is in.
     pub async fn trash_thread(&self, thread: Uuid) -> Result<(), StoreError> {
-        let thread_text = thread.to_string();
-        let now = to_millis(OffsetDateTime::now_utc());
-        let mut transaction = self.pool.begin().await?;
-        if !mark_trashed(&mut transaction, &thread_text, now).await? {
-            return Err(StoreError::NotFound(format!("mail thread {thread}")));
-        }
-        sqlx::query(
-            "INSERT INTO mail_pending (message_id, action, created_at)
-             SELECT id, ?, ? FROM mail_messages WHERE thread_id = ? AND folder IS NOT NULL",
-        )
-        .bind(ACTION_TRASH)
-        .bind(now)
-        .bind(&thread_text)
-        .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
-        Ok(())
+        self.move_thread(thread, None, Place::Role(ROLE_TRASH))
+            .await
+            .map(|_| ())
     }
 
-    /// Takes a conversation back out of the trash, only while the move has not reached the
-    /// server. Returns `false` once it has (restore it from the provider's Trash then).
-    pub async fn untrash_thread(&self, thread: Uuid) -> Result<bool, StoreError> {
-        let thread_text = thread.to_string();
-        let mut transaction = self.pool.begin().await?;
-        let (sent,): (i64,) = sqlx::query_as(
-            "SELECT EXISTS (SELECT 1 FROM mail_messages m
-                            JOIN mail_folders f ON f.account_id = m.account_id AND f.role = 'trash'
-                            WHERE m.thread_id = ? AND m.folder = f.name)",
+    /// Takes the conversation out of the trash: back where it was if the move has not reached
+    /// the server yet, else to the inbox.
+    pub async fn untrash_thread(&self, thread: Uuid) -> Result<(), StoreError> {
+        self.move_thread(
+            thread,
+            Some(Place::Role(ROLE_TRASH)),
+            Place::Role(ROLE_INBOX),
         )
-        .bind(&thread_text)
-        .fetch_one(&mut *transaction)
-        .await?;
-        if sent != 0 {
-            return Ok(false);
-        }
-        sqlx::query(
-            "DELETE FROM mail_pending WHERE action = ?
-             AND message_id IN (SELECT id FROM mail_messages WHERE thread_id = ?)",
-        )
-        .bind(ACTION_TRASH)
-        .bind(&thread_text)
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query(
-            "UPDATE blocks SET archived_at = NULL
-             WHERE id = ?1 AND NOT (SELECT archived_before_trash FROM mail_threads
-                                    WHERE block_id = ?1)",
-        )
-        .bind(&thread_text)
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query("UPDATE mail_threads SET trashed = 0 WHERE block_id = ?")
-            .bind(&thread_text)
-            .execute(&mut *transaction)
-            .await?;
-        transaction.commit().await?;
-        Ok(true)
+        .await
+        .map(|_| ())
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {
@@ -1481,132 +2094,110 @@ impl SqliteMail {
         after: i64,
         limit: i64,
     ) -> Result<Vec<PendingAction>, StoreError> {
+        let mut transaction = self.pool.begin().await?;
         let rows: Vec<PendingRow> = sqlx::query_as(
-            "SELECT p.id, p.message_id AS message, p.action, m.folder, m.uid,
-                        m.message_id AS header_id
-                 FROM mail_pending p JOIN mail_messages m ON m.id = p.message_id
-                 WHERE m.account_id = ? AND p.id > ? ORDER BY p.id LIMIT ?",
+            "SELECT p.id, p.message_id AS message, p.action, p.source, p.target,
+                    m.message_id AS header_id
+             FROM mail_pending p JOIN mail_messages m ON m.id = p.message_id
+             WHERE m.account_id = ? AND p.id > ? ORDER BY p.id LIMIT ?",
         )
         .bind(account.to_string())
         .bind(after)
         .bind(limit)
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *transaction)
         .await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(PendingAction {
-                    id: row.id,
-                    message: parse_uuid(&row.message)?,
-                    action: row.action,
-                    folder: row.folder,
-                    uid: row.uid.map(uid).transpose()?,
-                    message_id: row.header_id,
-                })
-            })
-            .collect()
+        let mut actions = Vec::with_capacity(rows.len());
+        for row in rows {
+            let location = match &row.source {
+                Some(source) => {
+                    let found: Option<(Option<i64>,)> = sqlx::query_as(
+                        "SELECT uid FROM mail_memberships WHERE message_id = ? AND folder = ?",
+                    )
+                    .bind(&row.message)
+                    .bind(source)
+                    .fetch_optional(&mut *transaction)
+                    .await?;
+                    Some((source.clone(), found.and_then(|(uid,)| uid)))
+                }
+                None => flag_source(&mut transaction, &row.message).await?,
+            };
+            let (folder, server_uid) = location.unzip();
+            actions.push(PendingAction {
+                id: row.id,
+                message: parse_uuid(&row.message)?,
+                action: row.action,
+                folder,
+                uid: server_uid.flatten().map(uid).transpose()?,
+                target: row.target,
+                message_id: row.header_id,
+            });
+        }
+        transaction.commit().await?;
+        Ok(actions)
     }
 
-    /// The action was sent (or can no longer apply). `moved_to` records the message's new
-    /// folder; its UID there is learned at the next listing.
+    /// The action was sent (or can no longer apply). A move done on the server is recorded
+    /// (its UID there is learned at the next listing); one the user changed meanwhile is
+    /// re-queued from where the message now is.
     pub async fn finish_pending(
         &self,
         action: &PendingAction,
-        moved_to: Option<&str>,
+        outcome: Outcome,
     ) -> Result<(), StoreError> {
+        let message = action.message.to_string();
         let mut transaction = self.pool.begin().await?;
-        let finished = sqlx::query("DELETE FROM mail_pending WHERE id = ?")
-            .bind(action.id)
-            .execute(&mut *transaction)
-            .await?;
-        if let Some(folder) = moved_to {
-            sqlx::query("UPDATE mail_messages SET folder = ?, uid = NULL WHERE id = ?")
-                .bind(folder)
-                .bind(action.message.to_string())
+        if action.action == ACTION_MOVE {
+            let current: Option<(Option<String>,)> =
+                sqlx::query_as("SELECT target FROM mail_pending WHERE id = ?")
+                    .bind(action.id)
+                    .fetch_optional(&mut *transaction)
+                    .await?;
+            sqlx::query("DELETE FROM mail_pending WHERE id = ?")
+                .bind(action.id)
                 .execute(&mut *transaction)
                 .await?;
+            if let (Outcome::Done { keep_source }, Some(source), Some(target)) =
+                (outcome, &action.folder, &action.target)
+            {
+                if !keep_source {
+                    sqlx::query("DELETE FROM mail_memberships WHERE message_id = ? AND folder = ?")
+                        .bind(&message)
+                        .bind(source)
+                        .execute(&mut *transaction)
+                        .await?;
+                }
+                sqlx::query(
+                    "INSERT OR IGNORE INTO mail_memberships (message_id, account_id, folder)
+                     SELECT id, account_id, ? FROM mail_messages WHERE id = ?",
+                )
+                .bind(target)
+                .bind(&message)
+                .execute(&mut *transaction)
+                .await?;
+                let now = to_millis(OffsetDateTime::now_utc());
+                match current {
+                    // Undone while it was being sent: send it back.
+                    None => queue_move(&mut transaction, &message, target, source, now).await?,
+                    // Sent on elsewhere meanwhile: from where it now is.
+                    Some((Some(wanted),)) if wanted != *target => {
+                        queue_move(&mut transaction, &message, target, &wanted, now).await?;
+                    }
+                    Some(_) => {}
+                }
+            }
+        } else {
+            let finished = sqlx::query("DELETE FROM mail_pending WHERE id = ?")
+                .bind(action.id)
+                .execute(&mut *transaction)
+                .await?;
+            if finished.rows_affected() == 0 && outcome != Outcome::Dropped {
+                follow_undo(&mut transaction, action).await?;
+            }
         }
-        // A move that did not happen (refused, nowhere to go) leaves nothing to follow.
-        let moving = matches!(
-            action.action.as_str(),
-            ACTION_ARCHIVE | ACTION_UNARCHIVE | ACTION_TRASH
-        );
-        if finished.rows_affected() == 0 && (moved_to.is_some() || !moving) {
-            follow_undo(&mut transaction, action).await?;
+        if let Some(thread) = thread_of(&mut transaction, &message).await? {
+            refresh_placement(&mut transaction, &thread).await?;
         }
         transaction.commit().await?;
         Ok(())
     }
-}
-
-/// The user undid `action` while a pass was sending it: the server did it anyway. Make the
-/// server follow what Orbit shows now, or, for the trash (no way back from Orbit), show it again.
-async fn follow_undo(
-    transaction: &mut Transaction<'_, Sqlite>,
-    action: &PendingAction,
-) -> Result<(), StoreError> {
-    let message = action.message.to_string();
-    let now = to_millis(OffsetDateTime::now_utc());
-    // Done again after the undo: the server already has it.
-    sqlx::query("DELETE FROM mail_pending WHERE message_id = ? AND action = ?")
-        .bind(&message)
-        .bind(&action.action)
-        .execute(&mut **transaction)
-        .await?;
-    let opposite = match action.action.as_str() {
-        ACTION_ARCHIVE => ACTION_UNARCHIVE,
-        ACTION_UNARCHIVE => ACTION_ARCHIVE,
-        ACTION_STAR => ACTION_UNSTAR,
-        ACTION_UNSTAR => ACTION_STAR,
-        ACTION_TRASH => return retrash(transaction, &message, now).await,
-        _ => return Ok(()),
-    };
-    sqlx::query(
-        "INSERT INTO mail_pending (message_id, action, created_at)
-         SELECT m.id, ?1, ?2 FROM mail_messages m JOIN blocks b ON b.id = m.thread_id
-         WHERE m.id = ?3 AND CASE ?4
-             WHEN 'archive' THEN b.archived_at IS NULL
-             WHEN 'unarchive' THEN b.archived_at IS NOT NULL
-             WHEN 'star' THEN m.flagged = 0
-             ELSE m.flagged = 1 END",
-    )
-    .bind(opposite)
-    .bind(now)
-    .bind(&message)
-    .bind(&action.action)
-    .execute(&mut **transaction)
-    .await?;
-    Ok(())
-}
-
-/// The message reached the server's trash after all: its conversation goes back to the trash
-/// in Orbit, and the rest of it follows on the server.
-async fn retrash(
-    transaction: &mut Transaction<'_, Sqlite>,
-    message: &str,
-    now: i64,
-) -> Result<(), StoreError> {
-    let thread: Option<(String,)> =
-        sqlx::query_as("SELECT thread_id FROM mail_messages WHERE id = ?")
-            .bind(message)
-            .fetch_optional(&mut **transaction)
-            .await?;
-    let Some((thread,)) = thread else {
-        return Ok(());
-    };
-    mark_trashed(transaction, &thread, now).await?;
-    sqlx::query(
-        "INSERT INTO mail_pending (message_id, action, created_at)
-         SELECT m.id, ?1, ?2 FROM mail_messages m
-         WHERE m.thread_id = ?3 AND m.folder IS NOT NULL
-           AND m.folder NOT IN (SELECT name FROM mail_folders
-                                WHERE account_id = m.account_id AND role = 'trash')
-           AND NOT EXISTS (SELECT 1 FROM mail_pending p
-                           WHERE p.message_id = m.id AND p.action = ?1)",
-    )
-    .bind(ACTION_TRASH)
-    .bind(now)
-    .bind(&thread)
-    .execute(&mut **transaction)
-    .await?;
-    Ok(())
 }

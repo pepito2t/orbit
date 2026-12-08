@@ -3,6 +3,7 @@ import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CODE } from "./fr-code";
 import { FR_MAIL } from "./fr-mail";
+import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
 import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PROVIDERS } from "./fr-providers";
@@ -17,6 +18,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_REVIEW,
   ...FR_WEB_APPS,
   ...FR_MAIL,
+  ...FR_MAIL_FOLDERS,
   ...FR_MEETING_NOTES,
   ...FR_NOTIFICATIONS,
   ...FR_PROVIDERS,
