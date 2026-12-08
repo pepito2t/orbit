@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- This page mirrors PRIVACY.md at the repository root, the source of truth. Keep both in sync. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy | Orbit</title>
+<meta name="description" content="Orbit's privacy policy: your data stays on your computer, and Orbit has no analytics, tracking or advertising.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://orbit.tmbk.ch/privacy/">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Orbit</a>
+  <nav aria-label="Main"><a href="/">Home</a><a href="https://github.com/pepito2t/orbit">GitHub</a></nav>
+</header>
+<main id="main" class="doc">
+<h1>Privacy policy</h1>
+<p>Orbit is a desktop app that keeps your data on your computer. Its developers run no server that receives your data, and Orbit contains no analytics, tracking or advertising.</p>
+
+<h2>Google account data</h2>
+<p>When you connect a Google account, Orbit asks for:</p>
+<ul>
+<li><strong>Gmail</strong> (<code>https://mail.google.com/</code>): to read, send, archive and label your mail over IMAP and SMTP.</li>
+<li><strong>Google Calendar</strong> (<code>https://www.googleapis.com/auth/calendar</code>): to show your events, create and change them, and answer invitations.</li>
+<li><strong>Your email address and basic profile</strong> (<code>openid</code>, <code>email</code>, <code>profile</code>): to show which account is connected.</li>
+</ul>
+<p>Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail.</p>
+<p>Orbit's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>Features that send data elsewhere</h2>
+<p>Only when you turn them on:</p>
+<ul>
+<li><strong>Sync</strong>: your docs, tasks and tags go to the sync server you choose, signed in with your GitHub account. Mail stays on each device.</li>
+<li><strong>AI agent</strong>: what you send to the agent, including any mail or event you ask it to read, goes to the AI provider you pick (or stays on your computer with a local model).</li>
+<li><strong>GitHub and GitLab</strong>: Orbit reads your pull requests and issues with the account you link.</li>
+</ul>
+
+<h2>Removing your data</h2>
+<p>Disconnect an account in Settings › Apps to delete its tokens and local data. You can also revoke Orbit's access at <a href="https://myaccount.google.com/permissions">https://myaccount.google.com/permissions</a>. Uninstalling Orbit and deleting its data folder removes everything.</p>
+
+<h2>Contact</h2>
+<p>Open an issue at <a href="https://github.com/pepito2t/orbit/issues">https://github.com/pepito2t/orbit/issues</a>.</p>
+</main>
+<footer>
+  <p>&copy; Orbit contributors. Licensed under the <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">AGPL-3.0</a>.</p>
+  <p><a href="https://github.com/pepito2t/orbit">GitHub</a> <a href="/">Home</a></p>
+</footer>
+</body>
+</html>
