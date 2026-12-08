@@ -48,7 +48,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
               />
             </Match>
             <Match when={signIn.code()}>
-              {(current) => <DeviceCodePanel signIn={signIn} code={current()} />}
+              {(current) => <DeviceCodePanel signIn={signIn} code={current()} forge="GitHub" />}
             </Match>
             <Match when={configured()}>
               <button

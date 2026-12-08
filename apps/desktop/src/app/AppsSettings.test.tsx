@@ -11,8 +11,9 @@ afterEach(() => {
 
 const BIG_CARD = "First time connecting? Follow the guide";
 
-function mockApps(): void {
+function mockApps(gitlabClient = false): void {
   mockIPC((command) => {
+    if (command === "gitlab_client_configured") return gitlabClient;
     if (command === "google_client_settings")
       return { client_id: "", has_secret: false, builtin: true };
     if (["mail_accounts", "calendar_accounts", "forge_accounts", "web_apps"].includes(command))
@@ -35,5 +36,13 @@ describe("AppsSettings guide card", () => {
     setOpenedApp("gitlab");
     render(() => <AppsSettings />);
     await waitFor(() => expect(screen.getByText(BIG_CARD)).toBeTruthy());
+  });
+
+  it("moves behind Advanced once GitLab connects in one click", async () => {
+    mockApps(true);
+    setOpenedApp("gitlab");
+    render(() => <AppsSettings />);
+    await screen.findByText(/the “api” scope/);
+    expect(screen.getByText(BIG_CARD).closest("details")).toBeTruthy();
   });
 });

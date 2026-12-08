@@ -18,4 +18,4 @@
 
 ## Deferred
 
-Conditional requests (ETag), GitLab comments, assignment, forge notifications, OAuth.
+Conditional requests (ETag), GitLab comments, assignment, forge notifications. OAuth: GitHub and gitlab.com work accounts connect with the device flow (ADR 0032 for GitLab).

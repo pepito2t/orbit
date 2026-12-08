@@ -4,6 +4,7 @@ import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CODE } from "./fr-code";
 import { FR_CONNECTIONS } from "./fr-connections";
+import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
 import { FR_MAIL } from "./fr-mail";
 import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
@@ -26,6 +27,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_NOTIFICATIONS,
   ...FR_PROVIDERS,
   ...FR_CONNECTIONS,
+  ...FR_GITLAB_SIGN_IN,
   ...FR_CODE,
   ...FR_B,
   ...FR_A,

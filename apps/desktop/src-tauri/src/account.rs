@@ -11,7 +11,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
 use crate::error::CommandError;
-use crate::github::{self, DeviceCode, Endpoints, GitHubError};
+use crate::github::{self, DeviceCode, Endpoints, GitHubError, Granted};
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -35,7 +35,7 @@ struct ClientSetting {
     client_id: String,
 }
 
-/// Managed state: the sign-in waiting for approval on github.com, and its cancel switch.
+/// Managed state: the sign-in waiting for approval on the forge, and its cancel switch.
 #[derive(Default)]
 pub struct GitHubState {
     pending: Mutex<Option<DeviceCode>>,
@@ -43,12 +43,14 @@ pub struct GitHubState {
 }
 
 impl GitHubState {
-    /// Asks GitHub for a code and keeps it until `wait_token`.
+    /// Asks the forge for a code and keeps it until `wait_token`. `describe` words the
+    /// failures for that forge.
     pub(crate) async fn request(
         &self,
         endpoints: &Endpoints,
         client_id: &str,
         scopes: &str,
+        describe: fn(GitHubError) -> CommandError,
     ) -> Result<DeviceCodeView, CommandError> {
         let code = github::request_code(endpoints, client_id, scopes)
             .await
@@ -64,12 +66,13 @@ impl GitHubState {
         Ok(view)
     }
 
-    /// Waits for approval on github.com and returns the token.
+    /// Waits for approval on the forge and returns the tokens.
     pub(crate) async fn wait_token(
         &self,
         endpoints: &Endpoints,
         client_id: &str,
-    ) -> Result<String, CommandError> {
+        describe: fn(GitHubError) -> CommandError,
+    ) -> Result<Granted, CommandError> {
         let code = self
             .pending
             .lock()
@@ -142,7 +145,7 @@ pub struct DeviceCodeView {
     pub verification_uri: String,
 }
 
-fn describe(error: GitHubError) -> CommandError {
+pub(crate) fn describe(error: GitHubError) -> CommandError {
     match error {
         GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
         GitHubError::Expired => CommandError::invalid("The code expired: start again."),
@@ -170,7 +173,12 @@ pub async fn start_github_sign_in(
         .await?
         .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
     let view = github_state
-        .request(&Endpoints::github(), &client_id, github::ACCOUNT_SCOPES)
+        .request(
+            &Endpoints::github(),
+            &client_id,
+            github::ACCOUNT_SCOPES,
+            describe,
+        )
         .await?;
     open_verification_page(&app, &view);
     Ok(view)
@@ -188,7 +196,10 @@ pub async fn finish_github_sign_in(
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let endpoints = Endpoints::github();
-    let token = github_state.wait_token(&endpoints, &client_id).await?;
+    let token = github_state
+        .wait_token(&endpoints, &client_id, describe)
+        .await?
+        .access_token;
     let profile = github::fetch_user(&endpoints, &token)
         .await
         .map_err(describe)?;

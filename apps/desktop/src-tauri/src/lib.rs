@@ -12,6 +12,7 @@ mod drop;
 mod error;
 mod event_notices;
 mod forge;
+mod forge_token;
 mod git;
 mod github;
 mod google;
@@ -177,6 +178,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::start_forge_github_sign_in,
             forge::finish_forge_github_sign_in,
             forge::cancel_forge_github_sign_in,
+            forge::gitlab_client_configured,
+            forge::start_forge_gitlab_sign_in,
+            forge::finish_forge_gitlab_sign_in,
+            forge::cancel_forge_gitlab_sign_in,
             forge::remove_forge_account,
             forge::forge_inbox,
             forge::forge_item,
@@ -350,6 +355,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(mail::credentials::GoogleState::default())
         .manage(account::GitHubState::default())
         .manage(forge::ForgeSignIn::default())
+        .manage(forge::GitLabSignIn::default())
         .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
         .manage(agent::AgentState::default())

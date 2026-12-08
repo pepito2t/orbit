@@ -1,5 +1,9 @@
 # Changelog
 
+## Forges: connect GitLab in one click
+
+Try it: Settings › Apps › GitLab, "+ GitLab account". The code is copied and gitlab.com/oauth/device opens; paste it, approve, and the account appears. Orbit asks for the "api" scope (read and write: comments and reviews need it, and GitLab has nothing narrower that writes). GitLab's access tokens last two hours: Orbit keeps the refresh token in the keychain and renews the pair before it expires, or when GitLab refuses it; if GitLab revokes it, the account says "GitLab sign-in expired: reconnect the account." and stops retrying. Self-managed instances, and builds without Orbit's GitLab application, connect with a personal access token as before, under "Advanced" when one click is available.
+
 ## AI assistant: Claude Code without a key
 
 Try it: with Claude Code installed and signed in, open the agent panel (`⌘J`) and ask something. No setup: when no provider is configured yet, Orbit picks the installed Claude Code once and answers through it, with your Claude account. Settings › AI lists what is ready on this computer (Claude Code, a running Ollama or LM Studio) as one-click choices; providers that need an API key are under "Advanced". Claude Code only gets Orbit's tools (no shell, no file edits, no web), asks before every change like the other providers, and reads mail or calendar only if you allow it in its settings (ADR 0031).
