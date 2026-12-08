@@ -95,26 +95,38 @@ export function GuideDialog(): JSX.Element {
                 </div>
               </Show>
               <Show when={current.copies?.length}>
-                <div class="flex flex-col gap-1.5">
-                  <For each={current.copies}>
-                    {(entry, index) => (
-                      <div class="flex items-center gap-2 text-sm">
-                        <span class="w-32 shrink-0 text-xs text-muted">{t(entry.label)}</span>
-                        <code class="min-w-0 flex-1 whitespace-pre-line break-all rounded-md border border-border bg-elev-1 px-2 py-1 font-mono text-xs">
-                          {entry.text}
-                        </code>
-                        <button
-                          type="button"
-                          aria-label={t("Copy {label}", { label: t(entry.label) })}
-                          onClick={() => void copy(entry.text, index())}
-                          class="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-border px-2 text-xs hover:border-accent"
-                        >
-                          <Copy size={12} /> {copiedIndex() === index() ? t("Copied") : t("Copy")}
-                        </button>
-                      </div>
-                    )}
-                  </For>
-                </div>
+                <table class="w-full border-collapse text-sm">
+                  <tbody>
+                    <For each={current.copies}>
+                      {(entry, index) => (
+                        <tr class="border-b border-border last:border-0">
+                          <th
+                            scope="row"
+                            class="py-1.5 pr-3 text-left align-middle text-xs font-normal text-muted"
+                          >
+                            {t(entry.field)}
+                          </th>
+                          <td class="py-1.5 pr-2 align-middle">
+                            <code class="block whitespace-pre-line break-all font-mono text-xs">
+                              {entry.value}
+                            </code>
+                          </td>
+                          <td class="w-px py-1.5 align-middle">
+                            <button
+                              type="button"
+                              aria-label={t("Copy {field}", { field: t(entry.field) })}
+                              onClick={() => void copy(entry.value, index())}
+                              class="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs hover:border-accent"
+                            >
+                              <Copy size={12} />{" "}
+                              {copiedIndex() === index() ? t("Copied") : t("Copy")}
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
               </Show>
               <div class="mt-auto flex items-center gap-3 pt-2">
                 <div class="flex gap-1.5" role="tablist" aria-label={t("Steps")}>
