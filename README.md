@@ -33,7 +33,7 @@ Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your wo
 
 The macOS build is signed ad hoc and **not notarized** (no Apple Developer account). The Homebrew cask removes the quarantine flag for you; with a `.dmg` downloaded by hand, run `xattr -dr com.apple.quarantine /Applications/Orbit.app` once.
 
-Orbit updates itself: it offers a new version on startup, and Settings › About checks on demand.
+Release builds signed for the in-app updater offer each new version on startup, and Settings › About checks on demand ([`docs/RELEASING.md`](docs/RELEASING.md) explains the signing key).
 
 <p align="center">
   <picture>
@@ -75,7 +75,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 | `⌘B` / `⌘J` / `⌘,` | Sidebar / agent panel / Settings |
 | `@` / `/` (editor) | Mention a block / insert a block |
 | `e` / `f` / `⌘Z` (Home) | Done or archive / filters / undo |
-| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Signal / Noise / Archived, archive, star, trash, reclassify the sender, compose |
+| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Important / Other / Archived, archive, star, trash, reclassify the sender, compose |
 | `r` / `⇧R`, `t` (thread) | Reply / reply all, turn into a task |
 | `v`, `h` `j` `k` `l`, `⇧←` / `⇧→` (Tasks) | List or kanban, move around, move the card |
 
@@ -105,7 +105,7 @@ A rich text editor with tables, task lists and `/` blocks. Type `@` to mention a
 
 ### Mail and calendar
 
-Gmail through Google sign-in (stars, labels, categories) or any IMAP / SMTP server. Mail is split into **Signal** and **Noise**, and one key reclassifies a sender for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
+Gmail through Google sign-in (stars, labels, categories) or any IMAP / SMTP server. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
 
 <p align="center">
   <picture>
@@ -189,7 +189,7 @@ Settings › Apps links the services Orbit talks to: Google, other mail servers,
 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
-- The network is only used for what you link: mail, calendar, forges, the AI provider you chose, update checks, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source
@@ -231,7 +231,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-store` | SQLite adapter (sqlx, WAL) |
 | `orbit-docs` | Markdown and vault files: links, folder scanning, safe writes |
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
-| `orbit-mail` | IMAP sync, SMTP sending, parsing, Signal / Noise, threading |
+| `orbit-mail` | IMAP sync, SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar client |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Local Git through the `git` command |
