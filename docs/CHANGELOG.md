@@ -68,7 +68,7 @@ Try it:
 3. Layout › Panes: "Airy" floats each split, the agent panel included, as a rounded card with space around it; "Compact" keeps today's flush panes. Density (Compact / Comfortable / Spacious) scales spacing and list rows.
 4. Layout › Glass (off by default, macOS and Windows 11): the desktop shows through, blurred by the system, behind the rail, sidebar and title bar; reading surfaces stay opaque. Off by itself when the system asks for reduced transparency.
 5. Layout › Motion: follow the system or always reduce animations.
-6. Menu bar: pick the tray icon (tile, mark, filled, core) or hide it. "Reset appearance" restores every default (language aside), with an undo.
+6. Menu bar: pick the tray icon (mark, filled, core) or hide it. "Reset appearance" restores every default (language aside), with an undo.
 7. Settings › About: the logo follows the accent color.
 
 ## Git repos: branches, tags, stashes, conflicts

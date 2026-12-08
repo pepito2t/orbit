@@ -19,7 +19,7 @@ export const ACCENTS = [
 ] as const;
 export const FONTS = ["geist", "system"] as const;
 export const MOTIONS = ["system", "reduce"] as const;
-export const TRAY_ICONS = ["tile", "mark", "filled", "core", "hidden"] as const;
+export const TRAY_ICONS = ["mark", "filled", "core", "hidden"] as const;
 export const PRESETS = ["orbit", "harbor", "dune", "fern", "bloom", "ink"] as const;
 export const SWITCH = ["off", "on"] as const;
 
@@ -35,11 +35,11 @@ export type Switch = (typeof SWITCH)[number];
 
 /** What picking a theme sets; each piece can then be changed on its own. */
 export const PRESET_PARTS: Record<Preset, { accent: Accent; trayIcon: TrayIcon }> = {
-  orbit: { accent: "violet", trayIcon: "tile" },
+  orbit: { accent: "violet", trayIcon: "mark" },
   harbor: { accent: "blue", trayIcon: "mark" },
   dune: { accent: "amber", trayIcon: "filled" },
   fern: { accent: "green", trayIcon: "core" },
-  bloom: { accent: "pink", trayIcon: "tile" },
+  bloom: { accent: "pink", trayIcon: "filled" },
   ink: { accent: "graphite", trayIcon: "mark" },
 };
 
@@ -97,7 +97,7 @@ const pushTrayIcon = (icon: TrayIcon) => {
 const prefs = {
   preset: preference<Preset>("orbit.appearance.preset", PRESETS, "orbit", asAttribute("palette")),
   accent: preference<Accent>("orbit.appearance.accent", ACCENTS, "violet", asAttribute("accent")),
-  trayIcon: preference<TrayIcon>("orbit.appearance.trayIcon", TRAY_ICONS, "tile", pushTrayIcon),
+  trayIcon: preference<TrayIcon>("orbit.appearance.trayIcon", TRAY_ICONS, "mark", pushTrayIcon),
   textSize: preference<TextSize>("orbit.appearance.textSize", TEXT_SIZES, "13", (size) =>
     root().style.setProperty("--text-scale", String(Number(size) / BASE_TEXT_SIZE)),
   ),
