@@ -3,85 +3,249 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Orbit: a keyboard-first, local-first desktop workspace</title>
-<meta name="description" content="Orbit puts mail, calendar, docs, tasks, pull requests and AI agents in one keyboard-first desktop window. Your data stays on your machine.">
-<meta name="color-scheme" content="light dark">
+<title>Orbit: your whole workday, two keys away</title>
+<meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, docs, tasks, pull requests and coding agents. Every action has a shortcut, and your data stays on your machine.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#060814" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f7fd" media="(prefers-color-scheme: light)">
+<meta property="og:title" content="Orbit: your whole workday, two keys away">
+<meta property="og:description" content="Mail, calendar, docs, tasks, pull requests and coding agents in one keyboard-first desktop window. Free and open source.">
+<meta property="og:image" content="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
+<meta property="og:url" content="https://orbit.tmbk.ch/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://orbit.tmbk.ch/">
 <link rel="stylesheet" href="/style.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="/main.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
-  <a class="brand" href="/"><img src="/icon.svg" alt="" width="32" height="32">Orbit</a>
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="30" height="30">Orbit</a>
   <nav aria-label="Main">
     <a href="#features">Features</a>
-    <a href="#privacy">Privacy</a>
-    <a href="#download">Download</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
     <a href="https://github.com/pepito2t/orbit">GitHub</a>
   </nav>
 </header>
+
 <main id="main">
-  <section class="hero">
-    <img class="logo" src="/icon.svg" alt="Orbit logo" width="112" height="112">
-    <h1>A <span class="nb">keyboard-first</span>, <span class="nb">local-first</span> desktop workspace</h1>
-    <p class="lede">Mail, calendar, docs, tasks, pull requests and AI agents in one window, linked by @mentions. Press one shortcut to reach any of them.</p>
-    <p class="cta">
-      <a class="btn primary" href="https://github.com/pepito2t/orbit/releases/latest">Download the latest release</a>
-      <a class="btn" href="https://github.com/pepito2t/orbit">View on GitHub</a>
-    </p>
-    <div class="shot hero-shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp" alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" loading="eager" decoding="async"></picture></div>
+  <section class="hero" aria-labelledby="hero-title">
+    <a class="badge" href="https://github.com/pepito2t/orbit">Free and open source for macOS, Windows and Linux</a>
+    <h1 id="hero-title">Your whole workday, <span class="line">two keys away.</span></h1>
+    <p class="lede">Mail, calendar, docs, tasks, pull requests and coding agents in one desktop window. Every action has a shortcut, and your data stays on your machine.</p>
+
+    <div class="cta">
+      <div class="command">
+        <code>brew install --cask pepito2t/tap/orbit</code>
+        <button class="copy" type="button" data-copy="brew tap pepito2t/tap &amp;&amp; brew trust pepito2t/tap &amp;&amp; brew install --cask pepito2t/tap/orbit" aria-label="Copy the Homebrew command, tap and trust steps included">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
+          <span class="copy-label">Copy</span>
+        </button>
+      </div>
+      <a class="btn primary" href="https://github.com/pepito2t/orbit/releases/latest">Download</a>
+      <a class="btn" href="https://github.com/pepito2t/orbit">GitHub</a>
+    </div>
+    <p class="cta-note">Copy includes the <code>brew tap</code> and <code>brew trust</code> steps.</p>
   </section>
 
-  <section id="features" class="features">
-    <h2>Everything you work in, one keyboard away</h2>
-    <div class="feature">
-      <div class="text"><h3>Mail and calendar</h3><p>Gmail, iCloud or any IMAP and CalDAV account. Read, reply, archive and label mail, then answer invitations and join the call from the same window.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-light.webp" alt="The mail list next to an open conversation" loading="lazy" decoding="async"></picture></div>
+  <section class="demo" aria-labelledby="demo-title">
+    <h2 id="demo-title" class="prompt">
+      <span class="prompt-keys">Go on, press <kbd>G</kbd> then <kbd>M</kbd>.</span>
+      <span class="prompt-touch">Tap a shortcut to switch views.</span>
+    </h2>
+
+    <div class="stage">
+      <svg class="orbit" viewBox="0 150 1600 650" aria-hidden="true" focusable="false">
+        <defs>
+          <radialGradient id="planet" cx="800" cy="1500" r="1200" gradientUnits="userSpaceOnUse">
+            <stop offset=".86" class="stop-bg"/>
+            <stop offset=".975" class="stop-glow-soft"/>
+            <stop offset="1" class="stop-glow"/>
+          </radialGradient>
+          <linearGradient id="rim" x1="0" y1="0" x2="1600" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset=".05" class="stop-clear"/>
+            <stop offset=".32" class="stop-accent"/>
+            <stop offset=".5" class="stop-white"/>
+            <stop offset=".68" class="stop-accent"/>
+            <stop offset=".95" class="stop-clear"/>
+          </linearGradient>
+          <filter id="blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>
+        </defs>
+        <circle class="ring ring-outer" cx="800" cy="1500" r="1330"/>
+        <circle class="ring ring-mid" cx="800" cy="1500" r="1260"/>
+        <circle cx="800" cy="1500" r="1200" fill="url(#planet)"/>
+        <circle class="rim rim-glow" cx="800" cy="1500" r="1200" pathLength="100" filter="url(#blur)"/>
+        <circle class="rim" cx="800" cy="1500" r="1200" pathLength="100"/>
+        <circle class="moon-halo" cx="134" cy="352" r="22"/>
+        <circle class="moon" cx="134" cy="352" r="7"/>
+      </svg>
+
+      <div class="device">
+        <div class="screens">
+          <div class="screen is-active" data-screen="home">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
+              <img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp" width="2400" height="1590" alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" fetchpriority="high" decoding="async">
+            </picture>
+          </div>
+          <div class="echo" aria-hidden="true"></div>
+        </div>
+      </div>
     </div>
-    <div class="feature">
-      <div class="text"><h3>Docs as Markdown files</h3><p>Write in plain Markdown files you own. Mention tasks, people and mail with @, and see every backlink under the doc.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-light.webp" alt="A doc with @mention pills for tasks, people and mail, and its references below" loading="lazy" decoding="async"></picture></div>
+
+    <div class="shortcuts" role="group" aria-label="Switch the view in the demo">
+      <button type="button" data-keys="g h" data-file="home" data-label="Home" data-alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" aria-pressed="true"><span class="caps"><kbd>G</kbd><kbd>H</kbd></span>Home</button>
+      <button type="button" data-keys="g m" data-file="mail" data-label="Mail" data-alt="Mail: every account's folders in the sidebar, Important mail grouped by time, and an open conversation" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>M</kbd></span>Mail</button>
+      <button type="button" data-keys="g c" data-file="calendar" data-label="Calendar" data-alt="Calendar: a mini month and calendars by account, the week view, and an event with its guests and a Join Google Meet button" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>C</kbd></span>Calendar</button>
+      <button type="button" data-keys="g d" data-file="doc" data-label="Docs" data-alt="Docs: a launch plan with a checklist and @mention pills, and the blocks that reference it below" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>D</kbd></span>Docs</button>
+      <button type="button" data-keys="g t" data-file="tasks" data-label="Tasks" data-alt="Tasks as a kanban board with To do, In progress, Done and Cancelled columns" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>T</kbd></span>Tasks</button>
+      <button type="button" data-keys="g f" data-file="forges" data-label="Forges" data-alt="Forges: pull requests and issues grouped by reason with their CI state, beside the repo's branches, tags and stashes" aria-pressed="false"><span class="caps"><kbd>G</kbd><kbd>F</kbd></span>Forges</button>
+      <button type="button" data-keys="mod+k" data-file="palette" data-label="Command palette" data-alt="The command palette over Home, listing commands with their shortcuts, then recent blocks" aria-pressed="false"><span class="caps"><kbd class="mod">⌘</kbd><kbd>K</kbd></span>Palette</button>
     </div>
-    <div class="feature">
-      <div class="text"><h3>Tasks</h3><p>A kanban board and a due-date view. Every task can be mentioned from a doc or a mail.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp" alt="The task kanban with To do, In progress, Done and Cancelled columns" loading="lazy" decoding="async"></picture></div>
-    </div>
-    <div class="feature">
-      <div class="text"><h3>GitHub and GitLab pull requests</h3><p>One inbox for reviews and CI. Read the diff, comment on lines and reply to threads without leaving Orbit.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp" alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" loading="lazy" decoding="async"></picture></div>
-    </div>
-    <div class="feature">
-      <div class="text"><h3>Code mode</h3><p>Drive Claude Code, Codex or opencode from Orbit, next to your repo, its diff and its history.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-light.webp" alt="The agent panel proposing a new task and waiting for Accept or Decline" loading="lazy" decoding="async"></picture></div>
-    </div>
-    <div class="feature">
-      <div class="text"><h3>Web apps in the rail</h3><p>Pin Slack, Discord, Meet and other web apps next to your own tools, with badges for what needs you.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp" alt="Settings, Apps: a grid of linkable services with their brand icons" loading="lazy" decoding="async"></picture></div>
-    </div>
-    <div class="feature">
-      <div class="text"><h3>Command palette and themes</h3><p>Every action has a shortcut and a palette entry. Light, dark or follow your system.</p></div>
-      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-light.webp" alt="The command palette listing commands with their shortcuts, then recent blocks" loading="lazy" decoding="async"></picture></div>
-    </div>
+    <p class="sr-only" aria-live="polite" id="demo-status"></p>
   </section>
 
-  <section id="privacy" class="privacy">
-    <h2>Your data stays on your machine</h2>
-    <p>Orbit talks directly to your mail, calendar and Git providers from your computer. Mail and events are stored locally, and sign-in tokens live in your system keychain. There is no Orbit server that receives your data, and no analytics, tracking or ads. Sync is optional and never includes mail.</p>
+  <div id="features">
+    <section class="feature reveal" aria-labelledby="f-mail">
+      <div class="copy-col">
+        <h2 id="f-mail">Mail and calendar, all accounts in one place</h2>
+        <p>Gmail, iCloud or any IMAP and CalDAV server, side by side. Mail splits into Important and Other, and the calendar shows every account as an agenda or a week, where you answer invitations.</p>
+        <ul class="hints" aria-label="Shortcuts">
+          <li><kbd>E</kbd> archive</li>
+          <li><kbd>R</kbd> reply</li>
+          <li><kbd>M</kbd> move the sender to Important or Other</li>
+        </ul>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-light.webp" width="2400" height="1353" alt="The mail list next to an open conversation" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-docs">
+      <div class="copy-col">
+        <h2 id="f-docs">Docs that stay Markdown files</h2>
+        <p>Every doc is a <code>.md</code> file in a folder you own, so any editor or LLM can read it. Mention a task, a person or a thread with <code>@</code>, and each doc lists what mentions it back.</p>
+        <ul class="hints" aria-label="Shortcuts">
+          <li><kbd>@</kbd> mention a block</li>
+          <li><kbd>/</kbd> insert a block</li>
+        </ul>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-light.webp" width="2400" height="1870" alt="A doc with @mention pills for tasks, people and mail, and its references below" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-review">
+      <div class="copy-col">
+        <h2 id="f-review">Pull request review without the browser</h2>
+        <p>The GitHub and GitLab pull requests that involve you, with their CI state. Read the diff, comment on a line or a range, then approve or request changes.</p>
+        <ul class="hints" aria-label="Shortcuts">
+          <li><kbd>G</kbd><kbd>F</kbd> open Forges</li>
+          <li><kbd>R</kbd> review the selected pull request</li>
+        </ul>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp" width="2400" height="1590" alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-apps">
+      <div class="copy-col">
+        <h2 id="f-apps">Slack, Discord and Meet in the rail</h2>
+        <p>Pin any web app next to your own tools, each with its own sign-in and an unread badge, kept apart from your Orbit data. Join a Google Meet from the calendar and its meeting note opens beside the call.</p>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp" width="2007" height="1660" alt="Settings, Apps: a grid of linkable services with their brand icons" loading="lazy" decoding="async"></picture></div>
+    </section>
+
+    <section class="feature reveal" aria-labelledby="f-code">
+      <div class="copy-col">
+        <h2 id="f-code">Code mode for your coding agent</h2>
+        <p>Drive Claude Code, Codex or opencode in one of your repositories from the side panel, with your own sign-in. You choose what it may do alone; everything else waits for Accept or Decline.</p>
+        <ul class="hints" aria-label="Shortcuts">
+          <li><kbd class="mod">⌘</kbd><kbd>J</kbd> agent panel</li>
+          <li><kbd>Y</kbd> accept</li>
+          <li><kbd>N</kbd> decline</li>
+        </ul>
+      </div>
+      <div class="shot"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/code-session-dark.webp"><img src="https://github.com/pepito2t/orbit/releases/download/readme-assets/code-session-light.webp" width="2400" height="1590" alt="Code mode beside the Forges inbox: Claude Code fixing a bug in a repo, its edited files, and a request to run the tests waiting for Accept or Decline" loading="lazy" decoding="async"></picture></div>
+    </section>
+  </div>
+
+  <section class="local reveal" aria-labelledby="local-title">
+    <h2 id="local-title">Your data stays on your machine</h2>
+    <p class="local-lede">Orbit talks to your mail, calendar and Git providers straight from your computer. There is no Orbit server in between.</p>
+    <ul class="facts">
+      <li><strong>One file you own.</strong> Your workspace is one SQLite file, and every doc a Markdown file in <code>~/Documents/Orbit</code>. It works offline.</li>
+      <li><strong>Secrets in the keychain.</strong> Passwords, tokens and API keys go to your system keychain, never into the database.</li>
+      <li><strong>No telemetry.</strong> No analytics, no tracking, no ads. Sync between devices is opt-in and never includes mail.</li>
+    </ul>
     <p><a href="/privacy/">Read the privacy policy</a></p>
   </section>
 
-  <section id="download" class="download">
-    <h2>Download Orbit</h2>
-    <p>Free and open source for macOS, Windows and Linux.</p>
-    <p class="cta"><a class="btn primary" href="https://github.com/pepito2t/orbit/releases/latest">Latest release on GitHub</a></p>
-    <p>On macOS, with Homebrew:</p>
-    <pre><code>brew tap pepito2t/tap &amp;&amp; brew trust pepito2t/tap &amp;&amp; brew install --cask pepito2t/tap/orbit</code></pre>
+  <section id="install" class="install reveal" aria-labelledby="install-title">
+    <h2 id="install-title">Install Orbit</h2>
+    <dl class="platforms">
+      <div>
+        <dt>macOS <span>Apple Silicon and Intel</span></dt>
+        <dd>
+          <div class="command block">
+            <code>brew tap pepito2t/tap &amp;&amp; brew trust pepito2t/tap &amp;&amp; brew install --cask pepito2t/tap/orbit</code>
+            <button class="copy" type="button" data-copy="brew tap pepito2t/tap &amp;&amp; brew trust pepito2t/tap &amp;&amp; brew install --cask pepito2t/tap/orbit" aria-label="Copy the Homebrew command">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>
+              <span class="copy-label">Copy</span>
+            </button>
+          </div>
+          <p>Homebrew only loads casks from taps you trust, hence <code>brew trust</code>. Or download the <code>.dmg</code> from the <a href="https://github.com/pepito2t/orbit/releases/latest">latest release</a>.</p>
+        </dd>
+      </div>
+      <div>
+        <dt>Windows <span>x64</span></dt>
+        <dd><p>The <code>setup.exe</code> installer from the <a href="https://github.com/pepito2t/orbit/releases/latest">latest release</a>.</p></dd>
+      </div>
+      <div>
+        <dt>Linux</dt>
+        <dd><p>The <code>.AppImage</code> or <code>.deb</code> from the <a href="https://github.com/pepito2t/orbit/releases/latest">latest release</a>.</p></dd>
+      </div>
+    </dl>
+    <div class="note">
+      <p><strong>The macOS app is not notarized yet.</strong> It is signed ad hoc, without an Apple Developer account. The Homebrew cask removes the quarantine flag for you; if you install the <code>.dmg</code> by hand, run this once:</p>
+      <pre><code>xattr -dr com.apple.quarantine /Applications/Orbit.app</code></pre>
+    </div>
+    <p class="install-after">Orbit offers each new version on startup, and Settings › About checks on demand.</p>
+  </section>
+
+  <section id="faq" class="faq reveal" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions</h2>
+    <details>
+      <summary>Is Orbit free?</summary>
+      <p>Yes. Orbit is free and open source under the <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">AGPL-3.0</a>, and its whole source is on <a href="https://github.com/pepito2t/orbit">GitHub</a>.</p>
+    </details>
+    <details>
+      <summary>Where is my data?</summary>
+      <p>On your computer. The workspace is one SQLite file in the app data folder, docs are Markdown files in <code>~/Documents/Orbit</code> (or the folder you pick), and sign-in tokens live in your system keychain. Mail and events are fetched straight from your providers and never pass through an Orbit server.</p>
+    </details>
+    <details>
+      <summary>Which accounts can I connect?</summary>
+      <p>Gmail and Google Calendar with "Sign in with Google", iCloud with an app-specific password, and any IMAP, SMTP or CalDAV server (Fastmail, Nextcloud, Infomaniak and others). For code: GitHub, GitLab and your local Git repositories. Any website can become a web app in the rail.</p>
+    </details>
+    <details>
+      <summary>Do I need an account?</summary>
+      <p>A GitHub account. On first launch Orbit asks you to sign in with GitHub by typing a code on github.com. The session stays in your keychain and Orbit keeps working offline. Your mail and calendar accounts are linked separately, in Settings › Apps.</p>
+    </details>
+    <details>
+      <summary>Which AI providers does it work with?</summary>
+      <p>The agent talks to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio and others) with your own key, so a local model keeps everything on your machine. Anything it writes waits for your Accept. Code mode drives Claude Code, Codex or opencode installed on your computer, with your own sign-in.</p>
+    </details>
+    <details>
+      <summary>Does it run on Windows and Linux?</summary>
+      <p>Yes. Windows gets an x64 installer, Linux an AppImage and a <code>.deb</code>. Shortcuts use Ctrl where macOS uses ⌘. Google Meet opens inside Orbit on macOS and Windows, and in your browser on Linux.</p>
+    </details>
   </section>
 </main>
-<footer>
-  <p>&copy; Orbit contributors. Licensed under the <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">AGPL-3.0</a>.</p>
-  <p><a href="https://github.com/pepito2t/orbit">GitHub</a> <a href="/privacy/">Privacy policy</a> <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">License</a></p>
+
+<footer class="foot">
+  <p><img src="/icon.svg" alt="" width="20" height="20">Orbit is free software under the <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">AGPL-3.0</a>.</p>
+  <nav aria-label="Footer">
+    <a href="https://github.com/pepito2t/orbit">GitHub</a>
+    <a href="/privacy/">Privacy</a>
+    <a href="https://github.com/pepito2t/orbit/blob/main/LICENSE">License</a>
+  </nav>
 </footer>
 </body>
 </html>
