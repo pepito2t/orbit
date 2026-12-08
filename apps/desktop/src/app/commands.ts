@@ -36,6 +36,7 @@ import {
   undoLast,
   updateLayout,
 } from "./state";
+import { openWebApp, webApps } from "./web-apps";
 
 const DEMO_BLOCKS = [
   { kind: "doc", title: "Orbit launch plan" },
@@ -83,6 +84,12 @@ export function appCommands(): Command[] {
     run: thenRefocus(() =>
       updateLayout((current) => navigate(current, { type: "module", module: module.id })),
     ),
+  }));
+  const webAppCommands: Command[] = webApps().map((app) => ({
+    id: `go.web.${app.id}`,
+    title: t("Go to {label}", { label: app.name }),
+    group: "Navigation",
+    run: thenRefocus(() => openWebApp(app.id)),
   }));
 
   const commands: Command[] = [
@@ -191,6 +198,7 @@ export function appCommands(): Command[] {
       },
     },
     ...goCommands,
+    ...webAppCommands,
     {
       id: "go.repos",
       title: t("Go to {label}", { label: t("Repos") }),

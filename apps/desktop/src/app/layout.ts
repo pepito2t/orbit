@@ -10,7 +10,10 @@ export const MODULE_IDS = [
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
-export type Route = { type: "module"; module: ModuleId } | { type: "block"; id: string };
+export type Route =
+  | { type: "module"; module: ModuleId }
+  | { type: "block"; id: string }
+  | { type: "web"; id: string };
 
 export interface Pane {
   id: string;
@@ -72,9 +75,8 @@ export function focusedPane(layout: Layout): Pane | undefined {
 }
 
 export function sameRoute(a: Route, b: Route): boolean {
-  return a.type === "module"
-    ? b.type === "module" && a.module === b.module
-    : b.type === "block" && a.id === b.id;
+  if (a.type === "module") return b.type === "module" && a.module === b.module;
+  return b.type === a.type && b.id === a.id;
 }
 
 function updateFocused(layout: Layout, update: (pane: Pane) => Pane): Layout {
@@ -292,7 +294,11 @@ function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;
   const route = value as Record<string, unknown>;
   if (route.type === "module") return MODULE_IDS.includes(route.module as ModuleId);
-  return route.type === "block" && typeof route.id === "string" && route.id.length > 0;
+  return (
+    (route.type === "block" || route.type === "web") &&
+    typeof route.id === "string" &&
+    route.id.length > 0
+  );
 }
 
 function parsePane(value: unknown): Pane | null {
