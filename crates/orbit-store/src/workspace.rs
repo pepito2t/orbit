@@ -214,6 +214,8 @@ async fn index_sources(
             store.mail().thread_text(block.id).await?
         } else if block.kind == BlockKind::AgentChat {
             store.agents().chat_text(block.id).await?
+        } else if block.kind == BlockKind::CodeSession {
+            store.code().session_text(block.id).await?
         } else {
             store
                 .docs()

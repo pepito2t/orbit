@@ -22,10 +22,12 @@ pub enum BlockKind {
     Issue,
     /// A pull request (GitHub) or merge request (GitLab).
     PullRequest,
+    /// A coding-agent CLI (Claude Code, Codex, opencode) working in a repository.
+    CodeSession,
 }
 
 impl BlockKind {
-    pub const ALL: [BlockKind; 9] = [
+    pub const ALL: [BlockKind; 10] = [
         BlockKind::Doc,
         BlockKind::Task,
         BlockKind::MailThread,
@@ -35,6 +37,7 @@ impl BlockKind {
         BlockKind::Person,
         BlockKind::Issue,
         BlockKind::PullRequest,
+        BlockKind::CodeSession,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -48,6 +51,7 @@ impl BlockKind {
             BlockKind::Person => "person",
             BlockKind::Issue => "issue",
             BlockKind::PullRequest => "pull_request",
+            BlockKind::CodeSession => "code_session",
         }
     }
 }

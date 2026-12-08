@@ -644,6 +644,8 @@ async fn quoted_body(
         BlockKind::AgentChat if !(reads_mail && reads_calendar) => {
             "(conversation not shared with this provider)".to_owned()
         }
+        // Private code a CLI read: never quoted to a chat provider.
+        BlockKind::CodeSession => "(code session not shared with chat providers)".to_owned(),
         BlockKind::MailThread => store.mail().thread_text(id).await.unwrap_or_default(),
         // MCP's read_block refuses mail: quote the conversation the message belongs to.
         BlockKind::Mail => match store.mail().message(id).await {
@@ -1308,6 +1310,30 @@ mod tests {
         assert!(!quoted_body(&store, &server, &message, false, true)
             .await
             .contains("budget"));
+
+        let session = orbit_store::code::create_session(
+            &store,
+            orbit_store::code::NewCodeSession {
+                title: "Fix",
+                agent: "claude",
+                mode: "ask",
+                repo: "/r",
+                folder: "/r",
+                branch: None,
+                orchestrator_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        store
+            .code()
+            .save_items(session, &[json!({ "type": "text", "text": "API_KEY=abc" })])
+            .await
+            .unwrap();
+        let session = store.blocks().get(session).await.unwrap().unwrap();
+        assert!(!quoted_body(&store, &server, &session, true, true)
+            .await
+            .contains("API_KEY"));
     }
 
     #[tokio::test]
