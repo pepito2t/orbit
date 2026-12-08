@@ -1,5 +1,15 @@
 # Changelog
 
+## Drop files into mail, docs and the agent
+
+Try it (drag files from the Finder onto the Orbit window):
+
+1. Mail: open a new message (`c`) or a reply, drop one or more files on the window, or click "Attach". Each file shows as a chip with its size and a remove button. Send: the files go as attachments (25 MB in total) and the copy in Sent lists them.
+2. Docs: drop an image into a doc where you want it: it shows inline. Drop any other file: it becomes a chip; click it to show the file in the Finder. The files are copied next to the doc (an Orbit doc keeps them in the app's data, a vault note in an `attachments/` folder beside the note), the Markdown links to `attachments/<file>`, and "Export Markdown" copies them beside the exported file. Up to 50 MB per file; read-only vault notes refuse drops.
+3. Agent: in Chat mode, drop text or code files on the agent panel: they show as chips above the message box and their contents go with your next message (100 KB per file, 300 KB in total, text only). In Code mode, a drop explains that coding agents read the repository themselves.
+
+Files in docs are not synced to other devices yet; there, the image shows as unavailable (ADR 0024).
+
 ## Mail and Calendar: Google, iCloud, any IMAP or CalDAV server
 
 Try it:

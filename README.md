@@ -94,7 +94,7 @@ One feed of everything that changed, grouped by time, with unread dots, filters 
 
 ### Docs and backlinks
 
-A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk.
+A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
 <p align="center">
   <picture>
@@ -105,7 +105,7 @@ A rich text editor with tables, task lists and `/` blocks. Type `@` to mention a
 
 ### Mail and calendar
 
-Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
+Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard. Drop files on the compose window (or "Attach") to send them.
 
 <p align="center">
   <picture>
@@ -157,7 +157,7 @@ A Git client for your local repos: status, staging by file, hunk or line, commit
 
 ### AI agent, with confirmations
 
-Talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider.
+Talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider. Drop text or code files on the panel to hand their contents to the agent with your message.
 
 <p align="center">
   <picture>
