@@ -11,7 +11,7 @@ import { OrbitMark } from "../ui/OrbitMark";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer } from "./AgentComposer";
 import { startChat } from "./AgentsView";
-import { agentVersion, onScreen, panelChat, setPanelChat } from "./agents";
+import { addAgentFiles, agentVersion, onScreen, panelChat, setPanelChat } from "./agents";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CodeComposer } from "./CodeComposer";
 import { CodeSession } from "./CodeSession";
@@ -29,7 +29,10 @@ import {
   setPanelMode,
   setPanelOrchestrator,
 } from "./code";
+import { dropHover, dropZone } from "./drop";
+import { errorMessage } from "./errors";
 import { openGitAt } from "./git";
+import { showToast } from "./state";
 
 const iconButton =
   "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text";
@@ -116,11 +119,30 @@ export function AgentPanel(props: {
     setPanelCode(id);
   };
 
+  let zone: HTMLElement | undefined;
   return (
     <aside
+      ref={(element) => {
+        zone = element;
+        dropZone(element, (paths) => {
+          if (coding()) {
+            showToast(
+              t("Coding agents read your repository themselves: dropped files go to Chat mode."),
+            );
+            return;
+          }
+          commands
+            .droppedFiles(paths)
+            .then(addAgentFiles)
+            .catch((failure: unknown) =>
+              showToast(errorMessage(failure, t("Couldn't attach the file.")), "error"),
+            );
+        });
+      }}
       aria-label={t("Agent")}
       class="flex h-full min-h-0 w-full flex-col bg-bg"
       classList={{
+        "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone,
         "border-l border-border airy:rounded-xl airy:border airy:shadow-pane airy:overflow-hidden":
           !props.floating,
       }}
@@ -289,6 +311,7 @@ export function AgentPanel(props: {
                       placeholder={t("What are we working on?")}
                       chooseProvider
                       autofocus
+                      acceptFiles
                       initialContext={from === true ? [] : [from]}
                       onSend={async (message) => {
                         const id = await startChat({

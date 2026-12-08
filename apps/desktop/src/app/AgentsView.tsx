@@ -31,6 +31,7 @@ export async function startChat(
       message.skill,
       clock(),
       orchestrator,
+      message.files,
     );
   } catch (failure) {
     showToast(errorMessage(failure, t("The agent couldn't start.")), "error");
@@ -57,6 +58,7 @@ export function AgentsView(props: { paneIndex: number }): JSX.Element {
           <AgentComposer
             placeholder={t("What are we working on?")}
             chooseProvider
+            acceptFiles
             onSend={async (message) => {
               const id = await startChat(message);
               if (id) setOpenId(id);

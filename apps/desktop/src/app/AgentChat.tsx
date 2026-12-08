@@ -44,6 +44,7 @@ export function AgentChat(props: {
         props.id,
         message.text,
         [...new Set([...message.context, ...(props.extraContext?.() ?? [])])],
+        message.files,
         message.skill,
         clock(),
       );
@@ -152,7 +153,12 @@ export function AgentChat(props: {
                 </button>
               </div>
             </Show>
-            <AgentComposer placeholder={t("Reply…")} busy={view().running} onSend={send} />
+            <AgentComposer
+              placeholder={t("Reply…")}
+              busy={view().running}
+              acceptFiles={!view().orchestrator}
+              onSend={send}
+            />
           </>
         )}
       </Show>

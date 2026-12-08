@@ -137,4 +137,10 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Les pièces jointes sont limitées à 25 Mo au total.",
   "Only files can be attached, not folders.":
     "Seuls des fichiers peuvent être joints, pas des dossiers.",
+  "A file for the agent is limited to 100 KB.": "Un fichier pour l'agent est limité à 100 Ko.",
+  "Files for the agent are limited to 300 KB in total.":
+    "Les fichiers pour l'agent sont limités à 300 Ko au total.",
+  "Only text files can go to the agent.": "Seuls des fichiers texte peuvent aller à l'agent.",
+  "Files go to the agent in Chat mode only: coding agents read the repository themselves.":
+    "Les fichiers vont à l'agent en mode Chat uniquement : les agents de code lisent le dépôt eux-mêmes.",
 };

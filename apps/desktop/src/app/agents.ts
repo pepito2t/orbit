@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { createEffect, createSignal, onCleanup } from "solid-js";
-import type { AgentEvent, ClientClock } from "../bindings";
+import type { AgentEvent, ClientClock, HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { setComposing } from "./mail";
 import { showToast } from "./state";
@@ -10,6 +10,16 @@ const [streams, setStreams] = createSignal<Record<string, string>>({});
 const [agentVersion, setAgentVersion] = createSignal(0);
 
 export { agentVersion, streams };
+
+/** Files dropped on the agent panel, sent with the next Chat message. */
+export const [agentFiles, setAgentFiles] = createSignal<HandedFile[]>([]);
+
+export function addAgentFiles(files: HandedFile[]): void {
+  setAgentFiles((current) => [
+    ...current,
+    ...files.filter((file) => !current.some((entry) => entry.path === file.path)),
+  ]);
+}
 
 const PROVIDER_KEY = "orbit.agent.provider";
 export const lastProvider = (): string | null => localStorage.getItem(PROVIDER_KEY);

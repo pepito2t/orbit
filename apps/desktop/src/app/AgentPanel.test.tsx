@@ -2,8 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentPanel } from "./AgentPanel";
-import { setOnScreen, setPanelChat } from "./agents";
+import { setAgentFiles, setOnScreen, setPanelChat } from "./agents";
 import { setCodeKind, setPanelCode, setPanelMode } from "./code";
+import { handleDrop } from "./drop";
+import { toast } from "./state";
 
 afterEach(() => {
   clearMocks();
@@ -12,7 +14,27 @@ afterEach(() => {
   setPanelMode("chat");
   setCodeKind("agent");
   setPanelCode(null);
+  setAgentFiles([]);
+  Reflect.deleteProperty(document, "elementFromPoint");
 });
+
+const PROVIDER = {
+  config: {
+    id: "p1",
+    label: "Claude",
+    kind: "anthropic",
+    base_url: "https://api.anthropic.com",
+    model: "m",
+    reads_mail: false,
+    reads_calendar: false,
+  },
+  has_key: true,
+};
+
+function dropOn(element: Element, paths: string[]) {
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => element });
+  handleDrop(paths, 10, 10);
+}
 
 describe("AgentPanel", () => {
   it("sends what is on screen with the message, unless the user removes it", async () => {
@@ -117,5 +139,42 @@ describe("AgentPanel", () => {
         },
       ]),
     );
+  });
+
+  it("adds files dropped in Chat mode as chips and sends their paths, hints in Code mode", async () => {
+    const sent: { files: string[] }[] = [];
+    mockIPC((command, args) => {
+      if (command === "list_blocks" || command === "agent_skills") return [];
+      if (command === "git_repos" || command === "code_agents") return [];
+      if (command === "ai_providers") return [PROVIDER];
+      if (command === "dropped_files")
+        return (args as { paths: string[] }).paths.map((path) => ({
+          path,
+          name: path.split("/").pop(),
+          size: 120,
+        }));
+      if (command === "start_agent_chat") {
+        sent.push(args as { files: string[] });
+        return "c1";
+      }
+      return null;
+    });
+    render(() => <AgentPanel onClose={() => {}} />);
+    const panel = await screen.findByRole("complementary", { name: "Agent" });
+    dropOn(panel, ["/src/main.rs", "/src/lib.rs"]);
+    await screen.findByText("main.rs");
+    fireEvent.click(screen.getByRole("button", { name: "Remove lib.rs" }));
+    await waitFor(() => expect(screen.queryByText("lib.rs")).toBeNull());
+
+    await screen.findByRole("button", { name: "Claude" });
+    const field = await screen.findByRole("textbox", { name: "Message to the agent" });
+    fireEvent.input(field, { target: { value: "Explique ce fichier" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(sent[0]?.files).toEqual(["/src/main.rs"]));
+    await waitFor(() => expect(screen.queryByText("main.rs")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Code" }));
+    dropOn(panel, ["/src/main.rs"]);
+    expect(toast()?.message).toContain("Coding agents read your repository");
   });
 });

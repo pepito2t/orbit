@@ -1,3 +1,4 @@
+import FileText from "lucide-solid/icons/file-text";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands, type Skill } from "../bindings";
@@ -5,7 +6,7 @@ import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
-import { lastProvider, rememberProvider } from "./agents";
+import { agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
 import { presetOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
 import { RowIcon } from "./tasks";
@@ -13,6 +14,8 @@ import { RowIcon } from "./tasks";
 export interface AgentMessage {
   text: string;
   context: string[];
+  /** Paths of dropped files whose text goes with the message. */
+  files: string[];
   skill: string | null;
   providerId: string | null;
 }
@@ -35,6 +38,8 @@ export function AgentComposer(props: {
   chooseProvider?: boolean;
   busy?: boolean;
   autofocus?: boolean;
+  /** Shows and sends the files dropped on the agent panel (Chat mode). */
+  acceptFiles?: boolean;
   /** Blocks already referenced when the composer opens. */
   initialContext?: Block_Serialize[];
   onSend: (message: AgentMessage) => Promise<boolean>;
@@ -113,6 +118,7 @@ export function AgentComposer(props: {
     const sent = await props.onSend({
       text: message,
       context: context().map((block) => block.id),
+      files: props.acceptFiles ? agentFiles().map((file) => file.path) : [],
       skill: skill(),
       providerId: chosen,
     });
@@ -120,6 +126,7 @@ export function AgentComposer(props: {
       setText("");
       setContext([]);
       setSkill(null);
+      if (props.acceptFiles) setAgentFiles([]);
     }
   };
 
@@ -194,6 +201,27 @@ export function AgentComposer(props: {
             </For>
           </fieldset>
         </Show>
+      </Show>
+      <Show when={props.acceptFiles && agentFiles().length > 0}>
+        <ul aria-label={t("Files for the agent")} class="flex flex-wrap gap-1.5">
+          <For each={agentFiles()}>
+            {(file) => (
+              <li class={chip}>
+                <FileText size={11} />
+                <span class="max-w-40 truncate">{file.name}</span>
+                <button
+                  type="button"
+                  aria-label={t("Remove {title}", { title: file.name })}
+                  onClick={() =>
+                    setAgentFiles((current) => current.filter((entry) => entry.path !== file.path))
+                  }
+                >
+                  <X size={11} />
+                </button>
+              </li>
+            )}
+          </For>
+        </ul>
       </Show>
       <Show when={context().length > 0 || skill()}>
         <div class="flex flex-wrap gap-1.5">

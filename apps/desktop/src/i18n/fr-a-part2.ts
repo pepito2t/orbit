@@ -174,4 +174,7 @@ export const PART2: Readonly<Record<string, string>> = {
   "Open LM Studio and turn on its local server": "Ouvre LM Studio et active son serveur local",
   "Open Ollama": "Ouvre Ollama",
   "Not running": "Pas lancé",
+  "Files for the agent": "Fichiers pour l'agent",
+  "Coding agents read your repository themselves: dropped files go to Chat mode.":
+    "Les agents de code lisent ton dépôt eux-mêmes : les fichiers déposés vont en mode Chat.",
 };

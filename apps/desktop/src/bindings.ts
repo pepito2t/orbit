@@ -23,8 +23,8 @@ export const commands = {
 	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
 	agentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("agent_chat", { id }, options),
 	/**  Starts a chat with its first message; returns its id at once, the answer streams in events. */
-	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, orchestrator: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock, orchestrator }, options),
-	sendAgentMessage: (chatId: string, message: string, context: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, skill, clock }, options),
+	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, orchestrator: string | null, files: string[], options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock, orchestrator, files }, options),
+	sendAgentMessage: (chatId: string, message: string, context: string[], files: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, files, skill, clock }, options),
 	answerAgentCall: (chatId: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_agent_call", { chatId, callId, approve }, options),
 	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
 	/**

@@ -54,7 +54,9 @@ describe("AgentComposer", () => {
 
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
-      expect(sent).toEqual([{ text: "Résume", context: ["d1"], skill: "hebdo", providerId: null }]),
+      expect(sent).toEqual([
+        { text: "Résume", context: ["d1"], files: [], skill: "hebdo", providerId: null },
+      ]),
     );
     expect(field.value).toBe("");
   });
