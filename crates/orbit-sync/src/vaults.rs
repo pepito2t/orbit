@@ -2,7 +2,7 @@
 //! through the server. A file changed here since the last sync is never overwritten: the
 //! other version lands next to it as a conflict copy. Deleted elsewhere: moved to `.trash/`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use orbit_store::sync::{Change, Fields, RemoteRecord, VaultBase};
@@ -71,12 +71,37 @@ fn io(error: std::io::Error) -> SyncError {
     SyncError::Protocol(format!("vault file: {error}"))
 }
 
-fn read(path: &Path) -> Result<Option<String>, SyncError> {
+fn read(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(io(error)),
+        Err(error) => Err(error),
     }
+}
+
+/// Gone for sure: an unreadable parent folder answers "permission denied", not "not found".
+fn is_missing(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Devices tell vaults apart by name: two mounted under one name would overwrite each
+/// other's notes, so neither syncs.
+pub(crate) fn distinct(vaults: &[VaultDir]) -> Vec<VaultDir> {
+    vaults
+        .iter()
+        .filter(|vault| {
+            let shared = vaults
+                .iter()
+                .filter(|other| other.name == vault.name)
+                .count()
+                > 1;
+            if shared {
+                tracing::warn!(vault = %vault.name, "two vaults share this name: not synced");
+            }
+            !shared
+        })
+        .cloned()
+        .collect()
 }
 
 fn write(path: &Path, text: &str) -> Result<i64, SyncError> {
@@ -148,16 +173,30 @@ fn change(
 
 /// What changed in this vault since the last agreed version.
 async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, SyncError> {
+    let mut skipped = |path: &Path, error: std::io::Error| {
+        tracing::warn!(%error, path = %path.display(), "vault entry skipped");
+    };
+    let files = match orbit_docs::scan_readable_markdown_files(&vault.root, &mut skipped) {
+        Ok(files) => files,
+        Err(error) => {
+            tracing::warn!(%error, vault = %vault.name, "vault folder unavailable: not synced");
+            return Ok(Vec::new());
+        }
+    };
     let bases = store.sync().vault_bases(&vault.name).await?;
-    let files = orbit_docs::scan_markdown_files(&vault.root).map_err(io)?;
     let mut out = Vec::new();
     for file in &files {
         let base = bases.get(&file.rel_path);
         if base.is_some_and(|base| base.hash.is_some() && base.modified_ms == file.modified_ms) {
             continue;
         }
-        let Some(markdown) = read(&vault.root.join(&file.rel_path))? else {
-            continue;
+        let markdown = match read(&vault.root.join(&file.rel_path)) {
+            Ok(Some(markdown)) => markdown,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!(%error, path = %file.rel_path, "vault note skipped");
+                continue;
+            }
         };
         let digest = hash(&markdown);
         let base_seq = base.map_or(0, |base| base.seq);
@@ -181,15 +220,26 @@ async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, Sync
             change: change(&vault.name, &file.rel_path, Some(markdown), base_seq)?,
         });
     }
-    for (path, base) in &bases {
-        if base.hash.is_some() && !files.iter().any(|file| &file.rel_path == path) {
-            out.push(Outgoing {
-                path: path.clone(),
-                hash: None,
-                modified_ms: 0,
-                change: change(&vault.name, path, None, base.seq)?,
-            });
-        }
+    let on_disk: HashSet<&str> = files.iter().map(|file| file.rel_path.as_str()).collect();
+    let live = bases.values().filter(|base| base.hash.is_some()).count();
+    let gone: Vec<(&String, &VaultBase)> = bases
+        .iter()
+        .filter(|(path, base)| base.hash.is_some() && !on_disk.contains(path.as_str()))
+        .filter(|(path, _)| {
+            !orbit_docs::is_evicted(&vault.root, path) && is_missing(&vault.root.join(path))
+        })
+        .collect();
+    if orbit_docs::looks_unavailable(gone.len(), live) {
+        tracing::warn!(gone = gone.len(), vault = %vault.name, "vault looks unavailable: no deletes sent");
+        return Ok(out);
+    }
+    for (path, base) in gone {
+        out.push(Outgoing {
+            path: path.clone(),
+            hash: None,
+            modified_ms: 0,
+            change: change(&vault.name, path, None, base.seq)?,
+        });
     }
     Ok(out)
 }
@@ -211,6 +261,7 @@ pub(crate) async fn push(
             let mut bytes = 0;
             let mut end = start;
             while end < pending.len()
+                && end - start < crate::MAX_BATCH_CHANGES
                 && (end == start || bytes + note_size(&pending[end]) <= crate::MAX_BATCH_BYTES)
             {
                 bytes += note_size(&pending[end]);
@@ -278,12 +329,20 @@ pub(crate) async fn apply(
             continue;
         }
         let full = vault.root.join(&rel);
-        let local = read(&full)?;
-        let local_hash = local.as_deref().map(hash);
-        let changed_here = match &base {
-            None => local.is_some(),
-            Some(base) => local_hash != base.hash,
+        // Unreadable here (not UTF-8, no permission): kept as is, like a local edit.
+        let (local, unreadable) = match read(&full) {
+            Ok(local) => (local, false),
+            Err(error) => {
+                tracing::warn!(%error, path = %path, "vault note unreadable: kept");
+                (None, true)
+            }
         };
+        let local_hash = local.as_deref().map(hash);
+        let changed_here = unreadable
+            || match &base {
+                None => local.is_some(),
+                Some(base) => local_hash != base.hash,
+            };
         let remote = record
             .data
             .as_ref()
@@ -334,7 +393,8 @@ pub(crate) async fn apply(
     Ok(())
 }
 
-/// A vault seen for the first time on this device: fetch all its notes from the server.
+/// A vault seen for the first time on this device: fetch all its notes from the server. Only
+/// a pull that went to the end counts: an interrupted one starts over on the next sync.
 pub(crate) async fn first_pull(
     store: &Store,
     client: &crate::SyncClient,
@@ -343,7 +403,7 @@ pub(crate) async fn first_pull(
 ) -> Result<(), SyncError> {
     let mut new = Vec::new();
     for vault in vaults {
-        if store.sync().vault_bases(&vault.name).await?.is_empty() {
+        if !store.sync().vault_pulled(&vault.name).await? {
             new.push(vault.clone());
         }
     }
@@ -356,9 +416,13 @@ pub(crate) async fn first_pull(
         apply(store, &new, &records).await?;
         match records.last() {
             Some(last) if more => since = last.seq,
-            _ => return Ok(()),
+            _ => break,
         }
     }
+    for vault in &new {
+        store.sync().set_vault_pulled(&vault.name).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

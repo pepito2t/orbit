@@ -13,18 +13,55 @@ pub struct ScannedFile {
 /// Every `.md` file under `root`, skipping hidden entries (`.obsidian`, `.trash`, `.git`…).
 /// Symlinked folders are not followed, so a link loop cannot hang the scan.
 pub fn scan_markdown_files(root: &Path) -> io::Result<Vec<ScannedFile>> {
+    scan(root, &mut |_, error| Err(error))
+}
+
+/// Like `scan_markdown_files`, but a subfolder or file that cannot be read is handed to
+/// `skipped` and left out: only an unreadable `root` fails.
+pub fn scan_readable_markdown_files(
+    root: &Path,
+    skipped: &mut dyn FnMut(&Path, io::Error),
+) -> io::Result<Vec<ScannedFile>> {
+    scan(root, &mut |path, error| {
+        skipped(path, error);
+        Ok(())
+    })
+}
+
+type OnError<'a> = dyn FnMut(&Path, io::Error) -> io::Result<()> + 'a;
+
+fn or_skip<T>(result: io::Result<T>, path: &Path, on_error: &mut OnError) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => on_error(path, error).map(|()| None),
+    }
+}
+
+fn scan(root: &Path, on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
+        let entries = if dir == root {
+            fs::read_dir(&dir)?
+        } else {
+            let Some(entries) = or_skip(fs::read_dir(&dir), &dir, on_error)? else {
+                continue;
+            };
+            entries
+        };
+        for entry in entries {
+            let Some(entry) = or_skip(entry, &dir, on_error)? else {
+                continue;
+            };
             let name = entry.file_name();
             let name = name.to_string_lossy();
             if name.starts_with('.') {
                 continue;
             }
-            let file_type = entry.file_type()?;
             let path = entry.path();
+            let Some(file_type) = or_skip(entry.file_type(), &path, on_error)? else {
+                continue;
+            };
             if file_type.is_dir() {
                 pending.push(path);
             } else if file_type.is_file() && name.ends_with(".md") {
@@ -36,15 +73,30 @@ pub fn scan_markdown_files(root: &Path) -> io::Result<Vec<ScannedFile>> {
                     .map(|part| part.as_os_str().to_string_lossy())
                     .collect::<Vec<_>>()
                     .join("/");
+                let Some(modified_ms) = or_skip(modified_ms(&path), &path, on_error)? else {
+                    continue;
+                };
                 found.push(ScannedFile {
                     rel_path,
-                    modified_ms: modified_ms(&path)?,
+                    modified_ms,
                 });
             }
         }
     }
     found.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     Ok(found)
+}
+
+/// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
+pub fn is_evicted(root: &Path, rel_path: &str) -> bool {
+    let (dir, name) = rel_path.rsplit_once('/').unwrap_or(("", rel_path));
+    root.join(dir).join(format!(".{name}.icloud")).exists()
+}
+
+/// More files gone at once than someone deletes on purpose: a disk not mounted, a sync client
+/// that emptied the folder. Every file gone (two or more), or more than 5 and over half.
+pub fn looks_unavailable(gone: usize, known: usize) -> bool {
+    (gone >= 2 && gone == known) || (gone > 5 && gone * 2 > known)
 }
 
 pub fn modified_ms(path: &Path) -> io::Result<i64> {
@@ -116,6 +168,16 @@ mod tests {
             vec!["Accueil.md", "Projets/Archive/Vieux.md", "Projets/Plan.md"]
         );
         fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn mass_disappearances_look_like_an_unavailable_folder() {
+        assert!(!looks_unavailable(1, 1), "one deliberate delete");
+        assert!(!looks_unavailable(1, 10));
+        assert!(!looks_unavailable(5, 6), "a handful");
+        assert!(looks_unavailable(2, 2), "everything");
+        assert!(looks_unavailable(6, 10));
+        assert!(!looks_unavailable(6, 12), "not over half");
     }
 
     #[test]

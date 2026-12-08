@@ -10,8 +10,9 @@ use std::sync::{LazyLock, Mutex};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
-    copy_linked_attachments, free_note_name, modified_ms, note_file_name, note_id, note_text,
-    scan_markdown_files, split_front_matter, write_atomic, write_new_note, ScannedFile,
+    copy_linked_attachments, free_note_name, is_evicted, looks_unavailable, modified_ms,
+    note_file_name, note_id, note_text, scan_markdown_files, split_front_matter, write_atomic,
+    write_new_note, ScannedFile,
 };
 use orbit_store::sync::frontiers_of;
 use orbit_store::{workspace, Store};
@@ -22,7 +23,7 @@ use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 use crate::vaults::{
-    is_evicted, pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
+    pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
 };
 
 /// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
@@ -46,12 +47,6 @@ fn set_available(vault: Uuid, available: bool) -> bool {
     } else {
         unavailable.insert(vault)
     }
-}
-
-/// More files gone at once than someone deletes on purpose: a disk not mounted, a sync client
-/// that emptied the folder. Every file gone (two or more), or more than 5 and over half.
-fn looks_unavailable(gone: usize, known: usize) -> bool {
-    (gone >= 2 && gone == known) || (gone > 5 && gone * 2 > known)
 }
 
 /// The notes folder's name in the vaults table (never a sync key: its docs sync as blocks).
@@ -1481,16 +1476,6 @@ mod tests {
         .unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), html);
         std::fs::remove_dir_all(root).ok();
-    }
-
-    #[test]
-    fn mass_disappearances_look_like_an_unavailable_folder() {
-        assert!(!looks_unavailable(1, 1), "one deliberate delete");
-        assert!(!looks_unavailable(1, 10));
-        assert!(!looks_unavailable(5, 6), "a handful");
-        assert!(looks_unavailable(2, 2), "everything");
-        assert!(looks_unavailable(6, 10));
-        assert!(!looks_unavailable(6, 12), "not over half");
     }
 
     async fn folder_with_docs(label: &str, count: usize) -> (PathBuf, Store, Vault, Vec<Uuid>) {

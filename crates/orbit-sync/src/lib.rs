@@ -17,6 +17,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const PUSH_BATCH: u32 = 200;
 /// The server takes 16 MB per request; stay well under it.
 pub(crate) const MAX_BATCH_BYTES: usize = 8 * 1024 * 1024;
+/// The most changes the server takes per push (`orbit_server::MAX_CHANGES`).
+pub(crate) const MAX_BATCH_CHANGES: usize = 500;
 
 fn size_of(change: &Change) -> usize {
     change
@@ -349,6 +351,7 @@ pub async fn sync_once(
         tracing::info!("new server or user: sync state reset, everything is sent again");
     }
     let mut report = SyncReport::default();
+    let vaults = &vaults::distinct(vaults);
     vaults::first_pull(store, client, access, vaults).await?;
     for _ in 0..MAX_ROUNDS {
         let mut refused = false;
@@ -455,6 +458,12 @@ mod tests {
         let old: OldAnswer = serde_json::from_str(answer).unwrap();
         assert!(matches!(old.results[0], OldResult::Conflict));
         assert!(!matches!(old.results[0], OldResult::Ok));
+    }
+
+    #[test]
+    fn pushes_never_carry_more_changes_than_the_server_takes() {
+        assert_eq!(MAX_BATCH_CHANGES, orbit_server::MAX_CHANGES);
+        assert!(PUSH_BATCH as usize <= MAX_BATCH_CHANGES);
     }
 
     #[test]
