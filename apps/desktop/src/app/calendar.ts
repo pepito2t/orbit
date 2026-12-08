@@ -86,6 +86,26 @@ export function guestList(text: string): string[] {
 
 export const [editingEvent, setEditingEvent] = createSignal<EventEditing | null>(null);
 
+const ACCOUNT_KEY = "orbit.calendar.account";
+const [calendarAccountSignal, setCalendarAccountSignal] = createSignal<string | null>(
+  localStorage.getItem(ACCOUNT_KEY),
+);
+
+/** The account the calendar shows, `null` for all of them; shared by the view and its sidebar. */
+export const calendarAccount = calendarAccountSignal;
+
+export function setCalendarAccount(id: string | null): void {
+  setCalendarAccountSignal(id);
+  if (id) localStorage.setItem(ACCOUNT_KEY, id);
+  else localStorage.removeItem(ACCOUNT_KEY);
+}
+
+/** The agenda lists only invitations waiting for an answer. */
+export const [invitationsOnly, setInvitationsOnly] = createSignal(false);
+
+/** The day picked in the mini month (`YYYY-MM-DD`); the view jumps to it, even if picked again. */
+export const [pickedDay, pickDay] = createSignal<string | null>(null, { equals: false });
+
 const pad = (value: number) => String(value).padStart(2, "0");
 
 /** Local calendar date, `YYYY-MM-DD`. */
@@ -118,6 +138,66 @@ export function agendaOrder(events: readonly EventView[], today: string): EventV
     if (days !== 0) return days;
     if (a.all_day !== b.all_day) return a.all_day ? -1 : 1;
     return start(a).localeCompare(start(b));
+  });
+}
+
+/** A `YYYY-MM-DD` day as a local midnight. */
+export function parseDay(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1);
+}
+
+export function addDays(day: string, count: number): string {
+  const date = parseDay(day);
+  return localDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() + count));
+}
+
+/** The same day `count` months away, kept inside shorter months (Jan 31 + 1 → Feb 28). */
+export function addMonths(day: string, count: number): string {
+  const date = parseDay(day);
+  const last = new Date(date.getFullYear(), date.getMonth() + count + 1, 0).getDate();
+  return localDay(
+    new Date(date.getFullYear(), date.getMonth() + count, Math.min(date.getDate(), last)),
+  );
+}
+
+/** The six weeks, Monday first, that show `day`'s month: 42 days. */
+export function monthGrid(day: string): string[] {
+  const date = parseDay(day);
+  const first = new Date(date.getFullYear(), date.getMonth(), 1);
+  const start = localDay(
+    new Date(first.getFullYear(), first.getMonth(), 1 - ((first.getDay() + 6) % 7)),
+  );
+  return Array.from({ length: 42 }, (_, index) => addDays(start, index));
+}
+
+/** The days within `[from, to]` that hold an event; multi-day events mark each of their days. */
+export function busyDays(events: readonly EventView[], from: string, to: string): Set<string> {
+  const days = new Set<string>();
+  for (const event of events) {
+    const first = eventDay(event);
+    if (!first) continue;
+    const last =
+      event.all_day && event.end_date
+        ? addDays(event.end_date, -1)
+        : event.end
+          ? localDay(new Date(new Date(event.end).getTime() - 1))
+          : first;
+    const stop = last < to ? last : to;
+    for (let day = first > from ? first : from; day <= stop; day = addDays(day, 1)) days.add(day);
+  }
+  return days;
+}
+
+/** Invitations still waiting for an answer, a series listed once, as the rail badge counts them. */
+export function pendingInvitations(events: readonly EventView[]): EventView[] {
+  const seen = new Set<string>();
+  return events.filter((event) => {
+    if (event.response !== "needsAction") return false;
+    const key = event.series_id ?? event.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
   });
 }
 

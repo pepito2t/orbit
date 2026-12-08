@@ -1,7 +1,9 @@
 import ExternalLink from "lucide-solid/icons/external-link";
 import MapPin from "lucide-solid/icons/map-pin";
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Video from "lucide-solid/icons/video";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createMemo,
@@ -9,31 +11,42 @@ import {
   createSignal,
   For,
   type JSX,
+  on,
   Show,
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
 import { t } from "../i18n";
-import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { formatBinding } from "../keymap/keymap";
+import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Dialog } from "../ui/Dialog";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
-import { CalendarWeek, weekIsSynced, weekStart } from "./CalendarWeek";
+import { CALENDAR_LIST_LABEL, focusCalendarSidebar, MINI_MONTH_LABEL } from "./CalendarSidebar";
+import { CalendarWeek, SYNCED_DAYS_AHEAD, weekIsSynced, weekStart } from "./CalendarWeek";
 import {
+  addDays,
   agendaOrder,
+  calendarAccount,
   dayLabel,
   eventColor,
   eventDay,
+  invitationsOnly,
   listDay,
   localDay,
+  parseDay,
+  pendingInvitations,
+  pickedDay,
+  setCalendarAccount,
   setEditingEvent,
+  setInvitationsOnly,
   timeRange,
 } from "./calendar";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
-import { focusPaneIfIdle, showError, showToast } from "./state";
+import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
 export const CALENDAR_KEYS = [
@@ -79,6 +92,18 @@ export const CALENDAR_KEYS = [
       return t("Reply yes / maybe / no to an invitation");
     },
   },
+  {
+    keys: ["b"],
+    get title() {
+      return t("Calendars in the sidebar (Space: show / hide, s: only this one, a: show all)");
+    },
+  },
+  {
+    keys: ["d"],
+    get title() {
+      return t("Go to a date in the mini month (arrows or hjkl, PgUp / PgDn, t: today, Enter)");
+    },
+  },
 ];
 
 const VIEW_KEY = "orbit.calendar.view";
@@ -89,7 +114,6 @@ const RESPONSE_LABELS: Record<string, string> = {
   needsAction: "No reply",
 };
 
-const ACCOUNT_KEY = "orbit.calendar.account";
 const DAYS_AHEAD = 30;
 
 const chip =
@@ -97,12 +121,6 @@ const chip =
 
 export function CalendarView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.calendarAccounts());
-  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
-  const setAccount = (id: string | null) => {
-    setAccountState(id);
-    if (id) localStorage.setItem(ACCOUNT_KEY, id);
-    else localStorage.removeItem(ACCOUNT_KEY);
-  };
   const enabled = () => (ready(accounts) ?? []).filter((entry) => entry.enabled);
   const switchable = (): SwitchableAccount[] =>
     enabled().map((entry) => ({
@@ -112,18 +130,15 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       avatar: entry.avatar,
     }));
   const activeAccount = () =>
-    switchable().some((entry) => entry.id === account()) ? account() : null;
+    switchable().some((entry) => entry.id === calendarAccount()) ? calendarAccount() : null;
 
-  const [calendars] = createResource(
-    () => ({ account: activeAccount(), version: dataVersion() }),
-    ({ account }) => commands.calendars(account),
-  );
   const [view, setViewState] = createSignal<"agenda" | "week">(
     localStorage.getItem(VIEW_KEY) === "week" ? "week" : "agenda",
   );
   let root: HTMLElement | undefined;
   /** Switching view moves the focus with it, so the keys keep working. */
   const setView = (next: "agenda" | "week") => {
+    if (next === "week") setInvitationsOnly(false);
     setViewState(next);
     localStorage.setItem(VIEW_KEY, next);
     queueMicrotask(() =>
@@ -143,12 +158,18 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     if (canMoveWeek(step)) setWeek(shiftedWeek(step));
   };
   const [events, { refetch: refetchEvents }] = createResource(
-    () => ({ account: activeAccount(), version: dataVersion(), view: view(), week: week() }),
-    ({ account, view, week }) => {
+    () => ({
+      account: activeAccount(),
+      version: dataVersion(),
+      view: view(),
+      week: week(),
+      invitations: invitationsOnly(),
+    }),
+    ({ account, view, week, invitations }) => {
       const now = new Date();
       const from =
         view === "week" ? week : new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const span = view === "week" ? 7 : DAYS_AHEAD;
+      const span = view === "week" ? 7 : invitations ? SYNCED_DAYS_AHEAD : DAYS_AHEAD;
       const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + span);
       return commands.events(
         from.toISOString(),
@@ -159,7 +180,10 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       );
     },
   );
-  const items = createMemo(() => agendaOrder(ready(events) ?? [], localDay(new Date())));
+  const items = createMemo(() => {
+    const ordered = agendaOrder(ready(events) ?? [], localDay(new Date()));
+    return invitationsOnly() && view() === "agenda" ? pendingInvitations(ordered) : ordered;
+  });
   // Two accounts invited to one meeting share its id: tell them apart by calendar.
   const keyOf = (event: EventView) => `${event.calendar_id}/${event.id}`;
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -237,6 +261,42 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
   });
 
+  // A removed account: forget it, or the sidebar would dim every account.
+  createEffect(() => {
+    if (accounts.state === "ready" && calendarAccount() !== null && activeAccount() === null)
+      setCalendarAccount(null);
+  });
+
+  createEffect(
+    on(invitationsOnly, (only) => {
+      if (only && view() === "week") setView("agenda");
+    }),
+  );
+
+  // A day picked in the mini month: its first event in the agenda, else its week.
+  createEffect(
+    on(
+      pickedDay,
+      (day) => {
+        if (!day) return;
+        const today = localDay(new Date());
+        const inAgenda =
+          view() === "agenda" &&
+          !invitationsOnly() &&
+          day >= today &&
+          day < addDays(today, DAYS_AHEAD);
+        const first = items().find((event) => listDay(event, today) >= day);
+        if (inAgenda && first) {
+          setSelectedId(keyOf(first));
+          return;
+        }
+        setWeek(weekStart(parseDay(day)));
+        setView("week");
+      },
+      { defer: true },
+    ),
+  );
+
   const [toDelete, setToDelete] = createSignal<EventView | null>(null);
   const [deleteScope, setDeleteScope] = createSignal<EventScope>("occurrence");
   const [notifyGuests, setNotifyGuests] = createSignal(true);
@@ -266,7 +326,8 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
     if (!(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select"))
       return;
-    if (view() === "agenda" && event.target.getAttribute("role") !== "listbox") return;
+    // The agenda's list, or its empty state when there is nothing to list.
+    if (view() === "agenda" && !event.target.hasAttribute("data-autofocus")) return;
     const chosen = current();
     if (event.key === "c") {
       setEditingEvent({
@@ -294,7 +355,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     } else if ((event.key === "#" || event.key === "Backspace") && chosen) {
       askDelete(chosen);
     } else if (event.key === "]" || event.key === "[") {
-      setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
+      setCalendarAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
+    } else if (event.key === "b") {
+      focusCalendarSidebar(CALENDAR_LIST_LABEL);
+    } else if (event.key === "d") {
+      focusCalendarSidebar(MINI_MONTH_LABEL);
     } else {
       return;
     }
@@ -310,45 +375,33 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border"
         classList={{ "@3xl:max-w-lg": view() === "agenda" }}
       >
-        <Show when={switchable().length > 1}>
-          <div class="border-b border-border px-3 py-2">
-            <AccountSwitcher
-              accounts={switchable()}
-              selected={activeAccount()}
-              onSelect={setAccount}
-              label={t("Calendar accounts")}
-            />
-          </div>
-        </Show>
         <div
           role="toolbar"
-          aria-label={t("Calendars")}
+          aria-label={t("Calendar view")}
           class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"
         >
-          <For each={ready(calendars)}>
-            {(calendar) => (
-              <button
-                type="button"
-                aria-pressed={calendar.selected}
-                title={calendar.selected ? t("Hide") : t("Show")}
-                onClick={() =>
-                  commands
-                    .setCalendarShown(calendar.id, !calendar.selected)
-                    .then(notifyDataChanged)
-                    .catch((failure: unknown) =>
-                      showError(failure, t("Couldn't change this calendar.")),
-                    )
-                }
-                class={chip}
-              >
-                <span
-                  class="size-2 rounded-full"
-                  style={{ background: calendar.color ?? "var(--accent)" }}
-                />
-                {calendar.name}
-              </button>
-            )}
-          </For>
+          <Show when={!sidebarOpen()}>
+            <button
+              type="button"
+              aria-label={t("Show the sidebar")}
+              title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+              onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
+              class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+            >
+              <PanelLeftOpen size={13} />
+            </button>
+          </Show>
+          <Show when={invitationsOnly()}>
+            <button
+              type="button"
+              aria-pressed="true"
+              title={t("Show the whole agenda")}
+              onClick={() => setInvitationsOnly(false)}
+              class={chip}
+            >
+              {t("Invitations")} <X size={11} />
+            </button>
+          </Show>
           <div class="ml-auto flex items-center gap-1">
             <Show when={view() === "week"}>
               <Show when={!canMoveWeek(-1) || !canMoveWeek(1)}>
@@ -434,6 +487,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             {...loadState(events, refetchEvents)}
             label={t("Agenda")}
             rowHeight={48}
+            followSelection
             selectedIndex={selected()}
             onSelect={(index) => {
               const event = items()[index];
@@ -446,7 +500,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
             empty={
               <Show when={events.state === "ready" && accounts.state === "ready"}>
-                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                <div
+                  tabIndex={-1}
+                  data-autofocus
+                  class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
+                >
                   <Show
                     when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
                     fallback={
@@ -466,7 +524,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                       </>
                     }
                   >
-                    <p>{t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}</p>
+                    <p>
+                      {invitationsOnly()
+                        ? t("No invitation waiting for an answer.")
+                        : t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}
+                    </p>
                     <p class="flex items-center gap-1">
                       <KeyPill keys={["c"]} label={t("to create")} />
                     </p>
