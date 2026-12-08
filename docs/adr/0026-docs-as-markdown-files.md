@@ -2,15 +2,23 @@
 
 - Status: accepted
 - Date: 2026-12-08
-- Supersedes, for docs: the "Orbit doc" row of ADR 0007 and the doc part of ADR 0014
+- Extends ADR 0007 (doc storage) and ADR 0014 (sync); task descriptions are unchanged
 
 ## Context
 
-Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orbit's own docs were a Loro snapshot in SQLite with a Markdown copy. Users want every doc to be a plain file they own.
+Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orbit's own docs were a Loro snapshot in SQLite with a Markdown copy. The user wants every doc to be a plain file they own, without losing multi-device sync: tags, properties, archive state and links must keep travelling, and concurrent edits must keep merging instead of producing conflict copies.
 
 ## Decisions
 
-- **Notes folder.** Orbit keeps its docs in one folder, `~/Documents/Orbit` by default. It is a row of `vaults` with `notes = 1` (migration 0027, at most one). Scanning, watching, atomic writes, the conflict banner, `[[wikilinks]]`, `attachments/` and file sync are the vault code, unchanged. The folder is created at first launch, unless it would sit inside a vault or contain one: docs then stay in the database until a folder is picked in Settings › Data. Adding the notes folder, or a parent or child of it, as a vault is refused, and so is removing it.
+- **The CRDT stays the source of truth for sync and merging; the file mirrors it.** Each doc keeps its Loro snapshot in `doc_contents` and syncs as `block` and `doc` records exactly as before. A device still on 0.3.x therefore sees no difference: what it sends and receives is unchanged. Every doc is also a `.md` file in the notes folder. Orbit writes the file from the CRDT, and an edit made to the file in another editor is merged back into the CRDT as an ordinary Loro edit, which then syncs and merges like any other.
+- **Notes folder.** Orbit keeps the files in one folder, `~/Documents/Orbit` by default. It is a row of `vaults` with `notes = 1` (migration 0027, at most one). Its watcher, scan and atomic writes are the vault code, but its docs are Orbit docs:
+  - they sync as blocks (`synced_block!` only excludes files of other vaults);
+  - they are left out of vault file sync;
+  - they open in the Loro editor;
+  - they can be renamed;
+  - they are mentioned through `orbit://` links.
+
+  The folder is created at first launch, unless it would sit inside a vault or contain one; docs then stay in the database until a folder is picked in Settings › Data. A vault that overlaps the notes folder cannot be added, and the notes folder cannot be removed. Settings › Data › Move… stops the watcher and moves the folder with one `rename`, so no note ever looks deleted; another disk is refused.
 - **File format.** `Title.md`, with front matter carrying the block id:
 
   ```markdown
@@ -21,28 +29,45 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
   Body
   ```
 
-  Rust strips the front matter before the editor sees the note and puts it back on save. Keys added in other editors are kept verbatim. The cached Markdown (`doc_contents.markdown`, used by search, export and links) is the body only.
-- **Block identity.** The `orbit-id` keeps a doc's block when it is renamed or moved outside Orbit (even with an edit at the same time) and on other devices. A new file in the notes folder takes its `orbit-id` when that id is free: a file that vanished in the same scan, a doc not bound to any file yet (synced before the update), or no block on this device. Among new files with the same id the shortest path wins; the others (a Finder copy, a sync conflict copy) become new docs. When a known file comes back from sync carrying another doc's id (two devices created the same name) and its own id shows up in a new conflict copy, both are rebound, so each doc keeps its id, tags and links. A task, a mail block or a note of another vault is never bound this way.
-- **Mentions** stay `[Title](orbit://block/<id>)`. They point at the block, so renaming a doc breaks nothing, and they also reach tasks, mail and events, which `[[Title]]` cannot. Most Markdown readers and LLMs read them as ordinary links. `[[wikilinks]]` typed in another editor still resolve by file name, as in vaults. Notes-folder docs count as Orbit docs: `in_vault` is false for them, so they stay renamable and are mentioned through `orbit://` links even from vault notes.
-- **Renaming** a doc renames its file (`Roadmap.md`, or `Roadmap 2.md` when taken). A file renamed elsewhere renames the doc.
-- **Editing.** Notes-folder docs use the editor's plain-Markdown mode, as vault notes do: Tiptap's own history gives undo within a session, and Loro is no longer used for docs. A vault note opens read-only unless it round-trips exactly. A notes-folder doc is looser, because Orbit docs always normalised Markdown that Claude wrote: it opens read-only only if saving would lose letters or digits (HTML blocks, comments). Escaping or restyling (`*` bullets become `-`, a callout's `[!tip]` gets escaped) is accepted.
-- **Migration.** At launch, before the first scan, each doc block without a file is written in block-id order, so two devices give the same doc the same name. Each file is named after its title (`Plan.md`, then `Plan 2.md`; reserved characters become `-`) and its files are copied from `<app data>/files/<id>/` to `attachments/`. The file is read back before the block is bound to it. A file that already carries the doc's id is reused, so running again after a crash makes no second copy. The database row, Loro snapshot included, is kept. A doc that fails stays a working database doc and is tried again at the next launch. A doc whose Markdown copy lags a sync merge (`markdown_stale`, set on merge and carried to other devices with the doc) waits until the editor saves it, so its merged edits are not lost.
-- **Creation.** New docs from the app, `import_markdown` and the MCP server's `create_doc` are written straight to the folder (`orbit_docs::write_new_note`). If that fails, they are created as database docs.
-- **Tasks keep their descriptions in the database**, with Loro and sync unchanged. Status, due date and priority are properties. A file per task would add many small files, frontmatter that has to be kept in step with those properties, and a second sync path for little gain.
-- **Moving the folder** (Settings › Data › Move…) renames it into the chosen place in a single `rename` after its watcher stops, so neither the scanner nor sync ever sees the notes as deleted. A place on another disk is refused.
+  Orbit writes the front matter and keeps any keys added by other editors verbatim. The `orbit-id` keeps a doc's block when the file is renamed or moved elsewhere, even with an edit at the same time. A new file whose `orbit-id` is free takes it. Free means a file that vanished in the same scan, a doc with no file yet, or no block on this device. Among new files with the same id, the shortest path wins; the others (a Finder copy) become new docs. A task, a mail block or a note of another vault is never bound this way.
+- **Mentions** stay `[Title](orbit://block/<id>)`. They point at the block, so renaming a doc breaks nothing, and they can reach tasks, mail and events, which `[[Title]]` cannot. Markdown readers and LLMs read them as ordinary links. `[[wikilinks]]` typed in another editor still resolve by file name.
+- **Renaming** a doc renames its file to `Roadmap.md`, or `Roadmap 2.md` when that name is taken. A rename that arrives from another device renames the file after the next pull. A file renamed in the Finder renames the doc.
 
-- **Spec.** SPEC §2 lists Loro for collaborative documents. Loro stays for task descriptions, and docs leave it at the user's request, since files they own matter more to them than character-level merging. SPEC §5 is updated.
-- **First launch with a doc open.** Once migration has written files, the UI reloads. The open editor remounts in file mode, and a save sent with no file time counts as a conflict and reloads the doc.
+## From the CRDT to the file
 
-## Sync (ADR 0014)
+- A file is written only from Markdown that this device rendered from the snapshot. Markdown that arrives with a pull may lag its own merges, because older versions kept their own copy after merging. Every doc taken from the server is therefore marked `markdown_stale` (migration 0027 also marks every existing doc). The app renders it again before any file is written from it.
+- **The renderer** runs in the main window on startup and on `workspace-changed` (`renderer.ts`, `editor/render.ts`). It asks `docs_to_render` for three kinds of doc and answers with `save_render`:
+  - **Markdown only** (Claude, an import, a new file): it builds the doc's CRDT on top of the previous history, as the editor does.
+  - **Stale Markdown**: it renders the snapshot through `loro-prosemirror`'s `createNodeFromLoroObj`, which needs no editor and no timing.
+  - **A file edit**: see below.
 
-- Notes-folder docs sync like vault notes: as file text, under the vault name `orbit/notes`, which no folder can have. A file edited on two devices keeps one version and puts the other beside it as `Title (conflict).md`; nothing is merged character by character any more. A file deleted elsewhere goes to the folder's `.trash/`.
-- As with vault notes, the block of a notes-folder doc stays on its device. Its tags, properties, archive state and outgoing links no longer travel. The `orbit-id` gives the doc the same id on every device, so `orbit://` mentions from synced tasks resolve.
-- Docs synced before the update are migrated on each device under the same names. If both copies are identical, they agree silently. If they differ, the conflict copy rule applies.
-- Edits that a device still on an older version makes to an already migrated doc reach the server as Loro records, but updated devices ignore them. Update every device.
+  A render that only regenerates Markdown is saved without triggering sync and without changing the doc's version. Each device renders its own copy, so renders never travel back and forth between devices, and an open editor is not disturbed. The editor's own saves write the file directly.
+- After writing a file, Orbit records the snapshot's version (`file_frontiers`, the JSON of `LoroDoc.frontiers()`, computed in Rust with the `loro` crate). Orbit never overwrites a file that changed since it last read it. The scan takes that edit first.
+
+## From the file to the CRDT
+
+- The scan never touches the snapshot. When a file's body differs from the doc's Markdown, the body waits in `doc_contents.file_edit`, which stays on the device and is not synced.
+- The renderer forks the CRDT at `file_frontiers`, the version the file was written from, and sets the file's Markdown on the fork as an editor would. It then imports the fork back. Edits that arrived meanwhile from other devices or from Orbit's editor therefore stay, and both sides merge character by character. If that version is missing from the history, the edit is applied to the latest version.
+- If nothing else happened since the file was written, the file already holds the result. Orbit records the new version and leaves the user's bytes alone, so it never rewrites a file under the editor that just saved it.
+- Sometimes applying the edit would lose letters or digits (HTML blocks, comments). The edit is then not merged, and the doc shows a banner: finish editing the file elsewhere, or "Replace the file" with Orbit's version. Escaped or restyled syntax (`*` bullets become `-`, a callout's `[!tip]` gets escaped) is merged.
+- A file deleted, or moved out of the folder, archives its doc, and the archive syncs. A doc is never deleted this way, on any device. If the file comes back (an editor that saves by deleting and rewriting), the doc is unarchived. Restoring the doc from the archive writes its file again.
+
+## Migration and creation
+
+- At launch, each doc without a file is written in block-id order, so two devices give the same doc the same name. Existing docs wait for their first render (they are all stale), so their file comes from the CRDT itself. Each file is read back before the block is bound to it, and a file that already carries the doc's id is reused, so a second run makes no copy. The database row is kept, and files dropped into docs move from `<app data>/files/<id>/` to `attachments/`. A doc that fails stays a working database doc and is tried again later.
+- Archived docs get no file until they are restored.
+- New docs from the app, `import_markdown` and the MCP server's `create_doc` are written straight to the folder. MCP `append_to_doc` appends to the file, and the scan and the renderer merge it.
+- **Task descriptions** stay in the database, unchanged. Their status, due date and priority are structured properties, so a file per task would add front matter to keep in step with them for little gain.
+
+## Consequences
+
+- Multi-device sync works as before for docs, including character-level merging. Tags, properties, archive state and links travel, and devices on 0.3.x keep working and lose nothing.
+- An external edit reaches other devices once this device's app has merged it, a moment after the file is saved, or at the next launch if Orbit was closed.
+- Spec: SPEC §2 keeps Loro for collaborative documents; the file is an additional view of each doc.
 
 ## Limits
 
-- Tags, properties and outgoing links of docs are per device; putting tags in front matter would make them travel with the file.
-- Files in `attachments/` are still not synced (ADR 0024). After migration, the copies under `<app data>/files/` stay until their doc is deleted.
+- A doc's file is written only on devices running this version; a device on 0.3.x has no notes folder.
+- Files in `attachments/` are still not synced (ADR 0024). The copies under `<app data>/files/` stay until their doc is deleted.
 - On macOS, creating `~/Documents/Orbit` triggers the system's Documents access prompt. If access is refused, docs stay in the database and Settings › Data offers another folder.
+- A notes folder moved in the Finder while Orbit is closed is not found again. Moving it from Settings works.
