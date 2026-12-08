@@ -450,12 +450,14 @@ impl GitHub {
             .json()
             .await
             .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+            let state = pull.state.unwrap_or(item.state);
+            // A closed pull request may still say draft.
             item.state = if pull.merged {
                 "merged".into()
-            } else if pull.draft {
+            } else if pull.draft && state == "open" {
                 "draft".into()
             } else {
-                pull.state.unwrap_or(item.state)
+                state
             };
             if item.state == "open" || item.state == "draft" {
                 item.ci = optional_ci(self.ci(repo, number).await)?;
@@ -834,11 +836,12 @@ impl GitHub {
     /// Re-runs the failed jobs of the head commit's failed GitHub Actions runs; how many runs.
     pub async fn rerun_failed(&self, repo: &str, number: i64) -> Result<usize, ForgeError> {
         let pull = self.mergeable(repo, number).await?;
-        let runs: WorkflowRuns = check(
+        let runs: WorkflowRuns = check_action(
             self.get(&format!("/repos/{repo}/actions/runs"))
                 .query(&[("head_sha", pull.head.sha.as_str()), ("per_page", "100")])
                 .send()
                 .await?,
+            "actions",
         )
         .await?
         .json()

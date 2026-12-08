@@ -15,8 +15,10 @@ type Seen = Arc<Mutex<Vec<Value>>>;
 struct Mood {
     /// Merging is not possible.
     blocked: bool,
-    /// The token may not re-run CI / merge.
+    /// The token may not touch CI (GitHub) or merge (GitLab).
     forbidden: bool,
+    /// The pull request was closed while still a draft.
+    closed: bool,
 }
 
 async fn serve(router: Router) -> String {
@@ -37,6 +39,12 @@ async fn fake(
         let seen = seen.clone();
         async move {
             let path = uri.path().to_owned();
+            // A token without Actions access may not even list the runs.
+            if mood.forbidden && path.ends_with("/actions/runs") {
+                let reason =
+                    json!({ "message": "Resource not accessible by personal access token" });
+                return (StatusCode::FORBIDDEN, Json(reason)).into_response();
+            }
             if method == Method::GET {
                 return match read(&path, mood) {
                     Some(answer) => Json(answer).into_response(),
@@ -63,7 +71,8 @@ fn writes(seen: &Seen) -> Vec<Value> {
 fn github_read(path: &str, mood: Mood) -> Option<Value> {
     match path {
         "/repos/orbit/app/pulls/7" => Some(json!({
-            "node_id": "PR_7", "draft": false,
+            "node_id": "PR_7", "draft": mood.closed, "merged": false,
+            "state": if mood.closed { "closed" } else { "open" },
             "mergeable": true,
             "mergeable_state": if mood.blocked { "blocked" } else { "clean" },
             "head": { "sha": "h1", "ref": "feat/x y", "repo": { "full_name": "orbit/app" } },
@@ -72,6 +81,12 @@ fn github_read(path: &str, mood: Mood) -> Option<Value> {
             json!({ "allow_merge_commit": false, "allow_squash_merge": true,
             "allow_rebase_merge": true, "delete_branch_on_merge": true }),
         ),
+        "/repos/orbit/app/issues/7" => Some(json!({ "number": 7, "title": "Fix sync",
+            "state": if mood.closed { "closed" } else { "open" },
+            "html_url": "https://github.com/orbit/app/pull/7",
+            "repository_url": "https://api.github.com/repos/orbit/app",
+            "updated_at": "2026-12-07T10:00:00Z", "user": { "login": "camille" }, "labels": [],
+            "pull_request": {} })),
         "/repos/orbit/app/actions/runs" => Some(json!({ "workflow_runs": [
             { "id": 1, "conclusion": "failure" },
             { "id": 2, "conclusion": "success" },
@@ -86,12 +101,6 @@ fn github_write(path: &str, mood: Mood) -> (StatusCode, Value) {
         return (
             StatusCode::METHOD_NOT_ALLOWED,
             json!({ "message": "Pull Request is not mergeable" }),
-        );
-    }
-    if path.contains("/rerun-failed-jobs") && mood.forbidden {
-        return (
-            StatusCode::FORBIDDEN,
-            json!({ "message": "Resource not accessible by personal access token" }),
         );
     }
     if path == "/graphql" {
@@ -178,6 +187,20 @@ async fn github_closes_and_marks_ready_for_review() {
         .as_str()
         .unwrap()
         .contains("markPullRequestReadyForReview"));
+}
+
+#[tokio::test]
+async fn github_reads_a_closed_draft_as_closed_after_closing_it() {
+    let closed = Mood {
+        closed: true,
+        ..Mood::default()
+    };
+    let github = github_at(&Seen::default(), closed).await;
+    let item = github
+        .refresh(ItemKind::PullRequest, "orbit/app", 7)
+        .await
+        .unwrap();
+    assert_eq!(item.state, "closed");
 }
 
 #[tokio::test]

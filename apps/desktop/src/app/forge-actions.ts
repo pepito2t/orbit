@@ -38,18 +38,19 @@ export const [mergeAsked, setMergeAsked] = createSignal<string | null>(null);
 const [busy, setBusy] = createSignal(false);
 export const forgeBusy = busy;
 
-/** One write at a time; the item is read again everywhere once it is done. */
+/** One write at a time. The item is read again everywhere after it, refused or not: a refusal
+ * often means the item changed (a push, a merge elsewhere). */
 async function act(run: () => Promise<void>, failure: string): Promise<void> {
   if (busy()) return;
   setBusy(true);
   try {
     await run();
-    notifyDataChanged();
   } catch (error) {
     console.error("forge action failed", error);
     showToast(errorMessage(error, failure), "error");
   } finally {
     setBusy(false);
+    notifyDataChanged();
   }
 }
 

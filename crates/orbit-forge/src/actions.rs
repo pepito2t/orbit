@@ -65,7 +65,6 @@ pub(crate) fn github_readiness(draft: bool, mergeable: Option<bool>, state: &str
         (true, _, _) | (_, _, "draft") => blocked("Draft: mark it ready for review first."),
         (_, _, "dirty") | (_, Some(false), _) => blocked("Conflicts with the base branch."),
         (_, _, "blocked") => blocked("Blocked by branch protection: required reviews or checks."),
-        (_, _, "behind") => blocked("The branch is out of date with its base: update it first."),
         (_, None, _) | (_, _, "unknown") => Readiness::Checking,
         _ => Readiness::Ready,
     }
@@ -161,6 +160,11 @@ mod tests {
             github_readiness(false, Some(true), "unstable"),
             Readiness::Ready
         );
+        // Only out of date: GitHub says if its protection refuses it.
+        assert_eq!(
+            github_readiness(false, Some(true), "behind"),
+            Readiness::Ready
+        );
         assert_eq!(
             github_readiness(false, None, "unknown"),
             Readiness::Checking
@@ -169,7 +173,6 @@ mod tests {
             (true, Some(true), "draft", "Draft"),
             (false, Some(false), "dirty", "Conflicts"),
             (false, Some(true), "blocked", "branch protection"),
-            (false, Some(true), "behind", "out of date"),
         ] {
             assert!(
                 matches!(github_readiness(draft, mergeable, state), Readiness::Blocked(text) if text.contains(reason)),

@@ -130,7 +130,6 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                 item={known()}
                 mergeReady={ready(options) !== undefined && mergeBlocked() === null}
                 mergeBlocked={mergeBlocked()}
-                checking={ready(options)?.checking ?? false}
                 onRecheck={() => void recheck()}
               />
             }
@@ -210,7 +209,6 @@ function ItemActions(props: {
   item: ForgeItemView;
   mergeReady: boolean;
   mergeBlocked: string | null;
-  checking: boolean;
   onRecheck: () => void;
 }): JSX.Element {
   return (
@@ -259,11 +257,9 @@ function ItemActions(props: {
           {(reason) => (
             <p class="flex items-center gap-2 text-xs text-muted">
               <span>{t("Can't merge: {reason}", { reason: reason() })}</span>
-              <Show when={props.checking}>
-                <button type="button" onClick={() => props.onRecheck()} class="hover:text-text">
-                  {t("Check again")}
-                </button>
-              </Show>
+              <button type="button" onClick={() => props.onRecheck()} class="hover:text-text">
+                {t("Check again")}
+              </button>
             </p>
           )}
         </Show>

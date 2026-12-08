@@ -4,9 +4,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView, MergeOptionsView } from "../bindings";
 import { appCommands } from "./commands";
 import { ForgePanel } from "./ForgePanel";
+import { setMergeAsked } from "./forge-actions";
 import { helpGroups } from "./HelpDialog";
+import { navigate } from "./layout";
+import { openBlock, updateLayout } from "./state";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  setMergeAsked(null);
+});
 
 const pull: ForgeItemView = {
   block_id: "b12",
@@ -88,6 +94,28 @@ describe("ForgePanel actions", () => {
 });
 
 describe("forge action keys", () => {
+  it("act on the focused pull request page only", async () => {
+    mockForge({
+      methods: ["merge"],
+      head: "h1",
+      delete_branch: null,
+      checking: false,
+      blocked: null,
+    });
+    render(() => <ForgePanel id="b12" />);
+    await screen.findByRole("button", { name: /^Merge/ });
+    const command = (id: string) => appCommands().find((entry) => entry.id === id);
+    openBlock("b12", false);
+    expect(command("forge.merge")?.when?.()).toBe(true);
+    expect(command("forge.rerun")?.when?.()).toBe(true);
+    command("forge.merge")?.run();
+    expect(await screen.findByRole("dialog", { name: "Merge the pull request" })).toBeTruthy();
+
+    updateLayout((current) => navigate(current, { type: "module", module: "tasks" }));
+    expect(command("forge.merge")?.when?.()).toBe(false);
+    expect(command("forge.close")?.when?.()).toBe(false);
+  });
+
   it("are in the palette and the help screen, without colliding", () => {
     const all = appCommands();
     const forge = all.filter((command) => command.id.startsWith("forge."));
