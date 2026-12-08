@@ -97,7 +97,9 @@ async fn fake_github(scopes: &'static str, runs: bool) -> String {
 
 async fn fake_gitlab() -> String {
     let user = |headers: HeaderMap| async move {
-        if headers.get("private-token").and_then(|v| v.to_str().ok()) != Some("glpat-good") {
+        let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+        let oauth = header("authorization") == Some("Bearer oauth-good");
+        if header("private-token") != Some("glpat-good") && !oauth {
             return (StatusCode::UNAUTHORIZED, Json(json!({}))).into_response();
         }
         Json(json!({ "id": 9, "username": "thomas", "name": "Thomas", "avatar_url": null }))
@@ -175,6 +177,17 @@ async fn gitlab_merge_requests_with_their_pipeline() {
     assert_eq!(items[0].repo, "ops/infra");
     assert_eq!(items[0].state, "open");
     assert_eq!(items[0].ci, Some(CiState::Failure));
+}
+
+#[tokio::test]
+async fn gitlab_oauth_tokens_go_in_the_bearer_header() {
+    let base = fake_gitlab().await;
+    assert!(matches!(
+        GitLab::new(&base, "oauth-good").unwrap().user().await,
+        Err(ForgeError::Unauthorized)
+    ));
+    let user = GitLab::oauth(&base, "oauth-good").unwrap().user().await;
+    assert_eq!(user.unwrap().login, "thomas");
 }
 
 #[tokio::test]

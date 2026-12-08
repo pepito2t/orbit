@@ -16,6 +16,8 @@ const CI_LOOKUPS: usize = 20;
 pub struct GitLab {
     api: String,
     token: String,
+    /// OAuth tokens go in `Authorization: Bearer`; personal access tokens in `PRIVATE-TOKEN`.
+    oauth: bool,
     http: reqwest::Client,
 }
 
@@ -219,8 +221,25 @@ impl GitLab {
         Ok(GitLab {
             api: crate::checked_base(api)?,
             token: token.to_owned(),
+            oauth: false,
             http: http()?,
         })
+    }
+
+    /// The same client for an OAuth access token (from the device flow).
+    pub fn oauth(api: &str, token: &str) -> Result<Self, ForgeError> {
+        Ok(GitLab {
+            oauth: true,
+            ..GitLab::new(api, token)?
+        })
+    }
+
+    fn authorized(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        if self.oauth {
+            request.bearer_auth(&self.token)
+        } else {
+            request.header("PRIVATE-TOKEN", &self.token)
+        }
     }
 
     pub fn host(&self) -> String {
@@ -233,9 +252,7 @@ impl GitLab {
     }
 
     fn get(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http
-            .get(format!("{}{path}", self.api))
-            .header("PRIVATE-TOKEN", &self.token)
+        self.authorized(self.http.get(format!("{}{path}", self.api)))
     }
 
     /// Who the token belongs to; it must at least read the API.
@@ -245,7 +262,20 @@ impl GitLab {
             .json()
             .await
             .map_err(|error| ForgeError::Protocol(error.to_string()))?;
-        // Older instances lack this endpoint: then the token is taken as it is.
+        // OAuth tokens are not personal access tokens, and carry the scope Orbit asked for.
+        if !self.oauth {
+            self.check_token_scopes().await?;
+        }
+        Ok(ForgeUser {
+            id: user.id,
+            login: user.username,
+            name: user.name,
+            avatar_url: user.avatar_url,
+        })
+    }
+
+    /// Older instances lack this endpoint: then the token is taken as it is.
+    async fn check_token_scopes(&self) -> Result<(), ForgeError> {
         if let Ok(response) = check(self.get("/personal_access_tokens/self").send().await?).await {
             if let Ok(token) = response.json::<WireToken>().await {
                 if !token
@@ -257,12 +287,7 @@ impl GitLab {
                 }
             }
         }
-        Ok(ForgeUser {
-            id: user.id,
-            login: user.username,
-            name: user.name,
-            avatar_url: user.avatar_url,
-        })
+        Ok(())
     }
 
     async fn list(&self, path: &str) -> Result<(Vec<WireItem>, bool), ForgeError> {
@@ -369,9 +394,7 @@ impl GitLab {
 
 impl GitLab {
     fn write(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
-        self.http
-            .request(method, format!("{}{path}", self.api))
-            .header("PRIVATE-TOKEN", &self.token)
+        self.authorized(self.http.request(method, format!("{}{path}", self.api)))
     }
 
     /// A merge request to review: its diff refs, every changed file, and the diff threads.
