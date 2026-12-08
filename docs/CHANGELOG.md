@@ -1,5 +1,13 @@
 # Changelog
 
+## Fixes: integrations
+
+- Git: discarding or staging `a[1].txt` no longer also touches `a1.txt` (paths are literal, not glob patterns).
+- Calendar: moving a whole series moves its cancelled and changed occurrences with it (CalDAV and Google), and an invitation to one occurrence can be answered when the server holds only that occurrence.
+- Code review: sending a review forgets exactly the comments that were sent, even if one was deleted meanwhile.
+- Forges: inboxes read up to 500 items per list instead of 50; items past that limit no longer come back as new "Review requested" notifications.
+- Notifications: event times weeks away use the offset of their own day, not today's (daylight saving time).
+
 ## Meeting notes
 
 Try it:
