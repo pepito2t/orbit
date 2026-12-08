@@ -180,7 +180,13 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   };
   const edit = (event: EventView) => {
     if (!event.editable) {
-      showToast(event.response ? t("Invitation: reply with y / m / n.") : t("Read-only calendar."));
+      showToast(
+        event.response
+          ? event.can_respond
+            ? t("Invitation: reply with y / m / n.")
+            : t("Invitation: reply from the invitation email.")
+          : t("Read-only calendar."),
+      );
       return;
     }
     withScope(event, t("Edit"), (scope) => {
@@ -279,7 +285,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       if (next) setSelectedId(keyOf(next));
     } else if (view() === "week" && event.key === "Enter" && chosen) {
       edit(chosen);
-    } else if ((event.key === "y" || event.key === "m" || event.key === "n") && chosen?.response) {
+    } else if (
+      (event.key === "y" || event.key === "m" || event.key === "n") &&
+      chosen?.response &&
+      chosen.can_respond
+    ) {
       respond(chosen, { y: "accepted", m: "tentative", n: "declined" }[event.key] as string);
     } else if ((event.key === "#" || event.key === "Backspace") && chosen) {
       askDelete(chosen);
@@ -306,7 +316,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               accounts={switchable()}
               selected={activeAccount()}
               onSelect={setAccount}
-              label={t("Google accounts")}
+              label={t("Calendar accounts")}
             />
           </div>
         </Show>
@@ -444,14 +454,14 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                         <p>
                           {needsPermission()
                             ? t("Reconnect your Google account to allow calendar access.")
-                            : t("Connect a Google account to see your agenda.")}
+                            : t("Connect a calendar to see your agenda.")}
                         </p>
                         <button
                           type="button"
-                          onClick={() => openApps("google")}
+                          onClick={() => openApps("calendar")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
-                          {t("Open Google in Apps")}
+                          {t("Open Calendar in Apps")}
                         </button>
                       </>
                     }
@@ -525,7 +535,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         title={t("Delete this event?")}
       >
         <p class="mb-3 text-muted">
-          {t("“{title}” will also disappear from Google Calendar.", {
+          {t("“{title}” will also disappear from your calendar.", {
             title: toDelete()?.title ?? "",
           })}
         </p>
@@ -642,7 +652,7 @@ function EventDetails(props: {
           </button>
         )}
       </Show>
-      <Show when={props.event.response}>
+      <Show when={props.event.can_respond && props.event.response}>
         {(response) => (
           <fieldset class="flex flex-wrap items-center gap-1.5">
             <legend class="mb-1 text-xs text-muted">{t("Are you going?")}</legend>

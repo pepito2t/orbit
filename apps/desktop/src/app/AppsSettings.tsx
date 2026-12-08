@@ -5,7 +5,6 @@ import {
   siGit,
   siGithub,
   siGitlab,
-  siGoogle,
   siGoogledrive,
   siJira,
   siLinear,
@@ -20,6 +19,7 @@ import { BrandIcon } from "../ui/BrandIcon";
 import { AiSettings } from "./AiSettings";
 import { AI_PRESETS, presetOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
+import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
@@ -46,18 +46,17 @@ export interface AppEntry {
  */
 export const APPS: AppEntry[] = [
   {
-    id: "google",
-    name: "Google",
-    tagline: "Gmail and Google Calendar, one connection",
-    color: "#4285f4",
-    icon: siGoogle,
+    id: "mail",
+    name: "Mail",
+    tagline: "Gmail, iCloud or any IMAP server",
+    color: "#2563eb",
     category: "Communication",
   },
   {
-    id: "imap",
-    name: "Other mail",
-    tagline: "Any IMAP / SMTP server (Infomaniak…)",
-    color: "#6b7280",
+    id: "calendar",
+    name: "Calendar",
+    tagline: "Google, iCloud or any CalDAV server",
+    color: "#e8710a",
     category: "Communication",
   },
   {
@@ -219,10 +218,10 @@ function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
 function AppPanel(props: { id: string }): JSX.Element {
   if (props.id.startsWith("ai-")) return <AiSettings preset={props.id.slice(3)} />;
   switch (props.id) {
-    case "google":
-      return <MailAccounts part="google" />;
-    case "imap":
-      return <MailAccounts part="other" />;
+    case "mail":
+      return <MailAccounts />;
+    case "calendar":
+      return <CalendarAccounts />;
     case "github":
       return <ForgeAccounts only="github" />;
     case "gitlab":
@@ -248,15 +247,16 @@ function AppPanel(props: { id: string }): JSX.Element {
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
-    const [mail, forges, providers, vaults] = await Promise.all([
+    const [mail, calendars, forges, providers, vaults] = await Promise.all([
       commands.mailAccounts(),
+      commands.calendarAccounts(),
       commands.forgeAccounts(),
       commands.aiProviders(),
       commands.listVaults(),
     ]);
     return {
-      google: mail.filter((account) => account.google).length,
-      imap: mail.filter((account) => !account.google).length,
+      mail: mail.length,
+      calendar: calendars.filter((account) => account.enabled).length,
       github: forges.filter((account) => account.kind === "github").length,
       gitlab: forges.filter((account) => account.kind === "gitlab").length,
       ...Object.fromEntries(

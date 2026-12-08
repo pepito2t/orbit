@@ -39,6 +39,8 @@ const event = (overrides: Partial<EventView>): EventView => ({
   color_id: null,
   private: false,
   repeat: null,
+  google: true,
+  can_respond: true,
   ...overrides,
 });
 

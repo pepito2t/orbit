@@ -27,7 +27,7 @@ const chip =
 const field =
   "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
 
-/** New event or edit of one's own; saved straight to Google (online only). */
+/** New event or edit of one's own; saved straight to the calendar server (online only). */
 export function EventDialog(): JSX.Element {
   const [calendars] = createResource(
     () => {
@@ -55,12 +55,14 @@ export function EventDialog(): JSX.Element {
   });
 
   const close = () => setEditingEvent(null);
+  /** Meet links and event colors exist on Google calendars only. */
+  const isGoogle = () => ready(calendars)?.find((c) => c.id === calendarId())?.google ?? true;
 
   const submit = async () => {
     const editing = editingEvent();
     if (!editing || saving()) return;
     if (!calendarId()) {
-      setError(t("No editable calendar: connect Google with calendar permission."));
+      setError(t("No editable calendar: connect one in Settings › Apps."));
       return;
     }
     setSaving(true);
@@ -232,23 +234,27 @@ export function EventDialog(): JSX.Element {
             {t("Email the invitation to guests")}
           </label>
         </Show>
-        <Show
-          when={editingEvent()?.event?.meet}
-          fallback={
-            <label class="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={form().addMeet}
-                onChange={(event) => update({ addMeet: event.currentTarget.checked })}
-                class="accent-[var(--accent)]"
-              />
-              {t("Add a Google Meet video call")}
-            </label>
-          }
-        >
-          {(meet) => (
-            <p class="truncate text-xs text-muted">{t("Google Meet: {link}", { link: meet() })}</p>
-          )}
+        <Show when={isGoogle()}>
+          <Show
+            when={editingEvent()?.event?.meet}
+            fallback={
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form().addMeet}
+                  onChange={(event) => update({ addMeet: event.currentTarget.checked })}
+                  class="accent-[var(--accent)]"
+                />
+                {t("Add a Google Meet video call")}
+              </label>
+            }
+          >
+            {(meet) => (
+              <p class="truncate text-xs text-muted">
+                {t("Google Meet: {link}", { link: meet() })}
+              </p>
+            )}
+          </Show>
         </Show>
         <Show when={editingEvent()?.scope !== "occurrence" || !editingEvent()?.event?.recurring}>
           <select
@@ -315,7 +321,7 @@ export function EventDialog(): JSX.Element {
             <option value="private">{t("Private")}</option>
           </select>
         </div>
-        <fieldset class="flex flex-wrap items-center gap-1.5">
+        <fieldset class="flex flex-wrap items-center gap-1.5" hidden={!isGoogle()}>
           <legend class="mb-1 text-xs text-muted">{t("Color")}</legend>
           <button
             type="button"

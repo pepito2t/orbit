@@ -83,8 +83,11 @@ describe("Settings", () => {
     expect((whatsapp as HTMLButtonElement).disabled).toBe(true);
     expect(whatsapp.textContent).toContain("Soon");
     expect(
-      (screen.getByRole("button", { name: /^Google\s*Gmail/ }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: /^M?\s*Mail\s*Gmail, iCloud/ }) as HTMLButtonElement)
+        .disabled,
     ).toBe(false);
+    expect(screen.getByRole("button", { name: /Calendar\s*Google, iCloud/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Google\s*Gmail/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /Claude and MCP clients/ }));
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',

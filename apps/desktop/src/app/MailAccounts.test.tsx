@@ -1,96 +1,159 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import type { NewMailAccount } from "../bindings";
+import type { MailAccountView, NewMailAccount } from "../bindings";
 import { MailAccounts } from "./MailAccounts";
 import { toast } from "./state";
 
 afterEach(() => clearMocks());
 
+const connected: MailAccountView = {
+  id: "a1",
+  name: "x",
+  email: "x",
+  google: false,
+  provider: "imap",
+  has_mail: true,
+  avatar: null,
+  last_sync_at: null,
+  last_error: null,
+};
+
+const BUILTIN = { client_id: "", has_secret: false, builtin: true };
+
 describe("MailAccounts", () => {
-  it("connects Gmail with an app password, from the keyboard", async () => {
+  it("finds the servers from the address and connects with just a password", async () => {
     const sent: NewMailAccount[] = [];
+    const looked: string[] = [];
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [];
-      if (command === "google_client_settings") return { client_id: "", has_secret: false };
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "detect_mail_servers") {
+        looked.push((args as { email: string }).email);
+        return {
+          imap_host: "imap.fastmail.com",
+          imap_port: 993,
+          imap_security: "tls",
+          smtp_host: "smtp.fastmail.com",
+          smtp_port: 465,
+          smtp_security: "tls",
+        };
+      }
       if (command === "add_mail_account") {
         sent.push((args as { input: NewMailAccount }).input);
-        return {
-          id: "a1",
-          name: "x",
-          email: "x",
-          google: false,
-          avatar: null,
-          last_sync_at: null,
-          last_error: null,
-        };
+        return connected;
       }
       return null;
     });
     render(() => <MailAccounts />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Gmail (app password)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "+ Other (IMAP)" }));
     const email = await screen.findByRole("textbox", { name: "Address" });
     await waitFor(() => expect(document.activeElement).toBe(email));
 
-    fireEvent.input(email, { target: { value: "me@gmail.com" } });
+    fireEvent.input(email, { target: { value: "me@fastmail.com" } });
+    fireEvent.blur(email);
+    await screen.findByText(/imap\.fastmail\.com and smtp\.fastmail\.com/);
+    expect(screen.queryByLabelText("Server IMAP")).toBeNull();
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "app-pass" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
+    expect(looked).toEqual(["me@fastmail.com"]);
     expect(sent[0]).toMatchObject({
-      email: "me@gmail.com",
+      email: "me@fastmail.com",
       password: "app-pass",
-      imap_host: "imap.gmail.com",
-      imap_port: 993,
-      imap_security: "tls",
-      smtp_host: "smtp.gmail.com",
+      imap_host: "imap.fastmail.com",
+      smtp_host: "smtp.fastmail.com",
       smtp_port: 465,
     });
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull());
     expect(toast()).toMatchObject({ message: "Account connected", tone: "success" });
   });
 
-  it("shows why the server refused", async () => {
+  it("asks for the servers of an unknown provider and shows why the server refused", async () => {
     mockIPC((command) => {
       if (command === "mail_accounts") return [];
-      if (command === "google_client_settings") return { client_id: "", has_secret: false };
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "detect_mail_servers") return null;
       if (command === "add_mail_account") {
-        throw { kind: "Invalid", message: "Credentials rejected by the server." };
+        throw { kind: "Invalid", message: "Credentials refused by the server." };
       }
       return null;
     });
     render(() => <MailAccounts />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Gmail (app password)" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Connect" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Credentials rejected");
+    fireEvent.click(await screen.findByRole("button", { name: "+ Other (IMAP)" }));
+    const email = await screen.findByRole("textbox", { name: "Address" });
+    fireEvent.input(email, { target: { value: "me@small.example" } });
+    fireEvent.blur(email);
+    expect(await screen.findByLabelText("Server IMAP")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Credentials refused");
   });
 
-  it("saves the Google Cloud client, then signs in with Google", async () => {
-    let client = { client_id: "", has_secret: false };
+  it("connects iCloud with an app-specific password and links to Apple's page", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "open_external") calls.push(args);
+      if (command === "connect_icloud") {
+        calls.push(args);
+        return { ...connected, provider: "icloud" };
+      }
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ iCloud" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Create an app-specific password" }));
+    fireEvent.input(screen.getByLabelText("Apple Account address"), {
+      target: { value: "me@icloud.com" },
+    });
+    fireEvent.input(screen.getByLabelText("App-specific password"), {
+      target: { value: "abcd-efgh-ijkl-mnop" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ email: "me@icloud.com", password: "abcd-efgh-ijkl-mnop" }),
+    );
+    expect(calls).toContainEqual({ url: "https://appleid.apple.com/account/manage" });
+  });
+
+  it("signs in with Orbit's Google client in one click, own client tucked away", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "connect_google") {
+        calls.push("connect");
+        return { ...connected, google: true, provider: "google" };
+      }
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with Google" }));
+    await waitFor(() => expect(calls).toContain("connect"));
+    const advanced = (await screen.findByText("Advanced: use your own Google Cloud client"))
+      .parentElement as HTMLDetailsElement;
+    expect(advanced.open).toBe(false);
+  });
+
+  it("without Orbit's client, opens the own-client form and saves it", async () => {
+    let client = { client_id: "", has_secret: false, builtin: false };
     const calls: unknown[] = [];
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [];
       if (command === "google_client_settings") return client;
       if (command === "set_google_client") {
         calls.push(args);
-        client = { client_id: "id.apps.googleusercontent.com", has_secret: true };
-      }
-      if (command === "connect_google") {
-        calls.push("connect");
-        return {
-          id: "a1",
-          name: "Thomas",
-          email: "me@gmail.com",
-          google: true,
-          avatar: null,
-          last_sync_at: null,
-          last_error: null,
-        };
+        client = { client_id: "id.apps.googleusercontent.com", has_secret: true, builtin: false };
       }
       return null;
     });
     render(() => <MailAccounts />);
-    fireEvent.input(await screen.findByLabelText("Google client ID"), {
+    const advanced = (await screen.findByText("Advanced: use your own Google Cloud client"))
+      .parentElement as HTMLDetailsElement;
+    expect(advanced.open).toBe(true);
+    fireEvent.input(screen.getByLabelText("Google client ID"), {
       target: { value: "id.apps.googleusercontent.com" },
     });
     fireEvent.input(screen.getByLabelText("Google client secret"), {
@@ -103,7 +166,5 @@ describe("MailAccounts", () => {
         clientSecret: "s3cret",
       }),
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
-    await waitFor(() => expect(calls).toContain("connect"));
   });
 });

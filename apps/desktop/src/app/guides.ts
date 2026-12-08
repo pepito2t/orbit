@@ -24,6 +24,18 @@ export interface Guide {
 
 const GOOGLE_SCOPES = "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar";
 
+const ICLOUD_STEP: GuideStep = {
+  title: "iCloud: an app-specific password",
+  body: "On your Apple Account page, Sign-In and Security › App-Specific Passwords: create one named Orbit, then paste it with your address. It covers mail and calendars.",
+  scene: {
+    kind: "browser",
+    url: "appleid.apple.com",
+    crumbs: ["Sign-In and Security", "App-Specific Passwords"],
+    button: "Create",
+  },
+  links: [{ label: "Apple Account", url: "https://appleid.apple.com/account/manage" }],
+};
+
 /** One guide per thing the user can connect, keyed like the Apps catalog. */
 export const GUIDES: Record<string, Guide> = {
   orbit: {
@@ -65,7 +77,7 @@ export const GUIDES: Record<string, Guide> = {
     ],
   },
   google: {
-    title: "Connect Google (Gmail and Calendar)",
+    title: "Your own Google Cloud client",
     minutes: 6,
     steps: [
       {
@@ -168,39 +180,57 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
-  imap: {
-    title: "Connect another mail account",
-    minutes: 2,
+  mail: {
+    title: "Connect your mail",
+    minutes: 1,
     steps: [
       {
-        title: "An app password",
-        body: "Gmail without Google Cloud: turn on 2-Step Verification, then create an app password (mail only, not calendar). Elsewhere (Infomaniak…), your usual password often works.",
+        title: "Google: one click",
+        body: '"Sign in with Google", pick your account, accept. The same sign-in also brings your Google Calendar.',
         scene: {
           kind: "browser",
-          url: "myaccount.google.com/apppasswords",
-          crumbs: ["Security", "App passwords"],
-          button: "Create",
+          url: "accounts.google.com",
+          crumbs: ["Choose an account", "Orbit"],
+          button: "Allow",
         },
-        links: [
-          {
-            label: "2-Step Verification",
-            url: "https://myaccount.google.com/signinoptions/twosv",
-          },
-          {
-            label: "App passwords",
-            url: "https://myaccount.google.com/apppasswords",
-          },
-        ],
       },
+      ICLOUD_STEP,
       {
-        title: "Paste it into Orbit",
-        body: "Pick your provider (the servers fill in on their own), enter your address and the password. It goes in the keychain.",
+        title: "Any other provider",
+        body: "Your address and password: Orbit finds the servers by itself. If your provider requires it, use an app password.",
         scene: { kind: "key", label: "Password" },
       },
       {
         title: "You're connected",
         body: "Orbit checks the connection, then pulls in your conversations. g m to see them.",
         scene: { kind: "done", label: "Mail" },
+      },
+    ],
+  },
+  calendar: {
+    title: "Connect your calendar",
+    minutes: 1,
+    steps: [
+      {
+        title: "Google: one click",
+        body: '"Sign in with Google", pick your account, accept. The same sign-in also brings your Gmail.',
+        scene: {
+          kind: "browser",
+          url: "accounts.google.com",
+          crumbs: ["Choose an account", "Orbit"],
+          button: "Allow",
+        },
+      },
+      ICLOUD_STEP,
+      {
+        title: "Any CalDAV server",
+        body: "Fastmail, Nextcloud, Infomaniak…: the server address from your provider's help, your login and password. Orbit finds the calendars.",
+        scene: { kind: "key", label: "https://caldav…" },
+      },
+      {
+        title: "You're connected",
+        body: "Your calendars appear in a few seconds. g c to see them.",
+        scene: { kind: "done", label: "Calendar" },
       },
     ],
   },

@@ -41,6 +41,8 @@ const event = (id: string, title: string, editable: boolean): EventView => ({
   color_id: null,
   private: false,
   repeat: null,
+  google: true,
+  can_respond: true,
 });
 
 describe("CalendarView", () => {

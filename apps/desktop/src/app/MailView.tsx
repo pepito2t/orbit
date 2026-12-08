@@ -419,7 +419,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                         <p>{t("No mail account connected.")}</p>
                         <button
                           type="button"
-                          onClick={() => openApps("google")}
+                          onClick={() => openApps("mail")}
                           class="h-8 rounded-md border border-border px-3 hover:text-text"
                         >
                           {t("Connect an account")}

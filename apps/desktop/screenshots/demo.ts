@@ -255,6 +255,8 @@ const MAIL_ACCOUNT: MailAccountView_Serialize = {
   name: ME.name,
   email: ME.email,
   google: true,
+  provider: "google",
+  has_mail: true,
   avatar: null,
   last_sync_at: ago(1),
   last_error: null,
@@ -391,6 +393,7 @@ const CALENDAR_ACCOUNT: CalendarAccountView_Serialize = {
   name: ME.name,
   email: ME.email,
   avatar: null,
+  provider: "google",
   enabled: true,
   error: null,
 };
@@ -404,6 +407,7 @@ const CALENDARS: CalendarView_Serialize[] = [
     primary: true,
     writable: true,
     selected: true,
+    google: true,
   },
   {
     id: "cal-team",
@@ -413,6 +417,7 @@ const CALENDARS: CalendarView_Serialize[] = [
     primary: false,
     writable: true,
     selected: true,
+    google: true,
   },
 ];
 
@@ -457,6 +462,8 @@ function event(
     color_id: null,
     private: false,
     repeat: null,
+    google: true,
+    can_respond: true,
     ...rest,
   };
 }
@@ -1097,7 +1104,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       : THREADS.filter((entry) => entry.view.category === args.category).map((entry) => entry.view),
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
-  google_client_settings: () => ({ client_id: "", has_secret: false }),
+  google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),
+  detect_mail_servers: () => null,
 
   calendar_accounts: () => [CALENDAR_ACCOUNT],
   calendars: () => CALENDARS,
