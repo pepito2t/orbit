@@ -190,6 +190,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             web_apps::set_web_app_order,
             web_apps::show_web_app,
             web_apps::hide_web_app,
+            web_apps::join_meeting,
+            web_apps::meeting_settings,
+            web_apps::set_meetings_in_orbit,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()

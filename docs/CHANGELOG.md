@@ -11,6 +11,8 @@ Try it:
 5. When the site's title shows unread messages ("(3) …" or "• …"), its rail icon gets a badge, hidden while you look at it.
 6. A link to another site opens in your browser; Google, Apple and Microsoft sign-in popups stay in Orbit. Removing a site signs you out of it and deletes what it stored.
 
+7. Join a Google Meet event (event details, reminder toast or notification center): the meeting opens in Orbit's "Google Meet" web app, signed in once for all meetings. "Open in browser" stays on the event; Settings › Apps › Web apps › Google Meet switches to "In my browser". Other meeting links open in the browser, as do all of them on Linux.
+
 Sites never reach Orbit's commands or data. On Windows and Linux, Orbit's shortcuts don't work while a site has the keyboard (ADR 0027).
 
 ## Notifications: per-kind rules, badges, reminders, quiet hours

@@ -33,6 +33,7 @@ import {
 } from "./calendar";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
+import { joinMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast } from "./state";
 
 /** Keys of the agenda; listed in the help screen. */
@@ -643,13 +644,28 @@ function EventDetails(props: {
       </Show>
       <Show when={props.event.meet}>
         {(meet) => (
-          <button
-            type="button"
-            onClick={() => openExternal(meet())}
-            class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"
-          >
-            <Video size={14} /> {t("Join Google Meet")}
-          </button>
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                joinMeeting({
+                  url: meet(),
+                  eventId: props.event.id,
+                  title: props.event.title,
+                }).catch((failure: unknown) => showError(failure, t("Couldn't open the link.")))
+              }
+              class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"
+            >
+              <Video size={14} /> {t("Join Google Meet")}
+            </button>
+            <button
+              type="button"
+              onClick={() => openExternal(meet())}
+              class="inline-flex items-center gap-1.5 text-xs text-muted hover:text-text"
+            >
+              <ExternalLink size={12} /> {t("Open in browser")}
+            </button>
+          </div>
         )}
       </Show>
       <Show when={props.event.can_respond && props.event.response}>

@@ -2,11 +2,13 @@ import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowUp from "lucide-solid/icons/arrow-up";
 import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
-import { createSignal, For, type JSX, Show } from "solid-js";
+import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type WebApp } from "../bindings";
 import { t } from "../i18n";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { Choice } from "./AppearanceSettings";
+import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { WebAppIcon } from "./WebAppView";
 import {
@@ -29,6 +31,19 @@ export function WebAppsSettings(): JSX.Element {
   const [url, setUrl] = createSignal("");
   const [adding, setAdding] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  const [meetings, { mutate: setMeetings }] = createResource(() => commands.meetingSettings());
+
+  const chooseMeetings = async (where: "orbit" | "browser") => {
+    const before = meetings();
+    if (!before) return;
+    setMeetings({ ...before, in_orbit: where === "orbit" });
+    try {
+      await commands.setMeetingsInOrbit(where === "orbit");
+    } catch (failure) {
+      setMeetings(before);
+      setError(errorMessage(failure, t("Couldn't save these settings.")));
+    }
+  };
 
   const add = async (siteName: string, siteUrl: string): Promise<boolean> => {
     setAdding(true);
@@ -167,6 +182,27 @@ export function WebAppsSettings(): JSX.Element {
           )}
         </Show>
       </form>
+      <Show when={ready(meetings)?.supported && ready(meetings)}>
+        {(current) => (
+          <div class="flex flex-col gap-2">
+            <h4 class="font-medium">{t("Google Meet")}</h4>
+            <p class="text-xs text-muted">
+              {t(
+                'Join opens Meet in Orbit, signed in once for every meeting. The event keeps an "Open in browser" link.',
+              )}
+            </p>
+            <Choice
+              legend={t("Open meetings")}
+              options={[
+                { value: "orbit", label: t("In Orbit") },
+                { value: "browser", label: t("In my browser") },
+              ]}
+              value={current().in_orbit ? "orbit" : "browser"}
+              onChange={(where) => void chooseMeetings(where)}
+            />
+          </div>
+        )}
+      </Show>
       <p class="text-xs text-muted">
         {t(
           "Links to other sites open in your browser. Remove a site to sign out of it and delete what it stored.",

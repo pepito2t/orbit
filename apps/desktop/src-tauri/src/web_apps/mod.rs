@@ -12,12 +12,17 @@ use base64::Engine;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Url};
+use tauri_plugin_opener::OpenerExt;
 
 pub(crate) use host::{is_web_app, WebAppState};
 
 use crate::error::CommandError;
 
 const SETTING: &str = "web_apps";
+const MEETINGS_SETTING: &str = "meetings_in_browser";
+/// Camera and microphone work in macOS and Windows webviews; WebKitGTK ships with WebRTC and
+/// media capture turned off, so Linux joins meetings in the browser.
+const MEETINGS_SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 const ICON_TIMEOUT: Duration = Duration::from_secs(8);
 const ICON_MAX_BYTES: usize = 256 * 1024;
 
@@ -46,6 +51,13 @@ pub struct WebAppUnread {
     pub count: Option<u32>,
 }
 
+/// Where Google Meet links open. `supported` is false where webviews can't use the camera.
+#[derive(Debug, Clone, Copy, Serialize, specta::Type)]
+pub struct MeetingSettings {
+    pub in_orbit: bool,
+    pub supported: bool,
+}
+
 async fn load(store: &Store) -> Result<Vec<WebApp>, CommandError> {
     Ok(store.setting(SETTING).await?)
 }
@@ -65,7 +77,11 @@ pub async fn add_web_app(
 ) -> Result<WebApp, CommandError> {
     let site = rules::parse_site_url(&url)
         .ok_or_else(|| CommandError::invalid("Enter a web address, like app.slack.com."))?;
-    let name = match name.trim() {
+    add(&store, name.trim(), site).await
+}
+
+async fn add(store: &Store, name: &str, site: Url) -> Result<WebApp, CommandError> {
+    let name = match name {
         "" => site.host_str().unwrap_or_default().to_owned(),
         name => name.to_owned(),
     };
@@ -75,10 +91,66 @@ pub async fn add_web_app(
         icon: fetch_icon(&site).await,
         url: site.into(),
     };
-    let mut apps = load(&store).await?;
+    let mut apps = load(store).await?;
     apps.push(web_app.clone());
     store.set_setting(SETTING, &apps).await?;
     Ok(web_app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn meeting_settings(store: State<'_, Store>) -> Result<MeetingSettings, CommandError> {
+    let in_browser: bool = store.setting(MEETINGS_SETTING).await?;
+    Ok(MeetingSettings {
+        in_orbit: MEETINGS_SUPPORTED && !in_browser,
+        supported: MEETINGS_SUPPORTED,
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_meetings_in_orbit(
+    store: State<'_, Store>,
+    in_orbit: bool,
+) -> Result<(), CommandError> {
+    store.set_setting(MEETINGS_SETTING, &!in_orbit).await?;
+    Ok(())
+}
+
+/// Joins a meeting: Google Meet in Orbit's "Google Meet" web app (added the first time, one
+/// sign-in for every meeting), anything else, or Meet when the user prefers, in the browser.
+/// Returns the web app to show, or `None` when the browser took it.
+#[tauri::command]
+#[specta::specta]
+pub async fn join_meeting(
+    app: AppHandle,
+    store: State<'_, Store>,
+    url: String,
+) -> Result<Option<WebApp>, CommandError> {
+    let meeting = Url::parse(&url)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "https" | "http"))
+        .ok_or_else(|| CommandError::invalid("This meeting link isn't a web address."))?;
+    if !rules::is_meet(&meeting) || !meeting_settings(store.clone()).await?.in_orbit {
+        app.opener()
+            .open_url(meeting.as_str(), None::<&str>)
+            .map_err(CommandError::internal)?;
+        return Ok(None);
+    }
+    let existing = load(&store)
+        .await?
+        .into_iter()
+        .find(|web_app| Url::parse(&web_app.url).is_ok_and(|site| rules::is_meet(&site)));
+    let meet = match existing {
+        Some(meet) => meet,
+        None => {
+            let home = Url::parse(&format!("https://{}/", rules::MEET_HOST))
+                .map_err(CommandError::internal)?;
+            add(&store, "Google Meet", home).await?
+        }
+    };
+    host::go_to(&app, &meet.id, meeting)?;
+    Ok(Some(meet))
 }
 
 #[tauri::command]

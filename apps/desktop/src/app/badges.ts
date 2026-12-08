@@ -1,4 +1,3 @@
-import { listen } from "@tauri-apps/api/event";
 import { createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
 import { agentVersion, panelOpen } from "./agents";
@@ -7,7 +6,7 @@ import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
 import { localDate } from "./reminders";
 import { notificationsVersion } from "./state";
-import { WEB_APPS_UNREAD_EVENT } from "./web-apps";
+import { webAppsUnreadVersion } from "./web-apps";
 
 const REFRESH_MS = 60_000;
 
@@ -75,16 +74,18 @@ export function useRailBadges(
 ): RailBadges {
   const [tick, setTick] = createSignal(0);
   onMount(() => {
-    const refresh = () => setTick((value) => value + 1);
-    const timer = setInterval(refresh, REFRESH_MS);
-    const stopWebApps = listen(WEB_APPS_UNREAD_EVENT, refresh).catch(() => () => {});
-    onCleanup(() => {
-      clearInterval(timer);
-      void stopWebApps.then((stop) => stop());
-    });
+    const timer = setInterval(() => setTick((value) => value + 1), REFRESH_MS);
+    onCleanup(() => clearInterval(timer));
   });
   const [counts] = createResource(
-    () => [notificationsVersion(), dataVersion(), agentVersion(), codeVersion(), tick()],
+    () => [
+      notificationsVersion(),
+      dataVersion(),
+      agentVersion(),
+      codeVersion(),
+      webAppsUnreadVersion(),
+      tick(),
+    ],
     () => commands.badgeCounts(localDate(new Date())),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());

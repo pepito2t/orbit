@@ -253,6 +253,14 @@ export const commands = {
 	showWebApp: (id: string, bounds: WebAppBounds, focus: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_web_app", { id, bounds, focus }, options),
 	/**  Hides the web app; it keeps running, ready to show again as it was. */
 	hideWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_web_app", { id }, options),
+	/**
+	 *  Joins a meeting: Google Meet in Orbit's "Google Meet" web app (added the first time, one
+	 *  sign-in for every meeting), anything else, or Meet when the user prefers, in the browser.
+	 *  Returns the web app to show, or `None` when the browser took it.
+	 */
+	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize | null>("join_meeting", { url }, options),
+	meetingSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MeetingSettings>("meeting_settings", undefined, options),
+	setMeetingsInOrbit: (inOrbit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meetings_in_orbit", { inOrbit }, options),
 };
 
 /* Types */
@@ -1242,6 +1250,12 @@ export type MailView_Serialize = {
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
+};
+
+/**  Where Google Meet links open. `supported` is false where webviews can't use the camera. */
+export type MeetingSettings = {
+	in_orbit: boolean,
+	supported: boolean,
 };
 
 export type MentionInput = {

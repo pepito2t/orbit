@@ -21,6 +21,11 @@ export const WEB_APP_PRESETS: WebAppPreset[] = [
 ];
 
 const [webApps, setWebApps] = createSignal<WebApp[]>([]);
+const [unreadVersion, setUnreadVersion] = createSignal(0);
+export const webAppsUnreadVersion = unreadVersion;
+export const bumpWebAppsUnread = (): void => {
+  setUnreadVersion((value) => value + 1);
+};
 
 export { webApps };
 

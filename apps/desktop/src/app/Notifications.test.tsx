@@ -95,7 +95,7 @@ describe("notifications", () => {
     await waitFor(() =>
       expect(calls).toEqual(
         expect.arrayContaining([
-          ["open_external", { url: "https://meet.example/abc" }],
+          ["join_meeting", { url: "https://meet.example/abc" }],
           ["snooze_notification", { id: "n2", minutes: 5 }],
           ["set_task_status", { id: "task-2", status: "done" }],
         ]),
