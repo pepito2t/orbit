@@ -984,10 +984,11 @@ fn local_in(value: &str, tzid: Option<&str>, frame: chrono_tz::Tz) -> Option<Nai
     Some(at.with_timezone(&frame).naive_local())
 }
 
-/// How a series' start moved, as wall-clock time in the zone it is now written in: every
-/// occurrence moves the same way on either side of a DST change.
+/// How a series' start moved in wall-clock time, from the zone it was written in to the one it
+/// is now: every occurrence moves the same way on either side of a DST change.
 pub(crate) struct Shift {
-    frame: chrono_tz::Tz,
+    from: chrono_tz::Tz,
+    to: chrono_tz::Tz,
     by: chrono::TimeDelta,
     dates: bool,
 }
@@ -999,12 +1000,18 @@ impl Shift {
         if dates != is_date_value(new.0) {
             return None;
         }
-        let frame = match new.1.and_then(zone) {
-            Some(tz) if !dates => tz,
-            _ => chrono_tz::Tz::UTC,
+        let zone_of = |(value, tzid): (&str, Option<&str>)| match dates {
+            true => chrono_tz::Tz::UTC,
+            false => written_in(value, tzid, chrono_tz::Tz::UTC),
         };
-        let by = local_in(new.0, new.1, frame)? - local_in(old.0, old.1, frame)?;
-        Some(Shift { frame, by, dates })
+        let (from, to) = (zone_of(old), zone_of(new));
+        let by = local_in(new.0, new.1, to)? - local_in(old.0, old.1, from)?;
+        Some(Shift {
+            from,
+            to,
+            by,
+            dates,
+        })
     }
 
     /// One value moved, written as it was (its TZID, `Z`, or a date).
@@ -1012,13 +1019,13 @@ impl Shift {
         if is_date_value(value) != self.dates {
             return None;
         }
-        let moved = local_in(value, tzid, self.frame)? + self.by;
+        let moved = local_in(value, tzid, self.from)? + self.by;
         if self.dates {
             return Some(moved.format("%Y%m%d").to_string());
         }
-        let own = written_in(value, tzid, self.frame);
+        let own = written_in(value, tzid, self.to);
         let at = self
-            .frame
+            .to
             .from_local_datetime(&moved)
             .earliest()?
             .with_timezone(&own);
@@ -1064,11 +1071,25 @@ pub fn set_response(
 ) -> Result<Option<String>, CalendarError> {
     let status = partstat(answer).ok_or_else(|| bad(format!("unknown response {answer}")))?;
     let mut tree = owned(ics)?;
-    let node = target_node(&mut tree, target)?;
+    let answered = if target == Target::Whole && master_index(&tree).is_err() {
+        // Invited to some occurrences only, without their series: the answer goes to each.
+        let mut any = false;
+        for node in tree.components.iter_mut().filter(|node| is_vevent(node)) {
+            any |= answer_in(node, me, status, now);
+        }
+        any
+    } else {
+        answer_in(target_node(&mut tree, target)?, me, status, now)
+    };
+    Ok(answered.then(|| tree.to_string()))
+}
+
+/// Sets the user's PARTSTAT in one VEVENT; `false` when the user is not a guest there.
+fn answer_in(node: &mut Node<'static>, me: &[String], status: &str, now: OffsetDateTime) -> bool {
     let Some(guest) = node.properties.iter_mut().find(|p| {
         p.name.as_str().eq_ignore_ascii_case("ATTENDEE") && me.contains(&address(p.val.as_str()))
     }) else {
-        return Ok(None);
+        return false;
     };
     guest.params.retain(|p| {
         !p.key.as_str().eq_ignore_ascii_case("PARTSTAT")
@@ -1079,7 +1100,7 @@ pub fn set_response(
         val: Some(status.to_owned().into()),
     });
     set(node, prop("DTSTAMP", stamp(now), &[]));
-    Ok(Some(tree.to_string()))
+    true
 }
 
 /// The series itself (its first start, its `RRULE:…` lines), for editing the whole series.

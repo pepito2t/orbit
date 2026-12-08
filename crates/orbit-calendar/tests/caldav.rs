@@ -665,6 +665,70 @@ ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@example.com\r\nEND:VEVENT\r\nEND:VCALEN
     .unwrap();
     assert!(answered.contains("ATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.com"));
     assert_eq!(answered.matches("BEGIN:VEVENT").count(), 1);
+    let whole = ical::set_response(
+        only,
+        Target::Whole,
+        &["me@example.com".to_owned()],
+        "declined",
+        datetime!(2026-12-08 10:00 UTC),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(whole.contains("ATTENDEE;PARTSTAT=DECLINED:mailto:me@example.com"));
+}
+
+#[test]
+fn a_utc_series_rewritten_in_a_zone_keeps_its_exceptions() {
+    let utc = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:u\r\n\
+DTSTART:20270322T090000Z\r\nDTEND:20270322T093000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\n\
+EXDATE:20270405T090000Z\r\nSUMMARY:Weekly\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:u\r\nRECURRENCE-ID:20270412T090000Z\r\n\
+DTSTART:20270412T140000Z\r\nDTEND:20270412T143000Z\r\nSUMMARY:Weekly (moved)\r\n\
+END:VEVENT\r\nEND:VCALENDAR\r\n";
+    let author = Author {
+        email: "me@example.com",
+        notify: false,
+    };
+    let mut renamed = input("Weekly sync");
+    renamed.start = When::At(datetime!(2027-03-22 09:00 UTC));
+    renamed.end = When::At(datetime!(2027-03-22 09:30 UTC));
+    renamed.time_zone = Some("Europe/Zurich".into());
+    let edited = ical::edit_resource(
+        utc,
+        Target::Whole,
+        &renamed,
+        &author,
+        datetime!(2027-03-01 10:00 UTC),
+    )
+    .unwrap();
+    let at = |id: &str, start: time::OffsetDateTime, title: &str| {
+        (format!("/s.ics#{id}"), When::At(start), title.to_owned())
+    };
+    assert_eq!(
+        ids_and_starts(
+            &edited,
+            datetime!(2027-03-01 00:00 UTC),
+            datetime!(2027-05-01 00:00 UTC)
+        ),
+        [
+            at(
+                "20270322T090000Z",
+                datetime!(2027-03-22 09:00 UTC),
+                "Weekly sync"
+            ),
+            at(
+                "20270329T080000Z",
+                datetime!(2027-03-29 08:00 UTC),
+                "Weekly sync"
+            ),
+            at(
+                "20270412T080000Z",
+                datetime!(2027-04-12 14:00 UTC),
+                "Weekly (moved)"
+            ),
+        ],
+        "now 10:00 in Zurich all year; the 5th stays cancelled, the 12th stays moved:\n{edited}"
+    );
 }
 
 #[test]
