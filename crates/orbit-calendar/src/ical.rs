@@ -35,20 +35,47 @@ fn to_instant(seconds: i64) -> Result<OffsetDateTime, CalendarError> {
     OffsetDateTime::from_unix_timestamp(seconds).map_err(bad)
 }
 
-/// An IANA zone from a TZID: as is, or the tail of Mozilla-style ids
+/// Windows zone names, as Outlook and Exchange write them in invitations.
+// shortcut: the zones most invitations use, not CLDR's whole table; extend it when an unknown one shows up.
+const WINDOWS_ZONES: &[(&str, &str)] = &[
+    ("UTC", "UTC"),
+    ("GMT Standard Time", "Europe/London"),
+    ("W. Europe Standard Time", "Europe/Berlin"),
+    ("Romance Standard Time", "Europe/Paris"),
+    ("Central Europe Standard Time", "Europe/Budapest"),
+    ("Central European Standard Time", "Europe/Warsaw"),
+    ("E. Europe Standard Time", "Europe/Chisinau"),
+    ("FLE Standard Time", "Europe/Kiev"),
+    ("GTB Standard Time", "Europe/Bucharest"),
+    ("Russian Standard Time", "Europe/Moscow"),
+    ("Eastern Standard Time", "America/New_York"),
+    ("Central Standard Time", "America/Chicago"),
+    ("Mountain Standard Time", "America/Denver"),
+    ("Pacific Standard Time", "America/Los_Angeles"),
+    ("India Standard Time", "Asia/Kolkata"),
+    ("China Standard Time", "Asia/Shanghai"),
+    ("Tokyo Standard Time", "Asia/Tokyo"),
+    ("AUS Eastern Standard Time", "Australia/Sydney"),
+];
+
+/// An IANA zone from a TZID: as is, a Windows name, or the tail of Mozilla-style ids
 /// ("/mozilla.org/20050126_1/Europe/Zurich").
 pub(crate) fn zone(tzid: &str) -> Option<chrono_tz::Tz> {
-    chrono_tz::Tz::from_str(tzid).ok().or_else(|| {
-        let parts: Vec<&str> = tzid.trim_matches('/').rsplitn(3, '/').collect();
-        match parts.as_slice() {
-            [city, region, ..] => chrono_tz::Tz::from_str(&format!("{region}/{city}")).ok(),
-            _ => None,
-        }
-    })
+    let tzid = tzid.trim().trim_matches('"');
+    if let Ok(found) = chrono_tz::Tz::from_str(tzid) {
+        return Some(found);
+    }
+    if let Some((_, iana)) = WINDOWS_ZONES.iter().find(|(name, _)| *name == tzid) {
+        return chrono_tz::Tz::from_str(iana).ok();
+    }
+    let parts: Vec<&str> = tzid.trim_matches('/').rsplitn(3, '/').collect();
+    match parts.as_slice() {
+        [city, region, ..] => chrono_tz::Tz::from_str(&format!("{region}/{city}")).ok(),
+        _ => None,
+    }
 }
 
 /// A local time in a zone as a UTC instant. Unknown zones are read as UTC.
-// shortcut: Windows zone names ("W. Europe Standard Time") fall back to UTC; map them if users hit it.
 fn in_zone(local: NaiveDateTime, tzid: &str) -> Result<OffsetDateTime, CalendarError> {
     let seconds = match zone(tzid) {
         // A time skipped by a DST change does not exist: take the earliest valid reading.
@@ -286,10 +313,33 @@ fn duration(text: &str) -> Option<time::Duration> {
     Some(time::Duration::minutes(i64::from(minutes)))
 }
 
+/// For reading: every TZID turned into its IANA name, so series expand in the right zone.
 fn parse(ics: &str) -> Result<icalendar::Calendar, CalendarError> {
-    let unfolded = unfold(ics);
-    let tree = read_calendar(&unfolded).map_err(bad)?;
+    let mut tree = owned(ics)?;
+    for node in &mut tree.components {
+        iana_zones(node);
+    }
     Ok(tree.into())
+}
+
+fn iana_zones(node: &mut Node<'static>) {
+    for property in &mut node.properties {
+        for parameter in &mut property.params {
+            if !parameter.key.as_str().eq_ignore_ascii_case("TZID") {
+                continue;
+            }
+            let found = parameter
+                .val
+                .as_ref()
+                .and_then(|value| zone(value.as_str()));
+            if let Some(tz) = found {
+                parameter.val = Some(tz.name().to_owned().into());
+            }
+        }
+    }
+    for child in &mut node.components {
+        iana_zones(child);
+    }
 }
 
 /// The events of one CalDAV resource overlapping `[from, to)`. A series is expanded into its
@@ -539,7 +589,14 @@ fn apply(
             None => remove(node, name),
         }
     }
-    let zone_name = input.time_zone.as_deref();
+    // A local time with its zone only where it matters (a series across DST changes): a TZID
+    // must name a VTIMEZONE, which a single event written in UTC does not need.
+    // shortcut: a new series carries an IANA TZID without VTIMEZONE (servers resolve IANA names); embed one if a server refuses.
+    let repeats = match &input.recurrence {
+        Some(rules) => !rules.is_empty(),
+        None => node.find_prop("RRULE").is_some(),
+    };
+    let zone_name = input.time_zone.as_deref().filter(|_| repeats);
     set(node, time_prop("DTSTART", input.start, zone_name));
     remove(node, "DURATION");
     set(node, time_prop("DTEND", input.end, zone_name));
@@ -850,7 +907,11 @@ mod tests {
             Some(chrono_tz::Europe::Zurich)
         );
         assert_eq!(zone("Europe/Paris"), Some(chrono_tz::Europe::Paris));
-        assert_eq!(zone("W. Europe Standard Time"), None);
+        assert_eq!(
+            zone("W. Europe Standard Time"),
+            Some(chrono_tz::Europe::Berlin)
+        );
+        assert_eq!(zone("Mars Standard Time"), None);
     }
 
     #[test]

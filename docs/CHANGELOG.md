@@ -9,7 +9,7 @@ Try it:
 3. iCloud: "+ iCloud", your address and an app-specific password ("Create an app-specific password" opens Apple's page). Mail and calendars arrive together.
 4. Other mail: "+ Other (IMAP)", type your address: the servers fill in by themselves (known providers, then Mozilla's database), "Edit" to change them.
 5. Other calendar: Settings › Apps › Calendar › "+ Other (CalDAV)", the server address (e.g. `https://caldav.fastmail.com`), your login and password. Orbit finds the calendars; they show in `g c` next to Google's.
-6. On a CalDAV calendar, create, edit, move and delete events, a single occurrence or the whole series. If someone changed the event elsewhere meanwhile, Orbit says so instead of overwriting it. Meet and colors are hidden there; invitations are answered from Orbit when the server can send the answer, otherwise from the invitation email.
+6. On a CalDAV calendar, create, edit, move and delete events, a single occurrence or the whole series. Orbit re-reads the event just before saving and writes only if it is unchanged; a change made elsewhere in that instant is reported instead of overwritten. Meet and colors are hidden there; invitations are answered from Orbit when the server can send the answer, otherwise from the invitation email.
 
 ## Appearance: themes, text size, density, airy layout, glass, menu bar icon
 

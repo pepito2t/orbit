@@ -243,7 +243,30 @@ pub async fn connect_google(
         })?;
 
     let account = match store.mail().account_by_email(&signed.email).await? {
-        Some(existing) => existing,
+        Some(existing) => {
+            // Google replaces a CalDAV link on this address, and brings the mail too.
+            if existing.caldav.is_some() {
+                store.mail().set_caldav(existing.id, None).await?;
+                secrets
+                    .0
+                    .delete(&crate::providers::caldav_key(existing.id))
+                    .map_err(CommandError::internal)?;
+            }
+            if !existing.has_mail {
+                store
+                    .mail()
+                    .set_mail(&MailAccount {
+                        username: signed.email.clone(),
+                        imap: gmail_endpoint("imap.gmail.com", 993),
+                        smtp: gmail_endpoint("smtp.gmail.com", 465),
+                        provider: crate::providers::GOOGLE.into(),
+                        has_mail: true,
+                        ..existing.clone()
+                    })
+                    .await?;
+            }
+            existing
+        }
         None => {
             let account = MailAccount {
                 id: Uuid::now_v7(),

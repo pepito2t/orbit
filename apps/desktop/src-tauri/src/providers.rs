@@ -218,6 +218,12 @@ async fn save(
 ) -> Result<MailAccountView, CommandError> {
     let existing = store.mail().account_by_email(&account.email).await?;
     if let Some(existing) = &existing {
+        if existing.auth == crate::mail::credentials::AUTH_GOOGLE {
+            // Its keychain entry is a Google token, and its calendars come from Google.
+            return Err(CommandError::invalid(
+                "This address is already connected with Google.",
+            ));
+        }
         account.id = existing.id;
     }
     if account.has_mail {
@@ -231,8 +237,8 @@ async fn save(
             .map_err(CommandError::internal)?;
     }
     match existing {
-        Some(existing) => {
-            if account.has_mail && existing.auth != crate::mail::credentials::AUTH_GOOGLE {
+        Some(_) => {
+            if account.has_mail {
                 store.mail().set_mail(&account).await?;
             }
             if let Some(link) = &account.caldav {
@@ -301,6 +307,7 @@ pub async fn connect_icloud(
     account.caldav = calendar.ok().map(|found| CalDavLink {
         url: found.home,
         username: email.clone(),
+        addresses: found.addresses,
     });
     save(&store, secrets.0.as_ref(), account, &password).await
 }
@@ -343,6 +350,7 @@ pub async fn connect_caldav(
     account.caldav = Some(CalDavLink {
         url: found.home,
         username,
+        addresses: found.addresses,
     });
     save(&store, secrets.0.as_ref(), account, &password).await
 }
@@ -367,13 +375,19 @@ fn client_for(
     Ok((client, link))
 }
 
-/// The user's own addresses, to tell their invitations and events apart.
-// shortcut: aliases outside the login and account address are not known; read calendar-user-address-set at sync if invitations to aliases show up as someone else's.
+/// The user's own addresses, to tell their invitations and events apart: what the server
+/// listed at connection (calendar-user-address-set) first, then the account address and login.
 fn me(account: &MailAccount, link: &CalDavLink) -> Vec<String> {
-    let mut me = vec![account.email.to_lowercase()];
-    let login = link.username.to_lowercase();
-    if login.contains('@') && !me.contains(&login) {
-        me.push(login);
+    let mut me: Vec<String> = Vec::new();
+    for address in link
+        .addresses
+        .iter()
+        .chain([&account.email, &link.username])
+        .map(|address| address.to_lowercase())
+    {
+        if address.contains('@') && !me.contains(&address) {
+            me.push(address);
+        }
     }
     me
 }
@@ -537,7 +551,7 @@ fn window() -> (OffsetDateTime, OffsetDateTime) {
 impl DavCalendar {
     fn author(&self, notify: bool) -> Author<'_> {
         Author {
-            email: &self.account.email,
+            email: self.me.first().unwrap_or(&self.account.email),
             notify,
         }
     }
@@ -775,6 +789,7 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
         account.caldav = Some(CalDavLink {
             url: format!("{base}/home/"),
             username: "me@example.com".into(),
+            addresses: Vec::new(),
         });
         store.mail().add_account(&account).await.unwrap();
         secrets.set(&caldav_key(account.id), "pw").unwrap();
@@ -831,6 +846,81 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
             None,
             "re-read next pass"
         );
+    }
+
+    #[test]
+    fn a_username_login_is_recognized_by_the_servers_addresses() {
+        let mut account = mail_account("me", "me", &autoconfig::icloud(), CALDAV);
+        let link = CalDavLink {
+            url: "https://cloud.example.com/dav/".into(),
+            username: "me".into(),
+            addresses: vec!["me@example.com".into()],
+        };
+        assert_eq!(me(&account, &link), ["me@example.com"]);
+        account.email = "Me@Example.com".into();
+        assert_eq!(me(&account, &link), ["me@example.com"], "no duplicates");
+    }
+
+    #[tokio::test]
+    async fn a_calendar_joins_the_account_with_its_address_but_never_a_google_one() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let mail = mail_account(
+            "me@fastmail.com",
+            "me@fastmail.com",
+            &autoconfig::icloud(),
+            IMAP,
+        );
+        store.mail().add_account(&mail).await.unwrap();
+        secrets.set(&mail.id.to_string(), "mail-pw").unwrap();
+
+        let mut calendar = mail_account(
+            "me@fastmail.com",
+            "me@fastmail.com",
+            &autoconfig::icloud(),
+            CALDAV,
+        );
+        calendar.has_mail = false;
+        calendar.caldav = Some(CalDavLink {
+            url: "https://caldav.fastmail.com/dav/calendars/user/me@fastmail.com/".into(),
+            username: "me@fastmail.com".into(),
+            addresses: vec!["me@fastmail.com".into()],
+        });
+        let joined = save(&store, &secrets, calendar.clone(), "cal-pw")
+            .await
+            .unwrap();
+        assert_eq!(joined.id, mail.id);
+        assert!(joined.has_mail, "the mail stays");
+        let stored = store.mail().account(mail.id).await.unwrap();
+        assert_eq!(stored.caldav, calendar.caldav);
+        assert_eq!(
+            secrets.get(&mail.id.to_string()).unwrap().as_deref(),
+            Some("mail-pw")
+        );
+        assert_eq!(
+            secrets.get(&caldav_key(mail.id)).unwrap().as_deref(),
+            Some("cal-pw")
+        );
+
+        let mut google = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::icloud(),
+            GOOGLE,
+        );
+        google.auth = crate::mail::credentials::AUTH_GOOGLE.into();
+        store.mail().add_account(&google).await.unwrap();
+        secrets
+            .set(&google.id.to_string(), "refresh-token")
+            .unwrap();
+        calendar.email = "me@gmail.com".into();
+        assert!(save(&store, &secrets, calendar, "pw").await.is_err());
+        assert_eq!(
+            secrets.get(&google.id.to_string()).unwrap().as_deref(),
+            Some("refresh-token"),
+            "the Google token is untouched"
+        );
+        assert_eq!(store.mail().account(google.id).await.unwrap().caldav, None);
     }
 
     #[test]

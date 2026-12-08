@@ -48,6 +48,8 @@ pub struct CalDavLink {
     /// The calendar home.
     pub url: String,
     pub username: String,
+    /// The user's own addresses on that server (lowercase, without `mailto:`).
+    pub addresses: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +192,12 @@ struct AccountRow {
     has_mail: i64,
     caldav_url: Option<String>,
     caldav_username: Option<String>,
+    caldav_addresses: String,
+}
+
+fn addresses(link: Option<&CalDavLink>) -> String {
+    link.map(|link| link.addresses.join(" "))
+        .unwrap_or_default()
 }
 
 fn port(value: i64) -> Result<u16, StoreError> {
@@ -230,7 +238,15 @@ impl AccountRow {
             provider: self.provider,
             has_mail: self.has_mail != 0,
             caldav: match (self.caldav_url, self.caldav_username) {
-                (Some(url), Some(username)) => Some(CalDavLink { url, username }),
+                (Some(url), Some(username)) => Some(CalDavLink {
+                    url,
+                    username,
+                    addresses: self
+                        .caldav_addresses
+                        .split_whitespace()
+                        .map(str::to_owned)
+                        .collect(),
+                }),
                 _ => None,
             },
         })
@@ -424,8 +440,8 @@ impl SqliteMail {
         sqlx::query(
             "INSERT INTO mail_accounts (id, name, email, username, imap_host, imap_port,
                  imap_security, smtp_host, smtp_port, smtp_security, created_at, auth, avatar,
-                 provider, has_mail, caldav_url, caldav_username)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 provider, has_mail, caldav_url, caldav_username, caldav_addresses)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(account.id.to_string())
         .bind(&account.name)
@@ -444,6 +460,7 @@ impl SqliteMail {
         .bind(account.has_mail)
         .bind(account.caldav.as_ref().map(|link| &link.url))
         .bind(account.caldav.as_ref().map(|link| &link.username))
+        .bind(addresses(account.caldav.as_ref()))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -455,12 +472,16 @@ impl SqliteMail {
         id: Uuid,
         caldav: Option<&CalDavLink>,
     ) -> Result<(), StoreError> {
-        sqlx::query("UPDATE mail_accounts SET caldav_url = ?, caldav_username = ? WHERE id = ?")
-            .bind(caldav.map(|link| &link.url))
-            .bind(caldav.map(|link| &link.username))
-            .bind(id.to_string())
-            .execute(&self.pool)
-            .await?;
+        sqlx::query(
+            "UPDATE mail_accounts SET caldav_url = ?, caldav_username = ?, caldav_addresses = ?
+             WHERE id = ?",
+        )
+        .bind(caldav.map(|link| &link.url))
+        .bind(caldav.map(|link| &link.username))
+        .bind(addresses(caldav))
+        .bind(id.to_string())
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 

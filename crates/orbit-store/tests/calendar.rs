@@ -229,6 +229,7 @@ async fn a_calendar_only_account_keeps_its_caldav_link_and_change_tags() {
     let link = CalDavLink {
         url: "https://cloud.example.com/remote.php/dav/calendars/me/".into(),
         username: "me".into(),
+        addresses: vec!["me@example.com".into(), "thomas@example.com".into()],
     };
     let mut account = store.mail().account(google).await.unwrap();
     account.id = Uuid::now_v7();

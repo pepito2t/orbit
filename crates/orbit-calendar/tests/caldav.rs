@@ -510,6 +510,42 @@ fn occurrences_are_changed_by_override_and_removed_by_exdate() {
 }
 
 #[test]
+fn outlook_zone_names_expand_in_their_zone_and_single_events_are_written_in_utc() {
+    let outlook = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\n\
+END:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:w\r\n\
+DTSTART;TZID=W. Europe Standard Time:20261207T100000\r\nDTEND;TZID=W. Europe Standard Time:20261207T110000\r\n\
+RRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Weekly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let (from, to) = (
+        datetime!(2026-12-01 00:00 UTC),
+        datetime!(2027-01-31 00:00 UTC),
+    );
+    let starts: Vec<When> = ical::events_in(outlook, "/w.ics", &[], from, to)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.start)
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            When::At(datetime!(2026-12-07 09:00 UTC)),
+            When::At(datetime!(2026-12-14 09:00 UTC)),
+            When::At(datetime!(2026-12-21 09:00 UTC))
+        ],
+        "10:00 in Berlin, every week"
+    );
+
+    let author = Author {
+        email: "me@example.com",
+        notify: false,
+    };
+    let mut single = input("Call");
+    single.time_zone = Some("Europe/Zurich".into());
+    let ics = ical::new_resource("s", &single, &author, datetime!(2026-12-08 10:00 UTC)).unwrap();
+    assert!(ics.contains("DTSTART:20261210T140000Z"), "{ics}");
+    assert!(!ics.contains("TZID"));
+}
+
+#[test]
 fn answering_an_invitation_changes_only_the_users_partstat() {
     let me = vec!["me@example.com".to_owned()];
     let now = datetime!(2026-12-08 10:00 UTC);
