@@ -13,7 +13,7 @@ use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State, Url};
 
-pub(crate) use host::WebAppState;
+pub(crate) use host::{is_web_app, WebAppState};
 
 use crate::error::CommandError;
 
@@ -118,10 +118,12 @@ pub async fn set_web_app_order(
 pub async fn show_web_app(
     app: AppHandle,
     store: State<'_, Store>,
+    state: State<'_, WebAppState>,
     id: String,
     bounds: WebAppBounds,
     focus: bool,
 ) -> Result<(), CommandError> {
+    let creating = state.creating.lock().await;
     if !host::exists(&app, &id) {
         let web_app = load(&store)
             .await?
@@ -130,6 +132,7 @@ pub async fn show_web_app(
             .ok_or(CommandError::NotFound)?;
         host::create(&app, &web_app, bounds)?;
     }
+    drop(creating);
     host::show(&app, &id, bounds, focus)
 }
 

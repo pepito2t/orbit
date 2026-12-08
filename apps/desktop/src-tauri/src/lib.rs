@@ -307,9 +307,12 @@ pub fn run() -> anyhow::Result<()> {
         )))
         .manage(drop::DroppedPaths::default())
         .manage(web_apps::WebAppState::default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                window.state::<drop::DroppedPaths>().remember(paths);
+        // With `unstable` (web apps), every webview is a window child: drops come as webview events.
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if !web_apps::is_web_app(webview.label()) {
+                    webview.state::<drop::DroppedPaths>().remember(paths);
+                }
             }
         })
         .invoke_handler(builder.invoke_handler())

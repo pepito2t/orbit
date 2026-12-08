@@ -25,6 +25,8 @@ const SAFARI_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
 pub(crate) struct WebAppState {
     unread: Mutex<HashMap<String, Unread>>,
     visible: Mutex<HashSet<String>>,
+    /// Held from "does the webview exist" to its creation: two quick shows must not race.
+    pub(crate) creating: tokio::sync::Mutex<()>,
 }
 
 /// A poisoned lock only means another thread panicked mid-update; the maps stay usable.
@@ -67,6 +69,10 @@ impl WebAppState {
 
 fn label(id: &str) -> String {
     format!("{LABEL_PREFIX}{id}")
+}
+
+pub(crate) fn is_web_app(webview_label: &str) -> bool {
+    webview_label.starts_with(LABEL_PREFIX)
 }
 
 fn webview(app: &AppHandle, id: &str) -> Option<Webview> {
@@ -141,10 +147,11 @@ pub(crate) fn create(
     let (titles, navigations, windows) = (app.clone(), app.clone(), app.clone());
     let id = web_app.id.clone();
     let opener = site.clone();
+    let app_origin = app.config().build.dev_url.clone();
     let builder = WebviewBuilder::new(label(&web_app.id), WebviewUrl::External(site))
         .on_document_title_changed(move |_, title| record_title(&titles, &id, &title))
         .on_navigation(move |target| {
-            let allowed = rules::navigation_allowed(target);
+            let allowed = rules::navigation_allowed(target, app_origin.as_ref());
             if !allowed {
                 open_outside(&navigations, target);
             }
@@ -156,7 +163,9 @@ pub(crate) fn create(
             }
             open_outside(&windows, &target);
             NewWindowResponse::Deny
-        });
+        })
+        // Files dropped on a site go to the site (an upload), never to Orbit's trusted paths.
+        .disable_drag_drop_handler();
     #[cfg(target_os = "macos")]
     let builder = builder.user_agent(SAFARI_USER_AGENT);
     let builder = isolate(app, builder, &web_app.id)?;

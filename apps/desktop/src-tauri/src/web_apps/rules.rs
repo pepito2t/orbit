@@ -76,13 +76,21 @@ pub(crate) fn opens_inside(app: &Url, target: &Url) -> bool {
                     .is_some_and(|host| SIGN_IN_HOSTS.contains(&host))))
 }
 
+/// Where Orbit's own page is served on Windows: a site landing there would count as local.
+const APP_HOSTS: [&str; 2] = ["tauri.localhost", "ipc.localhost"];
+
 /// Navigations a remote page may make inside its webview: web pages and the frames sites build
-/// themselves. Anything else (`tauri:`, `file:`, app schemes) would reach past the web.
-pub(crate) fn navigation_allowed(target: &Url) -> bool {
-    matches!(
+/// themselves, never Orbit's own page (`tauri:`, its Windows host, the dev server `app_origin`).
+pub(crate) fn navigation_allowed(target: &Url, app_origin: Option<&Url>) -> bool {
+    let web = matches!(
         target.scheme(),
         "https" | "http" | "about" | "blob" | "data"
-    )
+    );
+    let orbit = target
+        .host_str()
+        .is_some_and(|host| APP_HOSTS.contains(&host.to_ascii_lowercase().as_str()))
+        || app_origin.is_some_and(|origin| origin.origin() == target.origin());
+    web && !orbit
 }
 
 /// The best icon a page links to: an Apple touch icon (large), else the first `rel="icon"`.
@@ -219,16 +227,27 @@ mod tests {
     }
 
     #[test]
-    fn navigation_stays_on_the_web() {
-        assert!(navigation_allowed(&url("https://accounts.google.com/x")));
-        assert!(navigation_allowed(&url("about:srcdoc")));
+    fn navigation_stays_on_the_web_and_off_orbit() {
+        let dev = url("http://localhost:1420");
+        assert!(navigation_allowed(
+            &url("https://accounts.google.com/x"),
+            Some(&dev)
+        ));
+        assert!(navigation_allowed(&url("about:srcdoc"), Some(&dev)));
+        assert!(navigation_allowed(
+            &url("http://localhost:3000/"),
+            Some(&dev)
+        ));
         for blocked in [
             "tauri://localhost/",
+            "http://tauri.localhost/index.html",
+            "https://IPC.localhost/cmd",
+            "http://localhost:1420/",
             "file:///etc/hosts",
             "slack://open",
             "mailto:a@b.c",
         ] {
-            assert!(!navigation_allowed(&url(blocked)), "{blocked}");
+            assert!(!navigation_allowed(&url(blocked), Some(&dev)), "{blocked}");
         }
     }
 
