@@ -1027,6 +1027,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   startup_error: () => null,
   current_user: () => USER,
   set_locale: () => null,
+  tray_icon: () => "tile",
+  set_tray_icon: () => null,
+  set_glass: () => null,
+  "plugin:window|set_theme": () => null,
   app_info: APP_INFO,
   contributors: () => CONTRIBUTORS,
   "plugin:updater|check": () =>
