@@ -30,17 +30,17 @@ export function GuideDialog(): JSX.Element {
   const step = () => guide()?.steps[stepIndex()];
   const count = () => guide()?.steps.length ?? 0;
   const last = () => stepIndex() === count() - 1;
-  const [copied, setCopied] = createSignal(false);
+  const [copiedIndex, setCopiedIndex] = createSignal<number | null>(null);
   const close = () => setGuideId(null);
   const go = (to: number) => {
-    setCopied(false);
+    setCopiedIndex(null);
     setStepIndex(Math.min(Math.max(to, 0), count() - 1));
   };
   const next = () => (last() ? close() : go(stepIndex() + 1));
-  const copy = async (text: string) => {
+  const copy = async (text: string, index: number) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
+      setCopiedIndex(index);
     } catch (failure) {
       console.warn("clipboard write failed", failure);
     }
@@ -79,7 +79,7 @@ export function GuideDialog(): JSX.Element {
               </p>
               <h3 class="text-lg font-semibold tracking-tight">{t(current.title)}</h3>
               <p class="leading-relaxed">{t(current.body)}</p>
-              <Show when={current.links?.length || current.copy}>
+              <Show when={current.links?.length}>
                 <div class="flex flex-wrap gap-2">
                   <For each={current.links}>
                     {(link) => (
@@ -92,18 +92,41 @@ export function GuideDialog(): JSX.Element {
                       </button>
                     )}
                   </For>
-                  <Show when={current.copy}>
-                    {(toCopy) => (
-                      <button
-                        type="button"
-                        onClick={() => void copy(toCopy().text)}
-                        class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm hover:border-accent"
-                      >
-                        <Copy size={13} /> {copied() ? t("Copied") : t(toCopy().label)}
-                      </button>
-                    )}
-                  </Show>
                 </div>
+              </Show>
+              <Show when={current.copies?.length}>
+                <table class="w-full border-collapse text-sm">
+                  <tbody>
+                    <For each={current.copies}>
+                      {(entry, index) => (
+                        <tr class="border-b border-border last:border-0">
+                          <th
+                            scope="row"
+                            class="py-1.5 pr-3 text-left align-middle text-xs font-normal text-muted"
+                          >
+                            {t(entry.field)}
+                          </th>
+                          <td class="py-1.5 pr-2 align-middle">
+                            <code class="block whitespace-pre-line break-all font-mono text-xs">
+                              {entry.value}
+                            </code>
+                          </td>
+                          <td class="w-px py-1.5 align-middle">
+                            <button
+                              type="button"
+                              aria-label={t("Copy {field}", { field: t(entry.field) })}
+                              onClick={() => void copy(entry.value, index())}
+                              class="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 text-xs hover:border-accent"
+                            >
+                              <Copy size={12} />{" "}
+                              {copiedIndex() === index() ? t("Copied") : t("Copy")}
+                            </button>
+                          </td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
               </Show>
               <div class="mt-auto flex items-center gap-3 pt-2">
                 <div class="flex gap-1.5" role="tablist" aria-label={t("Steps")}>
