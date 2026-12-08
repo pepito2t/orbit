@@ -233,7 +233,12 @@ pub async fn sync_account(
         .map(|stored| stored.item)
         .collect();
     let locale = crate::notifications::locale(store).await;
-    let first_pass = account.last_sync_at.is_none();
+    // Nothing stored for the account yet: its whole inbox is not news.
+    let first_pass = !store
+        .forge()
+        .knows_items(account.id)
+        .await
+        .map_err(store_error)?;
     let mut notices = if first_pass {
         Vec::new()
     } else {

@@ -4,7 +4,7 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, TaskStatus};
 use orbit_store::{workspace, Store};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 use crate::agent::AgentState;
 use crate::code::CodeState;
@@ -107,7 +107,7 @@ pub async fn set_app_badge(
     dot: bool,
 ) -> Result<(), CommandError> {
     #[cfg(not(target_os = "windows"))]
-    if let Some(window) = app.get_webview_window("main") {
+    if let Some(window) = tauri::Manager::get_webview_window(&app, "main") {
         let badge = count.filter(|count| *count > 0).map(i64::from);
         if let Err(error) = window.set_badge_count(badge) {
             tracing::warn!(%error, "cannot set the Dock badge");

@@ -4,10 +4,18 @@ import type { AgentEvent, CodeEvent, NoticeData, NotificationKind } from "../bin
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { describeCall, panelOpen } from "./agents";
+import { activeRoute } from "./state";
 
-/** The user can't see the agent: its panel is closed, or Orbit is behind another app. */
-export const agentOutOfSight = (): boolean =>
-  !panelOpen() || document.hidden || !document.hasFocus();
+/** The chat or session is open in a pane, or the Agents module is on screen. */
+function inPane(id: string): boolean {
+  const route = activeRoute();
+  if (route?.type === "block") return route.id === id;
+  return route?.module === "agents";
+}
+
+/** The user can't see the agent: neither its panel nor a pane shows it, or Orbit is behind. */
+export const agentOutOfSight = (id: string): boolean =>
+  document.hidden || !document.hasFocus() || !(panelOpen() || inPane(id));
 
 function post(kind: NotificationKind, key: string, title: string, body: string, data: NoticeData) {
   commands
@@ -18,7 +26,7 @@ function post(kind: NotificationKind, key: string, title: string, body: string, 
 const empty: NoticeData = { url: null, sender: null, chat: null, session: null };
 
 export function noticeForAgent(event: AgentEvent, now = Date.now()): void {
-  if (!agentOutOfSight()) return;
+  if (!agentOutOfSight(event.chat_id)) return;
   const data = { ...empty, chat: event.chat_id };
   if (event.kind === "confirm" && event.call) {
     const { id, name, input, target } = event.call;
@@ -41,7 +49,7 @@ export function noticeForAgent(event: AgentEvent, now = Date.now()): void {
 }
 
 export function noticeForCode(event: CodeEvent, now = Date.now()): void {
-  if (!agentOutOfSight()) return;
+  if (!agentOutOfSight(event.session_id)) return;
   const data = { ...empty, session: event.session_id };
   if (event.kind === "confirm") {
     post(

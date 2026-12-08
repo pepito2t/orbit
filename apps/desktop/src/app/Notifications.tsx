@@ -54,9 +54,13 @@ export function useReminders(): void {
         commands.notificationSettings(),
       ]);
       const due = dueReminders(tasks, now, settings.summary_hour);
-      for (const task of due.overdue) await commands.notifyTaskDue(task.id, task.due, "overdue");
+      for (const task of due.overdue) await commands.notifyTaskDue(task.id, task.due);
+      for (const task of due.reminders) {
+        await commands.notifyTaskReminder(task.id, task.at);
+        // Fired: the task no longer shows a reminder, and the next check skips it.
+        await commands.setTaskReminder(task.id, null);
+      }
       if (due.today.length > 0) await commands.notifyDueToday(localDate(now), due.today);
-      for (const task of due.reminders) await commands.notifyTaskReminder(task.id, task.at);
     } catch (error) {
       console.warn("reminder check failed", error);
     }

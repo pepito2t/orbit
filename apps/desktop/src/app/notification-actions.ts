@@ -32,7 +32,7 @@ export function tomorrow(now = new Date()): string {
   return localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 }
 
-async function run(work: () => Promise<unknown>, failure: string): Promise<void> {
+async function runAction(work: () => Promise<unknown>, failure: string): Promise<void> {
   try {
     await work();
     bumpNotifications();
@@ -41,8 +41,8 @@ async function run(work: () => Promise<unknown>, failure: string): Promise<void>
   }
 }
 
-function openLink(url: string): void {
-  void run(() => commands.openExternal(url), t("Couldn't open the link."));
+function openLink(url: string): Promise<unknown> {
+  return commands.openExternal(url);
 }
 
 async function reply(thread: string): Promise<void> {
@@ -73,6 +73,12 @@ async function muteSender(sender: string): Promise<void> {
 
 /** What a notification offers besides opening it, in the center and in its toast. */
 export function notificationActions(notification: NotificationView): ToastAction[] {
+  // Acting on a notification also reads it.
+  const run = (work: () => Promise<unknown>, failure: string) =>
+    runAction(async () => {
+      await work();
+      await commands.markNotificationsRead(notification.id);
+    }, failure);
   const block = notification.block_id;
   const { url, sender } = notification.data;
   const app = notification.kind.split(".")[0];
@@ -96,7 +102,11 @@ export function notificationActions(notification: NotificationView): ToastAction
     }
   }
   if (notification.kind === "calendar.reminder") {
-    if (url) actions.push({ label: t("Join"), run: () => openLink(url) });
+    if (url)
+      actions.push({
+        label: t("Join"),
+        run: () => void run(() => openLink(url), t("Couldn't open the link.")),
+      });
     actions.push({
       label: t("Snooze 5 min"),
       run: () =>
@@ -106,7 +116,10 @@ export function notificationActions(notification: NotificationView): ToastAction
         ),
     });
   } else if (app === "calendar" && url) {
-    actions.push({ label: t("Join"), run: () => openLink(url) });
+    actions.push({
+      label: t("Join"),
+      run: () => void run(() => openLink(url), t("Couldn't open the link.")),
+    });
   }
   if (notification.kind === "task.reminder" && block) {
     const remindAt = (at: () => Date) => () =>
@@ -139,7 +152,10 @@ export function notificationActions(notification: NotificationView): ToastAction
     );
   }
   if (app === "forge" && url) {
-    actions.push({ label: t("Open"), run: () => openLink(url) });
+    actions.push({
+      label: t("Open"),
+      run: () => void run(() => openLink(url), t("Couldn't open the link.")),
+    });
   }
   if (app === "agent") {
     actions.push({ label: t("Open the agent"), run: () => openAgent(notification.data) });

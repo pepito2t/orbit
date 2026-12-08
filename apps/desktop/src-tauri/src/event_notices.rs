@@ -13,9 +13,12 @@ use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 /// Without reminders of its own (or the calendar's defaults, unknown here), an event reminds
 /// this many minutes before.
 const DEFAULT_REMINDER: u32 = 10;
-/// A reminder found this late is still worth showing (the tick, a sleeping laptop); older ones
-/// are skipped rather than announced in a burst after a restart.
+/// A reminder found this late is still worth showing (the tick); older ones are skipped rather
+/// than announced in a burst after a restart.
 const GRACE_MS: i64 = 2 * 60_000;
+/// A reminder this close to the start still fires late, until the event starts (a laptop
+/// opened five minutes before a meeting).
+const LATE_SHORT_REMINDER: u32 = 15;
 /// Google allows reminders up to four weeks before.
 pub(crate) const REMINDER_HORIZON: time::Duration = time::Duration::weeks(4);
 
@@ -36,7 +39,10 @@ pub(crate) fn due_reminders(events: &[EventRow], now_ms: i64) -> Vec<(&EventRow,
                 .copied()
                 .filter(move |minutes| {
                     let fire_at = event.start_at - i64::from(*minutes) * MINUTE_MS;
-                    fire_at <= now_ms && fire_at > now_ms - GRACE_MS
+                    let on_time = fire_at > now_ms - GRACE_MS;
+                    let late_but_useful =
+                        *minutes <= LATE_SHORT_REMINDER && event.start_at > now_ms;
+                    fire_at <= now_ms && (on_time || late_but_useful)
                 })
                 .map(move |minutes| (event, minutes))
         })
@@ -244,6 +250,8 @@ pub(crate) fn event_changes(
                     ),
                 ));
             }
+            // Someone else's event on a shared calendar: not the user's business.
+            _ if event.response.is_none() => {}
             Some(previous) if cancelled && previous.status != "cancelled" => {
                 notices.push((series(event), cancellation(event, locale)));
             }
@@ -276,6 +284,7 @@ pub(crate) fn event_changes(
         old.iter()
             .filter(|event| {
                 !event.mine
+                    && event.response.is_some()
                     && in_scope(event)
                     && event.start_at > now_ms
                     && event.status != "cancelled"
@@ -378,11 +387,14 @@ mod tests {
         };
         assert_eq!(minutes(&[meeting.clone()], NOW), [10]);
         assert!(minutes(&[meeting.clone()], NOW - MINUTE_MS).is_empty());
-        assert!(minutes(&[meeting.clone()], NOW + 3 * MINUTE_MS).is_empty());
+        // Woken five minutes before the start: the 10-minute reminder still comes.
+        assert_eq!(minutes(&[meeting.clone()], NOW + 5 * MINUTE_MS), [10]);
+        assert!(minutes(&[meeting.clone()], NOW + 11 * MINUTE_MS).is_empty());
         meeting.extras.reminders = Some(vec![60, 10, 0]);
-        assert!(minutes(&[meeting.clone()], NOW).contains(&10));
+        assert_eq!(minutes(&[meeting.clone()], NOW), [10]);
         assert_eq!(minutes(&[meeting.clone()], NOW + 10 * MINUTE_MS), [0]);
-        assert!(minutes(&[meeting.clone()], NOW - 50 * MINUTE_MS).contains(&60));
+        assert_eq!(minutes(&[meeting.clone()], NOW - 50 * MINUTE_MS), [60]);
+        assert!(minutes(&[meeting.clone()], NOW - 40 * MINUTE_MS).is_empty());
 
         meeting.extras.meet = Some("https://meet.example/abc".into());
         let notices = reminder_notices(&[meeting], NOW, Locale::En);
@@ -424,7 +436,15 @@ mod tests {
         invite.response = Some("needsAction".into());
         let mut beyond = event("beyond", until + HOUR);
         beyond.response = Some("needsAction".into());
+        let mut shared = event("shared", NOW + 6 * HOUR);
+        shared.response = None;
         let new = vec![kept, moved, mine, invite, beyond];
+        let mut shared_moved = shared.clone();
+        shared_moved.start_at += HOUR;
+        assert!(
+            event_changes(&[shared.clone()], &[shared_moved], NOW, until, Locale::En).is_empty()
+        );
+        assert!(event_changes(&[shared], &[], NOW, until, Locale::En).is_empty());
 
         let notices = event_changes(&old, &new, NOW, until, Locale::En);
         let found: Vec<(NotificationKind, &str)> = notices

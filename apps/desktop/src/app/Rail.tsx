@@ -32,11 +32,19 @@ interface RailButtonProps {
   children: JSX.Element;
 }
 
+/** What a badge says to a screen reader. */
+const badgeText = (badge: Badge | null | undefined): string => {
+  if (!badge) return "";
+  return badge.value === null
+    ? `, ${t("something new")}`
+    : `, ${t("{count} waiting", { count: badge.value })}`;
+};
+
 function RailButton(props: RailButtonProps): JSX.Element {
   return (
     <button
       type="button"
-      aria-label={label(props.title, props.keys)}
+      aria-label={label(props.title, props.keys) + badgeText(props.badge)}
       title={label(props.title, props.keys)}
       aria-current={props.active ? "page" : undefined}
       onClick={() => props.onClick()}

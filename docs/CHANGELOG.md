@@ -11,7 +11,7 @@ Try it:
 5. Tasks: "Remind me" on a task (in 1 hour, this evening, tomorrow 9:00, next Monday, or a time you pick); from the reminder, snooze 10 min, 1 h or until tomorrow 9:00. Today's tasks arrive as one morning summary at the hour you choose (default 9:00).
 6. Forges: review requests, assignments, mentions, failing CI on your pull requests, and (center only, by default) your merged pull requests.
 7. The agent tells you when it waits for a confirmation or has answered while its panel is closed or Orbit is in the background. Orbit also tells you when an update is out, when an account needs reconnecting (one notification until it's fixed) and when an account keeps failing to sync.
-8. Quiet hours (e.g. 20:00–08:00, plus weekends if you like) hold banners back, letting VIP mail and event reminders through if you allow it. More than three banners of a kind within a minute become one ("5 new messages"); the center keeps each.
+8. Quiet hours (e.g. 20:00–08:00, plus weekends if you like) hold banners and toasts back, letting VIP mail and event reminders through if you allow it. More than three banners of a kind within a minute become one ("5 new messages"); the center keeps each.
 
 New comments on pull requests are not notified: the forge inbox does not track them (ADR 0025).
 

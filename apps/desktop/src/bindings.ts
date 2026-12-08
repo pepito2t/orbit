@@ -95,8 +95,8 @@ export const commands = {
 	trayIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string>("tray_icon", undefined, options),
 	setTrayIcon: (icon: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_tray_icon", { icon }, options),
 	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
-	/**  Announces a task's due date once per date. Returns whether a new notification was made. */
-	notifyTaskDue: (id: string, due: string, state: DueState, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due, state }, options),
+	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
+	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
 	listNotifications: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationView_Serialize[]>("list_notifications", undefined, options),
 	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
@@ -777,8 +777,6 @@ export type Draft_Serialize = {
 	/**  Paths of files the user dropped or picked. */
 	attachments: string[],
 };
-
-export type DueState = "today" | "overdue";
 
 /**
  *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the

@@ -101,4 +101,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "All weekend": "Tout le week-end",
   "Let VIP mail through": "Laisser passer les mails VIP",
   "Let event reminders through": "Laisser passer les rappels d'événements",
+  "something new": "du nouveau",
+  "{count} waiting": "{count} en attente",
 };

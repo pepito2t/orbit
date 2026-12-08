@@ -358,6 +358,15 @@ async fn deliver(
     settings: &NotificationSettings,
     created: Vec<(Uuid, Notice, bool)>,
 ) {
+    let now = OffsetDateTime::now_utc();
+    let local = now.to_offset(local_offset());
+    // Do not disturb and quiet hours hold back toasts and banners alike; the center keeps all.
+    let created: Vec<_> = created
+        .into_iter()
+        .filter(|(_, notice, _)| {
+            !settings.do_not_disturb && !settings.quiet_hours.silences(notice.kind, local)
+        })
+        .collect();
     let in_front = main_window_in_front(app);
     let mut shown = Vec::new();
     if in_front {
@@ -370,15 +379,9 @@ async fn deliver(
     if let Err(error) = app.emit(NOTIFICATIONS_EVENT, NotificationsEvent { shown }) {
         tracing::warn!(%error, "cannot tell the window about new notifications");
     }
-    if in_front || settings.do_not_disturb {
+    if in_front {
         return;
     }
-    let now = OffsetDateTime::now_utc();
-    let local = now.to_offset(local_offset());
-    let created: Vec<_> = created
-        .into_iter()
-        .filter(|(_, notice, _)| !settings.quiet_hours.silences(notice.kind, local))
-        .collect();
     let locale = locale(store).await;
     let now_ms = (now.unix_timestamp_nanos() / 1_000_000) as i64;
     let shown = match BURSTS.lock() {
@@ -539,14 +542,7 @@ pub async fn set_notification_settings(
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
-#[serde(rename_all = "snake_case")]
-pub enum DueState {
-    Today,
-    Overdue,
-}
-
-/// Announces a task's due date once per date. Returns whether a new notification was made.
+/// Announces an overdue task once per due date. Returns whether a new notification was made.
 #[tauri::command]
 #[specta::specta]
 pub async fn notify_task_due(
@@ -554,20 +550,15 @@ pub async fn notify_task_due(
     store: State<'_, Store>,
     id: Uuid,
     due: String,
-    state: DueState,
 ) -> Result<bool, CommandError> {
     let Some(task) = store.blocks().get(id).await? else {
         return Ok(false);
     };
-    let (kind, title) = match state {
-        DueState::Today => (NotificationKind::TaskDue, "Due today"),
-        DueState::Overdue => (NotificationKind::TaskOverdue, "Overdue"),
-    };
     let notice = Notice {
-        kind,
+        kind: NotificationKind::TaskOverdue,
         block_id: Some(id),
         dedupe_key: format!("task_due:{id}:{due}"),
-        title: tr(locale(&store).await, title).to_owned(),
+        title: tr(locale(&store).await, "Overdue").to_owned(),
         body: task.title,
         data: NoticeData::default(),
     };
@@ -717,8 +708,9 @@ pub(crate) fn trouble(message: &str) -> Trouble {
     }
 }
 
-/// Keeps one notification per broken account: made when it needs the user (a sign-in, or a
-/// second failed pass in a row), removed once it syncs again so a later breakage notifies again.
+/// Keeps one notification per broken account: made after a second failed pass in a row (a
+/// sign-in to redo, or an error that won't pass), removed once it syncs again so a later
+/// breakage notifies again.
 pub(crate) async fn account_status(
     app: &AppHandle,
     store: &Store,
@@ -749,9 +741,12 @@ pub(crate) async fn account_status(
         return;
     };
     let locale = locale(store).await;
+    // One failed pass may fix itself (Google hands a new token on the next one).
+    if !was_failing {
+        return;
+    }
     let (kind, key, title) = match trouble(message) {
         Trouble::Transient => return,
-        Trouble::Failing if !was_failing => return,
         Trouble::Reconnect => (
             NotificationKind::SystemReconnect,
             reconnect_key,
