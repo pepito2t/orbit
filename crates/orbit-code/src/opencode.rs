@@ -9,7 +9,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use orbit_ai::sse::SseReader;
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::sync::{mpsc, oneshot, watch, Notify};
 
 use crate::claude::pretty;
 use crate::{process, secret, Ask, CodeError, Event, Item, Launch, Mode, Parsed};
@@ -198,13 +199,19 @@ pub(crate) async fn run(
             .take()
             .ok_or_else(|| CodeError::Protocol("no stderr".into()))?,
     );
-    let api = Api {
+    let announced = announced_url(
+        child
+            .stdout
+            .take()
+            .ok_or_else(|| CodeError::Protocol("no stdout".into()))?,
+    );
+    let mut api = Api {
         http: reqwest::Client::builder().no_proxy().build()?,
         base: format!("http://127.0.0.1:{port}"),
         password,
     };
     let result = tokio::select! {
-        result = turn(&api, launch, prompt, &events) => result,
+        result = turn(&mut api, announced, launch, prompt, &events) => result,
         () = stop.notified() => Ok(()),
         status = child.wait() => Err(CodeError::Exited(format!("{:?}", status.ok()))),
     };
@@ -217,13 +224,34 @@ pub(crate) async fn run(
     })
 }
 
+/// The address the server prints (`server listening on http://127.0.0.1:…`), when it says
+/// one; only an address on this machine is taken.
+fn announced_url(stdout: tokio::process::ChildStdout) -> watch::Receiver<Option<String>> {
+    let (sender, receiver) = watch::channel(None);
+    tokio::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let Some((_, url)) = line.split_once("listening on ") else {
+                continue;
+            };
+            let url = url.trim().trim_end_matches('/');
+            if url.starts_with("http://127.0.0.1:") || url.starts_with("http://localhost:") {
+                let _ = sender.send(Some(url.to_owned()));
+            }
+        }
+    });
+    receiver
+}
+
 async fn turn(
-    api: &Api,
+    api: &mut Api,
+    announced: watch::Receiver<Option<String>>,
     launch: &Launch,
     prompt: &str,
     events: &mpsc::UnboundedSender<Event>,
 ) -> Result<(), CodeError> {
-    ready(api).await?;
+    ready(api, &announced).await?;
+    let api = &*api;
     let session = match &launch.resume {
         Some(id) => id.clone(),
         None => {
@@ -278,9 +306,12 @@ async fn turn(
     Err(CodeError::Protocol("the event stream ended".into()))
 }
 
-async fn ready(api: &Api) -> Result<(), CodeError> {
+async fn ready(api: &mut Api, announced: &watch::Receiver<Option<String>>) -> Result<(), CodeError> {
     let started = tokio::time::Instant::now();
     loop {
+        if let Some(url) = announced.borrow().clone() {
+            api.base = url;
+        }
         if let Ok(response) = api.get("/api/info").send().await {
             if response.status().is_success() {
                 return Ok(());
