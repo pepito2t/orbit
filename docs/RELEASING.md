@@ -52,7 +52,24 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Without it, release builds ask each user for a client ID on the welcome screen. Google's client is set up in `docs/GOOGLE.md`.
 
-5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
+5. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
+
+   | Field | Value |
+   |---|---|
+   | Name | `Orbit` |
+   | Redirect URI | `https://orbit.tmbk.ch` |
+   | Confidential | unchecked (Orbit ships no secret; a confidential application refuses the device flow without one) |
+   | Scopes | `api` only (comments and reviews need write access; `read_api` cannot write) |
+
+   If the form offers a **Device authorization grant** option, tick it. Save, then copy the **Application ID** (64 hex characters):
+
+   ```bash
+   gh secret set ORBIT_GITLAB_CLIENT_ID -R pepito2t/orbit   # paste the Application ID
+   ```
+
+   Optional: without it, the release still builds and GitLab accounts connect with a personal access token, as in dev builds.
+
+6. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 

@@ -49,13 +49,19 @@ jobs:
             exit 1
           fi
       # A wrong value only shows when a user signs in, so check the shape before building.
-      - name: GitHub client ID looks like one
+      - name: GitHub and GitLab client IDs look like ones
         shell: bash
         env:
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
+          ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
         run: |
           if [[ ! "$ORBIT_GITHUB_CLIENT_ID" =~ ^(Ov23[A-Za-z0-9]{16}|[0-9a-f]{20})$ ]]; then
             echo "::error::ORBIT_GITHUB_CLIENT_ID is not an OAuth App client ID (Ov23…): set it again (docs/RELEASING.md)"
+            exit 1
+          fi
+          # Optional: without it, GitLab accounts connect with a token.
+          if [[ -n "$ORBIT_GITLAB_CLIENT_ID" && ! "$ORBIT_GITLAB_CLIENT_ID" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::ORBIT_GITLAB_CLIENT_ID is not a GitLab Application ID (64 hex characters): set it again (docs/RELEASING.md)"
             exit 1
           fi
       # A draft until every platform is uploaded: releases/latest (what the updater and users
@@ -120,6 +126,8 @@ jobs:
           ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
           # Orbit's GitHub OAuth App, for "Sign in with GitHub" (docs/RELEASING.md).
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
+          # Orbit's gitlab.com application, for "+ GitLab account" in one click (docs/RELEASING.md).
+          ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
