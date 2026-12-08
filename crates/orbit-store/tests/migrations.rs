@@ -222,3 +222,71 @@ async fn titles_with_ligatures_are_refolded() {
     assert_eq!(folded, "soeur");
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
+
+#[tokio::test]
+async fn existing_accounts_get_their_provider() {
+    let path = temp_db();
+    let pool = raw(&path).await;
+    let mut migrator = sqlx::migrate!("./migrations");
+    let before: Vec<_> = migrator
+        .migrations
+        .iter()
+        .filter(|m| m.version < 25)
+        .cloned()
+        .collect();
+    migrator.migrations = std::borrow::Cow::Owned(before);
+    migrator.run(&pool).await.unwrap();
+    for (id, email, host, auth) in [
+        (
+            "01900000-0000-7000-8000-000000000001",
+            "me@gmail.com",
+            "imap.gmail.com",
+            "google",
+        ),
+        (
+            "01900000-0000-7000-8000-000000000002",
+            "me@icloud.com",
+            "imap.mail.me.com",
+            "password",
+        ),
+        (
+            "01900000-0000-7000-8000-000000000003",
+            "me@ik.me",
+            "mail.infomaniak.com",
+            "password",
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO mail_accounts (id, name, email, username, imap_host, imap_port,
+                 imap_security, smtp_host, smtp_port, smtp_security, created_at, auth)
+             VALUES (?, 'Me', ?, ?, ?, 993, 'tls', 'smtp', 465, 'tls', 1, ?)",
+        )
+        .bind(id)
+        .bind(email)
+        .bind(email)
+        .bind(host)
+        .bind(auth)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    pool.close().await;
+
+    let store = Store::open(&path).await.unwrap();
+    let providers: Vec<(String, bool)> = store
+        .mail()
+        .accounts()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|account| (account.provider, account.has_mail))
+        .collect();
+    assert_eq!(
+        providers,
+        [
+            ("google".to_owned(), true),
+            ("icloud".to_owned(), true),
+            ("imap".to_owned(), true)
+        ]
+    );
+}

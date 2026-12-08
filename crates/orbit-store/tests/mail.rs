@@ -29,6 +29,9 @@ async fn setup() -> (Store, Uuid) {
         auth: "password".into(),
         avatar: None,
         scopes: String::new(),
+        provider: "imap".into(),
+        has_mail: true,
+        caldav: None,
     };
     store.mail().add_account(&account).await.unwrap();
     for (role, name) in [("inbox", "INBOX"), ("archive", "Archive")] {

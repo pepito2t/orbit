@@ -35,6 +35,19 @@ pub struct MailAccount {
     pub avatar: Option<String>,
     /// Google permissions granted at sign-in, space-separated.
     pub scopes: String,
+    /// "google", "icloud", "imap" or "caldav".
+    pub provider: String,
+    /// False for a calendar-only account: mail sync skips it.
+    pub has_mail: bool,
+    pub caldav: Option<CalDavLink>,
+}
+
+/// Where an account's CalDAV calendars are. The password is in the keychain.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalDavLink {
+    /// The calendar home.
+    pub url: String,
+    pub username: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +186,10 @@ struct AccountRow {
     auth: String,
     avatar: Option<String>,
     scopes: String,
+    provider: String,
+    has_mail: i64,
+    caldav_url: Option<String>,
+    caldav_username: Option<String>,
 }
 
 fn port(value: i64) -> Result<u16, StoreError> {
@@ -210,6 +227,12 @@ impl AccountRow {
             auth: self.auth,
             avatar: self.avatar,
             scopes: self.scopes,
+            provider: self.provider,
+            has_mail: self.has_mail != 0,
+            caldav: match (self.caldav_url, self.caldav_username) {
+                (Some(url), Some(username)) => Some(CalDavLink { url, username }),
+                _ => None,
+            },
         })
     }
 }
@@ -400,8 +423,9 @@ impl SqliteMail {
     pub async fn add_account(&self, account: &MailAccount) -> Result<(), StoreError> {
         sqlx::query(
             "INSERT INTO mail_accounts (id, name, email, username, imap_host, imap_port,
-                 imap_security, smtp_host, smtp_port, smtp_security, created_at, auth, avatar)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 imap_security, smtp_host, smtp_port, smtp_security, created_at, auth, avatar,
+                 provider, has_mail, caldav_url, caldav_username)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(account.id.to_string())
         .bind(&account.name)
@@ -416,6 +440,48 @@ impl SqliteMail {
         .bind(to_millis(account.created_at))
         .bind(&account.auth)
         .bind(&account.avatar)
+        .bind(&account.provider)
+        .bind(account.has_mail)
+        .bind(account.caldav.as_ref().map(|link| &link.url))
+        .bind(account.caldav.as_ref().map(|link| &link.username))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Links (or unlinks) the account's CalDAV calendars, keeping its mail.
+    pub async fn set_caldav(
+        &self,
+        id: Uuid,
+        caldav: Option<&CalDavLink>,
+    ) -> Result<(), StoreError> {
+        sqlx::query("UPDATE mail_accounts SET caldav_url = ?, caldav_username = ? WHERE id = ?")
+            .bind(caldav.map(|link| &link.url))
+            .bind(caldav.map(|link| &link.username))
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Turns mail on for an account that had only a calendar (or the reverse), with its servers.
+    pub async fn set_mail(&self, account: &MailAccount) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_accounts SET has_mail = ?, username = ?, imap_host = ?, imap_port = ?,
+                 imap_security = ?, smtp_host = ?, smtp_port = ?, smtp_security = ?, provider = ?,
+                 last_error = NULL
+             WHERE id = ?",
+        )
+        .bind(account.has_mail)
+        .bind(&account.username)
+        .bind(&account.imap.host)
+        .bind(account.imap.port)
+        .bind(&account.imap.security)
+        .bind(&account.smtp.host)
+        .bind(account.smtp.port)
+        .bind(&account.smtp.security)
+        .bind(&account.provider)
+        .bind(account.id.to_string())
         .execute(&self.pool)
         .await?;
         Ok(())

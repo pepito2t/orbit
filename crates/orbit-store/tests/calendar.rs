@@ -2,7 +2,7 @@
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::calendar::{CalendarInfo, EventRow};
-use orbit_store::mail::{Endpoint, MailAccount};
+use orbit_store::mail::{CalDavLink, Endpoint, MailAccount};
 use orbit_store::Store;
 
 async fn setup() -> (Store, Uuid) {
@@ -25,6 +25,9 @@ async fn setup() -> (Store, Uuid) {
         auth: "google".into(),
         avatar: None,
         scopes: "https://www.googleapis.com/auth/calendar".into(),
+        provider: "google".into(),
+        has_mail: true,
+        caldav: None,
     };
     store.mail().add_account(&account).await.unwrap();
     (store, account.id)
@@ -218,4 +221,48 @@ async fn all_day_events_are_filtered_by_date_not_by_utc_midnight() {
         .await
         .unwrap();
     assert!(found.is_empty(), "yesterday's all-day event is not today's");
+}
+
+#[tokio::test]
+async fn a_calendar_only_account_keeps_its_caldav_link_and_change_tags() {
+    let (store, google) = setup().await;
+    let link = CalDavLink {
+        url: "https://cloud.example.com/remote.php/dav/calendars/me/".into(),
+        username: "me".into(),
+    };
+    let mut account = store.mail().account(google).await.unwrap();
+    account.id = Uuid::now_v7();
+    account.email = "me".into();
+    account.provider = "caldav".into();
+    account.has_mail = false;
+    account.caldav = Some(link.clone());
+    store.mail().add_account(&account).await.unwrap();
+    let read = store.mail().account(account.id).await.unwrap();
+    assert_eq!(read.provider, "caldav");
+    assert!(!read.has_mail);
+    assert_eq!(read.caldav, Some(link));
+    assert!(store.mail().account(google).await.unwrap().has_mail);
+
+    store
+        .calendar()
+        .replace_calendars(
+            account.id,
+            &[calendar("https://cloud.example.com/work/", true)],
+        )
+        .await
+        .unwrap();
+    let work = store.calendar().calendars(Some(account.id)).await.unwrap()[0].id;
+    assert_eq!(store.calendar().sync_tag(work).await.unwrap(), None);
+    store
+        .calendar()
+        .set_sync_tag(work, Some("ctag-1@2026-12-08"))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.calendar().sync_tag(work).await.unwrap().as_deref(),
+        Some("ctag-1@2026-12-08")
+    );
+
+    store.mail().set_caldav(account.id, None).await.unwrap();
+    assert_eq!(store.mail().account(account.id).await.unwrap().caldav, None);
 }

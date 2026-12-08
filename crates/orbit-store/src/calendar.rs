@@ -260,6 +260,25 @@ impl SqliteCalendar {
             .collect()
     }
 
+    /// What the last full read of a calendar saw (CalDAV change tag and window day).
+    pub async fn sync_tag(&self, calendar: Uuid) -> Result<Option<String>, StoreError> {
+        let tag: Option<(Option<String>,)> =
+            sqlx::query_as("SELECT sync_tag FROM calendars WHERE id = ?")
+                .bind(calendar.to_string())
+                .fetch_optional(&self.pool)
+                .await?;
+        Ok(tag.and_then(|(tag,)| tag))
+    }
+
+    pub async fn set_sync_tag(&self, calendar: Uuid, tag: Option<&str>) -> Result<(), StoreError> {
+        sqlx::query("UPDATE calendars SET sync_tag = ? WHERE id = ?")
+            .bind(tag)
+            .bind(calendar.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn set_selected(&self, calendar: Uuid, selected: bool) -> Result<(), StoreError> {
         let updated = sqlx::query("UPDATE calendars SET selected = ? WHERE id = ?")
             .bind(selected)
