@@ -1,5 +1,14 @@
 # Changelog
 
+## Simpler connections
+
+Try it: Settings › Apps › Mail (or Calendar).
+
+1. The first thing is "Sign in with Google", one click. In a build without Orbit's Google client, one line says so and the own-client form waits under "Advanced: use your own Google Cloud client", collapsed.
+2. "+ iCloud" asks for the app-specific password only, with one link to Apple's page; the Apple address is filled in from an iCloud account you already linked or from your Orbit account (Edit to change it).
+3. "+ Other (IMAP)" and "+ Other (CalDAV)" ask for the address and password. Servers are found from the address (Outlook and Hotmail are now known); host, port, security and username sit under "Advanced", which opens by itself for an unknown provider.
+4. The step-by-step guide is a small link below the panel instead of a card above it for Mail, Calendar and Web apps; same in Settings › Account for sync.
+
 ## Forges: connect GitHub in one click
 
 Try it: Settings › Apps › GitHub, "+ GitHub account". The code is copied and github.com/login/device opens; paste it, approve, and the account appears. Orbit asks for the "repo" scope (full access to your repositories: GitHub offers nothing narrower to OAuth apps). A personal access token and its step-by-step guide move under "Advanced", for GitHub Enterprise; builds without a built-in client ID show the guide and the token field as before. When GitHub refuses a sign-in (Orbit account or work account), the message now names GitHub's reason, such as `device_flow_disabled`.

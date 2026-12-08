@@ -205,6 +205,9 @@ export const APPS: AppEntry[] = [
   },
 ];
 
+/** Their panel leads with one button or field; the step-by-step guide is only a link below. */
+const SIMPLE_APPS = ["mail", "calendar", "web-apps"];
+
 const CATEGORIES: AppEntry["category"][] = [
   "Communication",
   "Development",
@@ -356,13 +359,16 @@ export function AppsSettings(): JSX.Element {
             </div>
           </div>
           {/* GitHub's token guide sits behind one-click Connect, so ForgeAccounts places it. */}
-          <Show when={app().id !== "github"}>
+          <Show when={app().id !== "github" && !SIMPLE_APPS.includes(app().id)}>
             <GuideLauncher
               id={app().guide ?? app().id}
               firstTime={(ready(linked)?.[app().id] ?? 0) === 0}
             />
           </Show>
           <AppPanel id={app().id} />
+          <Show when={SIMPLE_APPS.includes(app().id)}>
+            <GuideLauncher id={app().id} firstTime={false} />
+          </Show>
         </section>
       )}
     </Show>

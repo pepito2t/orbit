@@ -1,5 +1,5 @@
 import Trash from "lucide-solid/icons/trash";
-import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, type JSX, Show, untrack } from "solid-js";
 import {
   commands,
   type MailAccountView,
@@ -46,6 +46,22 @@ function emptyForm(): NewMailAccount {
 }
 
 const message = errorMessage;
+
+const ICLOUD_DOMAINS = ["icloud.com", "me.com", "mac.com"];
+
+/** The Apple Account address: an iCloud address already connected, else the Orbit account's. */
+async function guessAppleAddress(): Promise<string> {
+  try {
+    const accounts = await commands.mailAccounts();
+    const apple = accounts.find((account) =>
+      ICLOUD_DOMAINS.includes(account.email.split("@")[1]?.toLowerCase() ?? ""),
+    );
+    return apple?.email ?? (await commands.currentUser())?.email ?? "";
+  } catch (failure) {
+    console.error("guess apple address failed", failure);
+    return "";
+  }
+}
 
 /** Moves the keyboard into a form that just opened. */
 export function focusSoon(selector: string): void {
@@ -193,6 +209,11 @@ export function GoogleButton(props: {
   email?: string;
 }): JSX.Element {
   const [waiting, setWaiting] = createSignal(false);
+  const [client] = createResource(dataVersion, () => commands.googleClientSettings());
+  const unavailable = () => {
+    const current = ready(client);
+    return !!current && !current.builtin && !(current.client_id && current.has_secret);
+  };
 
   const connect = async () => {
     setWaiting(true);
@@ -211,39 +232,47 @@ export function GoogleButton(props: {
 
   return (
     <Show
-      when={waiting()}
+      when={!unavailable()}
       fallback={
-        <button
-          type="button"
-          onClick={() => void connect()}
-          class={props.small ? smallButton : primaryButton}
-        >
-          {props.label}
-        </button>
+        <p class="text-xs text-muted">
+          {t(
+            "Google sign-in isn't available in this build: use your own Google Cloud client (Advanced).",
+          )}
+        </p>
       }
     >
-      <span class="flex items-center gap-2 text-xs text-muted">
-        {t("Waiting for Google in your browser…")}
-        <button
-          type="button"
-          class={smallButton}
-          onClick={() =>
-            commands
-              .cancelGoogleSignIn()
-              .catch((failure: unknown) => console.error("cancel failed", failure))
-          }
-        >
-          {t("Cancel")}
-        </button>
-      </span>
+      <Show
+        when={waiting()}
+        fallback={
+          <button
+            type="button"
+            onClick={() => void connect()}
+            class={props.small ? smallButton : primaryButton}
+          >
+            {props.label}
+          </button>
+        }
+      >
+        <span class="flex items-center gap-2 text-xs text-muted">
+          {t("Waiting for Google in your browser…")}
+          <button
+            type="button"
+            class={smallButton}
+            onClick={() =>
+              commands
+                .cancelGoogleSignIn()
+                .catch((failure: unknown) => console.error("cancel failed", failure))
+            }
+          >
+            {t("Cancel")}
+          </button>
+        </span>
+      </Show>
     </Show>
   );
 }
 
-/**
- * Advanced: the user's own Google Cloud client. Open by default only when this build has no
- * Orbit client and none is set up yet.
- */
+/** Advanced: the user's own Google Cloud client. */
 export function GoogleAdvanced(): JSX.Element {
   const [client, { refetch }] = createResource(() => commands.googleClientSettings());
   const [clientId, setClientId] = createSignal("");
@@ -261,6 +290,7 @@ export function GoogleAdvanced(): JSX.Element {
       setSecret("");
       setSaveError(null);
       await refetch();
+      notifyDataChanged();
       showSuccess(t("Saved"));
     } catch (failure) {
       console.error("set_google_client failed", failure);
@@ -273,6 +303,7 @@ export function GoogleAdvanced(): JSX.Element {
       await commands.setGoogleClient("", null);
       setClientId("");
       await refetch();
+      notifyDataChanged();
     } catch (failure) {
       console.error("set_google_client failed", failure);
       setSaveError(message(failure, t("Couldn't save.")));
@@ -283,7 +314,6 @@ export function GoogleAdvanced(): JSX.Element {
     <Show when={ready(client)}>
       {(current) => (
         <details
-          open={!current().builtin && !own()}
           onToggle={() => setClientId(current().client_id)}
           class="rounded-lg border border-border p-3 text-sm"
         >
@@ -297,7 +327,7 @@ export function GoogleAdvanced(): JSX.Element {
                     "Orbit signs in with its own Google client. Use yours only if your organization requires it; accounts then reconnect once.",
                   )
                 : t(
-                    "This build has no Orbit Google client. Create an OAuth client of type “Desktop app” in Google Cloud with the scopes https://mail.google.com/ and Google Calendar, then publish the app.",
+                    "Create an OAuth client of type “Desktop app” in Google Cloud, then paste it here.",
                   )}
             </p>
             <GuideLauncher id="google" firstTime={false} />
@@ -368,10 +398,20 @@ export function FormActions(props: { checking: boolean; onCancel: () => void }):
  */
 export function ICloudForm(props: { onClose: () => void }): JSX.Element {
   const [email, setEmail] = createSignal("");
+  const [editEmail, setEditEmail] = createSignal(false);
   const [password, setPassword] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
-  focusSoon("#icloud-email");
+  const [guess] = createResource(guessAppleAddress);
+  const [prefilled, setPrefilled] = createSignal(false);
+  const guessed = () => prefilled() && !editEmail();
+  createEffect(() => {
+    const found = ready(guess);
+    if (!found || untrack(email)) return;
+    setEmail(found);
+    setPrefilled(true);
+  });
+  createEffect(() => focusSoon(guessed() ? "#icloud-password" : "#icloud-email"));
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -399,9 +439,7 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
       class="flex flex-col gap-3 rounded-lg border border-border p-4"
     >
       <p class="text-xs text-muted">
-        {t(
-          "iCloud needs an app-specific password: create one for Orbit on your Apple Account page, then paste it here. It covers mail and calendars.",
-        )}
+        {t("Apple requires an app-specific password. It covers mail and calendars.")}
       </p>
       <button
         type="button"
@@ -410,17 +448,30 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
       >
         {t("Create an app-specific password")}
       </button>
+      <Show
+        when={guessed()}
+        fallback={
+          <input
+            {...NO_TEXT_ASSIST}
+            id="icloud-email"
+            type="email"
+            aria-label={t("Apple Account address")}
+            placeholder={t("you@icloud.com")}
+            value={email()}
+            onInput={(event) => setEmail(event.currentTarget.value)}
+            class={field}
+          />
+        }
+      >
+        <p class="flex items-center gap-2 text-xs text-muted">
+          {email()}
+          <button type="button" class={smallButton} onClick={() => setEditEmail(true)}>
+            {t("Edit")}
+          </button>
+        </p>
+      </Show>
       <input
-        {...NO_TEXT_ASSIST}
-        id="icloud-email"
-        type="email"
-        aria-label={t("Apple Account address")}
-        placeholder={t("you@icloud.com")}
-        value={email()}
-        onInput={(event) => setEmail(event.currentTarget.value)}
-        class={field}
-      />
-      <input
+        id="icloud-password"
         type="password"
         aria-label={t("App-specific password")}
         placeholder="xxxx-xxxx-xxxx-xxxx"
@@ -444,7 +495,6 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
   const [detected, setDetected] = createSignal<"idle" | "looking" | "found" | "unknown">("idle");
-  const [editServers, setEditServers] = createSignal(false);
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
   focusSoon("#mail-account-email");
 
@@ -555,31 +605,31 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
           <Spinner /> {t("Looking up the servers…")}
         </p>
       </Show>
-      <Show when={detected() === "found" && !editServers()}>
-        <p class="flex items-center gap-2 text-xs text-muted">
+      <Show when={detected() === "found"}>
+        <p class="text-xs text-muted">
           {t("Servers: {imap} and {smtp}", { imap: form().imap_host, smtp: form().smtp_host })}
-          <button type="button" class={smallButton} onClick={() => setEditServers(true)}>
-            {t("Edit")}
-          </button>
         </p>
       </Show>
-      <Show when={detected() === "unknown" || editServers()}>
-        <Show when={detected() === "unknown"}>
-          <p class="text-xs text-muted">
-            {t("Unknown provider: enter the servers from its help page.")}
-          </p>
-        </Show>
-        <input
-          {...NO_TEXT_ASSIST}
-          aria-label={t("Username")}
-          placeholder={t("Username (if different from the address)")}
-          value={form().username}
-          onInput={(event) => update({ username: event.currentTarget.value })}
-          class={field}
-        />
-        {server("imap")}
-        {server("smtp")}
+      <Show when={detected() === "unknown"}>
+        <p class="text-xs text-muted">
+          {t("Unknown provider: enter the servers from its help page.")}
+        </p>
       </Show>
+      <details open={detected() === "unknown"} class="text-sm">
+        <summary class="cursor-pointer text-xs text-muted">{t("Advanced")}</summary>
+        <div class="mt-3 flex flex-col gap-3">
+          <input
+            {...NO_TEXT_ASSIST}
+            aria-label={t("Username")}
+            placeholder={t("Username (if different from the address)")}
+            value={form().username}
+            onInput={(event) => update({ username: event.currentTarget.value })}
+            class={field}
+          />
+          {server("imap")}
+          {server("smtp")}
+        </div>
+      </details>
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
           {error()}

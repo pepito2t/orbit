@@ -74,6 +74,10 @@ pub fn known(email: &str) -> Option<Servers> {
             ("imap.mail.yahoo.com", 993, Tls),
             ("smtp.mail.yahoo.com", 465, Tls),
         ),
+        "outlook.com" | "hotmail.com" | "live.com" | "office365.com" => servers(
+            ("outlook.office365.com", 993, Tls),
+            ("smtp-mail.outlook.com", 587, StartTls),
+        ),
         "aol.com" => servers(("imap.aol.com", 993, Tls), ("smtp.aol.com", 465, Tls)),
         "zoho.com" | "zohomail.com" => {
             servers(("imap.zoho.com", 993, Tls), ("smtp.zoho.com", 465, Tls))
@@ -202,6 +206,9 @@ mod tests {
         assert_eq!(known("Me@iCloud.com"), Some(icloud()));
         assert_eq!(known("a@me.com").unwrap().smtp.port, 587);
         assert_eq!(known("a@gmx.de").unwrap().smtp.security, Security::StartTls);
+        let outlook = known("a@Outlook.com").unwrap();
+        assert_eq!(outlook.imap.host, "outlook.office365.com");
+        assert_eq!(outlook.smtp.security, Security::StartTls);
         assert_eq!(known("a@unknown.example"), None);
         assert_eq!(known("not an address"), None);
         assert!(is_icloud("x@mac.com"));

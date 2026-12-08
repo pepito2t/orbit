@@ -53,7 +53,7 @@ describe("MailAccounts", () => {
     fireEvent.input(email, { target: { value: "me@fastmail.com" } });
     fireEvent.blur(email);
     await screen.findByText(/imap\.fastmail\.com and smtp\.fastmail\.com/);
-    expect(screen.queryByLabelText("Server IMAP")).toBeNull();
+    expect((screen.getByText("Advanced").parentElement as HTMLDetailsElement).open).toBe(false);
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "app-pass" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
 
@@ -86,6 +86,9 @@ describe("MailAccounts", () => {
     fireEvent.input(email, { target: { value: "me@small.example" } });
     fireEvent.blur(email);
     expect(await screen.findByLabelText("Server IMAP")).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByText("Advanced").parentElement as HTMLDetailsElement).open).toBe(true),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Credentials refused");
   });
@@ -118,6 +121,41 @@ describe("MailAccounts", () => {
     expect(calls).toContainEqual({ url: "https://appleid.apple.com/account/manage" });
   });
 
+  it("asks only for the app-specific password when the Apple address is already known", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ ...connected, email: "me@icloud.com" }];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "connect_icloud") calls.push(args);
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ iCloud" }));
+    const password = await screen.findByLabelText("App-specific password");
+    await waitFor(() => expect(document.activeElement).toBe(password));
+    expect(screen.queryByLabelText("Apple Account address")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Create an app-specific password" })).toHaveLength(
+      1,
+    );
+    fireEvent.input(password, { target: { value: "abcd-efgh-ijkl-mnop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ email: "me@icloud.com", password: "abcd-efgh-ijkl-mnop" }),
+    );
+  });
+
+  it("shows the Google button first, before iCloud and IMAP", async () => {
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      return null;
+    });
+    render(() => <MailAccounts />);
+    const google = await screen.findByRole("button", { name: "Sign in with Google" });
+    const icloud = screen.getByRole("button", { name: "+ iCloud" });
+    expect(google.compareDocumentPosition(icloud) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("signs in with Orbit's Google client in one click, own client tucked away", async () => {
     const calls: unknown[] = [];
     mockIPC((command) => {
@@ -137,7 +175,7 @@ describe("MailAccounts", () => {
     expect(advanced.open).toBe(false);
   });
 
-  it("without Orbit's client, opens the own-client form and saves it", async () => {
+  it("without Orbit's client, says so in one line and keeps the own-client form under Advanced", async () => {
     let client = { client_id: "", has_secret: false, builtin: false };
     const calls: unknown[] = [];
     mockIPC((command, args) => {
@@ -150,9 +188,11 @@ describe("MailAccounts", () => {
       return null;
     });
     render(() => <MailAccounts />);
+    expect(await screen.findByText(/Google sign-in isn't available in this build/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in with Google" })).toBeNull();
     const advanced = (await screen.findByText("Advanced: use your own Google Cloud client"))
       .parentElement as HTMLDetailsElement;
-    expect(advanced.open).toBe(true);
+    expect(advanced.open).toBe(false);
     fireEvent.input(screen.getByLabelText("Google client ID"), {
       target: { value: "id.apps.googleusercontent.com" },
     });
@@ -166,5 +206,6 @@ describe("MailAccounts", () => {
         clientSecret: "s3cret",
       }),
     );
+    expect(await screen.findByRole("button", { name: "Sign in with Google" })).toBeTruthy();
   });
 });

@@ -34,9 +34,13 @@ describe("CalendarAccounts", () => {
     expect(await screen.findByText("me@icloud.com")).toBeTruthy();
     expect(screen.getByText("iCloud")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "+ Other (CalDAV)" }));
-    const server = await screen.findByLabelText("Server address");
-    await waitFor(() => expect(document.activeElement).toBe(server));
-    fireEvent.input(server, { target: { value: "https://cloud.example.com" } });
+    const email = await screen.findByLabelText("Address");
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    fireEvent.input(email, { target: { value: "me@cloud.example.com" } });
+    expect((screen.getByText("Advanced").parentElement as HTMLDetailsElement).open).toBe(true);
+    fireEvent.input(screen.getByLabelText("Server address"), {
+      target: { value: "https://cloud.example.com" },
+    });
     fireEvent.input(screen.getByLabelText("Username"), { target: { value: "me" } });
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "pw" } });
     fireEvent.click(screen.getByRole("button", { name: "Connect" }));
@@ -44,6 +48,31 @@ describe("CalendarAccounts", () => {
       expect(calls).toContainEqual({
         server: "https://cloud.example.com",
         username: "me",
+        password: "pw",
+      }),
+    );
+  });
+
+  it("finds the CalDAV server of a known provider from the address", async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "calendar_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "connect_caldav") calls.push(args);
+      return null;
+    });
+    render(() => <CalendarAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Other (CalDAV)" }));
+    fireEvent.input(await screen.findByLabelText("Address"), {
+      target: { value: "me@fastmail.com" },
+    });
+    expect((screen.getByText("Advanced").parentElement as HTMLDetailsElement).open).toBe(false);
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        server: "https://caldav.fastmail.com",
+        username: "me@fastmail.com",
         password: "pw",
       }),
     );
