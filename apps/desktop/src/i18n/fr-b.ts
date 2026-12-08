@@ -463,4 +463,20 @@ export const FR_B: Readonly<Record<string, string>> = {
     "Cette note est en lecture seule dans Orbit : ajoute le fichier dans Obsidian.",
   "Couldn't add the file to the doc.": "Impossible d'ajouter le fichier au doc.",
   "This file isn't on this device.": "Ce fichier n'est pas sur cet appareil.",
+  "This doc's file was edited outside Orbit with text Orbit can't show (HTML, comments…). Finish editing it there, or replace the file with this version.":
+    "Le fichier de ce doc a été modifié hors d'Orbit avec du texte qu'Orbit ne sait pas afficher (HTML, commentaires…). Termine la modification là-bas, ou remplace le fichier par cette version.",
+  "Replace the file": "Remplacer le fichier",
+  "Couldn't write the file.": "Impossible d'écrire le fichier.",
+  "Couldn't move the notes folder.": "Impossible de déplacer le dossier de notes.",
+  "No notes folder yet: docs are kept in the database until you pick one.":
+    "Pas encore de dossier de notes : les docs restent dans la base jusqu'à ce que tu en choisisses un.",
+  "Notes folder (Markdown)": "Dossier de notes (Markdown)",
+  "Every doc is also a .md file in this folder: edit it in any editor, Orbit merges the changes and syncs them. Task descriptions stay in the database.":
+    "Chaque doc est aussi un fichier .md dans ce dossier : modifie-le dans n'importe quel éditeur, Orbit fusionne les changements et les synchronise. Les descriptions de tâches restent dans la base.",
+  "Move…": "Déplacer…",
+  "Choose…": "Choisir…",
+  "Notes folder unavailable": "Dossier de notes indisponible",
+  "Orbit can't reach it, or most of its files are gone. Your docs are safe and nothing is archived; Orbit keeps looking for it.":
+    "Orbit ne l'atteint pas, ou la plupart de ses fichiers ont disparu. Tes docs sont en sécurité et rien n'est archivé ; Orbit continue de le chercher.",
+  "Couldn't reach the notes folder.": "Impossible d'atteindre le dossier de notes.",
 };

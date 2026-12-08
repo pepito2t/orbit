@@ -162,7 +162,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 ### Phase 2 — Docs + Tasks + @mentions
 
-- Docs: rich ProseMirror editor based on Markdown (headings, lists, checklists, code, quotes, simple tables), `/` slash menu, autosave, Loro storage + `.md` export/import.
+- Docs: rich ProseMirror editor based on Markdown (headings, lists, checklists, code, quotes, simple tables), `/` slash menu, autosave, Loro storage mirrored as `.md` files in the notes folder (ADR 0026) + `.md` export/import.
 - Tasks: title, rich description, status (Todo / In progress / Done / Cancelled), priority, due date, tags; list and kanban views; `c` to create.
 - @mentions in any rich field: multi-type autocomplete, live pills, hover preview, Link creation, References panel (backlinks).
 - Colored tags shared across all block types.
@@ -179,7 +179,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - `orbit-server` (Axum + Postgres) deployed on Dokploy, behind Traefik, HTTPS.
 - **Orbit accounts: GitHub sign-in is required.** On first launch, a welcome screen asks to "Continue with GitHub" (device flow of a GitHub OAuth App: a code to enter on github.com, no secret in the app). Nothing else is accessible before that. The session is then kept (token in the keychain): the app stays usable offline without asking to sign in again.
 - The server receives the GitHub token, verifies the user with GitHub (`GET /user`), creates or finds their `users` row (GitHub id, login, name, avatar, primary email) and issues its own short-lived tokens (≤ 15 min) with refresh-token rotation. Each user only sees their own data.
-- Local operation log (mutations from the event bus), incremental push/pull, conflict resolution documented in an ADR; docs synced via Loro.
+- Local operation log (mutations from the event bus), incremental push/pull, conflict resolution documented in an ADR; docs synced via Loro (their Markdown files merge back through Loro, ADR 0026).
 - The app stays 100% functional offline; sync resumes on reconnection.
 - **Orbit Cloud for vaults**: notes stay `.md` files on each machine (local source of truth, Obsidian keeps working); their content is also pushed to the hosted database and pulled down to the other devices, which rewrite the file. A vault syncs without Dropbox/iCloud/Git.
 - ✅ Criterion: two devices edit offline, reconnect and converge to the same state (reproducible integration test).

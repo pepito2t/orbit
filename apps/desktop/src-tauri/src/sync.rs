@@ -7,7 +7,7 @@ use std::time::Duration;
 use orbit_store::Store;
 use orbit_sync::{sync_once, Session, SyncClient, SyncError, SyncReport, VaultDir};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
@@ -166,7 +166,8 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
     let state = app.state::<SyncState>();
     let run = async {
         let client = SyncClient::new(&url)?;
-        // Vault notes ride along: each mounted vault, recognised on other devices by name.
+        // Vault notes ride along: each mounted vault, recognised on other devices by name. The
+        // notes folder does not: its docs sync as blocks and Loro docs (ADR 0026).
         let vaults: Vec<VaultDir> = {
             use orbit_core::ports::VaultRepository;
             store
@@ -174,6 +175,7 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 .list()
                 .await?
                 .into_iter()
+                .filter(|vault| !vault.notes)
                 .map(|vault| VaultDir {
                     name: vault.name,
                     root: vault.path.into(),
@@ -203,6 +205,13 @@ pub fn start(app: &AppHandle) {
                         state.record(None);
                         if pulled > 0 {
                             crate::indexer::kick();
+                            // New docs and renames from other devices; bodies follow once rendered,
+                            // so the window's renderer is told now, not at the next poll.
+                            let store = app.state::<Store>().inner().clone();
+                            crate::notes::write_files(&app, &store).await;
+                            if let Err(error) = app.emit(crate::vaults::WORKSPACE_CHANGED, ()) {
+                                tracing::warn!(%error, "cannot notify the UI");
+                            }
                         }
                     }
                     Err(error) => {

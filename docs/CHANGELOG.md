@@ -1,5 +1,17 @@
 # Changelog
 
+## Docs are Markdown files
+
+Try it:
+
+1. Launch Orbit: every doc gets a file in `~/Documents/Orbit` named `Title.md`. Two docs called "Plan" give `Plan.md` and `Plan 2.md`. Tags, properties, mentions, backlinks and search work as before, and images and files dropped into docs move to `attachments/`.
+2. Open `Plan.md` in any editor or hand it to an LLM: it is plain Markdown under a small `orbit-id` header, and mentions are links like `[Release](orbit://block/…)`. Edit and save it: the change appears in Orbit, even while the doc is open and you are typing in it, without a conflict.
+3. Create a doc (`c` in Docs) or import one: a new file appears in the folder. Rename it in Orbit: the file is renamed too, and mentions of it still work. Rename or move the file in the Finder: the doc follows, with its tags. Delete the file: the doc is archived (restore it from the archive and the file comes back).
+4. Settings › Data shows the notes folder, and "Move…" moves it to another place on the same disk.
+5. With sync on, edit the same doc on two devices, in Orbit or in the files: both edits are merged. Tags, properties and archive state travel as before. A device still on 0.3.x keeps working with the same docs.
+
+Unplug the disk the notes folder is on, or empty the folder: the Docs sidebar says "Notes folder unavailable" (Retry, Choose…), and nothing is archived. Plug it back in: everything resumes. Paste HTML into a doc's file and the doc shows "Replace the file": Orbit would lose that text, so it waits for you. Task descriptions stay in the database (ADR 0026).
+
 ## Review pull requests in Forges
 
 Try it:

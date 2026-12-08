@@ -27,24 +27,33 @@ const DEBOUNCE: Duration = Duration::from_millis(400);
 #[derive(Default)]
 pub struct VaultWatchers(Mutex<HashMap<Uuid, RecommendedWatcher>>);
 
-fn time_from_ms(millis: i64) -> OffsetDateTime {
+impl VaultWatchers {
+    /// Stops watching a vault: its watcher (and its rescan loop) ends.
+    pub fn forget(&self, vault: Uuid) {
+        if let Ok(mut watchers) = self.0.lock() {
+            watchers.remove(&vault);
+        }
+    }
+}
+
+pub(crate) fn time_from_ms(millis: i64) -> OffsetDateTime {
     orbit_store::from_millis(millis).unwrap_or_else(|_| OffsetDateTime::now_utc())
 }
 
-fn stem_of(rel_path: &str) -> String {
+pub(crate) fn stem_of(rel_path: &str) -> String {
     let name = rel_path.rsplit('/').next().unwrap_or(rel_path);
     name.strip_suffix(".md").unwrap_or(name).to_owned()
 }
 
 /// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
-fn is_evicted(root: &Path, rel_path: &str) -> bool {
+pub(crate) fn is_evicted(root: &Path, rel_path: &str) -> bool {
     let (dir, name) = rel_path.rsplit_once('/').unwrap_or(("", rel_path));
     root.join(dir).join(format!(".{name}.icloud")).exists()
 }
 
 /// Reads the files whose time changed. One unreadable file (permissions, bad encoding, deleted
 /// since the scan) is skipped: it keeps its old time, so the next sync tries it again.
-fn read_changed(
+pub(crate) fn read_changed(
     root: &Path,
     scanned: &[ScannedFile],
     known_times: &HashMap<String, i64>,
@@ -66,7 +75,7 @@ fn read_changed(
 
 /// New files whose content is exactly one removed note's, and no other new file's: a rename
 /// or a move (Obsidian), mapped new path → old file. Ambiguous or empty content is not paired.
-fn pair_moves<'a>(
+pub(crate) fn pair_moves<'a>(
     removed: &[&'a VaultFile],
     added: &[(&str, &str)],
     cached: &HashMap<Uuid, String>,
@@ -226,6 +235,7 @@ pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
+        set_up_notes_folder(&app, &store).await;
         let vaults = match store.vaults().list().await {
             Ok(vaults) => vaults,
             Err(error) => {
@@ -237,11 +247,34 @@ pub fn start(app: &AppHandle) {
             resync(&app, &store, &vault).await;
             watch(&app, vault);
         }
+        crate::notes::keep_retrying(&app);
     });
 }
 
+/// Creates the notes folder the first time, then writes the docs that are not files yet.
+async fn set_up_notes_folder(app: &AppHandle, store: &Store) {
+    let Some(default) = crate::notes::default_folder(app) else {
+        tracing::warn!("no Documents folder: docs stay in the database");
+        return;
+    };
+    if let Err(error) = crate::notes::ensure(store, &default).await {
+        tracing::error!(?error, "cannot set up the notes folder");
+        return;
+    }
+    crate::notes::write_files(app, store).await;
+}
+
+/// Rescans a vault, or the notes folder.
+pub(crate) async fn rescan(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
+    if vault.notes {
+        crate::notes::sync_notes_folder(store, vault).await
+    } else {
+        sync_vault(store, vault).await
+    }
+}
+
 async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
-    match sync_vault(store, vault).await {
+    match rescan(store, vault).await {
         Ok(true) => {
             mark_seen(store).await;
             if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
@@ -253,7 +286,7 @@ async fn resync(app: &AppHandle, store: &Store, vault: &Vault) {
     }
 }
 
-fn watch(app: &AppHandle, vault: Vault) {
+pub(crate) fn watch(app: &AppHandle, vault: Vault) {
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
     // notify calls this closure on its own thread; the channel hands events to the async task.
     let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -291,7 +324,9 @@ fn watch(app: &AppHandle, vault: Vault) {
 #[tauri::command]
 #[specta::specta]
 pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandError> {
-    Ok(store.vaults().list().await?)
+    let mut vaults = store.vaults().list().await?;
+    vaults.retain(|vault| !vault.notes);
+    Ok(vaults)
 }
 
 /// Asks for a folder, mounts it as a vault and imports its notes.
@@ -324,6 +359,14 @@ pub async fn add_vault(
     {
         return Err(CommandError::invalid("This folder is already a vault."));
     }
+    if let Some(notes) = store.vaults().notes_folder().await? {
+        let notes = Path::new(&notes.path);
+        if path.starts_with(notes) || notes.starts_with(&path) {
+            return Err(CommandError::invalid(
+                "This folder holds Orbit's notes folder, or is inside it.",
+            ));
+        }
+    }
     let vault = Vault {
         id: Uuid::now_v7(),
         name: path
@@ -331,6 +374,7 @@ pub async fn add_vault(
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| path_text.clone()),
         path: path_text,
+        notes: false,
     };
     store.vaults().insert(&vault).await?;
     sync_vault(&store, &vault)
@@ -349,9 +393,15 @@ pub async fn remove_vault(
     watchers: State<'_, VaultWatchers>,
     id: Uuid,
 ) -> Result<(), CommandError> {
-    if let Ok(mut watchers) = watchers.0.lock() {
-        watchers.remove(&id);
+    if store
+        .vaults()
+        .notes_folder()
+        .await?
+        .is_some_and(|notes| notes.id == id)
+    {
+        return Err(CommandError::invalid("The notes folder can't be removed."));
     }
+    watchers.forget(id);
     store.vaults().remove(id).await?;
     mark_seen(&store).await;
     Ok(())
@@ -392,6 +442,7 @@ mod tests {
             id: Uuid::now_v7(),
             path: dir.to_string_lossy().into_owned(),
             name: "notes".into(),
+            notes: false,
         };
         store.vaults().insert(&vault).await.unwrap();
 
@@ -441,6 +492,7 @@ mod tests {
             id: Uuid::now_v7(),
             path: dir.to_string_lossy().into_owned(),
             name: "notes".into(),
+            notes: false,
         };
         store.vaults().insert(&vault).await.unwrap();
         sync_vault(&store, &vault).await.unwrap();

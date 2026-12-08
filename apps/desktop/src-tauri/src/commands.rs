@@ -56,7 +56,11 @@ pub async fn create_block(
     kind: BlockKind,
     title: String,
 ) -> Result<Block, CommandError> {
-    let block = workspace::create_block(&store, kind, &title).await?;
+    let block = if kind == BlockKind::Doc {
+        crate::notes::create_doc(&store, &title, "", &[]).await?
+    } else {
+        workspace::create_block(&store, kind, &title).await?
+    };
     mark_seen(&store).await;
     Ok(block)
 }
@@ -68,15 +72,18 @@ pub async fn rename_block(
     id: Uuid,
     title: String,
 ) -> Result<Block, CommandError> {
-    if store.vaults().file_of_block(id).await?.is_some() {
-        return Err(CommandError::invalid(
-            "Rename the file in your vault: its name is the title.",
-        ));
-    }
     if title.trim().is_empty() {
         return Err(CommandError::invalid("The title can't be empty."));
     }
-    let block = workspace::rename(&store, id, &title).await?;
+    let block = match crate::notes::rename(&store, id, &title).await? {
+        Some(block) => block,
+        None if store.vaults().file_of_block(id).await?.is_some() => {
+            return Err(CommandError::invalid(
+                "Rename the file in your vault: its name is the title.",
+            ));
+        }
+        None => workspace::rename(&store, id, &title).await?,
+    };
     mark_seen(&store).await;
     Ok(block)
 }
@@ -290,11 +297,19 @@ pub async fn mark_read(store: State<'_, Store>, id: Uuid) -> Result<(), CommandE
 #[tauri::command]
 #[specta::specta]
 pub async fn set_archived(
+    app: AppHandle,
     store: State<'_, Store>,
     id: Uuid,
     archived: bool,
 ) -> Result<(), CommandError> {
     workspace::set_archived(&store, id, archived).await?;
+    if !archived {
+        // A doc whose file was deleted was archived: restoring it writes the file again.
+        let files_root = crate::docs::files_root(&app);
+        if let Err(error) = crate::notes::write_doc_file(&store, id, files_root.as_deref()).await {
+            tracing::warn!(doc = %id, ?error, "doc file not written");
+        }
+    }
     mark_seen(&store).await;
     Ok(())
 }

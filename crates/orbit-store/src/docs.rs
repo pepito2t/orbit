@@ -2,8 +2,56 @@ use orbit_core::ports::DocRepository;
 use orbit_core::{DocContent, Link, Uuid};
 use sqlx::SqlitePool;
 
-use crate::codec::{from_millis, parse_uuid, to_millis};
+use crate::codec::{from_millis, ids_json, parse_uuid, to_millis};
+use crate::sync::quiet;
 use crate::StoreError;
+
+/// A doc's body as the app's renderer needs it (ADR 0026).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocToRender {
+    pub block_id: Uuid,
+    pub snapshot: Option<Vec<u8>>,
+    pub base_snapshot: Option<Vec<u8>>,
+    pub markdown: String,
+    /// `markdown` was not rendered here from `snapshot`.
+    pub stale: bool,
+    /// The doc's file, edited elsewhere, not merged yet.
+    pub file_edit: Option<String>,
+    /// The version the file was written from (JSON frontiers).
+    pub file_frontiers: Option<String>,
+    /// Save time in ms: the version a render is based on.
+    pub updated_at: i64,
+}
+
+type RenderRow = (
+    String,
+    Option<Vec<u8>>,
+    Option<Vec<u8>>,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+    i64,
+);
+
+impl TryFrom<RenderRow> for DocToRender {
+    type Error = StoreError;
+
+    fn try_from(
+        (id, snapshot, base_snapshot, markdown, stale, file_edit, file_frontiers, updated_at): RenderRow,
+    ) -> Result<Self, StoreError> {
+        Ok(Self {
+            block_id: parse_uuid(&id)?,
+            snapshot,
+            base_snapshot,
+            markdown,
+            stale,
+            file_edit,
+            file_frontiers,
+            updated_at,
+        })
+    }
+}
 
 #[derive(Clone)]
 pub struct SqliteDocs {
@@ -24,6 +72,141 @@ impl SqliteDocs {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.and_then(|(snapshot,)| snapshot))
+    }
+
+    /// Doc blocks that are not a file yet, oldest id first (the same order on every device, so
+    /// two devices give the same doc the same file name), with their Markdown copy. Left out:
+    /// archived docs, and docs whose Markdown was not rendered here (until the app renders it).
+    pub async fn docs_without_file(&self) -> Result<Vec<(Uuid, String, String)>, StoreError> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT b.id, b.title, coalesce(d.markdown, '') FROM blocks b
+             LEFT JOIN doc_contents d ON d.block_id = b.id
+             WHERE b.kind = 'doc' AND b.archived_at IS NULL
+               AND coalesce(d.markdown_stale, 0) = 0
+               AND NOT EXISTS (SELECT 1 FROM vault_files f WHERE f.block_id = b.id)
+             ORDER BY b.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(id, title, markdown)| Ok((parse_uuid(&id)?, title, markdown)))
+            .collect()
+    }
+
+    /// Docs the app must render (ADR 0026), among docs of the notes folder and docs not yet a
+    /// file: Markdown not rendered here, a file edit to merge, or (notes folder only) Markdown
+    /// without a snapshot. Vault notes and task descriptions are left to the editor as before.
+    /// `skip`: docs the app already took in this run.
+    pub async fn to_render(
+        &self,
+        skip: &[Uuid],
+        limit: u32,
+    ) -> Result<Vec<DocToRender>, StoreError> {
+        let rows: Vec<RenderRow> = sqlx::query_as(
+            "SELECT d.block_id, d.snapshot, d.base_snapshot, d.markdown, d.markdown_stale,
+                    d.file_edit, d.file_frontiers, d.updated_at
+             FROM doc_contents d
+             JOIN blocks b ON b.id = d.block_id
+             LEFT JOIN vault_files f ON f.block_id = d.block_id
+             LEFT JOIN vaults v ON v.id = f.vault_id
+             WHERE b.kind = 'doc' AND coalesce(v.notes, 1) = 1
+               AND ((d.snapshot IS NULL AND v.notes = 1)
+                    OR (d.snapshot IS NOT NULL AND d.markdown_stale = 1)
+                    OR d.file_edit IS NOT NULL)
+               AND d.block_id NOT IN (SELECT value FROM json_each(?))
+             ORDER BY d.block_id LIMIT ?",
+        )
+        .bind(ids_json(skip))
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(DocToRender::try_from).collect()
+    }
+
+    /// One doc's render state, `None` without a body.
+    pub async fn render_state(&self, block: Uuid) -> Result<Option<DocToRender>, StoreError> {
+        let row: Option<RenderRow> = sqlx::query_as(
+            "SELECT block_id, snapshot, base_snapshot, markdown, markdown_stale, file_edit,
+                    file_frontiers, updated_at
+             FROM doc_contents WHERE block_id = ?",
+        )
+        .bind(block.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(DocToRender::try_from).transpose()
+    }
+
+    /// The app rendered the snapshot as `markdown`. Derived here, so not sent to other devices
+    /// (each renders its own), and the save time stays: an open editor is not disturbed.
+    pub async fn set_rendered(
+        &self,
+        block: Uuid,
+        markdown: &str,
+        links: &[Link],
+    ) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        quiet(&mut transaction, true).await?;
+        sqlx::query("UPDATE doc_contents SET markdown = ?, markdown_stale = 0 WHERE block_id = ?")
+            .bind(markdown)
+            .bind(block.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        write_links(&mut transaction, block, links).await?;
+        quiet(&mut transaction, false).await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Records the file body edited elsewhere (`None`: merged or dropped). Device-local state.
+    pub async fn set_file_edit(&self, block: Uuid, body: Option<&str>) -> Result<(), StoreError> {
+        self.update_quietly(
+            "UPDATE doc_contents SET file_edit = ? WHERE block_id = ?",
+            body,
+            block,
+        )
+        .await
+    }
+
+    /// Clears the file edit if it is still `body` (a newer one may have arrived meanwhile).
+    pub async fn clear_file_edit(&self, block: Uuid, body: &str) -> Result<(), StoreError> {
+        self.update_quietly(
+            "UPDATE doc_contents SET file_edit = NULL WHERE file_edit = ? AND block_id = ?",
+            Some(body),
+            block,
+        )
+        .await
+    }
+
+    /// The version the doc's file was written from (JSON frontiers).
+    pub async fn set_file_frontiers(
+        &self,
+        block: Uuid,
+        frontiers: Option<&str>,
+    ) -> Result<(), StoreError> {
+        self.update_quietly(
+            "UPDATE doc_contents SET file_frontiers = ? WHERE block_id = ?",
+            frontiers,
+            block,
+        )
+        .await
+    }
+
+    async fn update_quietly(
+        &self,
+        statement: &str,
+        value: Option<&str>,
+        block: Uuid,
+    ) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        quiet(&mut transaction, true).await?;
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .bind(value)
+            .bind(block.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        quiet(&mut transaction, false).await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     /// Rewrites the links a doc makes without touching its body (a vault target appeared).
@@ -103,6 +286,7 @@ impl DocRepository for SqliteDocs {
                      THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
                  snapshot = excluded.snapshot,
                  markdown = excluded.markdown,
+                 markdown_stale = 0,
                  updated_at = excluded.updated_at",
         )
         .bind(&source)

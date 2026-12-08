@@ -67,11 +67,12 @@ pub struct SqliteSync {
 }
 
 /// Mail stays per device (each one reads it from the mail server); vault notes are synced
-/// through their files, not as blocks.
+/// through their files, not as blocks. Docs of the notes folder sync as blocks (ADR 0026).
 macro_rules! synced_block {
     () => {
         "kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
-         AND NOT EXISTS (SELECT 1 FROM vault_files v WHERE v.block_id = blocks.id)"
+         AND NOT EXISTS (SELECT 1 FROM vault_files v JOIN vaults w ON w.id = v.vault_id
+                         WHERE v.block_id = blocks.id AND w.notes = 0)"
     };
 }
 
@@ -84,6 +85,20 @@ fn key_pair(key: &str) -> Result<(String, String), StoreError> {
 fn json_fields(text: Option<String>) -> Result<Option<Fields>, StoreError> {
     text.map(|text| serde_json::from_str::<Fields>(&text).map_err(StoreError::from))
         .transpose()
+}
+
+/// The version a Loro snapshot is at, as the JS `LoroDoc.frontiers()` writes it:
+/// `[{"peer":"<id>","counter":n}]`, so the app can fork the doc at that version.
+pub fn frontiers_of(snapshot: &[u8]) -> Result<String, StoreError> {
+    let doc = loro::LoroDoc::new();
+    doc.import(snapshot)
+        .map_err(|error| StoreError::Corrupt(format!("doc snapshot: {error}")))?;
+    let ids: Vec<Value> = doc
+        .oplog_frontiers()
+        .iter()
+        .map(|id| serde_json::json!({ "peer": id.peer.to_string(), "counter": id.counter }))
+        .collect();
+    Ok(Value::Array(ids).to_string())
 }
 
 /// Merges two Loro snapshots of the same doc; every edit from both sides is kept.
@@ -353,7 +368,10 @@ async fn block_deferred(
     Ok(deferred != 0)
 }
 
-async fn quiet(transaction: &mut Transaction<'_, Sqlite>, on: bool) -> Result<(), StoreError> {
+pub(crate) async fn quiet(
+    transaction: &mut Transaction<'_, Sqlite>,
+    on: bool,
+) -> Result<(), StoreError> {
     let statement = if on {
         "INSERT OR IGNORE INTO sync_applying (id) VALUES (1)"
     } else {
@@ -854,8 +872,10 @@ impl SqliteSync {
                 .fetch_optional(&mut **transaction)
                 .await?;
         let (snapshot, markdown) = match local {
+            // Our own push coming back: nothing new, the Markdown stays as rendered here.
+            Some((Some(local), _)) if local == remote => return Ok(true),
             // Changed on both sides: keep every edit. The Markdown copy stays ours until the
-            // editor next saves the merged doc.
+            // app renders the merged doc again.
             Some((Some(local), markdown)) if pending => {
                 (merge_snapshots(&local, &remote)?, markdown)
             }
@@ -864,10 +884,15 @@ impl SqliteSync {
             Some((None, _)) if pending => return Ok(false),
             _ => (remote, remote_markdown.to_owned()),
         };
+        // `markdown_stale`: the Markdown that came with the snapshot was rendered elsewhere, maybe
+        // by an older version that lags its merges. The app renders it here before any file
+        // is written from it.
         sqlx::query(
-            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at) VALUES (?, ?, ?, ?)
+            "INSERT INTO doc_contents (block_id, snapshot, markdown, markdown_stale, updated_at)
+             VALUES (?, ?, ?, 1, ?)
              ON CONFLICT (block_id) DO UPDATE SET snapshot = excluded.snapshot,
-                 markdown = excluded.markdown, updated_at = excluded.updated_at",
+                 markdown = excluded.markdown, markdown_stale = 1,
+                 updated_at = excluded.updated_at",
         )
         .bind(id)
         .bind(snapshot)

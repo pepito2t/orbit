@@ -287,7 +287,23 @@ async fn a_doc_edited_on_both_devices_keeps_both_edits() {
     for store in [&a, &b] {
         let content = store.docs().get(doc.id).await.unwrap().unwrap();
         assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
+        // Markdown that came with a pull is rendered here again before any file is written.
+        let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
+        assert!(state.stale);
+        assert!(store.docs().docs_without_file().await.unwrap().is_empty());
     }
+
+    // Rendering is local: nothing goes back to the server, so devices never echo renders.
+    b.docs()
+        .set_rendered(doc.id, "Le Plan de lancement", &[])
+        .await
+        .unwrap();
+    assert!(b.sync().changes(500).await.unwrap().is_empty());
+    let ready = b.docs().docs_without_file().await.unwrap();
+    assert_eq!(
+        ready,
+        vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
+    );
 }
 
 #[tokio::test]
@@ -688,4 +704,16 @@ async fn deleting_a_block_whose_doc_changed_elsewhere_still_deletes_the_doc() {
     assert_eq!(a.sync().pending_count().await.unwrap(), 0);
     let (data, _) = &server.records[&("doc".to_owned(), doc.id.to_string())];
     assert!(data.is_none(), "the doc is a tombstone on the server");
+}
+
+#[tokio::test]
+async fn a_doc_coming_back_from_its_own_push_stays_rendered() {
+    let (a, _, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Plan").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    a.sync().set_cursor("test", 0).await.unwrap();
+    sync(&a, &mut server).await;
+    let state = a.docs().render_state(doc.id).await.unwrap().unwrap();
+    assert!(!state.stale, "an echo is not news");
 }

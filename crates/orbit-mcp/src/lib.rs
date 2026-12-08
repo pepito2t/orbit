@@ -10,7 +10,7 @@ use orbit_core::{
     parse_due_date, Block, BlockKind, BlockSummary, DocContent, Link, OffsetDateTime, Priority,
     TaskStatus, Uuid,
 };
-use orbit_docs::{extract_links, write_atomic, LinkTarget};
+use orbit_docs::{extract_links, write_atomic, write_new_note, LinkTarget};
 use orbit_store::{workspace, Store, StoreError};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -272,6 +272,35 @@ impl OrbitServer {
                 LinkTarget::Wiki(_) => None,
             })
             .collect()
+    }
+
+    /// A new doc is a Markdown file of Orbit's notes folder, when there is one (ADR 0026). If the
+    /// file cannot be written, the doc stays in the database and the app writes it later.
+    async fn write_note_file(&self, doc: &orbit_core::Block, markdown: &str) -> Result<(), String> {
+        let Some(notes) = self.store.vaults().notes_folder().await.map_err(fail)? else {
+            return Ok(());
+        };
+        let folder = PathBuf::from(&notes.path);
+        let (title, id, body) = (doc.title.clone(), doc.id, markdown.to_owned());
+        let written =
+            tokio::task::spawn_blocking(move || write_new_note(&folder, &title, id, &body))
+                .await
+                .map_err(fail)?;
+        match written {
+            Ok(written) => {
+                let file = orbit_core::VaultFile {
+                    block_id: doc.id,
+                    vault_id: notes.id,
+                    rel_path: written.rel_path,
+                    modified_ms: written.modified_ms,
+                };
+                self.store.vaults().upsert_file(&file).await.map_err(fail)
+            }
+            Err(error) => {
+                tracing::warn!(%error, "new doc kept in the database");
+                Ok(())
+            }
+        }
     }
 
     /// Stores Markdown as the body of an Orbit doc. Without a Loro snapshot, the app rebuilds
@@ -548,6 +577,7 @@ impl OrbitServer {
         let doc = workspace::create_block(&self.store, BlockKind::Doc, &args.title)
             .await
             .map_err(fail)?;
+        self.write_note_file(&doc, &args.markdown).await?;
         if !args.markdown.trim().is_empty() {
             self.save_markdown(doc.id, args.markdown).await?;
         }

@@ -1,5 +1,25 @@
-import type { MarkdownToken } from "@tiptap/core";
+import type { Editor, MarkdownToken } from "@tiptap/core";
 import Mention from "@tiptap/extension-mention";
+import type { MentionInput } from "../bindings";
+
+const CONTEXT_MAX = 200;
+
+/** Each mention with the text of the paragraph it sits in, for the References panel. */
+export function collectMentions(editor: Editor): MentionInput[] {
+  const found = new Map<string, MentionInput>();
+  editor.state.doc.descendants((node, _pos, parent) => {
+    const id = node.type.name === "mention" ? (node.attrs.id as string | null) : null;
+    if (id && !found.has(id)) {
+      // Mentions are atoms with no text of their own: render them by their label.
+      const text = parent
+        ? parent.textBetween(0, parent.content.size, " ", (leaf) => String(leaf.attrs.label ?? ""))
+        : "";
+      const context = text.trim().slice(0, CONTEXT_MAX);
+      found.set(id, { target: id, context });
+    }
+  });
+  return [...found.values()];
+}
 
 export interface MentionAttrs {
   id: string | null;

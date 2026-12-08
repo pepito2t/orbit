@@ -18,6 +18,7 @@ mod google;
 mod indexer;
 mod links;
 mod mail;
+mod notes;
 mod notifications;
 mod orchestrator;
 mod providers;
@@ -84,6 +85,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::set_archived,
             docs::get_doc,
             docs::save_doc,
+            docs::docs_to_render,
+            docs::save_render,
+            docs::keep_orbit_version,
             docs::list_backlinks,
             docs::export_markdown,
             docs::import_markdown,
@@ -93,6 +97,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vaults::list_vaults,
             vaults::add_vault,
             vaults::remove_vault,
+            notes::notes_folder,
+            notes::move_notes_folder,
+            notes::notes_folder_available,
+            notes::retry_notes_folder,
             indexer::search,
             notifications::notification_settings,
             notifications::set_notification_settings,

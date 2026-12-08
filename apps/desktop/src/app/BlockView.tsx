@@ -182,15 +182,21 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
-                  <DocEditor
-                    blockId={current().block.id}
-                    payload={payload()}
-                    placeholder={
-                      current().block.kind === "task"
-                        ? t("Description… type @ to mention, / to insert")
-                        : undefined
-                    }
-                  />
+                  // Markdown without a CRDT gets one (here or from the renderer): remount on it,
+                  // so two builds of the same text are never merged into each other.
+                  <Show when={payload().snapshot ? "crdt" : "markdown"} keyed>
+                    {(_kind: string) => (
+                      <DocEditor
+                        blockId={current().block.id}
+                        payload={payload()}
+                        placeholder={
+                          current().block.kind === "task"
+                            ? t("Description… type @ to mention, / to insert")
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Show>
                 )}
               </Show>
             </Show>

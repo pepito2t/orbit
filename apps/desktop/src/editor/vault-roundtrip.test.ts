@@ -1,6 +1,6 @@
 import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { editorExtensions, roundTripsExactly } from "./extensions";
+import { editorExtensions, keepsText, roundTripsExactly } from "./extensions";
 
 /** Syntax real Obsidian / ZenNotes notes use; a vault note must survive load + save unchanged. */
 const SAMPLES: Record<string, string> = {
@@ -37,6 +37,23 @@ describe("vault note round-trip", () => {
     it(`${lossless ? "edits" : "protects"} ${name}`, () => {
       // When a sample starts round-tripping, move it to LOSSLESS: it becomes editable.
       expect(roundTripsExactly(markdown, roundTrip(markdown))).toBe(lossless);
+    });
+  }
+});
+
+/**
+ * A doc file edited elsewhere is merged when the editor only restyles or escapes its Markdown
+ * (as Orbit docs always normalised Claude's Markdown); lost text waits for the user.
+ */
+const LOSES_TEXT = new Set(["html"]);
+
+describe("doc file edits that keep their text", () => {
+  for (const [name, markdown] of Object.entries(SAMPLES)) {
+    if (name === "frontmatter") continue; // Orbit strips it before merging the file.
+    const editable = !LOSES_TEXT.has(name);
+    it(`${editable ? "merges" : "holds"} ${name}`, () => {
+      const rewritten = roundTrip(markdown);
+      expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(editable);
     });
   }
 });

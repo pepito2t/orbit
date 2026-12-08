@@ -52,6 +52,7 @@ import { moduleForKind } from "./modules";
 import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
+import { renderPendingDocs } from "./renderer";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { SplitTree } from "./SplitTree";
@@ -98,13 +99,16 @@ export function App(): JSX.Element {
     window.addEventListener("keydown", onKeyDownCapture, true);
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
-    // A vault note changed on disk: refresh lists, pills and open notes.
-    const unlisten = listen("workspace-changed", () => notifyDataChanged()).catch(
-      (error: unknown) => {
-        console.warn("cannot listen to workspace changes", error);
-        return () => {};
-      },
-    );
+    // A vault note changed on disk: refresh lists, pills and open notes. Doc files edited
+    // elsewhere and docs from other devices are rendered into the notes folder.
+    void renderPendingDocs();
+    const unlisten = listen("workspace-changed", () => {
+      notifyDataChanged();
+      void renderPendingDocs();
+    }).catch((error: unknown) => {
+      console.warn("cannot listen to workspace changes", error);
+      return () => {};
+    });
     const unlistenDrops = listenToDrops().catch((error: unknown) => {
       console.warn("cannot listen to file drops", error);
       return () => {};

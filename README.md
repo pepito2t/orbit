@@ -21,7 +21,7 @@
   </picture>
 </p>
 
-Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine; every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
 
 ## Install
 
@@ -94,7 +94,7 @@ One feed of everything that changed, grouped by time, with unread dots, filters 
 
 ### Docs and backlinks
 
-A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
+A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
 <p align="center">
   <picture>

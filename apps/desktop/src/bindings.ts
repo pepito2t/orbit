@@ -69,6 +69,20 @@ export const commands = {
 	setArchived: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_archived", { id, archived }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
 	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
+	docsToRender: (skip: string[], options?: InvokeOptions) => __TAURI_INVOKE<DocRender_Serialize[]>("docs_to_render", { skip }, options),
+	/**
+	 *  Saves what the renderer made of a doc: a new snapshot (Markdown or a file edit merged into
+	 *  the CRDT, sent to other devices) or only the rendered Markdown (kept on this device).
+	 *  `file_edit`: the file body merged, cleared unless the file changed again. `write_file`:
+	 *  false when the file already says it all (the edit alone was merged), so the user's bytes
+	 *  stay. Refused as `Conflict` when the doc was saved since `version`.
+	 */
+	saveRender: (id: string, version: number | null, snapshot: number[] | null, markdown: string, mentions: MentionInput[], fileEdit: string | null, writeFile: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_render", { id, version, snapshot, markdown, mentions, fileEdit, writeFile }, options),
+	/**
+	 *  Drops an edit made to the doc's file that Orbit cannot merge without losing text, and
+	 *  writes Orbit's version over the file.
+	 */
+	keepOrbitVersion: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("keep_orbit_version", { id }, options),
 	listBacklinks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Backlink_Serialize[]>("list_backlinks", { id }, options),
 	/**  Asks where to save, then writes the doc's Markdown. Returns false if the user cancelled. */
 	exportMarkdown: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_markdown", { id }, options),
@@ -88,6 +102,17 @@ export const commands = {
 	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
+	/**  Where the notes folder is, `None` before it is set up. */
+	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
+	/**
+	 *  Asks for a place and moves the notes folder there (or sets it up there, if there was none).
+	 *  Returns the new path, `None` if the user cancelled.
+	 */
+	moveNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("move_notes_folder", undefined, options),
+	/**  Whether the notes folder can be used (`true` when there is none). */
+	notesFolderAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_available", undefined, options),
+	/**  Looks for the notes folder again now. Returns whether it is available. */
+	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
 	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
@@ -434,7 +459,10 @@ export type BlockSummary_Deserialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at?: string | null,
 	tags: Tag[],
-	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	/**
+	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
+	 *  are written as `[[title]]`.
+	 */
 	in_vault: boolean,
 };
 
@@ -448,7 +476,10 @@ export type BlockSummary_Serialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at: string | null,
 	tags: Tag[],
-	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	/**
+	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
+	 *  are written as `[[title]]`.
+	 */
 	in_vault: boolean,
 };
 
@@ -769,6 +800,8 @@ export type DocPayload_Deserialize = {
 	 *  first save. Vault notes use `vault.modified_ms` instead.
 	 */
 	version?: number | null,
+	/**  The doc's file, edited outside Orbit and not merged yet (ADR 0026). */
+	file_edit?: string | null,
 };
 
 export type DocPayload_Serialize = {
@@ -786,6 +819,41 @@ export type DocPayload_Serialize = {
 	 *  overwrite a body someone else (Claude through MCP) saved since. `None` before the
 	 *  first save. Vault notes use `vault.modified_ms` instead.
 	 */
+	version: number | null,
+	/**  The doc's file, edited outside Orbit and not merged yet (ADR 0026). */
+	file_edit: string | null,
+};
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender = DocRender_Serialize | DocRender_Deserialize;
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender_Deserialize = {
+	id: string,
+	snapshot?: number[] | null,
+	base_snapshot?: number[] | null,
+	markdown: string,
+	/**  `markdown` was not rendered here from `snapshot`. */
+	stale: boolean,
+	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
+	file_edit?: string | null,
+	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	file_frontiers?: string | null,
+	version: number | null,
+};
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender_Serialize = {
+	id: string,
+	snapshot: number[] | null,
+	base_snapshot: number[] | null,
+	markdown: string,
+	/**  `markdown` was not rendered here from `snapshot`. */
+	stale: boolean,
+	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
+	file_edit: string | null,
+	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	file_frontiers: string | null,
 	version: number | null,
 };
 
@@ -1846,11 +1914,13 @@ export type ThreadView = {
 	labels: string[],
 };
 
-/**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…). */
+/**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder. */
 export type Vault = {
 	id: string,
 	path: string,
 	name: string,
+	/**  Orbit's notes folder, where every new doc is a file (ADR 0026). */
+	notes: boolean,
 };
 
 export type VaultDocInfo = {

@@ -1,0 +1,76 @@
+# 0026 — Docs as Markdown files
+
+- Status: accepted
+- Date: 2026-12-08
+- Extends ADR 0007 (doc storage) and ADR 0014 (sync); task descriptions are unchanged
+
+## Context
+
+Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orbit's own docs were a Loro snapshot in SQLite with a Markdown copy. The user wants every doc to be a plain file they own, without losing multi-device sync: tags, properties, archive state and links must keep travelling, and concurrent edits must keep merging instead of producing conflict copies.
+
+## Decisions
+
+- **The CRDT stays the source of truth for sync and merging; the file mirrors it.** Each doc keeps its Loro snapshot in `doc_contents` and syncs as `block` and `doc` records exactly as before. A device still on 0.3.x therefore sees no difference: what it sends and receives is unchanged. Every doc is also a `.md` file in the notes folder. Orbit writes the file from the CRDT, and an edit made to the file in another editor is merged back into the CRDT as an ordinary Loro edit, which then syncs and merges like any other.
+- **Notes folder.** Orbit keeps the files in one folder, `~/Documents/Orbit` by default. It is a row of `vaults` with `notes = 1` (migration 0027, at most one). Its watcher, scan and atomic writes are the vault code, but its docs are Orbit docs:
+  - they sync as blocks (`synced_block!` only excludes files of other vaults);
+  - they are left out of vault file sync;
+  - they open in the Loro editor;
+  - they can be renamed;
+  - they are mentioned through `orbit://` links.
+
+  The folder is created at first launch, unless it would sit inside a vault or contain one; docs then stay in the database until a folder is picked in Settings › Data. A vault that overlaps the notes folder cannot be added, and the notes folder cannot be removed. Settings › Data › Move… stops the watcher and moves the folder with one `rename`, so no note ever looks deleted; another disk is refused.
+- **File format.** `Title.md`, with front matter carrying the block id:
+
+  ```markdown
+  ---
+  orbit-id: 0193…
+  ---
+
+  Body
+  ```
+
+  Orbit writes the front matter and keeps any keys added by other editors verbatim. The `orbit-id` keeps a doc's block when the file is renamed or moved elsewhere, even with an edit at the same time. A new file whose `orbit-id` is free takes it. Free means a file that vanished in the same scan, a doc with no file yet, or no block on this device. Among new files with the same id, the shortest path wins; the others (a Finder copy) become new docs. A task, a mail block or a note of another vault is never bound this way.
+- **Mentions** stay `[Title](orbit://block/<id>)`. They point at the block, so renaming a doc breaks nothing, and they can reach tasks, mail and events, which `[[Title]]` cannot. Markdown readers and LLMs read them as ordinary links. `[[wikilinks]]` typed in another editor still resolve by file name.
+- **Renaming** a doc renames its file to `Roadmap.md`, or `Roadmap 2.md` when that name is taken. A rename that arrives from another device renames the file after the next pull. A file renamed in the Finder renames the doc.
+
+## From the CRDT to the file
+
+- A file is written only from Markdown that this device rendered from the snapshot. Markdown that arrives with a pull may lag its own merges, because older versions kept their own copy after merging. Every doc taken from the server is therefore marked `markdown_stale` (migration 0027 also marks every existing doc). The app renders it again before any file is written from it.
+- **The renderer** runs in the main window on startup and on `workspace-changed`, which the sync worker also emits after each pull (`renderer.ts`, `editor/render.ts`). It only takes docs of the notes folder and docs that have no file yet. Vault notes and task descriptions are left to the editor as before. It asks `docs_to_render` for three kinds of doc and answers with `save_render`:
+  - **Markdown only** (Claude, an import, a new file; notes folder only): it builds the doc's CRDT on top of the previous history, as the editor does. An open editor that built the same Markdown itself is remounted on the saved CRDT, so the two builds are never merged into each other.
+  - **Stale Markdown**: it renders the snapshot through `loro-prosemirror`'s `createNodeFromLoroObj`, which needs no editor and no timing.
+  - **A file edit**: see below.
+
+  A render that only regenerates Markdown is saved without triggering sync and without changing the doc's version. Each device renders its own copy, so renders never travel back and forth between devices, and an open editor is not disturbed. The editor's own saves write the file directly.
+- After writing a file, Orbit records the snapshot's version (`file_frontiers`, the JSON of `LoroDoc.frontiers()`, computed in Rust with the `loro` crate). Orbit never overwrites a file that changed since it last read it. The scan takes that edit first.
+
+## From the file to the CRDT
+
+- The scan never touches the snapshot. When a file's body differs from the doc's Markdown, the body waits in `doc_contents.file_edit`, which stays on the device and is not synced. A new file is kept the same way, so it stays byte for byte until the renderer has taken it whole.
+- The renderer forks the CRDT at `file_frontiers`, the version the file was written from, and sets the file's Markdown on the fork as an editor would. It then imports the fork back. Edits that arrived meanwhile from other devices or from Orbit's editor therefore stay, and both sides merge character by character. If that version is missing from the history, the edit is applied to the latest version.
+- If nothing else happened since the file was written, the file already holds the result. Orbit records the new version and leaves the user's bytes alone, so it never rewrites a file under the editor that just saved it.
+- Sometimes applying the edit would lose letters or digits (HTML blocks, comments). The edit is then not merged, and the doc shows a banner: finish editing the file elsewhere, or "Replace the file" with Orbit's version. Escaped or restyled syntax (`*` bullets become `-`, a callout's `[!tip]` gets escaped) is merged.
+- **An unavailable folder changes nothing.** The folder may be missing or unreadable, or a scan may find too many files gone at once to be a deliberate delete: every one of two or more, or more than 5 and over half. A disk not mounted or a sync client that emptied the folder looks like that. Orbit then archives nothing and writes nothing there. The Docs sidebar and Settings › Data show "Notes folder unavailable" with Retry and Choose…, and Orbit looks again every 30 seconds. When the files are back, everything resumes, and docs saved in Orbit meanwhile catch up in their files. Choose… on an unavailable folder starts the notes folder over at the new place: every doc gets a new file there from the CRDT.
+- A single deletion (a file deleted, or moved out of the folder) archives its doc, and the archive syncs. A doc is never deleted this way, on any device. If the file comes back (an editor that saves by deleting and rewriting), the doc is unarchived. Restoring the doc from the archive writes its file again.
+
+## Migration and creation
+
+- At launch, each doc without a file is written in block-id order, so two devices give the same doc the same name. Existing docs wait for their first render (they are all stale), so their file comes from the CRDT itself. Each file is read back before the block is bound to it, and a file that already carries the doc's id is reused, so a second run makes no copy. The database row is kept, and files dropped into docs move from `<app data>/files/<id>/` to `attachments/`. A doc that fails stays a working database doc and is tried again later.
+- Archived docs get no file until they are restored.
+- New docs from the app, `import_markdown` and the MCP server's `create_doc` are written straight to the folder. MCP `append_to_doc` appends to the file, and the scan and the renderer merge it.
+- **Task descriptions** stay in the database, unchanged. Their status, due date and priority are structured properties, so a file per task would add front matter to keep in step with them for little gain.
+
+## Consequences
+
+- Multi-device sync works as before for docs, including character-level merging. Tags, properties, archive state and links travel, and devices on 0.3.x keep working and lose nothing.
+- An external edit reaches other devices once this device's app has merged it, a moment after the file is saved, or at the next launch if Orbit was closed.
+- Spec: SPEC §2 keeps Loro for collaborative documents; the file is an additional view of each doc.
+
+## Limits
+
+- A doc's file is written only on devices running this version; a device on 0.3.x has no notes folder.
+- Files in `attachments/` are still not synced (ADR 0024). The copies under `<app data>/files/` stay until their doc is deleted.
+- An edit made to a file is merged only while Orbit's main window runs (or at its next launch).
+- Deleting most notes at once outside Orbit is taken for an unavailable folder: archive them in Orbit instead.
+- On macOS, creating `~/Documents/Orbit` triggers the system's Documents access prompt. If access is refused, docs stay in the database and Settings › Data offers another folder.
+- A notes folder moved in the Finder while Orbit is closed is not found again. Moving it from Settings works.

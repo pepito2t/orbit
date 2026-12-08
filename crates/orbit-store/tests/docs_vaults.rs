@@ -125,6 +125,7 @@ async fn vaults_track_files_and_removing_one_deletes_its_docs() {
         id: Uuid::now_v7(),
         path: "/notes".into(),
         name: "notes".into(),
+        notes: false,
     };
     store.vaults().insert(&vault).await.unwrap();
     let note = block(&store, BlockKind::Doc, "Plan").await;
@@ -356,4 +357,62 @@ async fn a_task_reminder_keeps_its_time_of_day() {
         .unwrap()
         .remove(0);
     assert_eq!(summary.remind_at, None);
+}
+
+#[tokio::test]
+async fn notes_folder_docs_are_orbit_docs_and_sync_as_blocks() {
+    use orbit_store::workspace::summarize;
+    let store = Store::in_memory().await.unwrap();
+    let notes = Vault {
+        id: Uuid::now_v7(),
+        path: "/Orbit".into(),
+        name: "orbit/notes".into(),
+        notes: true,
+    };
+    store.vaults().insert(&notes).await.unwrap();
+    assert_eq!(
+        store.vaults().notes_folder().await.unwrap(),
+        Some(notes.clone())
+    );
+    let second = Vault {
+        id: Uuid::now_v7(),
+        path: "/Other".into(),
+        ..notes.clone()
+    };
+    assert!(
+        store.vaults().insert(&second).await.is_err(),
+        "one notes folder"
+    );
+
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let file = VaultFile {
+        block_id: doc.id,
+        vault_id: notes.id,
+        rel_path: "Plan.md".into(),
+        modified_ms: 1,
+    };
+    store.vaults().upsert_file(&file).await.unwrap();
+    let summary = summarize(&store, vec![doc.clone()]).await.unwrap();
+    assert!(
+        !summary[0].in_vault,
+        "mentioned as an orbit:// link, renamable"
+    );
+    assert!(store.docs().docs_without_file().await.unwrap().is_empty());
+    let pending = store.sync().changes(500).await.unwrap();
+    assert!(
+        pending
+            .iter()
+            .any(|c| c.entity == "block" && c.key == doc.id.to_string()),
+        "unlike vault notes, the block syncs"
+    );
+
+    store
+        .vaults()
+        .set_path(notes.id, "/Moved/Orbit")
+        .await
+        .unwrap();
+    assert_eq!(
+        store.vaults().notes_folder().await.unwrap().unwrap().path,
+        "/Moved/Orbit"
+    );
 }

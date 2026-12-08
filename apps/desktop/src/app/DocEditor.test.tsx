@@ -6,7 +6,8 @@ import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DocPayload_Serialize } from "../bindings";
 import { editorExtensions } from "../editor/extensions";
-import { collectMentions, DocEditor } from "./DocEditor";
+import { collectMentions } from "../editor/mention";
+import { DocEditor } from "./DocEditor";
 import { handleDrop } from "./drop";
 
 const A = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -44,6 +45,7 @@ describe("DocEditor", () => {
     const payload = {
       snapshot: Array.from(loroDoc.export({ mode: "snapshot" })),
       base_snapshot: null,
+      file_edit: null,
       markdown: source.getMarkdown(),
       vault: null,
       version: 1000,
@@ -74,6 +76,7 @@ describe("DocEditor", () => {
         payload={{
           snapshot: null,
           base_snapshot: null,
+          file_edit: null,
           markdown: "# Importé",
           vault: null,
           version: null,
@@ -103,7 +106,14 @@ describe("DocEditor file drops", () => {
     render(() => (
       <DocEditor
         blockId={A}
-        payload={{ snapshot: null, base_snapshot: null, markdown: "", vault: null, version: null }}
+        payload={{
+          snapshot: null,
+          base_snapshot: null,
+          markdown: "",
+          vault: null,
+          version: null,
+          file_edit: null,
+        }}
       />
     ));
     const content = await screen.findByLabelText("Content");
@@ -136,6 +146,7 @@ describe("DocEditor on vault notes", () => {
   const vault = (markdown: string) => ({
     snapshot: null,
     base_snapshot: null,
+    file_edit: null,
     markdown,
     version: null,
     vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: 1000, wikilinks: [] },
@@ -170,6 +181,7 @@ describe("DocEditor with outside writes", () => {
     const stored = {
       snapshot: Array.from(loroDoc.export({ mode: "snapshot" })) as number[] | null,
       base_snapshot: null,
+      file_edit: null,
       markdown: source.getMarkdown(),
       vault: null,
       version: 1000 as number | null,
@@ -190,6 +202,7 @@ describe("DocEditor with outside writes", () => {
     setPayload({
       snapshot: null,
       base_snapshot: null,
+      file_edit: null,
       markdown: "Premier jet.\n\nAjouté par Claude.",
       vault: null,
       version: 2000,
@@ -211,6 +224,7 @@ describe("DocEditor with outside writes", () => {
     const basePayload = {
       snapshot: Array.from(base.export({ mode: "snapshot" })),
       base_snapshot: null,
+      file_edit: null,
       markdown: first.getMarkdown(),
       vault: null,
       version: 1000,
@@ -228,6 +242,7 @@ describe("DocEditor with outside writes", () => {
     const remote = {
       snapshot: Array.from(other.export({ mode: "snapshot" })),
       base_snapshot: null,
+      file_edit: null,
       // The store keeps the old Markdown after a merge: the editor must save the new one.
       markdown: basePayload.markdown,
       vault: null,
@@ -276,6 +291,7 @@ describe("DocEditor save conflicts", () => {
   const note = (markdown: string, modified: number): Payload => ({
     snapshot: null,
     base_snapshot: null,
+    file_edit: null,
     markdown,
     version: null,
     vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: modified, wikilinks: [] },
@@ -356,6 +372,7 @@ describe("DocEditor save conflicts", () => {
         return {
           snapshot: null,
           base_snapshot: null,
+          file_edit: null,
           markdown: "Ajouté par Claude.",
           vault: null,
           version: 2000,
@@ -366,6 +383,7 @@ describe("DocEditor save conflicts", () => {
     const empty: Payload = {
       snapshot: null,
       base_snapshot: null,
+      file_edit: null,
       markdown: "",
       vault: null,
       version: null,
@@ -439,6 +457,7 @@ describe("DocEditor rebuilding a doc from Markdown", () => {
     const payload: Payload = {
       snapshot: null,
       base_snapshot: Array.from(baseSnapshot),
+      file_edit: null,
       markdown: `${baseMarkdown}\n\nAjouté par Claude`,
       vault: null,
       version: 2000,
@@ -454,5 +473,51 @@ describe("DocEditor rebuilding a doc from Markdown", () => {
     expect(merged.match(/Deuxième paragraphe/g)).toHaveLength(1);
     expect(merged).toContain("Ajouté par Claude");
     expect(merged).toContain("Sur le portable");
+  });
+});
+
+describe("DocEditor with a file edited outside Orbit", () => {
+  it("offers to replace a file whose edit Orbit would lose", async () => {
+    const kept: string[] = [];
+    mockIPC((command, payload) => {
+      if (command === "keep_orbit_version") kept.push(String((payload as { id: string }).id));
+      return null;
+    });
+    render(() => (
+      <DocEditor
+        blockId={A}
+        payload={{
+          snapshot: null,
+          base_snapshot: null,
+          markdown: "Texte.",
+          vault: null,
+          version: null,
+          file_edit: "Texte.\n\n<details>\n<summary>Plus</summary>\n\nCaché\n\n</details>",
+        }}
+      />
+    ));
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("can't show");
+    screen.getByRole("button", { name: "Replace the file" }).click();
+    await waitFor(() => expect(kept).toEqual([A]));
+  });
+
+  it("shows nothing while a mergeable edit waits", async () => {
+    mockIPC(() => null);
+    render(() => (
+      <DocEditor
+        blockId={A}
+        payload={{
+          snapshot: null,
+          base_snapshot: null,
+          markdown: "Texte.",
+          vault: null,
+          version: null,
+          file_edit: "Texte modifié.",
+        }}
+      />
+    ));
+    await screen.findByLabelText("Content");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 # 0007 — Document storage
 
-- Status: accepted
+- Status: accepted; docs are also Markdown files of the notes folder ([0026](0026-docs-as-markdown-files.md))
 - Date: 2026-12-07
 
 ## Context
