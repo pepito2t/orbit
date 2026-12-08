@@ -20,6 +20,7 @@ use tower_governor::{GovernorError, GovernorLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 pub use error::ApiError;
+pub use records::MAX_CHANGES;
 
 /// Biggest request: a batch of changes, docs included.
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;

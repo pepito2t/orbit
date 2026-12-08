@@ -719,6 +719,73 @@ async fn a_doc_coming_back_from_its_own_push_stays_rendered() {
 }
 
 #[tokio::test]
+async fn a_doc_already_here_is_merged_with_what_arrives_not_replaced() {
+    use base64::Engine;
+    let (a, _, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Plan").await;
+    write_doc(&a, doc.id, fixture("doc-a.loro"), "Plan de lancement").await;
+    sync(&a, &mut server).await;
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+
+    let snapshot = base64::engine::general_purpose::STANDARD.encode(fixture("doc-b.loro"));
+    let other = record(
+        "doc",
+        &doc.id.to_string(),
+        Some(fields(&[
+            ("snapshot", snapshot.into()),
+            ("markdown", "Le Plan".into()),
+        ])),
+        server.seq + 1,
+    );
+    a.sync().apply(&[other]).await.unwrap();
+    let content = a.docs().get(doc.id).await.unwrap().unwrap();
+    assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
+}
+
+#[tokio::test]
+async fn a_doc_save_based_on_an_old_version_is_refused() {
+    let store = Store::in_memory().await.unwrap();
+    let doc = new_block(&store, BlockKind::Doc, "Plan").await;
+    let content = |markdown: &str, updated_at: OffsetDateTime| DocContent {
+        block_id: doc.id,
+        snapshot: Some(fixture("base.loro")),
+        markdown: markdown.into(),
+        updated_at,
+    };
+    let first = now();
+    assert!(store
+        .docs()
+        .save_if_version(&content("one", first), &[], None)
+        .await
+        .unwrap());
+    assert!(
+        !store
+            .docs()
+            .save_if_version(&content("again", now()), &[], None)
+            .await
+            .unwrap(),
+        "already written by someone else"
+    );
+    let version = orbit_store::to_millis(first);
+    let second = first + time::Duration::milliseconds(5);
+    assert!(store
+        .docs()
+        .save_if_version(&content("two", second), &[], Some(version))
+        .await
+        .unwrap());
+    assert!(
+        !store
+            .docs()
+            .save_if_version(&content("stale", now()), &[], Some(version))
+            .await
+            .unwrap(),
+        "built on the first version"
+    );
+    let saved = store.docs().get(doc.id).await.unwrap().unwrap();
+    assert_eq!(saved.markdown, "two");
+}
+
+#[tokio::test]
 async fn another_user_of_the_same_server_gets_nothing_until_the_person_chooses() {
     use orbit_store::sync::SessionStart;
     let (a, _, mut server) = devices().await;

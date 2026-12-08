@@ -1,5 +1,13 @@
 # Changelog
 
+## Sync fixes
+
+- A vault note evicted by iCloud ("Optimize Mac Storage"), or a vault folder found empty or unmounted, no longer sends deletes to other devices.
+- Two vaults with the same folder name can no longer be added; existing ones are left out of sync with a warning instead of overwriting each other.
+- Vaults with more than 500 changed notes sync in several pushes; a non-UTF-8 note or unreadable folder is skipped instead of stopping every sync.
+- A vault's first download resumes after an interruption instead of leaving notes behind.
+- Saving a doc no longer overwrites a version that arrived from another device meanwhile; incoming docs are merged into the local copy.
+
 ## Security fixes
 
 - Workflows: every action is pinned to a commit SHA (Dependabot keeps them current) and release checkouts drop the job token. The site uploads and deploys in two jobs, so the deploy no longer looks for the artifact in the same instant it was uploaded.

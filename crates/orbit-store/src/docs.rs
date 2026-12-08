@@ -209,6 +209,44 @@ impl SqliteDocs {
         Ok(())
     }
 
+    /// Saves only over the version the editor started from: `expected` is the save time in ms
+    /// it read, `None` for a doc without a body yet. False, and nothing written, when another
+    /// write (a sync, Claude) got there first.
+    pub async fn save_if_version(
+        &self,
+        content: &DocContent,
+        links: &[Link],
+        expected: Option<i64>,
+    ) -> Result<bool, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let written = sqlx::query(
+            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (block_id) DO UPDATE SET
+                 base_snapshot = CASE WHEN excluded.snapshot IS NULL
+                     THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
+                 snapshot = excluded.snapshot,
+                 markdown = excluded.markdown,
+                 markdown_stale = 0,
+                 updated_at = excluded.updated_at
+             WHERE doc_contents.updated_at IS ?5",
+        )
+        .bind(content.block_id.to_string())
+        .bind(content.snapshot.as_deref())
+        .bind(&content.markdown)
+        .bind(to_millis(content.updated_at))
+        .bind(expected)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+        if written == 0 {
+            return Ok(false);
+        }
+        write_links(&mut transaction, content.block_id, links).await?;
+        transaction.commit().await?;
+        Ok(true)
+    }
+
     /// Rewrites the links a doc makes without touching its body (a vault target appeared).
     pub async fn replace_links(&self, source: Uuid, links: &[Link]) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;

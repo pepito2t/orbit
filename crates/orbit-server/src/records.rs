@@ -23,7 +23,7 @@ const ENTITIES: &[&str] = &[
 fn versioned(entity: &str) -> bool {
     matches!(entity, "doc" | "vault_note")
 }
-const MAX_CHANGES: usize = 500;
+pub const MAX_CHANGES: usize = 500;
 const MAX_KEY_BYTES: usize = 512;
 const DEFAULT_PULL: i64 = 500;
 const MAX_PULL: i64 = 1000;
