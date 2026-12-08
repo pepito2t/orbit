@@ -1,6 +1,6 @@
 # 0029 — Mail sidebar: mailboxes as views over stored mail
 
-- Status: accepted
+- Status: accepted; the mailboxes as views over stored mail and the folders left out are superseded by [0030](0030-mail-folder-memberships.md)
 - Date: 2026-12-08
 
 ## Context

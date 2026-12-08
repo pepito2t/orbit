@@ -75,7 +75,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 | `⌘B` / `⌘J` / `⌘,` | Sidebar / agent panel / Settings |
 | `@` / `/` (editor) | Mention a block / insert a block |
 | `e` / `f` / `⌘Z` (Home) | Done or archive / filters / undo |
-| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Important / Other / Archived, archive, star, trash, reclassify the sender, compose |
+| `1` `2` `3`, `e`, `s`, `#`, `v`, `!`, `u`, `m`, `c` (Mail) | Important / Other / Archived, archive, star, trash, move to a folder, spam, read / unread, reclassify the sender, compose |
 | `r` / `⇧R`, `t` (thread) | Reply / reply all, turn into a task |
 | `v`, `h` `j` `k` `l`, `⇧←` / `⇧→` (Tasks) | List or kanban, move around, move the card |
 
@@ -105,7 +105,7 @@ A rich text editor with tables, task lists and `/` blocks. Type `@` to mention a
 
 ### Mail and calendar
 
-Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. The sidebar shows every account's inboxes together, then each account with its Inbox, Sent, Archived and Trash, with unread counts. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard. Drop files on the compose window (or "Attach") to send them.
+Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. The sidebar shows every account's inboxes together, then each account's real folders: Inbox, Drafts, Sent, Archive, Spam, Trash and your own folders or Gmail labels as a tree, with unread counts. Spam never reaches the inbox or the badge. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, move to a folder (`v`), mark as spam (`!`), finish a draft, or turn a thread into a task without leaving the keyboard; every change reaches the server, offline included. Drop files on the compose window (or "Attach") to send them.
 
 <p align="center">
   <picture>
@@ -270,7 +270,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-store` | SQLite adapter (sqlx, WAL) |
 | `orbit-docs` | Markdown and vault files: links, folder scanning, safe writes |
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
-| `orbit-mail` | IMAP sync, SMTP sending, parsing, Important / Other classification, threading |
+| `orbit-mail` | IMAP folders and sync (CONDSTORE / QRESYNC, Gmail labels), SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar and CalDAV clients, iCalendar parsing and recurrence |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Local Git through the `git` command |
