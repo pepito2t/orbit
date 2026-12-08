@@ -60,9 +60,18 @@ export function activeRoute(): Route | undefined {
 
 export const [paletteOpen, setPaletteOpen] = createSignal(false);
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface Toast {
   message: string;
   tone: "info" | "success" | "error";
+  /** Buttons the toast offers; it stays until one is used or it is replaced. */
+  actions?: ToastAction[];
+  /** Work in progress: a spinner (and the percent when known) instead of the icon; it stays. */
+  progress?: number | null;
 }
 const [toast, setToast] = createSignal<Toast | null>(null);
 
@@ -72,9 +81,14 @@ export { toast };
 const TOAST_MS: Record<Toast["tone"], number> = { success: 3000, info: 4000, error: 8000 };
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function showToast(message: string, tone: Toast["tone"] = "info"): void {
+export function showToast(
+  message: string,
+  tone: Toast["tone"] = "info",
+  extra: Pick<Toast, "actions" | "progress"> = {},
+): void {
   clearTimeout(toastTimer);
-  setToast({ message, tone });
+  setToast({ message, tone, ...extra });
+  if (extra.actions || extra.progress !== undefined) return;
   toastTimer = setTimeout(() => setToast(null), TOAST_MS[tone]);
 }
 

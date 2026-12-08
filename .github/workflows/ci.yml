@@ -1,9 +1,11 @@
 name: CI
 
+# The repository is public and lint/test/build run on a self-hosted runner: never trigger on
+# pull_request(_target), or a fork could run code there.
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -41,7 +43,8 @@ jobs:
       - run: cargo nextest run --workspace
       - if: runner.os == 'Linux'
         run: pnpm test
-      - run: pnpm tauri build
+      # Updater artifacts need the release signing key, which only release.yml gets.
+      - run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Smoke launch (app must still be running after 10 s)
         if: runner.os == 'Linux'
         shell: bash
@@ -55,3 +58,16 @@ jobs:
           path: target/release/bundle/
           if-no-files-found: error
           retention-days: 7
+
+  compile:
+    # GitHub-hosted (free for a public repo): proves the app still builds on macOS and Windows.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: cargo clippy --workspace --all-targets -- -D warnings

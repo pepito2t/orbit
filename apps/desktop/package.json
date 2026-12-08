@@ -16,6 +16,8 @@
     "@kobalte/core": "0.13.15",
     "@tanstack/solid-virtual": "3.13.59",
     "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-process": "2.4.0",
+    "@tauri-apps/plugin-updater": "2.14.1",
     "@tiptap/core": "3.35.1",
     "@tiptap/extension-list": "3.35.1",
     "@tiptap/extension-mention": "3.35.1",

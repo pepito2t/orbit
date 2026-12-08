@@ -3,8 +3,8 @@
 use serde::Deserialize;
 
 use crate::{
-    check, http, optional_ci, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement,
-    ItemKind,
+    check, http, optional_ci, parse_time, CiState, Contributor, ForgeError, ForgeItem, ForgeUser,
+    Involvement, ItemKind,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -346,4 +346,42 @@ impl GitHub {
         .await?;
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+struct WireContributor {
+    login: String,
+    avatar_url: Option<String>,
+    html_url: String,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+/// The people who contributed to a public repository (`owner/name`), without a token. Bots and
+/// AI assistants are left out: they are tools, not contributors.
+pub async fn contributors(api: &str, repo: &str) -> Result<Vec<Contributor>, ForgeError> {
+    let api = crate::checked_base(api)?;
+    let people: Vec<WireContributor> = check(
+        http()?
+            .get(format!("{api}/repos/{repo}/contributors"))
+            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+            .send()
+            .await?,
+    )
+    .await?
+    .json()
+    .await
+    .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+    Ok(people
+        .into_iter()
+        .filter(|person| {
+            let login = person.login.to_lowercase();
+            person.kind != "Bot" && !login.contains("claude") && !login.contains("anthropic")
+        })
+        .map(|person| Contributor {
+            login: person.login,
+            avatar_url: person.avatar_url,
+            profile_url: person.html_url,
+        })
+        .collect())
 }

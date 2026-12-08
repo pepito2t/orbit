@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub use github::GitHub;
+pub use github::{contributors, GitHub};
 pub use gitlab::GitLab;
 
 const TIMEOUT: Duration = Duration::from_secs(20);
@@ -46,6 +46,13 @@ pub struct ForgeUser {
     pub login: String,
     pub name: Option<String>,
     pub avatar_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contributor {
+    pub login: String,
+    pub avatar_url: Option<String>,
+    pub profile_url: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

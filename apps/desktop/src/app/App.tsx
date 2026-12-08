@@ -23,6 +23,7 @@ import { locale, t } from "../i18n";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
+import { Spinner } from "../ui/Feedback";
 import { Kbd } from "../ui/Kbd";
 import { AgentPanel } from "./AgentPanel";
 import {
@@ -63,12 +64,14 @@ import {
   toast,
 } from "./state";
 import { Titlebar } from "./Titlebar";
+import { scheduleUpdateCheck } from "./updates";
 
 export function App(): JSX.Element {
   // User-chosen shortcuts apply everywhere: keymap, palette, help.
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
+  onMount(() => onCleanup(scheduleUpdateCheck()));
 
   createEffect(() => {
     ipc
@@ -217,6 +220,9 @@ export function App(): JSX.Element {
             }}
           >
             <Switch>
+              <Match when={current().progress !== undefined}>
+                <Spinner />
+              </Match>
               <Match when={current().tone === "success"}>
                 <CircleCheck size={14} class="shrink-0 text-accent" aria-hidden="true" />
               </Match>
@@ -228,6 +234,24 @@ export function App(): JSX.Element {
               </Match>
             </Switch>
             <span class="text-text">{current().message}</span>
+            <Show when={current().progress ?? undefined}>
+              {(percent) => (
+                <span aria-hidden="true" class="shrink-0 text-muted tabular-nums">
+                  {percent()}%
+                </span>
+              )}
+            </Show>
+            <For each={current().actions}>
+              {(action) => (
+                <button
+                  type="button"
+                  onClick={action.run}
+                  class="-my-0.5 shrink-0 rounded px-1.5 py-0.5 font-medium text-accent hover:bg-elev-1"
+                >
+                  {action.label}
+                </button>
+              )}
+            </For>
             <Show when={current().tone === "error"}>
               <button
                 type="button"

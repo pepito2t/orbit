@@ -1,0 +1,181 @@
+name: Release
+
+# A tag vX.Y.Z builds Orbit for macOS (universal), Windows and Linux, publishes the GitHub
+# Release with the in-app updater's latest.json, then updates the Homebrew cask. Never on
+# pull_request: the Linux build runs on the self-hosted runner. See docs/RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v0.2.0
+        required: true
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      release-id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - name: Tag matches the app version
+        shell: bash
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a vX.Y.Z tag"
+            exit 1
+          fi
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG, but tauri.conf.json says $version (see docs/RELEASING.md)"
+            exit 1
+          fi
+      # A draft until every platform is uploaded: releases/latest (what the updater and users
+      # download) keeps pointing at the previous complete release meanwhile.
+      - name: Draft the release
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find_release() {
+            gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq '.[] | select(.tag_name == env.TAG) | .id' | head -n 1
+          }
+          id=$(find_release)
+          if [ -z "$id" ]; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+              --title "$TAG" --generate-notes
+            id=$(find_release)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos
+            runner: '"macos-latest"'
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+          - platform: windows
+            runner: '"windows-latest"'
+            rust-targets: ""
+            args: --bundles nsis
+          - platform: linux
+            runner: '["self-hosted", "hepaistos"]'
+            rust-targets: ""
+            args: --bundles appimage,deb
+    name: build (${{ matrix.platform }})
+    runs-on: ${{ fromJSON(matrix.runner) }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: ./.github/actions/setup
+        with:
+          rust-targets: ${{ matrix.rust-targets }}
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+          releaseId: ${{ needs.prepare.outputs.release-id }}
+          tagName: ${{ env.TAG }}
+          releaseDraft: true
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          retryAttempts: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Each build merges its platform into latest.json; two finishing at once could drop one.
+      - name: latest.json lists every platform
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir /tmp/release
+          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64 linux-x86_64; do
+            if ! jq -e --arg p "$platform" '.platforms[$p].url' /tmp/release/latest.json > /dev/null; then
+              echo "::error::latest.json has no $platform: re-run the failed build job"
+              exit 1
+            fi
+          done
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          sparse-checkout: packaging/homebrew
+      - name: Checksum of the universal disk image
+        id: dmg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "Orbit_${TAG#v}_universal.dmg" --dir /tmp/dmg
+          echo "sha256=$(sha256sum "/tmp/dmg/Orbit_${TAG#v}_universal.dmg" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Update pepito2t/homebrew-tap
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          SHA256: ${{ steps.dmg.outputs.sha256 }}
+        run: |
+          version="${TAG#v}"
+          gh repo clone pepito2t/homebrew-tap /tmp/tap -- --depth 1
+          gh auth setup-git
+          mkdir -p /tmp/tap/Casks
+          sed -E \
+            -e "s/^  version \".*\"/  version \"$version\"/" \
+            -e "s/^  sha256 \".*\"/  sha256 \"$SHA256\"/" \
+            packaging/homebrew/orbit.rb > /tmp/tap/Casks/orbit.rb
+          cd /tmp/tap
+          if git diff --quiet -- Casks/orbit.rb && git ls-files --error-unmatch Casks/orbit.rb > /dev/null 2>&1; then
+            echo "Cask already at $version"
+            exit 0
+          fi
+          git add Casks/orbit.rb
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore: orbit $version"
+          git push origin HEAD

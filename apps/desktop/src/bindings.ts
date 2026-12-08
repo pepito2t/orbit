@@ -6,6 +6,7 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
+	contributors: (options?: InvokeOptions) => __TAURI_INVOKE<Contributor_Serialize[]>("contributors", undefined, options),
 	openAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_agent_window", undefined, options),
 	closeAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_agent_window", undefined, options),
 	aiProviders: (options?: InvokeOptions) => __TAURI_INVOKE<ProviderView_Serialize[]>("ai_providers", undefined, options),
@@ -224,6 +225,8 @@ export type AppInfo = {
 	database_path: string,
 	/**  The binary to launch with `--mcp --db <database_path>`. */
 	executable_path: string,
+	/**  Whether this build may look for updates: a release build whose updater key is set. */
+	updates: boolean,
 };
 
 export type AttendeeView = AttendeeView_Serialize | AttendeeView_Deserialize;
@@ -465,6 +468,22 @@ export type CommitView = {
 	above: ([number, number])[],
 	below: ([number, number])[],
 	width: number,
+};
+
+export type Contributor = Contributor_Serialize | Contributor_Deserialize;
+
+export type Contributor_Deserialize = {
+	login: string,
+	/**  A `data:` URL: the window's CSP only allows local images. */
+	avatar?: string | null,
+	profile_url: string,
+};
+
+export type Contributor_Serialize = {
+	login: string,
+	/**  A `data:` URL: the window's CSP only allows local images. */
+	avatar: string | null,
+	profile_url: string,
 };
 
 export type Delivery = 
