@@ -120,6 +120,7 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "System notifications are working.": "Les notifications système fonctionnent.",
   "Session expired: sign in with GitHub again.": "Session expirée : reconnecte-toi avec GitHub.",
   "Sync server unreachable.": "Serveur de synchronisation injoignable.",
+  "Signed in as another GitHub account.": "Connecté avec un autre compte GitHub.",
   "Unexpected server response.": "Réponse inattendue du serveur.",
   "The server address must start with https://.":
     "L'adresse du serveur doit commencer par https://.",

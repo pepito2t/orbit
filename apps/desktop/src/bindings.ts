@@ -209,6 +209,11 @@ export const commands = {
 	/**  `None` turns sync off. Only HTTPS, except to this machine (a local test server). */
 	setSyncUrl: (url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_url", { url }, options),
 	syncNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_now", undefined, options),
+	/**
+	 *  The person's answer when signed in as another user of the server: this device's workspace
+	 *  is sent to that account. The account is the live session's, never one the page names.
+	 */
+	uploadWorkspaceToAccount: (options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_workspace_to_account", undefined, options),
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
@@ -1914,6 +1919,11 @@ export type SyncStatus_Deserialize = {
 	last_sync_at?: string | null,
 	last_error?: string | null,
 	pending: number | null,
+	/**
+	 *  Signed in as this other user of the same server: sync waits for the person to choose
+	 *  between sending them this workspace and keeping it on this device.
+	 */
+	other_user?: string | null,
 };
 
 export type SyncStatus_Serialize = {
@@ -1921,6 +1931,11 @@ export type SyncStatus_Serialize = {
 	last_sync_at: string | null,
 	last_error: string | null,
 	pending: number | null,
+	/**
+	 *  Signed in as this other user of the same server: sync waits for the person to choose
+	 *  between sending them this workspace and keeping it on this device.
+	 */
+	other_user: string | null,
 };
 
 export type Tag = {
