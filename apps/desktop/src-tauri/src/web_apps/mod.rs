@@ -1,0 +1,201 @@
+//! Web apps: sites like Slack or Discord, each in its own webview inside the main window,
+//! with its own cookies and storage (ADR 0027).
+
+mod host;
+#[cfg(target_os = "macos")]
+pub(crate) mod menu;
+mod rules;
+
+use std::time::Duration;
+
+use base64::Engine;
+use orbit_store::Store;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, State, Url};
+
+pub(crate) use host::WebAppState;
+
+use crate::error::CommandError;
+
+const SETTING: &str = "web_apps";
+const ICON_TIMEOUT: Duration = Duration::from_secs(8);
+const ICON_MAX_BYTES: usize = 256 * 1024;
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct WebApp {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    /// The site's own icon as a `data:` URL, fetched once when added.
+    pub icon: Option<String>,
+}
+
+/// Where the web app's view sits in the main window, in CSS pixels from its top-left corner.
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+pub struct WebAppBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// A web app whose page title says something waits: a count, or `None` for a dot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+pub struct WebAppUnread {
+    pub id: String,
+    pub count: Option<u32>,
+}
+
+async fn load(store: &Store) -> Result<Vec<WebApp>, CommandError> {
+    Ok(store.setting(SETTING).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn web_apps(store: State<'_, Store>) -> Result<Vec<WebApp>, CommandError> {
+    load(&store).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn add_web_app(
+    store: State<'_, Store>,
+    name: String,
+    url: String,
+) -> Result<WebApp, CommandError> {
+    let site = rules::parse_site_url(&url)
+        .ok_or_else(|| CommandError::invalid("Enter a web address, like app.slack.com."))?;
+    let name = match name.trim() {
+        "" => site.host_str().unwrap_or_default().to_owned(),
+        name => name.to_owned(),
+    };
+    let web_app = WebApp {
+        id: uuid::Uuid::now_v7().to_string(),
+        name,
+        icon: fetch_icon(&site).await,
+        url: site.into(),
+    };
+    let mut apps = load(&store).await?;
+    apps.push(web_app.clone());
+    store.set_setting(SETTING, &apps).await?;
+    Ok(web_app)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn remove_web_app(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+) -> Result<(), CommandError> {
+    let mut apps = load(&store).await?;
+    apps.retain(|web_app| web_app.id != id);
+    store.set_setting(SETTING, &apps).await?;
+    host::forget(&app, &id).await;
+    Ok(())
+}
+
+/// Puts the web apps in the order of `ids`; any id left out keeps its place after them.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_web_app_order(
+    store: State<'_, Store>,
+    ids: Vec<String>,
+) -> Result<(), CommandError> {
+    let mut apps = load(&store).await?;
+    apps.sort_by_key(|web_app| {
+        ids.iter()
+            .position(|id| *id == web_app.id)
+            .unwrap_or(usize::MAX)
+    });
+    store.set_setting(SETTING, &apps).await?;
+    Ok(())
+}
+
+/// Shows the web app over `bounds`, creating its webview the first time.
+#[tauri::command]
+#[specta::specta]
+pub async fn show_web_app(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: String,
+    bounds: WebAppBounds,
+    focus: bool,
+) -> Result<(), CommandError> {
+    if !host::exists(&app, &id) {
+        let web_app = load(&store)
+            .await?
+            .into_iter()
+            .find(|web_app| web_app.id == id)
+            .ok_or(CommandError::NotFound)?;
+        host::create(&app, &web_app, bounds)?;
+    }
+    host::show(&app, &id, bounds, focus)
+}
+
+/// Hides the web app; it keeps running, ready to show again as it was.
+#[tauri::command]
+#[specta::specta]
+pub async fn hide_web_app(app: AppHandle, id: String) -> Result<(), CommandError> {
+    host::hide(&app, &id)
+}
+
+async fn fetch_icon(site: &Url) -> Option<String> {
+    match try_fetch_icon(site).await {
+        Ok(icon) => icon,
+        Err(error) => {
+            tracing::warn!(%error, "cannot fetch the web app's icon");
+            None
+        }
+    }
+}
+
+/// The icon the page links to, else `/favicon.ico`, as a `data:` URL.
+async fn try_fetch_icon(site: &Url) -> Result<Option<String>, reqwest::Error> {
+    let client = reqwest::Client::builder().timeout(ICON_TIMEOUT).build()?;
+    let page = client.get(site.clone()).send().await?;
+    let base = page.url().clone();
+    let linked = rules::icon_href(&page.text().await?).and_then(|href| base.join(&href).ok());
+    let candidates = linked.into_iter().chain(base.join("/favicon.ico").ok());
+    for icon_url in candidates {
+        let response = client.get(icon_url).send().await?;
+        let mime = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|mime| image_mime(mime));
+        let Some(mime) = mime.filter(|_| response.status().is_success()) else {
+            continue;
+        };
+        let bytes = response.bytes().await?;
+        if !bytes.is_empty() && bytes.len() <= ICON_MAX_BYTES {
+            let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            return Ok(Some(format!("data:{mime};base64,{data}")));
+        }
+    }
+    Ok(None)
+}
+
+fn image_mime(mime: &str) -> bool {
+    mime.strip_prefix("image/").is_some_and(|subtype| {
+        !subtype.is_empty()
+            && subtype
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn icons_are_images_only() {
+        assert!(super::image_mime("image/png"));
+        assert!(super::image_mime("image/svg+xml"));
+        assert!(super::image_mime("image/vnd.microsoft.icon"));
+        assert!(!super::image_mime("text/html"));
+        assert!(!super::image_mime("image/"));
+        assert!(!super::image_mime("image/png\"><script>"));
+    }
+}
