@@ -243,7 +243,7 @@ pub(crate) async fn write_doc(
         .await?
         .filter(|location| !location.notes);
     let in_vault = location.is_some();
-    let snapshot = match location {
+    let (snapshot, stored) = match location {
         Some(mut location) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
@@ -260,7 +260,7 @@ pub(crate) async fn write_doc(
                     .map_err(CommandError::internal)??;
             store.vaults().upsert_file(&location.file).await?;
             written_ms = Some(location.file.modified_ms as f64);
-            None
+            (None, None)
         }
         None => {
             // Same guard for Orbit docs: an MCP write since this editor loaded wins over it.
@@ -276,7 +276,7 @@ pub(crate) async fn write_doc(
                 (None, _) => {}
             }
             written_ms = Some(version_of(now) as f64);
-            snapshot
+            (snapshot, stored)
         }
     };
 
@@ -286,7 +286,15 @@ pub(crate) async fn write_doc(
         markdown,
         updated_at: now,
     };
-    store.docs().save(&content, &links).await?;
+    if in_vault {
+        store.docs().save(&content, &links).await?;
+    } else if !store
+        .docs()
+        .save_if_version(&content, &links, stored)
+        .await?
+    {
+        return Err(CommandError::Conflict);
+    }
     store.blocks().touch(id, now).await?;
     // The user's own edit is not news to them: keep it out of the unread feed.
     store.mark_read(id).await?;
@@ -414,7 +422,13 @@ pub(crate) async fn store_render(
                 markdown,
                 updated_at: now,
             };
-            store.docs().save(&content, &links).await?;
+            if !store
+                .docs()
+                .save_if_version(&content, &links, Some(current.updated_at))
+                .await?
+            {
+                return Err(CommandError::Conflict);
+            }
             store.blocks().touch(id, now).await?;
         }
         None => store.docs().set_rendered(id, &markdown, &links).await?,
