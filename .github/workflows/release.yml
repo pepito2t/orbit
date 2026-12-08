@@ -48,6 +48,16 @@ jobs:
             echo "::error::tag $TAG, but tauri.conf.json says $version (see docs/RELEASING.md)"
             exit 1
           fi
+      # A wrong value only shows when a user signs in, so check the shape before building.
+      - name: GitHub client ID looks like one
+        shell: bash
+        env:
+          ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
+        run: |
+          if [[ ! "$ORBIT_GITHUB_CLIENT_ID" =~ ^(Ov23[A-Za-z0-9]{16}|[0-9a-f]{20})$ ]]; then
+            echo "::error::ORBIT_GITHUB_CLIENT_ID is not an OAuth App client ID (Ov23…): set it again (docs/RELEASING.md)"
+            exit 1
+          fi
       # A draft until every platform is uploaded: releases/latest (what the updater and users
       # download) keeps pointing at the previous complete release meanwhile.
       - name: Draft the release
