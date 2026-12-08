@@ -166,6 +166,8 @@ Talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, 
   </picture>
 </p>
 
+In Code mode (the "Chat | Code" switch at the top of the panel), the panel drives a coding agent installed on your computer (Claude Code, Codex or opencode, with your own sign-in) in one of your Git repositories, optionally in a separate copy on its own branch. You choose how much it may do alone; its questions use the same Accept / Decline card, "Stop" interrupts it, and "Review changes" opens the Git client on its folder. An orchestrator can also plan the work and run several sessions for you. Only what you type in Code mode is sent to the agent.
+
 Orbit also ships an MCP server, so Claude Code, Claude Desktop or opencode can use your workspace. Settings › Apps › Claude and MCP clients gives the command to copy; by hand:
 
 ```bash
@@ -236,6 +238,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Local Git through the `git` command |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
+| `orbit-code` | Coding-agent CLIs (Claude Code, Codex, opencode): detection, processes, protocols, approvals |
 | `orbit-mcp` | MCP server over the same database |
 | `orbit-sync` | Multi-device sync, client side |
 | `orbit-server` | Sync server: GitHub sign-in, sessions, record log |

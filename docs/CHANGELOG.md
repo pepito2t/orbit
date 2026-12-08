@@ -1,5 +1,18 @@
 # Changelog
 
+## Code mode: coding agents and an orchestrator; regenerate and branch chats
+
+Try it (needs Claude Code, Codex or opencode installed and signed in; a repository added in the Git client):
+
+1. `⌘J`, then "Code" at the top of the agent panel. Pick the repository, the coding agent (only the installed ones are listed), the permissions ("Ask for everything", "Accept edits, ask for the rest", or "Automatic (no questions)" with a warning) and, if you like, "In a separate copy (its own branch)". Type the task, `Enter`.
+2. The session streams in: the agent's words, each tool it runs (click to see input and output), the edited files. When it asks to run a command or edit a file, the usual card shows: `y` / `n`. "Stop" interrupts it. Reply below to continue the same conversation (the CLI resumes its own session).
+3. "Review changes" opens the Git client on the session's folder. "Delete session" can also remove the separate copy (refused while it has uncommitted changes; its `orbit/…` branch stays).
+4. "Orchestrator": talk to a chat model (from Settings › AI) about what to build. It starts several code sessions, each in a separate copy, follows them and sums up. Starting and writing to a session ask first, unless you ticked "Automatic". Its sessions show as live cards in the chat, with their questions.
+5. Chat: under an answer, "Branch from here" opens a new chat that stops at that answer; "Regenerate" answers your last message again. "Continue with another model" starts a new chat that references this one.
+6. Settings › AI › Coding agents: where Orbit found each CLI, and a path to set if yours lives elsewhere.
+
+Nothing on screen and no `@` reference is ever sent in Code mode; the CLIs run with a cleared environment (ADR 0022).
+
 ## Appearance: themes, text size, density, airy layout, glass, menu bar icon
 
 Try it:

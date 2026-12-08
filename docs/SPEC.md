@@ -237,6 +237,11 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - MCP server: already shipped in Phase 2 (ADR 0010); this phase adds the mail, calendar and agent tools.
 - ✅ Criterion: "Summarize X's mails from this week and create the matching tasks" works end to end, with confirmation before writing.
 
+### After Phase 8 — Code agents
+
+- "Chat | Code" toggle in the agent panel (and the detached window). Code drives a coding-agent CLI installed on the machine (Claude Code, Codex, opencode) in a repository of the Git client, optionally in its own worktree; three permission modes per session; the CLI's questions use the confirmation card; sessions are blocks (`code_session`), never synced nor shared. "Agent | Orchestrator": an orchestrator chat starts and follows several code sessions. Chat gains regenerate, branch and "continue with another model". See ADR 0022.
+- ✅ Criterion: in a real repository, a Claude Code, a Codex and an opencode session each fix a small bug in a separate copy, asking before running commands; "Review changes" shows their diffs.
+
 ### Backlog (do not implement unless asked)
 
 Team chat/channels, calls, real-time multi-user collaboration (Loro + sync server), CRM built from mails, routines (agents triggered by events or cron), infinite canvas, Tauri mobile apps, snippets via `;`.
