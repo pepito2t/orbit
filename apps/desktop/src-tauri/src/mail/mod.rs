@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::notifications::{self, Delivery, Locale, NotificationSettings};
+use crate::notifications::{self, Notice, NoticeData, NotificationKind};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
 use sync::{server_config, sync_account, NewMail};
@@ -123,54 +123,18 @@ async fn sync_all(
 }
 
 async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
-    let settings: NotificationSettings = match store.setting(notifications::SETTINGS_KEY).await {
-        Ok(settings) => settings,
-        Err(error) => {
-            tracing::warn!(%error, "cannot read notification settings");
-            return;
-        }
-    };
-    if settings.mail == Delivery::Muted {
-        return;
-    }
-    let mut created = Vec::new();
-    for mail in fresh {
-        let stored = store
-            .notifications()
-            .create_once(
-                "mail",
-                Some(mail.thread_id),
-                &format!("mail:{}", mail.message_id),
-                &mail.from,
-                &mail.subject,
-            )
-            .await;
-        match stored {
-            Ok(true) => created.push((mail.from, mail.subject)),
-            Ok(false) => {}
-            Err(error) => tracing::warn!(%error, "cannot store the mail notification"),
-        }
-    }
-    if settings.mail == Delivery::System && !settings.do_not_disturb {
-        for (title, body) in banners(created, notifications::locale(store).await) {
-            notifications::show_system(app, &title, &body);
-        }
-    }
-}
-
-/// Beyond this many new mails in one pass, one summary banner replaces the individual ones.
-const MAX_MAIL_BANNERS: usize = 3;
-
-/// System banners for the mail a pass announced, as (title, body).
-fn banners(created: Vec<(String, String)>, locale: Locale) -> Vec<(String, String)> {
-    if created.len() > MAX_MAIL_BANNERS {
-        vec![(
-            "Mail".into(),
-            notifications::new_mail_summary(locale, created.len()),
-        )]
-    } else {
-        created
-    }
+    let notices = fresh
+        .into_iter()
+        .map(|mail| Notice {
+            kind: NotificationKind::MailImportant,
+            block_id: Some(mail.thread_id),
+            dedupe_key: format!("mail:{}", mail.message_id),
+            title: mail.from,
+            body: mail.subject,
+            data: NoticeData::default(),
+        })
+        .collect();
+    notifications::notify(app, store, notices).await;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -902,25 +866,6 @@ mod tests {
         assert_eq!(quoted.len(), 2);
         assert_eq!(quoted[0].name.as_deref(), Some("Dupont, Marie"));
         assert_eq!(quoted[0].address, "m@x.ch");
-    }
-
-    #[test]
-    fn many_new_mails_make_one_banner() {
-        let mails = |count: usize| -> Vec<(String, String)> {
-            (0..count)
-                .map(|index| (format!("Camille {index}"), "Budget".to_owned()))
-                .collect()
-        };
-        assert_eq!(banners(mails(3), Locale::En), mails(3));
-        assert_eq!(
-            banners(mails(150), Locale::En),
-            vec![("Mail".to_owned(), "150 new messages".to_owned())]
-        );
-        assert_eq!(
-            banners(mails(150), Locale::Fr),
-            vec![("Mail".to_owned(), "150 nouveaux messages".to_owned())]
-        );
-        assert!(banners(Vec::new(), Locale::En).is_empty());
     }
 
     #[test]

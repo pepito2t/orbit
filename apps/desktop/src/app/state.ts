@@ -84,12 +84,13 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function showToast(
   message: string,
   tone: Toast["tone"] = "info",
-  extra: Pick<Toast, "actions" | "progress"> = {},
+  extra: Pick<Toast, "actions" | "progress"> & { closeAfterMs?: number } = {},
 ): void {
+  const { closeAfterMs, ...shown } = extra;
   clearTimeout(toastTimer);
-  setToast({ message, tone, ...extra });
-  if (extra.actions || extra.progress !== undefined) return;
-  toastTimer = setTimeout(() => setToast(null), TOAST_MS[tone]);
+  setToast({ message, tone, ...shown });
+  if ((shown.actions && closeAfterMs === undefined) || shown.progress !== undefined) return;
+  toastTimer = setTimeout(() => setToast(null), closeAfterMs ?? TOAST_MS[tone]);
 }
 
 export function dismissToast(): void {

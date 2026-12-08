@@ -1,6 +1,8 @@
+import { NOTIFICATION_KINDS } from "../src/app/NotificationSettings";
 import type {
   AppInfo,
   Backlink_Serialize,
+  BadgeCounts,
   Block_Serialize,
   BlockKind,
   BlockSummary_Serialize,
@@ -1026,19 +1028,21 @@ const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "
 const NOTIFICATIONS: NotificationView_Serialize[] = [
   {
     id: "n1",
-    source: "task_due",
+    kind: "task.due",
     block_id: PRICING_TASK,
     title: "Due today",
     body: "Finalize pricing tiers",
+    data: { url: null, sender: null },
     created_at: ago(30),
     unread: true,
   },
   {
     id: "n2",
-    source: "mail",
+    kind: "mail.direct",
     block_id: LAUNCH_THREAD,
     title: "Priya Shah",
     body: "Re: Launch date for Lumen 2.0",
+    data: { url: null, sender: "priya@lumen.dev" },
     created_at: ago(12),
     unread: true,
   },
@@ -1078,10 +1082,36 @@ const SKILLS: Skill[] = [
 ];
 
 const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
-  task_due: "system",
-  mail: "system",
-  events: "in_app",
+  rules: NOTIFICATION_KINDS.map((kind) => ({
+    kind,
+    delivery: kind === "mail.other" ? "muted" : "system",
+    sound: kind === "calendar.reminder",
+  })),
   do_not_disturb: false,
+  muted_accounts: [],
+  vip: [],
+  muted_senders: [],
+  badges: {
+    mail: "number",
+    calendar: "number",
+    tasks: "number",
+    forges: "number",
+    agent: "dot",
+    bell: "number",
+  },
+  dock_badge: false,
+  tray_dot: false,
+};
+
+const BADGE_COUNTS: BadgeCounts = {
+  mail: 2,
+  event_soon: false,
+  invitations: 1,
+  tasks_overdue: 0,
+  tasks_today: 2,
+  forges: 2,
+  agent_waiting: false,
+  unread: NOTIFICATIONS.filter((entry) => entry.unread).length,
 };
 
 const SYNC_STATUS: SyncStatus_Serialize = {
@@ -1168,6 +1198,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   list_notifications: () => NOTIFICATIONS,
   unread_notification_count: () => NOTIFICATIONS.filter((entry) => entry.unread).length,
   notify_task_due: () => false,
+  snooze_notification: () => null,
+  badge_counts: () => BADGE_COUNTS,
+  set_app_badge: () => null,
 
   mail_accounts: () => [MAIL_ACCOUNT],
   mail_threads: (args) =>

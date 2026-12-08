@@ -100,6 +100,11 @@ export const commands = {
 	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
 	/**  Marks one notification read, or all of them without an id. */
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
+	/**  Hides a notification and delivers it again in `minutes`. */
+	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
+	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
+	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
+	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -305,6 +310,48 @@ export type Backlink_Deserialize = {
 export type Backlink_Serialize = {
 	source: Block_Serialize,
 	context: string,
+};
+
+export type BadgeCounts = {
+	/**  Inbox conversations with unread Important mail. */
+	mail: number,
+	/**  A timed event starts within 15 minutes. */
+	event_soon: boolean,
+	/**  Invitations still waiting for an answer. */
+	invitations: number,
+	tasks_overdue: number,
+	tasks_today: number,
+	/**  Review requests and the user's pull requests whose CI fails. */
+	forges: number,
+	/**  An agent (chat or coding session) waits for a confirmation. */
+	agent_waiting: boolean,
+	/**  Unread notifications in the center. */
+	unread: number,
+};
+
+export type BadgeStyle = "number" | "dot" | "none";
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles = BadgeStyles_Serialize | BadgeStyles_Deserialize;
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles_Deserialize = {
+	mail?: BadgeStyle,
+	calendar?: BadgeStyle,
+	tasks?: BadgeStyle,
+	forges?: BadgeStyle,
+	agent?: BadgeStyle,
+	bell?: BadgeStyle,
+};
+
+/**  How each rail icon shows what waits there. */
+export type BadgeStyles_Serialize = {
+	mail: BadgeStyle,
+	calendar: BadgeStyle,
+	tasks: BadgeStyle,
+	forges: BadgeStyle,
+	agent: BadgeStyle,
+	bell: BadgeStyle,
 };
 
 export type BlameLineView = {
@@ -1036,6 +1083,12 @@ export type Item_Serialize =
 /**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
 { type: "error"; text: string; detail: string | null };
 
+export type KindRule = {
+	kind: NotificationKind,
+	delivery: Delivery,
+	sound: boolean,
+};
+
 /**  Some lines of one hunk, as the UI showed them. */
 export type LineSelection = {
 	file: string,
@@ -1188,48 +1241,111 @@ export type NewMailAccount = {
 	smtp_security: MailSecurity,
 };
 
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData = NoticeData_Serialize | NoticeData_Deserialize;
+
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData_Deserialize = {
+	/**  A link to open: a meeting to join, a pull request. */
+	url?: string | null,
+	/**  A mail's sender, to mute. */
+	sender?: string | null,
+};
+
+/**  What the actions of a notification need beyond its block. */
+export type NoticeData_Serialize = {
+	/**  A link to open: a meeting to join, a pull request. */
+	url: string | null,
+	/**  A mail's sender, to mute. */
+	sender: string | null,
+};
+
+/**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
 export type NotificationSettings_Deserialize = {
-	task_due?: Delivery,
-	/**  New unread Signal mail; Noise never notifies. */
-	mail?: Delivery,
-	/**  Calendar events, a few minutes before they start. */
-	events?: Delivery,
+	/**  One per kind, in `NotificationKind::ALL` order. */
+	rules?: KindRule[],
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb?: boolean,
+	/**  Mail accounts whose mail never notifies. */
+	muted_accounts?: string[],
+	/**  Addresses whose mail is `mail.vip`. */
+	vip?: string[],
+	/**  Addresses whose mail never notifies. */
+	muted_senders?: string[],
+	badges?: BadgeStyles_Deserialize,
+	/**  The unread count on the Dock icon (macOS, Linux). */
+	dock_badge?: boolean,
+	/**  A dot on the menu bar icon while something is unread. */
+	tray_dot?: boolean,
 };
 
 export type NotificationSettings_Serialize = {
-	task_due: Delivery,
-	/**  New unread Signal mail; Noise never notifies. */
-	mail: Delivery,
-	/**  Calendar events, a few minutes before they start. */
-	events: Delivery,
+	/**  One per kind, in `NotificationKind::ALL` order. */
+	rules: KindRule[],
 	/**  No system notifications at all; the center still collects them. */
 	do_not_disturb: boolean,
+	/**  Mail accounts whose mail never notifies. */
+	muted_accounts: string[],
+	/**  Addresses whose mail is `mail.vip`. */
+	vip: string[],
+	/**  Addresses whose mail never notifies. */
+	muted_senders: string[],
+	badges: BadgeStyles_Serialize,
+	/**  The unread count on the Dock icon (macOS, Linux). */
+	dock_badge: boolean,
+	/**  A dot on the menu bar icon while something is unread. */
+	tray_dot: boolean,
 };
 
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
 
 export type NotificationView_Deserialize = {
 	id: string,
-	source: string,
+	/**  A `NotificationKind` code; older notifications may carry another text. */
+	kind: string,
 	block_id?: string | null,
 	title: string,
 	body: string,
+	data: NoticeData_Deserialize,
 	created_at: string,
 	unread: boolean,
 };
 
 export type NotificationView_Serialize = {
 	id: string,
-	source: string,
+	/**  A `NotificationKind` code; older notifications may carry another text. */
+	kind: string,
 	block_id: string | null,
 	title: string,
 	body: string,
+	data: NoticeData_Serialize,
 	created_at: string,
 	unread: boolean,
+};
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent = NotificationsEvent_Serialize | NotificationsEvent_Deserialize;
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent_Deserialize = {
+	/**
+	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
+	 *  when Orbit is in front.
+	 */
+	shown: NotificationView_Deserialize[],
+};
+
+/**  What the window learns about new notifications. */
+export type NotificationsEvent_Serialize = {
+	/**
+	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
+	 *  when Orbit is in front.
+	 */
+	shown: NotificationView_Serialize[],
 };
 
 /**  Operations that may stop on conflicts, and what to do once they have. */

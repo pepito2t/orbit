@@ -48,7 +48,7 @@ import { openGitAt } from "./git";
 import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
-import { NotificationsDialog, useReminders } from "./Notifications";
+import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { SettingsDialog } from "./Settings";
@@ -74,6 +74,7 @@ export function App(): JSX.Element {
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
+  useNotificationEvents();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
 

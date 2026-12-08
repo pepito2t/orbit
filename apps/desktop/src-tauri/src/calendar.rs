@@ -22,7 +22,7 @@ use crate::error::CommandError;
 use crate::google::CALENDAR_SCOPE;
 use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
 use crate::mail::MailSecrets;
-use crate::notifications::{self, Delivery, NotificationSettings};
+use crate::notifications::{self, Notice, NoticeData, NotificationKind};
 use crate::providers;
 
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
@@ -246,16 +246,6 @@ fn reminder_key(remote_id: &str, start_at: i64) -> String {
 /// Events starting within the next minutes, announced once each. Only from now on: after a
 /// restart, events already under way are not announced late.
 async fn remind(app: &AppHandle, store: &Store) {
-    let settings: NotificationSettings = match store.setting(notifications::SETTINGS_KEY).await {
-        Ok(settings) => settings,
-        Err(error) => {
-            tracing::warn!(%error, "cannot read notification settings");
-            return;
-        }
-    };
-    if settings.events == Delivery::Muted {
-        return;
-    }
     let locale = notifications::locale(store).await;
     let now = OffsetDateTime::now_utc();
     let upcoming = match store
@@ -269,31 +259,31 @@ async fn remind(app: &AppHandle, store: &Store) {
             return;
         }
     };
-    for stored in upcoming {
-        let event = &stored.event;
-        let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
-        let title = if minutes <= 1 {
-            notifications::tr(locale, "Now").to_owned()
-        } else {
-            notifications::minutes_away(locale, minutes)
-        };
-        let body = match &event.location {
-            Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
-            _ => event.title.clone(),
-        };
-        let key = reminder_key(&event.remote_id, event.start_at);
-        match store
-            .notifications()
-            .create_once("event", None, &key, &title, &body)
-            .await
-        {
-            Ok(true) if settings.events == Delivery::System && !settings.do_not_disturb => {
-                notifications::show_system(app, &title, &body);
+    let notices = upcoming
+        .into_iter()
+        .map(|stored| {
+            let event = stored.event;
+            let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
+            let title = if minutes <= 1 {
+                notifications::tr(locale, "Now").to_owned()
+            } else {
+                notifications::minutes_away(locale, minutes)
+            };
+            let body = match &event.location {
+                Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
+                _ => event.title.clone(),
+            };
+            Notice {
+                kind: NotificationKind::CalendarReminder,
+                block_id: None,
+                dedupe_key: reminder_key(&event.remote_id, event.start_at),
+                title,
+                body,
+                data: NoticeData::default(),
             }
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, "cannot store the event reminder"),
-        }
-    }
+        })
+        .collect();
+    notifications::notify(app, store, notices).await;
 }
 
 #[derive(Debug, Serialize, specta::Type)]

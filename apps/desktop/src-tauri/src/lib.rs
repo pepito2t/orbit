@@ -102,6 +102,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::list_notifications,
             notifications::unread_notification_count,
             notifications::mark_notifications_read,
+            notifications::snooze_notification,
+            notifications::badges::badge_counts,
+            notifications::badges::set_app_badge,
             mail::mail_accounts,
             mail::add_mail_account,
             mail::remove_mail_account,
@@ -177,6 +180,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
+        .typ::<notifications::NotificationsEvent>()
 }
 
 /// Opening SQLite and running migrations takes a few ms; the window waits for it.
@@ -317,6 +321,8 @@ pub fn run() -> anyhow::Result<()> {
                     let index_dir = app.path().app_data_dir()?.join("search-index");
                     indexer::start(app.handle(), store.clone(), &index_dir);
                     app.manage(store);
+                    notifications::listen_for_clicks(app.handle());
+                    notifications::start(app.handle());
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
                     mail::start(app.handle());

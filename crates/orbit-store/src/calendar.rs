@@ -404,6 +404,41 @@ impl SqliteCalendar {
         .await?;
         rows.into_iter().map(EventSqlRow::into_event).collect()
     }
+
+    /// Invitations still waiting for an answer, a series counted once: upcoming, shown
+    /// calendar, someone else's event.
+    pub async fn pending_invitations(&self, now_ms: i64) -> Result<u32, StoreError> {
+        let (pending,): (i64,) = sqlx::query_as(
+            "SELECT count(DISTINCT coalesce(json_extract(e.extras_json, '$.series_id'), e.remote_id))
+             FROM events e JOIN calendars c ON c.id = e.calendar_id
+             WHERE c.selected = 1 AND e.mine = 0 AND e.status <> 'cancelled'
+               AND e.response = 'needsAction' AND e.end_at > ?",
+        )
+        .bind(now_ms)
+        .fetch_one(&self.pool)
+        .await?;
+        u32::try_from(pending).map_err(|_| StoreError::Corrupt(format!("count {pending}")))
+    }
+
+    /// The stored events of a calendar overlapping `[from_ms, to_ms)`.
+    pub async fn window(
+        &self,
+        calendar: Uuid,
+        from_ms: i64,
+        to_ms: i64,
+    ) -> Result<Vec<EventRow>, StoreError> {
+        let rows: Vec<EventSqlRow> = sqlx::query_as(event_query!(
+            "WHERE e.calendar_id = ? AND e.end_at > ? AND e.start_at < ?"
+        ))
+        .bind(calendar.to_string())
+        .bind(from_ms)
+        .bind(to_ms)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| row.into_event().map(|stored| stored.event))
+            .collect()
+    }
 }
 
 async fn insert_event(

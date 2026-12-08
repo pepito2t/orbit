@@ -8,7 +8,7 @@ use orbit_core::{
     Block, BlockKind, DocContent, Link, OffsetDateTime, Property, PropertyValue, Tag, Uuid, Vault,
     VaultFile,
 };
-use orbit_store::Store;
+use orbit_store::{NewNotification, Store};
 
 fn now() -> OffsetDateTime {
     let nanos = OffsetDateTime::now_utc().unix_timestamp_nanos();
@@ -255,30 +255,36 @@ async fn notifications_are_created_once_and_marked_read() {
     let store = Store::in_memory().await.unwrap();
     let task = block(&store, BlockKind::Task, "Ship").await;
     let notifications = store.notifications();
-    assert!(notifications
-        .create_once(
-            "task_due",
-            Some(task.id),
-            "task_due:x:2026-12-08",
-            "Échéance",
-            "Ship"
-        )
+    let due = NewNotification {
+        source: "task.due",
+        block_id: Some(task.id),
+        dedupe_key: "task_due:x:2026-12-08",
+        title: "Échéance",
+        body: "Ship",
+        data: None,
+    };
+    assert!(notifications.create_once(due).await.unwrap().is_some());
+    assert!(notifications.create_once(due).await.unwrap().is_none());
+    let other = notifications
+        .create_once(NewNotification {
+            block_id: None,
+            dedupe_key: "other",
+            data: Some(r#"{"url":"https://x"}"#),
+            ..due
+        })
         .await
-        .unwrap());
-    assert!(!notifications
-        .create_once(
-            "task_due",
-            Some(task.id),
-            "task_due:x:2026-12-08",
-            "Échéance",
-            "Ship"
-        )
-        .await
-        .unwrap());
-    notifications
-        .create_once("task_due", None, "other", "Autre", "")
-        .await
+        .unwrap()
         .unwrap();
+    assert_eq!(
+        notifications
+            .get(other)
+            .await
+            .unwrap()
+            .unwrap()
+            .data
+            .as_deref(),
+        Some(r#"{"url":"https://x"}"#)
+    );
     assert_eq!(notifications.unread_count().await.unwrap(), 2);
 
     let recent = notifications.recent(10).await.unwrap();
@@ -286,6 +292,30 @@ async fn notifications_are_created_once_and_marked_read() {
     assert_eq!(notifications.unread_count().await.unwrap(), 1);
     notifications.mark_read(None).await.unwrap();
     assert_eq!(notifications.unread_count().await.unwrap(), 0);
+
+    let now = orbit_core::OffsetDateTime::now_utc();
+    notifications
+        .snooze(other, now + time::Duration::minutes(5))
+        .await
+        .unwrap();
+    assert_eq!(notifications.recent(10).await.unwrap().len(), 1);
+    assert!(notifications.wake_snoozed(now).await.unwrap().is_empty());
+    let woken = notifications
+        .wake_snoozed(now + time::Duration::minutes(6))
+        .await
+        .unwrap();
+    assert_eq!(woken.len(), 1);
+    assert_eq!(notifications.unread_count().await.unwrap(), 1);
+
+    assert!(notifications.resolve("other").await.unwrap());
+    assert!(notifications
+        .create_once(NewNotification {
+            dedupe_key: "other",
+            ..due
+        })
+        .await
+        .unwrap()
+        .is_some());
 
     #[derive(serde::Serialize, serde::Deserialize, Default, PartialEq, Debug)]
     struct Rules {

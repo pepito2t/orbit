@@ -1048,6 +1048,20 @@ impl SqliteMail {
             .collect()
     }
 
+    /// Inbox conversations of a category with unread incoming mail.
+    pub async fn unread_threads(&self, category: &str) -> Result<u32, StoreError> {
+        let (unread,): (i64,) = sqlx::query_as(
+            "SELECT count(*) FROM mail_threads t JOIN blocks b ON b.id = t.block_id
+             WHERE t.category = ? AND b.archived_at IS NULL AND t.trashed = 0
+               AND EXISTS (SELECT 1 FROM mail_messages m
+                           WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0)",
+        )
+        .bind(category)
+        .fetch_one(&self.pool)
+        .await?;
+        count(unread)
+    }
+
     pub async fn thread_messages(&self, thread: Uuid) -> Result<Vec<StoredMail>, StoreError> {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,

@@ -97,6 +97,13 @@ impl Default for CodeState {
 }
 
 impl CodeState {
+    /// A coding agent waits for the user's approval in some session.
+    pub(crate) fn waiting(&self) -> bool {
+        self.runs
+            .lock()
+            .is_ok_and(|runs| runs.values().any(|run| !run.pending.is_empty()))
+    }
+
     /// With the PATH already known (tests: no login shell is started).
     #[cfg(all(test, unix))]
     pub fn with_path(path: &str) -> Self {

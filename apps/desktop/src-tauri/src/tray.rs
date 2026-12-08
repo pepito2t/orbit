@@ -1,5 +1,7 @@
 //! Orbit's icon in the macOS menu bar and the Windows notification area.
 
+use std::sync::Mutex;
+
 use orbit_store::Store;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -55,12 +57,17 @@ impl TrayIconChoice {
 
     /// White on transparent: macOS draws it as a template, tinted for the menu bar.
     /// A hidden icon keeps the tile image, ready for when it shows again.
-    fn image(self) -> tauri::Result<Image<'static>> {
-        Image::from_bytes(match self {
-            Self::Tile | Self::Hidden => include_bytes!("../icons/tray/tile.png"),
-            Self::Mark => include_bytes!("../icons/tray/mark.png"),
-            Self::Filled => include_bytes!("../icons/tray/filled.png"),
-            Self::Core => include_bytes!("../icons/tray/core.png"),
+    /// `dot`: the variant marked with a dot, while something is unread.
+    fn image(self, dot: bool) -> tauri::Result<Image<'static>> {
+        Image::from_bytes(match (self, dot) {
+            (Self::Tile | Self::Hidden, false) => include_bytes!("../icons/tray/tile.png"),
+            (Self::Tile | Self::Hidden, true) => include_bytes!("../icons/tray/tile-dot.png"),
+            (Self::Mark, false) => include_bytes!("../icons/tray/mark.png"),
+            (Self::Mark, true) => include_bytes!("../icons/tray/mark-dot.png"),
+            (Self::Filled, false) => include_bytes!("../icons/tray/filled.png"),
+            (Self::Filled, true) => include_bytes!("../icons/tray/filled-dot.png"),
+            (Self::Core, false) => include_bytes!("../icons/tray/core.png"),
+            (Self::Core, true) => include_bytes!("../icons/tray/core-dot.png"),
         })
     }
 }
@@ -98,12 +105,42 @@ pub async fn set_tray_icon(
     })
 }
 
+/// The icon shown now and whether it carries the unread dot.
+static SHOWN: Mutex<(TrayIconChoice, bool)> = Mutex::new((TrayIconChoice::Tile, false));
+
 fn show_icon(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<()> {
+    let dot = match SHOWN.lock() {
+        Ok(mut shown) => {
+            shown.0 = choice;
+            shown.1
+        }
+        Err(_) => false,
+    };
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };
-    tray.set_icon_templated(Some(choice.image()?))?;
+    tray.set_icon_templated(Some(choice.image(dot)?))?;
     tray.set_visible(choice != TrayIconChoice::Hidden)
+}
+
+/// Adds or removes the unread dot on the menu bar icon.
+pub(crate) fn set_dot(app: &AppHandle, dot: bool) {
+    let choice = match SHOWN.lock() {
+        Ok(mut shown) if shown.1 != dot => {
+            shown.1 = dot;
+            shown.0
+        }
+        _ => return,
+    };
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Err(error) = choice
+        .image(dot)
+        .and_then(|image| tray.set_icon_templated(Some(image)))
+    {
+        tracing::warn!(%error, "cannot mark the menu bar icon");
+    }
 }
 
 /// The menu entries, kept to relabel them when the language changes.
@@ -120,8 +157,11 @@ pub(crate) fn create(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<(
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&show, &agent, &separator, &quit])?;
 
+    if let Ok(mut shown) = SHOWN.lock() {
+        shown.0 = choice;
+    }
     let tray = TrayIconBuilder::with_id(TRAY_ID)
-        .icon_templated(choice.image()?)
+        .icon_templated(choice.image(false)?)
         .tooltip("Orbit")
         .menu(&menu)
         // macOS opens tray menus on click; on Windows a left click brings the window back.
@@ -175,7 +215,7 @@ pub(crate) fn relabel(app: &AppHandle, locale: Locale) {
     }
 }
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };

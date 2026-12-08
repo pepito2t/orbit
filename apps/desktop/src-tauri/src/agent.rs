@@ -158,6 +158,13 @@ struct Run {
 pub struct AgentState(Mutex<HashMap<Uuid, Run>>);
 
 impl AgentState {
+    /// A writing call waits for the user's answer in some chat.
+    pub(crate) fn waiting(&self) -> bool {
+        self.0
+            .lock()
+            .is_ok_and(|runs| runs.values().any(|run| !run.pending.is_empty()))
+    }
+
     fn with<T>(&self, work: impl FnOnce(&mut HashMap<Uuid, Run>) -> T) -> Result<T, CommandError> {
         let mut runs = self
             .0

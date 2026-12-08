@@ -4,11 +4,12 @@ import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
 import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { theme, toggleTheme } from "../theme/theme";
+import { type Badge, useRailBadges } from "./badges";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
@@ -26,6 +27,7 @@ interface RailButtonProps {
   title: string;
   keys?: string;
   active?: boolean;
+  badge?: Badge | null;
   onClick: () => void;
   children: JSX.Element;
 }
@@ -38,15 +40,44 @@ function RailButton(props: RailButtonProps): JSX.Element {
       title={label(props.title, props.keys)}
       aria-current={props.active ? "page" : undefined}
       onClick={() => props.onClick()}
-      class="flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
+      class="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
     >
       {props.children}
+      <Show when={props.badge}>{(badge) => <RailBadge badge={badge()} />}</Show>
     </button>
+  );
+}
+
+function RailBadge(props: { badge: Badge }): JSX.Element {
+  const value = () => props.badge.value;
+  return (
+    <Show
+      when={value()}
+      fallback={
+        <span
+          class="absolute top-1.5 right-1.5 size-2 rounded-full"
+          classList={{ "bg-accent": !props.badge.danger, "bg-danger": props.badge.danger }}
+        />
+      }
+    >
+      {(count) => (
+        <span
+          class="absolute top-0.5 right-0.5 flex min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
+          classList={{
+            "bg-accent text-accent-contrast": !props.badge.danger,
+            "bg-danger text-accent-contrast": props.badge.danger,
+          }}
+        >
+          {count() > 99 ? "99+" : count()}
+        </span>
+      )}
+    </Show>
   );
 }
 
 export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   const activeModule = () => props.activeModule;
+  const badges = useRailBadges(activeModule);
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
@@ -63,6 +94,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
             title={module.label}
             keys={module.goKeys}
             active={activeModule() === module.id}
+            badge={badges.badge(module.id)}
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))
             }
@@ -78,7 +110,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         <RailButton title="Shortcuts" keys="?" onClick={() => setHelpOpen(true)}>
           <Keyboard size={17} />
         </RailButton>
-        <NotificationBell />
+        <NotificationBell unread={badges.unread()} dot={badges.bellDot()} />
         <RailButton title="Settings" keys="mod+," onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
