@@ -2,7 +2,7 @@
 
 pub mod credentials;
 pub mod secrets;
-mod sync;
+pub(crate) mod sync;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -56,7 +56,7 @@ pub fn start(app: &AppHandle) {
 }
 
 /// What the user can act on, without server internals.
-fn describe(error: &MailError) -> String {
+pub(crate) fn describe(error: &MailError) -> String {
     match error {
         MailError::Login(_) => "Credentials refused by the server.".into(),
         MailError::Connect { host, port, .. } => format!("Server unreachable ({host}:{port})."),
@@ -81,7 +81,7 @@ async fn sync_all(
             return;
         }
     };
-    for account in accounts {
+    for account in accounts.into_iter().filter(|account| account.has_mail) {
         let status = match credential_for(store, secrets, google_state, &account).await {
             Ok(credential) => {
                 match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &credential))
@@ -211,6 +211,10 @@ pub struct MailAccountView {
     pub email: String,
     /// Signed in with Google (OAuth) rather than an app password.
     pub google: bool,
+    /// "google", "icloud", "imap" or "caldav".
+    pub provider: String,
+    /// False for a calendar-only account.
+    pub has_mail: bool,
     /// Profile photo as a `data:` URL.
     pub avatar: Option<String>,
     pub last_sync_at: Option<String>,
@@ -229,6 +233,8 @@ impl From<MailAccount> for MailAccountView {
             name: account.name,
             email: account.email,
             google: account.auth == AUTH_GOOGLE,
+            provider: account.provider,
+            has_mail: account.has_mail,
             avatar: account.avatar,
             last_sync_at: account.last_sync_at.map(rfc3339),
             last_error: account.last_error,
@@ -348,6 +354,7 @@ pub async fn mail_accounts(store: State<'_, Store>) -> Result<Vec<MailAccountVie
         .accounts()
         .await?
         .into_iter()
+        .filter(|account| account.has_mail)
         .map(Into::into)
         .collect())
 }
@@ -366,7 +373,7 @@ pub async fn add_mail_account(
         || input.smtp_host.trim().is_empty()
     {
         return Err(CommandError::invalid(
-            "Adresse, serveur IMAP et serveur SMTP sont requis.",
+            "Address, IMAP server and SMTP server are required.",
         ));
     }
     let username = match input.username.trim() {
@@ -397,6 +404,13 @@ pub async fn add_mail_account(
         auth: AUTH_PASSWORD.into(),
         avatar: None,
         scopes: String::new(),
+        provider: if input.imap_host.trim() == "imap.mail.me.com" {
+            crate::providers::ICLOUD_PROVIDER.into()
+        } else {
+            crate::providers::IMAP.into()
+        },
+        has_mail: true,
+        caldav: None,
     };
     let credential = Credential::Password(input.password.clone());
     let imap = server_config(&account.imap, &account.username, &credential);
@@ -408,7 +422,7 @@ pub async fn add_mail_account(
     }
     check_smtp(&server_config(
         &account.smtp,
-        &account.username,
+        crate::providers::smtp_username(&account),
         &credential,
     ))
     .await
@@ -423,6 +437,16 @@ pub async fn add_mail_account(
             .mail()
             .set_account_auth(existing.id, AUTH_PASSWORD, None, None)
             .await?;
+        if !existing.has_mail {
+            // A calendar-only account (CalDAV) gets its mail too.
+            store
+                .mail()
+                .set_mail(&MailAccount {
+                    id: existing.id,
+                    ..account
+                })
+                .await?;
+        }
         kick();
         return Ok(store.mail().account(existing.id).await?.into());
     }
@@ -449,10 +473,9 @@ pub async fn remove_mail_account(
     id: Uuid,
 ) -> Result<(), CommandError> {
     store.mail().remove_account(id).await?;
-    secrets
-        .0
-        .delete(&id.to_string())
-        .map_err(CommandError::internal)?;
+    for key in [id.to_string(), crate::providers::caldav_key(id)] {
+        secrets.0.delete(&key).map_err(CommandError::internal)?;
+    }
     google_state.forget(id);
     mark_seen(&store).await;
     Ok(())
@@ -708,7 +731,11 @@ pub async fn send_mail(
     })
     .map_err(|error| CommandError::invalid(describe(&error)))?;
     send(
-        &server_config(&account.smtp, &account.username, &credential),
+        &server_config(
+            &account.smtp,
+            crate::providers::smtp_username(&account),
+            &credential,
+        ),
         message,
     )
     .await

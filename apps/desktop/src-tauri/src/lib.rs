@@ -15,6 +15,7 @@ mod indexer;
 mod links;
 mod mail;
 mod notifications;
+mod providers;
 mod sync;
 mod tray;
 mod vaults;
@@ -100,6 +101,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::credentials::set_google_client,
             mail::credentials::connect_google,
             mail::credentials::cancel_google_sign_in,
+            providers::detect_mail_servers,
+            providers::connect_icloud,
+            providers::connect_caldav,
             account::current_user,
             account::github_client_configured,
             account::set_github_client_id,

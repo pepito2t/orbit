@@ -801,6 +801,19 @@ pub fn set_response(
     Ok(Some(tree.to_string()))
 }
 
+/// The series itself (its first start, its `RRULE:…` lines), for editing the whole series.
+pub fn series(ics: &str, href: &str, me: &[String]) -> Result<Event, CalendarError> {
+    let calendar = parse(ics)?;
+    let master = calendar
+        .events()
+        .find(|vevent| vevent.get_recurrence_id().is_none())
+        .ok_or_else(|| bad("no event in the resource"))?;
+    let mut event =
+        event_of(master, href.to_owned(), me)?.ok_or_else(|| bad("event without start"))?;
+    event.recurrence = series_rules(ics)?;
+    Ok(event)
+}
+
 /// The series' own rule, for editing it (`RRULE:…` lines).
 pub fn series_rules(ics: &str) -> Result<Vec<String>, CalendarError> {
     let tree = owned(ics)?;

@@ -506,12 +506,15 @@ impl SqliteMail {
     ) -> Result<(), StoreError> {
         sqlx::query(
             "UPDATE mail_accounts SET auth = ?, avatar = coalesce(?, avatar), last_error = NULL,
-                 scopes = coalesce(?, scopes)
+                 scopes = coalesce(?, scopes),
+                 provider = CASE WHEN ? = 'google' THEN 'google'
+                                 WHEN provider = 'google' THEN 'imap' ELSE provider END
              WHERE id = ?",
         )
         .bind(auth)
         .bind(avatar)
         .bind(scopes)
+        .bind(auth)
         .bind(id.to_string())
         .execute(&self.pool)
         .await?;

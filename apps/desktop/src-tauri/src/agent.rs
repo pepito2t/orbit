@@ -1236,6 +1236,9 @@ mod tests {
             auth: "password".into(),
             avatar: None,
             scopes: String::new(),
+            provider: "imap".into(),
+            has_mail: true,
+            caldav: None,
         };
         store.mail().add_account(&account).await.unwrap();
         let address = |address: &str| MailAddress {

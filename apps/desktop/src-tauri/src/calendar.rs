@@ -1,5 +1,6 @@
-//! Calendar: Google calendars and events kept in a moving window, reminders before events,
-//! and creating or changing one's own events (online only: no offline queue for events).
+//! Calendar: Google and CalDAV calendars (`providers`) and events kept in a moving window,
+//! reminders before events, and creating or changing one's own events (online only: no offline
+//! queue for events).
 
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -22,12 +23,13 @@ use crate::google::CALENDAR_SCOPE;
 use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Delivery, NotificationSettings};
+use crate::providers;
 
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
 const REMIND_EVERY: Duration = Duration::from_secs(60);
 const REMIND_BEFORE: time::Duration = time::Duration::minutes(10);
-const WINDOW_BACK: time::Duration = time::Duration::days(7);
-const WINDOW_AHEAD: time::Duration = time::Duration::days(60);
+pub(crate) const WINDOW_BACK: time::Duration = time::Duration::days(7);
+pub(crate) const WINDOW_AHEAD: time::Duration = time::Duration::days(60);
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
 
@@ -40,11 +42,17 @@ fn millis(at: OffsetDateTime) -> i64 {
 }
 
 fn has_calendar(account: &MailAccount) -> bool {
-    account.auth == AUTH_GOOGLE
-        && account
-            .scopes
-            .split_whitespace()
-            .any(|scope| scope == CALENDAR_SCOPE)
+    account.caldav.is_some()
+        || account.auth == AUTH_GOOGLE
+            && account
+                .scopes
+                .split_whitespace()
+                .any(|scope| scope == CALENDAR_SCOPE)
+}
+
+/// A calendar account of any kind: Google (maybe without the permission yet) or CalDAV.
+fn is_calendar_account(account: &MailAccount) -> bool {
+    account.auth == AUTH_GOOGLE || account.caldav.is_some()
 }
 
 /// Midnight UTC of a date: only orders and filters all-day events, never shown.
@@ -196,7 +204,20 @@ pub fn start(app: &AppHandle) {
             match store.mail().accounts().await {
                 Ok(accounts) => {
                     for account in accounts.iter().filter(|account| has_calendar(account)) {
-                        let outcome = sync_account(&store, &sync_app, account).await;
+                        let outcome = if account.caldav.is_some() {
+                            let secrets = sync_app.state::<MailSecrets>().0.clone();
+                            let now = OffsetDateTime::now_utc();
+                            providers::sync_account(
+                                &store,
+                                secrets.as_ref(),
+                                account,
+                                now - WINDOW_BACK,
+                                now + WINDOW_AHEAD,
+                            )
+                            .await
+                        } else {
+                            sync_account(&store, &sync_app, account).await
+                        };
                         sync_app
                             .state::<CalendarState>()
                             .record(account.id, outcome.err());
@@ -281,7 +302,9 @@ pub struct CalendarAccountView {
     pub name: String,
     pub email: String,
     pub avatar: Option<String>,
-    /// Signed in with Google and the calendar permission granted.
+    /// "google", "icloud" or "caldav".
+    pub provider: String,
+    /// Signed in with Google and the calendar permission granted, or a CalDAV calendar linked.
     pub enabled: bool,
     pub error: Option<String>,
 }
@@ -295,6 +318,8 @@ pub struct CalendarView {
     pub primary: bool,
     pub writable: bool,
     pub selected: bool,
+    /// A Google calendar: Meet links and event colors are available.
+    pub google: bool,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -331,6 +356,10 @@ pub struct EventView {
     pub private: bool,
     /// The repetition rule: only on a series fetched for editing.
     pub repeat: Option<String>,
+    /// From a Google calendar: Meet, colors and the Google Calendar link apply.
+    pub google: bool,
+    /// Answering the invitation reaches the organizer (CalDAV servers without scheduling can't).
+    pub can_respond: bool,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -385,6 +414,8 @@ impl From<StoredEvent> for EventView {
             color_id: event.extras.color_id,
             private: event.extras.private,
             repeat: None,
+            google: true,
+            can_respond: true,
             id: event.remote_id,
             title: event.title,
             description: event.description,
@@ -404,9 +435,14 @@ pub async fn calendar_accounts(
         .accounts()
         .await?
         .into_iter()
-        .filter(|account| account.auth == AUTH_GOOGLE)
+        .filter(is_calendar_account)
         .map(|account| CalendarAccountView {
             enabled: has_calendar(&account),
+            provider: if account.caldav.is_some() {
+                account.provider.clone()
+            } else {
+                providers::GOOGLE.to_owned()
+            },
             error: state.error(account.id),
             account_id: account.id,
             name: account.name,
@@ -422,12 +458,14 @@ pub async fn calendars(
     store: State<'_, Store>,
     account: Option<Uuid>,
 ) -> Result<Vec<CalendarView>, CommandError> {
+    let caldav = caldav_accounts(&store).await?;
     Ok(store
         .calendar()
         .calendars(account)
         .await?
         .into_iter()
         .map(|calendar| CalendarView {
+            google: !caldav.contains(&calendar.account_id),
             id: calendar.id,
             account_id: calendar.account_id,
             name: calendar.name,
@@ -436,6 +474,18 @@ pub async fn calendars(
             writable: calendar.writable,
             selected: calendar.selected,
         })
+        .collect())
+}
+
+/// Accounts whose calendars come from CalDAV.
+async fn caldav_accounts(store: &Store) -> Result<Vec<Uuid>, CommandError> {
+    Ok(store
+        .mail()
+        .accounts()
+        .await?
+        .into_iter()
+        .filter(|account| account.caldav.is_some())
+        .map(|account| account.id)
         .collect())
 }
 
@@ -467,6 +517,7 @@ pub async fn events(
     let parse = |text: &str| {
         OffsetDateTime::parse(text, &Rfc3339).map_err(|_| CommandError::invalid("Invalid date."))
     };
+    let caldav = caldav_accounts(&store).await?;
     Ok(store
         .calendar()
         .events_between(
@@ -478,7 +529,16 @@ pub async fn events(
         )
         .await?
         .into_iter()
-        .map(Into::into)
+        .map(|stored| {
+            let dav = caldav.contains(&stored.account_id);
+            let account = stored.account_id;
+            let mut view = EventView::from(stored);
+            if dav {
+                view.google = false;
+                view.can_respond = providers::can_respond(account);
+            }
+            view
+        })
         .collect())
 }
 
@@ -648,6 +708,15 @@ async fn keep(store: &Store, calendar: Uuid, event: Event) -> Result<(), Command
     Ok(())
 }
 
+async fn dav(
+    app: &AppHandle,
+    store: &Store,
+    calendar: Uuid,
+) -> Result<Option<providers::DavCalendar>, CommandError> {
+    let secrets = app.state::<MailSecrets>().0.clone();
+    providers::dav_calendar(store, secrets.as_ref(), calendar).await
+}
+
 fn client() -> Result<CalendarClient, CommandError> {
     CalendarClient::new(&Endpoints::google()).map_err(CommandError::internal)
 }
@@ -661,6 +730,9 @@ pub async fn create_event(
     draft: EventDraft,
 ) -> Result<(), CommandError> {
     let event = input(&draft, true)?;
+    if let Some(dav) = dav(&app, &store, calendar).await? {
+        return dav.create(&store, &event, draft.notify).await;
+    }
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let created = client()?
         .create(
@@ -708,6 +780,17 @@ pub async fn event_series(
         .series_id
         .clone()
         .ok_or_else(|| CommandError::invalid("This event doesn't repeat."))?;
+    if let Some(dav) = dav(&app, &store, calendar).await? {
+        let master = dav.series(&stored).await?;
+        let repeat = master.recurrence.first().cloned();
+        let mut view = EventView::from(StoredEvent {
+            event: row(master),
+            ..stored
+        });
+        view.repeat = repeat;
+        view.google = false;
+        return Ok(view);
+    }
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let master = client()?
         .get(&token, &found.remote_id, &series)
@@ -739,6 +822,17 @@ pub async fn update_event(
     let stored = own_event(&store, calendar, &id).await?;
     let whole = scope == EventScope::Series || stored.event.extras.series_id.is_none();
     let event = input(&draft, whole)?;
+    if let Some(dav) = dav(&app, &store, calendar).await? {
+        return dav
+            .update(
+                &store,
+                &stored,
+                &event,
+                scope == EventScope::Series,
+                draft.notify,
+            )
+            .await;
+    }
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let updated = client()?
         .update(
@@ -770,6 +864,11 @@ pub async fn respond_event(
     scope: EventScope,
 ) -> Result<(), CommandError> {
     let stored = store.calendar().event(calendar, &id).await?;
+    if let Some(dav) = dav(&app, &store, calendar).await? {
+        return dav
+            .respond(&store, &stored, &response, scope == EventScope::Series)
+            .await;
+    }
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let answered = client()?
         .respond(&token, &found.remote_id, &target(&stored, scope), &response)
@@ -794,6 +893,11 @@ pub async fn delete_event(
     notify: bool,
 ) -> Result<(), CommandError> {
     let stored = own_event(&store, calendar, &id).await?;
+    if let Some(dav) = dav(&app, &store, calendar).await? {
+        return dav
+            .delete(&store, &stored, scope == EventScope::Series)
+            .await;
+    }
     let (found, token) = calendar_and_token(&app, &store, calendar).await?;
     let notify = notify && !stored.event.extras.attendees.is_empty();
     match client()?

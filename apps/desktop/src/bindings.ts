@@ -111,6 +111,18 @@ export const commands = {
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
+	/**  Server settings for an address: known providers first, then Mozilla's database. */
+	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView | null>("detect_mail_servers", { email }, options),
+	/**
+	 *  iCloud: one app-specific password gives mail (for @icloud.com, @me.com, @mac.com
+	 *  addresses) and calendars. Each is checked before anything is saved; either is enough.
+	 */
+	connectIcloud: (email: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_icloud", { email, password }, options),
+	/**
+	 *  Any CalDAV server (Fastmail, Nextcloud, Infomaniak…): its address, a login and a password.
+	 *  Joins the account with the same address if there is one.
+	 */
+	connectCaldav: (server: string, username: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_caldav", { server, username, password }, options),
 	currentUser: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize | null>("current_user", undefined, options),
 	/**  Whether a GitHub OAuth App client ID is known (built in, or entered once). */
 	githubClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("github_client_configured", undefined, options),
@@ -368,7 +380,9 @@ export type CalendarAccountView_Deserialize = {
 	name: string,
 	email: string,
 	avatar?: string | null,
-	/**  Signed in with Google and the calendar permission granted. */
+	/**  "google", "icloud" or "caldav". */
+	provider: string,
+	/**  Signed in with Google and the calendar permission granted, or a CalDAV calendar linked. */
 	enabled: boolean,
 	error?: string | null,
 };
@@ -378,7 +392,9 @@ export type CalendarAccountView_Serialize = {
 	name: string,
 	email: string,
 	avatar: string | null,
-	/**  Signed in with Google and the calendar permission granted. */
+	/**  "google", "icloud" or "caldav". */
+	provider: string,
+	/**  Signed in with Google and the calendar permission granted, or a CalDAV calendar linked. */
 	enabled: boolean,
 	error: string | null,
 };
@@ -393,6 +409,8 @@ export type CalendarView_Deserialize = {
 	primary: boolean,
 	writable: boolean,
 	selected: boolean,
+	/**  A Google calendar: Meet links and event colors are available. */
+	google: boolean,
 };
 
 export type CalendarView_Serialize = {
@@ -403,6 +421,8 @@ export type CalendarView_Serialize = {
 	primary: boolean,
 	writable: boolean,
 	selected: boolean,
+	/**  A Google calendar: Meet links and event colors are available. */
+	google: boolean,
 };
 
 export type ChatEntry = ChatEntry_Serialize | ChatEntry_Deserialize;
@@ -678,6 +698,10 @@ export type EventView_Deserialize = {
 	private: boolean,
 	/**  The repetition rule: only on a series fetched for editing. */
 	repeat?: string | null,
+	/**  From a Google calendar: Meet, colors and the Google Calendar link apply. */
+	google: boolean,
+	/**  Answering the invitation reaches the organizer (CalDAV servers without scheduling can't). */
+	can_respond: boolean,
 };
 
 export type EventView_Serialize = {
@@ -713,6 +737,10 @@ export type EventView_Serialize = {
 	private: boolean,
 	/**  The repetition rule: only on a series fetched for editing. */
 	repeat: string | null,
+	/**  From a Google calendar: Meet, colors and the Google Calendar link apply. */
+	google: boolean,
+	/**  Answering the invitation reaches the organizer (CalDAV servers without scheduling can't). */
+	can_respond: boolean,
 };
 
 export type FeedItem = FeedItem_Serialize | FeedItem_Deserialize;
@@ -823,6 +851,8 @@ export type ForgeKind = "github" | "gitlab";
 export type GoogleClientView = {
 	client_id: string,
 	has_secret: boolean,
+	/**  This build carries Orbit's own Google client: "Sign in with Google" works as is. */
+	builtin: boolean,
 };
 
 /**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
@@ -867,6 +897,10 @@ export type MailAccountView_Deserialize = {
 	email: string,
 	/**  Signed in with Google (OAuth) rather than an app password. */
 	google: boolean,
+	/**  "google", "icloud", "imap" or "caldav". */
+	provider: string,
+	/**  False for a calendar-only account. */
+	has_mail: boolean,
 	/**  Profile photo as a `data:` URL. */
 	avatar?: string | null,
 	last_sync_at?: string | null,
@@ -879,6 +913,10 @@ export type MailAccountView_Serialize = {
 	email: string,
 	/**  Signed in with Google (OAuth) rather than an app password. */
 	google: boolean,
+	/**  "google", "icloud", "imap" or "caldav". */
+	provider: string,
+	/**  False for a calendar-only account. */
+	has_mail: boolean,
 	/**  Profile photo as a `data:` URL. */
 	avatar: string | null,
 	last_sync_at: string | null,
@@ -895,6 +933,16 @@ export type MailDraft = {
 };
 
 export type MailSecurity = "tls" | "starttls" | "plain";
+
+/**  Incoming and outgoing servers found for an address. */
+export type MailServersView = {
+	imap_host: string,
+	imap_port: number,
+	imap_security: MailSecurity,
+	smtp_host: string,
+	smtp_port: number,
+	smtp_security: MailSecurity,
+};
 
 export type MailView = MailView_Serialize | MailView_Deserialize;
 

@@ -58,7 +58,8 @@ struct ClientSetting {
     client_id: String,
 }
 
-async fn google_client(
+/// The user's own Google Cloud client, when they set one up (Advanced).
+async fn own_client(
     store: &Store,
     secrets: &dyn Secrets,
 ) -> Result<Option<google::Client>, CommandError> {
@@ -73,6 +74,17 @@ async fn google_client(
             secret,
         }),
     })
+}
+
+/// The client Google sign-ins use: the user's own if they set one up (tokens only refresh with
+/// the client that issued them, and earlier versions only had this one), else Orbit's.
+async fn google_client(
+    store: &Store,
+    secrets: &dyn Secrets,
+) -> Result<Option<google::Client>, CommandError> {
+    Ok(own_client(store, secrets)
+        .await?
+        .or_else(google::builtin_client))
 }
 
 /// What the account signs in with right now, refreshing the Google token if needed.
@@ -99,7 +111,7 @@ pub async fn credential_for(
     let client = google_client(store, secrets)
         .await
         .map_err(|_| "Google settings unreadable.".to_owned())?
-        .ok_or("Google Cloud credentials missing in Settings.")?;
+        .ok_or("Google sign-in isn't set up: reconnect Google in Settings › Apps.")?;
     match google::refresh(&Endpoints::google(), &client, &stored).await {
         Ok(token) => {
             google_state.remember(account.id, token.clone());
@@ -117,6 +129,8 @@ pub async fn credential_for(
 pub struct GoogleClientView {
     pub client_id: String,
     pub has_secret: bool,
+    /// This build carries Orbit's own Google client: "Sign in with Google" works as is.
+    pub builtin: bool,
 }
 
 #[tauri::command]
@@ -134,6 +148,7 @@ pub async fn google_client_settings(
     Ok(GoogleClientView {
         client_id: setting.client_id,
         has_secret,
+        builtin: google::builtin_client().is_some(),
     })
 }
 
@@ -148,9 +163,20 @@ pub async fn set_google_client(
     client_secret: Option<String>,
 ) -> Result<(), CommandError> {
     let client_id = client_id.trim().to_owned();
+    if client_id.is_empty() {
+        // Back to Orbit's client: accounts signed in with the old one ask to reconnect.
+        secrets
+            .0
+            .delete(CLIENT_SECRET_KEY)
+            .map_err(CommandError::internal)?;
+        store
+            .set_setting(CLIENT_SETTING, &ClientSetting::default())
+            .await?;
+        return Ok(());
+    }
     if !client_id.ends_with(".apps.googleusercontent.com") {
         return Err(CommandError::invalid(
-            "L'identifiant client se termine par .apps.googleusercontent.com.",
+            "The client ID ends with .apps.googleusercontent.com.",
         ));
     }
     if let Some(secret) = client_secret.map(|secret| secret.trim().to_owned()) {
@@ -191,7 +217,7 @@ pub async fn connect_google(
     let client = google_client(&store, secrets.0.as_ref())
         .await?
         .ok_or_else(|| {
-            CommandError::invalid("Enter the Google Cloud client ID and secret first.")
+            CommandError::invalid("Google sign-in isn't available in this build: use your own Google Cloud client (Advanced).")
         })?;
     let open = |url: &str| {
         app.opener()
@@ -232,6 +258,9 @@ pub async fn connect_google(
                 auth: AUTH_GOOGLE.into(),
                 avatar: signed.picture.clone(),
                 scopes: signed.scopes.clone(),
+                provider: "google".into(),
+                has_mail: true,
+                caldav: None,
             };
             store.mail().add_account(&account).await?;
             account
@@ -264,4 +293,36 @@ pub async fn cancel_google_sign_in(
 ) -> Result<(), CommandError> {
     google_state.cancel.notify_waiters();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use crate::mail::secrets::MemorySecrets;
+
+    #[tokio::test]
+    async fn a_client_set_up_by_the_user_keeps_refreshing_its_own_accounts() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        // Without one, it is Orbit's (absent in test builds).
+        assert_eq!(
+            google_client(&store, &secrets).await.unwrap().map(|c| c.id),
+            google::builtin_client().map(|c| c.id)
+        );
+        store
+            .set_setting(
+                CLIENT_SETTING,
+                &ClientSetting {
+                    client_id: "mine.apps.googleusercontent.com".into(),
+                },
+            )
+            .await
+            .unwrap();
+        secrets.set(CLIENT_SECRET_KEY, "s3cret").unwrap();
+        let client = google_client(&store, &secrets).await.unwrap().unwrap();
+        assert_eq!(client.id, "mine.apps.googleusercontent.com");
+        assert_eq!(client.secret, "s3cret");
+    }
 }

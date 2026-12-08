@@ -1,0 +1,848 @@
+//! Mail and calendar providers besides Google: iCloud (IMAP + CalDAV with an app-specific
+//! password), any IMAP server (settings found from the address) and any CalDAV server. CalDAV
+//! calendars land in the same tables as Google's, so the Calendar module works unchanged.
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use orbit_calendar::caldav::{DavClient, ICLOUD};
+use orbit_calendar::ical::{self, Author, Target};
+use orbit_calendar::{CalendarError, Event, EventInput};
+use orbit_core::{OffsetDateTime, Uuid};
+use orbit_mail::autoconfig::{self, Servers};
+use orbit_mail::{check_smtp, connect, Credential, Security};
+use orbit_store::calendar::{CalendarInfo, StoredCalendar, StoredEvent};
+use orbit_store::mail::{CalDavLink, Endpoint, MailAccount};
+use orbit_store::Store;
+use serde::Serialize;
+use tauri::State;
+
+use crate::changes::mark_seen;
+use crate::error::CommandError;
+use crate::mail::credentials::AUTH_PASSWORD;
+use crate::mail::secrets::Secrets;
+use crate::mail::{describe, kick as kick_mail, MailAccountView, MailSecrets, MailSecurity};
+
+pub const GOOGLE: &str = "google";
+pub const ICLOUD_PROVIDER: &str = "icloud";
+pub const IMAP: &str = "imap";
+pub const CALDAV: &str = "caldav";
+
+const DETECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether each account's server emails invitation answers itself (RFC 6638), as last seen.
+static SCHEDULING: LazyLock<Mutex<HashMap<Uuid, bool>>> = LazyLock::new(Default::default);
+
+/// Keychain key of an account's CalDAV password (mail keeps the bare account id).
+pub fn caldav_key(account: Uuid) -> String {
+    format!("{account}:caldav")
+}
+
+/// The SMTP login: iCloud wants the full address there, the name part for IMAP.
+pub fn smtp_username(account: &MailAccount) -> &str {
+    if account.provider == ICLOUD_PROVIDER {
+        &account.email
+    } else {
+        &account.username
+    }
+}
+
+pub fn can_respond(account: Uuid) -> bool {
+    SCHEDULING
+        .lock()
+        .ok()
+        .and_then(|known| known.get(&account).copied())
+        .unwrap_or(false)
+}
+
+fn security_of(security: Security) -> MailSecurity {
+    match security {
+        Security::Tls => MailSecurity::Tls,
+        Security::StartTls => MailSecurity::Starttls,
+        Security::Plain => MailSecurity::Plain,
+    }
+}
+
+fn security_text(security: Security) -> &'static str {
+    match security {
+        Security::Tls => "tls",
+        Security::StartTls => "starttls",
+        Security::Plain => "plain",
+    }
+}
+
+/// Incoming and outgoing servers found for an address.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailServersView {
+    pub imap_host: String,
+    pub imap_port: u16,
+    pub imap_security: MailSecurity,
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    pub smtp_security: MailSecurity,
+}
+
+impl From<Servers> for MailServersView {
+    fn from(servers: Servers) -> Self {
+        MailServersView {
+            imap_host: servers.imap.host,
+            imap_port: servers.imap.port,
+            imap_security: security_of(servers.imap.security),
+            smtp_host: servers.smtp.host,
+            smtp_port: servers.smtp.port,
+            smtp_security: security_of(servers.smtp.security),
+        }
+    }
+}
+
+/// Mozilla's ISPDB entry for the domain: one HTTPS GET, short timeout, no redirects.
+async fn ispdb(domain: &str) -> Option<Servers> {
+    let http = reqwest::Client::builder()
+        .timeout(DETECT_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()?;
+    let response = http
+        .get(format!("{}{domain}", autoconfig::ISPDB))
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    autoconfig::parse_ispdb(&response.text().await.ok()?)
+}
+
+/// Server settings for an address: known providers first, then Mozilla's database.
+#[tauri::command]
+#[specta::specta]
+pub async fn detect_mail_servers(email: String) -> Result<Option<MailServersView>, CommandError> {
+    if let Some(servers) = autoconfig::known(&email) {
+        return Ok(Some(servers.into()));
+    }
+    let Some(domain) = autoconfig::domain(&email) else {
+        return Ok(None);
+    };
+    Ok(ispdb(&domain).await.map(Into::into))
+}
+
+fn describe_calendar(error: &CalendarError) -> String {
+    match error {
+        CalendarError::Unauthorized => "The calendar server refused the password.".into(),
+        CalendarError::Network(_) => "Calendar server unreachable.".into(),
+        CalendarError::Insecure => {
+            "An https address is required (or a server on this computer).".into()
+        }
+        CalendarError::Forbidden => "This calendar is read-only.".into(),
+        CalendarError::NotFound => "No CalDAV calendars at this address.".into(),
+        other => {
+            tracing::warn!(error = %other, "CalDAV failed");
+            "Calendar server error.".into()
+        }
+    }
+}
+
+fn store_text(error: orbit_store::StoreError) -> String {
+    tracing::error!(%error, "calendar store failed");
+    "Local error during sync.".into()
+}
+
+/// IMAP then SMTP with these settings; `Ok` with the IMAP login that worked.
+async fn check_mail(
+    servers: &Servers,
+    logins: &[&str],
+    smtp_login: &str,
+    password: &str,
+) -> Result<String, String> {
+    let credential = Credential::Password(password.to_owned());
+    let endpoint = |server: &autoconfig::Server| Endpoint {
+        host: server.host.clone(),
+        port: server.port,
+        security: security_text(server.security).into(),
+    };
+    let mut refused = None;
+    for login in logins {
+        let config = crate::mail::sync::server_config(&endpoint(&servers.imap), login, &credential);
+        match connect(&config).await {
+            Ok(mut session) => {
+                if let Err(error) = session.logout().await {
+                    tracing::debug!(%error, "IMAP logout failed");
+                }
+                let smtp = crate::mail::sync::server_config(
+                    &endpoint(&servers.smtp),
+                    smtp_login,
+                    &credential,
+                );
+                check_smtp(&smtp).await.map_err(|error| describe(&error))?;
+                return Ok((*login).to_owned());
+            }
+            Err(error) => refused = Some(describe(&error)),
+        }
+    }
+    Err(refused.unwrap_or_else(|| "IMAP server error.".into()))
+}
+
+fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) -> MailAccount {
+    let endpoint = |server: &autoconfig::Server| Endpoint {
+        host: server.host.clone(),
+        port: server.port,
+        security: security_text(server.security).into(),
+    };
+    MailAccount {
+        id: Uuid::now_v7(),
+        name: email.to_owned(),
+        email: email.to_owned(),
+        username: username.to_owned(),
+        imap: endpoint(&servers.imap),
+        smtp: endpoint(&servers.smtp),
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+        auth: AUTH_PASSWORD.into(),
+        avatar: None,
+        scopes: String::new(),
+        provider: provider.into(),
+        has_mail: true,
+        caldav: None,
+    }
+}
+
+/// Creates the account, or adds what was found to the one with this address. Secrets first:
+/// an account never exists without its password.
+async fn save(
+    store: &Store,
+    secrets: &dyn Secrets,
+    mut account: MailAccount,
+    password: &str,
+) -> Result<MailAccountView, CommandError> {
+    let existing = store.mail().account_by_email(&account.email).await?;
+    if let Some(existing) = &existing {
+        account.id = existing.id;
+    }
+    if account.has_mail {
+        secrets
+            .set(&account.id.to_string(), password)
+            .map_err(CommandError::internal)?;
+    }
+    if account.caldav.is_some() {
+        secrets
+            .set(&caldav_key(account.id), password)
+            .map_err(CommandError::internal)?;
+    }
+    match existing {
+        Some(existing) => {
+            if account.has_mail && existing.auth != crate::mail::credentials::AUTH_GOOGLE {
+                store.mail().set_mail(&account).await?;
+            }
+            if let Some(link) = &account.caldav {
+                store.mail().set_caldav(account.id, Some(link)).await?;
+            }
+        }
+        None => store.mail().add_account(&account).await?,
+    }
+    kick_mail();
+    crate::calendar::kick();
+    mark_seen(store).await;
+    Ok(store.mail().account(account.id).await?.into())
+}
+
+/// iCloud: one app-specific password gives mail (for @icloud.com, @me.com, @mac.com
+/// addresses) and calendars. Each is checked before anything is saved; either is enough.
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_icloud(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    email: String,
+    password: String,
+) -> Result<MailAccountView, CommandError> {
+    let email = email.trim().to_lowercase();
+    let password = password.trim().to_owned();
+    if autoconfig::domain(&email).is_none() || password.is_empty() {
+        return Err(CommandError::invalid(
+            "Your Apple ID address and an app-specific password are required.",
+        ));
+    }
+    let servers = autoconfig::icloud();
+    let mail = if autoconfig::is_icloud(&email) {
+        let name = email.split('@').next().unwrap_or_default().to_owned();
+        Some(check_mail(&servers, &[&name, &email], &email, &password).await)
+    } else {
+        None
+    };
+    let calendar = match DavClient::new(ICLOUD, &email, &password) {
+        Ok(client) => client.discover(ICLOUD).await,
+        Err(error) => Err(error),
+    };
+    let (mail_login, mail_error) = match mail {
+        Some(Ok(login)) => (Some(login), None),
+        Some(Err(error)) => (None, Some(error)),
+        None => (None, None),
+    };
+    if mail_login.is_none() && calendar.is_err() {
+        return Err(CommandError::invalid(match (&mail_error, &calendar) {
+            (_, Err(CalendarError::Unauthorized)) => {
+                "Apple refused this password: create an app-specific password and paste it here."
+                    .to_owned()
+            }
+            (Some(error), _) => error.clone(),
+            (None, Err(error)) => describe_calendar(error),
+            (None, Ok(_)) => "Calendar server error.".to_owned(),
+        }));
+    }
+    let mut account = mail_account(
+        &email,
+        mail_login.as_deref().unwrap_or(&email),
+        &servers,
+        ICLOUD_PROVIDER,
+    );
+    account.has_mail = mail_login.is_some();
+    account.caldav = calendar.ok().map(|found| CalDavLink {
+        url: found.home,
+        username: email.clone(),
+    });
+    save(&store, secrets.0.as_ref(), account, &password).await
+}
+
+/// Any CalDAV server (Fastmail, Nextcloud, Infomaniak…): its address, a login and a password.
+/// Joins the account with the same address if there is one.
+#[tauri::command]
+#[specta::specta]
+pub async fn connect_caldav(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    server: String,
+    username: String,
+    password: String,
+) -> Result<MailAccountView, CommandError> {
+    let username = username.trim().to_owned();
+    if server.trim().is_empty() || username.is_empty() || password.is_empty() {
+        return Err(CommandError::invalid(
+            "Server address, username and password are required.",
+        ));
+    }
+    let client = DavClient::new(&server, &username, &password)
+        .map_err(|error| CommandError::invalid(describe_calendar(&error)))?;
+    let found = client
+        .discover(&server)
+        .await
+        .map_err(|error| CommandError::invalid(describe_calendar(&error)))?;
+    let email = username.to_lowercase();
+    let host = orbit_calendar::caldav::checked_url(&server)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_default();
+    let mut account = mail_account(&email, &username, &autoconfig::icloud(), CALDAV);
+    account.name = if email.contains('@') {
+        email.clone()
+    } else {
+        format!("{username} ({host})")
+    };
+    account.has_mail = false;
+    account.caldav = Some(CalDavLink {
+        url: found.home,
+        username,
+    });
+    save(&store, secrets.0.as_ref(), account, &password).await
+}
+
+fn client_for(
+    account: &MailAccount,
+    secrets: &dyn Secrets,
+) -> Result<(DavClient, CalDavLink), String> {
+    let link = account
+        .caldav
+        .clone()
+        .ok_or("No calendar for this account.")?;
+    let password = secrets
+        .get(&caldav_key(account.id))
+        .map_err(|error| {
+            tracing::warn!(%error, "cannot read the keychain");
+            "Keychain unavailable.".to_owned()
+        })?
+        .ok_or("Credentials not found: reconnect the account.")?;
+    let client = DavClient::new(&link.url, &link.username, &password)
+        .map_err(|error| describe_calendar(&error))?;
+    Ok((client, link))
+}
+
+/// The user's own addresses, to tell their invitations and events apart.
+// shortcut: aliases outside the login and account address are not known; read calendar-user-address-set at sync if invitations to aliases show up as someone else's.
+fn me(account: &MailAccount, link: &CalDavLink) -> Vec<String> {
+    let mut me = vec![account.email.to_lowercase()];
+    let login = link.username.to_lowercase();
+    if login.contains('@') && !me.contains(&login) {
+        me.push(login);
+    }
+    me
+}
+
+/// One CalDAV account: its calendars, then the shown ones' events in the window, re-read only
+/// when the calendar's change tag (or the day) moved.
+pub async fn sync_account(
+    store: &Store,
+    secrets: &dyn Secrets,
+    account: &MailAccount,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Result<(), String> {
+    let (client, link) = client_for(account, secrets)?;
+    let calendars = client
+        .calendars(&link.url)
+        .await
+        .map_err(|error| describe_calendar(&error))?;
+    let schedules = client.schedules(&link.url).await.unwrap_or(false);
+    if let Ok(mut known) = SCHEDULING.lock() {
+        known.insert(account.id, schedules);
+    }
+    let infos: Vec<CalendarInfo> = calendars
+        .iter()
+        .enumerate()
+        .map(|(index, calendar)| CalendarInfo {
+            remote_id: calendar.url.clone(),
+            name: calendar.name.clone(),
+            color: calendar.color.clone(),
+            is_primary: index == 0,
+            writable: calendar.writable,
+        })
+        .collect();
+    store
+        .calendar()
+        .replace_calendars(account.id, &infos)
+        .await
+        .map_err(store_text)?;
+    let tags: HashMap<&str, Option<&String>> = calendars
+        .iter()
+        .map(|calendar| (calendar.url.as_str(), calendar.ctag.as_ref()))
+        .collect();
+    let me = me(account, &link);
+    for calendar in store
+        .calendar()
+        .calendars(Some(account.id))
+        .await
+        .map_err(store_text)?
+        .into_iter()
+        .filter(|calendar| calendar.selected)
+    {
+        let tag = tags
+            .get(calendar.remote_id.as_str())
+            .copied()
+            .flatten()
+            .map(|ctag| format!("{ctag}@{}", from.date()));
+        if tag.is_some()
+            && store
+                .calendar()
+                .sync_tag(calendar.id)
+                .await
+                .map_err(store_text)?
+                == tag
+        {
+            continue;
+        }
+        let resources = client
+            .events(&calendar.remote_id, from, to)
+            .await
+            .map_err(|error| describe_calendar(&error))?;
+        let mut rows = Vec::new();
+        for resource in resources {
+            match ical::events_in(&resource.ics, &resource.href, &me, from, to) {
+                Ok(events) => rows.extend(events.into_iter().map(crate::calendar::row)),
+                // One unreadable event must not hide the rest of the calendar.
+                Err(error) => {
+                    tracing::warn!(%error, href = %resource.href, "unreadable event skipped")
+                }
+            }
+        }
+        store
+            .calendar()
+            .replace_window(calendar.id, millis(from), millis(to), &rows)
+            .await
+            .map_err(store_text)?;
+        store
+            .calendar()
+            .set_sync_tag(calendar.id, tag.as_deref())
+            .await
+            .map_err(store_text)?;
+    }
+    Ok(())
+}
+
+fn millis(at: OffsetDateTime) -> i64 {
+    (at.unix_timestamp_nanos() / 1_000_000) as i64
+}
+
+/// A writable CalDAV calendar, ready to write to.
+pub struct DavCalendar {
+    calendar: StoredCalendar,
+    account: MailAccount,
+    client: DavClient,
+    me: Vec<String>,
+}
+
+/// `None` when the calendar is not a CalDAV one (Google).
+pub async fn dav_calendar(
+    store: &Store,
+    secrets: &dyn Secrets,
+    calendar: Uuid,
+) -> Result<Option<DavCalendar>, CommandError> {
+    let found = store
+        .calendar()
+        .calendars(None)
+        .await?
+        .into_iter()
+        .find(|known| known.id == calendar)
+        .ok_or(CommandError::NotFound)?;
+    let account = store.mail().account(found.account_id).await?;
+    if account.caldav.is_none() {
+        return Ok(None);
+    }
+    if !found.writable {
+        return Err(CommandError::invalid("This calendar is read-only."));
+    }
+    let (client, link) = client_for(&account, secrets).map_err(CommandError::invalid)?;
+    let me = me(&account, &link);
+    Ok(Some(DavCalendar {
+        calendar: found,
+        account,
+        client,
+        me,
+    }))
+}
+
+fn write_error(error: CalendarError) -> CommandError {
+    match error {
+        CalendarError::Conflict => CommandError::Conflict,
+        CalendarError::Network(_) => CommandError::invalid("Offline: the event wasn't saved."),
+        CalendarError::NotFound => {
+            CommandError::invalid("This event no longer exists on the server.")
+        }
+        CalendarError::NotInvited => CommandError::invalid("You aren't invited to this event."),
+        CalendarError::Unauthorized | CalendarError::Forbidden | CalendarError::Insecure => {
+            CommandError::invalid(describe_calendar(&error))
+        }
+        other => CommandError::internal(other),
+    }
+}
+
+/// The window the sync keeps, to store what was just written without waiting for it.
+fn window() -> (OffsetDateTime, OffsetDateTime) {
+    let now = OffsetDateTime::now_utc();
+    (
+        now - crate::calendar::WINDOW_BACK,
+        now + crate::calendar::WINDOW_AHEAD,
+    )
+}
+
+impl DavCalendar {
+    fn author(&self, notify: bool) -> Author<'_> {
+        Author {
+            email: &self.account.email,
+            notify,
+        }
+    }
+
+    /// Stores the resource's events now (replacing what was there), and has the next sync
+    /// read the calendar again.
+    async fn keep(&self, store: &Store, href: &str, ics: Option<&str>) -> Result<(), CommandError> {
+        store
+            .calendar()
+            .remove_series(self.calendar.id, href)
+            .await?;
+        store
+            .calendar()
+            .remove_event(self.calendar.id, href)
+            .await?;
+        if let Some(ics) = ics {
+            let (from, to) = window();
+            let events: Vec<Event> =
+                ical::events_in(ics, href, &self.me, from, to).map_err(CommandError::internal)?;
+            for event in events {
+                store
+                    .calendar()
+                    .put_event(self.calendar.id, &crate::calendar::row(event))
+                    .await?;
+            }
+        }
+        store
+            .calendar()
+            .set_sync_tag(self.calendar.id, None)
+            .await?;
+        crate::calendar::kick();
+        mark_seen(store).await;
+        Ok(())
+    }
+
+    pub async fn create(
+        &self,
+        store: &Store,
+        input: &EventInput,
+        notify: bool,
+    ) -> Result<(), CommandError> {
+        let uid = Uuid::now_v7().to_string();
+        let href = format!(
+            "{}/{uid}.ics",
+            self.calendar.remote_id.trim_end_matches('/')
+        );
+        let ics = ical::new_resource(&uid, input, &self.author(notify), OffsetDateTime::now_utc())
+            .map_err(CommandError::internal)?;
+        self.client
+            .put(&href, &ics, None)
+            .await
+            .map_err(write_error)?;
+        self.keep(store, &href, Some(&ics)).await
+    }
+
+    /// The resource of a stored event and the target inside it.
+    fn locate<'s>(stored: &'s StoredEvent, series: bool) -> (&'s str, Target<'s>) {
+        let (href, occurrence) = ical::split_id(&stored.event.remote_id);
+        match occurrence {
+            Some(occurrence) if !series => (href, Target::Occurrence(occurrence)),
+            _ => (href, Target::Whole),
+        }
+    }
+
+    pub async fn update(
+        &self,
+        store: &Store,
+        stored: &StoredEvent,
+        input: &EventInput,
+        series: bool,
+        notify: bool,
+    ) -> Result<(), CommandError> {
+        let (href, target) = Self::locate(stored, series);
+        let current = self.client.get(href).await.map_err(write_error)?;
+        let ics = ical::edit_resource(
+            &current.ics,
+            target,
+            input,
+            &self.author(notify),
+            OffsetDateTime::now_utc(),
+        )
+        .map_err(CommandError::internal)?;
+        self.client
+            .put(href, &ics, current.etag.as_deref())
+            .await
+            .map_err(write_error)?;
+        self.keep(store, href, Some(&ics)).await
+    }
+
+    pub async fn delete(
+        &self,
+        store: &Store,
+        stored: &StoredEvent,
+        series: bool,
+    ) -> Result<(), CommandError> {
+        let (href, target) = Self::locate(stored, series);
+        match target {
+            Target::Whole => match self.client.delete(href, None).await {
+                Ok(()) | Err(CalendarError::NotFound) => self.keep(store, href, None).await,
+                Err(error) => Err(write_error(error)),
+            },
+            Target::Occurrence(occurrence) => {
+                let current = self.client.get(href).await.map_err(write_error)?;
+                let ics = ical::remove_occurrence(&current.ics, occurrence)
+                    .map_err(CommandError::internal)?;
+                self.client
+                    .put(href, &ics, current.etag.as_deref())
+                    .await
+                    .map_err(write_error)?;
+                self.keep(store, href, Some(&ics)).await
+            }
+        }
+    }
+
+    /// Answers an invitation, when the server tells the organizer itself.
+    pub async fn respond(
+        &self,
+        store: &Store,
+        stored: &StoredEvent,
+        response: &str,
+        series: bool,
+    ) -> Result<(), CommandError> {
+        if !can_respond(self.account.id) {
+            return Err(CommandError::invalid(
+                "This calendar server can't send your answer: reply from the invitation email.",
+            ));
+        }
+        let (href, target) = Self::locate(stored, series);
+        let current = self.client.get(href).await.map_err(write_error)?;
+        let ics = ical::set_response(
+            &current.ics,
+            target,
+            &self.me,
+            response,
+            OffsetDateTime::now_utc(),
+        )
+        .map_err(CommandError::internal)?
+        .ok_or_else(|| write_error(CalendarError::NotInvited))?;
+        self.client
+            .put(href, &ics, current.etag.as_deref())
+            .await
+            .map_err(write_error)?;
+        self.keep(store, href, Some(&ics)).await
+    }
+
+    /// The whole series of an occurrence, with its rule.
+    pub async fn series(&self, stored: &StoredEvent) -> Result<Event, CommandError> {
+        let (href, _) = ical::split_id(&stored.event.remote_id);
+        let current = self.client.get(href).await.map_err(write_error)?;
+        ical::series(&current.ics, href, &self.me).map_err(CommandError::internal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::sync::Arc;
+
+    use axum::body::Body;
+    use axum::extract::{Request, State as Shared};
+    use axum::http::StatusCode;
+    use axum::response::Response;
+    use axum::Router;
+    use time::macros::datetime;
+
+    use super::*;
+    use crate::mail::secrets::MemorySecrets;
+
+    #[derive(Default)]
+    struct Fake {
+        ctag: String,
+        reports: usize,
+        puts: Vec<String>,
+    }
+
+    const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1\r\n\
+DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+    async fn handle(Shared(state): Shared<Arc<Mutex<Fake>>>, request: Request) -> Response {
+        let method = request.method().as_str().to_owned();
+        let path = request.uri().path().to_owned();
+        let mut fake = state.lock().unwrap();
+        let xml = |body: String| {
+            Response::builder()
+                .status(StatusCode::MULTI_STATUS)
+                .header("DAV", "1, calendar-access")
+                .body(Body::from(format!(
+                    r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/">{body}</d:multistatus>"#
+                )))
+                .unwrap()
+        };
+        match (method.as_str(), path.as_str()) {
+            ("PROPFIND", "/home/") => xml(format!(
+                "<d:response><d:href>/home/work/</d:href><d:propstat><d:prop>\
+                 <d:resourcetype><d:collection/><c:calendar/></d:resourcetype><d:displayname>Work</d:displayname>\
+                 <cs:getctag>{}</cs:getctag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>",
+                fake.ctag
+            )),
+            ("REPORT", "/home/work/") => {
+                fake.reports += 1;
+                xml(format!(
+                    "<d:response><d:href>/home/work/e1.ics</d:href><d:propstat><d:prop><d:getetag>\"1\"</d:getetag>\
+                     <c:calendar-data>{EVENT}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                ))
+            }
+            ("PUT", _) => {
+                fake.puts.push(path);
+                Response::builder().status(StatusCode::CREATED).body(Body::empty()).unwrap()
+            }
+            _ => Response::builder().status(StatusCode::OK).body(Body::empty()).unwrap(),
+        }
+    }
+
+    #[tokio::test]
+    async fn caldav_accounts_sync_only_when_the_calendar_changed() {
+        let state = Arc::new(Mutex::new(Fake {
+            ctag: "c1".into(),
+            ..Fake::default()
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let app = Router::new().fallback(handle).with_state(state.clone());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let mut account = mail_account(
+            "me@example.com",
+            "me@example.com",
+            &autoconfig::icloud(),
+            CALDAV,
+        );
+        account.has_mail = false;
+        account.caldav = Some(CalDavLink {
+            url: format!("{base}/home/"),
+            username: "me@example.com".into(),
+        });
+        store.mail().add_account(&account).await.unwrap();
+        secrets.set(&caldav_key(account.id), "pw").unwrap();
+
+        let (from, to) = (
+            datetime!(2026-12-01 00:00 UTC),
+            datetime!(2027-01-31 00:00 UTC),
+        );
+        sync_account(&store, &secrets, &account, from, to)
+            .await
+            .unwrap();
+        let shown = store
+            .calendar()
+            .events_between(0, i64::MAX, "2026-12-01", "2027-01-31", None)
+            .await
+            .unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].event.title, "Review");
+        assert!(shown[0].event.mine);
+
+        sync_account(&store, &secrets, &account, from, to)
+            .await
+            .unwrap();
+        assert_eq!(
+            state.lock().unwrap().reports,
+            1,
+            "same ctag, same day: not read again"
+        );
+        state.lock().unwrap().ctag = "c2".into();
+        sync_account(&store, &secrets, &account, from, to)
+            .await
+            .unwrap();
+        assert_eq!(state.lock().unwrap().reports, 2);
+        assert!(!can_respond(account.id), "no calendar-auto-schedule in DAV");
+
+        let calendar = store.calendar().calendars(Some(account.id)).await.unwrap()[0].id;
+        let dav = dav_calendar(&store, &secrets, calendar)
+            .await
+            .unwrap()
+            .expect("CalDAV");
+        let draft = EventInput::simple(
+            "Lunch",
+            orbit_calendar::When::At(OffsetDateTime::now_utc() + time::Duration::days(1)),
+            orbit_calendar::When::At(
+                OffsetDateTime::now_utc() + time::Duration::days(1) + time::Duration::hours(1),
+            ),
+        );
+        dav.create(&store, &draft, false).await.unwrap();
+        let puts = state.lock().unwrap().puts.clone();
+        assert_eq!(puts.len(), 1);
+        assert!(puts[0].starts_with("/home/work/") && puts[0].ends_with(".ics"));
+        assert_eq!(
+            store.calendar().sync_tag(calendar).await.unwrap(),
+            None,
+            "re-read next pass"
+        );
+    }
+
+    #[test]
+    fn icloud_sends_with_the_full_address() {
+        let mut account = mail_account(
+            "me@icloud.com",
+            "me",
+            &autoconfig::icloud(),
+            ICLOUD_PROVIDER,
+        );
+        assert_eq!(smtp_username(&account), "me@icloud.com");
+        account.provider = IMAP.into();
+        assert_eq!(smtp_username(&account), "me");
+    }
+}

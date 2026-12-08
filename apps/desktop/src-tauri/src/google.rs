@@ -36,11 +36,32 @@ impl Endpoints {
     }
 }
 
-/// The user's own Google Cloud "Desktop app" client. No `Debug`: it holds the secret.
+/// A Google Cloud "Desktop app" client: Orbit's own, or one the user created. No `Debug`: it
+/// holds the secret.
 #[derive(Clone)]
 pub struct Client {
     pub id: String,
     pub secret: String,
+}
+
+/// Orbit's client, set at build time by release builds (repository secrets). Google treats a
+/// desktop client's secret as public: PKCE and the loopback redirect protect the sign-in.
+pub fn builtin_client() -> Option<Client> {
+    client_from(
+        option_env!("ORBIT_GOOGLE_CLIENT_ID"),
+        option_env!("ORBIT_GOOGLE_CLIENT_SECRET"),
+    )
+}
+
+/// An unset GitHub secret reaches the build as an empty variable: that is no client.
+fn client_from(id: Option<&str>, secret: Option<&str>) -> Option<Client> {
+    match (id.map(str::trim), secret.map(str::trim)) {
+        (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some(Client {
+            id: id.to_owned(),
+            secret: secret.to_owned(),
+        }),
+        _ => None,
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -539,6 +560,43 @@ mod tests {
         )
         .unwrap();
         assert!(url.contains("login_hint=me%40gmail.com"));
+    }
+
+    #[test]
+    fn an_empty_build_secret_is_no_client() {
+        assert!(client_from(None, None).is_none());
+        assert!(client_from(Some(""), Some("")).is_none());
+        assert!(client_from(Some("id.apps.googleusercontent.com"), Some(" ")).is_none());
+        let client = client_from(Some("id.apps.googleusercontent.com"), Some("s")).unwrap();
+        assert_eq!(client.id, "id.apps.googleusercontent.com");
+    }
+
+    #[test]
+    fn the_consent_url_asks_for_mail_and_calendar_with_pkce() {
+        let url = authorize_url(
+            &Endpoints::google(),
+            "id",
+            "http://127.0.0.1:4567",
+            "st",
+            "ch",
+            None,
+        )
+        .unwrap();
+        let url = reqwest::Url::parse(&url).unwrap();
+        let get = |name: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == name)
+                .map(|(_, v)| v.into_owned())
+        };
+        assert_eq!(url.host_str(), Some("accounts.google.com"));
+        assert_eq!(
+            get("redirect_uri").as_deref(),
+            Some("http://127.0.0.1:4567")
+        );
+        assert_eq!(get("code_challenge_method").as_deref(), Some("S256"));
+        let scope = get("scope").unwrap();
+        assert!(scope.split(' ').any(|s| s == "https://mail.google.com/"));
+        assert!(scope.split(' ').any(|s| s == CALENDAR_SCOPE));
     }
 
     #[test]
