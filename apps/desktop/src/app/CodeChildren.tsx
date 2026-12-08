@@ -94,6 +94,7 @@ export function CodeChildren(props: {
                       tool: call.name,
                     })}
                     input={call.input}
+                    keys={false}
                     onAnswer={(approve) => void answer(session, call.id, approve)}
                   />
                 )}

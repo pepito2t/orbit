@@ -98,7 +98,7 @@ impl Default for CodeState {
 
 impl CodeState {
     /// With the PATH already known (tests: no login shell is started).
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn with_path(path: &str) -> Self {
         CodeState {
             login_path: OnceCell::new_with(Some(path.to_owned())),
@@ -626,6 +626,20 @@ pub(crate) async fn delete<R: Runtime>(
         .await?
         .ok_or(CommandError::NotFound)?;
     state.stop(id)?;
+    // The CLI may still write in the folder until it is gone.
+    let mut finished = state.finished.subscribe();
+    let gone = async {
+        while state.is_running(id) {
+            if finished.changed().await.is_err() {
+                return;
+            }
+        }
+    };
+    if tokio::time::timeout(GRACE * 2, gone).await.is_err() {
+        return Err(CommandError::invalid(
+            "The agent is still working: wait or stop it.",
+        ));
+    }
     if remove_worktree && session.branch.is_some() && session.folder != session.repo {
         let (root, folder) = (PathBuf::from(&session.repo), PathBuf::from(&session.folder));
         tauri::async_runtime::spawn_blocking(move || Repo::open(&root)?.remove_worktree(&folder))
@@ -668,7 +682,8 @@ pub(crate) async fn wait_idle<R: Runtime>(
     tokio::select! {
         () = wait => {}
         () = tokio::time::sleep(timeout) => {}
-        () = cancel.notified() => {}
+        // The chat's Stop: pass it on, the agent loop waits for it too.
+        () = cancel.notified() => cancel.notify_one(),
     }
 }
 

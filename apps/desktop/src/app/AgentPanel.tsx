@@ -279,7 +279,7 @@ export function AgentPanel(props: {
                 >
                   <p class="text-sm text-muted">
                     {t(
-                      "Pick another model: the conversation goes along as a reference. It sees its content only if that provider may read mail and calendar (Settings › AI).",
+                      "Pick another model: the conversation goes along as a reference. If it read mail or the calendar, only a provider allowed to read them too sees it (Settings › AI).",
                     )}
                   </p>
                 </Show>

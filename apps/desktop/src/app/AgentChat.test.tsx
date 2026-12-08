@@ -122,7 +122,7 @@ describe("AgentChat", () => {
     fireEvent.click(screen.getByRole("button", { name: "Branch from here" }));
     await waitFor(() => expect(opened).toBe("c2"));
     expect(calls).toEqual([
-      ["regenerate_agent_message", { chatId: "c1" }],
+      ["regenerate_agent_message", expect.objectContaining({ chatId: "c1" })],
       ["branch_agent_chat", { chatId: "c1", at: 1 }],
     ]);
   });

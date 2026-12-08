@@ -56,13 +56,14 @@ export const FR_CODE: Readonly<Record<string, string>> = {
   "Branch from here": "Bifurquer d'ici",
   "Couldn't branch the conversation.": "Impossible de bifurquer la conversation.",
   "Continue with another model": "Continuer avec un autre modèle",
-  "Pick another model: the conversation goes along as a reference. It sees its content only if that provider may read mail and calendar (Settings › AI).":
-    "Choisis un autre modèle : la conversation l'accompagne en référence. Il n'en voit le contenu que si ce fournisseur peut lire mails et agenda (Réglages › IA).",
+  "Pick another model: the conversation goes along as a reference. If it read mail or the calendar, only a provider allowed to read them too sees it (Settings › AI).":
+    "Choisis un autre modèle : la conversation l'accompagne en référence. Si elle a lu des mails ou l'agenda, seul un fournisseur autorisé à les lire aussi la voit (Réglages › IA).",
   "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; give a path if yours is elsewhere.":
     "Le mode code lance ces programmes avec ta propre connexion. Orbit les cherche aux endroits habituels ; indique un chemin si le tien est ailleurs.",
   "Path to {name}": "Chemin de {name}",
   "Not found": "Introuvable",
   Saved: "Enregistré",
+  "None reported yet.": "Aucun signalé pour l'instant.",
   // From the Rust side.
   "Unknown code session.": "Session de code inconnue.",
   "This coding agent isn't installed.": "Cet agent de code n'est pas installé.",

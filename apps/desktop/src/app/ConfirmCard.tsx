@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { Shortcut } from "../ui/Shortcut";
 
@@ -7,6 +7,8 @@ export function ConfirmCard(props: {
   title: string;
   input: string;
   onAnswer: (approve: boolean) => void;
+  /** `y` / `n` answer this card (false where they answer another one). */
+  keys?: boolean;
 }): JSX.Element {
   return (
     <div
@@ -21,18 +23,18 @@ export function ConfirmCard(props: {
       <div class="flex gap-2">
         <button
           type="button"
-          autofocus
+          autofocus={props.keys !== false}
           onClick={() => props.onAnswer(true)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-xs text-accent-contrast"
         >
-          {t("Accept")} <Shortcut keys="y" />
+          {t("Accept")} <Show when={props.keys !== false}>{<Shortcut keys="y" />}</Show>
         </button>
         <button
           type="button"
           onClick={() => props.onAnswer(false)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
         >
-          {t("Decline")} <Shortcut keys="n" />
+          {t("Decline")} <Show when={props.keys !== false}>{<Shortcut keys="n" />}</Show>
         </button>
       </div>
     </div>

@@ -55,7 +55,7 @@ export function AgentChat(props: {
   };
   const regenerate = async () => {
     try {
-      await commands.regenerateAgentMessage(props.id);
+      await commands.regenerateAgentMessage(props.id, clock());
     } catch (failure) {
       showToast(errorMessage(failure, t("Couldn't send.")), "error");
     }

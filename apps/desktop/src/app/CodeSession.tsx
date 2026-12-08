@@ -140,25 +140,26 @@ export function CodeSession(props: {
               </span>
               <ModeChip mode={view().mode} />
             </div>
-            <Show when={editedFiles(view().items).length > 0}>
-              <div class="flex flex-col gap-1 rounded-lg border border-border p-2.5 text-xs">
-                <div class="flex items-center gap-2">
-                  <span class="flex-1 font-medium">{t("Edited files")}</span>
-                  <button
-                    type="button"
-                    onClick={() => review(view().folder)}
-                    class="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-muted hover:text-text"
-                  >
-                    <FileDiff size={12} /> {t("Review changes")}
-                  </button>
-                </div>
-                <ul class="flex flex-col">
-                  <For each={editedFiles(view().items)}>
-                    {(path) => <li class="truncate font-mono text-muted">{path}</li>}
-                  </For>
-                </ul>
+            <div class="flex flex-col gap-1 rounded-lg border border-border p-2.5 text-xs">
+              <div class="flex items-center gap-2">
+                <span class="flex-1 font-medium">{t("Edited files")}</span>
+                <button
+                  type="button"
+                  onClick={() => review(view().folder)}
+                  class="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-muted hover:text-text"
+                >
+                  <FileDiff size={12} /> {t("Review changes")}
+                </button>
               </div>
-            </Show>
+              <ul class="flex flex-col">
+                <For
+                  each={editedFiles(view().items)}
+                  fallback={<li class="text-muted">{t("None reported yet.")}</li>}
+                >
+                  {(path) => <li class="truncate font-mono text-muted">{path}</li>}
+                </For>
+              </ul>
+            </div>
             <ol class="flex flex-col gap-3">
               <For each={view().items}>{(item) => <SessionItem item={item} />}</For>
               <Show when={live()}>

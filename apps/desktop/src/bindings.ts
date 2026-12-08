@@ -27,7 +27,7 @@ export const commands = {
 	 *  Answers the last message again: the history goes back to it, and it is resent as it was
 	 *  (with the date and the quoted context of that time).
 	 */
-	regenerateAgentMessage: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("regenerate_agent_message", { chatId }, options),
+	regenerateAgentMessage: (chatId: string, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("regenerate_agent_message", { chatId, clock }, options),
 	/**
 	 *  A new chat with the history up to the answer at `at`, same provider and model (signed
 	 *  thinking only replays to the provider that wrote it).

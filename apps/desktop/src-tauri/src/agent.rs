@@ -525,6 +525,7 @@ pub async fn regenerate_agent_message(
     store: State<'_, Store>,
     state: State<'_, AgentState>,
     chat_id: String,
+    clock: ClientClock,
 ) -> Result<(), CommandError> {
     let chat = parse_chat(&chat_id)?;
     if state.with(|runs| runs.contains_key(&chat))? {
@@ -543,7 +544,7 @@ pub async fn regenerate_agent_message(
         .agents()
         .save_history(chat, &saved.history[..at])
         .await?;
-    send(app, chat, UserTurn::Replay(message)).await
+    send(app, chat, UserTurn::Replay { message, clock }).await
 }
 
 /// A new chat with the history up to the answer at `at`, same provider and model (signed
@@ -627,7 +628,10 @@ enum UserTurn {
         skill: Option<String>,
         clock: ClientClock,
     },
-    Replay(Value),
+    Replay {
+        message: Value,
+        clock: ClientClock,
+    },
 }
 
 async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandError> {
@@ -726,8 +730,7 @@ async fn run_message(
     };
     let skills: Vec<Skill> = store.setting(SKILLS_SETTING).await.map_err(internal)?;
     let offset_minutes = match &turn {
-        UserTurn::New { clock, .. } => clock.offset_minutes,
-        UserTurn::Replay(_) => 0,
+        UserTurn::New { clock, .. } | UserTurn::Replay { clock, .. } => clock.offset_minutes,
     };
     let tools = AppTools {
         app: app.clone(),
@@ -755,7 +758,7 @@ async fn run_message(
             let user_text = user_turn(&message, &clock, skill.as_ref(), &quoted);
             provider.push_user(&mut history, &user_text);
         }
-        UserTurn::Replay(message) => history.push(message),
+        UserTurn::Replay { message, .. } => history.push(message),
     }
     tools.saved(&history).await;
     let system = if tools.orchestrator.is_some() {
@@ -806,10 +809,17 @@ async fn quoted_body(
         BlockKind::MailThread | BlockKind::Mail if !reads_mail => {
             "(mail not shared with this provider)".to_owned()
         }
-        // A chat may quote mail and events it read.
-        BlockKind::AgentChat if !(reads_mail && reads_calendar) => {
-            "(conversation not shared with this provider)".to_owned()
-        }
+        // A chat may quote mail and events it read, an orchestrator what code sessions did.
+        BlockKind::AgentChat => match store.agents().chat(id).await {
+            Ok(Some(chat))
+                if chat.orchestrator.is_none()
+                    && (reads_mail || !chat.reads_mail)
+                    && (reads_calendar || !chat.reads_calendar) =>
+            {
+                store.agents().chat_text(id).await.unwrap_or_default()
+            }
+            _ => "(conversation not shared with this provider)".to_owned(),
+        },
         // Private code a CLI read: never quoted to a chat provider.
         BlockKind::CodeSession => "(code session not shared with chat providers)".to_owned(),
         BlockKind::MailThread => store.mail().thread_text(id).await.unwrap_or_default(),
@@ -822,7 +832,6 @@ async fn quoted_body(
                 .unwrap_or_default(),
             Err(_) => String::new(),
         },
-        BlockKind::AgentChat => store.agents().chat_text(id).await.unwrap_or_default(),
         _ => server
             .call("read_block", json!({ "id": id.to_string() }))
             .await
@@ -1490,6 +1499,26 @@ mod tests {
         assert!(quoted_body(&store, &server, &chat, true, true)
             .await
             .contains("salaire"));
+        // A chat that read neither may go to any provider, unless it orchestrated code.
+        let plain = create_chat(&store, "Idées", "p", "m", false, false)
+            .await
+            .unwrap();
+        store
+            .agents()
+            .save_history(
+                plain,
+                &[json!({ "role": "assistant", "content": "Trois idées" })],
+            )
+            .await
+            .unwrap();
+        let plain_block = store.blocks().get(plain).await.unwrap().unwrap();
+        assert!(quoted_body(&store, &server, &plain_block, false, false)
+            .await
+            .contains("Trois idées"));
+        store.agents().set_orchestrator(plain, "ask").await.unwrap();
+        assert!(!quoted_body(&store, &server, &plain_block, true, true)
+            .await
+            .contains("Trois idées"));
 
         let ingested = mail_in(&store, "Le budget est validé.").await;
         let message = Block {
