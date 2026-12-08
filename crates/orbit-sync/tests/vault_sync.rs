@@ -126,7 +126,8 @@ fn session() -> Session {
 }
 
 fn vault(name: &str) -> VaultDir {
-    let root = std::env::temp_dir().join(format!("orbit-vault-sync-{}", uuid::Uuid::now_v7()));
+    let root =
+        std::env::temp_dir().join(format!("orbit-vault-sync-{}", orbit_core::Uuid::now_v7()));
     std::fs::create_dir_all(&root).unwrap();
     VaultDir {
         name: name.into(),

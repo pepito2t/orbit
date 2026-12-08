@@ -12,11 +12,10 @@ import {
   type QuietHours_Serialize as QuietHours,
 } from "../bindings";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { bumpNotifications } from "./state";
 
-const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 const select = "h-7 rounded-md border border-border bg-bg px-1.5 text-xs";
 
 const DELIVERIES: { value: Delivery; label: string }[] = [

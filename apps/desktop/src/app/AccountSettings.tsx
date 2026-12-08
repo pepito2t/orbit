@@ -99,6 +99,18 @@ function SyncSettings(): JSX.Element {
     }
   };
 
+  const uploadToAccount = () =>
+    commands
+      .uploadWorkspaceToAccount()
+      .then(() => refetch())
+      .catch((failure: unknown) => showError(failure, t("Couldn't sync.")));
+
+  const keepOnThisDevice = () =>
+    commands
+      .setSyncUrl(null)
+      .then(() => refetch())
+      .catch((failure: unknown) => showError(failure, t("Couldn't turn sync off.")));
+
   return (
     <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
       <h3 class="font-medium">{t("Sync between devices")}</h3>
@@ -128,12 +140,14 @@ function SyncSettings(): JSX.Element {
             >
               {!current().url
                 ? t("Off: everything stays on this device.")
-                : (current().last_error ??
-                  (current().last_sync_at
-                    ? t("Synced {when}", {
-                        when: relativeTime(new Date(current().last_sync_at as string)),
-                      })
-                    : t("First sync…")))}
+                : current().other_user
+                  ? t("Paused.")
+                  : (current().last_error ??
+                    (current().last_sync_at
+                      ? t("Synced {when}", {
+                          when: relativeTime(new Date(current().last_sync_at as string)),
+                        })
+                      : t("First sync…")))}
               {current().url && (current().pending ?? 0) > 0
                 ? ` · ${t("{count} pending", { count: current().pending ?? 0 })}`
                 : null}
@@ -152,6 +166,26 @@ function SyncSettings(): JSX.Element {
                 <RefreshCw size={13} /> {t("Sync now")}
               </button>
             </Show>
+          </div>
+        )}
+      </Show>
+      <Show when={ready(status)?.url && ready(status)?.other_user}>
+        {(login) => (
+          <div role="alert" class="flex flex-col gap-2 rounded-md border border-border p-3 text-xs">
+            <p>
+              {t(
+                "Signed in as @{login}, but this device last synced as another GitHub account. Nothing is sent until you choose.",
+                { login: login() },
+              )}
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class={smallButton} onClick={uploadToAccount}>
+                {t("Upload this device's workspace to @{login}", { login: login() })}
+              </button>
+              <button type="button" class={smallButton} onClick={keepOnThisDevice}>
+                {t("Keep it on this device only")}
+              </button>
+            </div>
           </div>
         )}
       </Show>

@@ -3,7 +3,7 @@ import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
 import {
@@ -24,8 +24,6 @@ import { showToast } from "./state";
 
 const chip =
   "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
-const field =
-  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
 
 /** New event or edit of one's own; saved straight to the calendar server (online only). */
 export function EventDialog(): JSX.Element {

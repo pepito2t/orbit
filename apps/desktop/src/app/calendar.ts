@@ -203,16 +203,15 @@ export function pendingInvitations(events: readonly EventView[]): EventView[] {
 
 export function dayLabel(day: string, now: Date): string {
   const today = localDay(now);
-  const tomorrow = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const tomorrow = addDays(today, 1);
   if (day === today) return t("Today");
   if (day === tomorrow) return t("Tomorrow");
-  const [year, month, date] = day.split("-").map(Number);
   const dayFormat = new Intl.DateTimeFormat(intlLocale(), {
     weekday: "long",
     day: "numeric",
     month: "long",
   });
-  const label = dayFormat.format(new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1));
+  const label = dayFormat.format(parseDay(day));
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -256,15 +255,10 @@ export interface EventForm {
 /** Local form fields → what the backend takes. Timed: instants in UTC (RFC 3339). */
 export function toDraft(form: EventForm): EventDraft {
   const at = (day: string, time: string) => {
-    const [year, month, date] = day.split("-").map(Number);
+    const date = parseDay(day);
     const [hours, minutes] = time.split(":").map(Number);
-    return new Date(
-      year ?? 1970,
-      (month ?? 1) - 1,
-      date ?? 1,
-      hours ?? 0,
-      minutes ?? 0,
-    ).toISOString();
+    date.setHours(hours ?? 0, minutes ?? 0);
+    return date.toISOString();
   };
   return {
     title: form.title,

@@ -2,9 +2,9 @@ import { createEffect, createResource, createSignal, on, onCleanup, onMount } fr
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
 import { agentVersion, panelOpen } from "./agents";
 import { dataVersion, ready } from "./blocks";
+import { localDay } from "./calendar";
 import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
-import { localDate } from "./reminders";
 import { notificationsVersion } from "./state";
 import { webAppsUnreadVersion } from "./web-apps";
 
@@ -86,7 +86,7 @@ export function useRailBadges(
       webAppsUnreadVersion(),
       tick(),
     ],
-    () => commands.badgeCounts(localDate(new Date())),
+    () => commands.badgeCounts(localDay(new Date())),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());
   const bellStyle = () => {

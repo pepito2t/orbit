@@ -65,6 +65,22 @@ pub struct VaultBase {
     pub seq: i64,
 }
 
+/// What this device last synced as, compared with the session starting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionStart {
+    /// The same server database and user, or a first sync.
+    Continue,
+    /// Another server database: everything is sent again.
+    Reset,
+    /// Another user of the same database: nothing is sent until the person chooses.
+    OtherUser,
+}
+
+/// Server database and user: what this device's sync state (cursor, agreed states) belongs to.
+pub fn identity(instance: &str, user: &str) -> String {
+    format!("{instance}/{user}")
+}
+
 #[derive(Clone)]
 pub struct SqliteSync {
     pool: SqlitePool,
@@ -915,58 +931,76 @@ impl SqliteSync {
         Ok(true)
     }
 
-    /// Starts syncing as `identity` (server database + user). If this device last synced as
-    /// someone else, or with another database, everything agreed before means nothing: the
-    /// agreed states, tag aliases and cursor are cleared, and every record is sent again.
-    /// Returns whether that reset happened.
-    pub async fn begin_session(&self, identity: &str) -> Result<bool, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+    /// Starts syncing as `user` of the server database `instance`. With another database,
+    /// everything agreed before means nothing: it starts over. Another user of the same
+    /// database changes nothing: this device's workspace is not sent to them until the person
+    /// chooses to (`start_over`).
+    pub async fn begin_session(
+        &self,
+        instance: &str,
+        user: &str,
+    ) -> Result<SessionStart, StoreError> {
+        let identity = identity(instance, user);
         let known: Option<(String,)> =
             sqlx::query_as("SELECT server FROM sync_cursor WHERE id = 1")
-                .fetch_optional(&mut *transaction)
+                .fetch_optional(&self.pool)
                 .await?;
-        if known.as_ref().is_some_and(|(server,)| server == identity) {
-            return Ok(false);
+        match known {
+            Some((server,)) if server == identity => Ok(SessionStart::Continue),
+            Some((server,)) if server.starts_with(&format!("{instance}/")) => {
+                Ok(SessionStart::OtherUser)
+            }
+            Some(_) => {
+                self.start_over(instance, user).await?;
+                Ok(SessionStart::Reset)
+            }
+            None => {
+                self.set_cursor(&identity, 0).await?;
+                Ok(SessionStart::Continue)
+            }
         }
-        let reset = known.is_some();
-        if reset {
-            for clear in [
-                "DELETE FROM sync_base",
-                "DELETE FROM vault_sync_base",
-                "DELETE FROM sync_tag_alias",
-                "DELETE FROM sync_deferred",
-            ] {
-                sqlx::query(clear).execute(&mut *transaction).await?;
-            }
-            for requeue in [
-                "INSERT INTO sync_outbox (entity, key) SELECT 'block', id FROM blocks WHERE true
-                 ON CONFLICT DO NOTHING",
-                "INSERT INTO sync_outbox (entity, key)
-                 SELECT 'property', json_array(block_id, key) FROM properties WHERE true
-                 ON CONFLICT DO NOTHING",
-                "INSERT INTO sync_outbox (entity, key) SELECT 'tag', id FROM tags WHERE true
-                 ON CONFLICT DO NOTHING",
-                "INSERT INTO sync_outbox (entity, key)
-                 SELECT 'block_tag', json_array(block_id, tag_id) FROM block_tags WHERE true
-                 ON CONFLICT DO NOTHING",
-                "INSERT INTO sync_outbox (entity, key)
-                 SELECT 'link', json_array(source_block, target_block) FROM links WHERE true
-                 ON CONFLICT DO NOTHING",
-                "INSERT INTO sync_outbox (entity, key) SELECT 'doc', block_id FROM doc_contents
-                 WHERE true ON CONFLICT DO NOTHING",
-            ] {
-                sqlx::query(requeue).execute(&mut *transaction).await?;
-            }
+    }
+
+    /// Syncs as `user` of `instance` from scratch: the agreed states, tag aliases and cursor
+    /// are cleared, and every record is sent again.
+    pub async fn start_over(&self, instance: &str, user: &str) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        for clear in [
+            "DELETE FROM sync_base",
+            "DELETE FROM vault_sync_base",
+            "DELETE FROM sync_tag_alias",
+            "DELETE FROM sync_deferred",
+        ] {
+            sqlx::query(clear).execute(&mut *transaction).await?;
+        }
+        for requeue in [
+            "INSERT INTO sync_outbox (entity, key) SELECT 'block', id FROM blocks WHERE true
+             ON CONFLICT DO NOTHING",
+            "INSERT INTO sync_outbox (entity, key)
+             SELECT 'property', json_array(block_id, key) FROM properties WHERE true
+             ON CONFLICT DO NOTHING",
+            "INSERT INTO sync_outbox (entity, key) SELECT 'tag', id FROM tags WHERE true
+             ON CONFLICT DO NOTHING",
+            "INSERT INTO sync_outbox (entity, key)
+             SELECT 'block_tag', json_array(block_id, tag_id) FROM block_tags WHERE true
+             ON CONFLICT DO NOTHING",
+            "INSERT INTO sync_outbox (entity, key)
+             SELECT 'link', json_array(source_block, target_block) FROM links WHERE true
+             ON CONFLICT DO NOTHING",
+            "INSERT INTO sync_outbox (entity, key) SELECT 'doc', block_id FROM doc_contents
+             WHERE true ON CONFLICT DO NOTHING",
+        ] {
+            sqlx::query(requeue).execute(&mut *transaction).await?;
         }
         sqlx::query(
             "INSERT INTO sync_cursor (id, server, seq) VALUES (1, ?, 0)
              ON CONFLICT (id) DO UPDATE SET server = excluded.server, seq = 0",
         )
-        .bind(identity)
+        .bind(identity(instance, user))
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
-        Ok(reset)
+        Ok(())
     }
 
     /// Where the last pull stopped, for this server. Another server starts from zero.

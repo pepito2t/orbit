@@ -22,6 +22,21 @@ describe("connection guides", () => {
     }
   });
 
+  it("renders several copy chips and copies the one clicked", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(() => <GuideDialog />);
+    openGuide("orbit");
+    expect(await screen.findByText("An OAuth App on GitHub")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy Homepage URL" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost"));
+    expect(screen.getAllByRole("button", { name: /^Copy / })).toHaveLength(3);
+    expect(screen.getAllByText("Copied")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Application name" }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("Orbit"));
+    expect(screen.getAllByText("Copied")).toHaveLength(1);
+  });
+
   it("walks through the steps with the arrows, opens links in the browser and copies", async () => {
     const opened: string[] = [];
     mockIPC((command, args) => {
@@ -42,13 +57,13 @@ describe("connection guides", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: /Next/ }), { key: "ArrowRight" });
     fireEvent.click(screen.getByRole("tab", { name: /Step 4/ }));
     expect(await screen.findByText("Add the permissions")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Copy both addresses/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Copy Scopes/ }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
         "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar",
       ),
     );
-    expect(await screen.findByRole("button", { name: /Copied/ })).toBeTruthy();
+    expect(await screen.findByText("Copied")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: /Step 9/ }));
     fireEvent.click(await screen.findByRole("button", { name: /Let's go/ }));

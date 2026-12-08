@@ -784,3 +784,71 @@ async fn a_doc_save_based_on_an_old_version_is_refused() {
     let saved = store.docs().get(doc.id).await.unwrap().unwrap();
     assert_eq!(saved.markdown, "two");
 }
+
+#[tokio::test]
+async fn another_user_of_the_same_server_gets_nothing_until_the_person_chooses() {
+    use orbit_store::sync::SessionStart;
+    let (a, _, mut server) = devices().await;
+    let local = a.sync();
+    assert_eq!(
+        local.begin_session("db", "alice").await.unwrap(),
+        SessionStart::Continue
+    );
+    new_block(&a, BlockKind::Task, "Private").await;
+    sync(&a, &mut server).await;
+    // The test helper keeps its cursor under "test": put it back where the engine keeps it.
+    local.set_cursor("db/alice", 7).await.unwrap();
+    assert_eq!(local.pending_count().await.unwrap(), 0);
+
+    assert_eq!(
+        local.begin_session("db", "bob").await.unwrap(),
+        SessionStart::OtherUser
+    );
+    assert_eq!(
+        local.pending_count().await.unwrap(),
+        0,
+        "nothing queued for bob"
+    );
+    assert_eq!(
+        local.begin_session("db", "bob").await.unwrap(),
+        SessionStart::OtherUser,
+        "still waiting at the next round"
+    );
+    assert_eq!(
+        local.begin_session("db", "alice").await.unwrap(),
+        SessionStart::Continue
+    );
+    assert_eq!(
+        local.cursor("db/alice").await.unwrap(),
+        7,
+        "alice's place kept"
+    );
+
+    local.start_over("db", "bob").await.unwrap();
+    assert!(
+        local.pending_count().await.unwrap() > 0,
+        "chosen: sent to bob"
+    );
+    assert_eq!(
+        local.begin_session("db", "bob").await.unwrap(),
+        SessionStart::Continue
+    );
+}
+
+#[tokio::test]
+async fn another_server_database_starts_over() {
+    use orbit_store::sync::SessionStart;
+    let (a, _, mut server) = devices().await;
+    a.sync().begin_session("db", "alice").await.unwrap();
+    new_block(&a, BlockKind::Task, "Plan").await;
+    sync(&a, &mut server).await;
+    a.sync().set_cursor("db/alice", 7).await.unwrap();
+    assert_eq!(a.sync().pending_count().await.unwrap(), 0);
+
+    assert_eq!(
+        a.sync().begin_session("other-db", "alice").await.unwrap(),
+        SessionStart::Reset
+    );
+    assert!(a.sync().pending_count().await.unwrap() > 0);
+    assert_eq!(a.sync().cursor("other-db/alice").await.unwrap(), 0);
+}

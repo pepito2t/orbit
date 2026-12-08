@@ -40,6 +40,9 @@ pub struct SyncStatus {
     pub last_error: Option<String>,
     #[specta(type = f64)]
     pub pending: i64,
+    /// Signed in as this other user of the same server: sync waits for the person to choose
+    /// between sending them this workspace and keeping it on this device.
+    pub other_user: Option<String>,
 }
 
 /// One refresh token per server: a token is never sent to another one.
@@ -88,6 +91,14 @@ impl SyncState {
                     .ok();
             }
             status.last_error = error;
+            status.other_user = None;
+        }
+    }
+
+    fn wait_for_choice(&self, login: String) {
+        if let Ok(mut status) = self.status.lock() {
+            status.last_error = None;
+            status.other_user = Some(login);
         }
     }
 }
@@ -98,6 +109,7 @@ fn sentence(error: &SyncError) -> String {
         SyncError::Network(_) => "Sync server unreachable.".into(),
         SyncError::Protocol(_) => "Unexpected server response.".into(),
         SyncError::Store(_) => "Local error during sync.".into(),
+        SyncError::OtherUser(_) => "Signed in as another GitHub account.".into(),
     }
 }
 
@@ -214,6 +226,7 @@ pub fn start(app: &AppHandle) {
                             }
                         }
                     }
+                    Err(SyncError::OtherUser(login)) => state.wait_for_choice(login),
                     Err(error) => {
                         tracing::warn!(%error, "sync failed");
                         state.record(Some(sentence(&error)));
@@ -294,6 +307,30 @@ pub async fn set_sync_url(
     }
     state.set_session(None);
     store.set_setting(SETTING, &SyncSetting { url }).await?;
+    kick();
+    Ok(())
+}
+
+/// The person's answer when signed in as another user of the server: this device's workspace
+/// is sent to that account. The account is the live session's, never one the page names.
+#[tauri::command]
+#[specta::specta]
+pub async fn upload_workspace_to_account(
+    store: State<'_, Store>,
+    state: State<'_, SyncState>,
+) -> Result<(), CommandError> {
+    let setting: SyncSetting = store.setting(SETTING).await?;
+    let session = setting
+        .url
+        .and_then(|url| state.session(&url))
+        .ok_or(CommandError::NotFound)?;
+    store
+        .sync()
+        .start_over(&session.instance, &session.user.id)
+        .await?;
+    if let Ok(mut status) = state.status.lock() {
+        status.other_user = None;
+    }
     kick();
     Ok(())
 }

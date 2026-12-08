@@ -2,11 +2,10 @@ import Copy from "lucide-solid/icons/copy";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 import { ready } from "./blocks";
 
 const card = "rounded-lg border border-border bg-bg p-4";
-const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 export function CopyBlock(props: { label: string; text: string }): JSX.Element {
   const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");

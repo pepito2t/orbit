@@ -343,6 +343,28 @@ fn discards_tracked_and_untracked_changes_but_keeps_the_index() {
 }
 
 #[test]
+fn paths_with_glob_characters_only_touch_that_file() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    std::fs::write(dir.join("a[1].txt"), "bracket\n").unwrap();
+    std::fs::write(dir.join("a1.txt"), "plain\n").unwrap();
+    git.stage(&["a[1].txt"]).unwrap();
+    let staged: Vec<_> = git
+        .status()
+        .unwrap()
+        .files
+        .into_iter()
+        .filter(|file| file.staged.is_some())
+        .map(|file| file.path)
+        .collect();
+    assert_eq!(staged, ["a[1].txt"]);
+    git.unstage(&["a[1].txt"]).unwrap();
+    git.discard(&["a[1].txt"]).unwrap();
+    assert!(!dir.join("a[1].txt").exists());
+    assert!(dir.join("a1.txt").exists());
+}
+
+#[test]
 fn stashes_push_apply_pop_and_drop() {
     let dir = repo();
     let git = Repo::open(&dir).unwrap();

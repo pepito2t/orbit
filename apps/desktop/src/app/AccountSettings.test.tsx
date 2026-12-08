@@ -29,4 +29,34 @@ describe("AccountSettings", () => {
     await waitFor(() => expect(url).toBe("https://sync.example.ch"));
     expect(await screen.findByText(/3 pending/)).toBeTruthy();
   });
+
+  it("waits for a choice before sending this workspace to another account", async () => {
+    const calls: string[] = [];
+    let otherUser: string | null = "bob";
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "current_user") {
+        return { github_id: 7, login: "bob", name: null, email: null, avatar: null };
+      }
+      if (command === "sync_status") {
+        return {
+          url: "https://sync.example.ch",
+          last_sync_at: null,
+          last_error: null,
+          pending: 0,
+          other_user: otherUser,
+        };
+      }
+      if (command === "upload_workspace_to_account") otherUser = null;
+      return null;
+    });
+    render(() => <AccountSettings />);
+    expect(await screen.findByText(/Signed in as @bob, but this device last synced/)).toBeTruthy();
+    expect(screen.getByText("Paused.")).toBeTruthy();
+    expect(calls).not.toContain("upload_workspace_to_account");
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload this device's workspace to @bob" }));
+    await waitFor(() => expect(calls).toContain("upload_workspace_to_account"));
+    await waitFor(() => expect(screen.queryByText(/Signed in as @bob/)).toBeNull());
+  });
 });

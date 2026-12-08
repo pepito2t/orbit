@@ -23,9 +23,10 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { dataVersion, loadState, ready } from "./blocks";
+import { localDay } from "./calendar";
 import { type ModuleId, navigate } from "./layout";
 import { notificationActions, openAgent } from "./notification-actions";
-import { dueReminders, localDate } from "./reminders";
+import { dueReminders } from "./reminders";
 import {
   bumpNotifications,
   dismissToast,
@@ -48,7 +49,10 @@ export function useReminders(): void {
   const check = async () => {
     try {
       const now = new Date();
-      await commands.setUtcOffset(-now.getTimezoneOffset());
+      await commands.setUtcOffset(
+        -now.getTimezoneOffset(),
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      );
       const [tasks, settings] = await Promise.all([
         commands.listTaskSummaries(),
         commands.notificationSettings(),
@@ -60,7 +64,7 @@ export function useReminders(): void {
         // Fired: the task no longer shows a reminder, and the next check skips it.
         await commands.setTaskReminder(task.id, null);
       }
-      if (due.today.length > 0) await commands.notifyDueToday(localDate(now), due.today);
+      if (due.today.length > 0) await commands.notifyDueToday(localDay(now), due.today);
     } catch (error) {
       console.warn("reminder check failed", error);
     }
