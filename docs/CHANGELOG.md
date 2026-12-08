@@ -1,5 +1,18 @@
 # Changelog
 
+## Web apps: Slack, Discord or any site in the rail
+
+Try it:
+
+1. Settings › Apps › Web apps: "Add Slack", "Add Discord", or type any address under "Add a site" (the name is optional). Each one gets its site's icon in the rail, below the modules; reorder or remove them with the arrows and the cross.
+2. Click its icon (or `⌘K`, "Go to Slack"): the site opens in the main area, signed out the first time. Sign in once: Orbit remembers it after a restart, separately for each site.
+3. Go to Mail and come back: the site is where you left it, it was only hidden. It also works in a split (`⌘\`).
+4. While a site has the keyboard on macOS, `⌘K`, `⌘J` and `⌘,` still open the palette, the agent and Settings.
+5. When the site's title shows unread messages ("(3) …" or "• …"), its rail icon gets a badge, hidden while you look at it.
+6. A link to another site opens in your browser; Google, Apple and Microsoft sign-in popups stay in Orbit. Removing a site signs you out of it and deletes what it stored.
+
+Sites never reach Orbit's commands or data. On Windows and Linux, Orbit's shortcuts don't work while a site has the keyboard (ADR 0027).
+
 ## Notifications: per-kind rules, badges, reminders, quiet hours
 
 Try it:
