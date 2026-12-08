@@ -2,8 +2,8 @@ name: Release
 
 # A tag vX.Y.Z builds Orbit for macOS (universal), Windows and Linux, publishes the GitHub
 # Release with the in-app updater's latest.json, then updates the Homebrew cask. Never on
-# pull_request: the Linux build runs on the self-hosted runner. Last, it retakes the README
-# screenshots (readme-assets release). See docs/RELEASING.md.
+# pull_request: it uses the signing secrets. Last, it retakes the README screenshots
+# (readme-assets release). See docs/RELEASING.md.
 on:
   push:
     tags: ["v*"]
@@ -84,7 +84,7 @@ jobs:
             rust-targets: ""
             args: --bundles nsis
           - platform: linux
-            runner: '["self-hosted", "hepaistos"]'
+            runner: '"ubuntu-22.04"'
             rust-targets: ""
             args: --bundles appimage,deb
     name: build (${{ matrix.platform }})

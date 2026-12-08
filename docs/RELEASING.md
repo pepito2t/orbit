@@ -7,7 +7,7 @@ A `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
 | `prepare` | `ubuntu-latest` | checks that the tag matches the `tauri.conf.json` version, creates the draft Release |
 | `build (macos)` | `macos-latest` | `Orbit_X.Y.Z_universal.dmg` (Apple Silicon + Intel), ad-hoc signed, not notarized |
 | `build (windows)` | `windows-latest` | `Orbit_X.Y.Z_x64-setup.exe` (NSIS) |
-| `build (linux)` | `hepaistos` | `.AppImage` and `.deb` |
+| `build (linux)` | `ubuntu-22.04` | `.AppImage` and `.deb` |
 | `publish` | `ubuntu-latest` | checks that `latest.json` lists the 4 platforms, publishes the Release |
 | `homebrew` | `ubuntu-latest` | updates `Casks/orbit.rb` in `pepito2t/homebrew-tap` |
 | `readme-screens` | `ubuntu-latest` | regenerates the README screenshots (`pnpm screenshots`) and uploads them to the `readme-assets` release |
@@ -44,7 +44,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # paste the token
    ```
 
-4. The `hepaistos` runner must stay reserved for this repository. No workflow triggers on `pull_request`: a PR from a fork cannot run code on it.
+4. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets.
 
 ## Updates
 

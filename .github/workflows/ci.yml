@@ -1,10 +1,11 @@
 name: CI
 
-# The repository is public and lint/test/build run on a self-hosted runner: never trigger on
-# pull_request(_target), or a fork could run code there.
+# Every job runs on GitHub-hosted runners, so pull requests from forks are safe to check
+# (read-only token, no secrets). Never use pull_request_target here.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +17,7 @@ permissions:
 
 jobs:
   lint:
-    runs-on: [self-hosted, hepaistos]
+    runs-on: ubuntu-22.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -30,9 +31,8 @@ jobs:
           git diff --exit-code apps/desktop/src/bindings.ts
 
   test-build:
-    # One self-hosted runner: it builds for its own OS (no macOS/Windows matrix).
     needs: lint
-    runs-on: [self-hosted, hepaistos]
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5

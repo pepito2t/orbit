@@ -8,7 +8,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Node first: the self-hosted runner has none, and pnpm's installer needs it.
+    # Node first: pnpm's installer needs it.
     - uses: actions/setup-node@v5
       with:
         node-version: 22

@@ -5,8 +5,8 @@
 
 ## Decisions
 
-- **Distribution**: GitHub Releases, built by `tauri-apps/tauri-action` on a `vX.Y.Z` tag. Universal macOS (`.dmg`), Windows (NSIS), Linux (AppImage, `.deb`). macOS and Windows on GitHub runners (free, public repo), Linux on the self-hosted runner.
-- **No trigger on `pull_request`**: the repo is public and the self-hosted runner would execute a fork's code.
+- **Distribution**: GitHub Releases, built by `tauri-apps/tauri-action` on a `vX.Y.Z` tag. Universal macOS (`.dmg`), Windows (NSIS), Linux (AppImage, `.deb`). All three on GitHub-hosted runners (free for a public repo); Linux on `ubuntu-22.04` so the AppImage runs on older glibc.
+- **No trigger on `pull_request` for releases**: the signing secrets must never be reachable from a fork. CI itself checks pull requests on GitHub-hosted runners.
 - **In-app updates**: `tauri-plugin-updater` (verifies each package's minisign signature with the public key in `tauri.conf.json`) and `tauri-plugin-process` (restart after installation), with their JS packages. Four dependencies, a single function: this is Tauri's official mechanism, with no lighter alternative that verifies signatures.
 - **Source of truth**: `latest.json` of the latest Release. The Release stays a draft until the three platforms are in it, so that `releases/latest` never points to an incomplete version.
 - **Permissions**: updater and restart for the main window only, not for the detached agent.
