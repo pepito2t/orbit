@@ -431,10 +431,11 @@ fn an_edit_keeps_what_the_form_does_not_cover() {
         "X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC",
         "BEGIN:VTIMEZONE",
         "RRULE:FREQ=WEEKLY;COUNT=6",
-        "EXDATE;TZID=Europe/Zurich:20261214T100000",
+        "EXDATE;TZID=Europe/Zurich:20261214T090000",
         "ATTENDEE;CN=Me;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:me@example.com",
         "TRIGGER:-PT15M",
-        "RECURRENCE-ID;TZID=Europe/Zurich:20261221T100000",
+        "RECURRENCE-ID;TZID=Europe/Zurich:20261221T090000",
+        "DTSTART;TZID=Europe/Zurich:20261221T140000",
         "DTSTART;TZID=Europe/Zurich:20261207T090000",
     ] {
         assert!(edited.contains(kept), "{kept} lost:\n{edited}");
@@ -507,6 +508,163 @@ fn occurrences_are_changed_by_override_and_removed_by_exdate() {
         !without_override.contains("Standup late"),
         "the override goes with it"
     );
+}
+
+fn ids_and_starts(
+    ics: &str,
+    from: time::OffsetDateTime,
+    to: time::OffsetDateTime,
+) -> Vec<(String, When, String)> {
+    let mut events = ical::events_in(ics, "/s.ics", &[], from, to).unwrap();
+    events.sort_by_key(|e| e.id.clone());
+    events
+        .into_iter()
+        .map(|e| (e.id, e.start, e.title))
+        .collect()
+}
+
+#[test]
+fn moving_a_series_moves_its_exceptions_with_it() {
+    let author = Author {
+        email: "boss@example.com",
+        notify: false,
+    };
+    let now = datetime!(2026-12-08 10:00 UTC);
+    let (from, to) = (
+        datetime!(2026-12-01 00:00 UTC),
+        datetime!(2027-02-01 00:00 UTC),
+    );
+    let mut renamed = input("Standup renamed");
+    renamed.start = When::At(datetime!(2026-12-28 09:00 UTC));
+    renamed.end = When::At(datetime!(2026-12-28 09:30 UTC));
+    let with_rename = ical::edit_resource(
+        SERIES,
+        Target::Occurrence("20261228T090000Z"),
+        &renamed,
+        &author,
+        now,
+    )
+    .unwrap();
+
+    let mut later = input("Standup");
+    later.start = When::At(datetime!(2026-12-07 10:00 UTC));
+    later.end = When::At(datetime!(2026-12-07 10:30 UTC));
+    later.time_zone = Some("Europe/Zurich".into());
+    let moved = ical::edit_resource(&with_rename, Target::Whole, &later, &author, now).unwrap();
+    let at = |id: &str, start: time::OffsetDateTime, title: &str| {
+        (format!("/s.ics#{id}"), When::At(start), title.to_owned())
+    };
+    assert_eq!(
+        ids_and_starts(&moved, from, to),
+        [
+            at(
+                "20261207T100000Z",
+                datetime!(2026-12-07 10:00 UTC),
+                "Standup"
+            ),
+            at(
+                "20261221T100000Z",
+                datetime!(2026-12-21 13:00 UTC),
+                "Standup (moved)"
+            ),
+            at(
+                "20261228T100000Z",
+                datetime!(2026-12-28 10:00 UTC),
+                "Standup renamed"
+            ),
+            at(
+                "20270104T100000Z",
+                datetime!(2027-01-04 10:00 UTC),
+                "Standup"
+            ),
+            at(
+                "20270111T100000Z",
+                datetime!(2027-01-11 10:00 UTC),
+                "Standup"
+            ),
+        ],
+        "the 14th stays cancelled, the moved 21st shows once, the renamed 28th follows:\n{moved}"
+    );
+
+    let mut shorter = later.clone();
+    shorter.recurrence = Some(vec!["RRULE:FREQ=WEEKLY;COUNT=2".into()]);
+    let cut = ical::edit_resource(&moved, Target::Whole, &shorter, &author, now).unwrap();
+    assert_eq!(
+        ids_and_starts(&cut, from, to),
+        [at(
+            "20261207T100000Z",
+            datetime!(2026-12-07 10:00 UTC),
+            "Standup"
+        )]
+    );
+    assert!(
+        cut.contains("EXDATE;TZID=Europe/Zurich:20261214T110000"),
+        "{cut}"
+    );
+    assert!(
+        !cut.contains("RECURRENCE-ID"),
+        "overrides beyond the rule go:\n{cut}"
+    );
+}
+
+#[test]
+fn a_series_moved_across_a_dst_change_keeps_its_wall_clock_exceptions() {
+    let spring = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:s\r\n\
+DTSTART;TZID=Europe/Zurich:20270322T100000\r\nDTEND;TZID=Europe/Zurich:20270322T103000\r\n\
+RRULE:FREQ=WEEKLY;COUNT=4\r\nEXDATE:20270405T080000Z\r\nSUMMARY:Weekly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let author = Author {
+        email: "me@example.com",
+        notify: false,
+    };
+    let mut a_week_later = input("Weekly");
+    a_week_later.start = When::At(datetime!(2027-03-29 08:00 UTC));
+    a_week_later.end = When::At(datetime!(2027-03-29 08:30 UTC));
+    a_week_later.time_zone = Some("Europe/Zurich".into());
+    let moved = ical::edit_resource(
+        spring,
+        Target::Whole,
+        &a_week_later,
+        &author,
+        datetime!(2027-03-01 10:00 UTC),
+    )
+    .unwrap();
+    assert!(moved.contains("EXDATE:20270412T080000Z"), "{moved}");
+    let starts: Vec<When> = ids_and_starts(
+        &moved,
+        datetime!(2027-03-01 00:00 UTC),
+        datetime!(2027-05-01 00:00 UTC),
+    )
+    .into_iter()
+    .map(|(_, start, _)| start)
+    .collect();
+    assert_eq!(
+        starts,
+        [
+            When::At(datetime!(2027-03-29 08:00 UTC)),
+            When::At(datetime!(2027-04-05 08:00 UTC)),
+            When::At(datetime!(2027-04-19 08:00 UTC)),
+        ]
+    );
+}
+
+#[test]
+fn answering_one_occurrence_works_when_the_resource_holds_only_it() {
+    let only = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:standup\r\n\
+RECURRENCE-ID;TZID=Europe/Zurich:20261221T100000\r\n\
+DTSTART;TZID=Europe/Zurich:20261221T100000\r\nDTEND;TZID=Europe/Zurich:20261221T103000\r\n\
+SUMMARY:Standup\r\nORGANIZER:mailto:boss@example.com\r\n\
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:me@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let answered = ical::set_response(
+        only,
+        Target::Occurrence("20261221T090000Z"),
+        &["me@example.com".to_owned()],
+        "accepted",
+        datetime!(2026-12-08 10:00 UTC),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(answered.contains("ATTENDEE;PARTSTAT=ACCEPTED:mailto:me@example.com"));
+    assert_eq!(answered.matches("BEGIN:VEVENT").count(), 1);
 }
 
 #[test]
