@@ -4,13 +4,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tauri::webview::{
-    NewWindowResponse, PermissionKind, PermissionResponse, Webview, WebviewBuilder,
-};
+use tauri::webview::{NewWindowResponse, PermissionResponse, Webview, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl};
 use tauri_plugin_opener::OpenerExt;
 
-use super::rules::{self, Unread};
+use super::rules::{self, NewWindow, Unread};
 use super::{WebApp, WebAppBounds, WebAppUnread};
 use crate::error::CommandError;
 
@@ -116,6 +114,17 @@ fn open_outside(app: &AppHandle, target: &Url) {
     }
 }
 
+/// A site link meant for a new window, shown in the web app's own webview instead.
+fn navigate_later(app: &AppHandle, id: &str, target: Url) {
+    let (app, id) = (app.clone(), id.to_owned());
+    // Not from inside the webview's own callback: on the main thread that would re-enter it.
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = go_to(&app, &id, target) {
+            tracing::warn!(?error, "cannot show a web app link in its webview");
+        }
+    });
+}
+
 fn record_title(app: &AppHandle, id: &str, title: &str) {
     let changed = app
         .state::<WebAppState>()
@@ -137,8 +146,7 @@ fn isolate(
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         let _ = app;
-        let profile = uuid::Uuid::parse_str(id).map_err(CommandError::internal)?;
-        Ok(builder.profile_identifier(*profile.as_bytes()))
+        Ok(builder.profile_identifier(*profile(id)?.as_bytes()))
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -149,7 +157,14 @@ fn isolate(
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn data_directory(app: &AppHandle, id: &str) -> Result<std::path::PathBuf, CommandError> {
     let root = app.path().app_data_dir().map_err(CommandError::internal)?;
-    Ok(root.join("web-apps").join(id))
+    Ok(root
+        .join("web-apps")
+        .join(profile(id)?.hyphenated().to_string()))
+}
+
+/// A web app's id names its storage, so it must be a UUID, never a path.
+fn profile(id: &str) -> Result<uuid::Uuid, CommandError> {
+    uuid::Uuid::parse_str(id).map_err(CommandError::internal)
 }
 
 pub(crate) fn create(
@@ -162,11 +177,11 @@ pub(crate) fn create(
         .remove(&web_app.id)
         .unwrap_or_else(|| site.clone());
     let window = app.get_window("main").ok_or(CommandError::NotFound)?;
-    let media = rules::grants_media(&site);
     let (titles, navigations, windows) = (app.clone(), app.clone(), app.clone());
-    let id = web_app.id.clone();
+    let (id, opener_id) = (web_app.id.clone(), web_app.id.clone());
     let opener = site.clone();
     let app_origin = app.config().build.dev_url.clone();
+    let opener_origin = app_origin.clone();
     let builder = WebviewBuilder::new(label(&web_app.id), WebviewUrl::External(start))
         .on_document_title_changed(move |_, title| record_title(&titles, &id, &title))
         .on_navigation(move |target| {
@@ -177,22 +192,24 @@ pub(crate) fn create(
             allowed
         })
         .on_new_window(move |target, _| {
-            if rules::opens_inside(&opener, &target) {
-                return NewWindowResponse::Allow;
+            match rules::new_window(&opener, &target, opener_origin.as_ref()) {
+                NewWindow::Popup => return NewWindowResponse::Allow,
+                NewWindow::Navigate => navigate_later(&windows, &opener_id, target),
+                NewWindow::Outside => open_outside(&windows, &target),
             }
-            open_outside(&windows, &target);
             NewWindowResponse::Deny
         })
-        // Without a handler, wry grants every page the camera and microphone on macOS.
-        .on_permission_request(move |_, kind| match kind {
-            PermissionKind::Camera
-            | PermissionKind::Microphone
-            | PermissionKind::DisplayCapture
-                if media =>
+        // Without a handler, wry grants every page the camera and microphone on macOS. Asked
+        // per request: the Meet web app may since have gone to another page.
+        .on_permission_request(|view, kind| {
+            if view
+                .url()
+                .is_ok_and(|page| rules::grants_media(kind, &page))
             {
                 PermissionResponse::Allow
+            } else {
+                PermissionResponse::Default
             }
-            _ => PermissionResponse::Default,
         })
         // Files dropped on a site go to the site (an upload), never to Orbit's trusted paths.
         .disable_drag_drop_handler();
@@ -254,8 +271,7 @@ pub(crate) async fn forget(app: &AppHandle, id: &str) {
 async fn remove_data(app: &AppHandle, id: &str) -> Result<(), CommandError> {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
-        let profile = uuid::Uuid::parse_str(id).map_err(CommandError::internal)?;
-        app.remove_profile(*profile.as_bytes())
+        app.remove_profile(*profile(id)?.as_bytes())
             .await
             .map_err(CommandError::internal)
     }
@@ -289,6 +305,21 @@ mod tests {
         assert!(state.set_unread("a", None));
         assert!(!state.set_unread("a", None));
         assert!(state.unread().is_empty());
+    }
+
+    #[test]
+    fn storage_is_named_by_a_uuid_never_a_path() {
+        let id = "0190f5a2-7c1e-7d3a-9b2f-3c4d5e6f7a8b";
+        assert_eq!(profile(id).unwrap().hyphenated().to_string(), id);
+        for bad in [
+            "../../.ssh",
+            "..",
+            "/etc",
+            "",
+            "0190f5a2-7c1e-7d3a-9b2f-3c4d5e6f7a8b/..",
+        ] {
+            assert!(profile(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

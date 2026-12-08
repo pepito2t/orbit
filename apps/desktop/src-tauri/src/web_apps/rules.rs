@@ -1,5 +1,6 @@
 //! What a web app may do, decided from URLs and titles alone (no I/O, unit tested).
 
+use tauri::webview::PermissionKind;
 use tauri::Url;
 
 /// Sign-in pages that open as popups (OAuth) and must stay inside the site's webview.
@@ -72,21 +73,39 @@ pub(crate) fn is_meet(url: &Url) -> bool {
 
 pub(crate) const MEET_HOST: &str = "meet.google.com";
 
-/// Camera and microphone go to Meet without asking twice (the OS still asks once for Orbit);
-/// other sites get the webview's own prompt.
-pub(crate) fn grants_media(site: &Url) -> bool {
-    is_meet(site)
+/// Camera, microphone and screen go to the page on screen only while it is Meet, without
+/// asking twice (the OS still asks once for Orbit); anything else gets the webview's own prompt.
+// shortcut: judged on the top page, not the frame asking; fine while only Meet is granted.
+pub(crate) fn grants_media(kind: PermissionKind, page: &Url) -> bool {
+    matches!(
+        kind,
+        PermissionKind::Camera | PermissionKind::Microphone | PermissionKind::DisplayCapture
+    ) && is_meet(page)
 }
 
-/// A new window (link with `target=_blank`, `window.open`) stays in Orbit only when it is the
-/// site itself, a sign-in popup or a blank page the site fills; anything else goes to the browser.
-pub(crate) fn opens_inside(app: &Url, target: &Url) -> bool {
-    target.as_str() == "about:blank"
-        || (matches!(target.scheme(), "https" | "http")
-            && (same_site(app, target)
-                || target
-                    .host_str()
-                    .is_some_and(|host| SIGN_IN_HOSTS.contains(&host))))
+/// What becomes of a new window (link with `target=_blank`, `window.open`).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum NewWindow {
+    /// A sign-in popup (OAuth): it must stay a popup to answer its opener.
+    Popup,
+    /// The site itself: shown in the web app's own webview, under its navigation rules.
+    Navigate,
+    /// Anything else: the user's browser (or nowhere, for schemes it can't take).
+    Outside,
+}
+
+pub(crate) fn new_window(app: &Url, target: &Url, app_origin: Option<&Url>) -> NewWindow {
+    let web = target.scheme() == "https" || target.scheme() == "http";
+    let sign_in = target
+        .host_str()
+        .is_some_and(|host| SIGN_IN_HOSTS.contains(&host));
+    if web && sign_in && target.scheme() == "https" {
+        NewWindow::Popup
+    } else if web && same_site(app, target) && navigation_allowed(target, app_origin) {
+        NewWindow::Navigate
+    } else {
+        NewWindow::Outside
+    }
 }
 
 /// Where Orbit's own page is served on Windows: a site landing there would count as local.
@@ -224,19 +243,57 @@ mod tests {
     }
 
     #[test]
-    fn only_the_site_sign_in_and_blank_popups_stay_inside() {
+    fn only_sign_in_popups_open_as_windows() {
         let discord = url("https://discord.com/app");
-        assert!(opens_inside(
-            &discord,
-            &url("https://discord.com/channels/1")
-        ));
-        assert!(opens_inside(&discord, &url("about:blank")));
-        assert!(opens_inside(
-            &discord,
-            &url("https://accounts.google.com/o/oauth2")
-        ));
-        assert!(!opens_inside(&discord, &url("https://github.com/orbit")));
-        assert!(!opens_inside(&discord, &url("mailto:a@b.c")));
+        let dev = url("http://localhost:1420");
+        let decide = |target: &str| new_window(&discord, &url(target), Some(&dev));
+        assert_eq!(
+            decide("https://accounts.google.com/o/oauth2"),
+            NewWindow::Popup
+        );
+        assert_eq!(
+            decide("http://accounts.google.com/o/oauth2"),
+            NewWindow::Outside
+        );
+        assert_eq!(
+            decide("https://discord.com/channels/1"),
+            NewWindow::Navigate
+        );
+        assert_eq!(decide("https://cdn.discord.com/x.png"), NewWindow::Navigate);
+        for outside in [
+            "about:blank",
+            "https://github.com/orbit",
+            "mailto:a@b.c",
+            "data:text/html,hi",
+            "javascript:alert(1)",
+        ] {
+            assert_eq!(decide(outside), NewWindow::Outside, "{outside}");
+        }
+        let local = url("http://localhost:3000/");
+        assert_eq!(
+            new_window(&local, &url("http://localhost:1420/"), Some(&dev)),
+            NewWindow::Outside,
+            "never Orbit's own page"
+        );
+    }
+
+    #[test]
+    fn only_meet_on_screen_gets_camera_microphone_and_screen() {
+        let meet = url("https://meet.google.com/abc-defg-hij");
+        for kind in [
+            PermissionKind::Camera,
+            PermissionKind::Microphone,
+            PermissionKind::DisplayCapture,
+        ] {
+            assert!(grants_media(kind, &meet));
+            assert!(!grants_media(kind, &url("https://accounts.google.com/x")));
+            assert!(!grants_media(
+                kind,
+                &url("https://meet.google.com.evil.io/")
+            ));
+        }
+        assert!(!grants_media(PermissionKind::Geolocation, &meet));
+        assert!(!grants_media(PermissionKind::Notifications, &meet));
     }
 
     #[test]
