@@ -478,6 +478,8 @@ pub struct RefsView {
     /// Local and remote-tracking branches.
     pub branches: Vec<BranchView>,
     pub remotes: Vec<String>,
+    /// What the remotes point to on a forge (`owner/name`): the repo's PRs and issues.
+    pub forge_repos: Vec<String>,
     pub tags: Vec<TagView>,
     pub stashes: Vec<StashView>,
 }
@@ -486,10 +488,11 @@ pub struct RefsView {
 #[specta::specta]
 pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView, CommandError> {
     let path = registered(&store, &repo).await?;
-    let (branches, remotes, tags, stashes) = with_repo(path, |repo| {
+    let (branches, remotes, forge_repos, tags, stashes) = with_repo(path, |repo| {
         Ok((
             repo.branches()?,
             repo.remotes()?,
+            repo.forge_paths()?,
             repo.tags()?,
             repo.stashes()?,
         ))
@@ -507,6 +510,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
             })
             .collect(),
         remotes,
+        forge_repos,
         tags: tags
             .into_iter()
             .map(|tag| TagView {

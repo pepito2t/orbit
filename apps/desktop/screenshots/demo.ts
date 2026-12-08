@@ -885,6 +885,7 @@ const REFS: RefsView_Serialize = {
     branch("origin/main", "e7f31b8", { remote: true }),
   ],
   remotes: ["origin"],
+  forge_repos: ["lumen-app/lumen"],
   tags: [
     { name: "v2.0.0-beta.3", commit: `e7f31b8${"0".repeat(33)}`, message: "Beta 3" },
     { name: "v1.9.2", commit: `b8a1c3e${"0".repeat(33)}`, message: "" },

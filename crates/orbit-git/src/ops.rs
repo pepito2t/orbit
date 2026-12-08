@@ -96,6 +96,24 @@ pub(crate) fn check_id(id: &str) -> Result<(), GitError> {
     }
 }
 
+/// The `owner/name` (`group/sub/project` on GitLab) a remote URL points to, as forges name
+/// repositories; nothing for a local path. Credentials in the URL never come out.
+pub fn forge_path(url: &str) -> Option<String> {
+    let path = match url.split_once("://") {
+        Some((_, rest)) => rest.split_once('/')?.1,
+        // scp-like `git@host:owner/name`; a local path has a slash before any colon.
+        None => match url.split_once(':') {
+            Some((host, rest)) if !host.contains('/') => rest,
+            _ => return None,
+        },
+    };
+    let path = path.trim_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let mut parts = path.split('/');
+    let valid = parts.clone().count() >= 2 && parts.all(|part| !part.is_empty());
+    valid.then(|| path.to_owned())
+}
+
 /// `git blame --porcelain`: each commit's details come once, on its first line group.
 pub fn parse_blame(output: &str) -> Vec<BlameLine> {
     let mut details: HashMap<String, (String, i64, String)> = HashMap::new();
@@ -219,6 +237,18 @@ impl Repo {
             .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect())
+    }
+
+    /// What each remote points to on a forge (`owner/name`), once per repository.
+    pub fn forge_paths(&self) -> Result<Vec<String>, GitError> {
+        let mut paths: Vec<String> = self
+            .git(&["remote", "-v"])?
+            .lines()
+            .filter_map(|line| line.split_whitespace().nth(1))
+            .filter_map(forge_path)
+            .collect();
+        paths.dedup();
+        Ok(paths)
     }
 
     /// Throws away the work tree changes of these files: tracked ones go back to the index,
@@ -539,6 +569,27 @@ mod tests {
             "tab\there",
         ] {
             assert!(!valid_ref_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn remote_urls_give_the_forge_path() {
+        for (url, path) in [
+            ("git@github.com:orbit/app.git", Some("orbit/app")),
+            ("https://github.com/orbit/app", Some("orbit/app")),
+            (
+                "https://x:token@github.com/orbit/app.git/",
+                Some("orbit/app"),
+            ),
+            (
+                "ssh://git@gitlab.com:22/ops/infra/deploy.git",
+                Some("ops/infra/deploy"),
+            ),
+            ("/Users/alex/Code/lumen", None),
+            ("../lumen", None),
+            ("https://github.com/orbit", None),
+        ] {
+            assert_eq!(forge_path(url).as_deref(), path, "{url}");
         }
     }
 

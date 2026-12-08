@@ -1341,6 +1341,8 @@ export type RefsView_Deserialize = {
 	/**  Local and remote-tracking branches. */
 	branches: BranchView_Deserialize[],
 	remotes: string[],
+	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
+	forge_repos: string[],
 	tags: TagView[],
 	stashes: StashView[],
 };
@@ -1350,6 +1352,8 @@ export type RefsView_Serialize = {
 	/**  Local and remote-tracking branches. */
 	branches: BranchView_Serialize[],
 	remotes: string[],
+	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
+	forge_repos: string[],
 	tags: TagView[],
 	stashes: StashView[],
 };

@@ -33,6 +33,7 @@ const refs: RefsView = {
     { name: "origin/main", current: false, remote: true, upstream: null, commit: "aaaa111" },
   ],
   remotes: ["origin"],
+  forge_repos: ["orbit/app"],
   tags: [{ name: "v1", commit: "aaaa111", message: "" }],
   stashes: [{ index: 0, message: "On main: wip", at: 0 }],
 };
