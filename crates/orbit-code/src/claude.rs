@@ -235,13 +235,12 @@ pub(crate) async fn run(
         launch.mode,
         approvals.as_ref().map(approval::Server::config),
     )?;
-    let result = drive(launch, &args, prompt, events, stop).await;
-    drop(approvals);
-    result
+    drive(launch, &args, prompt, events, stop, approvals).await
 }
 
 /// Built-in tools that act on the machine: removed from the assistant whatever `--tools` does.
-const MACHINE_TOOLS: &str = "Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent";
+const MACHINE_TOOLS: &str =
+    "Bash,Edit,MultiEdit,Write,NotebookEdit,Read,Glob,Grep,WebFetch,WebSearch,Task,Agent";
 
 /// The arguments for Claude Code as Orbit's chat assistant: no built-in tool, only the MCP
 /// servers of `mcp_config`, the listed `tools` allowed (Orbit asks the user before a write
@@ -289,16 +288,18 @@ pub async fn run_assistant(
     events: mpsc::UnboundedSender<Event>,
     stop: Arc<Notify>,
 ) -> Result<(), CodeError> {
-    drive(launch, args, prompt, events, stop).await
+    drive(launch, args, prompt, events, stop, None).await
 }
 
 /// Starts the CLI with `args`, sends `prompt`, reports until the turn ends or `stop` fires.
+/// `approvals` stops answering once the turn is over, before the CLI winds down.
 async fn drive(
     launch: &Launch,
     args: &[String],
     prompt: &str,
     events: mpsc::UnboundedSender<Event>,
     stop: Arc<Notify>,
+    approvals: Option<approval::Server>,
 ) -> Result<(), CodeError> {
     let mut child = process::spawn(launch, args)?;
     let stderr = process::stderr_tail(
@@ -343,6 +344,7 @@ async fn drive(
     }
     // The turn is over: closing stdin lets the CLI exit, background work included, within bounds.
     drop(stdin);
+    drop(approvals);
     if !stopped {
         stopped = process::wind_down(&mut child, launch.grace).await;
     }

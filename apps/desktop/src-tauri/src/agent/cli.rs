@@ -123,7 +123,7 @@ pub(super) async fn run<R: Runtime>(
         reply.take(tools, history, event).await;
     }
     drop(relay);
-    reply.flush(history);
+    reply.close(history);
     tools.saved(history).await;
     if cancelled {
         return Err("Stopped.".into());
@@ -203,6 +203,8 @@ struct Reply {
     text: String,
     error: Option<String>,
     refused: bool,
+    /// Tool calls still waiting for their result.
+    open: Vec<String>,
 }
 
 impl Reply {
@@ -222,15 +224,15 @@ impl Reply {
                 id, name, input, ..
             }) => {
                 let input = serde_json::from_str(&input).unwrap_or(Value::String(input));
+                self.open.push(id.clone());
                 self.blocks.push(json!({
                     "type": "tool_use", "id": id, "name": tools::short_name(&name), "input": input,
                 }));
             }
             Event::ToolOutput { id, output, error } => {
                 self.flush(history);
-                history.push(json!({ "role": "user", "content": [{
-                    "type": "tool_result", "tool_use_id": id, "content": output, "is_error": error,
-                }] }));
+                self.open.retain(|open| *open != id);
+                history.push(result(&id, &output, error));
                 tools.saved(history).await;
             }
             Event::Item(Item::Error { text, detail }) => self.error = Some(detail.unwrap_or(text)),
@@ -246,6 +248,26 @@ impl Reply {
             history.push(json!({ "role": "assistant", "content": content }));
         }
     }
+
+    /// The end of the turn: a call left without a result (refused, stopped, the CLI gone) gets
+    /// an error one, so neither the chat nor the next turn takes it for done.
+    fn close(&mut self, history: &mut Vec<Value>) {
+        self.flush(history);
+        let why = if self.refused {
+            "Refused by the user: nothing was changed."
+        } else {
+            "Not run: the reply was interrupted."
+        };
+        for id in std::mem::take(&mut self.open) {
+            history.push(result(&id, why, true));
+        }
+    }
+}
+
+fn result(id: &str, output: &str, error: bool) -> Value {
+    json!({ "role": "user", "content": [{
+        "type": "tool_result", "tool_use_id": id, "content": output, "is_error": error,
+    }] })
 }
 
 /// What Claude Code gets: the earlier turns quoted as context (it keeps no history of its own,
@@ -465,6 +487,35 @@ JSON
             !cli.dir.read_dir().unwrap().any(|_| true),
             "the turn's channel files are gone"
         );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_call_left_without_result_is_closed_as_not_run() {
+        let dir = temp();
+        let (app, store, chat) = setup(false).await;
+        let tools = app_tools(&app, &store, chat, false, Arc::new(Notify::new()));
+        let cut = r#"cat <<'JSON'
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_9","name":"mcp__orbit__create_task","input":{"title":"Budget"}}]}}
+JSON
+"#;
+        let cli = cli(&dir, fake_claude(&dir, cut));
+        let mut history = vec![json!({ "role": "user", "content": "Add a task" })];
+        run(&tools, &cli, "s", "", &mut history, &Notify::new())
+            .await
+            .unwrap();
+        let last = history.last().unwrap();
+        assert_eq!(last["content"][0]["tool_use_id"], "toolu_9");
+        assert_eq!(last["content"][0]["is_error"], true);
+        let shown = super::super::entries(&history);
+        let call = shown.iter().find(|entry| entry.role == "tool").unwrap();
+        assert!(
+            call.error && call.text.contains("interrupted"),
+            "{}",
+            call.text
+        );
+        history.push(json!({ "role": "user", "content": "Did it work?" }));
+        assert!(prompt(&history).contains("Result: Not run"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
