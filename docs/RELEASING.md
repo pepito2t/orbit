@@ -44,7 +44,15 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # paste the token
    ```
 
-4. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets.
+4. "Sign in with GitHub": create an OAuth App at <https://github.com/settings/applications/new> (name `Orbit`, homepage and callback `https://github.com/pepito2t/orbit`), then tick **Enable Device Flow**. Only the client ID is needed, no client secret:
+
+   ```bash
+   gh secret set ORBIT_GITHUB_CLIENT_ID -R pepito2t/orbit   # paste the client ID
+   ```
+
+   Without it, release builds ask each user for a client ID on the welcome screen. Google's client is set up in `docs/GOOGLE.md`.
+
+5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets.
 
 ## Updates
 

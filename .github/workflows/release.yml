@@ -105,6 +105,8 @@ jobs:
           # Orbit's Google "Desktop app" client, read at compile time (docs/GOOGLE.md).
           ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
           ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
+          # Orbit's GitHub OAuth App, for "Sign in with GitHub" (docs/RELEASING.md).
+          ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
