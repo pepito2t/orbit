@@ -479,4 +479,13 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Orbit can't reach it, or most of its files are gone. Your docs are safe and nothing is archived; Orbit keeps looking for it.":
     "Orbit ne l'atteint pas, ou la plupart de ses fichiers ont disparu. Tes docs sont en sécurité et rien n'est archivé ; Orbit continue de le chercher.",
   "Couldn't reach the notes folder.": "Impossible d'atteindre le dossier de notes.",
+  "Code copied — paste it on the GitHub page that just opened.":
+    "Code copié : colle-le sur la page GitHub qui vient de s'ouvrir.",
+  "Copy {label}": "Copier {label}",
+  "application name": "nom de l'application",
+  "homepage URL": "URL de la page d'accueil",
+  "callback URL": "URL de rappel",
+  "password name": "nom du mot de passe",
+  "both addresses": "les deux adresses",
+  "the command": "la commande",
 };
