@@ -1,0 +1,1148 @@
+import type {
+  AppInfo,
+  Backlink_Serialize,
+  Block_Serialize,
+  BlockKind,
+  BlockSummary_Serialize,
+  BranchView_Serialize,
+  CalendarAccountView_Serialize,
+  CalendarView_Serialize,
+  ChatView_Serialize,
+  CommitView,
+  Contributor_Serialize,
+  DiffView_Serialize,
+  EventView_Serialize,
+  FeedItem_Serialize,
+  FileView_Serialize,
+  ForgeAccountView_Serialize,
+  MailAccountView_Serialize,
+  MailView_Serialize,
+  NotificationSettings_Serialize,
+  NotificationView_Serialize,
+  OrbitUser_Serialize,
+  Priority,
+  ProviderView_Serialize,
+  RefsView_Serialize,
+  RepoEntry,
+  Skill,
+  StatusView_Serialize,
+  SyncStatus_Serialize,
+  Tag,
+  TaskStatus,
+  ThreadView,
+  Vault,
+} from "../src/bindings";
+import tauriConfig from "../src-tauri/tauri.conf.json";
+
+/** Read once: the capture script freezes the clock, so every relative time is reproducible. */
+const NOW = Date.now();
+const MINUTE = 60_000;
+const ago = (minutes: number): string => new Date(NOW - minutes * MINUTE).toISOString();
+
+/** A local time `days` from today (negative: past), as a Date. */
+function dayAt(days: number, hour: number, minute = 0): Date {
+  const today = new Date(NOW);
+  return new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, hour, minute);
+}
+
+const localDay = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/** Mentions only match lowercase UUIDs, so every block id is one. */
+const uuid = (n: number): string => `5e1d0c2a-7b3f-4c1e-9a6d-${n.toString(16).padStart(12, "0")}`;
+
+const ME = { name: "Alex Morgan", email: "alex@example.com" };
+
+const TAGS: Record<string, Tag> = {
+  launch: { id: uuid(901), name: "launch", color: "#5b8def" },
+  marketing: { id: uuid(902), name: "marketing", color: "#e46fb0" },
+  bug: { id: uuid(903), name: "bug", color: "#e66b5b" },
+  backend: { id: uuid(904), name: "backend", color: "#3db5c7" },
+  design: { id: uuid(905), name: "design", color: "#a77cf0" },
+};
+
+interface DemoBlock {
+  block: Block_Serialize;
+  status: TaskStatus | null;
+  priority: Priority | null;
+  due: string | null;
+  tags: Tag[];
+  in_vault: boolean;
+  unread: boolean;
+}
+
+const blocks: DemoBlock[] = [];
+
+function addBlock(
+  n: number,
+  kind: BlockKind,
+  title: string,
+  minutesAgo: number,
+  extra: Partial<Omit<DemoBlock, "block">> = {},
+): string {
+  const id = uuid(n);
+  blocks.push({
+    block: {
+      id,
+      kind,
+      title,
+      created_at: ago(minutesAgo + 60 * 24 * 6),
+      updated_at: ago(minutesAgo),
+      archived_at: null,
+      done_at: extra.status === "done" ? ago(minutesAgo) : null,
+    },
+    status: null,
+    priority: null,
+    due: null,
+    tags: [],
+    in_vault: false,
+    unread: false,
+    ...extra,
+  });
+  return id;
+}
+
+const due = (days: number): string => localDay(dayAt(days, 12));
+
+const PLAN = addBlock(1, "doc", "Lumen 2.0 launch plan", 2, { unread: true });
+const SYNC_NOTES = addBlock(2, "doc", "Weekly sync — notes", 95);
+const RESEARCH = addBlock(3, "doc", "Onboarding research summary", 60 * 20);
+const PRICING_COPY = addBlock(4, "doc", "Pricing page copy", 60 * 26, { unread: true });
+const ROADMAP = addBlock(5, "doc", "Q1 roadmap", 60 * 50, { in_vault: true });
+addBlock(6, "doc", "Support playbook", 60 * 74, { in_vault: true });
+
+const PRICING_TASK = addBlock(10, "task", "Finalize pricing tiers", 18, {
+  status: "in_progress",
+  priority: "high",
+  due: due(0),
+  tags: [TAGS.launch as Tag],
+  unread: true,
+});
+const DEMO_VIDEO = addBlock(11, "task", "Record product demo video", 140, {
+  status: "todo",
+  priority: "medium",
+  due: due(2),
+  tags: [TAGS.marketing as Tag],
+});
+const RENAME_BUG = addBlock(12, "task", "Fix sync conflict on rename", 35, {
+  status: "in_progress",
+  priority: "urgent",
+  tags: [TAGS.bug as Tag, TAGS.backend as Tag],
+  unread: true,
+});
+const RELEASE_NOTES = addBlock(13, "task", "Write release notes", 60 * 3, {
+  status: "todo",
+  priority: "medium",
+  due: due(3),
+  tags: [TAGS.launch as Tag],
+});
+addBlock(14, "task", "Refresh landing page screenshots", 60 * 22, {
+  status: "todo",
+  priority: "low",
+  tags: [TAGS.marketing as Tag],
+});
+addBlock(15, "task", "Review onboarding emails", 60 * 28, {
+  status: "done",
+  priority: "medium",
+  tags: [TAGS.design as Tag],
+});
+addBlock(16, "task", "Set up status page", 60 * 30, {
+  status: "todo",
+  priority: "medium",
+  due: due(5),
+  tags: [TAGS.backend as Tag],
+});
+addBlock(17, "task", "Migrate analytics to new events", 60 * 5, {
+  status: "in_progress",
+  priority: "medium",
+  tags: [TAGS.backend as Tag],
+});
+addBlock(18, "task", "Draft press kit", 60 * 47, {
+  status: "done",
+  priority: "low",
+  tags: [TAGS.marketing as Tag],
+});
+addBlock(19, "task", "Accessibility audit of Settings", 60 * 8, {
+  status: "todo",
+  priority: "high",
+  due: due(1),
+  tags: [TAGS.design as Tag],
+});
+addBlock(21, "task", "Translate the help center", 60 * 90, {
+  status: "cancelled",
+  priority: "low",
+});
+addBlock(20, "task", "Book a room for the launch meetup", 60 * 70, {
+  status: "done",
+  priority: "low",
+});
+
+const LAUNCH_THREAD = addBlock(30, "mail_thread", "Re: Launch date for Lumen 2.0", 12, {
+  unread: true,
+});
+addBlock(31, "mail_thread", "Design review: onboarding flow", 75, { unread: true });
+addBlock(32, "mail_thread", "Beta feedback: offline mode", 60 * 4);
+addBlock(33, "mail_thread", "Podcast interview request", 60 * 19);
+addBlock(34, "mail_thread", "Contract renewal for Q1", 60 * 27);
+
+const LAUNCH_CHAT = addBlock(40, "agent_chat", "Plan the launch week", 8, { unread: true });
+addBlock(41, "agent_chat", "Summarize beta feedback", 60 * 6);
+
+const PRIYA = addBlock(50, "person", "Priya Shah", 60 * 30);
+addBlock(51, "person", "Daniel Okafor", 60 * 80);
+
+const byId = (id: string): DemoBlock | undefined => blocks.find((entry) => entry.block.id === id);
+const sorted = (): DemoBlock[] =>
+  [...blocks].sort((a, b) => b.block.updated_at.localeCompare(a.block.updated_at));
+const summaryOf = (entry: DemoBlock): BlockSummary_Serialize => ({
+  block: entry.block,
+  status: entry.status,
+  priority: entry.priority,
+  due: entry.due,
+  tags: entry.tags,
+  in_vault: entry.in_vault,
+});
+const link = (id: string): string => `[${byId(id)?.block.title ?? ""}](orbit://block/${id})`;
+
+const DOCS: Record<string, string> = {
+  [PLAN]: `Ship Lumen 2.0 to every workspace in one go, with docs, pricing and support ready on day one. Owner: ${link(PRIYA)}.
+
+## Milestones
+
+- [x] Scope frozen at the ${link(SYNC_NOTES)}
+- [ ] Pricing locked: ${link(PRICING_TASK)}
+- [ ] ${link(RENAME_BUG)} before the beta closes
+- [ ] ${link(RELEASE_NOTES)} and ${link(DEMO_VIDEO)}
+
+## Risks
+
+- **Support load on day one**: two people on the inbox, saved replies ready.
+- **Legacy plan confusion**: email existing customers a week ahead.
+
+## Open questions
+
+> Do we keep the legacy plan for existing customers? Thread: ${link(LAUNCH_THREAD)}
+
+Research backing the new onboarding: ${link(RESEARCH)}.`,
+  [SYNC_NOTES]: `Attendees: Priya, Daniel, Mei, Alex.
+
+- Scope for ${link(PLAN)} is frozen.
+- ${link(RENAME_BUG)} stays the top bug.`,
+  [RESEARCH]: `Twelve interviews, three patterns. People want their first doc to exist before they sign up.`,
+  [PRICING_COPY]: `Three tiers: Solo, Team, Business. Lead with the free trial.`,
+  [ROADMAP]: `Offline mode, shared inboxes, calendar scheduling links.`,
+};
+
+const BACKLINKS: Record<string, Backlink_Serialize[]> = {
+  [PLAN]: [
+    {
+      source: (byId(SYNC_NOTES) as DemoBlock).block,
+      context: "Scope for Lumen 2.0 launch plan is frozen.",
+    },
+    {
+      source: (byId(PRICING_TASK) as DemoBlock).block,
+      context: "Tiers must match the Lumen 2.0 launch plan before Friday.",
+    },
+    {
+      source: (byId(LAUNCH_CHAT) as DemoBlock).block,
+      context: "Read Lumen 2.0 launch plan and this week's calendar.",
+    },
+  ],
+};
+
+const MAIL_ACCOUNT: MailAccountView_Serialize = {
+  id: "acct-mail",
+  name: ME.name,
+  email: ME.email,
+  google: true,
+  avatar: null,
+  last_sync_at: ago(1),
+  last_error: null,
+};
+
+interface DemoThread {
+  view: ThreadView;
+  messages: MailView_Serialize[];
+}
+
+function thread(
+  id: string,
+  category: ThreadView["category"],
+  from: { name: string; address: string },
+  snippet: string,
+  bodies: { from?: "me"; minutesAgo: number; body: string }[],
+  options: { unread?: number; starred?: boolean; labels?: string[] } = {},
+): DemoThread {
+  const subject = byId(id)?.block.title ?? "";
+  const messages = bodies.map(
+    (message, index): MailView_Serialize => ({
+      id: `${id}-m${index}`,
+      account_id: MAIL_ACCOUNT.id,
+      subject,
+      from: message.from === "me" ? { name: ME.name, address: ME.email } : from,
+      reply_to: [],
+      to: message.from === "me" ? [from] : [{ name: ME.name, address: ME.email }],
+      cc: [],
+      sent_at: ago(message.minutesAgo),
+      body: message.body,
+      attachments: [],
+      truncated: false,
+      outgoing: message.from === "me",
+      starred: options.starred ?? false,
+      labels: options.labels ?? [],
+    }),
+  );
+  return {
+    view: {
+      id,
+      subject,
+      category,
+      last_at: ago(bodies.at(-1)?.minutesAgo ?? 0),
+      account_email: ME.email,
+      people: [from.name],
+      snippet,
+      messages: messages.length,
+      unread: options.unread ?? 0,
+      starred: options.starred ?? false,
+      labels: options.labels ?? [],
+    },
+    messages,
+  };
+}
+
+const LAUNCH_EMAIL = `Hi Alex,
+
+Marketing can be ready for Tuesday if pricing is locked by Friday noon. Two things I still need from you:
+
+1. The final tier names, so the pricing page and the checkout match.
+2. A yes or no on keeping the legacy plan for existing customers.
+
+If Tuesday slips, Thursday works too, but not later: the newsletter goes out on Friday.
+
+Thanks,
+Priya`;
+
+const THREADS: DemoThread[] = [
+  thread(
+    LAUNCH_THREAD,
+    "signal",
+    { name: "Priya Shah", address: "priya@example.com" },
+    "Marketing can be ready for Tuesday if pricing is locked by Friday noon…",
+    [
+      {
+        from: "me",
+        minutesAgo: 60 * 3,
+        body: "Can we still launch on Tuesday? Engineering is on track.",
+      },
+      { minutesAgo: 12, body: LAUNCH_EMAIL },
+    ],
+    { unread: 1, starred: true, labels: ["Launch"] },
+  ),
+  thread(
+    uuid(31),
+    "signal",
+    { name: "Mei Lin", address: "mei@example.com" },
+    "Here are the new onboarding screens. The empty state now shows a sample doc…",
+    [
+      {
+        minutesAgo: 75,
+        body: "Here are the new onboarding screens. The empty state now shows a sample doc.",
+      },
+    ],
+    { unread: 1, labels: ["Design"] },
+  ),
+  thread(
+    uuid(32),
+    "signal",
+    { name: "Sofia Alvarez", address: "sofia@example.org" },
+    "Offline mode worked on the train all week. One thing: renaming a doc twice…",
+    [
+      {
+        minutesAgo: 60 * 4,
+        body: "Offline mode worked on the train all week. One thing: renaming a doc twice offline made a duplicate.",
+      },
+    ],
+  ),
+  thread(
+    uuid(33),
+    "signal",
+    { name: "Jordan Lee", address: "jordan@example.net" },
+    "Would you join an episode about keyboard-first tools next month?",
+    [{ minutesAgo: 60 * 19, body: "Would you join an episode about keyboard-first tools?" }],
+  ),
+  thread(
+    uuid(34),
+    "signal",
+    { name: "Daniel Okafor", address: "daniel@example.com" },
+    "The renewal is ready to sign. Same terms, seats go from 12 to 20.",
+    [{ minutesAgo: 60 * 27, body: "The renewal is ready to sign. Same terms, 20 seats." }],
+  ),
+  thread(
+    uuid(35),
+    "noise",
+    { name: "Analytics Weekly", address: "digest@example.com" },
+    "Your weekly report: active workspaces up 8%.",
+    [{ minutesAgo: 60 * 30, body: "Active workspaces up 8%." }],
+  ),
+];
+
+const CALENDAR_ACCOUNT: CalendarAccountView_Serialize = {
+  account_id: MAIL_ACCOUNT.id,
+  name: ME.name,
+  email: ME.email,
+  avatar: null,
+  enabled: true,
+  error: null,
+};
+
+const CALENDARS: CalendarView_Serialize[] = [
+  {
+    id: "cal-me",
+    account_id: MAIL_ACCOUNT.id,
+    name: ME.name,
+    color: "#5b8def",
+    primary: true,
+    writable: true,
+    selected: true,
+  },
+  {
+    id: "cal-team",
+    account_id: MAIL_ACCOUNT.id,
+    name: "Team Lumen",
+    color: "#3fb27f",
+    primary: false,
+    writable: true,
+    selected: true,
+  },
+];
+
+/** Monday of this week, as a day offset from today. */
+const mondayOffset = (): number => -((new Date(NOW).getDay() + 6) % 7);
+
+function event(
+  id: string,
+  title: string,
+  weekday: number,
+  start: [number, number],
+  end: [number, number],
+  options: Partial<EventView_Serialize> & { team?: boolean } = {},
+): EventView_Serialize {
+  const { team, ...rest } = options;
+  const calendar = (team ? CALENDARS[1] : CALENDARS[0]) as CalendarView_Serialize;
+  const day = mondayOffset() + weekday;
+  return {
+    calendar_id: calendar.id,
+    calendar_name: calendar.name,
+    color: calendar.color,
+    account_id: MAIL_ACCOUNT.id,
+    id,
+    title,
+    description: null,
+    location: null,
+    start: dayAt(day, start[0], start[1]).toISOString(),
+    end: dayAt(day, end[0], end[1]).toISOString(),
+    all_day: false,
+    start_date: null,
+    end_date: null,
+    link: null,
+    editable: true,
+    declined: false,
+    recurring: false,
+    series_id: null,
+    response: null,
+    attendees: [],
+    meet: null,
+    reminders: null,
+    busy: true,
+    color_id: null,
+    private: false,
+    repeat: null,
+    ...rest,
+  };
+}
+
+const guests = (...names: string[]) =>
+  names.map((name) => ({
+    email: `${name.split(" ")[0]?.toLowerCase()}@example.com`,
+    name,
+    response: "accepted",
+    organizer: false,
+    is_self: false,
+  }));
+
+const EVENTS: EventView_Serialize[] = [
+  ...[0, 1, 2, 3, 4].map((weekday) =>
+    event(`standup-${weekday}`, "Standup", weekday, [9, 30], [9, 45], {
+      team: true,
+      recurring: true,
+      series_id: "standup",
+    }),
+  ),
+  event("design-review", "Design review: onboarding", 0, [14, 0], [15, 0], {
+    team: true,
+    attendees: guests("Mei Lin", "Priya Shah"),
+  }),
+  event("pricing", "Pricing workshop", 1, [11, 0], [12, 30], {
+    location: "Room 3",
+    attendees: guests("Priya Shah", "Daniel Okafor"),
+  }),
+  event("one-on-one", "1:1 with Priya", 1, [16, 0], [17, 0]),
+  event("lunch", "Lunch with Jordan", 2, [12, 30], [13, 30], { location: "Northside Deli" }),
+  event("rehearsal", "Launch rehearsal", 2, [15, 0], [16, 30], {
+    team: true,
+    meet: "https://meet.example.com/lumen-launch",
+    description: "Walk through the launch checklist end to end.",
+    attendees: guests("Priya Shah", "Daniel Okafor", "Mei Lin", "Sofia Alvarez"),
+  }),
+  event("customer-call", "Customer call: Fernway", 3, [10, 0], [11, 0], {
+    attendees: guests("Sofia Alvarez"),
+  }),
+  event("podcast", "Podcast recording", 3, [14, 0], [15, 0], { location: "Studio B" }),
+  event("demo", "Sprint demo", 4, [11, 0], [12, 0], { team: true }),
+  event("retro", "Team retro", 4, [16, 0], [17, 0], { team: true }),
+  {
+    ...event("freeze", "Release freeze", 3, [0, 0], [0, 0], { team: true }),
+    all_day: true,
+    start: null,
+    end: null,
+    start_date: localDay(dayAt(mondayOffset() + 3, 12)),
+    end_date: localDay(dayAt(mondayOffset() + 4, 12)),
+  },
+];
+
+const REPO = "/Users/alex/Code/lumen";
+const REPOS: RepoEntry[] = [
+  { path: REPO, name: "lumen" },
+  { path: "/Users/alex/Code/lumen-docs", name: "lumen-docs" },
+  { path: "/Users/alex/Code/design-tokens", name: "design-tokens" },
+];
+
+const STATUS: StatusView_Serialize = {
+  branch: "feat/offline-sync",
+  upstream: "origin/feat/offline-sync",
+  ahead: 2,
+  behind: 0,
+  operation: null,
+  files: [
+    {
+      path: "src/sync/queue.ts",
+      original: null,
+      staged: "modified",
+      unstaged: null,
+      untracked: false,
+      conflicted: false,
+    },
+    {
+      path: "src/sync/conflicts.ts",
+      original: null,
+      staged: null,
+      unstaged: "modified",
+      untracked: false,
+      conflicted: false,
+    },
+    {
+      path: "src/sync/conflicts.test.ts",
+      original: null,
+      staged: null,
+      unstaged: null,
+      untracked: true,
+      conflicted: false,
+    },
+    {
+      path: "docs/offline.md",
+      original: null,
+      staged: null,
+      unstaged: "modified",
+      untracked: false,
+      conflicted: false,
+    },
+  ] satisfies FileView_Serialize[],
+};
+
+const QUEUE_DIFF: DiffView_Serialize = {
+  path: "src/sync/queue.ts",
+  old_path: null,
+  binary: false,
+  hunks: [
+    {
+      range: "-18,14 +18,24",
+      section: "export class SyncQueue {",
+      signature: "demo-1",
+      lines: [
+        { kind: "context", text: "  async flush(): Promise<void> {" },
+        { kind: "context", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
+        { kind: "context", text: "    if (batch.length === 0) return;" },
+        { kind: "removed", text: "    await this.client.push(batch);" },
+        { kind: "removed", text: "    await this.store.markSent(batch);" },
+        { kind: "added", text: "    try {" },
+        { kind: "added", text: "      await this.client.push(batch);" },
+        { kind: "added", text: "      await this.store.markSent(batch);" },
+        { kind: "added", text: "      this.attempts = 0;" },
+        { kind: "added", text: "    } catch (error) {" },
+        { kind: "added", text: "      if (!isRetryable(error)) throw error;" },
+        { kind: "added", text: "      this.attempts += 1;" },
+        { kind: "added", text: "      this.schedule(backoff(this.attempts));" },
+        { kind: "added", text: "    }" },
+        { kind: "context", text: "  }" },
+        { kind: "context", text: "" },
+        { kind: "context", text: "  private schedule(delayMs: number): void {" },
+        { kind: "removed", text: "    setTimeout(() => this.flush(), 1000);" },
+        { kind: "added", text: "    clearTimeout(this.timer);" },
+        { kind: "added", text: "    this.timer = setTimeout(() => void this.flush(), delayMs);" },
+        { kind: "context", text: "  }" },
+      ],
+    },
+    {
+      range: "-61,6 +71,11",
+      section: "",
+      signature: "demo-2",
+      lines: [
+        { kind: "context", text: "" },
+        { kind: "added", text: "/** 1 s, 2 s, 4 s… capped at one minute, with jitter. */" },
+        { kind: "added", text: "export function backoff(attempt: number): number {" },
+        { kind: "added", text: "  const base = Math.min(60_000, 1000 * 2 ** (attempt - 1));" },
+        { kind: "added", text: "  return base / 2 + Math.random() * (base / 2);" },
+        { kind: "added", text: "}" },
+      ],
+    },
+  ],
+};
+
+const plainDiff = (path: string, lines: string[]): DiffView_Serialize => ({
+  path,
+  old_path: null,
+  binary: false,
+  hunks: [
+    {
+      range: `-1,${lines.length} +1,${lines.length + 1}`,
+      section: "",
+      signature: `demo-${path}`,
+      lines: [
+        ...lines.map((text) => ({ kind: "context", text })),
+        { kind: "added", text: "// Last writer wins, the other title is kept in history." },
+      ],
+    },
+  ],
+});
+
+interface RawCommit {
+  short: string;
+  author: string;
+  hoursAgo: number;
+  subject: string;
+  parents: string[];
+  refs?: string[];
+}
+
+const RAW_COMMITS: RawCommit[] = [
+  {
+    short: "a41c9e2",
+    author: "Alex Morgan",
+    hoursAgo: 1,
+    subject: "Retry failed pushes with exponential backoff",
+    parents: ["9be03f1"],
+    refs: ["feat/offline-sync", "origin/feat/offline-sync"],
+  },
+  {
+    short: "9be03f1",
+    author: "Alex Morgan",
+    hoursAgo: 4,
+    subject: "Queue edits while offline",
+    parents: ["5d2a7c0"],
+  },
+  {
+    short: "e7f31b8",
+    author: "Priya Shah",
+    hoursAgo: 6,
+    subject: "Bump version to 2.0.0-beta.3",
+    parents: ["c19d4a5"],
+    refs: ["main", "origin/main", "v2.0.0-beta.3"],
+  },
+  {
+    short: "5d2a7c0",
+    author: "Alex Morgan",
+    hoursAgo: 22,
+    subject: "Persist the sync queue in SQLite",
+    parents: ["c19d4a5"],
+  },
+  {
+    short: "c19d4a5",
+    author: "Daniel Okafor",
+    hoursAgo: 26,
+    subject: "Merge pull request #212 from fix/rename-conflict",
+    parents: ["0a8e6d3", "f3b7c21"],
+  },
+  {
+    short: "f3b7c21",
+    author: "Sofia Alvarez",
+    hoursAgo: 30,
+    subject: "Resolve rename conflicts by last writer",
+    parents: ["7c5e0b9"],
+    refs: ["fix/rename-conflict"],
+  },
+  {
+    short: "0a8e6d3",
+    author: "Mei Lin",
+    hoursAgo: 33,
+    subject: "Update onboarding copy",
+    parents: ["7c5e0b9"],
+  },
+  {
+    short: "7c5e0b9",
+    author: "Priya Shah",
+    hoursAgo: 48,
+    subject: "Add a flag for pricing page experiments",
+    parents: ["2e9f4d6"],
+  },
+  {
+    short: "2e9f4d6",
+    author: "Daniel Okafor",
+    hoursAgo: 70,
+    subject: "Index search in the background",
+    parents: ["b8a1c3e"],
+  },
+  {
+    short: "b8a1c3e",
+    author: "Priya Shah",
+    hoursAgo: 96,
+    subject: "Release 1.9.2",
+    parents: ["6f0d2b7"],
+    refs: ["v1.9.2"],
+  },
+  {
+    short: "6f0d2b7",
+    author: "Sofia Alvarez",
+    hoursAgo: 120,
+    subject: "Fix a crash when a calendar has no color",
+    parents: ["1c4e8a9"],
+  },
+  {
+    short: "1c4e8a9",
+    author: "Mei Lin",
+    hoursAgo: 150,
+    subject: "Docs: self-hosting guide",
+    parents: ["d2b6f40"],
+  },
+  {
+    short: "d2b6f40",
+    author: "Alex Morgan",
+    hoursAgo: 190,
+    subject: "Spike: offline mode",
+    parents: [],
+  },
+];
+
+/** Lanes for the history graph, newest first, as the backend computes them. */
+function layoutGraph(raw: RawCommit[]): CommitView[] {
+  let lanes: (string | null)[] = [];
+  const free = (list: (string | null)[]) => {
+    const index = list.indexOf(null);
+    return index === -1 ? list.length : index;
+  };
+  const rows = raw.map((commit) => {
+    let column = lanes.indexOf(commit.short);
+    if (column === -1) column = free(lanes);
+    const above: [number, number][] = [];
+    lanes.forEach((expected, lane) => {
+      if (expected === null) return;
+      above.push([lane, expected === commit.short ? column : lane]);
+    });
+    const next = lanes.map((expected) => (expected === commit.short ? null : expected));
+    const below: [number, number][] = [];
+    const assigned = new Set<number>();
+    commit.parents.forEach((parent, index) => {
+      const existing = next.indexOf(parent);
+      if (existing !== -1) {
+        below.push([column, existing]);
+        return;
+      }
+      const lane = index === 0 && next[column] == null ? column : free(next);
+      next[lane] = parent;
+      assigned.add(lane);
+      below.push([column, lane]);
+    });
+    next.forEach((expected, lane) => {
+      if (expected !== null && !assigned.has(lane)) below.push([lane, lane]);
+    });
+    while (next.length > 0 && next.at(-1) === null) next.pop();
+    lanes = next;
+    return { commit, column, above, below };
+  });
+  const width = Math.max(
+    1,
+    ...rows.flatMap((row) => [row.column + 1, ...row.below.map(([, to]) => to + 1)]),
+  );
+  return rows.map(({ commit, column, above, below }) => ({
+    id: `${commit.short}${"0".repeat(33)}`,
+    short: commit.short,
+    parents: commit.parents.map((parent) => `${parent}${"0".repeat(33)}`),
+    author: commit.author,
+    at: Math.round((NOW - commit.hoursAgo * 3_600_000) / 1000),
+    subject: commit.subject,
+    refs: commit.refs ?? [],
+    column,
+    above,
+    below,
+    width,
+  }));
+}
+
+const COMMITS = layoutGraph(RAW_COMMITS);
+
+const branch = (
+  name: string,
+  commit: string,
+  options: Partial<BranchView_Serialize> = {},
+): BranchView_Serialize => ({
+  name,
+  current: false,
+  remote: false,
+  upstream: null,
+  commit: `${commit}${"0".repeat(33)}`,
+  ...options,
+});
+
+const REFS: RefsView_Serialize = {
+  branches: [
+    branch("feat/offline-sync", "a41c9e2", {
+      current: true,
+      upstream: "origin/feat/offline-sync",
+    }),
+    branch("main", "e7f31b8", { upstream: "origin/main" }),
+    branch("fix/rename-conflict", "f3b7c21"),
+    branch("origin/feat/offline-sync", "a41c9e2", { remote: true }),
+    branch("origin/main", "e7f31b8", { remote: true }),
+  ],
+  remotes: ["origin"],
+  tags: [
+    { name: "v2.0.0-beta.3", commit: `e7f31b8${"0".repeat(33)}`, message: "Beta 3" },
+    { name: "v1.9.2", commit: `b8a1c3e${"0".repeat(33)}`, message: "" },
+  ],
+  stashes: [
+    {
+      index: 0,
+      message: "WIP on feat/offline-sync: jitter experiments",
+      at: Math.round(NOW / 1000) - 7200,
+    },
+  ],
+};
+
+const CHAT: ChatView_Serialize = {
+  id: LAUNCH_CHAT,
+  title: "Plan the launch week",
+  provider: "Anthropic",
+  model: "claude-opus-5-5",
+  running: false,
+  entries: [
+    {
+      role: "user",
+      text: "Plan launch week from my calendar and the launch plan. Add a task for anything missing.",
+      tool: null,
+      input: null,
+      error: false,
+    },
+    {
+      role: "tool",
+      text: "4 open tasks",
+      tool: "list_tasks",
+      input: '{"status":"todo"}',
+      error: false,
+    },
+    {
+      role: "tool",
+      text: "Lumen 2.0 launch plan",
+      tool: "read_block",
+      input: `{"id":"${PLAN}"}`,
+      error: false,
+    },
+    {
+      role: "assistant",
+      text: "Here is launch week:\n\n• Tue: pricing workshop, then lock the tiers (due today).\n• Wed: launch rehearsal at 15:00 with the whole team.\n• Thu: release freeze; customer call with Fernway.\n• Fri: sprint demo and retro.\n\nThe plan names two people on the support inbox, but nothing prepares their saved replies. I'd add a task for that.",
+      tool: null,
+      input: null,
+      error: false,
+    },
+  ],
+  pending: [
+    {
+      id: "call-1",
+      name: "create_task",
+      input: JSON.stringify(
+        { title: "Prepare saved replies", priority: "high", due: due(3) },
+        null,
+        2,
+      ),
+      target: null,
+    },
+  ],
+};
+
+const SECOND_CHAT: ChatView_Serialize = {
+  id: uuid(41),
+  title: "Summarize beta feedback",
+  provider: "Anthropic",
+  model: "claude-opus-5-5",
+  running: false,
+  entries: [
+    {
+      role: "user",
+      text: "Summarize this week's beta feedback.",
+      tool: null,
+      input: null,
+      error: false,
+    },
+    {
+      role: "assistant",
+      text: "Offline mode is the most praised feature. The one bug: renaming a doc twice offline creates a duplicate.",
+      tool: null,
+      input: null,
+      error: false,
+    },
+  ],
+  pending: [],
+};
+
+const PROVIDERS: ProviderView_Serialize[] = [
+  {
+    config: {
+      id: "anthropic",
+      label: "Anthropic",
+      kind: "anthropic",
+      base_url: "https://api.anthropic.com",
+      model: "claude-opus-5-5",
+      reads_mail: true,
+      reads_calendar: true,
+    },
+    has_key: true,
+  },
+  {
+    config: {
+      id: "ollama",
+      label: "Ollama",
+      kind: "open_ai",
+      base_url: "http://localhost:11434/v1",
+      model: "llama3.2",
+      reads_mail: false,
+      reads_calendar: false,
+    },
+    has_key: false,
+  },
+];
+
+const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
+  {
+    id: "forge-gh",
+    kind: "github",
+    host: "github.com",
+    login: "alex-morgan",
+    name: ME.name,
+    avatar: null,
+    last_sync_at: ago(4),
+    last_error: null,
+  },
+];
+
+const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "Notes" }];
+
+const NOTIFICATIONS: NotificationView_Serialize[] = [
+  {
+    id: "n1",
+    source: "task_due",
+    block_id: PRICING_TASK,
+    title: "Due today",
+    body: "Finalize pricing tiers",
+    created_at: ago(30),
+    unread: true,
+  },
+  {
+    id: "n2",
+    source: "mail",
+    block_id: LAUNCH_THREAD,
+    title: "Priya Shah",
+    body: "Re: Launch date for Lumen 2.0",
+    created_at: ago(12),
+    unread: true,
+  },
+];
+
+const USER: OrbitUser_Serialize = {
+  github_id: 1,
+  login: "alex-morgan",
+  name: ME.name,
+  email: ME.email,
+  avatar: null,
+};
+
+const VERSION = tauriConfig.version;
+const NEXT_VERSION = VERSION.replace(
+  /\.(\d+)\.\d+$/,
+  (_, minor: string) => `.${Number(minor) + 1}.0`,
+);
+
+/** Set by the capture script: "available" offers a newer version, "current" is up to date. */
+const updateMode = (): string | null => localStorage.getItem("orbit.demo.update");
+const offersUpdate = (): boolean => updateMode() === "available";
+
+const APP_INFO = (): AppInfo => ({
+  version: VERSION,
+  database_path: "/Users/alex/Library/Application Support/dev.orbit.workspace/orbit.db",
+  executable_path: "/Applications/Orbit.app/Contents/MacOS/orbit-desktop",
+  updates: updateMode() !== null,
+});
+
+const CONTRIBUTORS: Contributor_Serialize[] = [
+  { login: "pepito2t", avatar: null, profile_url: "https://github.com/pepito2t" },
+];
+
+const SKILLS: Skill[] = [
+  { name: "weekly-review", instructions: "Review my week: open tasks, meetings, unanswered mail." },
+];
+
+const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
+  task_due: "system",
+  mail: "system",
+  events: "in_app",
+  do_not_disturb: false,
+};
+
+const SYNC_STATUS: SyncStatus_Serialize = {
+  url: null,
+  last_sync_at: null,
+  last_error: null,
+  pending: null,
+};
+
+type Args = Record<string, unknown>;
+
+const listBlocks = (args: Args): Block_Serialize[] =>
+  sorted()
+    .filter((entry) => args.kind == null || entry.block.kind === args.kind)
+    .slice(0, Number(args.limit ?? 50))
+    .map((entry) => entry.block);
+
+const matches = (entry: DemoBlock, query: unknown): boolean =>
+  entry.block.title.toLowerCase().includes(String(query ?? "").toLowerCase());
+
+const HANDLERS: Record<string, (args: Args) => unknown> = {
+  startup_error: () => null,
+  current_user: () => USER,
+  set_locale: () => null,
+  app_info: APP_INFO,
+  contributors: () => CONTRIBUTORS,
+  "plugin:updater|check": () =>
+    offersUpdate()
+      ? {
+          rid: 1,
+          currentVersion: VERSION,
+          version: NEXT_VERSION,
+          date: new Date(NOW).toISOString(),
+          body: "",
+          rawJson: {},
+        }
+      : null,
+
+  list_blocks: listBlocks,
+  search_blocks: (args) =>
+    sorted()
+      .filter((entry) => matches(entry, args.query))
+      .slice(0, Number(args.limit ?? 20))
+      .map((entry) => entry.block),
+  get_block: (args) => byId(String(args.id))?.block ?? null,
+  block_summaries: (args) =>
+    (args.ids as string[])
+      .map(byId)
+      .filter((entry): entry is DemoBlock => entry !== undefined)
+      .map(summaryOf),
+  list_task_summaries: () =>
+    sorted()
+      .filter((entry) => entry.block.kind === "task")
+      .map(summaryOf),
+  list_tags: () => Object.values(TAGS),
+  home_feed: (args): FeedItem_Serialize[] => {
+    const kinds = (args.kinds as BlockKind[] | undefined) ?? [];
+    return sorted()
+      .filter((entry) => kinds.length === 0 || kinds.includes(entry.block.kind))
+      .filter((entry) => entry.status !== "done")
+      .filter((entry) =>
+        args.read === "unread" ? entry.unread : args.read === "read" ? !entry.unread : true,
+      )
+      .map((entry) => ({ summary: summaryOf(entry), unread: entry.unread }));
+  },
+  get_doc: (args) => ({
+    snapshot: null,
+    base_snapshot: null,
+    markdown: DOCS[String(args.id)] ?? "",
+    vault: null,
+    version: null,
+  }),
+  list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
+  list_vaults: () => VAULTS,
+  mark_read: () => null,
+
+  notification_settings: () => NOTIFICATION_SETTINGS,
+  list_notifications: () => NOTIFICATIONS,
+  unread_notification_count: () => NOTIFICATIONS.filter((entry) => entry.unread).length,
+  notify_task_due: () => false,
+
+  mail_accounts: () => [MAIL_ACCOUNT],
+  mail_threads: (args) =>
+    args.archived
+      ? []
+      : THREADS.filter((entry) => entry.view.category === args.category).map((entry) => entry.view),
+  mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
+  open_mail_thread: () => null,
+  google_client_settings: () => ({ client_id: "", has_secret: false }),
+
+  calendar_accounts: () => [CALENDAR_ACCOUNT],
+  calendars: () => CALENDARS,
+  events: (args) => {
+    const from = Date.parse(String(args.from));
+    const to = Date.parse(String(args.to));
+    return EVENTS.filter((entry) => {
+      if (entry.all_day) {
+        return (
+          (entry.start_date ?? "") < String(args.toDay) &&
+          (entry.end_date ?? "") > String(args.fromDay)
+        );
+      }
+      return Date.parse(entry.start ?? "") < to && Date.parse(entry.end ?? "") > from;
+    });
+  },
+
+  forge_accounts: () => FORGE_ACCOUNTS,
+  forge_inbox: () => [],
+
+  git_repos: () => REPOS,
+  git_status: () => STATUS,
+  git_diff: (args) =>
+    args.file === QUEUE_DIFF.path
+      ? QUEUE_DIFF
+      : plainDiff(String(args.file), [
+          "export function resolveRename(local, remote) {",
+          "  return remote;",
+          "}",
+        ]),
+  git_log: () => COMMITS,
+  git_search: (args) =>
+    COMMITS.filter((commit) =>
+      commit.subject.toLowerCase().includes(String(args.query).toLowerCase()),
+    ),
+  git_commit_diff: () => [QUEUE_DIFF],
+  git_refs: () => REFS,
+
+  ai_providers: () => PROVIDERS,
+  agent_skills: () => SKILLS,
+  agent_chat: (args) => (args.id === CHAT.id ? CHAT : SECOND_CHAT),
+
+  sync_status: () => SYNC_STATUS,
+  github_client_configured: () => true,
+};
+
+/** Answers the app's IPC like the Rust backend would, from the demo data above. */
+export function answer(command: string, args?: unknown): unknown {
+  const handler = HANDLERS[command];
+  if (handler) return handler((args ?? {}) as Args);
+  // The capture script fails on this prefix: a shot must not depend on a missing answer.
+  console.warn(`[demo] unmocked command: ${command}`);
+  return null;
+}

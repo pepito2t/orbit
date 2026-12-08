@@ -1,0 +1,451 @@
+// Builds the demo app (screenshots/index.html, mocked IPC), shoots every README view in light and
+// dark, frames each shot and writes WebP for the README plus a few PNGs for the portfolio.
+// Usage: pnpm screenshots [output dir]   (or ORBIT_SCREENS_DIR; default /tmp/orbit-screens)
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { type Browser, chromium, type Locator, type Page } from "playwright";
+import { build, preview } from "vite";
+
+type Theme = "light" | "dark";
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface Crop {
+  name: string;
+  /** What to zoom on; the crop grows around it to at least `min` (CSS pixels). */
+  target: (page: Page) => Locator;
+  min?: { width: number; height: number };
+  /** Space kept around the target; 0 for a dialog, whose own edge makes the frame. */
+  margin?: number;
+  /** Keeps only the top of a tall target. */
+  maxHeight?: number;
+}
+interface Shot {
+  name: string;
+  route: { type: "module"; module: string } | { type: "block"; id: string };
+  storage?: Record<string, string>;
+  /** Keys and clicks after the app is up; resolves once the view shows what the shot is about. */
+  prepare: (page: Page) => Promise<void>;
+  full?: boolean;
+  crops?: Crop[];
+  /** Also exported as a 1600px PNG (light only) for the portfolio. */
+  portfolio?: string;
+}
+
+const VIEWPORT = { width: 1440, height: 900 };
+const SCALE = 2;
+const README_WIDTH = 2400;
+const PORTFOLIO_WIDTH = 1600;
+const WEBP_QUALITY = 0.82;
+// A Tuesday morning: the demo data is laid out around it (standup done, pricing due today).
+const FIXED_NOW = "2026-12-08T10:24:00Z";
+const TIMEZONE = "Europe/London";
+const MAC_CHROME =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+const PLAN = "5e1d0c2a-7b3f-4c1e-9a6d-000000000001";
+const LAUNCH_CHAT = "5e1d0c2a-7b3f-4c1e-9a6d-000000000028";
+const REPO = "/Users/alex/Code/lumen";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const outRoot = path.resolve(
+  process.argv[2] ?? process.env.ORBIT_SCREENS_DIR ?? "/tmp/orbit-screens",
+);
+const readmeDir = path.join(outRoot, "readme");
+const portfolioDir = path.join(outRoot, "portfolio");
+
+const visible = (locator: Locator) =>
+  locator.first().waitFor({ state: "visible", timeout: 15_000 });
+const openSettings = async (page: Page, section: string) => {
+  await page.keyboard.press("Meta+Comma");
+  await page.getByRole("tab", { name: section }).click();
+};
+
+const SHOTS: Shot[] = [
+  {
+    name: "home",
+    route: { type: "module", module: "home" },
+    portfolio: "home",
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await visible(page.getByRole("complementary", { name: "Preview" }).getByText("Milestones"));
+    },
+    crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
+  },
+  {
+    name: "doc",
+    route: { type: "block", id: PLAN },
+    portfolio: "doc-with-backlinks",
+    prepare: async (page) => {
+      await visible(
+        page.getByRole("region", { name: "References" }).getByText("Weekly sync — notes"),
+      );
+      await visible(page.locator(".ProseMirror").getByText("Finalize pricing tiers"));
+    },
+    crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
+    name: "tasks",
+    route: { type: "module", module: "tasks" },
+    storage: { "orbit.tasks.view": "board" },
+    prepare: async (page) => {
+      await visible(page.getByText("Fix sync conflict on rename"));
+    },
+    crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
+  },
+  {
+    name: "mail",
+    route: { type: "module", module: "mail" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox").getByText("Re: Launch date for Lumen 2.0"));
+      await page.keyboard.press("Enter");
+      await visible(page.getByText("The final tier names"));
+    },
+    crops: [{ name: "reader", target: (page) => page.locator("main"), margin: 0, maxHeight: 700 }],
+  },
+  {
+    name: "calendar",
+    route: { type: "module", module: "calendar" },
+    storage: { "orbit.calendar.view": "week" },
+    prepare: async (page) => {
+      await page.getByTitle("Launch rehearsal").click();
+      await visible(page.getByText("Walk through the launch checklist"));
+    },
+    crops: [{ name: "week", target: (page) => page.locator("main"), margin: 0, maxHeight: 660 }],
+  },
+  {
+    name: "git",
+    route: { type: "module", module: "repos" },
+    storage: { "orbit.git.repo": REPO },
+    portfolio: "git",
+    prepare: async (page) => {
+      await visible(page.getByText("isRetryable"));
+    },
+    crops: [
+      {
+        name: "diff",
+        target: (page) => page.getByRole("region", { name: "Diff" }),
+        margin: 0,
+        maxHeight: 480,
+      },
+    ],
+  },
+  {
+    name: "git-history",
+    route: { type: "module", module: "repos" },
+    storage: { "orbit.git.repo": REPO },
+    prepare: async (page) => {
+      await visible(page.getByText("isRetryable"));
+      await page.getByRole("region", { name: "Repos" }).press("2");
+      await visible(page.getByText("Merge pull request #212"));
+    },
+  },
+  {
+    name: "agent",
+    route: { type: "block", id: PLAN },
+    storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },
+    portfolio: "agent-panel",
+    prepare: async (page) => {
+      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
+    },
+    crops: [
+      {
+        name: "confirm",
+        target: (page) => page.getByRole("complementary", { name: "Agent" }),
+        margin: 0,
+        maxHeight: 760,
+      },
+    ],
+  },
+  {
+    name: "palette",
+    route: { type: "module", module: "home" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await page.keyboard.press("Meta+KeyK");
+      await visible(page.getByRole("dialog").getByText("Plan the launch week"));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-apps",
+    route: { type: "module", module: "home" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await visible(page.getByText("1 linked").first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-about",
+    route: { type: "module", module: "home" },
+    storage: { "orbit.demo.update": "current" },
+    full: false,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "About");
+      await visible(page.getByText("pepito2t"));
+      await visible(page.getByText("Check for updates"));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "update",
+    // The board's empty column bottoms make a quiet backdrop for the toast.
+    route: { type: "module", module: "tasks" },
+    storage: { "orbit.demo.update": "available", "orbit.tasks.view": "board" },
+    full: false,
+    prepare: async (page) => {
+      await visible(page.getByText("Fix sync conflict on rename"));
+      await visible(page.getByRole("status").filter({ hasText: "is available" }));
+    },
+    crops: [
+      {
+        name: "toast",
+        target: (page) => page.getByRole("status").filter({ hasText: "is available" }),
+        margin: 12,
+      },
+    ],
+  },
+];
+
+function layoutFor(route: Shot["route"]): string {
+  const pane = { id: "pane-demo", history: [route], index: 0 };
+  return JSON.stringify({
+    panes: [pane],
+    focused: 0,
+    maximized: false,
+    tree: { type: "pane", id: pane.id },
+  });
+}
+
+/** The target's box grown to `min` around its center, kept inside the window. */
+function cropRect(box: Rect, crop: Crop): Rect {
+  const margin = crop.margin ?? 24;
+  const min = crop.min ?? { width: 0, height: 0 };
+  const width = Math.min(VIEWPORT.width, Math.max(box.width + 2 * margin, min.width));
+  const full = Math.min(VIEWPORT.height, Math.max(box.height + 2 * margin, min.height));
+  if (crop.maxHeight !== undefined && full > crop.maxHeight) {
+    return {
+      ...cropRect(box, { ...crop, maxHeight: undefined }),
+      y: Math.round(box.y),
+      height: crop.maxHeight,
+    };
+  }
+  const height = full;
+  const clamp = (value: number, size: number, limit: number) =>
+    Math.max(0, Math.min(limit - size, value));
+  return {
+    x: Math.round(clamp(box.x + box.width / 2 - width / 2, width, VIEWPORT.width)),
+    y: Math.round(clamp(box.y + box.height / 2 - height / 2, height, VIEWPORT.height)),
+    width: Math.round(width),
+    height: Math.round(height),
+  };
+}
+
+interface FrameOptions {
+  png: string;
+  theme: Theme;
+  width: number;
+  /** Full window: the macOS traffic lights go in the gap the title bar leaves for them. */
+  window: boolean;
+  type: "image/webp" | "image/png";
+  quality: number;
+}
+
+/** Runs in the browser: rounded window, border, soft shadow, gradient backdrop, encoded. */
+async function frameInPage(options: FrameOptions): Promise<string> {
+  const image = new Image();
+  image.src = `data:image/png;base64,${options.png}`;
+  await image.decode();
+  const pad = Math.round(options.width * (options.window ? 0.05 : 0.06));
+  const scale = (options.width - 2 * pad) / image.naturalWidth;
+  const shotWidth = image.naturalWidth * scale;
+  const shotHeight = image.naturalHeight * scale;
+  const canvas = document.createElement("canvas");
+  canvas.width = options.width;
+  canvas.height = Math.round(shotHeight + 2 * pad);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no 2D canvas");
+  const dark = options.theme === "dark";
+
+  const backdrop = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+  backdrop.addColorStop(0, dark ? "#232a3d" : "#f4f6fb");
+  backdrop.addColorStop(1, dark ? "#0b0d13" : "#dde3ee");
+  context.fillStyle = backdrop;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const glow = context.createRadialGradient(
+    canvas.width * 0.2,
+    0,
+    0,
+    canvas.width * 0.2,
+    0,
+    canvas.width * 0.7,
+  );
+  glow.addColorStop(0, dark ? "rgba(91,141,239,0.22)" : "rgba(91,141,239,0.16)");
+  glow.addColorStop(1, "rgba(91,141,239,0)");
+  context.fillStyle = glow;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const unit = scale * 2;
+  const radius = 11 * unit;
+  const shape = new Path2D();
+  shape.roundRect(pad, pad, shotWidth, shotHeight, radius);
+  context.save();
+  context.shadowColor = dark ? "rgba(0,0,0,0.55)" : "rgba(30,41,59,0.22)";
+  context.shadowBlur = 40 * unit;
+  context.shadowOffsetY = 14 * unit;
+  context.fillStyle = dark ? "#000" : "#fff";
+  context.fill(shape);
+  context.restore();
+
+  context.save();
+  context.clip(shape);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(image, pad, pad, shotWidth, shotHeight);
+  context.restore();
+
+  if (options.window) {
+    const lights = ["#ff5f57", "#febc2e", "#28c840"];
+    lights.forEach((color, index) => {
+      context.beginPath();
+      context.arc(pad + (20 + index * 20) * unit, pad + 20 * unit, 6 * unit, 0, Math.PI * 2);
+      context.fillStyle = color;
+      context.fill();
+      context.lineWidth = 0.5 * unit;
+      context.strokeStyle = "rgba(0,0,0,0.18)";
+      context.stroke();
+    });
+  }
+
+  context.lineWidth = Math.max(1, unit);
+  context.strokeStyle = dark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.12)";
+  context.stroke(shape);
+
+  const url = canvas.toDataURL(options.type, options.quality);
+  if (!url.startsWith(`data:${options.type}`)) throw new Error(`${options.type} not supported`);
+  return url.slice(url.indexOf(",") + 1);
+}
+
+async function frame(
+  framer: Page,
+  png: Buffer,
+  options: Omit<FrameOptions, "png">,
+  file: string,
+): Promise<void> {
+  const encoded = await framer.evaluate(frameInPage, { ...options, png: png.toString("base64") });
+  await writeFile(file, Buffer.from(encoded, "base64"));
+  console.log(`  ${path.relative(outRoot, file)}`);
+}
+
+async function shoot(browser: Browser, url: string, shot: Shot, theme: Theme, framer: Page) {
+  const context = await browser.newContext({
+    viewport: VIEWPORT,
+    deviceScaleFactor: SCALE,
+    userAgent: MAC_CHROME,
+    locale: "en-US",
+    timezoneId: TIMEZONE,
+    colorScheme: theme,
+    reducedMotion: "reduce",
+  });
+  const storage: Record<string, string> = {
+    "orbit.theme": theme,
+    "orbit.language": "en",
+    "orbit.layout": layoutFor(shot.route),
+    "orbit.agent.panel": "closed",
+    ...shot.storage,
+  };
+  await context.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
+  }, storage);
+  const page = await context.newPage();
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  page.on("console", (message) => {
+    const text = message.text();
+    if (text.startsWith("[demo]") || message.type() === "error") problems.push(text);
+  });
+  await page.clock.setFixedTime(new Date(FIXED_NOW));
+  await page.goto(`${url}screenshots/index.html`);
+  await page.evaluate(() => document.fonts.ready);
+  await shot.prepare(page);
+  // Let pop-in transitions and late resources settle before the picture.
+  await page.waitForTimeout(400);
+  if (problems.length > 0) {
+    throw new Error(`${shot.name} (${theme}):\n  ${problems.join("\n  ")}`);
+  }
+
+  const options = { animations: "disabled", caret: "hide" } as const;
+  if (shot.full !== false) {
+    const png = await page.screenshot(options);
+    const base = `${shot.name}-${theme}`;
+    await frame(
+      framer,
+      png,
+      { theme, width: README_WIDTH, window: true, type: "image/webp", quality: WEBP_QUALITY },
+      path.join(readmeDir, `${base}.webp`),
+    );
+    if (shot.portfolio && theme === "light") {
+      await frame(
+        framer,
+        png,
+        { theme, width: PORTFOLIO_WIDTH, window: true, type: "image/png", quality: 1 },
+        path.join(portfolioDir, `${shot.portfolio}.png`),
+      );
+    }
+  }
+  for (const crop of shot.crops ?? []) {
+    const box = await crop.target(page).first().boundingBox();
+    if (!box) throw new Error(`${shot.name}/${crop.name}: target not on screen`);
+    const clip = cropRect(box, crop);
+    const png = await page.screenshot({ ...options, clip });
+    const width = Math.min(README_WIDTH, Math.round(clip.width * SCALE * 1.12));
+    await frame(
+      framer,
+      png,
+      { theme, width, window: false, type: "image/webp", quality: WEBP_QUALITY },
+      path.join(readmeDir, `${shot.name}-${crop.name}-${theme}.webp`),
+    );
+  }
+  await context.close();
+}
+
+async function main(): Promise<void> {
+  const configFile = path.join(here, "vite.config.ts");
+  await build({ configFile, logLevel: "warn" });
+  const server = await preview({ configFile, preview: { port: 4173, strictPort: false } });
+  const url = server.resolvedUrls?.local[0];
+  if (!url) throw new Error("vite preview has no local URL");
+
+  const only = process.env.ORBIT_SCREENS_ONLY?.split(",");
+  if (!only) {
+    await rm(readmeDir, { recursive: true, force: true });
+    await rm(portfolioDir, { recursive: true, force: true });
+  }
+  await mkdir(readmeDir, { recursive: true });
+  await mkdir(portfolioDir, { recursive: true });
+
+  const browser = await chromium.launch();
+  try {
+    const framer = await browser.newPage();
+    for (const shot of SHOTS.filter((entry) => !only || only.includes(entry.name))) {
+      for (const theme of ["light", "dark"] as const) {
+        console.log(`${shot.name} (${theme})`);
+        await shoot(browser, url, shot, theme, framer);
+      }
+    }
+  } finally {
+    await browser.close();
+    await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
+  }
+  console.log(`Done: ${readmeDir} and ${portfolioDir}`);
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -5,6 +5,7 @@
     "includes": [
       "apps/desktop/src/**",
       "apps/desktop/*.ts",
+      "apps/desktop/screenshots/**",
       "*.json",
       "apps/desktop/*.json",
       "!**/bindings.ts",

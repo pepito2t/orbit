@@ -2,7 +2,8 @@ name: Release
 
 # A tag vX.Y.Z builds Orbit for macOS (universal), Windows and Linux, publishes the GitHub
 # Release with the in-app updater's latest.json, then updates the Homebrew cask. Never on
-# pull_request: the Linux build runs on the self-hosted runner. See docs/RELEASING.md.
+# pull_request: the Linux build runs on the self-hosted runner. Last, it retakes the README
+# screenshots (readme-assets release). See docs/RELEASING.md.
 on:
   push:
     tags: ["v*"]
@@ -179,3 +180,28 @@ jobs:
             -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "chore: orbit $version"
           git push origin HEAD
+
+  # The README's screenshots, retaken from the released UI and kept on the `readme-assets`
+  # release (not in Git). A failure here leaves the release itself untouched.
+  readme-screens:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter desktop exec playwright install --with-deps chromium
+      - run: pnpm screenshots
+      - name: Upload to the readme-assets release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/upload-readme-assets.sh
