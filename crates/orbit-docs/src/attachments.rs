@@ -23,24 +23,34 @@ pub enum AttachmentError {
     Io(#[from] io::Error),
 }
 
-/// A name safe in a path and in a Markdown link: letters, digits, `-`, `_` and `.` only.
+fn is_safe_char(c: char) -> bool {
+    c.is_alphanumeric() || "-_.".contains(c)
+}
+
+/// A name safe in a path and in a Markdown link: letters, digits, `-`, `_` and `.` only,
+/// shortened to 80 characters while keeping the extension.
 pub fn safe_attachment_name(name: &str) -> String {
     let cleaned: String = name
         .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || "-_.".contains(c) {
-                c
-            } else {
-                '-'
-            }
-        })
-        .take(MAX_NAME_CHARS)
+        .map(|c| if is_safe_char(c) { c } else { '-' })
         .collect();
     let cleaned = cleaned.trim_start_matches('.');
-    if cleaned.is_empty() {
+    let (stem, extension) = match cleaned.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() && extension.chars().count() <= 10 => {
+            (stem, Some(extension))
+        }
+        _ => (cleaned, None),
+    };
+    let room = MAX_NAME_CHARS - extension.map_or(0, |extension| extension.chars().count() + 1);
+    let mut short: String = stem.chars().take(room).collect();
+    if let Some(extension) = extension {
+        short.push('.');
+        short.push_str(extension);
+    }
+    if short.is_empty() {
         "file".into()
     } else {
-        cleaned.to_owned()
+        short
     }
 }
 
@@ -66,7 +76,8 @@ pub fn store_attachment(source: &Path, folder: &Path) -> Result<String, Attachme
 /// The file a link points to, if it is an attachment link that stays inside `folder`.
 pub fn attachment_file(folder: &Path, link: &str) -> Option<PathBuf> {
     let name = link.strip_prefix(ATTACHMENTS_DIR)?.strip_prefix('/')?;
-    (!name.is_empty() && safe_attachment_name(name) == name).then(|| folder.join(name))
+    let safe = !name.starts_with('.') && name.chars().all(is_safe_char);
+    (!name.is_empty() && safe).then(|| folder.join(name))
 }
 
 /// The attachment links of a Markdown text, in order.
@@ -85,6 +96,10 @@ pub fn attachment_links(markdown: &str) -> Vec<&str> {
 /// Copies the files `markdown` links to from `from` into `to/attachments/`.
 pub fn copy_linked_attachments(markdown: &str, from: &Path, to: &Path) -> io::Result<()> {
     let target = to.join(ATTACHMENTS_DIR);
+    // Exported beside the note itself: the files are already there (copying would empty them).
+    if fs::canonicalize(&target).ok() == fs::canonicalize(from).ok() && target.exists() {
+        return Ok(());
+    }
     for link in attachment_links(markdown) {
         let Some(source) = attachment_file(from, link) else {
             continue;
@@ -120,6 +135,11 @@ mod tests {
         assert_eq!(safe_attachment_name(".hidden"), "hidden");
         assert_eq!(safe_attachment_name("[x](y)"), "-x--y-");
         assert_eq!(safe_attachment_name(""), "file");
+        let long = format!("{}.png", "a".repeat(200));
+        assert_eq!(
+            safe_attachment_name(&long),
+            format!("{}.png", "a".repeat(76))
+        );
     }
 
     #[test]
@@ -130,6 +150,10 @@ mod tests {
         let folder = dir.join("doc");
 
         let link = store_attachment(&source, &folder).unwrap();
+        let long = dir.join(format!("{}.pdf", "rapport ".repeat(20)));
+        fs::write(&long, b"%PDF").unwrap();
+        let long_link = store_attachment(&long, &folder).unwrap();
+        assert!(attachment_file(&folder, &long_link).unwrap().is_file());
         assert!(link.starts_with("attachments/") && link.ends_with("-Rapport-final.pdf"));
         let stored = attachment_file(&folder, &link).unwrap();
         assert_eq!(fs::read(&stored).unwrap(), b"%PDF");
@@ -175,6 +199,14 @@ mod tests {
         copy_linked_attachments(markdown, &folder, &out).unwrap();
         assert_eq!(fs::read(out.join("attachments/1-a.png")).unwrap(), b"png");
         assert!(!out.join("attachments/2-unused.txt").exists());
+
+        // A vault note exported into its own folder: its attachments stay intact.
+        let note_dir = dir.join("vault");
+        let own = note_dir.join(ATTACHMENTS_DIR);
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("1-a.png"), b"png").unwrap();
+        copy_linked_attachments(markdown, &own, &note_dir).unwrap();
+        assert_eq!(fs::read(own.join("1-a.png")).unwrap(), b"png");
         fs::remove_dir_all(&dir).ok();
     }
 }

@@ -2,6 +2,7 @@ import { Editor } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it } from "vitest";
 import { editorExtensions } from "./extensions";
+import { insertFiles } from "./image";
 
 const ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const editors: Editor[] = [];
@@ -98,5 +99,30 @@ describe("editor markdown", () => {
 
     expect(second.getMarkdown()).toBe(first.getMarkdown());
     expect(mentions(second)).toEqual([expect.objectContaining({ id: ID, label: "Tâche" })]);
+  });
+
+  it("keeps dropped images and file links through a Loro snapshot", async () => {
+    const original = new LoroDoc();
+    const first = makeEditor({ loroDoc: original });
+    first.commands.setContent("Avant", { contentType: "markdown" });
+    insertFiles(
+      first,
+      [
+        { link: "attachments/1-plan.png", name: "plan.png", image: true },
+        { link: "attachments/2-devis.pdf", name: "devis.pdf", image: false },
+      ],
+      first.state.doc.content.size - 1,
+    );
+    original.commit();
+
+    const restored = new LoroDoc();
+    restored.import(original.export({ mode: "snapshot" }));
+    const second = makeEditor({ loroDoc: restored });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const markdown =
+      "Avant![plan.png](attachments/1-plan.png) [devis.pdf](attachments/2-devis.pdf)";
+    expect(first.getMarkdown().trim()).toBe(markdown);
+    expect(second.getMarkdown().trim()).toBe(markdown);
   });
 });
