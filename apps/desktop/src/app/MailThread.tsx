@@ -64,10 +64,12 @@ const action =
 /**
  * A mail conversation, in its block page or Mail's reading pane. Opening it marks it read.
  * `onGone` runs once it leaves the box (archived, trashed); without it, trashing goes back.
+ * `trashed`: already on its way to the server's trash, so it can't be archived or trashed again.
  */
 export function MailThread(props: {
   id: string;
   archived: boolean;
+  trashed?: boolean;
   onGone?: () => void;
 }): JSX.Element {
   const [messages] = createResource(
@@ -158,10 +160,9 @@ export function MailThread(props: {
     const run: Record<string, () => void> = {
       r: () => reply(false),
       R: () => reply(true),
-      e: () => void archive(),
       s: () => void toggleStar(),
-      "#": () => void trash(),
       t: () => void toTask(),
+      ...(props.trashed ? {} : { e: () => void archive(), "#": () => void trash() }),
     };
     const handler = run[event.key];
     if (handler) {
@@ -187,10 +188,12 @@ export function MailThread(props: {
         <button type="button" class={action} onClick={() => reply(true)}>
           <ReplyAll size={13} /> {t("Reply all")} <Shortcut keys="shift+r" />
         </button>
-        <button type="button" class={action} onClick={() => void archive()}>
-          <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
-          <Shortcut keys="e" />
-        </button>
+        <Show when={!props.trashed}>
+          <button type="button" class={action} onClick={() => void archive()}>
+            <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
+            <Shortcut keys="e" />
+          </button>
+        </Show>
         <button type="button" class={action} onClick={() => void toTask()}>
           <SquareCheck size={13} /> {t("Task")} <Shortcut keys="t" />
         </button>
@@ -198,9 +201,11 @@ export function MailThread(props: {
           <Star size={13} classList={{ "fill-current text-[#e5a50a]": starred() }} />
           {starred() ? t("Remove star") : t("Star")} <Shortcut keys="s" />
         </button>
-        <button type="button" class={action} onClick={() => void trash()}>
-          <Trash size={13} /> {t("Trash")} <Shortcut keys="#" />
-        </button>
+        <Show when={!props.trashed}>
+          <button type="button" class={action} onClick={() => void trash()}>
+            <Trash size={13} /> {t("Trash")} <Shortcut keys="#" />
+          </button>
+        </Show>
       </div>
       <Show when={labels().length > 0}>
         <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">

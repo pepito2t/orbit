@@ -1,3 +1,4 @@
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Star from "lucide-solid/icons/star";
 import {
@@ -9,9 +10,9 @@ import {
   type JSX,
   Show,
 } from "solid-js";
-import { commands, type MailCategory, type ThreadView } from "../bindings";
+import { commands, type Mailbox, type MailCategory, type ThreadView } from "../bindings";
 import { t } from "../i18n";
-import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { formatBinding } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
@@ -20,28 +21,38 @@ import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { MailThread } from "./MailThread";
-import { setComposing } from "./mail";
-import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
+import {
+  collapsedAccounts,
+  MAILBOX_LABELS,
+  mailEntries,
+  mailPlace,
+  placeKey,
+  setComposing,
+  setMailPlace,
+  setSidebarFocusWanted,
+} from "./mail";
+import {
+  focusPaneIfIdle,
+  openBlock,
+  pushUndo,
+  setSidebarOpen,
+  showToast,
+  sidebarOpen,
+} from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
 
 /** Keys of the mail list; listed in the help screen. */
 export const MAIL_KEYS = [
   {
-    keys: ["1"],
+    keys: ["1", "2", "3"],
     get title() {
-      return t("Important");
+      return t("Important / Other / Archived, every account");
     },
   },
   {
-    keys: ["2"],
+    keys: ["b"],
     get title() {
-      return t("Other");
-    },
-  },
-  {
-    keys: ["3"],
-    get title() {
-      return t("Archived");
+      return t("Mailboxes and accounts (Enter folds an account)");
     },
   },
   {
@@ -77,41 +88,15 @@ export const MAIL_KEYS = [
   {
     keys: ["]", "["],
     get title() {
-      return t("Next / previous account");
+      return t("Next / previous mailbox");
     },
   },
 ];
 
-const ACCOUNT_KEY = "orbit.mail.account";
+const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
-type Box = "signal" | "noise" | "archive";
-
-const BOXES: { value: Box; label: string; key: string }[] = [
-  {
-    value: "signal",
-    get label() {
-      return t("Important");
-    },
-    key: "1",
-  },
-  {
-    value: "noise",
-    get label() {
-      return t("Other");
-    },
-    key: "2",
-  },
-  {
-    value: "archive",
-    get label() {
-      return t("Archived");
-    },
-    key: "3",
-  },
-];
-
-const chip =
-  "flex h-6 items-center gap-1.5 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+const iconButton =
+  "flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text";
 
 interface MailViewProps {
   paneIndex: number;
@@ -119,39 +104,57 @@ interface MailViewProps {
 }
 
 export function MailView(props: MailViewProps): JSX.Element {
-  const [box, setBox] = createSignal<Box>("signal");
   const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
-  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
-  const setAccount = (id: string | null) => {
-    setAccountState(id);
-    if (id) localStorage.setItem(ACCOUNT_KEY, id);
-    else localStorage.removeItem(ACCOUNT_KEY);
-  };
-  const switchable = (): SwitchableAccount[] =>
-    (ready(accounts) ?? []).map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      detail: entry.email,
-      avatar: entry.avatar,
-    }));
+  const box = () => mailPlace().mailbox;
   // An account removed meanwhile: back to all.
-  const activeAccount = () =>
-    switchable().some((entry) => entry.id === account()) ? account() : null;
+  const activeAccount = () => {
+    const account = mailPlace().account;
+    return (ready(accounts) ?? []).some((entry) => entry.id === account) ? account : null;
+  };
+  const entries = createMemo(() =>
+    mailEntries(ready(accounts) ?? [], [], collapsedAccounts()).filter(
+      (entry) => entry.kind === "mailbox",
+    ),
+  );
+  const title = () => {
+    const key = placeKey({ account: activeAccount(), mailbox: box() });
+    return t(entries().find((entry) => entry.key === key)?.label ?? MAILBOX_LABELS[box()]);
+  };
+  const accountEmail = () =>
+    (ready(accounts) ?? []).find((entry) => entry.id === activeAccount())?.email;
+  const cycleMailbox = (step: number) => {
+    const list = entries();
+    if (list.length === 0) return;
+    const at = list.findIndex(
+      (entry) => entry.key === placeKey({ account: activeAccount(), mailbox: box() }),
+    );
+    const next = list[(at + step + list.length) % list.length];
+    if (next?.kind === "mailbox") setMailPlace(next.place);
+  };
+  const focusSidebar = () => {
+    setSidebarOpen(true);
+    setSidebarFocusWanted(true);
+  };
+  // A remembered place the sidebar no longer offers (account removed or added): back to Important.
+  createEffect(() => {
+    const known = ready(accounts) ?? [];
+    const all = mailEntries(known, [], new Set());
+    const key = placeKey(mailPlace());
+    if (all.length > 0 && !all.some((entry) => entry.key === key)) {
+      setMailPlace({ account: null, mailbox: "signal" });
+    }
+  });
   const [threads, { refetch: refetchThreads }] = createResource(
     () => ({ box: box(), account: activeAccount(), version: dataVersion() }),
-    async ({ box, account }) => {
-      // Archived mail of both categories: Signal first is rarely what one looks for, so merge.
-      if (box !== "archive") return commands.mailThreads(box, false, account);
-      const [signal, noise] = await Promise.all([
-        commands.mailThreads("signal", true, account),
-        commands.mailThreads("noise", true, account),
-      ]);
-      return [...signal, ...noise].sort((a, b) => b.last_at.localeCompare(a.last_at));
-    },
+    ({ box, account }) => commands.mailThreads(box, account),
   );
+  // Fresh data says where each conversation is now: rows hidden ahead of it come back if they stayed.
+  createEffect(() => {
+    if (threads.state === "ready") setHidden(new Set<string>());
+  });
   const items = createMemo(() => (ready(threads) ?? []).filter((t) => !hidden().has(t.id)));
   const selected = createMemo(() => {
     const index = items().findIndex((thread) => thread.id === selectedId());
@@ -311,17 +314,21 @@ export function MailView(props: MailViewProps): JSX.Element {
       return;
     }
     const thread = current();
-    const tab = BOXES.find((entry) => entry.key === event.key);
-    if (tab) {
-      setBox(tab.value);
-    } else if (event.key === "e" && thread) {
-      void archive(thread);
+    // Trashed conversations only wait for the sync that moves them: nothing more to do here.
+    const movable = thread && box() !== "trash" ? thread : undefined;
+    const numbered = NUMBER_KEYS[event.key];
+    if (numbered) {
+      setMailPlace({ account: null, mailbox: numbered });
+    } else if (event.key === "b") {
+      focusSidebar();
+    } else if (event.key === "e" && movable) {
+      void archive(movable);
     } else if (event.key === "m" && thread) {
       void refile(thread);
     } else if (event.key === "s" && thread) {
       void toggleStar(thread);
-    } else if ((event.key === "#" || event.key === "Backspace") && thread) {
-      void trash(thread);
+    } else if ((event.key === "#" || event.key === "Backspace") && movable) {
+      void trash(movable);
     } else if (event.key === "c") {
       setComposing({
         accountId: activeAccount() ?? undefined,
@@ -331,7 +338,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         replyTo: null,
       });
     } else if (event.key === "]" || event.key === "[") {
-      setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
+      cycleMailbox(event.key === "]" ? 1 : -1);
     } else {
       return;
     }
@@ -352,39 +359,28 @@ export function MailView(props: MailViewProps): JSX.Element {
         onKeyDown={onKeyDown}
         class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
-        <Show when={switchable().length > 1}>
-          <div class="border-b border-border px-3 py-2">
-            <AccountSwitcher
-              accounts={switchable()}
-              selected={activeAccount()}
-              onSelect={setAccount}
-              label={t("Mail accounts")}
-            />
-          </div>
-        </Show>
-        <div
-          role="toolbar"
-          aria-label={t("Mailboxes")}
-          class="flex items-center gap-1.5 border-b border-border px-3 py-2"
-        >
-          <For each={BOXES}>
-            {(entry) => (
-              <button
-                type="button"
-                aria-pressed={box() === entry.value}
-                onClick={() => setBox(entry.value)}
-                class={chip}
-              >
-                {entry.label}
-              </button>
-            )}
-          </For>
+        <div class="flex h-10 items-center gap-2 border-b border-border px-3">
+          <Show when={!sidebarOpen()}>
+            <button
+              type="button"
+              aria-label={t("Show the sidebar")}
+              title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+              onClick={focusSidebar}
+              class={iconButton}
+            >
+              <PanelLeftOpen size={13} />
+            </button>
+          </Show>
+          <h2 class="truncate text-sm font-semibold">{title()}</h2>
+          <Show when={accountEmail()}>
+            {(email) => <span class="truncate text-xs text-muted">{email()}</span>}
+          </Show>
           <button
             type="button"
             aria-label={t("Sync now")}
             title={t("Sync now")}
             onClick={() => void syncNow()}
-            class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+            class={`ml-auto shrink-0 ${iconButton}`}
           >
             <RefreshCw size={13} />
           </button>
@@ -400,7 +396,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           <List
             items={items()}
             {...loadState(threads, refetchThreads)}
-            label={BOXES.find((entry) => entry.value === box())?.label ?? t("Mail")}
+            label={title()}
             rowHeight={56}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
@@ -427,11 +423,20 @@ export function MailView(props: MailViewProps): JSX.Element {
                       </>
                     }
                   >
-                    <p>
-                      {box() === "signal"
-                        ? t("Inbox zero. Nothing to process.")
-                        : t("Nothing here.")}
-                    </p>
+                    {/* Focusable even when empty, so the mailbox keys keep working. */}
+                    <div
+                      role="listbox"
+                      tabIndex={0}
+                      data-autofocus
+                      aria-label={title()}
+                      class="outline-none"
+                    >
+                      <p>
+                        {box() === "signal" || box() === "inbox"
+                          ? t("Inbox zero. Nothing to process.")
+                          : t("Nothing here.")}
+                      </p>
+                    </div>
                   </Show>
                 </div>
               </Show>
@@ -455,7 +460,7 @@ export function MailView(props: MailViewProps): JSX.Element {
               { keys: ["#"], label: t("trash") },
               { keys: ["m"], label: t("move") },
               { keys: ["c"], label: t("compose") },
-              { keys: ["1", "2", "3"], label: t("tabs") },
+              { keys: ["b"], label: t("mailboxes") },
             ]}
           />
         </Show>
@@ -476,7 +481,12 @@ export function MailView(props: MailViewProps): JSX.Element {
                 class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
               >
                 <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
-                <MailThread id={thread().id} archived={box() === "archive"} onGone={leaveReader} />
+                <MailThread
+                  id={thread().id}
+                  archived={box() === "archive"}
+                  trashed={box() === "trash"}
+                  onGone={leaveReader}
+                />
                 <p class="flex items-center gap-1.5 text-xs text-muted">
                   <KeyPill keys={["escape"]} label={t("Back to list")} />
                 </p>

@@ -3,8 +3,9 @@
 use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
-    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, ServerState, ACTION_ARCHIVE,
-    ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE, ACTION_UNSTAR,
+    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, Mailbox, ServerState,
+    UnreadCount, ACTION_ARCHIVE, ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE,
+    ACTION_UNSTAR,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -615,6 +616,157 @@ async fn threads_can_be_listed_for_one_account() {
         .await
         .unwrap()
         .is_empty());
+}
+
+async fn second_account(store: &Store) -> Uuid {
+    let mut account = store.mail().accounts().await.unwrap().remove(0);
+    account.id = Uuid::now_v7();
+    account.email = "perso@orbit.test".into();
+    store.mail().add_account(&account).await.unwrap();
+    account.id
+}
+
+async fn subjects(store: &Store, mailbox: Mailbox, account: Option<Uuid>) -> Vec<String> {
+    let mut found: Vec<String> = store
+        .mail()
+        .mailbox_threads(mailbox, account, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|thread| thread.snippet)
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn mailboxes_list_inbox_archive_sent_and_trash_per_account() {
+    let (store, work) = setup().await;
+    let home = second_account(&store).await;
+    let ingest = |account: Uuid, mail: IncomingMail| {
+        let store = store.clone();
+        async move {
+            store
+                .mail()
+                .ingest(account, &mail)
+                .await
+                .unwrap()
+                .unwrap()
+                .thread_id
+        }
+    };
+    ingest(
+        work,
+        mail(1, "important@x", "important@x", "camille@x.com", 0),
+    )
+    .await;
+    let mut newsletter = mail(2, "news@x", "news@x", "news@x.com", 1);
+    newsletter.category = "noise".into();
+    ingest(work, newsletter).await;
+    let archived = ingest(work, mail(3, "old@x", "old@x", "ana@x.com", 2)).await;
+    store
+        .mail()
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let trashed = ingest(work, mail(4, "spam@x", "spam@x", "spam@x.com", 3)).await;
+    store.mail().trash_thread(trashed).await.unwrap();
+    let mut mine = mail(5, "mine@x", "mine@x", "me@orbit.test", 4);
+    mine.folder = Some("Sent".into());
+    mine.outgoing = true;
+    mine.seen = true;
+    ingest(work, mine).await;
+    ingest(home, mail(6, "home@x", "home@x", "lea@x.com", 5)).await;
+
+    assert_eq!(
+        subjects(&store, Mailbox::Inbox, None).await,
+        [
+            "message home@x",
+            "message important@x",
+            "message mine@x",
+            "message news@x"
+        ]
+    );
+    assert_eq!(
+        subjects(&store, Mailbox::Inbox, Some(work)).await,
+        ["message important@x", "message mine@x", "message news@x"]
+    );
+    assert_eq!(
+        subjects(&store, Mailbox::Noise, None).await,
+        ["message news@x"]
+    );
+    assert_eq!(
+        subjects(&store, Mailbox::Archive, Some(work)).await,
+        ["message old@x"]
+    );
+    assert_eq!(
+        subjects(&store, Mailbox::Sent, None).await,
+        ["message mine@x"]
+    );
+    assert_eq!(
+        subjects(&store, Mailbox::Trash, None).await,
+        ["message spam@x"]
+    );
+    assert!(subjects(&store, Mailbox::Trash, Some(home))
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn unread_conversations_are_counted_per_account_and_mailbox() {
+    let (store, work) = setup().await;
+    let home = second_account(&store).await;
+    let mail_store = store.mail();
+    for uid in 1..=2 {
+        let id = format!("w{uid}@x");
+        mail_store
+            .ingest(work, &mail(uid, &id, &id, "camille@x.com", 0))
+            .await
+            .unwrap();
+    }
+    let mut news = mail(3, "n@x", "n@x", "news@x.com", 0);
+    news.category = "noise".into();
+    mail_store.ingest(work, &news).await.unwrap();
+    let archived = mail_store
+        .ingest(work, &mail(4, "a@x", "a@x", "ana@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    mail_store
+        .set_thread_archived(archived, true)
+        .await
+        .unwrap();
+    let mut read = mail(5, "r@x", "r@x", "ana@x.com", 0);
+    read.seen = true;
+    mail_store.ingest(work, &read).await.unwrap();
+    let trashed = mail_store
+        .ingest(home, &mail(6, "t@x", "t@x", "spam@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    mail_store.trash_thread(trashed).await.unwrap();
+    mail_store
+        .ingest(home, &mail(7, "h@x", "h@x", "lea@x.com", 0))
+        .await
+        .unwrap();
+
+    let mut counts = mail_store.unread_counts().await.unwrap();
+    counts.sort_by_key(|count| (count.account, format!("{:?}", count.mailbox)));
+    let count = |account, mailbox, unread| UnreadCount {
+        account,
+        mailbox,
+        unread,
+    };
+    let mut expected = vec![
+        count(work, Mailbox::Signal, 2),
+        count(work, Mailbox::Noise, 1),
+        count(work, Mailbox::Archive, 1),
+        count(home, Mailbox::Signal, 1),
+    ];
+    expected.sort_by_key(|count| (count.account, format!("{:?}", count.mailbox)));
+    assert_eq!(counts, expected);
 }
 
 #[tokio::test]

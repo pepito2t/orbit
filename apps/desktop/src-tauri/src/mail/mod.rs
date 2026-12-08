@@ -216,6 +216,53 @@ impl MailCategory {
     }
 }
 
+/// A list of the Mail sidebar: the inbox (whole, or one category), or a derived mailbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum Mailbox {
+    Inbox,
+    Signal,
+    Noise,
+    Archive,
+    Sent,
+    Trash,
+}
+
+impl From<Mailbox> for orbit_store::mail::Mailbox {
+    fn from(mailbox: Mailbox) -> Self {
+        match mailbox {
+            Mailbox::Inbox => Self::Inbox,
+            Mailbox::Signal => Self::Signal,
+            Mailbox::Noise => Self::Noise,
+            Mailbox::Archive => Self::Archive,
+            Mailbox::Sent => Self::Sent,
+            Mailbox::Trash => Self::Trash,
+        }
+    }
+}
+
+impl From<orbit_store::mail::Mailbox> for Mailbox {
+    fn from(mailbox: orbit_store::mail::Mailbox) -> Self {
+        use orbit_store::mail::Mailbox as Stored;
+        match mailbox {
+            Stored::Inbox => Self::Inbox,
+            Stored::Signal => Self::Signal,
+            Stored::Noise => Self::Noise,
+            Stored::Archive => Self::Archive,
+            Stored::Sent => Self::Sent,
+            Stored::Trash => Self::Trash,
+        }
+    }
+}
+
+/// Conversations with unread mail in one account's mailbox.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailboxUnread {
+    pub account_id: Uuid,
+    pub mailbox: Mailbox,
+    pub unread: u32,
+}
+
 #[derive(Debug, Serialize, specta::Type)]
 pub struct MailAccountView {
     pub id: Uuid,
@@ -535,13 +582,12 @@ pub async fn sync_mail_now() -> Result<(), CommandError> {
 #[specta::specta]
 pub async fn mail_threads(
     store: State<'_, Store>,
-    category: MailCategory,
-    archived: bool,
+    mailbox: Mailbox,
     account: Option<Uuid>,
 ) -> Result<Vec<ThreadView>, CommandError> {
     store
         .mail()
-        .threads(category.as_str(), archived, account, THREAD_LIMIT)
+        .mailbox_threads(mailbox.into(), account, THREAD_LIMIT)
         .await?
         .into_iter()
         .map(|thread| {
@@ -560,6 +606,24 @@ pub async fn mail_threads(
             })
         })
         .collect()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_unread_counts(
+    store: State<'_, Store>,
+) -> Result<Vec<MailboxUnread>, CommandError> {
+    Ok(store
+        .mail()
+        .unread_counts()
+        .await?
+        .into_iter()
+        .map(|count| MailboxUnread {
+            account_id: count.account,
+            mailbox: count.mailbox.into(),
+            unread: count.unread,
+        })
+        .collect())
 }
 
 #[tauri::command]

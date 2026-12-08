@@ -1,5 +1,17 @@
 # Changelog
 
+## Mail: a sidebar with every account and its mailboxes
+
+Try it:
+
+1. Open Mail (`g m`): the sidebar starts with "All accounts" (All inboxes, Important, Other, Archived), then one group per account with its address, unread count and its Inbox, Sent, Archived and Trash. Each row shows how many conversations are unread.
+2. `b` focuses the sidebar; `j` / `k` pick a mailbox and the list follows at once. `Enter` on an account folds or unfolds its group (also with its arrow), and Orbit remembers it. `Enter` on a mailbox goes back to the list.
+3. From the list, `]` / `[` go to the next / previous mailbox, and `1` / `2` / `3` still jump to Important / Other / Archived across every account. `e`, `s`, `#`, `m` and `c` work as before; in Trash, `e` and `#` do nothing and the reader hides Archive and Trash.
+4. `⌘B` hides the sidebar; the button at the left of the list title brings it back.
+5. With a single account, its group holds everything: Inbox, Important, Other, Sent, Archived and Trash.
+
+The mailboxes are built from the mail Orbit already syncs (inbox and Sent): Drafts, Spam and your own folders or labels are not shown yet (ADR 0029).
+
 ## Review pull requests in Forges
 
 Try it:

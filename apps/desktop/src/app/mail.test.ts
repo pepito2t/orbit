@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MailView } from "../bindings";
-import { replyTo } from "./mail";
+import type { MailAccountView, MailView } from "../bindings";
+import { mailEntries, replyTo } from "./mail";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -56,5 +56,52 @@ describe("replyTo", () => {
       to: "ana@y.com",
       subject: "RE: Budget",
     });
+  });
+});
+
+describe("mailEntries", () => {
+  const account = (id: string, has_mail = true): MailAccountView => ({
+    id,
+    name: id,
+    email: `${id}@orbit.test`,
+    google: false,
+    provider: "imap",
+    has_mail,
+    avatar: null,
+    last_sync_at: null,
+    last_error: null,
+  });
+  const keys = (accounts: MailAccountView[]) =>
+    mailEntries(accounts, [], new Set()).map((entry) => entry.key);
+
+  it("puts the inboxes of every account first, then one group per account", () => {
+    expect(keys([account("a"), account("b"), account("cal", false)])).toEqual([
+      "all:inbox",
+      "all:signal",
+      "all:noise",
+      "all:archive",
+      "account:a",
+      "a:inbox",
+      "a:sent",
+      "a:archive",
+      "a:trash",
+      "account:b",
+      "b:inbox",
+      "b:sent",
+      "b:archive",
+      "b:trash",
+    ]);
+  });
+
+  it("folds the unified section into a single account's group", () => {
+    expect(keys([account("a")])).toEqual([
+      "account:a",
+      "all:inbox",
+      "all:signal",
+      "all:noise",
+      "all:sent",
+      "all:archive",
+      "all:trash",
+    ]);
   });
 });

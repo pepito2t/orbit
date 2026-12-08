@@ -116,6 +116,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::remove_mail_account,
             mail::sync_mail_now,
             mail::mail_threads,
+            mail::mail_unread_counts,
             mail::mail_thread,
             mail::open_mail_thread,
             mail::archive_mail_thread,

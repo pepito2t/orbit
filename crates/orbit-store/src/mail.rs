@@ -158,6 +158,54 @@ pub struct PendingAction {
     pub message_id: Option<String>,
 }
 
+/// A list of conversations: the inbox (both categories or one), or a mailbox derived from what
+/// is stored (archived, written in, sent to the trash from Orbit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mailbox {
+    Inbox,
+    Signal,
+    Noise,
+    Archive,
+    Sent,
+    Trash,
+}
+
+/// Conversations with unread incoming mail in one account's mailbox (`Signal`, `Noise` or
+/// `Archive`; the inbox is the first two).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnreadCount {
+    pub account: Uuid,
+    pub mailbox: Mailbox,
+    pub unread: u32,
+}
+
+/// Which conversations a listing keeps; `None` leaves that criterion out.
+struct ThreadFilter<'a> {
+    category: Option<&'a str>,
+    archived: Option<bool>,
+    trashed: bool,
+    written_in: bool,
+}
+
+impl Mailbox {
+    fn filter(self) -> ThreadFilter<'static> {
+        let (category, archived, trashed, written_in) = match self {
+            Mailbox::Inbox => (None, Some(false), false, false),
+            Mailbox::Signal => (Some("signal"), Some(false), false, false),
+            Mailbox::Noise => (Some("noise"), Some(false), false, false),
+            Mailbox::Archive => (None, Some(true), false, false),
+            Mailbox::Sent => (None, None, false, true),
+            Mailbox::Trash => (None, None, true, false),
+        };
+        ThreadFilter {
+            category,
+            archived,
+            trashed,
+            written_in,
+        }
+    }
+}
+
 pub const ACTION_SEEN: &str = "seen";
 pub const ACTION_ARCHIVE: &str = "archive";
 pub const ACTION_UNARCHIVE: &str = "unarchive";
@@ -996,6 +1044,67 @@ impl SqliteMail {
         account: Option<Uuid>,
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
+        let filter = ThreadFilter {
+            category: Some(category),
+            archived: Some(archived),
+            trashed: false,
+            written_in: false,
+        };
+        self.list_threads(&filter, account, limit).await
+    }
+
+    /// The conversations of one mailbox, newest first; `account` as in [`Self::threads`].
+    pub async fn mailbox_threads(
+        &self,
+        mailbox: Mailbox,
+        account: Option<Uuid>,
+        limit: u32,
+    ) -> Result<Vec<ThreadSummary>, StoreError> {
+        self.list_threads(&mailbox.filter(), account, limit).await
+    }
+
+    /// Per account, conversations with unread incoming mail in the inbox (by category) and in
+    /// the archive. Accounts and mailboxes with nothing unread are left out.
+    pub async fn unread_counts(&self) -> Result<Vec<UnreadCount>, StoreError> {
+        let rows: Vec<(String, String, i64)> = sqlx::query_as(
+            "SELECT t.account_id,
+                    CASE WHEN b.archived_at IS NOT NULL THEN 'archive' ELSE t.category END AS box,
+                    count(*)
+             FROM mail_threads t JOIN blocks b ON b.id = t.block_id
+             WHERE t.trashed = 0
+               AND EXISTS (SELECT 1 FROM mail_messages m
+                           WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0)
+             GROUP BY t.account_id, box
+             ORDER BY t.account_id, box",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .filter_map(|(account, mailbox, unread)| {
+                let mailbox = match mailbox.as_str() {
+                    "archive" => Mailbox::Archive,
+                    "noise" => Mailbox::Noise,
+                    "signal" => Mailbox::Signal,
+                    _ => return None,
+                };
+                Some((account, mailbox, unread))
+            })
+            .map(|(account, mailbox, unread)| {
+                Ok(UnreadCount {
+                    account: parse_uuid(&account)?,
+                    mailbox,
+                    unread: count(unread)?,
+                })
+            })
+            .collect()
+    }
+
+    async fn list_threads(
+        &self,
+        filter: &ThreadFilter<'_>,
+        account: Option<Uuid>,
+        limit: u32,
+    ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
             "SELECT t.block_id AS id, b.title AS subject, t.category, t.last_at,
                     a.email AS account_email,
@@ -1017,14 +1126,19 @@ impl SqliteMail {
                  FROM mail_threads t
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
-                 WHERE t.category = ? AND (b.archived_at IS NOT NULL) = ? AND t.trashed = 0
-                   AND (? IS NULL OR t.account_id = ?)
+                 WHERE (?1 IS NULL OR t.category = ?1)
+                   AND (?2 IS NULL OR (b.archived_at IS NOT NULL) = ?2)
+                   AND t.trashed = ?3
+                   AND (NOT ?4 OR EXISTS (SELECT 1 FROM mail_messages m
+                                          WHERE m.thread_id = t.block_id AND m.outgoing = 1))
+                   AND (?5 IS NULL OR t.account_id = ?5)
                  ORDER BY t.last_at DESC
-                 LIMIT ?",
+                 LIMIT ?6",
         )
-        .bind(category)
-        .bind(archived)
-        .bind(account.map(|id| id.to_string()))
+        .bind(filter.category)
+        .bind(filter.archived)
+        .bind(filter.trashed)
+        .bind(filter.written_in)
         .bind(account.map(|id| id.to_string()))
         .bind(limit)
         .fetch_all(&self.pool)

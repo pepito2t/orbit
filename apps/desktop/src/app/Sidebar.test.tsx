@@ -30,7 +30,18 @@ function mockData(listed: unknown[]) {
         (entry) => kind === null || entry.kind === kind,
       );
     }
-    if (command === "mail_threads") return [{ id: "m1", subject: "Budget Q1" }];
+    if (command === "mail_accounts") {
+      return [
+        { id: "a1", name: "Work", email: "work@orbit.test", has_mail: true, avatar: null },
+        { id: "a2", name: "Home", email: "home@orbit.test", has_mail: true, avatar: null },
+      ];
+    }
+    if (command === "mail_unread_counts") {
+      return [
+        { account_id: "a1", mailbox: "signal", unread: 2 },
+        { account_id: "a2", mailbox: "noise", unread: 1 },
+      ];
+    }
     if (command === "block_summaries") {
       return [
         {
@@ -59,10 +70,13 @@ describe("Sidebar", () => {
     await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
   });
 
-  it("lists recent mail threads under Mail", async () => {
+  it("shows the mailboxes, not recents, under Mail", async () => {
     mockData([]);
     render(() => <Sidebar module="mail" />);
-    await screen.findByText("Budget Q1");
+    const list = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(list.textContent).toContain("work@orbit.test"));
+    expect(list.textContent).toContain("All inboxes");
+    expect(screen.queryByText("Recent")).toBeNull();
   });
 
   it("shows no recents on Home or in modules without blocks", async () => {
