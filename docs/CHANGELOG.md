@@ -1,5 +1,17 @@
 # Changelog
 
+## Docs are Markdown files
+
+Try it:
+
+1. Launch Orbit: every existing doc is written to `~/Documents/Orbit` as `Title.md` (two docs called "Plan" give `Plan.md` and `Plan 2.md`). Tags, properties, mentions, backlinks and search work as before, and images and files dropped into docs move to `attachments/`.
+2. Open `Plan.md` in any editor or hand it to an LLM. The body is plain Markdown under a small `orbit-id` header, and mentions are links like `[Release](orbit://block/…)`. Edit and save it: Orbit shows the change. Type in Orbit at the same time and the "Keep my version" / "Take the file's version" banner appears.
+3. Create a doc (`c` in Docs) or import one: a new file appears in the folder. Rename it in Orbit: the file is renamed too, and mentions of it still work. Rename or move the file in the Finder: the doc follows, with its tags.
+4. Settings › Data shows the notes folder, and "Move…" moves it to another place on the same disk.
+5. With sync on, notes travel as files. A note edited on two devices keeps both versions, the second as `Plan (conflict).md`. Tags on docs stay on each device. Update every device.
+
+Task descriptions stay in the database (ADR 0026).
+
 ## Notifications: per-kind rules, badges, reminders, quiet hours
 
 Try it:

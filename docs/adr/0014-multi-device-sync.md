@@ -1,6 +1,6 @@
 # 0014 — Multi-device synchronization
 
-- Status: accepted
+- Status: accepted; docs now sync as files of the notes folder ([0026](0026-docs-as-markdown-files.md))
 - Date: 2026-12-07
 
 ## Context
