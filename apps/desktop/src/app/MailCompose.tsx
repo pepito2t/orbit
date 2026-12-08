@@ -79,6 +79,7 @@ export function MailCompose(): JSX.Element {
         text: text(),
         reply_to: init.replyTo,
         attachments: attachments().map((file) => file.path),
+        from_draft: init.fromDraft ?? null,
       });
       close();
       notifyDataChanged();

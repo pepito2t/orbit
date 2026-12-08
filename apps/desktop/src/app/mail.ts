@@ -1,5 +1,13 @@
 import { createSignal } from "solid-js";
-import type { AddressView, MailAccountView, Mailbox, MailboxUnread, MailView } from "../bindings";
+import type {
+  AddressView,
+  MailAccountView,
+  Mailbox,
+  MailFolderView,
+  MailTarget,
+  MailUnread,
+  MailView,
+} from "../bindings";
 
 /** What the composer opens with; `null` keeps it closed. */
 export interface ComposeInit {
@@ -11,6 +19,8 @@ export interface ComposeInit {
   text?: string;
   /** Written by an agent: the user checks the recipients before sending. */
   byAgent?: boolean;
+  /** The server draft this continues: sending it moves that draft to the trash. */
+  fromDraft?: string;
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
@@ -53,10 +63,14 @@ export function replyTo(message: MailView, all: boolean, myAddresses: string[]):
   };
 }
 
-/** What the thread list shows: a mailbox of one account, or of every account (`null`). */
+/**
+ * What the thread list shows: a mailbox of one account, or of every account (`null`). A user
+ * folder (`mailbox: "folder"`) always names its account and its server `folder` name.
+ */
 export interface MailPlace {
   account: string | null;
   mailbox: Mailbox;
+  folder?: string;
 }
 
 const PLACE_KEY = "orbit.mail.place";
@@ -71,7 +85,10 @@ export const MAILBOX_LABELS: Record<Mailbox, string> = {
   noise: "Other",
   archive: "Archived",
   sent: "Sent",
+  drafts: "Drafts",
+  spam: "Spam",
   trash: "Trash",
+  folder: "Folder",
 };
 
 const MAILBOXES = new Set(Object.keys(MAILBOX_LABELS));
@@ -85,10 +102,23 @@ function storedJson(key: string): unknown {
   }
 }
 
+function remember(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (failure) {
+    console.warn(`couldn't remember ${key}`, failure);
+  }
+}
+
 function storedPlace(): MailPlace {
   const value = storedJson(PLACE_KEY) as Partial<MailPlace> | null;
-  return value && typeof value.mailbox === "string" && MAILBOXES.has(value.mailbox)
-    ? { account: typeof value.account === "string" ? value.account : null, mailbox: value.mailbox }
+  if (!value || typeof value.mailbox !== "string" || !MAILBOXES.has(value.mailbox)) {
+    return { account: null, mailbox: "signal" };
+  }
+  const account = typeof value.account === "string" ? value.account : null;
+  if (value.mailbox !== "folder") return { account, mailbox: value.mailbox };
+  return typeof value.folder === "string" && account
+    ? { account, mailbox: "folder", folder: value.folder }
     : { account: null, mailbox: "signal" };
 }
 
@@ -101,52 +131,176 @@ export const [sidebarFocusWanted, setSidebarFocusWanted] = createSignal(false);
 
 export function setMailPlace(place: MailPlace): void {
   setPlaceSignal(place);
-  localStorage.setItem(PLACE_KEY, JSON.stringify(place));
+  remember(PLACE_KEY, place);
 }
 
 const storedCollapsed = storedJson(COLLAPSED_KEY);
-const [collapsedAccounts, setCollapsedSignal] = createSignal<ReadonlySet<string>>(
+/** Folded sidebar rows: account ids and folder keys (`folder:<account>:<path>`). */
+const [collapsedRows, setCollapsedSignal] = createSignal<ReadonlySet<string>>(
   new Set(Array.isArray(storedCollapsed) ? storedCollapsed.map(String) : []),
 );
 
-export { collapsedAccounts };
+export { collapsedRows };
 
-export function toggleAccountCollapsed(id: string): void {
-  const next = new Set(collapsedAccounts());
-  if (!next.delete(id)) next.add(id);
+export function setCollapsed(key: string, collapsed: boolean): void {
+  const next = new Set(collapsedRows());
+  if (collapsed) next.add(key);
+  else next.delete(key);
   setCollapsedSignal(next);
-  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+  remember(COLLAPSED_KEY, [...next]);
+}
+
+export function toggleCollapsed(key: string): void {
+  setCollapsed(key, !collapsedRows().has(key));
+}
+
+/** A row that folds what is under it. */
+export interface Fold {
+  key: string;
+  collapsed: boolean;
 }
 
 export type MailEntry =
   | { kind: "account"; key: string; account: MailAccountView; unread: number; collapsed: boolean }
-  | { kind: "mailbox"; key: string; place: MailPlace; label: string; unread: number; all: boolean };
+  | {
+      kind: "mailbox";
+      key: string;
+      place: MailPlace;
+      label: string;
+      unread: number;
+      all: boolean;
+      depth: number;
+      fold?: Fold;
+    }
+  /** A folder that only holds other folders, or one Orbit can't list: it only folds. */
+  | { kind: "group"; key: string; label: string; depth: number; fold: Fold };
 
 export function placeKey(place: MailPlace): string {
-  return `${place.account ?? "all"}:${place.mailbox}`;
+  const key = `${place.account ?? "all"}:${place.mailbox}`;
+  return place.mailbox === "folder" ? `${key}:${place.folder ?? ""}` : key;
 }
 
-/** Unread conversations of a place; Sent and Trash show none. */
-export function unreadIn(place: MailPlace, counts: readonly MailboxUnread[]): number {
-  const boxes: Mailbox[] = place.mailbox === "inbox" ? ["signal", "noise"] : [place.mailbox];
+/** Unread conversations of a place; Sent, Drafts, Spam and Trash show none. */
+export function unreadIn(place: MailPlace, counts: readonly MailUnread[]): number {
+  const counted = (count: MailUnread): boolean => {
+    switch (place.mailbox) {
+      case "inbox":
+        return count.role === "inbox";
+      case "signal":
+      case "noise":
+        return count.role === "inbox" && count.category === place.mailbox;
+      case "archive":
+        return count.role === "archive";
+      case "folder":
+        return count.folder === place.folder;
+      default:
+        return false;
+    }
+  };
   return counts
     .filter((count) => place.account === null || count.account_id === place.account)
-    .filter((count) => boxes.includes(count.mailbox))
+    .filter(counted)
     .reduce((sum, count) => sum + count.unread, 0);
 }
 
+/** Where a move starts from, or goes back to, for a place. */
+export function placeTarget(place: MailPlace): MailTarget {
+  switch (place.mailbox) {
+    case "inbox":
+    case "signal":
+    case "noise":
+      return { role: "inbox" };
+    case "folder":
+      return place.folder ? { folder: place.folder } : { role: "inbox" };
+    default:
+      return { role: place.mailbox };
+  }
+}
+
+function folderPath(folder: MailFolderView): string[] {
+  return folder.delimiter ? folder.display.split(folder.delimiter) : [folder.display];
+}
+
+/** A folder's own name, without its parents. */
+export function folderLabel(folder: MailFolderView): string {
+  return folderPath(folder).at(-1) ?? folder.display;
+}
+
+function comparePaths(a: readonly string[], b: readonly string[]): number {
+  for (let at = 0; at < Math.min(a.length, b.length); at++) {
+    const order = (a[at] ?? "").localeCompare(b[at] ?? "", undefined, { sensitivity: "base" });
+    if (order !== 0) return order;
+  }
+  return a.length - b.length;
+}
+
+/** The user's own folders of an account as an indented tree, parents included. */
+function folderEntries(
+  accountId: string,
+  folders: readonly MailFolderView[],
+  counts: readonly MailUnread[],
+  collapsed: ReadonlySet<string>,
+): MailEntry[] {
+  const byPath = new Map(folders.map((folder) => [folderPath(folder).join("/"), folder]));
+  const shown = new Map<string, string[]>();
+  for (const folder of folders) {
+    if (folder.role || !folder.selectable) continue;
+    const path = folderPath(folder);
+    for (let length = 1; length <= path.length; length++) {
+      shown.set(path.slice(0, length).join("/"), path.slice(0, length));
+    }
+  }
+  const paths = [...shown.values()].sort(comparePaths);
+  const foldKey = (path: readonly string[]) => `folder:${accountId}:${path.join("/")}`;
+  const entries: MailEntry[] = [];
+  for (const path of paths) {
+    const hidden = path.some((_, at) => at > 0 && collapsed.has(foldKey(path.slice(0, at))));
+    if (hidden) continue;
+    const key = path.join("/");
+    const parent = paths.some(
+      (other) => other.length === path.length + 1 && other.slice(0, -1).join("/") === key,
+    );
+    const fold = parent
+      ? { key: foldKey(path), collapsed: collapsed.has(foldKey(path)) }
+      : undefined;
+    const folder = byPath.get(key);
+    const label = path.at(-1) ?? key;
+    const depth = path.length - 1;
+    if (folder && !folder.role && folder.selectable) {
+      const place: MailPlace = { account: accountId, mailbox: "folder", folder: folder.name };
+      const unread = unreadIn(place, counts);
+      entries.push({
+        kind: "mailbox",
+        key: placeKey(place),
+        place,
+        label,
+        unread,
+        all: false,
+        depth,
+        fold,
+      });
+    } else if (fold) {
+      entries.push({ kind: "group", key: `group:${fold.key}`, label, depth, fold });
+    }
+  }
+  return entries;
+}
+
 const UNIFIED: Mailbox[] = ["inbox", "signal", "noise", "archive"];
-const PER_ACCOUNT: Mailbox[] = ["inbox", "sent", "archive", "trash"];
-const SINGLE_ACCOUNT: Mailbox[] = ["inbox", "signal", "noise", "sent", "archive", "trash"];
+const PER_ACCOUNT: Mailbox[] = ["inbox", "drafts", "sent", "archive", "spam", "trash"];
+/** Before an account's first sync, its folders are unknown. */
+const PER_ACCOUNT_UNKNOWN: Mailbox[] = ["inbox", "sent", "archive", "trash"];
 
 /**
- * The sidebar rows: every account's inboxes together first, then one group per account. With a
- * single account, its group holds everything and its places stay account-less (the same mail).
+ * The sidebar rows: every account's inboxes together first, then one group per account with its
+ * special folders and its own folders. With a single account, its group holds everything and its
+ * special places stay account-less (the same mail).
  */
 export function mailEntries(
   accounts: readonly MailAccountView[],
-  counts: readonly MailboxUnread[],
+  counts: readonly MailUnread[],
   collapsed: ReadonlySet<string>,
+  folders: readonly MailFolderView[] = [],
 ): MailEntry[] {
   const withMail = accounts.filter((account) => account.has_mail);
   const single = withMail.length === 1;
@@ -160,6 +314,7 @@ export function mailEntries(
       label,
       unread: unreadIn(place, counts),
       all,
+      depth: 0,
     };
   };
   const entries: MailEntry[] = single ? [] : UNIFIED.map((box) => mailbox(null, box, true));
@@ -173,9 +328,16 @@ export function mailEntries(
       collapsed: isCollapsed,
     });
     if (isCollapsed) continue;
-    for (const box of single ? SINGLE_ACCOUNT : PER_ACCOUNT) {
-      entries.push(mailbox(single ? null : account.id, box, false));
-    }
+    const own = folders.filter((folder) => folder.account_id === account.id);
+    const special =
+      own.length === 0
+        ? PER_ACCOUNT_UNKNOWN
+        : PER_ACCOUNT.filter((box) => own.some((folder) => folder.role === box));
+    const boxes: Mailbox[] = single
+      ? ["inbox", "signal", "noise", ...special.filter((box) => box !== "inbox")]
+      : special;
+    for (const box of boxes) entries.push(mailbox(single ? null : account.id, box, false));
+    entries.push(...folderEntries(account.id, own, counts, collapsed));
   }
   return entries;
 }

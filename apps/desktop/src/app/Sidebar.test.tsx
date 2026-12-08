@@ -38,8 +38,8 @@ function mockData(listed: unknown[]) {
     }
     if (command === "mail_unread_counts") {
       return [
-        { account_id: "a1", mailbox: "signal", unread: 2 },
-        { account_id: "a2", mailbox: "noise", unread: 1 },
+        { account_id: "a1", folder: "INBOX", role: "inbox", category: "signal", unread: 2 },
+        { account_id: "a2", folder: "INBOX", role: "inbox", category: "noise", unread: 1 },
       ];
     }
     if (command === "block_summaries") {

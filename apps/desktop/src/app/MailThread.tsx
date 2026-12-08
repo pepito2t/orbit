@@ -242,6 +242,11 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         <span class="font-medium" title={props.message.from.address}>
           {props.message.outgoing ? t("Me") : personName(props.message.from)}
         </span>
+        <Show when={props.message.draft}>
+          <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
+            {t("Draft")}
+          </span>
+        </Show>
         <span class="truncate text-xs text-muted">
           {t("to {recipients}", { recipients: recipients() })}
         </span>

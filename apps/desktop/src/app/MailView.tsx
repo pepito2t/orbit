@@ -10,7 +10,13 @@ import {
   type JSX,
   Show,
 } from "solid-js";
-import { commands, type Mailbox, type MailCategory, type ThreadView } from "../bindings";
+import {
+  commands,
+  type Mailbox,
+  type MailCategory,
+  type MailTarget,
+  type ThreadView,
+} from "../bindings";
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
@@ -20,13 +26,18 @@ import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { MailMoveDialog } from "./MailMoveDialog";
 import { MailThread } from "./MailThread";
 import {
-  collapsedAccounts,
+  collapsedRows,
+  folderLabel,
+  formatAddress,
   MAILBOX_LABELS,
+  type MailPlace,
   mailEntries,
   mailPlace,
   placeKey,
+  placeTarget,
   setComposing,
   setMailPlace,
   setSidebarFocusWanted,
@@ -52,13 +63,31 @@ export const MAIL_KEYS = [
   {
     keys: ["b"],
     get title() {
-      return t("Mailboxes and accounts (Enter folds an account)");
+      return t("Mailboxes and folders (← / → fold)");
     },
   },
   {
     keys: ["e"],
     get title() {
-      return t("Archive");
+      return t("Archive (back to the inbox from Spam and Trash)");
+    },
+  },
+  {
+    keys: ["v"],
+    get title() {
+      return t("Move to a folder…");
+    },
+  },
+  {
+    keys: ["!"],
+    get title() {
+      return t("Spam / not spam");
+    },
+  },
+  {
+    keys: ["u"],
+    get title() {
+      return t("Mark read / unread");
     },
   },
   {
@@ -108,19 +137,28 @@ export function MailView(props: MailViewProps): JSX.Element {
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
+  const [folders] = createResource(dataVersion, () => commands.mailFolders());
   const box = () => mailPlace().mailbox;
   // An account removed meanwhile: back to all.
   const activeAccount = () => {
     const account = mailPlace().account;
     return (ready(accounts) ?? []).some((entry) => entry.id === account) ? account : null;
   };
+  const place = (): MailPlace => ({ ...mailPlace(), account: activeAccount() });
   const entries = createMemo(() =>
-    mailEntries(ready(accounts) ?? [], [], collapsedAccounts()).filter(
+    mailEntries(ready(accounts) ?? [], [], collapsedRows(), ready(folders) ?? []).filter(
       (entry) => entry.kind === "mailbox",
     ),
   );
   const title = () => {
-    const key = placeKey({ account: activeAccount(), mailbox: box() });
+    const current = place();
+    if (current.mailbox === "folder") {
+      const folder = (ready(folders) ?? []).find(
+        (entry) => entry.account_id === current.account && entry.name === current.folder,
+      );
+      return folder ? folderLabel(folder) : (current.folder ?? "");
+    }
+    const key = placeKey(current);
     return t(entries().find((entry) => entry.key === key)?.label ?? MAILBOX_LABELS[box()]);
   };
   const accountEmail = () =>
@@ -128,9 +166,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   const cycleMailbox = (step: number) => {
     const list = entries();
     if (list.length === 0) return;
-    const at = list.findIndex(
-      (entry) => entry.key === placeKey({ account: activeAccount(), mailbox: box() }),
-    );
+    const at = list.findIndex((entry) => entry.key === placeKey(place()));
     const next = list[(at + step + list.length) % list.length];
     if (next?.kind === "mailbox") setMailPlace(next.place);
   };
@@ -138,18 +174,23 @@ export function MailView(props: MailViewProps): JSX.Element {
     setSidebarOpen(true);
     setSidebarFocusWanted(true);
   };
-  // A remembered place the sidebar no longer offers (account removed or added): back to Important.
+  // A remembered place the sidebar no longer offers (account or folder gone): back to Important.
   createEffect(() => {
-    const known = ready(accounts) ?? [];
-    const all = mailEntries(known, [], new Set());
+    if (accounts.state !== "ready" || folders.state !== "ready") return;
+    const all = mailEntries(accounts() ?? [], [], new Set(), folders() ?? []);
     const key = placeKey(mailPlace());
     if (all.length > 0 && !all.some((entry) => entry.key === key)) {
       setMailPlace({ account: null, mailbox: "signal" });
     }
   });
   const [threads, { refetch: refetchThreads }] = createResource(
-    () => ({ box: box(), account: activeAccount(), version: dataVersion() }),
-    ({ box, account }) => commands.mailThreads(box, account),
+    () => {
+      const current = place();
+      // A folder belongs to one account: wait until the accounts say which.
+      if (current.mailbox === "folder" && !current.account) return false;
+      return { ...current, version: dataVersion() };
+    },
+    ({ mailbox, account, folder }) => commands.mailThreads(mailbox, account, folder ?? null),
   );
   // Fresh data says where each conversation is now: rows hidden ahead of it come back if they stayed.
   createEffect(() => {
@@ -175,7 +216,29 @@ export function MailView(props: MailViewProps): JSX.Element {
   let reader: HTMLElement | undefined;
   const focusList = () => section?.querySelector<HTMLElement>("[role='listbox']")?.focus();
 
-  const read = (thread: ThreadView, inNewPane: boolean) => {
+  /** A draft opens in the composer, to finish and send; false when the thread holds none. */
+  const editDraft = async (thread: ThreadView): Promise<boolean> => {
+    try {
+      const draft = [...(await commands.mailThread(thread.id))].reverse().find((m) => m.draft);
+      if (!draft) return false;
+      setComposing({
+        accountId: draft.account_id,
+        to: draft.to.map(formatAddress).join(", "),
+        cc: draft.cc.map(formatAddress).join(", "),
+        subject: draft.subject,
+        replyTo: null,
+        text: draft.body,
+        fromDraft: draft.id,
+      });
+    } catch (failure) {
+      console.error("mail_thread failed", failure);
+      showToast(t("Couldn't open this draft."), "error");
+    }
+    return true;
+  };
+
+  const read = async (thread: ThreadView, inNewPane: boolean) => {
+    if (box() === "drafts" && !inNewPane && (await editDraft(thread))) return;
     // A narrow pane hides the reading pane: open the thread's page instead.
     if (inNewPane || !aside || getComputedStyle(aside).display === "none") {
       openBlock(thread.id, inNewPane, props.paneIndex);
@@ -255,29 +318,79 @@ export function MailView(props: MailViewProps): JSX.Element {
     }
   };
 
-  const trash = async (thread: ThreadView) => {
+  /** Takes the thread out of this list at once; undo moves it from `to` back here. */
+  const moveOut = async (
+    thread: ThreadView,
+    run: () => Promise<null>,
+    to: MailTarget,
+    label: string,
+    failed: string,
+  ) => {
+    const here = placeTarget(mailPlace());
     moveAway(thread);
     try {
-      await commands.trashMailThread(thread.id);
+      await run();
       notifyDataChanged();
       pushUndo({
-        label: t("Thread moved to trash"),
+        label,
         undo: async () => {
-          try {
-            await commands.untrashMailThread(thread.id);
-            hide(thread.id, false);
-            notifyDataChanged();
-          } catch (failure) {
-            showToast(errorMessage(failure, t("Couldn't undo.")), "error");
-          }
+          await commands.moveMailThread(thread.id, to, here);
+          hide(thread.id, false);
         },
       });
     } catch (failure) {
-      console.error("trash_mail_thread failed", failure);
+      console.error("moving a mail thread failed", failure);
       hide(thread.id, false);
-      showToast(t("Couldn't delete; nothing changed."), "error");
+      showToast(errorMessage(failure, failed), "error");
     }
   };
+
+  const moveTo = (thread: ThreadView, to: MailTarget, label: string) =>
+    moveOut(
+      thread,
+      () => commands.moveMailThread(thread.id, placeTarget(mailPlace()), to),
+      to,
+      label,
+      t("Couldn't move; nothing changed."),
+    );
+
+  const trash = (thread: ThreadView) =>
+    moveOut(
+      thread,
+      () => commands.trashMailThread(thread.id),
+      { role: "trash" },
+      t("Thread moved to trash"),
+      t("Couldn't delete; nothing changed."),
+    );
+
+  /** `e`: archive from the inbox and folders, back to the inbox from Archive, Spam and Trash. */
+  const archiveKey = (thread: ThreadView) => {
+    const mailbox = box();
+    if (mailbox === "folder" || mailbox === "sent") {
+      void moveTo(thread, { role: "archive" }, t("Thread archived"));
+    } else if (mailbox === "spam" || mailbox === "trash") {
+      void moveTo(thread, { role: "inbox" }, t("Thread moved back to the inbox"));
+    } else if (mailbox !== "drafts") {
+      void archive(thread);
+    }
+  };
+
+  const spamKey = (thread: ThreadView) =>
+    box() === "spam"
+      ? moveTo(thread, { role: "inbox" }, t("Not spam: back to the inbox"))
+      : moveTo(thread, { role: "spam" }, t("Marked as spam"));
+
+  const toggleRead = async (thread: ThreadView) => {
+    try {
+      await commands.setMailThreadSeen(thread.id, thread.unread > 0);
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("set_mail_thread_seen failed", failure);
+      showToast(t("Couldn't change the read state."), "error");
+    }
+  };
+
+  const [moving, setMoving] = createSignal<ThreadView | null>(null);
 
   const refile = async (thread: ThreadView) => {
     const messages = await commands.mailThread(thread.id);
@@ -314,15 +427,21 @@ export function MailView(props: MailViewProps): JSX.Element {
       return;
     }
     const thread = current();
-    // Trashed conversations only wait for the sync that moves them: nothing more to do here.
+    // Already in the trash: nothing more to delete.
     const movable = thread && box() !== "trash" ? thread : undefined;
     const numbered = NUMBER_KEYS[event.key];
     if (numbered) {
       setMailPlace({ account: null, mailbox: numbered });
     } else if (event.key === "b") {
       focusSidebar();
-    } else if (event.key === "e" && movable) {
-      void archive(movable);
+    } else if (event.key === "e" && thread) {
+      archiveKey(thread);
+    } else if (event.key === "v" && thread) {
+      setMoving(thread);
+    } else if (event.key === "!" && thread) {
+      void spamKey(thread);
+    } else if (event.key === "u" && thread) {
+      void toggleRead(thread);
     } else if (event.key === "m" && thread) {
       void refile(thread);
     } else if (event.key === "s" && thread) {
@@ -402,7 +521,7 @@ export function MailView(props: MailViewProps): JSX.Element {
             onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
             onOpen={(index, inNewPane) => {
               const thread = items()[index];
-              if (thread) read(thread, inNewPane);
+              if (thread) void read(thread, inNewPane);
             }}
             sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
             empty={
@@ -445,7 +564,7 @@ export function MailView(props: MailViewProps): JSX.Element {
               // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
               <div
                 class="w-full min-w-0"
-                onClick={(event) => !event.shiftKey && read(thread, false)}
+                onClick={(event) => !event.shiftKey && void read(thread, false)}
               >
                 <ThreadRow thread={thread} starred={isStarred(thread)} />
               </div>
@@ -458,6 +577,9 @@ export function MailView(props: MailViewProps): JSX.Element {
               { keys: ["e"], label: t("archive") },
               { keys: ["s"], label: t("star") },
               { keys: ["#"], label: t("trash") },
+              { keys: ["v"], label: t("move to") },
+              { keys: ["!"], label: box() === "spam" ? t("not spam") : t("spam") },
+              { keys: ["u"], label: t("read / unread") },
               { keys: ["m"], label: t("move") },
               { keys: ["c"], label: t("compose") },
               { keys: ["b"], label: t("mailboxes") },
@@ -495,6 +617,15 @@ export function MailView(props: MailViewProps): JSX.Element {
           )}
         </Show>
       </aside>
+      <MailMoveDialog
+        thread={moving()}
+        folders={ready(folders) ?? []}
+        place={place()}
+        onClose={() => setMoving(null)}
+        onMove={(thread, target, label) =>
+          void moveTo(thread, target, t("Moved to {folder}", { folder: label }))
+        }
+      />
     </div>
   );
 }

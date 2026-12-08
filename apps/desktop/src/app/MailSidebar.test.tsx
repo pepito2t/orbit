@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MailAccountView } from "../bindings";
+import type { MailAccountView, MailFolderRole } from "../bindings";
 import { MailSidebar } from "./MailSidebar";
-import { collapsedAccounts, mailPlace, setMailPlace, toggleAccountCollapsed } from "./mail";
+import { collapsedRows, mailPlace, setCollapsed, setMailPlace } from "./mail";
 
 afterEach(() => {
   clearMocks();
   setMailPlace({ account: null, mailbox: "signal" });
-  for (const id of collapsedAccounts()) toggleAccountCollapsed(id);
+  for (const key of collapsedRows()) setCollapsed(key, false);
 });
 
 const account = (id: string, email: string): MailAccountView => ({
@@ -23,15 +23,25 @@ const account = (id: string, email: string): MailAccountView => ({
   last_error: null,
 });
 
-function mockMail() {
+const folder = (account_id: string, display: string, role: MailFolderRole | null = null) => ({
+  account_id,
+  name: display,
+  display,
+  delimiter: "/",
+  role,
+  selectable: true,
+});
+
+function mockMail(folders: unknown[] = []) {
   mockIPC((command) => {
+    if (command === "mail_folders") return folders;
     if (command === "mail_accounts") {
       return [account("a1", "work@orbit.test"), account("a2", "home@orbit.test")];
     }
     if (command === "mail_unread_counts") {
       return [
-        { account_id: "a1", mailbox: "signal", unread: 2 },
-        { account_id: "a2", mailbox: "noise", unread: 1 },
+        { account_id: "a1", folder: "INBOX", role: "inbox", category: "signal", unread: 2 },
+        { account_id: "a2", folder: "INBOX", role: "inbox", category: "noise", unread: 1 },
       ];
     }
     return null;
@@ -77,5 +87,32 @@ describe("MailSidebar", () => {
     await screen.findByRole("listbox", { name: "Mailboxes" });
     setMailPlace({ account: "a2", mailbox: "trash" });
     await waitFor(() => expect(selectedText()).toBe("Trash"));
+  });
+
+  it("folds folders with ← and →, and opens a folder by selecting it", async () => {
+    mockMail([
+      folder("a1", "INBOX", "inbox"),
+      folder("a1", "Projects"),
+      folder("a1", "Projects/Orbit"),
+    ]);
+    setMailPlace({ account: "a1", mailbox: "folder", folder: "Projects" });
+    render(() => <MailSidebar />);
+    const list = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(selectedText()).toBe("Projects"));
+    expect(list.textContent).toContain("Orbit");
+
+    fireEvent.keyDown(list, { key: "ArrowLeft" });
+    await waitFor(() => expect(list.textContent).not.toContain("Orbit"));
+    expect(localStorage.getItem("orbit.mail.collapsed")).toBe('["folder:a1:Projects"]');
+    fireEvent.keyDown(list, { key: "l" });
+    await waitFor(() => expect(list.textContent).toContain("Orbit"));
+
+    fireEvent.keyDown(list, { key: "j" });
+    expect(mailPlace()).toEqual({ account: "a1", mailbox: "folder", folder: "Projects/Orbit" });
+
+    fireEvent.keyDown(list, { key: "j" });
+    expect(selectedText()).toContain("home@orbit.test");
+    fireEvent.keyDown(list, { key: "h" });
+    await waitFor(() => expect(list.textContent).not.toContain("Trash"));
   });
 });
