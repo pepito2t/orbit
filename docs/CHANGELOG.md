@@ -1,6 +1,18 @@
 # Changelog
 
 
+## Appearance: themes, text size, density, airy layout, glass, menu bar icon
+
+Try it:
+
+1. Settings › Appearance › Theme: six themes (Orbit, Harbor, Dune, Fern, Bloom, Ink) shown as small light / dark previews. A theme sets the surfaces, the accent color and a menu bar icon; change any piece afterwards (e.g. another accent) and the panel reads "Custom (based on …)". Mode (System / Dark / Light) and eight accent colors sit below.
+2. Text: five text sizes (12–16 px, default 13), also from anywhere with `⌘=` / `⌘+`, `⌘-` and `⌘0`. Interface font Geist or the system font; code font Geist Mono or the system monospace.
+3. Layout › Panes: "Airy" floats each split, the agent panel included, as a rounded card with space around it; "Compact" keeps today's flush panes. Density (Compact / Comfortable / Spacious) scales spacing and list rows.
+4. Layout › Glass (off by default, macOS and Windows 11): the desktop shows through, blurred by the system, behind the rail, sidebar and title bar; reading surfaces stay opaque. Off by itself when the system asks for reduced transparency.
+5. Layout › Motion: follow the system or always reduce animations.
+6. Menu bar: pick the tray icon (tile, mark, filled, core) or hide it. "Reset appearance" restores every default (language aside), with an undo.
+7. Settings › About: the logo follows the accent color.
+
 ## Dépôts Git : branches, tags, stashes, conflits
 
 À essayer :
