@@ -141,6 +141,8 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     estimateSize: (row) =>
       layout().rows[row]?.type === "section" ? scaledPixels(SECTION_HEIGHT) : rowHeight(),
     overscan: 8,
+    // Room for the floating shortcut pills, so the last row can scroll clear of them.
+    paddingEnd: 40,
   });
 
   // The virtualizer reads sizes only when it measures: remeasure when text size or density change.

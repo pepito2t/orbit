@@ -52,7 +52,7 @@ export function Dialog(props: DialogProps): JSX.Element {
             ref={content}
             onOpenAutoFocus={focusInitial}
             onCloseAutoFocus={restoreFocus}
-            class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
+            class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl outline-none data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
           >
             <Show
               when={!props.bare}

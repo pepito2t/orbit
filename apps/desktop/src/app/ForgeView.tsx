@@ -234,13 +234,15 @@ export function ForgeView(props: {
             renderRow={(item) => <ForgeRow item={item} gitlab={isGitlab(item.account_id)} />}
           />
         </div>
-        <KeyHints
-          hints={[
-            { keys: ["enter"], label: t("open") },
-            { keys: ["o"], label: t("browser") },
-            { keys: ["t"], label: t("task") },
-          ]}
-        />
+        <Show when={items().length > 0}>
+          <KeyHints
+            hints={[
+              { keys: ["enter"], label: t("open") },
+              { keys: ["o"], label: t("browser") },
+              { keys: ["t"], label: t("task") },
+            ]}
+          />
+        </Show>
       </section>
       <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
         <Show when={current()}>
