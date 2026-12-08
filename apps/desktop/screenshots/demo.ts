@@ -1082,6 +1082,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
   list_vaults: () => VAULTS,
   mark_read: () => null,
+  // The editor may normalise the doc and save it while a shot is taken (seen on Linux).
+  save_doc: () => null,
 
   notification_settings: () => NOTIFICATION_SETTINGS,
   list_notifications: () => NOTIFICATIONS,
