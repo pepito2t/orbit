@@ -1,6 +1,7 @@
 //! Email: IMAP sync, SMTP sending, parsing, Signal/Noise classification and threading.
 //! No storage here: the app persists what these functions return.
 
+pub mod autoconfig;
 mod classify;
 pub mod imap;
 mod parse;

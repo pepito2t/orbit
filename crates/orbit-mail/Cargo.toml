@@ -13,6 +13,7 @@ futures = "0.3"
 lettre = { version = "=0.11.24", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "aws-lc-rs"] }
 mail-parser = "=1.0.3"
 orbit-core.workspace = true
+quick-xml = "=0.42.0"
 rustls-platform-verifier = "0.7"
 thiserror.workspace = true
 time.workspace = true
