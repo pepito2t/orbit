@@ -1308,7 +1308,14 @@ const BADGE_COUNTS: BadgeCounts = {
   forges: 2,
   agent_waiting: false,
   unread: NOTIFICATIONS.filter((entry) => entry.unread).length,
+  web_apps: [{ id: "web-slack", count: 3 }],
 };
+
+/** No real site loads in the demo: the rail shows them, the view shows its placeholder. */
+const WEB_APPS = [
+  { id: "web-slack", name: "Slack", url: "https://app.slack.com/client", icon: null },
+  { id: "web-discord", name: "Discord", url: "https://discord.com/app", icon: null },
+];
 
 const SYNC_STATUS: SyncStatus_Serialize = {
   url: null,
@@ -1462,6 +1469,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   code_agents: () => CODE_AGENTS,
   code_session: () => CODE_SESSION,
   code_children: () => [],
+
+  web_apps: () => WEB_APPS,
+  show_web_app: () => null,
+  hide_web_app: () => null,
 
   sync_status: () => SYNC_STATUS,
   github_client_configured: () => true,

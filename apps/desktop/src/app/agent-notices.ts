@@ -10,7 +10,7 @@ import { activeRoute } from "./state";
 function inPane(id: string): boolean {
   const route = activeRoute();
   if (route?.type === "block") return route.id === id;
-  return route?.module === "agents";
+  return route?.type === "module" && route.module === "agents";
 }
 
 /** The user can't see the agent: neither its panel nor a pane shows it, or Orbit is behind. */

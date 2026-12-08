@@ -13,6 +13,7 @@ import { back, focusedPane, forward } from "./layout";
 import { moduleForKind, moduleMeta } from "./modules";
 import { activeRoute, layout, setPaletteOpen, updateLayout } from "./state";
 import { RowIcon } from "./tasks";
+import { webAppById } from "./web-apps";
 
 const navButton =
   "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
@@ -27,6 +28,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
   const moduleLabel = () => {
     const route = activeRoute();
     if (route?.type === "module") return moduleMeta(route.module).label;
+    if (route?.type === "web") return webAppById(route.id)?.name ?? "";
     return props.block ? moduleMeta(moduleForKind(props.block.kind)).label : "";
   };
 

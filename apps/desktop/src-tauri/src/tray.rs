@@ -212,7 +212,7 @@ pub(crate) fn relabel(app: &AppHandle, locale: Locale) {
 }
 
 pub(crate) fn show_main(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_window("main") else {
         return;
     };
     let shown = window

@@ -111,7 +111,7 @@ export const commands = {
 	/**  A task's reminder, once per reminder time. */
 	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
-	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
+	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts_Serialize>("badge_counts", { today }, options),
 	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
 	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
@@ -251,6 +251,15 @@ export const commands = {
 	gitBlame: (repo: string, file: string, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BlameLineView[]>("git_blame", { repo, file, commit }, options),
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
+	webApps: (options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize[]>("web_apps", undefined, options),
+	addWebApp: (name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize>("add_web_app", { name, url }, options),
+	removeWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_web_app", { id }, options),
+	/**  Puts the web apps in the order of `ids`; any id left out keeps its place after them. */
+	setWebAppOrder: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_web_app_order", { ids }, options),
+	/**  Shows the web app over `bounds`, creating its webview the first time. */
+	showWebApp: (id: string, bounds: WebAppBounds, focus: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_web_app", { id, bounds, focus }, options),
+	/**  Hides the web app; it keeps running, ready to show again as it was. */
+	hideWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_web_app", { id }, options),
 };
 
 /* Types */
@@ -328,7 +337,9 @@ export type Backlink_Serialize = {
 	context: string,
 };
 
-export type BadgeCounts = {
+export type BadgeCounts = BadgeCounts_Serialize | BadgeCounts_Deserialize;
+
+export type BadgeCounts_Deserialize = {
 	/**  Inbox conversations with unread Important mail. */
 	mail: number,
 	/**  A timed event starts within 15 minutes. */
@@ -343,6 +354,27 @@ export type BadgeCounts = {
 	agent_waiting: boolean,
 	/**  Unread notifications in the center. */
 	unread: number,
+	/**  Web apps whose page title shows something unread. */
+	web_apps: WebAppUnread_Deserialize[],
+};
+
+export type BadgeCounts_Serialize = {
+	/**  Inbox conversations with unread Important mail. */
+	mail: number,
+	/**  A timed event starts within 15 minutes. */
+	event_soon: boolean,
+	/**  Invitations still waiting for an answer. */
+	invitations: number,
+	tasks_overdue: number,
+	tasks_today: number,
+	/**  Review requests and the user's pull requests whose CI fails. */
+	forges: number,
+	/**  An agent (chat or coding session) waits for a confirmation. */
+	agent_waiting: boolean,
+	/**  Unread notifications in the center. */
+	unread: number,
+	/**  Web apps whose page title shows something unread. */
+	web_apps: WebAppUnread_Serialize[],
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -1837,6 +1869,47 @@ export type VaultDocInfo = {
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";
+
+export type WebApp = WebApp_Serialize | WebApp_Deserialize;
+
+/**  Where the web app's view sits in the main window, in CSS pixels from its top-left corner. */
+export type WebAppBounds = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread = WebAppUnread_Serialize | WebAppUnread_Deserialize;
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread_Deserialize = {
+	id: string,
+	count?: number | null,
+};
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread_Serialize = {
+	id: string,
+	count: number | null,
+};
+
+export type WebApp_Deserialize = {
+	id: string,
+	name: string,
+	url: string,
+	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	icon?: string | null,
+};
+
+export type WebApp_Serialize = {
+	id: string,
+	name: string,
+	url: string,
+	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	icon: string | null,
+};
 
 export type WikiTarget = {
 	name: string,

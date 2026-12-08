@@ -5,11 +5,13 @@ import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
+import { FR_WEB_APPS } from "./fr-web-apps";
 
 /** French texts, keyed by the English text they translate. */
 export const FR: Readonly<Record<string, string>> = {
   ...FR_RUST,
   ...FR_REVIEW,
+  ...FR_WEB_APPS,
   ...FR_NOTIFICATIONS,
   ...FR_PROVIDERS,
   ...FR_CODE,

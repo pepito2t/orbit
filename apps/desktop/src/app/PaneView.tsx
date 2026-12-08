@@ -11,6 +11,7 @@ import { ModuleView } from "./ModuleView";
 import { SearchView } from "./SearchView";
 import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
 import { TasksView } from "./TasksView";
+import { WebAppView } from "./WebAppView";
 
 interface PaneViewProps {
   pane: Pane;
@@ -26,6 +27,10 @@ export function PaneView(props: PaneViewProps): JSX.Element {
   const blockId = () => {
     const current = route();
     return current.type === "block" ? current.id : undefined;
+  };
+  const webAppId = () => {
+    const current = route();
+    return current.type === "web" ? current.id : undefined;
   };
   const focused = () => layout.focused === props.index;
   const multiple = () => layout.panes.length > 1;
@@ -88,6 +93,9 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       </Show>
       <Show when={blockId()} keyed>
         {(id) => <BlockView id={id} paneIndex={props.index} focused={focused()} />}
+      </Show>
+      <Show when={webAppId()} keyed>
+        {(id) => <WebAppView id={id} focused={focused()} />}
       </Show>
     </section>
   );

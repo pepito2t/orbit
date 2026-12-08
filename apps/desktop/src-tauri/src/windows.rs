@@ -4,7 +4,7 @@
 use orbit_store::Store;
 use tauri::utils::config::WindowEffectsConfig;
 use tauri::window::{Effect, EffectState, EffectsBuilder};
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, Window};
 
 use crate::error::CommandError;
 
@@ -26,7 +26,7 @@ pub(crate) async fn stored_glass(store: &Store) -> bool {
     })
 }
 
-pub(crate) fn apply_glass(window: &WebviewWindow, enabled: bool) {
+pub(crate) fn apply_glass(window: &Window, enabled: bool) {
     let effects = enabled.then(glass_effects);
     if let Err(error) = window.set_effects(effects) {
         tracing::warn!(%error, label = window.label(), "cannot change the window glass");
@@ -41,7 +41,8 @@ pub async fn set_glass(
     enabled: bool,
 ) -> Result<(), CommandError> {
     store.set_setting(GLASS_KEY, &enabled).await?;
-    for window in app.webview_windows().values() {
+    // `webview_windows` skips the main window once it holds a web app's webview too.
+    for window in app.windows().values() {
         apply_glass(window, enabled);
     }
     Ok(())

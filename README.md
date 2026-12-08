@@ -215,6 +215,8 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
 
+**Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp">
@@ -226,7 +228,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), the web apps you add (and their icon, fetched once), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source
