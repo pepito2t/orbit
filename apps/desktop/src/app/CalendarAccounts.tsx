@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { caldavServerFor } from "./calendar";
 import { errorMessage } from "./errors";
 import {
   FormActions,
@@ -133,14 +134,18 @@ export function CalendarAccounts(): JSX.Element {
   );
 }
 
-/** Any CalDAV server: its address (or just the host), a login and a password. */
+/** Any CalDAV server: address and password; the server is found from the address when known. */
 function CalDavForm(props: { onClose: () => void }): JSX.Element {
+  const [email, setEmail] = createSignal("");
   const [server, setServer] = createSignal("");
   const [username, setUsername] = createSignal("");
   const [password, setPassword] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
-  focusSoon("#caldav-server");
+  focusSoon("#caldav-email");
+
+  const found = () => caldavServerFor(email());
+  const unknown = () => email().includes("@") && !found();
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -148,7 +153,11 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
     setChecking(true);
     setError(null);
     try {
-      await commands.connectCaldav(server(), username(), password());
+      await commands.connectCaldav(
+        server().trim() || found() || "",
+        username().trim() || email().trim(),
+        password(),
+      );
       setPassword("");
       props.onClose();
       notifyDataChanged();
@@ -167,26 +176,14 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
       aria-label={t("Connect a CalDAV calendar")}
       class="flex flex-col gap-3 rounded-lg border border-border p-4"
     >
-      <p class="text-xs text-muted">
-        {t(
-          "The server address is in your provider's help (Fastmail, Nextcloud, Infomaniak…). Orbit finds the calendars itself.",
-        )}
-      </p>
       <input
         {...NO_TEXT_ASSIST}
-        id="caldav-server"
-        aria-label={t("Server address")}
-        placeholder="https://caldav.fastmail.com"
-        value={server()}
-        onInput={(event) => setServer(event.currentTarget.value)}
-        class={field}
-      />
-      <input
-        {...NO_TEXT_ASSIST}
-        aria-label={t("Username")}
-        placeholder={t("Username or email address")}
-        value={username()}
-        onInput={(event) => setUsername(event.currentTarget.value)}
+        id="caldav-email"
+        type="email"
+        aria-label={t("Address")}
+        placeholder={t("Email address")}
+        value={email()}
+        onInput={(event) => setEmail(event.currentTarget.value)}
         class={field}
       />
       <input
@@ -197,6 +194,32 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
         onInput={(event) => setPassword(event.currentTarget.value)}
         class={field}
       />
+      <Show when={unknown()}>
+        <p class="text-xs text-muted">
+          {t("Unknown provider: enter the server address from its help page.")}
+        </p>
+      </Show>
+      <details open={unknown()} class="text-sm">
+        <summary class="cursor-pointer text-xs text-muted">{t("Advanced")}</summary>
+        <div class="mt-3 flex flex-col gap-3">
+          <input
+            {...NO_TEXT_ASSIST}
+            aria-label={t("Server address")}
+            placeholder={found() ?? "https://caldav.example.com"}
+            value={server()}
+            onInput={(event) => setServer(event.currentTarget.value)}
+            class={field}
+          />
+          <input
+            {...NO_TEXT_ASSIST}
+            aria-label={t("Username")}
+            placeholder={t("Username (if different from the address)")}
+            value={username()}
+            onInput={(event) => setUsername(event.currentTarget.value)}
+            class={field}
+          />
+        </div>
+      </details>
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
           {error()}

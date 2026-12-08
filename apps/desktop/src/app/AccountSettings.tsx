@@ -33,7 +33,7 @@ export function AccountSettings(): JSX.Element {
         <h3 class="font-medium">{t("Your Orbit account")}</h3>
         <p class="mt-1 text-muted">
           {t(
-            "Your identity in Orbit, and sync between your devices. It is created with GitHub, which only shares your profile and email address: to work with your repos, issues and PRs, link an account in Apps.",
+            "Your identity in Orbit and sync between your devices. GitHub shares only your profile and email.",
           )}
         </p>
       </div>
@@ -114,7 +114,6 @@ function SyncSettings(): JSX.Element {
   return (
     <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
       <h3 class="font-medium">{t("Sync between devices")}</h3>
-      <GuideLauncher id="sync" firstTime={!ready(status)?.url} />
       <form onSubmit={save} class="flex gap-2">
         <input
           {...NO_TEXT_ASSIST}
@@ -169,6 +168,7 @@ function SyncSettings(): JSX.Element {
           </div>
         )}
       </Show>
+      <GuideLauncher id="sync" firstTime={false} />
       <Show when={ready(status)?.url && ready(status)?.other_user}>
         {(login) => (
           <div role="alert" class="flex flex-col gap-2 rounded-md border border-border p-3 text-xs">

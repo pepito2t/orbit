@@ -5,6 +5,7 @@ import {
   addMonths,
   agendaOrder,
   busyDays,
+  caldavServerFor,
   dayLabel,
   eventDay,
   formFor,
@@ -189,5 +190,13 @@ describe("mini month", () => {
       event({ id: "e", response: "needsAction" }),
     ]);
     expect(pending.map((entry) => entry.id)).toEqual(["a", "e"]);
+  });
+});
+
+describe("caldavServerFor", () => {
+  it("knows big providers by the address domain and nothing else", () => {
+    expect(caldavServerFor("Me@Fastmail.com")).toBe("https://caldav.fastmail.com");
+    expect(caldavServerFor("me@small.example")).toBeNull();
+    expect(caldavServerFor("not an address")).toBeNull();
   });
 });

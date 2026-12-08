@@ -350,3 +350,20 @@ export function formFor(editing: EventEditing, now: Date): EventForm {
     ...extrasOf(undefined),
   };
 }
+
+const CALDAV_SERVERS: Record<string, string> = {
+  "fastmail.com": "https://caldav.fastmail.com",
+  "fastmail.fm": "https://caldav.fastmail.com",
+  "yahoo.com": "https://caldav.calendar.yahoo.com",
+  "infomaniak.com": "https://sync.infomaniak.com",
+  "ik.me": "https://sync.infomaniak.com",
+  "mailbox.org": "https://dav.mailbox.org",
+  "posteo.de": "https://posteo.de:8443",
+  "posteo.net": "https://posteo.de:8443",
+};
+
+/** The CalDAV server of a well-known provider, from an email address; null when unknown. */
+export function caldavServerFor(email: string): string | null {
+  const domain = email.trim().split("@")[1]?.toLowerCase() ?? "";
+  return CALDAV_SERVERS[domain] ?? null;
+}
