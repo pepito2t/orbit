@@ -85,6 +85,16 @@ async fn signal_group(group: u32, signal: &str) {
     }
 }
 
+/// After its turn, a CLI gets a few graces to exit by itself, then it is stopped.
+/// Returns whether it had to be stopped.
+pub(crate) async fn wind_down(child: &mut Child, grace: Duration) -> bool {
+    if tokio::time::timeout(grace * 6, child.wait()).await.is_ok() {
+        return false;
+    }
+    stop(child, grace).await;
+    true
+}
+
 /// Waits for the end, then turns a failed exit into an error carrying stderr's tail.
 pub(crate) async fn finish(
     child: &mut Child,

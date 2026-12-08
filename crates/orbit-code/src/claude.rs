@@ -222,9 +222,6 @@ pub(crate) async fn run(
         Some(id) => (checked_session(id)?, true),
         None => (uuid::Uuid::new_v4().hyphenated().to_string(), false),
     };
-    if !resume {
-        let _ = events.send(Event::SessionId(session.clone()));
-    }
     // Automatic asks nothing: no approval server to start.
     let approvals = match (&launch.approvals, launch.mode) {
         (Some(approvals), Mode::Ask | Mode::AcceptEdits) => {
@@ -257,27 +254,34 @@ pub(crate) async fn run(
     let mut lines = BufReader::new(stdout).lines();
     let mut parser = ClaudeParser::default();
     let mut stopped = false;
-    loop {
+    // The session id is only kept once the CLI says it started it (its `init` line): a CLI
+    // that dies first ("not logged in") must not leave an id to resume.
+    let mut done = false;
+    while !done {
         tokio::select! {
             line = lines.next_line() => {
                 let Some(line) = line? else { break };
                 for parsed in parser.line(&line) {
                     match parsed {
-                        // The turn is over: closing stdin lets the CLI exit.
-                        Parsed::Done => stdin = None,
+                        Parsed::Done => done = true,
                         other => other.send(&events),
                     }
                 }
             }
-            () = stop.notified(), if !stopped => {
+            () = stop.notified() => {
                 stopped = true;
-                stdin = None;
+                drop(stdin.take());
                 process::stop(&mut child, launch.grace).await;
+                break;
             }
         }
     }
+    // The turn is over: closing stdin lets the CLI exit, background work included, within bounds.
     drop(stdin);
     drop(approvals);
+    if !stopped {
+        stopped = process::wind_down(&mut child, launch.grace).await;
+    }
     process::finish(&mut child, stderr, stopped).await
 }
 
@@ -315,7 +319,7 @@ mod tests {
                 "--mcp-config",
                 "/data/s/a.json",
                 "--permission-prompt-tool",
-                "mcp__orbit__approve",
+                "mcp__orbit_approval__approve",
             ]
         );
         assert_eq!(

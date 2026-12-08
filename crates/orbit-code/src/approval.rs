@@ -25,8 +25,10 @@ pub const FLAG: &str = "--code-approval";
 /// How that server gets the token: in its environment, set by Claude from the 0600 config
 /// file, never in an argv another process could read.
 pub const TOKEN_VAR: &str = "ORBIT_APPROVAL_TOKEN";
+/// The MCP server's name in Claude's config: not `orbit`, which users give the workspace server.
+pub const SERVER: &str = "orbit_approval";
 /// The tool's full name as Claude sees it.
-pub const TOOL: &str = "mcp__orbit__approve";
+pub const TOOL: &str = "mcp__orbit_approval__approve";
 /// Longer than this without an answer: denied.
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
@@ -113,7 +115,7 @@ impl Server {
         let mut files = Vec::new();
         let (address, task) = listen(&approvals.dir, &name, token.clone(), events, &mut files)?;
         let config = approvals.dir.join(format!("{name}.json"));
-        let servers = json!({ "mcpServers": { "orbit": {
+        let servers = json!({ "mcpServers": { SERVER: {
             "type": "stdio",
             "command": approvals.orbit.to_string_lossy(),
             "args": [FLAG, address],
@@ -282,6 +284,9 @@ pub struct ApproveArgs {
     pub input: Value,
     #[serde(default, alias = "toolUseID", alias = "tool_use_id")]
     pub tool_use_id: Option<String>,
+    /// Anything else Claude sends, logged by name when the expected fields are missing.
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, Value>,
 }
 
 /// The approval MCP server: one tool, no access to the workspace.
@@ -307,6 +312,15 @@ impl ApprovalServer {
         &self,
         Parameters(args): Parameters<ApproveArgs>,
     ) -> Result<String, String> {
+        // Fields under other names: deny rather than approve something nobody saw.
+        if args.tool_name.trim().is_empty() || !args.input.is_object() {
+            let keys: Vec<&String> = args.other.keys().collect();
+            tracing::warn!(?keys, "approval request without a tool name or an input");
+            return Ok(
+                json!({ "behavior": "deny", "message": "Orbit couldn't read this request." })
+                    .to_string(),
+            );
+        }
         let decision = if ask(&self.address, &self.token, &args.tool_name, &args.input).await {
             json!({ "behavior": "allow", "updatedInput": args.input })
         } else {

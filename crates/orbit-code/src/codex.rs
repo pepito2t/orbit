@@ -308,13 +308,8 @@ pub(crate) async fn run(
     }
     drop(writes);
     let _ = writer.await;
-    if !stopped
-        && tokio::time::timeout(launch.grace, child.wait())
-            .await
-            .is_err()
-    {
-        process::stop(&mut child, launch.grace).await;
-        stopped = true;
+    if !stopped {
+        stopped = process::wind_down(&mut child, launch.grace).await;
     }
     let finished = process::finish(&mut child, stderr, stopped).await;
     match failure {

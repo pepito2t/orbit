@@ -93,15 +93,31 @@ fn assert_scrubbed(env_dump: &str) {
 #[tokio::test]
 async fn claude_gets_the_prompt_on_stdin_and_resumes_its_own_session() {
     let dir = temp();
-    std::fs::copy(format!("{FIXTURES}/claude.jsonl"), dir.join("out.jsonl")).unwrap();
+    // The fixture without its init line: the fake prints its own, with the id it was given.
+    let fixture = std::fs::read_to_string(format!("{FIXTURES}/claude.jsonl")).unwrap();
+    let rest: Vec<&str> = fixture.lines().skip(1).collect();
+    std::fs::write(dir.join("out.jsonl"), rest.join("\n") + "\n").unwrap();
     let program = script(
         &dir,
         "claude",
-        "printf '%s\\n' \"$@\" >> \"$DIR/argv\"\nenv > \"$DIR/env\"\nIFS= read -r line\nprintf '%s\\n' \"$line\" > \"$DIR/stdin\"\ncat \"$DIR/out.jsonl\"\n",
+        r#"printf '%s\n' "$@" >> "$DIR/argv"
+env > "$DIR/env"
+id=''
+previous=''
+for arg in "$@"; do
+  if [ "$previous" = "--session-id" ] || [ "$previous" = "--resume" ]; then id="$arg"; fi
+  previous="$arg"
+done
+IFS= read -r line
+printf '%s\n' "$line" > "$DIR/stdin"
+printf '{"type":"system","subtype":"init","session_id":"%s"}\n' "$id"
+cat "$DIR/out.jsonl"
+"#,
     );
     let mut first = launch(Agent::Claude, program, &dir, Mode::AcceptEdits);
     let (result, sessions, items) = collect(&first, "Fix the --parser bug", true).await;
     result.unwrap();
+    assert_eq!(sessions.len(), 1, "{sessions:?}");
     let argv = std::fs::read_to_string(dir.join("argv")).unwrap();
     assert!(!argv.contains("Fix the"), "the prompt never goes to argv");
     assert!(argv.contains(&format!("--session-id\n{}\n", sessions[0])));
@@ -135,8 +151,12 @@ async fn a_failing_cli_tells_why() {
         "claude",
         "echo 'Not logged in. Run claude /login' >&2\nexit 1\n",
     );
-    let (result, _, _) =
+    let (result, sessions, _) =
         collect(&launch(Agent::Claude, program, &dir, Mode::Auto), "x", true).await;
+    assert!(
+        sessions.is_empty(),
+        "no id to resume from a session that never started"
+    );
     let error = result.unwrap_err();
     assert!(
         error.detail().unwrap().contains("Not logged in"),
@@ -158,13 +178,9 @@ async fn stop_sends_sigint_then_kills_what_ignores_it() {
     let stopper = stop.clone();
     let watcher = tokio::spawn(async move {
         // Stop once the CLI is up (its init line arrived).
-        let mut seen = 0;
         while let Some(event) = receiver.recv().await {
             if matches!(event, Event::SessionId(_)) {
-                seen += 1;
-                if seen == 2 {
-                    stopper.notify_one();
-                }
+                stopper.notify_one();
             }
         }
     });
@@ -423,7 +439,7 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
     assert_eq!(mode(Path::new(server.address())), 0o600);
     let config: Value =
         serde_json::from_str(&std::fs::read_to_string(server.config()).unwrap()).unwrap();
-    let orbit = &config["mcpServers"]["orbit"];
+    let orbit = &config["mcpServers"]["orbit_approval"];
     assert_eq!(orbit["args"], json!([approval::FLAG, server.address()]));
     assert_eq!(orbit["env"][approval::TOKEN_VAR], server.token());
     assert!(!orbit["args"].to_string().contains(server.token()));
@@ -498,6 +514,23 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
     let tools = list["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 1, "the approval tool only, no workspace tool");
     assert_eq!(tools[0]["name"], "approve");
+
+    let unreadable = json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {
+        "name": "approve", "arguments": { "toolName": "Bash", "params": { "command": "ls" } } } });
+    write
+        .write_all(format!("{unreadable}\n").as_bytes())
+        .await
+        .unwrap();
+    let reply: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(text).unwrap()["behavior"],
+        "deny"
+    );
+    assert!(
+        receiver.try_recv().is_err(),
+        "nothing unreadable reaches the user"
+    );
 
     for (id, allow) in [(3, true), (4, false)] {
         let call = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
