@@ -2,29 +2,34 @@ import Archive from "lucide-solid/icons/archive";
 import FileDiff from "lucide-solid/icons/file-diff";
 import GitBranch from "lucide-solid/icons/git-branch";
 import History from "lucide-solid/icons/git-commit-vertical";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import Inbox from "lucide-solid/icons/inbox";
 import Tag from "lucide-solid/icons/tag";
 import { createMemo, createResource, type JSX, Match, Show, Switch } from "solid-js";
 import { type BranchView, commands, type StashView, type TagView } from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
-import { ready } from "./blocks";
+import { dataVersion, ready } from "./blocks";
+import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
 import {
   branchActions,
   type GitPlace,
-  gitPlace,
   gitRepo,
   gitVersion,
   setGitPlace,
   showActions,
+  shownPlace,
   stashActions,
   tagActions,
 } from "./git";
 import { focusPaneElement } from "./state";
 
-/** The sidebar list's label: `b` in the Repos module focuses it. */
-export const GIT_SIDEBAR_LABEL = "Branches, tags and stashes";
+/** The sidebar list's label: `b` in the Forges module focuses it. */
+export const GIT_SIDEBAR_LABEL = "Forges and repos";
 
 type Entry = { key: string; section: string } & (
+  | { kind: "inbox"; involvement?: string; label: string; count: number }
+  | { kind: "pulls"; repos: readonly string[]; count: number }
   | { kind: "changes" }
   | { kind: "history" }
   | { kind: "branch"; branch: BranchView; label: string }
@@ -32,15 +37,25 @@ type Entry = { key: string; section: string } & (
   | { kind: "stash"; stash: StashView }
 );
 
-const placeKey = (place: GitPlace): string =>
-  place.kind === "changes"
-    ? "changes"
-    : place.kind === "stash"
-      ? `stash:${place.index}`
-      : (place.ref ?? "history");
+function placeKey(place: GitPlace): string {
+  switch (place.kind) {
+    case "inbox":
+      return place.repos ? "pulls" : `inbox:${place.involvement ?? ""}`;
+    case "changes":
+      return "changes";
+    case "stash":
+      return `stash:${place.index}`;
+    case "history":
+      return place.ref ?? "history";
+  }
+}
 
 function placeOf(entry: Entry): GitPlace {
   switch (entry.kind) {
+    case "inbox":
+      return { kind: "inbox", involvement: entry.involvement };
+    case "pulls":
+      return { kind: "inbox", repos: entry.repos };
     case "changes":
       return { kind: "changes" };
     case "history":
@@ -54,8 +69,12 @@ function placeOf(entry: Entry): GitPlace {
   }
 }
 
-/** The active repo's sections: changes, history, branches, remotes, tags and stashes. */
+/**
+ * The Forges sidebar: the forge inbox by involvement, then the active repo's sections (changes,
+ * its PRs and issues, history, branches, remotes, tags and stashes).
+ */
 export function GitSidebar(): JSX.Element {
+  const [inbox] = createResource(dataVersion, () => commands.forgeInbox(null));
   const [refs] = createResource(
     () => (gitRepo() ? { repo: gitRepo() as string, version: gitVersion() } : false),
     ({ repo }) => commands.gitRefs(repo),
@@ -64,14 +83,32 @@ export function GitSidebar(): JSX.Element {
     ready(refs)?.branches.find((branch) => branch.current && !branch.remote)?.name ?? null;
 
   const entries = createMemo<Entry[]>(() => {
+    const items = ready(inbox) ?? [];
+    const section = t(INBOX_LABEL);
+    const list: Entry[] = [
+      { key: "inbox:", section, kind: "inbox", label: "All", count: items.length },
+    ];
+    for (const [involvement, label] of Object.entries(INVOLVEMENT_LABELS)) {
+      const count = items.filter((item) => item.involvement === involvement).length;
+      if (count > 0)
+        list.push({
+          key: `inbox:${involvement}`,
+          section,
+          kind: "inbox",
+          involvement,
+          label,
+          count,
+        });
+    }
     const path = gitRepo();
     const loaded = ready(refs);
-    if (!path) return [];
+    if (!path) return list;
     const name = path.split(/[\\/]/).pop() ?? path;
-    const list: Entry[] = [
-      { key: "changes", section: name, kind: "changes" },
-      { key: "history", section: name, kind: "history" },
-    ];
+    list.push({ key: "changes", section: name, kind: "changes" });
+    const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
+    const pulls = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
+    if (pulls > 0) list.push({ key: "pulls", section: name, kind: "pulls", repos, count: pulls });
+    list.push({ key: "history", section: name, kind: "history" });
     if (!loaded) return list;
     for (const branch of loaded.branches.filter((entry) => !entry.remote)) {
       list.push({
@@ -105,10 +142,16 @@ export function GitSidebar(): JSX.Element {
     return list;
   });
   const selected = () => {
-    const place = gitPlace();
+    const place = shownPlace();
     const at = entries().findIndex((entry) => entry.key === placeKey(place));
     // A renamed or deleted branch: still in the history.
-    return at >= 0 ? at : place.kind === "history" ? 1 : 0;
+    const fallback = place.kind === "history" ? "history" : "inbox:";
+    return at >= 0
+      ? at
+      : Math.max(
+          0,
+          entries().findIndex((entry) => entry.key === fallback),
+        );
   };
 
   const open = (index: number) => {
@@ -125,10 +168,7 @@ export function GitSidebar(): JSX.Element {
   };
 
   return (
-    <Show
-      when={gitRepo()}
-      fallback={<p class="px-2 text-xs text-muted">{t("Add a Git repo to manage it here.")}</p>}
-    >
+    <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: `a` bubbles up from the list inside */}
       <div
         class="-mx-2 min-h-0 flex-1"
@@ -152,7 +192,7 @@ export function GitSidebar(): JSX.Element {
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
       </div>
-    </Show>
+    </>
   );
 }
 
@@ -161,6 +201,24 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
   return (
     <div class="flex w-full min-w-0 items-center gap-2 text-sm">
       <Switch>
+        <Match when={props.entry.kind === "inbox" && props.entry}>
+          {(entry) => (
+            <>
+              <Inbox size={14} class={icon} />
+              <span class="truncate">{t(entry().label)}</span>
+              <Count value={entry().count} />
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.kind === "pulls" && props.entry}>
+          {(entry) => (
+            <>
+              <GitPullRequest size={14} class={icon} />
+              <span class="truncate">{t(INBOX_LABEL)}</span>
+              <Count value={entry().count} />
+            </>
+          )}
+        </Match>
         <Match when={props.entry.kind === "changes"}>
           <FileDiff size={14} class={icon} />
           <span class="truncate">{t("Changes")}</span>
@@ -209,5 +267,13 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         </Match>
       </Switch>
     </div>
+  );
+}
+
+function Count(props: { value: number }): JSX.Element {
+  return (
+    <Show when={props.value > 0}>
+      <span class="ml-auto shrink-0 text-xs text-muted tabular-nums">{props.value}</span>
+    </Show>
   );
 }

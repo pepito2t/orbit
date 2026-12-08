@@ -131,6 +131,14 @@ describe("parseLayout", () => {
     expect(parsed.focused).toBe(0);
     expect(parsed.maximized).toBe(false);
   });
+
+  it("opens a pane saved on Repos in Forges", () => {
+    const parsed = parseLayout({
+      panes: [{ id: "p1", history: [{ type: "module", module: "repos" }], index: 0 }],
+      focused: 0,
+    });
+    expect(parsed.panes[0]?.history).toEqual([{ type: "module", module: "forges" }]);
+  });
 });
 
 describe("split tree", () => {

@@ -113,7 +113,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "No tasks yet.": "Aucune tâche pour l'instant.",
   "Nothing waiting for you.": "Rien qui t'attende.",
   Repos: "Dépôts",
-  "Add a Git repository.": "Ajoute un dépôt Git.",
   "Write what you want to do.": "Écris ce que tu veux faire.",
   "Done (task) or archive (everything else)": "Fait (tâche) ou archiver (le reste)",
   Filters: "Filtres",

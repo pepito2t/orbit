@@ -126,8 +126,8 @@ export const PART3: Readonly<Record<string, string>> = {
   GitLab: "GitLab",
   "Add a Git repo": "Ajouter un dépôt Git",
   "Pick a folder": "Choisis un dossier",
-  'g r opens Repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.':
-    "g r ouvre Dépôts, puis « + » : n'importe quel dossier de ton dépôt. Orbit utilise ta configuration Git : clés SSH, signature, hooks.",
+  'g r opens Forges on your repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.':
+    "g r ouvre les Forges sur tes dépôts, puis « + » : n'importe quel dossier de ton dépôt. Orbit utilise ta configuration Git : clés SSH, signature, hooks.",
   "You're set": "C'est prêt",
   "Space stages a file, Enter opens the line-by-line diff, c writes the commit.":
     "Espace indexe un fichier, Entrée ouvre le diff ligne à ligne, c écrit le commit.",
@@ -196,7 +196,6 @@ export const PART3: Readonly<Record<string, string>> = {
   Repos: "Dépôts",
   "Add a repo": "Ajouter un dépôt",
   "Detached HEAD": "HEAD détachée",
-  "Add a Git repo to manage it here.": "Ajoute un dépôt Git pour le gérer ici.",
   Views: "Vues",
   Changes: "Modifications",
   History: "Historique",
@@ -313,7 +312,13 @@ export const PART3: Readonly<Record<string, string>> = {
   "Remote {name}": "Remote {name}",
   Stashes: "Stashes",
   "Current branch": "Branche actuelle",
-  "Branches, tags and stashes": "Branches, tags et stashes",
+  "Forges and repos": "Forges et dépôts",
+  "Pull requests & issues": "Pull requests et issues",
+  Inbox: "Boîte de réception",
+  "Hide the sidebar": "Masquer la barre latérale",
+  "Show the sidebar": "Afficher la barre latérale",
+  "Link GitHub or GitLab for your PRs and issues, or add a Git repo.":
+    "Lie GitHub ou GitLab pour tes PR et issues, ou ajoute un dépôt Git.",
   "Blame of {path}": "Blame de {path}",
   close: "fermer",
   "Not committed yet": "Pas encore commité",

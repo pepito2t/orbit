@@ -9,11 +9,13 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { errorMessage } from "./errors";
-import { MODULE_IDS, type ModuleId, navigate } from "./layout";
+import { navigate } from "./layout";
 import { showToast, updateLayout } from "./state";
 
-/** What the Repos module shows, picked in its sidebar or with 1 / 2. */
+/** What the Forges module shows, picked in its sidebar, its tabs or with 1 / 2. */
 export type GitPlace =
+  /** The forge inbox; `repos` keeps the open repo's PRs and issues only (`owner/name`). */
+  | { kind: "inbox"; involvement?: string; repos?: readonly string[] }
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
@@ -42,7 +44,9 @@ const REPO_KEY = "orbit.git.repo";
 
 const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
 export const gitRepo = repo;
-export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "changes" });
+export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "inbox" });
+/** With no repo open, only the inbox is left to show. */
+export const shownPlace = (): GitPlace => (repo() ? gitPlace() : { kind: "inbox" });
 export const [gitVersion, setGitVersion] = createSignal(0);
 export const [gitBusy, setGitBusy] = createSignal<string | null>(null);
 export const [gitActions, setGitActions] = createSignal<{
@@ -66,17 +70,21 @@ export function setGitRepo(path: string | null): void {
   if (path === repo()) return;
   setRepoSignal(path);
   if (path) localStorage.setItem(REPO_KEY, path);
-  setGitPlace({ kind: "changes" });
+  const place = gitPlace();
+  // The whole inbox stays; anything else belonged to the previous repo.
+  if (place.kind !== "inbox" || place.repos) setGitPlace({ kind: "changes" });
 }
 
-/**
- * Shows the Git client on a repository folder (a code session's, for instance). The module
- * that hosts it may be named "repos" or "forges": whichever exists.
- */
-export function openGitAt(path: string): void {
+/** The repo's changes rather than the inbox. */
+export function showRepo(path: string | null): void {
   setGitRepo(path);
-  const host = (MODULE_IDS as readonly string[]).includes("repos") ? "repos" : "forges";
-  updateLayout((current) => navigate(current, { type: "module", module: host as ModuleId }));
+  if (gitPlace().kind === "inbox") setGitPlace({ kind: "changes" });
+}
+
+/** Opens Forges on a repository folder (a code session's, for instance), at its changes. */
+export function openGitAt(path: string | null): void {
+  showRepo(path);
+  updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
 
 export const refreshGit = (): void => {

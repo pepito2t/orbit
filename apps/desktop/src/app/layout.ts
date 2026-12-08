@@ -6,7 +6,6 @@ export const MODULE_IDS = [
   "docs",
   "tasks",
   "forges",
-  "repos",
   "agents",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
@@ -286,6 +285,9 @@ export function toggleMaximize(layout: Layout): Layout {
   return layout.panes.length > 1 ? { ...layout, maximized: !layout.maximized } : layout;
 }
 
+/** Repos became part of Forges: a layout saved before still opens there. */
+const RENAMED_MODULES: Record<string, ModuleId> = { repos: "forges" };
+
 function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;
   const route = value as Record<string, unknown>;
@@ -297,7 +299,15 @@ function parsePane(value: unknown): Pane | null {
   if (typeof value !== "object" || value === null) return null;
   const pane = value as Record<string, unknown>;
   if (typeof pane.id !== "string" || !Array.isArray(pane.history)) return null;
-  const history = pane.history.filter(isRoute).slice(-MAX_HISTORY);
+  const history = pane.history
+    .map((route: unknown) => {
+      const renamed = (route as { module?: string } | null)?.module;
+      return renamed && renamed in RENAMED_MODULES
+        ? { type: "module", module: RENAMED_MODULES[renamed] }
+        : route;
+    })
+    .filter(isRoute)
+    .slice(-MAX_HISTORY);
   if (history.length === 0) return null;
   const index = typeof pane.index === "number" ? pane.index : history.length - 1;
   return { id: pane.id, history, index: Math.max(0, Math.min(history.length - 1, index)) };

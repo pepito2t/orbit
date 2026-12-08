@@ -104,8 +104,8 @@ export const PART2: Readonly<Record<string, string>> = {
   Instructions: "Instructions",
   "+ Skill": "+ Compétence",
   "Save skills": "Enregistrer les compétences",
-  'Add repos in the Repos module ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.':
-    "Ajoute des dépôts dans le module Dépôts ({keys}, bouton « + »). Git utilise ta configuration habituelle : clés SSH, signature, hooks.",
+  'Add repos in Forges ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.':
+    "Ajoute des dépôts dans les Forges ({keys}, bouton « + »). Git utilise ta configuration habituelle : clés SSH, signature, hooks.",
   Apps: "Apps",
   "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.":
     "Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit : lier GitHub ici donne accès à tes issues et PR, pas à ton identité.",

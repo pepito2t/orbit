@@ -1,16 +1,47 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
-import type { CommitView, RefsView, StatusView } from "../bindings";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { CommitView, ForgeItemView, RefsView, StatusView } from "../bindings";
 import { GitSidebar } from "./GitSidebar";
 import { GitView } from "./GitView";
 import { setGitPlace, setGitRepo } from "./git";
 
+beforeEach(() => setGitPlace({ kind: "changes" }));
+
 afterEach(() => {
   clearMocks();
   setGitRepo(null);
-  setGitPlace({ kind: "changes" });
 });
+
+const pull = (number: number, repo: string, involvement: string): ForgeItemView => ({
+  block_id: `b${number}`,
+  account_id: "a1",
+  account_login: "thomas",
+  host: "github.com",
+  kind: "pull_request",
+  title: `PR ${number}`,
+  repo,
+  number,
+  state: "open",
+  url: `https://github.com/${repo}/pull/${number}`,
+  author: "camille",
+  involvement,
+  ci: null,
+  labels: [],
+  updated_at: new Date().toISOString(),
+  in_inbox: true,
+});
+
+const ACCOUNT = {
+  id: "a1",
+  kind: "github",
+  host: "github.com",
+  login: "thomas",
+  name: null,
+  avatar: null,
+  last_sync_at: null,
+  last_error: null,
+};
 
 const commit = (id: string, subject: string): CommitView => ({
   id,
@@ -38,9 +69,15 @@ const refs: RefsView = {
   stashes: [{ index: 0, message: "On main: wip", at: 0 }],
 };
 
-function mockGit(status: Partial<StatusView> = {}, calls: unknown[] = []) {
+function mockGit(
+  status: Partial<StatusView> = {},
+  calls: unknown[] = [],
+  forge: { inbox: ForgeItemView[]; accounts: unknown[] } = { inbox: [], accounts: [] },
+) {
   mockIPC((command, args) => {
     calls.push([command, args]);
+    if (command === "forge_inbox") return forge.inbox;
+    if (command === "forge_accounts") return forge.accounts;
     if (command === "git_repos") {
       return [
         { path: "/r/orbit", name: "orbit" },
@@ -73,15 +110,15 @@ const renderModule = () =>
     </>
   ));
 
-describe("Repos module", () => {
+describe("Forges module", () => {
   it("opens repos as tabs and switches with ] and [", async () => {
     mockGit();
     renderModule();
     const orbit = await screen.findByRole("tab", { name: "orbit" });
     await waitFor(() => expect(orbit.getAttribute("aria-selected")).toBe("true"));
-    fireEvent.keyDown(screen.getByRole("region", { name: "Repos" }), { key: "]" });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Forges" }), { key: "]" });
     expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.keyDown(screen.getByRole("region", { name: "Repos" }), { key: "[" });
+    fireEvent.keyDown(screen.getByRole("region", { name: "Forges" }), { key: "[" });
     expect(orbit.getAttribute("aria-selected")).toBe("true");
   });
 
@@ -119,7 +156,7 @@ describe("Repos module", () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
     renderModule();
-    const sidebar = await screen.findByRole("listbox", { name: "Branches, tags and stashes" });
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
     await screen.findByText("feature");
     fireEvent.click(screen.getByText("feature"));
     fireEvent.keyDown(sidebar, { key: "Enter" });
@@ -140,7 +177,7 @@ describe("Repos module", () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
     renderModule();
-    const sidebar = await screen.findByRole("listbox", { name: "Branches, tags and stashes" });
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
     fireEvent.click(await screen.findByText("feature"));
     fireEvent.keyDown(sidebar, { key: "Enter" });
     fireEvent.click(await screen.findByText("New branch from feature…"));
@@ -204,5 +241,60 @@ describe("Repos module", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["git_discard", { repo: "/r/orbit", files: ["notes.md"] }]),
     );
+  });
+
+  it("lists the inbox by involvement, then the repo's own PRs, in one sidebar", async () => {
+    mockGit({}, [], {
+      inbox: [
+        pull(1, "orbit/app", "review_requested"),
+        pull(2, "orbit/app", "authored"),
+        pull(3, "other/site", "authored"),
+      ],
+      accounts: [ACCOUNT],
+    });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await waitFor(() => expect(sidebar.textContent).toContain("To review1"));
+    expect(sidebar.textContent).toContain("All3");
+    expect(sidebar.textContent).toContain("Mine2");
+    expect(sidebar.textContent).not.toContain("Assigned");
+    expect(sidebar.textContent).toContain("Remote origin");
+
+    fireEvent.click(await screen.findByRole("option", { name: /Pull requests & issues/ }));
+    const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(inbox.textContent).toContain("PR 2"));
+    expect(inbox.textContent).toContain("PR 1");
+    expect(inbox.textContent).not.toContain("PR 3");
+
+    fireEvent.click(screen.getByRole("option", { name: /Mine/ }));
+    await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
+    expect(inbox.textContent).toContain("PR 3");
+  });
+
+  it("reaches the inbox from its tab and goes back to a repo from its own", async () => {
+    mockGit({}, [], { inbox: [pull(1, "orbit/app", "assigned")], accounts: [ACCOUNT] });
+    renderModule();
+    await screen.findByText("Nothing to commit.");
+    const inboxTab = screen.getByRole("tab", { name: "Inbox" });
+    fireEvent.click(inboxTab);
+    expect(inboxTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "orbit" }).getAttribute("aria-selected")).toBe("false");
+    await screen.findAllByText("PR 1");
+    expect(screen.queryByRole("button", { name: "Push" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "site" }));
+    await screen.findByText("Nothing to commit.");
+    expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
+    expect(inboxTab.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("offers both a forge account and a repo when there is neither", async () => {
+    mockIPC((command) =>
+      ["forge_accounts", "forge_inbox", "git_repos"].includes(command) ? [] : null,
+    );
+    renderModule();
+    expect(await screen.findByText(/or add a Git repo/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link GitHub or GitLab in Apps" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(2);
   });
 });

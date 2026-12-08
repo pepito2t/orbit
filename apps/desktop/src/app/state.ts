@@ -153,7 +153,20 @@ export const bumpNotifications = (): void => {
   setNotificationsVersion((version) => version + 1);
 };
 export const [createKind, setCreateKind] = createSignal<BlockKind | null>(null);
-export const [sidebarOpen, setSidebarOpen] = createSignal(true);
+const SIDEBAR_KEY = "orbit.sidebar";
+const [sidebarOpen, setSidebarSignal] = createSignal(
+  localStorage.getItem(SIDEBAR_KEY) !== "hidden",
+);
+
+export { sidebarOpen };
+
+export function setSidebarOpen(open: boolean): void {
+  // Hiding the sidebar removes what had the focus in it: the content takes it back.
+  const focusInside = !open && document.activeElement?.closest("[data-sidebar]") != null;
+  setSidebarSignal(open);
+  localStorage.setItem(SIDEBAR_KEY, open ? "shown" : "hidden");
+  if (focusInside) queueMicrotask(() => focusPaneElement());
+}
 
 export type TaskView = "list" | "board";
 const TASK_VIEW_KEY = "orbit.tasks.view";

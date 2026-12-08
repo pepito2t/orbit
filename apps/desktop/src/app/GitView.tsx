@@ -1,15 +1,19 @@
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowUp from "lucide-solid/icons/arrow-up";
+import Inbox from "lucide-solid/icons/inbox";
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Plus from "lucide-solid/icons/plus";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import X from "lucide-solid/icons/x";
 import { createEffect, createResource, For, type JSX, Match, on, Show, Switch } from "solid-js";
 import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
+import { formatBinding } from "../keymap/keymap";
 import { Spinner } from "../ui/Feedback";
 import { ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
+import { ForgeView } from "./ForgeView";
 import { GitChanges } from "./GitChanges";
 import { GitDialogs } from "./GitDialogs";
 import { GitHistory } from "./GitHistory";
@@ -25,10 +29,12 @@ import {
   setGitAsk,
   setGitPlace,
   setGitRepo,
+  shownPlace,
+  showRepo,
 } from "./git";
-import { focusPaneIfIdle, setSidebarOpen, showToast } from "./state";
+import { focusPaneIfIdle, setSidebarOpen, showToast, sidebarOpen } from "./state";
 
-/** Keys of the Repositories module; listed in the help screen. */
+/** Keys of the Git client in Forges; listed in the help screen. */
 export const GIT_KEYS = [
   { keys: ["[", "]"], title: "Previous / next repo" },
   { keys: ["1", "2"], title: "Changes / History" },
@@ -53,6 +59,7 @@ const OPERATION: Record<string, string> = {
 const iconButton =
   "flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text";
 
+/** The Forges module: the forge inbox and the Git client, one tab per repo. */
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [repos, { refetch: refetchRepos }] = createResource(() => commands.gitRepos());
   const active = () => {
@@ -68,6 +75,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     ({ repo }) => commands.gitStatus(repo),
   );
   const conflicts = () => (ready(status)?.files ?? []).filter((file) => file.conflicted).length;
+  const inboxPlace = () => {
+    const place = shownPlace();
+    return place.kind === "inbox" ? place : false;
+  };
+  const repoShown = (path: string) => path === active() && !inboxPlace();
+  const noRepo = () => repos.state === "ready" && (ready(repos) ?? []).length === 0;
 
   // Keys only reach the module from inside it: after a switch, the focus goes back in.
   createEffect(
@@ -105,7 +118,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const known = ready(repos) ?? [];
     const at = known.findIndex((entry) => entry.path === active());
     const next = known[(at + step + known.length) % known.length];
-    if (next) setGitRepo(next.path);
+    if (next) showRepo(next.path);
   };
   const focusSidebar = () => {
     setSidebarOpen(true);
@@ -127,17 +140,21 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const target = event.target as HTMLElement;
     // The dialogs are portalled, but their keys still bubble here through Solid's tree.
     if (target.closest('textarea, input, [role="dialog"]')) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    const keys: Record<string, () => void> = {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    const always: Record<string, () => void> = {
       "1": () => setGitPlace({ kind: "changes" }),
       "2": () => setGitPlace({ kind: "history" }),
+      b: focusSidebar,
+    };
+    // In the inbox, `[` and `]` switch accounts (handled by the inbox itself).
+    const inRepo: Record<string, () => void> = {
       "[": () => cycleRepo(-1),
       "]": () => cycleRepo(1),
-      b: focusSidebar,
       f: () => remote("fetch", t("Fetch")),
       p: () => remote("pull", t("Pull")),
       P: () => remote("push", t("Push")),
     };
+    const keys = inboxPlace() ? always : { ...always, ...inRepo };
     const handler = keys[event.key];
     if (!handler) return;
     event.preventDefault();
@@ -152,28 +169,52 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           for (const path of paths) void addRepo(path);
         });
       }}
-      aria-label={t("Repos")}
+      aria-label={t("Forges")}
       class="relative flex h-full min-h-0 flex-col"
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
       <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+        <Show when={!sidebarOpen()}>
+          <button
+            type="button"
+            aria-label={t("Show the sidebar")}
+            title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+            onClick={() => setSidebarOpen(true)}
+            class={iconButton}
+          >
+            <PanelLeftOpen size={13} />
+          </button>
+        </Show>
         <div role="tablist" aria-label={t("Repos")} class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={inboxPlace() !== false}
+            onClick={() => setGitPlace({ kind: "inbox" })}
+            class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
+            classList={{
+              "border-accent text-text": inboxPlace() !== false,
+              "border-border text-muted hover:text-text": inboxPlace() === false,
+            }}
+          >
+            <Inbox size={12} /> {t("Inbox")}
+          </button>
           <For each={ready(repos)}>
             {(entry) => (
               <span
                 class="flex h-6 items-center rounded-full border text-xs"
                 classList={{
-                  "border-accent text-text": entry.path === active(),
-                  "border-border text-muted hover:text-text": entry.path !== active(),
+                  "border-accent text-text": repoShown(entry.path),
+                  "border-border text-muted hover:text-text": !repoShown(entry.path),
                 }}
               >
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={entry.path === active()}
+                  aria-selected={repoShown(entry.path)}
                   title={entry.path}
-                  onClick={() => setGitRepo(entry.path)}
+                  onClick={() => showRepo(entry.path)}
                   class="h-full pr-1 pl-2.5"
                 >
                   {entry.name}
@@ -200,7 +241,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         >
           <Plus size={13} />
         </button>
-        <Show when={ready(status)}>
+        <Show when={!inboxPlace() && ready(status)}>
           {(current) => (
             <span class="ml-auto flex items-center gap-2 text-xs text-muted">
               <Show when={gitBusy()}>
@@ -245,22 +286,19 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           )}
         </Show>
       </div>
-      <Show
-        when={active()}
-        keyed
-        fallback={
-          <div class="flex flex-1 flex-col items-center justify-center gap-2 text-muted">
-            <p>{t("Add a Git repo to manage it here.")}</p>
-            <button
-              type="button"
-              onClick={() => void addRepo()}
-              class="h-8 rounded-md border border-border px-3 hover:text-text"
-            >
-              {t("Add a repo")}
-            </button>
+      <Show when={inboxPlace()}>
+        {(place) => (
+          <div class="min-h-0 flex-1">
+            <ForgeView
+              paneIndex={props.paneIndex}
+              focused={props.focused}
+              filter={place()}
+              onAddRepo={noRepo() ? () => void addRepo() : undefined}
+            />
           </div>
-        }
-      >
+        )}
+      </Show>
+      <Show when={!inboxPlace() && active()} keyed>
         {(path) => (
           <>
             <Show when={ready(status)?.operation}>

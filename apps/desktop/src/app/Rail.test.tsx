@@ -8,10 +8,10 @@ afterEach(() => clearMocks());
 describe("Rail", () => {
   it("names every module button with its shortcut, as a tooltip too", () => {
     mockIPC(() => 0);
-    render(() => <Rail activeModule="repos" />);
-    const repos = screen.getByRole("button", { name: /^Repos \(/ });
-    expect(repos.getAttribute("title")).toBe(repos.getAttribute("aria-label"));
-    expect(repos.getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("button", { name: /^Forges \(/ })).toBeTruthy();
+    render(() => <Rail activeModule="forges" />);
+    const forges = screen.getByRole("button", { name: /^Forges \(/ });
+    expect(forges.getAttribute("title")).toBe(forges.getAttribute("aria-label"));
+    expect(forges.getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("button", { name: /^Repos \(/ })).toBeNull();
   });
 });

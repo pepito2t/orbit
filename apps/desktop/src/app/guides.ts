@@ -314,7 +314,7 @@ export const GUIDES: Record<string, Guide> = {
     steps: [
       {
         title: "Pick a folder",
-        body: 'g r opens Repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.',
+        body: 'g r opens Forges on your repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.',
         scene: { kind: "folder", files: ["src/", ".git/", "README.md"] },
       },
       {

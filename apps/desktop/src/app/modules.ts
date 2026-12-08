@@ -1,7 +1,6 @@
 import Bot from "lucide-solid/icons/bot";
 import CalendarDays from "lucide-solid/icons/calendar-days";
 import FileText from "lucide-solid/icons/file-text";
-import FolderGit from "lucide-solid/icons/folder-git-2";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
@@ -116,20 +115,6 @@ MODULES.push({
   creates: null,
   get emptyHint() {
     return t("Nothing waiting for you.");
-  },
-});
-
-MODULES.push({
-  id: "repos",
-  get label() {
-    return t("Repos");
-  },
-  icon: FolderGit,
-  goKeys: "g r",
-  kind: null,
-  creates: null,
-  get emptyHint() {
-    return t("Add a Git repository.");
   },
 });
 

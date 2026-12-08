@@ -5,6 +5,7 @@ import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
 import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
+import { gitRepo, openGitAt } from "./git";
 import {
   back,
   closeFocused,
@@ -30,6 +31,7 @@ import {
   setSidebarOpen,
   setTaskView,
   showError,
+  sidebarOpen,
   taskView,
   undoLast,
   updateLayout,
@@ -190,6 +192,13 @@ export function appCommands(): Command[] {
     },
     ...goCommands,
     {
+      id: "go.repos",
+      title: t("Go to {label}", { label: t("Repos") }),
+      group: "Navigation",
+      keys: ["g r"],
+      run: thenRefocus(() => openGitAt(gitRepo())),
+    },
+    {
       id: "nav.back",
       title: "Back",
       group: "Navigation",
@@ -216,7 +225,7 @@ export function appCommands(): Command[] {
       title: "Show / hide the sidebar",
       group: "Navigation",
       keys: ["mod+b"],
-      run: () => setSidebarOpen((open) => !open),
+      run: () => setSidebarOpen(!sidebarOpen()),
     },
     {
       id: "split.new",

@@ -20,7 +20,15 @@ import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
-import { CI_LABELS, INVOLVEMENT_LABELS, inboxOrder, reference } from "./forges";
+import {
+  CI_LABELS,
+  INBOX_LABEL,
+  INVOLVEMENT_LABELS,
+  type InboxFilter,
+  inboxOrder,
+  inInbox,
+  reference,
+} from "./forges";
 import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -68,7 +76,13 @@ export async function itemToTask(id: string): Promise<void> {
   }
 }
 
-export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.Element {
+/** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. */
+export function ForgeView(props: {
+  paneIndex: number;
+  focused: boolean;
+  filter?: InboxFilter;
+  onAddRepo?: () => void;
+}): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
   const setAccount = (id: string | null) => {
@@ -92,7 +106,9 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
     () => ({ account: activeAccount(), version: dataVersion() }),
     ({ account }) => commands.forgeInbox(account),
   );
-  const items = createMemo(() => inboxOrder(ready(inbox) ?? []));
+  const items = createMemo(() =>
+    inboxOrder((ready(inbox) ?? []).filter((item) => inInbox(item, props.filter ?? {}))),
+  );
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const selected = createMemo(() => {
     const index = items().findIndex((item) => item.block_id === selectedId());
@@ -129,7 +145,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
   return (
     <div class="flex h-full min-h-0">
       <section
-        aria-label={t("Forges")}
+        aria-label={t(INBOX_LABEL)}
         onKeyDown={onKeyDown}
         class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
       >
@@ -166,7 +182,7 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
           <List
             items={items()}
             {...loadState(inbox, refetchInbox)}
-            label={t("Forges")}
+            label={t(INBOX_LABEL)}
             rowHeight={52}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
@@ -182,14 +198,31 @@ export function ForgeView(props: { paneIndex: number; focused: boolean }): JSX.E
                     when={(ready(accounts) ?? []).length > 0}
                     fallback={
                       <>
-                        <p>{t("Connect GitHub or GitLab to see your PRs and issues.")}</p>
-                        <button
-                          type="button"
-                          onClick={() => openApps("github")}
-                          class="h-8 rounded-md border border-border px-3 hover:text-text"
-                        >
-                          {t("Link GitHub or GitLab in Apps")}
-                        </button>
+                        <p>
+                          {props.onAddRepo
+                            ? t("Link GitHub or GitLab for your PRs and issues, or add a Git repo.")
+                            : t("Connect GitHub or GitLab to see your PRs and issues.")}
+                        </p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openApps("github")}
+                            class="h-8 rounded-md border border-border px-3 hover:text-text"
+                          >
+                            {t("Link GitHub or GitLab in Apps")}
+                          </button>
+                          <Show when={props.onAddRepo}>
+                            {(addRepo) => (
+                              <button
+                                type="button"
+                                onClick={() => addRepo()()}
+                                class="h-8 rounded-md border border-border px-3 hover:text-text"
+                              >
+                                {t("Add a repo")}
+                              </button>
+                            )}
+                          </Show>
+                        </div>
                       </>
                     }
                   >

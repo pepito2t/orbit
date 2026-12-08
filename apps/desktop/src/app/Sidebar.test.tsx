@@ -1,10 +1,15 @@
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
 import { Sidebar } from "./Sidebar";
+import { setSidebarOpen, sidebarOpen } from "./state";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  setSidebarOpen(true);
+});
 
 const block = (id: string, kind: Block_Serialize["kind"], title: string): Block_Serialize => ({
   id,
@@ -66,11 +71,31 @@ describe("Sidebar", () => {
       <>
         <Sidebar module="home" />
         <Sidebar module="calendar" />
-        <Sidebar module="repos" />
+        <Sidebar module="forges" />
       </>
     ));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.queryByText("Recent")).toBeNull();
     expect(listed).toEqual([]);
+  });
+
+  it("hides from its header, stays hidden and hands the focus to the content", async () => {
+    mockData([]);
+    render(() => (
+      <>
+        <Show when={sidebarOpen()}>
+          <Sidebar module="forges" />
+        </Show>
+        <section data-pane-index="0" tabIndex={-1} />
+      </>
+    ));
+    const hide = screen.getByRole("button", { name: "Hide the sidebar" });
+    hide.focus();
+    fireEvent.click(hide);
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(localStorage.getItem("orbit.sidebar")).toBe("hidden");
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-pane-index")).toBe("0"));
+    setSidebarOpen(true);
+    expect(localStorage.getItem("orbit.sidebar")).toBe("shown");
   });
 });

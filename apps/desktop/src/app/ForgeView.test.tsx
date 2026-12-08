@@ -60,7 +60,7 @@ describe("ForgeView", () => {
       return null;
     });
     render(() => <ForgeView paneIndex={0} focused={false} />);
-    const list = await screen.findByRole("listbox", { name: "Forges" });
+    const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(list.textContent).toContain("To review"));
     expect(list.textContent).toContain("orbit/app#12");
     expect(screen.getAllByRole("img", { name: "CI failed" }).length).toBeGreaterThan(0);

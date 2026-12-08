@@ -234,7 +234,7 @@ function AppPanel(props: { id: string }): JSX.Element {
       return (
         <p class="text-muted">
           {t(
-            'Add repos in the Repos module ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
+            'Add repos in Forges ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
             { keys: "g r" },
           )}
         </p>

@@ -1,13 +1,15 @@
+import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import Plus from "lucide-solid/icons/plus";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
+import { formatBinding } from "../keymap/keymap";
 import { KeyPill } from "../ui/KeyHints";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
-import { openBlock, setCreateKind } from "./state";
+import { openBlock, setCreateKind, setSidebarOpen } from "./state";
 import { RowIcon } from "./tasks";
 import { VaultList } from "./VaultList";
 
@@ -42,12 +44,24 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
   return (
     <aside
+      data-sidebar
       aria-label={t("Sidebar {module}", { module: meta().label })}
       class="flex w-60 shrink-0 flex-col gap-3 border-r border-border px-2 py-3 airy:border-r-0"
     >
       <div class="flex items-center justify-between px-2">
         <h2 class="text-sm font-semibold">{meta().label}</h2>
-        <KeyPill keys={[meta().goKeys]} class="opacity-60" />
+        <span class="flex items-center gap-1">
+          <KeyPill keys={[meta().goKeys]} class="opacity-60" />
+          <button
+            type="button"
+            aria-label={t("Hide the sidebar")}
+            title={`${t("Hide the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+            onClick={() => setSidebarOpen(false)}
+            class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+          >
+            <PanelLeftClose size={13} />
+          </button>
+        </span>
       </div>
 
       <Show when={meta().creates}>
@@ -68,7 +82,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
         <VaultList />
       </Show>
 
-      <Show when={props.module === "repos"}>
+      <Show when={props.module === "forges"}>
         <GitSidebar />
       </Show>
 
