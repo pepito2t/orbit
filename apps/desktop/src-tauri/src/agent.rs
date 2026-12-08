@@ -24,7 +24,13 @@ use tokio::sync::{oneshot, Notify};
 use crate::error::CommandError;
 use crate::mail::MailSecrets;
 
+mod cli;
+
 const PROVIDERS_SETTING: &str = "ai_providers";
+/// Set once an installed Claude Code was picked as the first provider: never picked again.
+const DEFAULT_PICKED_SETTING: &str = "ai_default_picked";
+/// The provider made for an installed Claude Code (fixed: two windows asking at once agree).
+const CLAUDE_CODE_ID: &str = "claude-code";
 const SKILLS_SETTING: &str = "agent_skills";
 pub const AGENT_EVENT: &str = "agent-event";
 const CONTEXT_MARK: &str = "\n\n<orbit-";
@@ -38,6 +44,8 @@ pub enum ProviderKind {
     Anthropic,
     /// OpenAI, OpenCode Zen, Ollama, LM Studio… (Chat Completions).
     OpenAi,
+    /// The Claude Code CLI installed on this computer, with the user's own sign-in: no key.
+    ClaudeCode,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -229,8 +237,9 @@ fn parse_chat(id: &str) -> Result<Uuid, CommandError> {
 pub async fn ai_providers(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
+    code: State<'_, crate::code::CodeState>,
 ) -> Result<Vec<ProviderView>, CommandError> {
-    let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
+    let configs = providers_or_default(&store, &code).await?;
     configs
         .into_iter()
         .map(|config| {
@@ -244,6 +253,37 @@ pub async fn ai_providers(
         .collect()
 }
 
+/// Zero setup: while no provider was ever configured, an installed Claude Code becomes the first
+/// one, once. Mail and calendar stay closed until the user allows them.
+async fn providers_or_default(
+    store: &Store,
+    code: &crate::code::CodeState,
+) -> Result<Vec<ProviderConfig>, CommandError> {
+    let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
+    if !configs.is_empty() || store.setting::<bool>(DEFAULT_PICKED_SETTING).await? {
+        return Ok(configs);
+    }
+    let installed = crate::code::agents(store, code)
+        .await?
+        .iter()
+        .any(|found| found.agent == orbit_code::Agent::Claude && found.path.is_some());
+    if !installed {
+        return Ok(configs);
+    }
+    let configs = vec![ProviderConfig {
+        id: CLAUDE_CODE_ID.into(),
+        label: "Claude Code".into(),
+        kind: ProviderKind::ClaudeCode,
+        base_url: String::new(),
+        model: String::new(),
+        reads_mail: false,
+        reads_calendar: false,
+    }];
+    store.set_setting(PROVIDERS_SETTING, &configs).await?;
+    store.set_setting(DEFAULT_PICKED_SETTING, &true).await?;
+    Ok(configs)
+}
+
 /// Adds or updates a provider; `key` replaces the stored one when given.
 #[tauri::command]
 #[specta::specta]
@@ -255,18 +295,24 @@ pub async fn save_ai_provider(
 ) -> Result<ProviderConfig, CommandError> {
     config.label = config.label.trim().to_owned();
     config.model = config.model.trim().to_owned();
-    if config.label.is_empty() || config.model.is_empty() {
+    // Claude Code without a model uses the one the user chose in it.
+    let cli = config.kind == ProviderKind::ClaudeCode;
+    if config.label.is_empty() || (config.model.is_empty() && !cli) {
         return Err(CommandError::invalid("Name and model are required."));
     }
-    config.base_url = checked_base(&config.base_url).map_err(|_| {
-        CommandError::invalid("An https address is required (or a server on this computer).")
-    })?;
+    config.base_url = if cli {
+        String::new()
+    } else {
+        checked_base(&config.base_url).map_err(|_| {
+            CommandError::invalid("An https address is required (or a server on this computer).")
+        })?
+    };
     if config.id.is_empty() {
         config.id = Uuid::now_v7().to_string();
     }
     if let Some(key) = key
         .map(|key| key.trim().to_owned())
-        .filter(|key| !key.is_empty())
+        .filter(|key| !key.is_empty() && !cli)
     {
         secrets
             .0
@@ -304,6 +350,8 @@ pub async fn ai_models(
     let dialect = match config.kind {
         ProviderKind::Anthropic => orbit_ai::Dialect::Anthropic,
         ProviderKind::OpenAi => orbit_ai::Dialect::OpenAi,
+        // Claude Code takes its own aliases (sonnet, opus…), typed in.
+        ProviderKind::ClaudeCode => return Ok(Vec::new()),
     };
     orbit_ai::list_models(dialect, &config.base_url, key.as_deref())
         .await
@@ -743,25 +791,10 @@ async fn run_message(
         .find(|config| config.id == saved.provider_id)
         .ok_or("This conversation's provider was removed.")?;
     still_allowed(saved.reads_mail, saved.reads_calendar, &config)?;
-    let key = app
-        .state::<MailSecrets>()
-        .0
-        .get(&secret_key(&config.id))
-        .map_err(|error| error.to_string())?;
+    // `None`: Claude Code, which runs its own loop over the same tools.
     let provider = match config.kind {
-        ProviderKind::Anthropic => Provider::Anthropic(
-            Anthropic::new(
-                &config.base_url,
-                key.as_deref()
-                    .ok_or("API key missing: see Settings › AI.")?,
-                &saved.model,
-            )
-            .map_err(|error| error.to_string())?,
-        ),
-        ProviderKind::OpenAi => Provider::OpenAi(
-            OpenAiCompatible::new(&config.base_url, key.as_deref(), &saved.model)
-                .map_err(|error| error.to_string())?,
-        ),
+        ProviderKind::ClaudeCode => None,
+        _ => Some(api_provider(app, &config, &saved.model)?),
     };
     let skills: Vec<Skill> = store.setting(SKILLS_SETTING).await.map_err(internal)?;
     let offset_minutes = match &turn {
@@ -780,7 +813,9 @@ async fn run_message(
         orchestrator: saved.orchestrator.clone(),
     };
     let mut history = saved.history;
-    provider.close_dangling(&mut history);
+    if let Some(provider) = &provider {
+        provider.close_dangling(&mut history);
+    }
     match turn {
         UserTurn::New {
             message,
@@ -792,7 +827,10 @@ async fn run_message(
             let skill = skill.and_then(|name| skills.into_iter().find(|skill| skill.name == name));
             let quoted = tools.quote_context(&context).await;
             let user_text = user_turn(&message, &clock, skill.as_ref(), &quoted, &files);
-            provider.push_user(&mut history, &user_text);
+            match &provider {
+                Some(provider) => provider.push_user(&mut history, &user_text),
+                None => history.push(json!({ "role": "user", "content": user_text })),
+            }
         }
         UserTurn::Replay { message, .. } => history.push(message),
     }
@@ -801,6 +839,10 @@ async fn run_message(
         crate::orchestrator::SYSTEM_PROMPT
     } else {
         SYSTEM_PROMPT
+    };
+    let Some(provider) = provider else {
+        let found = cli::locate(app).await?;
+        return cli::run(&tools, &found, system, &saved.model, &mut history, &cancel).await;
     };
     run_agent(
         &provider,
@@ -814,6 +856,30 @@ async fn run_message(
     .map_err(|error| match error {
         orbit_ai::AiError::Cancelled => "Stopped.".to_owned(),
         other => other.to_string(),
+    })
+}
+
+/// An API provider, with the key from the keychain.
+fn api_provider(app: &AppHandle, config: &ProviderConfig, model: &str) -> Result<Provider, String> {
+    let key = app
+        .state::<MailSecrets>()
+        .0
+        .get(&secret_key(&config.id))
+        .map_err(|error| error.to_string())?;
+    Ok(match config.kind {
+        ProviderKind::Anthropic => Provider::Anthropic(
+            Anthropic::new(
+                &config.base_url,
+                key.as_deref()
+                    .ok_or("API key missing: see Settings › AI.")?,
+                model,
+            )
+            .map_err(|error| error.to_string())?,
+        ),
+        _ => Provider::OpenAi(
+            OpenAiCompatible::new(&config.base_url, key.as_deref(), model)
+                .map_err(|error| error.to_string())?,
+        ),
     })
 }
 
@@ -1867,6 +1933,53 @@ exit 0
             "the status reached the model"
         );
         assert!(last.contains("idle"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_installed_claude_code_becomes_the_first_provider_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("orbit-default-{}", orbit_code::secret()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Only detected, never run.
+        let claude = dir.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let store = Store::in_memory().await.unwrap();
+        let code = crate::code::CodeState::with_path("/usr/bin:/bin");
+        let point_to = |path: &std::path::Path| {
+            HashMap::from([("claude".to_owned(), path.to_string_lossy().into_owned())])
+        };
+        store
+            .set_setting("code_agent_paths", &point_to(&dir.join("missing")))
+            .await
+            .unwrap();
+        assert!(providers_or_default(&store, &code)
+            .await
+            .unwrap()
+            .is_empty());
+
+        store
+            .set_setting("code_agent_paths", &point_to(&claude))
+            .await
+            .unwrap();
+        let picked = providers_or_default(&store, &code).await.unwrap();
+        assert_eq!(picked.len(), 1);
+        assert_eq!(picked[0].kind, ProviderKind::ClaudeCode);
+        assert!(!picked[0].reads_mail && !picked[0].reads_calendar);
+        let saved: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await.unwrap();
+        assert_eq!(saved[0].id, CLAUDE_CODE_ID);
+
+        // Removed by the user: not brought back.
+        store
+            .set_setting(PROVIDERS_SETTING, &Vec::<ProviderConfig>::new())
+            .await
+            .unwrap();
+        assert!(providers_or_default(&store, &code)
+            .await
+            .unwrap()
+            .is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

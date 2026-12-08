@@ -1755,7 +1755,9 @@ export type ProviderConfig_Serialize = {
 
 export type ProviderKind = "anthropic" | 
 /**  OpenAI, OpenCode Zen, Ollama, LM Studio… (Chat Completions). */
-"open_ai";
+"open_ai" | 
+/**  The Claude Code CLI installed on this computer, with the user's own sign-in: no key. */
+"claude_code";
 
 export type ProviderView = ProviderView_Serialize | ProviderView_Deserialize;
 

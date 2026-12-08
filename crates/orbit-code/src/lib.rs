@@ -6,11 +6,13 @@
 //! environment cleared down to an allowlist: no Orbit secret reaches it.
 
 pub mod approval;
+mod channel;
 mod claude;
 mod codex;
 pub mod detect;
 mod opencode;
 mod process;
+pub mod tools;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -22,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot, Notify};
 
-pub use claude::{argv as claude_argv, user_line, ClaudeParser};
+pub use claude::{argv as claude_argv, assistant_argv, run_assistant, user_line, ClaudeParser};
 pub use codex::CodexParser;
 pub use detect::{find_program, login_path, scrubbed_env};
 pub use opencode::{permission_rules, OpencodeParser};

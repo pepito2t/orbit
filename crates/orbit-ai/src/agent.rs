@@ -147,6 +147,19 @@ pub async fn run_agent(
     Ok(Outcome::IterationCap)
 }
 
+/// One tool call through the same gate as [`run_agent`]; `true` with the outcome: the user
+/// refused it.
+pub async fn run_call(
+    host: &impl ToolHost,
+    call: &ToolCall,
+    limits: Limits,
+) -> (ToolOutcome, bool) {
+    match outcome(host, call, limits).await {
+        Step::Done(result) => (result, false),
+        Step::Refused(result) => (result, true),
+    }
+}
+
 enum Step {
     Done(ToolOutcome),
     Refused(ToolOutcome),

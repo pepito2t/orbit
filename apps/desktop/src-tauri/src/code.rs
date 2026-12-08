@@ -148,7 +148,7 @@ impl CodeState {
     }
 
     /// The login shell's PATH, read once: the CLI's own tools need cargo, pnpm…
-    async fn path(&self) -> String {
+    pub(crate) async fn path(&self) -> String {
         self.login_path
             .get_or_init(|| async {
                 let current = std::env::var("PATH").unwrap_or_default();

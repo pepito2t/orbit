@@ -235,7 +235,72 @@ pub(crate) async fn run(
         launch.mode,
         approvals.as_ref().map(approval::Server::config),
     )?;
-    let mut child = process::spawn(launch, &args)?;
+    let result = drive(launch, &args, prompt, events, stop).await;
+    drop(approvals);
+    result
+}
+
+/// Built-in tools that act on the machine: removed from the assistant whatever `--tools` does.
+const MACHINE_TOOLS: &str = "Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch,Task,Agent";
+
+/// The arguments for Claude Code as Orbit's chat assistant: no built-in tool, only the MCP
+/// servers of `mcp_config`, the listed `tools` allowed (Orbit asks the user before a write
+/// itself), and nothing saved in Claude's own history. The prompt still goes to stdin.
+pub fn assistant_argv(
+    mcp_config: &Path,
+    tools: &[String],
+    system: &str,
+    model: Option<&str>,
+) -> Vec<String> {
+    let mut args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--input-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+        "--no-session-persistence",
+        "--tools",
+        "",
+        "--disallowedTools",
+        MACHINE_TOOLS,
+        "--strict-mcp-config",
+        "--mcp-config",
+    ]
+    .map(str::to_owned)
+    .into();
+    args.push(mcp_config.to_string_lossy().into_owned());
+    args.push("--allowedTools".to_owned());
+    args.push(tools.join(","));
+    // `--name=value`: a value starting with `-` can never pass for another option.
+    args.push(format!("--system-prompt={system}"));
+    if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
+        args.push(format!("--model={model}"));
+    }
+    args
+}
+
+/// One assistant turn: Claude Code with [`assistant_argv`], `prompt` on stdin.
+pub async fn run_assistant(
+    launch: &Launch,
+    args: &[String],
+    prompt: &str,
+    events: mpsc::UnboundedSender<Event>,
+    stop: Arc<Notify>,
+) -> Result<(), CodeError> {
+    drive(launch, args, prompt, events, stop).await
+}
+
+/// Starts the CLI with `args`, sends `prompt`, reports until the turn ends or `stop` fires.
+async fn drive(
+    launch: &Launch,
+    args: &[String],
+    prompt: &str,
+    events: mpsc::UnboundedSender<Event>,
+    stop: Arc<Notify>,
+) -> Result<(), CodeError> {
+    let mut child = process::spawn(launch, args)?;
     let stderr = process::stderr_tail(
         child
             .stderr
@@ -278,7 +343,6 @@ pub(crate) async fn run(
     }
     // The turn is over: closing stdin lets the CLI exit, background work included, within bounds.
     drop(stdin);
-    drop(approvals);
     if !stopped {
         stopped = process::wind_down(&mut child, launch.grace).await;
     }
