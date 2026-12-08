@@ -1,13 +1,18 @@
-import { render, screen } from "@solidjs/testing-library";
+import { cleanup, render, screen } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { Rail } from "./Rail";
 
-afterEach(() => clearMocks());
+// Unmount first and let the badge listener's async unlisten run before the mocks go away.
+afterEach(async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  clearMocks();
+});
 
 describe("Rail", () => {
   it("names every module button with its shortcut, as a tooltip too", () => {
-    mockIPC(() => 0);
+    mockIPC(() => 0, { shouldMockEvents: true });
     render(() => <Rail activeModule="forges" />);
     const forges = screen.getByRole("button", { name: /^Forges \(/ });
     expect(forges.getAttribute("title")).toBe(forges.getAttribute("aria-label"));
