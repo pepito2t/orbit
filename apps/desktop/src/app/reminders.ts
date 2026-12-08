@@ -1,4 +1,5 @@
 import type { BlockSummary_Serialize } from "../bindings";
+import { localDay } from "./calendar";
 
 /** The morning summary's default local hour; overdue tasks are announced right away. */
 export const SUMMARY_HOUR = 9;
@@ -12,18 +13,13 @@ export interface DueReminders {
   reminders: { id: string; at: string }[];
 }
 
-export function localDate(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
 /** What to announce now about open tasks, in the user's local time. */
 export function dueReminders(
   tasks: readonly BlockSummary_Serialize[],
   now: Date,
   summaryHour = SUMMARY_HOUR,
 ): DueReminders {
-  const today = localDate(now);
+  const today = localDay(now);
   const found: DueReminders = { overdue: [], today: [], reminders: [] };
   for (const task of tasks) {
     const { due, status, remind_at: at } = task;

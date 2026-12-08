@@ -4282,14 +4282,12 @@ dependencies = [
  "futures",
  "lettre",
  "mail-parser",
- "orbit-core",
  "quick-xml",
  "rustls-platform-verifier",
  "thiserror 2.0.21",
  "time",
  "tokio",
  "tokio-rustls",
- "tracing",
 ]
 
 [[package]]
@@ -4334,7 +4332,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
- "tower",
  "tower-http 0.7.1",
  "tower_governor",
  "tracing",
@@ -4365,7 +4362,6 @@ version = "0.3.2"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
  "loro",
  "orbit-core",
  "orbit-docs",
@@ -4379,7 +4375,6 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
- "uuid",
 ]
 
 [[package]]

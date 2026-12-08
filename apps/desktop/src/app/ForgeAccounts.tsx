@@ -4,16 +4,11 @@ import { commands, type ForgeKind } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
-
-const field =
-  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
-const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 const HINTS: Record<ForgeKind, string> = {
   github:

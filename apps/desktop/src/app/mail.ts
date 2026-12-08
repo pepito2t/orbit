@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import type { AddressView, MailAccountView, Mailbox, MailboxUnread, MailView } from "../bindings";
+import { persistedSet } from "./persisted-set";
 
 /** What the composer opens with; `null` keeps it closed. */
 export interface ComposeInit {
@@ -104,19 +105,7 @@ export function setMailPlace(place: MailPlace): void {
   localStorage.setItem(PLACE_KEY, JSON.stringify(place));
 }
 
-const storedCollapsed = storedJson(COLLAPSED_KEY);
-const [collapsedAccounts, setCollapsedSignal] = createSignal<ReadonlySet<string>>(
-  new Set(Array.isArray(storedCollapsed) ? storedCollapsed.map(String) : []),
-);
-
-export { collapsedAccounts };
-
-export function toggleAccountCollapsed(id: string): void {
-  const next = new Set(collapsedAccounts());
-  if (!next.delete(id)) next.add(id);
-  setCollapsedSignal(next);
-  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
-}
+export const [collapsedAccounts, toggleAccountCollapsed] = persistedSet(COLLAPSED_KEY);
 
 export type MailEntry =
   | { kind: "account"; key: string; account: MailAccountView; unread: number; collapsed: boolean }
