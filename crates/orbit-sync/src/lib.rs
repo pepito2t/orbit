@@ -7,7 +7,7 @@ pub use vaults::{hash, safe_rel_path, VaultDir, VAULT_NOTE};
 
 use std::time::Duration;
 
-use orbit_store::sync::{Change, Fields, RemoteRecord};
+use orbit_store::sync::{identity, Change, Fields, RemoteRecord, SessionStart};
 use orbit_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -63,6 +63,10 @@ pub enum SyncError {
     Protocol(String),
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Signed in as another user (this login) of the server this device synced with: nothing
+    /// is sent or received until the person chooses what happens to this workspace.
+    #[error("signed in as another user")]
+    OtherUser(String),
 }
 
 impl From<reqwest::Error> for SyncError {
@@ -98,9 +102,9 @@ pub struct Session {
 }
 
 impl Session {
-    /// Server database and user: sync state agreed under another identity is reset.
+    /// Server database and user: what the sync cursor is kept under.
     pub fn identity(&self) -> String {
-        format!("{}/{}", self.instance, self.user.id)
+        identity(&self.instance, &self.user.id)
     }
 
     /// Good for at least another minute.
@@ -345,8 +349,16 @@ pub async fn sync_once(
 ) -> Result<SyncReport, SyncError> {
     let access = session.access_token.as_str();
     let identity = session.identity();
-    if store.sync().begin_session(&identity).await? {
-        tracing::info!("new server or user: sync state reset, everything is sent again");
+    match store
+        .sync()
+        .begin_session(&session.instance, &session.user.id)
+        .await?
+    {
+        SessionStart::Continue => {}
+        SessionStart::Reset => {
+            tracing::info!("new server: sync state reset, everything is sent again");
+        }
+        SessionStart::OtherUser => return Err(SyncError::OtherUser(session.user.login.clone())),
     }
     let mut report = SyncReport::default();
     vaults::first_pull(store, client, access, vaults).await?;

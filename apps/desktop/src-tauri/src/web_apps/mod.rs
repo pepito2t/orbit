@@ -174,6 +174,9 @@ pub async fn remove_web_app(
     id: String,
 ) -> Result<(), CommandError> {
     let mut apps = load(&store).await?;
+    if !apps.iter().any(|web_app| web_app.id == id) {
+        return Err(CommandError::NotFound);
+    }
     apps.retain(|web_app| web_app.id != id);
     store.set_setting(SETTING, &apps).await?;
     host::forget(&app, &id).await;
