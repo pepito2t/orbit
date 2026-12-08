@@ -114,12 +114,12 @@ Gmail in one click with "Sign in with Google" (stars, labels, categories), iClou
   </picture>
 </p>
 
-Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders.
+Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders. The sidebar holds a mini month to jump to any day (`d`) and your calendars by account, each with a checkbox in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again. Unanswered invitations get their own list.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-dark.webp">
-    <img alt="The calendar week view with a selected event, its guests and Meet link" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-light.webp">
+    <img alt="The calendar week view beside its sidebar (mini month, calendars by account), with a selected event, its guests and Meet link" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-light.webp">
   </picture>
 </p>
 
