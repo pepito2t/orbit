@@ -27,5 +27,11 @@ export const FR_WEB_APPS: Readonly<Record<string, string>> = {
   "Open it from the rail and sign in: Orbit remembers it, apart from your other sites. Unread counts show on its icon.":
     "Ouvre-le depuis la barre et connecte-toi : Orbit s'en souvient, à part de tes autres sites. Les non-lus s'affichent sur son icône.",
   "Web app": "App web",
+  'Join opens Meet in Orbit, signed in once for every meeting. The event keeps an "Open in browser" link.':
+    "Rejoindre ouvre Meet dans Orbit, connecté une fois pour toutes les réunions. L'événement garde un lien « Ouvrir dans le navigateur ».",
+  "Open meetings": "Ouvrir les réunions",
+  "In Orbit": "Dans Orbit",
+  "In my browser": "Dans mon navigateur",
+  "This meeting link isn't a web address.": "Ce lien de réunion n'est pas une adresse web.",
   "Enter a web address, like app.slack.com.": "Saisis une adresse web, comme app.slack.com.",
 };

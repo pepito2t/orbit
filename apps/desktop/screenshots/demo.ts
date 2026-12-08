@@ -1483,6 +1483,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   web_apps: () => WEB_APPS,
   show_web_app: () => null,
   hide_web_app: () => null,
+  meeting_settings: () => ({ in_orbit: true, supported: true }),
 
   sync_status: () => SYNC_STATUS,
   github_client_configured: () => true,

@@ -215,7 +215,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
 
-**Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser.
+**Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser. Google Meet links open in a Meet web app inside Orbit (macOS, Windows), or in your browser if you prefer.
 
 <p align="center">
   <picture>

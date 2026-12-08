@@ -3,6 +3,7 @@ import { t } from "../i18n";
 import { setPanelChat, setPanelOpen } from "./agents";
 import { setPanelCode, setPanelMode } from "./code";
 import { replyTo, setComposing } from "./mail";
+import { joinMeeting } from "./meetings";
 import { inMinutes, localDate, tomorrowAt } from "./reminders";
 import {
   bumpNotifications,
@@ -101,12 +102,16 @@ export function notificationActions(notification: NotificationView): ToastAction
       });
     }
   }
+  const join = (link: string): ToastAction => ({
+    label: t("Join"),
+    run: () =>
+      void run(
+        () => joinMeeting({ url: link, eventId: block, title: notification.body }),
+        t("Couldn't open the link."),
+      ),
+  });
   if (notification.kind === "calendar.reminder") {
-    if (url)
-      actions.push({
-        label: t("Join"),
-        run: () => void run(() => openLink(url), t("Couldn't open the link.")),
-      });
+    if (url) actions.push(join(url));
     actions.push({
       label: t("Snooze 5 min"),
       run: () =>
@@ -116,10 +121,7 @@ export function notificationActions(notification: NotificationView): ToastAction
         ),
     });
   } else if (app === "calendar" && url) {
-    actions.push({
-      label: t("Join"),
-      run: () => void run(() => openLink(url), t("Couldn't open the link.")),
-    });
+    actions.push(join(url));
   }
   if (notification.kind === "task.reminder" && block) {
     const remindAt = (at: () => Date) => () =>

@@ -65,6 +65,19 @@ pub(crate) fn same_site(app: &Url, target: &Url) -> bool {
     }
 }
 
+/// A Google Meet meeting (or its home page), the only meetings Orbit opens itself.
+pub(crate) fn is_meet(url: &Url) -> bool {
+    url.scheme() == "https" && url.host_str() == Some(MEET_HOST)
+}
+
+pub(crate) const MEET_HOST: &str = "meet.google.com";
+
+/// Camera and microphone go to Meet without asking twice (the OS still asks once for Orbit);
+/// other sites get the webview's own prompt.
+pub(crate) fn grants_media(site: &Url) -> bool {
+    is_meet(site)
+}
+
 /// A new window (link with `target=_blank`, `window.open`) stays in Orbit only when it is the
 /// site itself, a sign-in popup or a blank page the site fills; anything else goes to the browser.
 pub(crate) fn opens_inside(app: &Url, target: &Url) -> bool {
@@ -224,6 +237,15 @@ mod tests {
         ));
         assert!(!opens_inside(&discord, &url("https://github.com/orbit")));
         assert!(!opens_inside(&discord, &url("mailto:a@b.c")));
+    }
+
+    #[test]
+    fn only_google_meet_counts_as_a_meeting() {
+        assert!(is_meet(&url("https://meet.google.com/abc-defg-hij")));
+        assert!(is_meet(&url("https://meet.google.com/")));
+        assert!(!is_meet(&url("http://meet.google.com/abc-defg-hij")));
+        assert!(!is_meet(&url("https://meet.google.com.evil.io/abc")));
+        assert!(!is_meet(&url("https://zoom.us/j/123")));
     }
 
     #[test]

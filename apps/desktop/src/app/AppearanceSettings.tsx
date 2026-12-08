@@ -77,7 +77,7 @@ interface Option<T> {
 }
 
 /** A row of buttons, one pressed: the settings' segmented control. */
-function Choice<T extends string>(props: {
+export function Choice<T extends string>(props: {
   legend: string;
   options: readonly Option<T>[];
   value: T;

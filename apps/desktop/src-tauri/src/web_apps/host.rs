@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use tauri::webview::{NewWindowResponse, Webview, WebviewBuilder};
+use tauri::webview::{
+    NewWindowResponse, PermissionKind, PermissionResponse, Webview, WebviewBuilder,
+};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, WebviewUrl};
 use tauri_plugin_opener::OpenerExt;
 
@@ -27,6 +29,8 @@ pub(crate) struct WebAppState {
     visible: Mutex<HashSet<String>>,
     /// Held from "does the webview exist" to its creation: two quick shows must not race.
     pub(crate) creating: tokio::sync::Mutex<()>,
+    /// Where a web app's webview should open instead of its home page (a meeting to join).
+    start_urls: Mutex<HashMap<String, Url>>,
 }
 
 /// A poisoned lock only means another thread panicked mid-update; the maps stay usable.
@@ -81,6 +85,17 @@ fn webview(app: &AppHandle, id: &str) -> Option<Webview> {
 
 pub(crate) fn exists(app: &AppHandle, id: &str) -> bool {
     webview(app, id).is_some()
+}
+
+/// Sends the web app to `url`: now if its webview runs, else when it is created.
+pub(crate) fn go_to(app: &AppHandle, id: &str, url: Url) -> Result<(), CommandError> {
+    match webview(app, id) {
+        Some(view) => view.navigate(url).map_err(CommandError::internal),
+        None => {
+            lock(&app.state::<WebAppState>().start_urls).insert(id.to_owned(), url);
+            Ok(())
+        }
+    }
 }
 
 fn rect(bounds: WebAppBounds) -> Rect {
@@ -143,12 +158,16 @@ pub(crate) fn create(
     bounds: WebAppBounds,
 ) -> Result<(), CommandError> {
     let site = Url::parse(&web_app.url).map_err(CommandError::internal)?;
+    let start = lock(&app.state::<WebAppState>().start_urls)
+        .remove(&web_app.id)
+        .unwrap_or_else(|| site.clone());
     let window = app.get_window("main").ok_or(CommandError::NotFound)?;
+    let media = rules::grants_media(&site);
     let (titles, navigations, windows) = (app.clone(), app.clone(), app.clone());
     let id = web_app.id.clone();
     let opener = site.clone();
     let app_origin = app.config().build.dev_url.clone();
-    let builder = WebviewBuilder::new(label(&web_app.id), WebviewUrl::External(site))
+    let builder = WebviewBuilder::new(label(&web_app.id), WebviewUrl::External(start))
         .on_document_title_changed(move |_, title| record_title(&titles, &id, &title))
         .on_navigation(move |target| {
             let allowed = rules::navigation_allowed(target, app_origin.as_ref());
@@ -163,6 +182,17 @@ pub(crate) fn create(
             }
             open_outside(&windows, &target);
             NewWindowResponse::Deny
+        })
+        // Without a handler, wry grants every page the camera and microphone on macOS.
+        .on_permission_request(move |_, kind| match kind {
+            PermissionKind::Camera
+            | PermissionKind::Microphone
+            | PermissionKind::DisplayCapture
+                if media =>
+            {
+                PermissionResponse::Allow
+            }
+            _ => PermissionResponse::Default,
         })
         // Files dropped on a site go to the site (an upload), never to Orbit's trusted paths.
         .disable_drag_drop_handler();
