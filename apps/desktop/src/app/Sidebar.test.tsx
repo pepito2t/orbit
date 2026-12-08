@@ -33,6 +33,7 @@ function mockData(listed: unknown[]) {
           status: "todo",
           priority: null,
           due: null,
+          remind_at: null,
           tags: [],
           in_vault: false,
         },

@@ -186,6 +186,8 @@ pub struct NotificationSettings {
     pub dock_badge: bool,
     /// A dot on the menu bar icon while something is unread.
     pub tray_dot: bool,
+    /// The local hour of the morning summary of tasks due today.
+    pub summary_hour: u8,
 }
 
 impl Default for NotificationSettings {
@@ -204,6 +206,7 @@ impl Default for NotificationSettings {
             },
             dock_badge: false,
             tray_dot: false,
+            summary_hour: 9,
         }
     }
 }

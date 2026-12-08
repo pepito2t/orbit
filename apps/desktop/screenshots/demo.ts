@@ -203,6 +203,7 @@ const summaryOf = (entry: DemoBlock): BlockSummary_Serialize => ({
   status: entry.status,
   priority: entry.priority,
   due: entry.due,
+  remind_at: null,
   tags: entry.tags,
   in_vault: entry.in_vault,
 });
@@ -1101,6 +1102,7 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
   },
   dock_badge: false,
   tray_dot: false,
+  summary_hour: 9,
 };
 
 const BADGE_COUNTS: BadgeCounts = {
@@ -1202,6 +1204,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   badge_counts: () => BADGE_COUNTS,
   set_app_badge: () => null,
   set_utc_offset: () => null,
+  set_task_reminder: () => null,
+  notify_due_today: () => false,
+  notify_task_reminder: () => false,
 
   mail_accounts: () => [MAIL_ACCOUNT],
   mail_threads: (args) =>

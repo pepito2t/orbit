@@ -17,6 +17,7 @@ const task = (id: string, status: BlockSummary["status"]): BlockSummary => ({
   status,
   priority: null,
   due: null,
+  remind_at: null,
   tags: [],
   in_vault: false,
 });

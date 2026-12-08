@@ -48,12 +48,21 @@ beforeAll(() => {
             status: null,
             priority: null,
             due: null,
+            remind_at: null,
             tags: [],
             in_vault: false,
           }));
       case "home_feed":
         return blocks.map((block) => ({
-          summary: { block, status: null, priority: null, due: null, tags: [], in_vault: false },
+          summary: {
+            block,
+            status: null,
+            priority: null,
+            due: null,
+            remind_at: null,
+            tags: [],
+            in_vault: false,
+          },
           unread: true,
         }));
       case "mark_read":
@@ -71,6 +80,7 @@ beforeAll(() => {
             status: "todo",
             priority: null,
             due: null,
+            remind_at: null,
             tags: [],
             in_vault: false,
           }));

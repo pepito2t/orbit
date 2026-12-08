@@ -59,6 +59,8 @@ export const commands = {
 	setTaskStatus: (id: string, status: TaskStatus, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_status", { id, status }, options),
 	setTaskPriority: (id: string, priority: Priority | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_priority", { id, priority }, options),
 	setTaskDue: (id: string, due: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_due", { id, due }, options),
+	/**  When to remind the user of a task (RFC 3339); `None` removes the reminder. */
+	setTaskReminder: (id: string, at: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_reminder", { id, at }, options),
 	listTags: (options?: InvokeOptions) => __TAURI_INVOKE<Tag[]>("list_tags", undefined, options),
 	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
 	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
@@ -104,6 +106,10 @@ export const commands = {
 	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
 	/**  The window's UTC offset, kept for the workers (and the next launch, before the window). */
 	setUtcOffset: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes }, options),
+	/**  The morning summary: the tasks due today, in one notification per day. */
+	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
+	/**  A task's reminder, once per reminder time. */
+	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
 	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
 	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
@@ -385,6 +391,8 @@ export type BlockSummary_Deserialize = {
 	priority?: Priority | null,
 	/**  `YYYY-MM-DD`. */
 	due?: string | null,
+	/**  When to remind the user of the task (RFC 3339, UTC). */
+	remind_at?: string | null,
 	tags: Tag[],
 	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
 	in_vault: boolean,
@@ -397,6 +405,8 @@ export type BlockSummary_Serialize = {
 	priority: Priority | null,
 	/**  `YYYY-MM-DD`. */
 	due: string | null,
+	/**  When to remind the user of the task (RFC 3339, UTC). */
+	remind_at: string | null,
 	tags: Tag[],
 	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
 	in_vault: boolean,
@@ -1283,6 +1293,8 @@ export type NotificationSettings_Deserialize = {
 	dock_badge?: boolean,
 	/**  A dot on the menu bar icon while something is unread. */
 	tray_dot?: boolean,
+	/**  The local hour of the morning summary of tasks due today. */
+	summary_hour?: number,
 };
 
 export type NotificationSettings_Serialize = {
@@ -1301,6 +1313,8 @@ export type NotificationSettings_Serialize = {
 	dock_badge: boolean,
 	/**  A dot on the menu bar icon while something is unread. */
 	tray_dot: boolean,
+	/**  The local hour of the morning summary of tasks due today. */
+	summary_hour: number,
 };
 
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;

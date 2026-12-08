@@ -42,7 +42,10 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
     hint: "Someone moved or cancelled an event you're invited to.",
   },
   "calendar.rsvp": { title: "Answers to your events", hint: "A guest accepted or declined." },
-  "task.due": { title: "Due today", hint: "At 09:00 on the due date." },
+  "task.due": {
+    title: "Due today",
+    hint: "One morning summary of the tasks due today.",
+  },
   "task.overdue": { title: "Overdue tasks", hint: "Once, when the due date has passed." },
   "task.reminder": { title: "Task reminders", hint: "At the time set with “Remind me”." },
   "forge.review_requested": { title: "Review requests", hint: "Someone asks for your review." },
@@ -230,6 +233,27 @@ export function NotificationSettingsPanel(): JSX.Element {
                       {(rule) => ruleRow(current(), rule)}
                     </For>
                   </ul>
+                  <Show when={group.app === "task"}>
+                    <label class="mt-2 flex items-center gap-2 text-xs">
+                      {t("Morning summary of today's tasks at")}
+                      <select
+                        value={current().summary_hour}
+                        onChange={(event) =>
+                          void save({
+                            ...current(),
+                            summary_hour: Number(event.currentTarget.value),
+                          })
+                        }
+                        class={select}
+                      >
+                        <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
+                          {(hour) => (
+                            <option value={hour}>{`${String(hour).padStart(2, "0")}:00`}</option>
+                          )}
+                        </For>
+                      </select>
+                    </label>
+                  </Show>
                   <Show when={group.app === "mail"}>
                     <div class="mt-2 flex flex-col gap-3">
                       <Show when={(ready(accounts) ?? []).length > 1}>

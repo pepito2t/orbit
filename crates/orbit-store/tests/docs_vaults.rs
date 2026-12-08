@@ -334,3 +334,26 @@ async fn notifications_are_created_once_and_marked_read() {
         Rules { dnd: true }
     );
 }
+
+#[tokio::test]
+async fn a_task_reminder_keeps_its_time_of_day() {
+    let store = Store::in_memory().await.unwrap();
+    let task = block(&store, BlockKind::Task, "Call Camille").await;
+    let at = orbit_core::OffsetDateTime::from_unix_timestamp(1_765_200_600).unwrap();
+    orbit_store::workspace::set_task_reminder(&store, task.id, Some(at))
+        .await
+        .unwrap();
+    let summary = orbit_store::workspace::summarize(&store, vec![task.clone()])
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(summary.remind_at.as_deref(), Some("2025-12-08T13:30:00Z"));
+    orbit_store::workspace::set_task_reminder(&store, task.id, None)
+        .await
+        .unwrap();
+    let summary = orbit_store::workspace::summarize(&store, vec![task])
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(summary.remind_at, None);
+}

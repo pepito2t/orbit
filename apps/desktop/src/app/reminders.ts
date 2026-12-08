@@ -1,12 +1,15 @@
-import type { BlockSummary_Serialize, DueState } from "../bindings";
+import type { BlockSummary_Serialize } from "../bindings";
 
-/** Due-today reminders wait until this local hour; overdue ones go out right away. */
-export const REMINDER_HOUR = 9;
+/** The morning summary's default local hour; overdue tasks are announced right away. */
+export const SUMMARY_HOUR = 9;
 
-export interface DueReminder {
-  id: string;
-  due: string;
-  state: DueState;
+export interface DueReminders {
+  /** Open tasks whose due date has passed: (id, due date). */
+  overdue: { id: string; due: string }[];
+  /** Today's open tasks, once the summary hour has come. */
+  today: string[];
+  /** Tasks whose reminder time has come: (id, reminder time). */
+  reminders: { id: string; at: string }[];
 }
 
 export function localDate(date: Date): string {
@@ -14,16 +17,40 @@ export function localDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Open tasks whose due date has come, in the user's local time. */
-export function dueReminders(tasks: readonly BlockSummary_Serialize[], now: Date): DueReminder[] {
+/** What to announce now about open tasks, in the user's local time. */
+export function dueReminders(
+  tasks: readonly BlockSummary_Serialize[],
+  now: Date,
+  summaryHour = SUMMARY_HOUR,
+): DueReminders {
   const today = localDate(now);
-  return tasks.flatMap((task): DueReminder[] => {
-    const { due, status } = task;
-    if (!due || status === "done" || status === "cancelled") return [];
-    if (due < today) return [{ id: task.block.id, due, state: "overdue" }];
-    if (due === today && now.getHours() >= REMINDER_HOUR) {
-      return [{ id: task.block.id, due, state: "today" }];
-    }
-    return [];
-  });
+  const found: DueReminders = { overdue: [], today: [], reminders: [] };
+  for (const task of tasks) {
+    const { due, status, remind_at: at } = task;
+    if (status === "done" || status === "cancelled") continue;
+    const id = task.block.id;
+    if (due && due < today) found.overdue.push({ id, due });
+    if (due === today && now.getHours() >= summaryHour) found.today.push(id);
+    if (at && new Date(at).getTime() <= now.getTime()) found.reminders.push({ id, at });
+  }
+  return found;
+}
+
+/** Quick picks for "Remind me" and for snoozing a reminder, as absolute instants. */
+export function inMinutes(minutes: number, now = new Date()): Date {
+  return new Date(now.getTime() + minutes * 60_000);
+}
+
+export function tomorrowAt(hour: number, now = new Date()): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour);
+}
+
+export function todayAt(hour: number, now = new Date()): Date | null {
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour);
+  return at > now ? at : null;
+}
+
+export function nextMondayAt(hour: number, now = new Date()): Date {
+  const days = (8 - now.getDay()) % 7 || 7;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour);
 }

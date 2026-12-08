@@ -2,7 +2,7 @@ import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
 import { setPanelOpen } from "./agents";
 import { replyTo, setComposing } from "./mail";
-import { localDate } from "./reminders";
+import { inMinutes, localDate, tomorrowAt } from "./reminders";
 import {
   bumpNotifications,
   openBlock,
@@ -93,7 +93,23 @@ export function notificationActions(notification: NotificationView): ToastAction
   } else if (app === "calendar" && url) {
     actions.push({ label: t("Join"), run: () => openLink(url) });
   }
-  if (app === "task" && block) {
+  if (notification.kind === "task.reminder" && block) {
+    const remindAt = (at: () => Date) => () =>
+      void run(
+        () => commands.setTaskReminder(block, at().toISOString()),
+        t("Couldn't update the task."),
+      );
+    actions.push(
+      {
+        label: t("Done"),
+        run: () =>
+          void run(() => commands.setTaskStatus(block, "done"), t("Couldn't update the task.")),
+      },
+      { label: t("10 min"), run: remindAt(() => inMinutes(10)) },
+      { label: t("1 h"), run: remindAt(() => inMinutes(60)) },
+      { label: t("Tomorrow 9:00"), run: remindAt(() => tomorrowAt(9)) },
+    );
+  } else if (app === "task" && block) {
     actions.push(
       {
         label: t("Done"),

@@ -26,6 +26,7 @@ describe("MentionPill", () => {
               status,
               priority: null,
               due: null,
+              remind_at: null,
               tags: [],
               in_vault: false,
             },

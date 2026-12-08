@@ -56,6 +56,7 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Quit Orbit" => "Quitter Orbit",
         "Calendar" => "Calendrier",
         "Tasks" => "Tâches",
+        "Reminder" => "Rappel",
         _ => english,
     }
 }
@@ -507,6 +508,69 @@ pub async fn notify_task_due(
     Ok(notify(&app, &store, vec![notice]).await > 0)
 }
 
+/// The morning summary: the tasks due today, in one notification per day.
+#[tauri::command]
+#[specta::specta]
+pub async fn notify_due_today(
+    app: AppHandle,
+    store: State<'_, Store>,
+    date: String,
+    ids: Vec<Uuid>,
+) -> Result<bool, CommandError> {
+    let titles: Vec<String> = store
+        .blocks()
+        .get_many(&ids)
+        .await?
+        .into_iter()
+        .map(|task| task.title)
+        .collect();
+    let locale = locale(&store).await;
+    let (block_id, title) = match titles.len() {
+        0 => return Ok(false),
+        1 => (ids.first().copied(), tr(locale, "Due today").to_owned()),
+        count => (None, due_today_summary(locale, count)),
+    };
+    let notice = Notice {
+        kind: NotificationKind::TaskDue,
+        block_id,
+        dedupe_key: format!("due_today:{date}"),
+        title,
+        body: titles.join(", "),
+        data: NoticeData::default(),
+    };
+    Ok(notify(&app, &store, vec![notice]).await > 0)
+}
+
+fn due_today_summary(locale: Locale, count: usize) -> String {
+    match locale {
+        Locale::En => format!("{count} tasks due today"),
+        Locale::Fr => format!("{count} tâches pour aujourd'hui"),
+    }
+}
+
+/// A task's reminder, once per reminder time.
+#[tauri::command]
+#[specta::specta]
+pub async fn notify_task_reminder(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+    at: String,
+) -> Result<bool, CommandError> {
+    let Some(task) = store.blocks().get(id).await? else {
+        return Ok(false);
+    };
+    let notice = Notice {
+        kind: NotificationKind::TaskReminder,
+        block_id: Some(id),
+        dedupe_key: format!("task_reminder:{id}:{at}"),
+        title: tr(locale(&store).await, "Reminder").to_owned(),
+        body: task.title,
+        data: NoticeData::default(),
+    };
+    Ok(notify(&app, &store, vec![notice]).await > 0)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_test_notification(
@@ -571,6 +635,10 @@ mod tests {
         assert_eq!(tr(Locale::Fr, "Unlisted"), "Unlisted");
         assert_eq!(minutes_away(Locale::Fr, 5), "Dans 5 min");
         assert_eq!(Locale::parse("de"), None);
+        assert_eq!(
+            due_today_summary(Locale::Fr, 3),
+            "3 tâches pour aujourd'hui"
+        );
     }
 
     fn notice(kind: NotificationKind, title: &str) -> (Uuid, Notice, bool) {

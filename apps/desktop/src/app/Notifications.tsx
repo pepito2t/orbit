@@ -26,7 +26,7 @@ import { setPanelOpen } from "./agents";
 import { dataVersion, loadState, ready } from "./blocks";
 import { type ModuleId, navigate } from "./layout";
 import { notificationActions } from "./notification-actions";
-import { dueReminders } from "./reminders";
+import { dueReminders, localDate } from "./reminders";
 import {
   bumpNotifications,
   dismissToast,
@@ -44,15 +44,20 @@ const TOAST_MS = 8000;
 const NOTIFICATIONS_EVENT = "orbit://notifications";
 const OPEN_EVENT = "orbit://notification-open";
 
-/** Checks due dates every minute (and after changes) while the app runs. */
+/** Checks due dates and task reminders every minute (and after changes) while the app runs. */
 export function useReminders(): void {
   const check = async () => {
     try {
-      await commands.setUtcOffset(-new Date().getTimezoneOffset());
-      const tasks = await commands.listTaskSummaries();
-      for (const reminder of dueReminders(tasks, new Date())) {
-        await commands.notifyTaskDue(reminder.id, reminder.due, reminder.state);
-      }
+      const now = new Date();
+      await commands.setUtcOffset(-now.getTimezoneOffset());
+      const [tasks, settings] = await Promise.all([
+        commands.listTaskSummaries(),
+        commands.notificationSettings(),
+      ]);
+      const due = dueReminders(tasks, now, settings.summary_hour);
+      for (const task of due.overdue) await commands.notifyTaskDue(task.id, task.due, "overdue");
+      if (due.today.length > 0) await commands.notifyDueToday(localDate(now), due.today);
+      for (const task of due.reminders) await commands.notifyTaskReminder(task.id, task.at);
     } catch (error) {
       console.warn("reminder check failed", error);
     }
