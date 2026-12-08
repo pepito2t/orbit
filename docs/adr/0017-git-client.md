@@ -1,25 +1,25 @@
-# 0017 — Client Git local
+# 0017 — Local Git client
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Objectif : les fonctions de GitFourchette dans Orbit (GitFourchette est sous GPL : on n'en reprend ni le code ni le look).
+Goal: GitFourchette's features inside Orbit (GitFourchette is GPL: we take neither its code nor its look).
 
-## Décisions
+## Decisions
 
-- **Moteur : la commande `git`**, pas une bibliothèque. Les hooks, la signature des commits, les credential helpers et la config SSH de l'utilisateur marchent comme dans un terminal ; libgit2 en ignore une partie. Sorties lues en format machine (`status --porcelain=v2 -z`, `log` séparé par NUL).
-- **Jamais d'invite cachée** (`GIT_TERMINAL_PROMPT=0`), lectures sans verrou d'index (`GIT_OPTIONAL_LOCKS=0`), réseau (fetch, pull, push) abandonné après 2 minutes. Les commandes tournent sur un thread bloquant.
-- **Indexation à la ligne** : Orbit construit un patch avec les seules lignes choisies et le passe à `git apply --cached` ; à l'envers pour retirer de l'index. Une signature du hunk accompagne la demande : si le fichier a changé entre l'affichage et l'action, rien n'est indexé.
-- **Sûreté** : seuls les dépôts ajoutés par l'utilisateur sont touchés ; noms de branches et ids de commit validés avant d'atteindre git ; `pull` en avance rapide seulement (jamais de merge implicite) ; le premier push fixe l'upstream.
-- **Graphe** : calculé en Rust (colonnes stables, segments par demi-ligne), dessiné en SVG ligne par ligne.
-- Les objets Git ne deviennent pas des blocks (volume) ; plus tard, seulement quand on les mentionne.
-- **Tout Git sous une icône** : un onglet par dépôt ; la colonne latérale commune aux modules liste Modifications, Historique, Branches, Remotes, Tags et Stashes, et pilote la zone principale. Les actions passent par un seul menu (`Entrée` ou `a`) plutôt que par une touche chacune.
-- **Noms validés en Rust** (règles de `check-ref-format`, rien qui commence par `-`), ids de commit en hexadécimal, chemins après `--`, stash désigné par son numéro.
-- **Opérations interrompues** : merge, rebase, cherry-pick et revert non interactifs. L'état vient des fichiers que git garde (`MERGE_HEAD`, `rebase-merge`…, via `rev-parse --git-path`), jamais de ses messages. `GIT_EDITOR=true` : aucun éditeur ne peut bloquer, le message préparé par git est gardé.
-- **Destructif, avec confirmation** : annuler un fichier (un fichier non suivi est supprimé), supprimer une branche (`-d`, puis `-D` seulement si l'utilisateur confirme), un tag, un stash, abandonner une opération. Le stash inclut les fichiers non suivis.
+- **Engine: the `git` command**, not a library. Hooks, commit signing, credential helpers and the user's SSH config work as in a terminal; libgit2 ignores some of them. Output read in machine format (`status --porcelain=v2 -z`, NUL-separated `log`).
+- **Never a hidden prompt** (`GIT_TERMINAL_PROMPT=0`), reads without an index lock (`GIT_OPTIONAL_LOCKS=0`), network operations (fetch, pull, push) abandoned after 2 minutes. Commands run on a blocking thread.
+- **Line-level staging**: Orbit builds a patch with only the chosen lines and passes it to `git apply --cached`; reversed to unstage. A hunk signature accompanies the request: if the file changed between display and action, nothing is staged.
+- **Safety**: only repositories added by the user are touched; branch names and commit ids validated before reaching git; `pull` fast-forward only (never an implicit merge); the first push sets the upstream.
+- **Graph**: computed in Rust (stable columns, per-half-row segments), drawn in SVG row by row.
+- Git objects do not become blocks (volume); later, only when they are mentioned.
+- **All of Git under one icon**: one tab per repository; the sidebar column shared by the modules lists Changes, History, Branches, Remotes, Tags and Stashes, and drives the main area. Actions go through a single menu (`Enter` or `a`) rather than one key each.
+- **Names validated in Rust** (`check-ref-format` rules, nothing starting with `-`), commit ids in hexadecimal, paths after `--`, stash designated by its number.
+- **Interrupted operations**: non-interactive merge, rebase, cherry-pick and revert. The state comes from the files git keeps (`MERGE_HEAD`, `rebase-merge`…, via `rev-parse --git-path`), never from its messages. `GIT_EDITOR=true`: no editor can block, the message prepared by git is kept.
+- **Destructive, with confirmation**: discarding a file (an untracked file is deleted), deleting a branch (`-d`, then `-D` only if the user confirms), a tag, a stash, aborting an operation. The stash includes untracked files.
 
-## Reporté (pour la parité GitFourchette)
+## Deferred (for GitFourchette parity)
 
-Rebase interactif, choix « nous / eux » d'un conflit en un geste, push des tags et suppression de branches distantes, sous-modules.
+Interactive rebase, "ours / theirs" choice of a conflict in one gesture, pushing tags and deleting remote branches, submodules.

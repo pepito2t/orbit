@@ -1,30 +1,30 @@
-# 0002 — Stockage SQLite
+# 0002 — SQLite storage
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Local-first : toute la donnée vit dans une base SQLite par utilisateur (`<app_data_dir>/orbit.db`, bundle id `dev.orbit.workspace`).
+Local-first: all data lives in one SQLite database per user (`<app_data_dir>/orbit.db`, bundle id `dev.orbit.workspace`).
 
-## Décision
+## Decision
 
-| Sujet | Choix | Raison |
+| Topic | Choice | Reason |
 |---|---|---|
-| Accès | sqlx, requêtes à l'exécution (`query_as` + `FromRow`) | Pas de `DATABASE_URL` ni de `cargo sqlx prepare` en CI |
-| Migrations | `migrations/NNNN_*.sql` embarquées via `sqlx::migrate!`, appliquées à l'ouverture | Versionnées, aucune étape manuelle |
-| Mode | WAL, `synchronous = NORMAL`, `foreign_keys = ON`, `busy_timeout` 5 s | Lectures concurrentes pendant les écritures |
-| Tables | `STRICT` ; jointures en `WITHOUT ROWID` | Types vérifiés par SQLite |
-| UUID | `TEXT` (v7) | Lisible au debug ; v7 trie dans l'ordre de création |
-| Dates | `INTEGER` en millisecondes Unix ; côté Rust `time::OffsetDateTime` (UTC), sérialisé en RFC 3339 | Tri et comparaison simples ; la précision sous la milliseconde est perdue. `chrono` écarté : non maintenu (RUSTSEC-2026-0543) |
-| Propriétés | `value` = JSON tagué (`{"type":"number","value":3}`) | Typage géré par `PropertyValue` |
-| Liens | PK `(source_block, target_block)` | Voir ci-dessous |
+| Access | sqlx, runtime queries (`query_as` + `FromRow`) | No `DATABASE_URL` or `cargo sqlx prepare` in CI |
+| Migrations | `migrations/NNNN_*.sql` embedded via `sqlx::migrate!`, applied on open | Versioned, no manual step |
+| Mode | WAL, `synchronous = NORMAL`, `foreign_keys = ON`, `busy_timeout` 5 s | Concurrent reads during writes |
+| Tables | `STRICT`; join tables as `WITHOUT ROWID` | Types checked by SQLite |
+| UUID | `TEXT` (v7) | Readable when debugging; v7 sorts in creation order |
+| Dates | `INTEGER` Unix milliseconds; on the Rust side `time::OffsetDateTime` (UTC), serialized as RFC 3339 | Simple sorting and comparison; sub-millisecond precision is lost. `chrono` rejected: unmaintained (RUSTSEC-2026-0543) |
+| Properties | `value` = tagged JSON (`{"type":"number","value":3}`) | Typing handled by `PropertyValue` |
+| Links | PK `(source_block, target_block)` | See below |
 
-**Liens** : une seule ligne par paire source → cible. Re-mentionner la même cible remplace le `context` et garde `created_at`. Les backlinks sont donc dédupliqués dans le panneau References. Si la Phase 2 veut afficher plusieurs extraits pour une même paire, on migrera vers un id de substitution.
+**Links**: a single row per source → target pair. Mentioning the same target again replaces the `context` and keeps `created_at`. Backlinks are therefore deduplicated in the References panel. If Phase 2 wants to show several excerpts for the same pair, we will migrate to a surrogate id.
 
-Suppression d'un block : `ON DELETE CASCADE` sur liens, tags et propriétés.
+Deleting a block: `ON DELETE CASCADE` on links, tags and properties.
 
-## Conséquences
+## Consequences
 
-- Les tests d'intégration tournent sur SQLite en mémoire (une connexion unique gardée ouverte, car chaque connexion `:memory:` est une base distincte).
-- L'ouverture de la base se fait au `setup` Tauri, avant l'affichage de la fenêtre (quelques ms).
+- Integration tests run on in-memory SQLite (a single connection kept open, because each `:memory:` connection is a separate database).
+- The database is opened in the Tauri `setup`, before the window is shown (a few ms).

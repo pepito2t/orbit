@@ -1,22 +1,22 @@
-# 0009 — Coffres Markdown (Obsidian, ZenNotes…)
+# 0009 — Markdown vaults (Obsidian, ZenNotes…)
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Décision
+## Decision
 
-- Un coffre est un dossier choisi par l'utilisateur. La boîte de dialogue est ouverte par Rust : la page ne fournit jamais de chemin où l'app écrit.
-- **Synchronisation** (`vaults::sync_vault`) :
-  - parcours des `.md` en ignorant les entrées cachées (`.obsidian`, `.trash`, `.git`), sans suivre les liens symboliques de dossiers ;
-  - un fichier nouveau devient un block Doc ; un fichier modifié (date différente) met à jour son contenu et ses liens ; un fichier supprimé supprime son block ;
-  - un fichier disparu dont le contenu est identique à un seul fichier apparu dans la même passe est un renommage ou un déplacement : le block garde ses tags, propriétés, liens et état lu ;
-  - un fichier évincé par iCloud (`.Nom.md.icloud`) garde son block ; un fichier illisible est ignoré et retenté à la passe suivante ;
-  - ajout, renommage ou suppression d'un fichier : les liens des autres notes sont recalculés depuis le cache, et seules les lignes de liens qui changent sont réécrites (le contenu et la date des notes restent intacts).
-- **Surveillance** : une sync au démarrage, puis un watcher `notify` par coffre, avec une pause de 400 ms pour regrouper les rafales d'écritures. L'UI est prévenue par l'événement `workspace-changed`.
-- **Titre** = nom du fichier, non renommable depuis Orbit pour l'instant (renommer le fichier casserait les `[[liens]]` des autres notes).
-- **Retirer un coffre** retire ses notes d'Orbit ; les fichiers restent intacts.
+- A vault is a folder chosen by the user. The dialog is opened by Rust: the page never supplies a path where the app writes.
+- **Synchronization** (`vaults::sync_vault`):
+  - walk the `.md` files, ignoring hidden entries (`.obsidian`, `.trash`, `.git`), without following directory symlinks;
+  - a new file becomes a Doc block; a modified file (different date) updates its content and links; a deleted file deletes its block;
+  - a vanished file whose content is identical to a single file that appeared in the same pass is a rename or a move: the block keeps its tags, properties, links and read state;
+  - a file evicted by iCloud (`.Name.md.icloud`) keeps its block; an unreadable file is skipped and retried on the next pass;
+  - when a file is added, renamed or deleted: the links of the other notes are recomputed from the cache, and only the link rows that change are rewritten (the notes' content and date stay intact).
+- **Watching**: a sync at startup, then a `notify` watcher per vault, with a 400 ms pause to batch bursts of writes. The UI is notified through the `workspace-changed` event.
+- **Title** = file name, not renamable from Orbit for now (renaming the file would break the other notes' `[[links]]`).
+- **Removing a vault** removes its notes from Orbit; the files stay intact.
 
-## Dépendances ajoutées
+## Added dependencies
 
-- Rust : `notify` (surveillance des dossiers), `tauri-plugin-dialog` (dialogues natifs ouverts côté Rust), `unicode-normalization` (recherche sans accents, migration 0002).
-- JS, imposés par la pile éditeur de la spec : `@tiptap/*`, `@floating-ui/dom` (pair de `@tiptap/suggestion`), `loro-crdt`, `loro-prosemirror`.
+- Rust: `notify` (folder watching), `tauri-plugin-dialog` (native dialogs opened on the Rust side), `unicode-normalization` (accent-insensitive search, migration 0002).
+- JS, imposed by the spec's editor stack: `@tiptap/*`, `@floating-ui/dom` (peer of `@tiptap/suggestion`), `loro-crdt`, `loro-prosemirror`.

@@ -1,36 +1,36 @@
-# 0014 — Synchronisation multi-appareils
+# 0014 — Multi-device synchronization
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Phase 3 : plusieurs appareils, hors ligne d'abord, un serveur auto-hébergé (Dokploy). SQLite local reste la référence ; le serveur ne fait que stocker, ordonner et autoriser.
+Phase 3: several devices, offline first, a self-hosted server (Dokploy). Local SQLite remains the reference; the server only stores, orders and authorizes.
 
-## Décisions
+## Decisions
 
-- **Comptes** : connexion GitHub obligatoire (écran d'accueil, device flow, aucun secret dans l'app). Le serveur vérifie que le jeton a été émis pour **l'OAuth App d'Orbit** (`POST /applications/{client_id}/token`, avec le secret côté serveur), puis crée ou retrouve l'utilisateur par son id GitHub.
-- **Sessions** : jeton d'accès JWT HS256 de 10 min (audience `orbit-sync`), jeton de rafraîchissement opaque, stocké haché (SHA-256), à usage unique. Le réutiliser révoque toute la famille (vol présumé). La déconnexion révoque côté serveur. L'utilisateur vient toujours du jeton, jamais de la requête.
-- **Enregistrements** : `(entité, clé)` → champs JSON. Entités : block, property, tag, block_tag, link, doc, vault_note. Restent sur l'appareil : le mail (chaque appareil le lit depuis son serveur), `block_reads`, notifications, réglages, coffres en tant que blocks.
-- **Suivi local** : des triggers SQLite remplissent `sync_outbox` (avec un compteur de version, pour ne pas perdre une modification faite pendant un envoi). Pendant l'application d'un pull, `sync_applying` les rend muets : rien n'est renvoyé en écho. Les données d'avant la migration sont mises en file une fois.
-- **Ordre et conflits** : pas d'horloge murale. Le serveur numérote (séquence Postgres) dans l'ordre d'arrivée, sous un verrou par utilisateur, pour qu'un pull ne saute jamais un changement en cours d'écriture. Règle :
-  - champ par champ, **le dernier envoyé gagne** (seuls les champs modifiés depuis l'état convenu sont envoyés) ;
-  - **une suppression gagne sur une modification simultanée** ; une recréation explicite (envoi complet) la fait revenir ;
-  - **docs** : CRDT Loro. Le serveur refuse un envoi construit sur une version périmée ; le client tire, fusionne (`loro` en Rust lit les snapshots du JS), renvoie. Aucune modification perdue. Un doc ouvert importe la nouvelle version dans son CRDT : le texte tapé reste.
-  - un doc écrit en Markdown seul (Claude via MCP) n'est jamais remplacé : il attend que l'éditeur reconstruise son CRDT, puis fusionne.
-  - **tags** : uniques par nom ; deux créations du même nom se fondent dans celui au plus petit id, partout.
-  - les liens vers un block non synchronisé (mail) ne partent pas.
-- **Coffres (Orbit Cloud)** : chaque appareil garde ses fichiers `.md` ; le texte passe par le serveur (même règle que les docs : version vérifiée). Un fichier modifié des deux côtés n'est jamais écrasé : l'autre version arrive à côté, « Note (conflit).md ». Supprimé ailleurs : déplacé dans `.trash/` du coffre (convention Obsidian). Un coffre est reconnu par son nom ; un appareil qui le monte pour la première fois récupère toutes ses notes. Les chemins venant du serveur sont validés (relatifs, sans `..`, sans dossier caché, `.md`) : rien ne s'écrit hors du coffre.
-- **Identité de synchro** : le serveur renvoie l'id de sa base (`instance`) avec chaque session. L'état convenu (bases, alias de tags, curseur) appartient au couple instance + utilisateur ; s'il change (autre serveur, base effacée, autre compte GitHub), il est remis à zéro et tout est renvoyé en entier.
-- **Taille des envois** : lots de 8 Mo au plus (le serveur accepte 16 Mo) ; un élément plus gros reste en attente, signalé dans les logs.
-- **Sans serveur configuré**, rien ne change : l'app fonctionne seule.
-- **Serveur** : Axum + Postgres, limites de débit (auth plus stricte), corps ≤ 16 Mo, en-têtes de sécurité, pas de CORS (aucun navigateur client), secrets par variables d'environnement, image distroless non-root.
+- **Accounts**: GitHub sign-in required (welcome screen, device flow, no secret in the app). The server checks that the token was issued for **Orbit's OAuth App** (`POST /applications/{client_id}/token`, with the secret on the server side), then creates or finds the user by their GitHub id.
+- **Sessions**: 10-minute HS256 JWT access token (audience `orbit-sync`), opaque refresh token, stored hashed (SHA-256), single use. Reusing it revokes the whole family (presumed theft). Signing out revokes on the server side. The user always comes from the token, never from the request.
+- **Records**: `(entity, key)` → JSON fields. Entities: block, property, tag, block_tag, link, doc, vault_note. Staying on the device: mail (each device reads it from its own server), `block_reads`, notifications, settings, vaults as blocks.
+- **Local tracking**: SQLite triggers fill `sync_outbox` (with a version counter, so as not to lose a modification made during a send). While a pull is being applied, `sync_applying` silences them: nothing is echoed back. Data from before the migration is queued once.
+- **Order and conflicts**: no wall clock. The server numbers (Postgres sequence) in arrival order, under a per-user lock, so that a pull never skips a change being written. Rule:
+  - field by field, **the last one sent wins** (only the fields modified since the agreed state are sent);
+  - **a deletion wins over a simultaneous modification**; an explicit re-creation (full send) brings it back;
+  - **docs**: Loro CRDT. The server refuses a send built on a stale version; the client pulls, merges (`loro` in Rust reads the JS snapshots), sends again. No modification is lost. An open doc imports the new version into its CRDT: the typed text stays.
+  - a doc written as Markdown only (Claude via MCP) is never replaced: it waits for the editor to rebuild its CRDT, then merges.
+  - **tags**: unique by name; two creations of the same name merge into the one with the smallest id, everywhere.
+  - links to a block that is not synchronized (mail) are not sent.
+- **Vaults (Orbit Cloud)**: each device keeps its `.md` files; the text goes through the server (same rule as docs: version checked). A file modified on both sides is never overwritten: the other version arrives next to it, "Note (conflict).md". Deleted elsewhere: moved into the vault's `.trash/` (Obsidian convention). A vault is recognized by its name; a device mounting it for the first time retrieves all its notes. Paths coming from the server are validated (relative, no `..`, no hidden folder, `.md`): nothing is written outside the vault.
+- **Sync identity**: the server returns its database id (`instance`) with each session. The agreed state (bases, tag aliases, cursor) belongs to the instance + user pair; if it changes (another server, wiped database, another GitHub account), it is reset and everything is sent again in full.
+- **Send size**: batches of at most 8 MB (the server accepts 16 MB); a larger item stays pending, reported in the logs.
+- **Without a configured server**, nothing changes: the app works on its own.
+- **Server**: Axum + Postgres, rate limits (stricter on auth), body ≤ 16 MB, security headers, no CORS (no browser client), secrets via environment variables, distroless non-root image.
 
-## Limites
+## Limits
 
-- Le crate `loro` tire `heapless`, signalé « unsound » par RustSec sur des API (`SortedLinkedList::zeroize`, `Deque` via `TryFrom`) que Loro n'utilise a priori pas ; à surveiller.
-- Un autre utilisateur GitHub sur le même appareil voit l'espace local existant et le synchronise vers son compte : à trancher (espaces séparés par utilisateur ou non).
+- The `loro` crate pulls in `heapless`, flagged "unsound" by RustSec on APIs (`SortedLinkedList::zeroize`, `Deque` via `TryFrom`) that Loro presumably does not use; to be watched.
+- Another GitHub user on the same device sees the existing local space and syncs it to their account: to be decided (separate spaces per user or not).
 
-- Les mentions `orbit://` vers une note de coffre ne suivent pas d'un appareil à l'autre (les ids de block des notes sont propres à chaque appareil ; les wikilinks, eux, marchent).
-- Après une fusion de doc, la copie Markdown (recherche, MCP) reste celle de l'appareil jusqu'au prochain enregistrement par l'éditeur.
-- Chaque passe relit la liste des fichiers des coffres ; seuls les fichiers dont la date a changé sont relus.
+- `orbit://` mentions of a vault note do not carry over from one device to another (the notes' block ids are specific to each device; wikilinks, however, work).
+- After a doc merge, the Markdown copy (search, MCP) remains the device's own until the editor's next save.
+- Each pass re-reads the vaults' file lists; only files whose date has changed are re-read.

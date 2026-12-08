@@ -1,21 +1,21 @@
-# 0001 — Monorepo et architecture hexagonale
+# 0001 — Monorepo and hexagonal architecture
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Orbit mélange un cœur Rust (stockage, recherche, mail, IA) et une UI SolidJS dans une app Tauri. Développeur solo : il faut une structure lisible et des frontières nettes.
+Orbit combines a Rust core (storage, search, mail, AI) and a SolidJS UI in a Tauri app. Solo developer: the structure must be readable and the boundaries clear.
 
-## Décision
+## Decision
 
-- Un seul repo : workspace Cargo (`crates/*` + `apps/desktop/src-tauri`) et workspace pnpm (`apps/*`).
-- `orbit-core` = domaine pur, sans I/O ni runtime. Il définit les **ports** (`orbit_core::ports`) : traits async que les adapters implémentent (`orbit-store` pour SQLite, plus tard mail, IA…).
-- `src-tauri` ne contient que des commandes fines qui délèguent aux crates.
-- Les 8 crates de la spec existent dès la Phase 0 ; celles qui ne servent pas encore ne contiennent qu'une ligne de doc.
-- Lints partagés au niveau workspace : `unwrap_used` / `expect_used` refusés hors tests, `unsafe_code` interdit.
+- A single repo: Cargo workspace (`crates/*` + `apps/desktop/src-tauri`) and pnpm workspace (`apps/*`).
+- `orbit-core` = pure domain, no I/O or runtime. It defines the **ports** (`orbit_core::ports`): async traits that adapters implement (`orbit-store` for SQLite, later mail, AI…).
+- `src-tauri` contains only thin commands that delegate to the crates.
+- The 8 crates from the spec exist from Phase 0; those not yet in use contain only a one-line doc.
+- Lints shared at the workspace level: `unwrap_used` / `expect_used` denied outside tests, `unsafe_code` forbidden.
 
-## Conséquences
+## Consequences
 
-- Le domaine se teste sans base ni réseau.
-- Les ports utilisent `fn … -> impl Future + Send` (async natif) : pas de dépendance `async-trait`, mais les traits ne sont pas utilisables en `dyn`. Acceptable tant qu'on injecte des types concrets.
+- The domain is tested without a database or network.
+- Ports use `fn … -> impl Future + Send` (native async): no `async-trait` dependency, but the traits cannot be used as `dyn`. Acceptable as long as concrete types are injected.

@@ -1,24 +1,24 @@
-# 0010 — Serveur MCP intégré
+# 0010 — Built-in MCP server
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Claude (Code, Desktop) et d'autres clients MCP (opencode…) doivent pouvoir lire et écrire dans le workspace dès maintenant, sans attendre la phase IA.
+Claude (Code, Desktop) and other MCP clients (opencode…) must be able to read and write in the workspace right now, without waiting for the AI phase.
 
-## Décision
+## Decision
 
-- **Même binaire** : `orbit-desktop --mcp --db <chemin d'orbit.db>` lance un serveur MCP sur stdio au lieu de la fenêtre. Rien d'autre à installer ; Réglages → Claude (MCP) affiche la commande `claude mcp add` et le bloc `mcpServers` exacts, avec les chemins de cet appareil.
-- **Crate `orbit-mcp`** (SDK officiel `rmcp` 3, sans ses features par défaut pour ne pas ramener `chrono`). Les logs vont sur stderr, sans couleurs : stdout porte le protocole.
-- **Outils** : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`. Aucune suppression. Les erreurs reviennent au modèle en texte actionnable (valeurs autorisées, format de date).
-- **Mêmes règles que l'app** : les opérations (créer une tâche « à faire », fermer une tâche qui pose `done_at`, résumés) vivent dans `orbit_store::workspace`, appelées par les commandes Tauri comme par le serveur MCP.
-- **Corps de doc écrit par MCP** : Markdown sans snapshot Loro ; l'app reconstruit l'état de l'éditeur à la prochaine ouverture. Pour une note de coffre, `append_to_doc` ajoute du texte au fichier sans réécrire le reste.
-- **Mentions** : le modèle écrit `[Titre](orbit://block/<id>)`, ce qui crée le lien et le backlink.
-- **Deux processus, une base** : SQLite en WAL. Une migration ajoute un compteur `change_counter` incrémenté par trigger à chaque écriture. L'app le lit toutes les 1,5 s et rafraîchit l'UI quand quelqu'un d'autre a écrit ; ses propres écritures sont marquées « vues » pour ne pas rafraîchir deux fois.
-- Le serveur refuse de démarrer si la base n'existe pas (pas de workspace vide créé par erreur).
+- **Same binary**: `orbit-desktop --mcp --db <path to orbit.db>` starts an MCP server on stdio instead of the window. Nothing else to install; Settings → Claude (MCP) shows the exact `claude mcp add` command and `mcpServers` block, with this device's paths.
+- **`orbit-mcp` crate** (official `rmcp` 3 SDK, without its default features so as not to pull `chrono` back in). Logs go to stderr, without colors: stdout carries the protocol.
+- **Tools**: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`. No deletion. Errors go back to the model as actionable text (allowed values, date format).
+- **Same rules as the app**: the operations (creating a "to do" task, closing a task which sets `done_at`, summaries) live in `orbit_store::workspace`, called by the Tauri commands as well as by the MCP server.
+- **Doc body written via MCP**: Markdown without a Loro snapshot; the app rebuilds the editor state the next time it is opened. For a vault note, `append_to_doc` appends text to the file without rewriting the rest.
+- **Mentions**: the model writes `[Title](orbit://block/<id>)`, which creates the link and the backlink.
+- **Two processes, one database**: SQLite in WAL. A migration adds a `change_counter` incremented by a trigger on every write. The app reads it every 1.5 s and refreshes the UI when someone else has written; its own writes are marked "seen" so as not to refresh twice.
+- The server refuses to start if the database does not exist (no empty workspace created by mistake).
 
-## Conséquences
+## Consequences
 
-- Si un doc Orbit est ouvert dans l'éditeur pendant que Claude y ajoute du texte, l'enregistrement suivant de l'éditeur l'emporte : fermer le doc avant de demander à Claude d'y écrire.
-- Windows : une app GUI lancée par un client MCP hérite des pipes stdio ; à vérifier en CI quand elle tournera.
+- If an Orbit doc is open in the editor while Claude appends text to it, the editor's next save wins: close the doc before asking Claude to write to it.
+- Windows: a GUI app launched by an MCP client inherits the stdio pipes; to be verified in CI once it runs there.

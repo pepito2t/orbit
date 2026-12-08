@@ -1,18 +1,18 @@
-# 0019 — Versions publiées et mises à jour
+# 0019 — Published releases and updates
 
-- Statut : accepté
-- Date : 2026-12-08
+- Status: accepted
+- Date: 2026-12-08
 
-## Décisions
+## Decisions
 
-- **Distribution** : GitHub Releases, construites par `tauri-apps/tauri-action` sur un tag `vX.Y.Z`. macOS universel (`.dmg`), Windows (NSIS), Linux (AppImage, `.deb`). macOS et Windows sur les runners GitHub (gratuits, dépôt public), Linux sur le runner auto-hébergé.
-- **Aucun déclenchement sur `pull_request`** : le dépôt est public et le runner auto-hébergé exécuterait le code d'un fork.
-- **Mises à jour in-app** : `tauri-plugin-updater` (vérifie la signature minisign de chaque paquet avec la clé publique de `tauri.conf.json`) et `tauri-plugin-process` (redémarrage après installation), avec leurs paquets JS. Quatre dépendances, une seule fonction : c'est le mécanisme officiel de Tauri, pas d'alternative plus légère qui vérifie les signatures.
-- **Source de vérité** : `latest.json` de la dernière Release. La Release reste en brouillon jusqu'à ce que les trois plateformes y soient, pour que `releases/latest` ne pointe jamais sur une version incomplète.
-- **Permissions** : updater et redémarrage pour la fenêtre principale seulement, pas pour l'agent détaché.
-- **macOS non notarisé** : signature ad hoc ; le cask Homebrew retire la quarantaine. `auto_updates true` : l'app se met à jour elle-même, Homebrew ne la remplace qu'à la demande.
-- **Contributeurs** (Réglages › À propos) : lus sans jeton depuis l'API GitHub, avatars convertis en `data:` côté Rust (la CSP n'autorise que les images locales). Bots et assistants IA exclus.
+- **Distribution**: GitHub Releases, built by `tauri-apps/tauri-action` on a `vX.Y.Z` tag. Universal macOS (`.dmg`), Windows (NSIS), Linux (AppImage, `.deb`). macOS and Windows on GitHub runners (free, public repo), Linux on the self-hosted runner.
+- **No trigger on `pull_request`**: the repo is public and the self-hosted runner would execute a fork's code.
+- **In-app updates**: `tauri-plugin-updater` (verifies each package's minisign signature with the public key in `tauri.conf.json`) and `tauri-plugin-process` (restart after installation), with their JS packages. Four dependencies, a single function: this is Tauri's official mechanism, with no lighter alternative that verifies signatures.
+- **Source of truth**: `latest.json` of the latest Release. The Release stays a draft until the three platforms are in it, so that `releases/latest` never points to an incomplete version.
+- **Permissions**: updater and restart for the main window only, not for the detached agent.
+- **Unnotarized macOS**: ad-hoc signature; the Homebrew cask removes the quarantine. `auto_updates true`: the app updates itself, Homebrew only replaces it on request.
+- **Contributors** (Settings › About): read without a token from the GitHub API, avatars converted to `data:` on the Rust side (the CSP only allows local images). Bots and AI assistants excluded.
 
-## Reporté
+## Deferred
 
-Notarisation Apple, signature Windows (Authenticode), canal bêta, notes de version dans la notification.
+Apple notarization, Windows signing (Authenticode), beta channel, release notes in the notification.

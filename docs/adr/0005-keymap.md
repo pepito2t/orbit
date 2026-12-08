@@ -1,24 +1,24 @@
-# 0005 — Modèle de keymap
+# 0005 — Keymap model
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Orbit doit être utilisable 100 % au clavier, avec des raccourcis simples (`c`, `?`), des combinaisons (`⌘K`, `⌥[`) et des séquences (`g h`), sur macOS, Windows et Linux.
+Orbit must be usable 100% from the keyboard, with simple shortcuts (`c`, `?`), combinations (`⌘K`, `⌥[`) and sequences (`g h`), on macOS, Windows and Linux.
 
-## Décision
+## Decision
 
-- **Registre unique** (`keymap/keymap.ts`) : chaque commande a un id, un titre, un groupe, ses raccourcis et une condition `when`. La palette `⌘K` et l'écran d'aide `?` sont générés depuis ce registre.
-- **Un seul écouteur** `keydown` sur `window`, en phase de bulle. Un composant qui gère une touche lui-même (la liste avec `j`/`k`/`Entrée`) appelle `preventDefault`, et le registre l'ignore : chaque touche a un seul propriétaire. Les touches de la liste sont publiées dans `LIST_KEYS` pour l'aide.
-- **Correspondance** :
-  - avec `mod` (⌘ sur macOS, Ctrl ailleurs) ou `alt` : comparaison sur `event.code` (touche physique), car Option change le caractère sur macOS (`⌥[` tape « “ ») ;
-  - sans modificateur : comparaison sur `event.key` (caractère tapé), pour que `?` marche sur toutes les dispositions ; une lettre avec `shift` exige Shift, une lettre sans `shift` le refuse.
-- **Séquences** de deux touches, délai 1 s, indicateur visuel pendant l'attente.
-- **Suspension** : dans un champ texte, seules les combinaisons avec modificateur passent. Quand un dialogue ou un menu est ouvert, seules les commandes marquées `allowInOverlay` passent (`⌘K`).
+- **Single registry** (`keymap/keymap.ts`): each command has an id, a title, a group, its shortcuts and a `when` condition. The `⌘K` palette and the `?` help screen are generated from this registry.
+- **A single `keydown` listener** on `window`, in the bubble phase. A component that handles a key itself (the list with `j`/`k`/`Enter`) calls `preventDefault`, and the registry ignores it: each key has a single owner. The list keys are published in `LIST_KEYS` for the help screen.
+- **Matching**:
+  - with `mod` (⌘ on macOS, Ctrl elsewhere) or `alt`: comparison on `event.code` (physical key), because Option changes the character on macOS (`⌥[` types "“");
+  - without a modifier: comparison on `event.key` (typed character), so that `?` works on all layouts; a letter with `shift` requires Shift, a letter without `shift` rejects it.
+- **Sequences** of two keys, 1 s timeout, visual indicator while waiting.
+- **Suspension**: in a text field, only combinations with a modifier go through. When a dialog or a menu is open, only commands marked `allowInOverlay` go through (`⌘K`).
 
-## Conséquences
+## Consequences
 
-- Les raccourcis par défaut supposent une disposition US/ABC (`[`, `]`, `\`). Ils sont dans un seul tableau, prêts à être rendus configurables.
-- `Ctrl+Esc` (fermer le split hors macOS) ouvre le menu Démarrer sur Windows : à remplacer quand la configuration utilisateur existera.
-- `⇧J` / `⇧K` ne sont pas liés : les splits sont côte à côte uniquement (ADR 0006).
+- The default shortcuts assume a US/ABC layout (`[`, `]`, `\`). They live in a single array, ready to be made configurable.
+- `Ctrl+Esc` (close the split outside macOS) opens the Start menu on Windows: to be replaced once user configuration exists.
+- `⇧J` / `⇧K` are not bound: splits are side by side only (ADR 0006).

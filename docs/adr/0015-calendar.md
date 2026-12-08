@@ -1,18 +1,18 @@
-# 0015 — Calendrier
+# 0015 — Calendar
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Décisions
+## Decisions
 
-- **Google d'abord** (l'utilisateur est sur Gmail) : la connexion Google demande aussi `https://www.googleapis.com/auth/calendar`. Les permissions réellement accordées (l'écran de consentement permet d'en décocher) sont enregistrées par compte ; sans celle du calendrier, le module dit « reconnecte Google ». Microsoft et CalDAV viendront plus tard.
-- **Événements hors des blocks** : tables `calendars` et `events`, par appareil. Ils n'entrent ni dans la synchro multi-appareils (chaque appareil lit Google) ni dans MCP.
-- **Synchro par fenêtre** : toutes les 5 minutes, de J-7 à J+60, par calendrier affiché, remplacée d'un coup (ce que Google ne renvoie plus disparaît). Pas de `syncToken` : Google interdit de le combiner avec une fenêtre de dates. Les récurrences sont dépliées par l'API (`singleEvents`).
-- **Temps** : événements datés en instants UTC ; journées entières gardées comme **dates** (fin exclusive), jamais converties en instants, sinon elles glissent d'un jour selon le fuseau.
-- **Écriture** : en ligne seulement (message clair hors ligne). Création, modification et suppression des événements de l'utilisateur, avec invités, Google Meet, répétition, rappels, disponibilité, couleur et visibilité ; réponse aux invitations (oui / peut-être / non).
-- **Invitations** : Google n'écrit aux invités que si l'utilisateur coche « Envoyer l'invitation » (sinon `sendUpdates=none`). Répondre à une invitation prévient l'organisateur.
-- **Séries** : une modification, une réponse ou une suppression porte sur cette occurrence ou sur toute la série, au choix. Une série s'édite depuis la série elle-même (sa règle de répétition), pas depuis une occurrence.
-- **Une modification ne change que ce que le formulaire change** : l'événement est relu avant d'être modifié. Les invités déjà présents gardent leur réponse et leur nom, une visibilité publique ou confidentielle reste telle quelle, les dates retirées d'une série (EXDATE) restent, un Meet existant n'est pas recréé.
-- **Fuseau** : un événement répété part avec le fuseau IANA de l'utilisateur, exigé par Google pour répéter correctement au changement d'heure.
-- **Rappels** : un worker Rust chaque minute, 10 minutes avant, dédupliqués par événement et heure de début. Jamais pour une journée entière, un événement refusé ou annulé, ni pour ce qui a déjà commencé (pas de rafale au démarrage). Règle Système / Dans Orbit / Muet dans les réglages.
-- **Plusieurs comptes** : un sélecteur d'avatars (« Tous » ou un compte, `[` / `]`), le même que dans Mail.
+- **Google first** (the user is on Gmail): Google sign-in also requests `https://www.googleapis.com/auth/calendar`. The permissions actually granted (the consent screen lets users untick some) are recorded per account; without the calendar one, the module says "reconnect Google". Microsoft and CalDAV will come later.
+- **Events outside blocks**: `calendars` and `events` tables, per device. They enter neither multi-device sync (each device reads Google) nor MCP.
+- **Window sync**: every 5 minutes, from D-7 to D+60, per displayed calendar, replaced in one go (what Google no longer returns disappears). No `syncToken`: Google forbids combining it with a date window. Recurrences are expanded by the API (`singleEvents`).
+- **Time**: timed events as UTC instants; all-day events kept as **dates** (exclusive end), never converted to instants, otherwise they shift by a day depending on the time zone.
+- **Writing**: online only (clear message when offline). Creating, editing and deleting the user's own events, with guests, Google Meet, repeat, reminders, availability, color and visibility; replying to invitations (yes / maybe / no).
+- **Invitations**: Google only emails guests if the user ticks "Email the invitation to guests" (otherwise `sendUpdates=none`). Replying to an invitation notifies the organizer.
+- **Series**: an edit, a reply or a deletion applies to that occurrence or to the whole series, as chosen. A series is edited from the series itself (its repeat rule), not from an occurrence.
+- **An edit only changes what the form changes**: the event is re-read before being modified. Existing guests keep their response and name, a public or confidential visibility stays as is, dates removed from a series (EXDATE) stay, an existing Meet is not recreated.
+- **Time zone**: a repeating event is sent with the user's IANA time zone, required by Google to repeat correctly across daylight saving changes.
+- **Reminders**: a Rust worker every minute, 10 minutes before, deduplicated per event and start time. Never for an all-day event, a declined or cancelled event, nor for anything that has already started (no burst at startup). System / In Orbit / Muted rule in the settings.
+- **Several accounts**: an avatar switcher ("All" or one account, `[` / `]`), the same as in Mail.

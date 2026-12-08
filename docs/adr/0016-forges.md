@@ -1,20 +1,20 @@
 # 0016 — Forges (GitHub, GitLab)
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Décisions
+## Decisions
 
-- **Comptes** : plusieurs GitHub (github.com, Enterprise) et GitLab (gitlab.com, auto-hébergé), avec un jeton personnel vérifié à l'ajout (permission manquante nommée : `repo` pour un jeton GitHub classique, `read_api` pour GitLab). Jeton dans le trousseau. Instances en https seulement. Plus tard : OAuth.
-- **Les items sont des blocks** (`issue`, `pull_request`) : cherchables, mentionnables, liables aux tâches. Pour ça, la contrainte CHECK sur `blocks.kind` a été retirée (migration 0014, reconstruction de table selon la procédure SQLite, sauvegarde automatique avant toute migration, testée sur une base peuplée).
-- **Id stable** : dérivé (UUID v5) de l'hôte, du dépôt, du type et du numéro. La même PR a le même block sur chaque appareil : une mention synchronisée pointe juste. Les détails vivants (état, CI, libellés) restent par appareil (`forge_items`).
-- **Volume** : seuls deviennent des blocks les items qui concernent l'utilisateur (relecture demandée, assigné, auteur, mentionné). Un item qui sort de la boîte garde son block ; s'il est mentionné quelque part, son état continue d'être rafraîchi (20 au plus par passe).
-- **CI** : GitHub, check runs puis statuts de commit en repli ; GitLab, `head_pipeline`. Calculée pour les 20 PR les plus récentes.
-- **Limites d'appels** : un compte limité attend l'heure de reprise annoncée par la forge.
-- **Écriture** : commenter (GitHub) uniquement sur action explicite ; « Transformer en tâche » crée une tâche liée.
-- **Versions mélangées** : un block d'un type inconnu (envoyé par une version plus récente) est mis de côté (`sync_deferred`) et appliqué après mise à jour, au lieu de casser la synchro.
-- **Liens externes** : ouverts dans le navigateur par une commande Rust qui n'accepte que http(s).
+- **Accounts**: several GitHub (github.com, Enterprise) and GitLab (gitlab.com, self-hosted) accounts, with a personal token verified on add (missing permission named: `repo` for a classic GitHub token, `read_api` for GitLab). Token in the keychain. Instances over https only. Later: OAuth.
+- **Items are blocks** (`issue`, `pull_request`): searchable, mentionable, linkable to tasks. For this, the CHECK constraint on `blocks.kind` was removed (migration 0014, table rebuild following the SQLite procedure, automatic backup before any migration, tested on a populated database).
+- **Stable id**: derived (UUID v5) from the host, repository, type and number. The same PR has the same block on every device: a synced mention points correctly. Live details (state, CI, labels) stay per device (`forge_items`).
+- **Volume**: only items that concern the user (review requested, assigned, author, mentioned) become blocks. An item that leaves the inbox keeps its block; if it is mentioned somewhere, its state keeps being refreshed (20 at most per pass).
+- **CI**: GitHub, check runs then commit statuses as a fallback; GitLab, `head_pipeline`. Computed for the 20 most recent PRs.
+- **Rate limits**: a limited account waits for the resume time announced by the forge.
+- **Writing**: commenting (GitHub) only on explicit action; "Turn into a task" creates a linked task.
+- **Mixed versions**: a block of an unknown type (sent by a newer version) is set aside (`sync_deferred`) and applied after an update, instead of breaking the sync.
+- **External links**: opened in the browser by a Rust command that only accepts http(s).
 
-## Reporté
+## Deferred
 
-Requêtes conditionnelles (ETag), commentaires GitLab, assignation, notifications de forge, OAuth.
+Conditional requests (ETag), GitLab comments, assignment, forge notifications, OAuth.

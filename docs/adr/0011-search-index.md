@@ -1,21 +1,21 @@
-# 0011 — Index de recherche
+# 0011 — Search index
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Décision
+## Decision
 
-- **tantivy 0.27** (`orbit-search`), un index sur disque à côté de la base (`search-index/`). C'est un cache : s'il est illisible, il est recréé puis reconstruit depuis SQLite.
-- **Analyse** : mots en minuscules sans accents (`Réunion` = `reunion`). Titre pondéré ×3 par rapport au corps.
-- **Requêtes** sans parseur de syntaxe (aucune erreur possible sur une saisie) :
-  - chaque mot doit correspondre ;
-  - le dernier mot sert aussi de préfixe tant que l'utilisateur tape ;
-  - `"…"` impose une phrase exacte.
-  - Filtres : types, tags (au moins un / tous).
-- **Indexation incrémentale par file d'attente SQL** : des triggers ajoutent à `index_queue` chaque block modifié (block, corps, tags, renommage de tag), quel que soit l'écrivain : l'app, la synchro de coffre ou le serveur MCP. L'app vide la file par lots de 500, tout de suite après ses propres écritures et sinon chaque seconde. Les blocks archivés sortent de l'index.
-- Le « bus d'événements » prévu par la spec est porté par ces tables (`change_counter`, `index_queue`), parce qu'un bus en mémoire ne verrait pas les écritures du processus MCP.
-- **Extraits** : passage du corps autour des correspondances. Les positions sont converties en unités UTF-16 pour le JavaScript, et l'UI construit le surlignage avec des nœuds texte, jamais du HTML.
+- **tantivy 0.27** (`orbit-search`), an on-disk index next to the database (`search-index/`). It is a cache: if it is unreadable, it is recreated and then rebuilt from SQLite.
+- **Analysis**: lowercase, accent-free words (`Réunion` = `reunion`). Title weighted ×3 relative to the body.
+- **Queries** without a syntax parser (no error is possible on any input):
+  - every word must match;
+  - the last word also acts as a prefix while the user is typing;
+  - `"…"` forces an exact phrase.
+  - Filters: types, tags (at least one / all).
+- **Incremental indexing through an SQL queue**: triggers add every modified block to `index_queue` (block, body, tags, tag rename), whichever writer: the app, vault sync or the MCP server. The app drains the queue in batches of 500, right after its own writes and otherwise every second. Archived blocks leave the index.
+- The "event bus" planned by the spec is carried by these tables (`change_counter`, `index_queue`), because an in-memory bus would not see the MCP process's writes.
+- **Snippets**: passage of the body around the matches. Positions are converted to UTF-16 units for JavaScript, and the UI builds the highlighting with text nodes, never HTML.
 
-## Mesure
+## Measurement
 
-`cargo bench -p orbit-search` indexe 50 000 blocks (titre + ~60 mots) puis lance 500 requêtes variées (mots, préfixes, phrases, filtres). Sur un Mac récent : indexation 0,2 s, **p95 = 4 ms**, max 6 ms, pour un budget de 50 ms. Le bench échoue si le p95 dépasse le budget.
+`cargo bench -p orbit-search` indexes 50,000 blocks (title + ~60 words) then runs 500 varied queries (words, prefixes, phrases, filters). On a recent Mac: indexing 0.2 s, **p95 = 4 ms**, max 6 ms, against a 50 ms budget. The bench fails if p95 exceeds the budget.

@@ -1,41 +1,41 @@
-# Orbit — Spécification
+# Orbit — Specification
 
-Workspace unifié keyboard-first (inspiré de macro.com). Nom de code : Orbit.
+Unified keyboard-first workspace (inspired by macro.com). Code name: Orbit.
 
-## 1. Contexte et objectif
+## 1. Context and goal
 
-Orbit est une application desktop multi-OS (macOS, Windows, Linux ; mobile plus tard) qui réunit dans une seule fenêtre email, documents, tâches, recherche, et agents IA, avec tous les objets reliés entre eux par des @mentions bidirectionnelles.
+Orbit is a cross-platform desktop application (macOS, Windows, Linux; mobile later) that brings email, documents, tasks, search and AI agents into a single window, with all objects linked to each other through bidirectional @mentions.
 
-L'inspiration produit est macro.com (workspace "tout-en-un", keyboard-first, très inspiré de Superhuman et Linear). Sa documentation publique (https://docs.macro.com) peut être consultée pour comprendre les comportements attendus.
+The product inspiration is macro.com (an "all-in-one" keyboard-first workspace, heavily inspired by Superhuman and Linear). Its public documentation (https://docs.macro.com) can be consulted to understand the expected behaviors.
 
-Règles strictes de propreté :
+Strict clean-room rules:
 
-- Le code de Macro est sous licence AGPLv3 (github.com/macro-inc/macro). Ne pas lire, ne pas copier et ne pas s'inspirer de leur code source. On reproduit des comportements, pas du code.
-- Ne réutiliser ni leur nom, ni leur logo, ni leurs assets, ni leurs textes. Orbit a sa propre identité visuelle.
+- Macro's code is licensed under AGPLv3 (github.com/macro-inc/macro). Do not read it, copy it or take inspiration from its source code. We reproduce behaviors, not code.
+- Do not reuse their name, logo, assets or texts. Orbit has its own visual identity.
 
-Développeur solo. Connaît bien TypeScript, Python, Bash et apprend Rust. Commenter le code Rust non trivial (lifetimes, async, ownership) de façon pédagogique mais concise.
+Solo developer. Knows TypeScript, Python and Bash well, and is learning Rust. Comment non-trivial Rust code (lifetimes, async, ownership) in a pedagogical but concise way.
 
-## 2. Stack imposée
+## 2. Mandated stack
 
-| Couche | Choix | Pourquoi |
+| Layer | Choice | Why |
 |---|---|---|
-| Shell desktop | Tauri 2 | Multi-OS (mac/win/linux + iOS/Android plus tard), binaire léger, cœur en Rust |
-| Cœur / logique | Rust (workspace Cargo, edition 2021, tokio) | Perf, sync, indexation, IMAP, IA |
-| UI | SolidJS + TypeScript + Vite | Réactivité fine sans VDOM, idéal pour des listes très rapides |
-| Styles | Tailwind CSS v4 + variables CSS (tokens) | Thèmes clair/sombre propres |
-| IPC typé | tauri-specta (génère les types TS depuis Rust) | Zéro désynchro front/back |
-| Stockage local | SQLite via sqlx (migrations versionnées, mode WAL) | Local-first |
-| Recherche plein texte | tantivy | Objectif < 50 ms |
-| Documents collaboratifs | ProseMirror/Tiptap (core, sans React) + Loro (CRDT, crate Rust loro + loro-crdt côté JS) | Édition riche + sync/merge futurs |
-| Listes longues | @tanstack/solid-virtual | 60 fps sur 10k+ items |
-| Email | async-imap + lettre (SMTP) + mail-parser ; connexion Google (OAuth, XOAUTH2) | IMAP (Gmail en priorité, Infomaniak et autres compatibles) |
-| Secrets | crate keyring (trousseau de l'OS) | Jamais de mot de passe/token en clair dans SQLite |
-| IA | Multi-fournisseurs derrière un port `LlmProvider` : adapter Anthropic natif + adapter compatible OpenAI (OpenRouter, Ollama, LM Studio, Mistral, OpenCode Zen…), via reqwest + streaming SSE ; serveur MCP via le SDK Rust officiel rmcp | Aucun fournisseur imposé ; agents avec accès aux données locales |
-| Sync serveur | Axum + Postgres, déployé sur Dokploy (Traefik, HTTPS, connexion des utilisateurs avec GitHub) | Multi-appareils ; SQLite local reste la référence |
-| Qualité | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
-| CI | GitHub Actions, matrice macOS / Windows / Ubuntu, build tauri build | |
+| Desktop shell | Tauri 2 | Cross-platform (mac/win/linux + iOS/Android later), light binary, Rust core |
+| Core / logic | Rust (Cargo workspace, edition 2021, tokio) | Performance, sync, indexing, IMAP, AI |
+| UI | SolidJS + TypeScript + Vite | Fine-grained reactivity without a VDOM, ideal for very fast lists |
+| Styles | Tailwind CSS v4 + CSS variables (tokens) | Clean light/dark themes |
+| Typed IPC | tauri-specta (generates TS types from Rust) | No front/back drift |
+| Local storage | SQLite via sqlx (versioned migrations, WAL mode) | Local-first |
+| Full-text search | tantivy | Target < 50 ms |
+| Collaborative documents | ProseMirror/Tiptap (core, no React) + Loro (CRDT, Rust crate loro + loro-crdt on the JS side) | Rich editing + future sync/merge |
+| Long lists | @tanstack/solid-virtual | 60 fps on 10k+ items |
+| Email | async-imap + lettre (SMTP) + mail-parser; Google sign-in (OAuth, XOAUTH2) | IMAP (Gmail first, Infomaniak and other compatible providers) |
+| Secrets | keyring crate (OS keychain) | Never a plaintext password/token in SQLite |
+| AI | Multiple providers behind an `LlmProvider` port: native Anthropic adapter + OpenAI-compatible adapter (OpenRouter, Ollama, LM Studio, Mistral, OpenCode Zen…), via reqwest + SSE streaming; MCP server via the official Rust SDK rmcp | No mandated provider; agents with access to local data |
+| Server sync | Axum + Postgres, deployed on Dokploy (Traefik, HTTPS, users sign in with GitHub) | Multi-device; local SQLite remains the reference |
+| Quality | cargo clippy -D warnings, rustfmt, Biome (TS), Vitest, cargo nextest | |
+| CI | GitHub Actions, macOS / Windows / Ubuntu matrix, tauri build | |
 
-Si un de ces choix paraît bloquant pendant l'implémentation, s'arrêter et proposer une alternative argumentée au lieu de changer en silence.
+If one of these choices looks blocking during implementation, stop and propose a reasoned alternative instead of changing it silently.
 
 ## 3. Architecture
 
@@ -43,218 +43,218 @@ Si un de ces choix paraît bloquant pendant l'implémentation, s'arrêter et pro
 orbit/
 ├── Cargo.toml                 # workspace
 ├── crates/
-│   ├── orbit-core/            # modèle de domaine pur (Block, Link, Tag, Property…), aucune I/O
+│   ├── orbit-core/            # pure domain model (Block, Link, Tag, Property…), no I/O
 │   ├── orbit-store/           # SQLite (sqlx), migrations, repositories
-│   ├── orbit-search/          # index tantivy, indexation incrémentale
-│   ├── orbit-docs/            # Loro docs, conversion Markdown <-> ProseMirror JSON
-│   ├── orbit-mail/            # IMAP/SMTP, sync, classification Signal/Noise
-│   ├── orbit-ai/              # client Claude, outils (tools) exposés aux agents
-│   ├── orbit-mcp/             # serveur MCP exposant le workspace
-│   └── orbit-events/          # bus d'événements interne (tokio broadcast)
+│   ├── orbit-search/          # tantivy index, incremental indexing
+│   ├── orbit-docs/            # Loro docs, Markdown <-> ProseMirror JSON conversion
+│   ├── orbit-mail/            # IMAP/SMTP, sync, Signal/Noise classification
+│   ├── orbit-ai/              # Claude client, tools exposed to agents
+│   ├── orbit-mcp/             # MCP server exposing the workspace
+│   └── orbit-events/          # internal event bus (tokio broadcast)
 ├── apps/
 │   └── desktop/
-│       ├── src-tauri/         # commandes Tauri fines, qui délèguent aux crates
+│       ├── src-tauri/         # thin Tauri commands that delegate to the crates
 │       └── src/               # SolidJS
 │           ├── app/           # layout, splits, routing
-│           ├── keymap/        # registre de raccourcis + séquences (g h)
-│           ├── command/       # palette Cmd+K
+│           ├── keymap/        # shortcut registry + sequences (g h)
+│           ├── command/       # Cmd+K palette
 │           ├── modules/       # home, mail, docs, tasks, search, agent
-│           ├── ui/            # composants (List, Pill, Kbd, Tabs…)
+│           ├── ui/            # components (List, Pill, Kbd, Tabs…)
 │           └── theme/         # tokens
 └── docs/
     ├── SPEC.md
-    └── adr/                   # 1 ADR par décision structurante
+    └── adr/                   # 1 ADR per structural decision
 ```
 
-Principes :
+Principles:
 
-- **Architecture hexagonale** : orbit-core ne dépend de rien ; les adapters (SQLite, IMAP, Claude) implémentent des traits définis dans le core.
-- **Local-first** : tout fonctionne hors-ligne ; le réseau sert à la sync mail, à l'IA et à la sync multi-appareils (Phase 3). SQLite local reste la source de vérité ; le serveur de sync échange un journal d'opérations (alimenté par le bus d'événements) et les docs Loro. Le client ne se connecte jamais directement à la base serveur.
-- **UI optimiste** : chaque action (archiver, marquer fait, changer un statut) est appliquée instantanément côté UI, persistée en arrière-plan, et annulable.
-- **Notifications** : un seul modèle de notification (source, block lié, lu/non lu, priorité) alimenté par le bus d'événements. Affichage dans un centre de notifications intégré (et le feed Home) ; envoi en notification OS (plugin Tauri `notification`) selon des règles par source, avec un mode Ne pas déranger. Le serveur de sync relaie plus tard vers les autres appareils.
-- **Événements** : toute mutation émet un événement (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consommé par l'indexeur de recherche, le feed Home et, plus tard, les routines IA.
+- **Hexagonal architecture**: orbit-core depends on nothing; the adapters (SQLite, IMAP, Claude) implement traits defined in the core.
+- **Local-first**: everything works offline; the network is used for mail sync, AI and multi-device sync (Phase 3). Local SQLite remains the source of truth; the sync server exchanges an operation log (fed by the event bus) and the Loro docs. The client never connects directly to the server database.
+- **Optimistic UI**: every action (archive, mark done, change a status) is applied instantly in the UI, persisted in the background, and undoable.
+- **Notifications**: a single notification model (source, linked block, read/unread, priority) fed by the event bus. Shown in a built-in notification center (and the Home feed); delivered as OS notifications (Tauri `notification` plugin) according to per-source rules, with a Do not disturb mode. The sync server later relays them to the other devices.
+- **Events**: every mutation emits an event (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consumed by the search indexer, the Home feed and, later, AI routines.
 
-### Modèle de données (cœur)
+### Data model (core)
 
-Tout est un Block :
+Everything is a Block:
 
 ```
 Block { id: Uuid v7, kind: Doc | Task | MailThread | Mail | AgentChat | File | Person,
         title, created_at, updated_at, archived_at?, done_at? }
-Link  { source_block, target_block, context (extrait de texte), created_at }   // @mentions -> backlinks
+Link  { source_block, target_block, context (text excerpt), created_at }   // @mentions -> backlinks
 Tag   { id, name, color }  + BlockTag (n-n)
-Property { block_id, key, value (JSON typé : text | number | date | select | person) }
+Property { block_id, key, value (typed JSON: text | number | date | select | person) }
 ```
 
-Une @mention crée un Link ; le panneau References d'un block liste ses backlinks. Les liens sont toujours bidirectionnels.
+An @mention creates a Link; a block's References panel lists its backlinks. Links are always bidirectional.
 
 ## 4. Design system
 
-Langage visuel : sombre par défaut, quasi monochrome, dense, typographique, dans la lignée de Superhuman / Linear / Raycast. Thème clair disponible.
+Visual language: dark by default, nearly monochrome, dense, typographic, in the vein of Superhuman / Linear / Raycast. A light theme is available.
 
-- Fond quasi noir, surfaces légèrement plus claires par paliers, bordures fines 1 px à faible contraste, une seule couleur d'accent.
-- Police sans-serif (Inter ou Geist) pour l'UI, monospace (JetBrains Mono ou Geist Mono) pour les chips de raccourcis `<Kbd>` et le code.
-- Densité élevée : rangées de liste ~32 px desktop, 13–14 px de texte de corps.
-- Animations ≤ 120 ms, uniquement opacité/transform. Respecter `prefers-reduced-motion`.
-- UI riche et visuelle, pas seulement du texte : icônes par module et par type de block, avatars, statuts et priorités en icônes colorées, tags en couleur, événements de calendrier en blocs colorés. Chaque couleur passe quand même par les tokens.
-- Les @mentions s'affichent comme des pills inline vivantes (icône du type + titre + métadonnée courante, ex. statut de tâche) ; survol = aperçu.
-- Chaque bouton/menu affiche son raccourci clavier à droite.
-- Toutes les couleurs passent par des variables CSS (`--bg`, `--bg-elev-1`, `--bg-elev-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--danger`). Aucune couleur en dur dans les composants.
-- Accessibilité : focus visible, contrastes WCAG AA, navigation 100 % clavier.
+- Near-black background, surfaces slightly lighter in steps, thin low-contrast 1 px borders, a single accent color.
+- Sans-serif font (Inter or Geist) for the UI, monospace (JetBrains Mono or Geist Mono) for `<Kbd>` shortcut chips and code.
+- High density: list rows ~32 px on desktop, 13–14 px body text.
+- Animations ≤ 120 ms, opacity/transform only. Respect `prefers-reduced-motion`.
+- Rich, visual UI, not just text: icons per module and per block type, avatars, statuses and priorities as colored icons, colored tags, calendar events as colored blocks. Every color still goes through the tokens.
+- @mentions render as live inline pills (type icon + title + current metadata, e.g. task status); hover = preview.
+- Every button/menu shows its keyboard shortcut on the right.
+- All colors go through CSS variables (`--bg`, `--bg-elev-1`, `--bg-elev-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--danger`). No hard-coded colors in components.
+- Accessibility: visible focus, WCAG AA contrast, 100% keyboard navigation.
 
 ### Layout
 
 ```
 ┌──────────┬───────────────────────────┬─────────────────────────────┐
-│ Sidebar  │ Liste (feed / inbox /     │ Preview / détail            │
-│ (modules,│ tâches / docs)            │ (ou split supplémentaire)   │
-│ favoris) │ groupée par temps         │                             │
+│ Sidebar  │ List (feed / inbox /      │ Preview / detail            │
+│ (modules,│ tasks / docs)             │ (or extra split)            │
+│ favorites│ grouped by time           │                             │
 └──────────┴───────────────────────────┴─────────────────────────────┘
 ```
 
-- Rail d'icônes à gauche (créer, recherche, modules), sidebar du module courant, puis contenu.
-- Barre de titre : back/forward et fil d'Ariane du split actif, recherche `⌘K`. Onglets multiples : plus tard.
-- Pattern liste + aperçu partout.
-- Splits : panneaux côte à côte dans une seule fenêtre, chacun avec son propre historique back/forward. Maximiser / fermer un split.
-- Sidebar repliable.
+- Icon rail on the left (create, search, modules), then the current module's sidebar, then content.
+- Title bar: back/forward and breadcrumb of the active split, `⌘K` search. Multiple tabs: later.
+- List + preview pattern everywhere.
+- Splits: side-by-side panes in a single window, each with its own back/forward history. Maximize / close a split.
+- Collapsible sidebar.
 
-### Raccourcis (configurables, registre central)
+### Shortcuts (configurable, central registry)
 
-| Action | Raccourci |
+| Action | Shortcut |
 |---|---|
-| Palette de commandes | Cmd/Ctrl+K |
-| Recherche globale | / |
-| Aller à Home / Mail / Docs / Tâches | g h / g m / g d / g t (séquences) |
-| Item suivant / précédent | j / k (et flèches) |
-| Ouvrir | Enter ; ouvrir dans un nouveau split : Shift+Enter ou Shift+clic |
-| Marquer fait / archiver | e |
-| Snooze | h (dans Mail) |
-| Annuler | Cmd/Ctrl+Z |
-| Filtrer | f |
-| Nouveau split | Cmd/Ctrl+\ |
-| Focus split gauche/bas/haut/droite | Shift+H/J/K/L |
-| Back / forward dans le split | Alt+[ / Alt+] |
-| Maximiser / fermer le split | Shift+Esc / Cmd/Ctrl+Esc |
-| Créer (contextuel) | c |
-| Aide raccourcis | ? |
+| Command palette | Cmd/Ctrl+K |
+| Global search | / |
+| Go to Home / Mail / Docs / Tasks | g h / g m / g d / g t (sequences) |
+| Next / previous item | j / k (and arrows) |
+| Open | Enter; open in a new split: Shift+Enter or Shift+click |
+| Mark done / archive | e |
+| Snooze | h (in Mail) |
+| Undo | Cmd/Ctrl+Z |
+| Filter | f |
+| New split | Cmd/Ctrl+\ |
+| Focus split left/down/up/right | Shift+H/J/K/L |
+| Back / forward in the split | Alt+[ / Alt+] |
+| Maximize / close the split | Shift+Esc / Cmd/Ctrl+Esc |
+| Create (contextual) | c |
+| Shortcut help | ? |
 
-Le registre gère : scopes (global / module / éditeur), séquences à 2 touches avec timeout, désactivation automatique quand un champ texte a le focus, Cmd sur mac / Ctrl ailleurs. Chaque commande est aussi accessible via la palette.
+The registry handles: scopes (global / module / editor), 2-key sequences with a timeout, automatic disabling when a text field has focus, Cmd on mac / Ctrl elsewhere. Every command is also reachable through the palette.
 
-## 5. Fonctionnalités par phase
+## 5. Features by phase
 
-Travailler phase par phase. À la fin de chaque phase : tests verts, clippy propre, l'app se lance sur les 3 OS en CI, courte démo écrite dans `docs/CHANGELOG.md`. Puis s'arrêter et attendre la validation avant la phase suivante.
+Work phase by phase. At the end of each phase: green tests, clean clippy, the app launches on all 3 OSes in CI, a short demo written in `docs/CHANGELOG.md`. Then stop and wait for validation before the next phase.
 
-### Phase 0 — Fondations
+### Phase 0 — Foundations
 
-- Monorepo, workspace Cargo, app Tauri 2 + Solid qui démarre.
-- tauri-specta branché, une commande d'exemple typée de bout en bout.
-- SQLite + migrations, orbit-core avec Block/Link/Tag/Property + tests unitaires.
-- Thème (tokens clair/sombre), composants de base : List virtualisée, Kbd, Pill, Tabs, Menu, Dialog.
-- CI GitHub Actions (lint + tests + build 3 OS).
-- ✅ Critère : fenêtre vide stylée, bascule clair/sombre, CI verte.
+- Monorepo, Cargo workspace, Tauri 2 + Solid app that starts.
+- tauri-specta wired in, one example command typed end to end.
+- SQLite + migrations, orbit-core with Block/Link/Tag/Property + unit tests.
+- Theme (light/dark tokens), base components: virtualized List, Kbd, Pill, Tabs, Menu, Dialog.
+- GitHub Actions CI (lint + tests + build on 3 OSes).
+- ✅ Criterion: styled empty window, light/dark toggle, green CI.
 
-### Phase 1 — Shell keyboard-first
+### Phase 1 — Keyboard-first shell
 
-- Sidebar, layout liste + aperçu, système de splits complet (création, focus, historique par split, maximiser, fermer, persistance de la disposition).
-- Registre de raccourcis + palette Cmd+K (fuzzy match, commandes + navigation vers n'importe quel block par titre).
-- Écran d'aide `?` généré depuis le registre.
-- ✅ Critère : tout faire au clavier, sans souris.
+- Sidebar, list + preview layout, complete split system (creation, focus, per-split history, maximize, close, layout persistence).
+- Shortcut registry + Cmd+K palette (fuzzy match, commands + navigation to any block by title).
+- `?` help screen generated from the registry.
+- ✅ Criterion: do everything from the keyboard, without a mouse.
 
-### Phase 2 — Docs + Tâches + @mentions
+### Phase 2 — Docs + Tasks + @mentions
 
-- Docs : éditeur riche ProseMirror basé sur Markdown (titres, listes, checklists, code, citations, tableaux simples), slash menu `/`, autosave, stockage Loro + export/import `.md`.
-- Tâches : titre, description riche, statut (Todo / En cours / Fait / Annulé), priorité, échéance, tags ; vues liste et kanban ; `c` pour créer.
-- @mentions dans tout champ riche : autocomplete multi-types, pills vivantes, aperçu au survol, création des Link, panneau References (backlinks).
-- Tags colorés partagés entre tous les types de blocks.
-- Coffres Markdown (Obsidian, ZenNotes…) : monter un ou plusieurs dossiers `.md` ; chaque fichier devient un block Doc, les `[[wikiliens]]` deviennent des Links (backlinks), l'édition dans Orbit réécrit le fichier, les modifications externes sont détectées (watcher). Le fichier reste la source de vérité pour ces docs.
-- ✅ Critère : mentionner une tâche dans un doc fait apparaître le doc dans les References de la tâche, et le statut de la tâche se met à jour en direct dans la pill. Un coffre Obsidian existant s'ouvre, ses wikiliens apparaissent en backlinks, et une modification faite dans Obsidian apparaît dans Orbit.
+- Docs: rich ProseMirror editor based on Markdown (headings, lists, checklists, code, quotes, simple tables), `/` slash menu, autosave, Loro storage + `.md` export/import.
+- Tasks: title, rich description, status (Todo / In progress / Done / Cancelled), priority, due date, tags; list and kanban views; `c` to create.
+- @mentions in any rich field: multi-type autocomplete, live pills, hover preview, Link creation, References panel (backlinks).
+- Colored tags shared across all block types.
+- Markdown vaults (Obsidian, ZenNotes…): mount one or more `.md` folders; each file becomes a Doc block, `[[wikilinks]]` become Links (backlinks), editing in Orbit rewrites the file, external changes are detected (watcher). The file remains the source of truth for these docs.
+- ✅ Criterion: mentioning a task in a doc makes the doc appear in the task's References, and the task status updates live in the pill. An existing Obsidian vault opens, its wikilinks appear as backlinks, and a change made in Obsidian shows up in Orbit.
 
-### Transverse — Réglages et serveur MCP (livrés en Phase 2)
+### Cross-cutting — Settings and MCP server (shipped in Phase 2)
 
-- Réglages (`⌘,`) : thème clair / sombre / système, raccourcis reconfigurables, coffres Markdown, connexion Claude (MCP), données. Chaque phase y ajoute sa section (comptes mail, calendriers, forges, fournisseurs LLM).
-- Serveur MCP intégré au binaire (`--mcp --db <base>`) : recherche, lecture, création et mise à jour de tâches et de docs (ADR 0010).
+- Settings (`⌘,`): light / dark / system theme, reconfigurable shortcuts, Markdown vaults, Claude connection (MCP), data. Each phase adds its own section (mail accounts, calendars, forges, LLM providers).
+- MCP server built into the binary (`--mcp --db <database>`): search, read, create and update tasks and docs (ADR 0010).
 
-### Phase 3 — Sync multi-appareils
+### Phase 3 — Multi-device sync
 
-- Serveur `orbit-server` (Axum + Postgres) déployé sur Dokploy, derrière Traefik, HTTPS.
-- **Comptes Orbit : connexion GitHub obligatoire.** Au premier lancement, un écran d'accueil demande « Se connecter avec GitHub » (device flow d'une OAuth App GitHub : un code à saisir sur github.com, aucun secret dans l'app). Rien d'autre n'est accessible avant. Ensuite la session est gardée (jeton dans le trousseau) : l'app reste utilisable hors ligne, sans redemander la connexion.
-- Le serveur reçoit le jeton GitHub, vérifie l'utilisateur auprès de GitHub (`GET /user`), crée ou retrouve sa ligne `users` (id GitHub, login, nom, avatar, e-mail principal) et émet ses propres jetons courts (≤ 15 min) avec rotation du jeton de rafraîchissement. Chaque utilisateur ne voit que ses données.
-- Journal d'opérations local (mutations issues du bus d'événements), push/pull incrémental, résolution des conflits documentée en ADR ; docs synchronisés via Loro.
-- L'app reste 100 % fonctionnelle hors-ligne ; la sync reprend à la reconnexion.
-- **Orbit Cloud pour les vaults** : les notes restent des fichiers `.md` sur chaque machine (source de vérité locale, Obsidian continue de marcher) ; leur contenu est aussi poussé vers la base hébergée et redescendu sur les autres appareils, qui réécrivent le fichier. Un vault se synchronise sans Dropbox/iCloud/Git.
-- ✅ Critère : deux appareils modifient hors-ligne, se reconnectent et convergent vers le même état (test d'intégration reproductible).
+- `orbit-server` (Axum + Postgres) deployed on Dokploy, behind Traefik, HTTPS.
+- **Orbit accounts: GitHub sign-in is required.** On first launch, a welcome screen asks to "Continue with GitHub" (device flow of a GitHub OAuth App: a code to enter on github.com, no secret in the app). Nothing else is accessible before that. The session is then kept (token in the keychain): the app stays usable offline without asking to sign in again.
+- The server receives the GitHub token, verifies the user with GitHub (`GET /user`), creates or finds their `users` row (GitHub id, login, name, avatar, primary email) and issues its own short-lived tokens (≤ 15 min) with refresh-token rotation. Each user only sees their own data.
+- Local operation log (mutations from the event bus), incremental push/pull, conflict resolution documented in an ADR; docs synced via Loro.
+- The app stays 100% functional offline; sync resumes on reconnection.
+- **Orbit Cloud for vaults**: notes stay `.md` files on each machine (local source of truth, Obsidian keeps working); their content is also pushed to the hosted database and pulled down to the other devices, which rewrite the file. A vault syncs without Dropbox/iCloud/Git.
+- ✅ Criterion: two devices edit offline, reconnect and converge to the same state (reproducible integration test).
 
-### Phase 4 — Recherche unifiée + Home
+### Phase 4 — Unified search + Home
 
-- Index tantivy incrémental (titres, corps de docs, tâches, mails, messages d'agents), alimenté par le bus d'événements.
-- Recherche `/` : résultats < 50 ms sur 50k items, filtres par type et par tags (Any/All), recherche exacte entre guillemets, aperçu `l` / fermer `h`.
-- Centre de notifications (panneau + badge non lus sur le rail) : liste, marquer lu, ouvrir le block lié, règles par source (in-app seulement / OS / muet), Ne pas déranger. Notifications OS via le plugin Tauri `notification`. Premières sources : échéances de tâches.
-- Home : feed unifié groupé par temps (« Il y a quelques minutes », « Dernière heure », « Ce matin », puis par date) des éléments récents et à traiter ; `e` = fait, `f` = filtres (Non lu / Lu / Tout, type), undo.
-- ✅ Critère : bench reproductible (cargo bench ou script) qui prouve le budget de latence.
+- Incremental tantivy index (titles, doc bodies, tasks, mails, agent messages), fed by the event bus.
+- `/` search: results < 50 ms on 50k items, filters by type and by tags (Any/All), exact search in quotes, preview `l` / close `h`.
+- Notification center (panel + unread badge on the rail): list, mark read, open the linked block, per-source rules (in-app only / OS / muted), Do not disturb. OS notifications via the Tauri `notification` plugin. First sources: task due dates.
+- Home: unified feed grouped by time ("A few minutes ago", "Last hour", "This morning", then by date) of recent and actionable items; `e` = done, `f` = filters (Unread / Read / All, type), undo.
+- ✅ Criterion: reproducible benchmark (cargo bench or script) that proves the latency budget.
 
 ### Phase 5 — Email
 
-- Multi-comptes IMAP/SMTP (identifiants dans le trousseau OS), sync incrémentale (IDLE si dispo), threads, pièces jointes stockées comme blocks File.
-- Inbox unifiée avec onglets Signal / Noise : Noise = newsletters, reçus, notifications, promos (heuristiques sur en-têtes List-Unsubscribe, Precedence, expéditeurs noreply, puis classification IA optionnelle). Clic droit → reclasser l'expéditeur.
-- Triage Superhuman-like : `j`/`k`, `e` archiver, `h` snooze (« si pas de réponse » / « quoi qu'il arrive »), dossiers Brouillons / Envoyés / Programmés / Archive / Corbeille.
-- Composer avec choix de l'adresse d'envoi ; @mention d'une personne = ajout en CC ; @mention d'un doc = insertion d'un lien.
-- « Transformer en tâche » (le mail devient la source liée de la tâche).
-- Notifications OS uniquement pour le Signal non lu.
-- Gmail complet : connexion Google (OAuth), étoiles synchronisées, libellés, catégories Gmail (Promotions, Réseaux sociaux, Notifications, Forums) = Noise, corbeille, avatars.
-- ✅ Critère : fonctionne avec Gmail (connexion Google ou mot de passe d'application) et un compte IMAP standard (Infomaniak) ; OAuth Microsoft = phase ultérieure.
+- Multi-account IMAP/SMTP (credentials in the OS keychain), incremental sync (IDLE when available), threads, attachments stored as File blocks.
+- Unified inbox with Signal / Noise tabs: Noise = newsletters, receipts, notifications, promos (heuristics on List-Unsubscribe and Precedence headers, noreply senders, then optional AI classification). Right-click → reclassify the sender.
+- Superhuman-like triage: `j`/`k`, `e` archive, `h` snooze ("if no reply" / "no matter what"), Drafts / Sent / Scheduled / Archive / Trash folders.
+- Composer with a choice of sending address; @mention of a person = added to CC; @mention of a doc = link insertion.
+- "Turn into a task" (the mail becomes the task's linked source).
+- OS notifications only for unread Signal.
+- Full Gmail: Google sign-in (OAuth), synced stars, labels, Gmail categories (Promotions, Social, Updates, Forums) = Noise, trash, avatars.
+- ✅ Criterion: works with Gmail (Google sign-in or app password) and a standard IMAP account (Infomaniak); Microsoft OAuth = later phase.
 
-### Phase 6 — Calendrier
+### Phase 6 — Calendar
 
-- Multi-comptes : plusieurs comptes Google (OAuth) d'abord ; Microsoft et CalDAV (Infomaniak, iCloud, Nextcloud…) ensuite. Identifiants et jetons dans le trousseau OS.
-- **Sélecteur de compte visuel** dans chaque section multi-comptes (Mail, Calendrier, forges) : avatars, « Tous », bascule en un clic ou `[` / `]`.
-- Vues jour / semaine / mois, agenda « à venir » dans la sidebar, création et modification d'événements, invitations (accepter / refuser).
-- Événements = blocks : mentionnables, liables aux docs, tâches et mails.
-- Rappels : notification OS et dans le centre de notifications avant chaque événement (délai par défaut réglable, par compte et par événement), avec un bouton pour rejoindre la visio.
-- ✅ Critère : un compte Google et un compte CalDAV affichés ensemble ; un événement créé dans Orbit apparaît chez le fournisseur et inversement.
+- Multi-account: several Google accounts (OAuth) first; Microsoft and CalDAV (Infomaniak, iCloud, Nextcloud…) afterwards. Credentials and tokens in the OS keychain.
+- **Visual account switcher** in every multi-account section (Mail, Calendar, forges): avatars, "All", switch with one click or `[` / `]`.
+- Day / week / month views, "upcoming" agenda in the sidebar, event creation and editing, invitations (accept / decline).
+- Events = blocks: mentionable, linkable to docs, tasks and mails.
+- Reminders: OS notification and in the notification center before each event (default lead time adjustable, per account and per event), with a button to join the video call.
+- ✅ Criterion: a Google account and a CalDAV account displayed together; an event created in Orbit appears at the provider and vice versa.
 
-### Phase 7 — Forges Git (GitHub / GitLab)
+### Phase 7 — Git forges (GitHub / GitLab)
 
-- Multi-comptes et multi-instances : GitHub.com, GitHub Enterprise, GitLab.com, GitLab auto-hébergé. Jetons (PAT d'abord, OAuth plus tard) dans le trousseau OS.
-- Issues, PR/MR, reviews et statuts de pipeline synchronisés comme blocks : cherchables, mentionnables, liables aux tâches.
-- Inbox des notifications de forge (review demandée, mention, pipeline en échec) dans le feed Home.
-- Actions depuis Orbit : commenter, assigner, ouvrir dans le navigateur ; « Transformer en tâche ».
-- ✅ Critère : deux comptes GitHub et une instance GitLab auto-hébergée connectés en même temps ; une PR mentionnée dans un doc apparaît dans ses References avec son statut à jour.
-- **Client Git local, au niveau de GitFourchette** (mêmes fonctions, code écrit pour Orbit : GitFourchette est sous GPL, on ne reprend ni son code ni son look). Module « Dépôts », moteur `git2`/`gix` côté Rust :
-  - historique en graphe, recherche dans les commits, blame, comparaison de deux commits ;
-  - indexation fine : stage / unstage / discard par fichier, par hunk et par ligne ;
-  - commit (amend, sign-off), branches (créer, renommer, supprimer, suivre, « masquer toutes les autres »), merge, rebase, cherry-pick, revert, tags, stash ;
-  - résolution de conflits guidée, fetch / pull / push par remote ;
-  - parcourir les fichiers d'un commit, ouvrir le dossier dans le terminal ou l'éditeur ;
-  - un commit, une branche ou un fichier est un block : mentionnable avec `@`, liable aux tâches et aux PR de la forge.
-- ✅ Critère (client Git) : sur un vrai dépôt, indexer quelques lignes d'un fichier, committer, rebaser une branche avec un conflit résolu dans Orbit, pousser ; `git log` en ligne de commande montre le même résultat.
+- Multi-account and multi-instance: GitHub.com, GitHub Enterprise, GitLab.com, self-hosted GitLab. Tokens (PAT first, OAuth later) in the OS keychain.
+- Issues, PRs/MRs, reviews and pipeline statuses synced as blocks: searchable, mentionable, linkable to tasks.
+- Forge notification inbox (review requested, mention, failed pipeline) in the Home feed.
+- Actions from Orbit: comment, assign, open in the browser; "Turn into a task".
+- ✅ Criterion: two GitHub accounts and a self-hosted GitLab instance connected at the same time; a PR mentioned in a doc appears in its References with its status up to date.
+- **Local Git client, on par with GitFourchette** (same features, code written for Orbit: GitFourchette is GPL, so we take neither its code nor its look). "Repos" module, `git2`/`gix` engine on the Rust side:
+  - graph history, commit search, blame, comparison of two commits;
+  - fine-grained staging: stage / unstage / discard per file, per hunk and per line;
+  - commit (amend, sign-off), branches (create, rename, delete, track, "hide all others"), merge, rebase, cherry-pick, revert, tags, stash;
+  - guided conflict resolution, fetch / pull / push per remote;
+  - browse a commit's files, open the folder in the terminal or the editor;
+  - a commit, a branch or a file is a block: mentionable with `@`, linkable to tasks and to forge PRs.
+- ✅ Criterion (Git client): on a real repository, stage a few lines of a file, commit, rebase a branch with a conflict resolved in Orbit, push; `git log` on the command line shows the same result.
 
-### Phase 8 — Agents IA
+### Phase 8 — AI agents
 
-- Panneau agent (et composer « Sur quoi on travaille ? » dans Home quand rien n'est sélectionné) : Enter lance un chat, `@` référence des blocks, `/` attache une « skill » (instructions sauvegardées).
-- Client LLM multi-fournisseurs en streaming (Anthropic, compatibles OpenAI dont OpenCode Zen, Ollama…) ; clés dans le trousseau ; fournisseur et modèle configurables par agent.
-- Outils exposés à l'agent : search, read_block, create_task, update_task, create_doc, draft_email (jamais d'envoi sans confirmation), list_backlinks.
-- Les chats d'agent sont des blocks (cherchables, mentionnables).
-- Serveur MCP : déjà livré dès la Phase 2 (ADR 0010) ; cette phase y ajoute les outils mail, calendrier et agents.
-- ✅ Critère : « Résume les mails de la semaine de X et crée les tâches correspondantes » fonctionne de bout en bout, avec confirmation avant écriture.
+- Agent panel (and a "What are we working on?" composer in Home when nothing is selected): Enter starts a chat, `@` references blocks, `/` attaches a "skill" (saved instructions).
+- Multi-provider streaming LLM client (Anthropic, OpenAI-compatible including OpenCode Zen, Ollama…); keys in the keychain; provider and model configurable per agent.
+- Tools exposed to the agent: search, read_block, create_task, update_task, create_doc, draft_email (never sends without confirmation), list_backlinks.
+- Agent chats are blocks (searchable, mentionable).
+- MCP server: already shipped in Phase 2 (ADR 0010); this phase adds the mail, calendar and agent tools.
+- ✅ Criterion: "Summarize X's mails from this week and create the matching tasks" works end to end, with confirmation before writing.
 
-### Backlog (ne pas implémenter sans demande)
+### Backlog (do not implement unless asked)
 
-Chat/canaux d'équipe, appels, collaboration temps réel multi-utilisateurs (Loro + serveur de sync), CRM construit depuis les mails, routines (agents déclenchés par événements ou cron), canvas infini, apps mobiles Tauri, snippets via `;`.
+Team chat/channels, calls, real-time multi-user collaboration (Loro + sync server), CRM built from mails, routines (agents triggered by events or cron), infinite canvas, Tauri mobile apps, snippets via `;`.
 
-## 6. Budgets de performance (à tester)
+## 6. Performance budgets (to be tested)
 
-- Démarrage à froid → fenêtre interactive : < 800 ms sur une machine récente.
-- Changement d'item `j`/`k` → aperçu affiché : < 16 ms (pas de requête réseau sur ce chemin).
-- Recherche : < 50 ms p95 sur 50k blocks.
-- Scroll de liste de 10k items : 60 fps (virtualisation obligatoire).
-- RAM au repos : < 250 Mo.
-- Aucune opération bloquante sur le thread UI ; tout l'I/O est async côté Rust.
+- Cold start → interactive window: < 800 ms on a recent machine.
+- `j`/`k` item change → preview shown: < 16 ms (no network request on this path).
+- Search: < 50 ms p95 on 50k blocks.
+- Scrolling a 10k-item list: 60 fps (virtualization mandatory).
+- Idle RAM: < 250 MB.
+- No blocking operation on the UI thread; all I/O is async on the Rust side.
 
-## 7. Méthode de travail
+## 7. Working method
 
-- Écrire un ADR court (`docs/adr/NNNN-titre.md`) pour chaque décision structurante (format de stockage des docs, stratégie d'index, modèle de keymap…).
-- Petits commits atomiques en Conventional Commits (`feat(mail): …`).
-- Tests : unitaires sur orbit-core et orbit-search, tests d'intégration sur orbit-store (SQLite en mémoire), tests de composants Solid pour le keymap et la palette.
-- Pas de `unwrap()` hors tests ; erreurs avec thiserror (libs) et anyhow (app) ; logs avec tracing.
-- Si une fonctionnalité demande plus de 2 nouvelles dépendances, les justifier.
-- À chaque fin de phase, mettre à jour README.md (comment lancer, raccourcis, état d'avancement).
+- Write a short ADR (`docs/adr/NNNN-title.md`) for every structural decision (doc storage format, index strategy, keymap model…).
+- Small atomic commits in Conventional Commits (`feat(mail): …`).
+- Tests: unit tests on orbit-core and orbit-search, integration tests on orbit-store (in-memory SQLite), Solid component tests for the keymap and the palette.
+- No `unwrap()` outside tests; errors with thiserror (libs) and anyhow (app); logs with tracing.
+- If a feature needs more than 2 new dependencies, justify them.
+- At the end of each phase, update README.md (how to run, shortcuts, progress).

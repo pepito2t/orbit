@@ -1,20 +1,20 @@
-# Publier une version
+# Publishing a release
 
-Un tag `vX.Y.Z` lance `.github/workflows/release.yml` :
+A `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
 
-| Job | Runner | Produit |
+| Job | Runner | Produces |
 |---|---|---|
-| `prepare` | `ubuntu-latest` | vérifie que le tag = la version de `tauri.conf.json`, crée la Release en brouillon |
-| `build (macos)` | `macos-latest` | `Orbit_X.Y.Z_universal.dmg` (Apple Silicon + Intel), signé ad hoc, non notarisé |
+| `prepare` | `ubuntu-latest` | checks that the tag matches the `tauri.conf.json` version, creates the draft Release |
+| `build (macos)` | `macos-latest` | `Orbit_X.Y.Z_universal.dmg` (Apple Silicon + Intel), ad-hoc signed, not notarized |
 | `build (windows)` | `windows-latest` | `Orbit_X.Y.Z_x64-setup.exe` (NSIS) |
-| `build (linux)` | `hepaistos` | `.AppImage` et `.deb` |
-| `publish` | `ubuntu-latest` | vérifie que `latest.json` liste les 4 plateformes, publie la Release |
-| `homebrew` | `ubuntu-latest` | met à jour `Casks/orbit.rb` dans `pepito2t/homebrew-tap` |
-| `readme-screens` | `ubuntu-latest` | refait les captures du README (`pnpm screenshots`) et les envoie sur la release `readme-assets` |
+| `build (linux)` | `hepaistos` | `.AppImage` and `.deb` |
+| `publish` | `ubuntu-latest` | checks that `latest.json` lists the 4 platforms, publishes the Release |
+| `homebrew` | `ubuntu-latest` | updates `Casks/orbit.rb` in `pepito2t/homebrew-tap` |
+| `readme-screens` | `ubuntu-latest` | regenerates the README screenshots (`pnpm screenshots`) and uploads them to the `readme-assets` release |
 
-La Release reste en brouillon pendant les builds : `releases/latest` (que lisent l'updater et les utilisateurs) pointe sur la version précédente tant que tout n'est pas en ligne.
+The Release stays a draft while the builds run: `releases/latest` (which the updater and users read) keeps pointing at the previous version until everything is online.
 
-## Sortir une version
+## Cutting a release
 
 ```bash
 scripts/set-version.sh 0.2.0     # Cargo.toml, apps/desktop/package.json, tauri.conf.json, Cargo.lock
@@ -24,44 +24,44 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-Relancer une version existante : Actions → Release → Run workflow, `tag` = `v0.2.0`. Si `publish` signale une plateforme absente de `latest.json` (deux builds finis au même instant), relancer le job de build concerné puis `publish`.
+To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0.2.0`. If `publish` reports a platform missing from `latest.json` (two builds finished at the same instant), re-run the affected build job, then `publish`.
 
-## Une seule fois
+## One-time setup
 
-1. Clé de signature des mises à jour (garder la clé privée et son mot de passe hors du dépôt, dans un gestionnaire de mots de passe) :
+1. Update signing key (keep the private key and its password out of the repo, in a password manager):
 
    ```bash
    pnpm tauri signer generate -w ~/.tauri/orbit.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY -R pepito2t/orbit < ~/.tauri/orbit.key
-   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R pepito2t/orbit   # colle le mot de passe choisi
+   gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R pepito2t/orbit   # paste the chosen password
    ```
 
-2. Clé publique : remplacer `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` dans `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) par le contenu de `~/.tauri/orbit.key.pub`, puis committer, avant le premier tag. Tant que la valeur de remplacement reste, l'app ne cherche aucune mise à jour (et la signature du build risque d'échouer).
+2. Public key: replace `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) with the contents of `~/.tauri/orbit.key.pub`, then commit, before the first tag. As long as the placeholder remains, the app looks for no updates (and the build signature may fail).
 
-3. Jeton pour le tap Homebrew : sur GitHub, Settings → Developer settings → Fine-grained tokens → Generate new token, dépôt `pepito2t/homebrew-tap` seulement, permission *Contents : Read and write*. Puis :
+3. Token for the Homebrew tap: on GitHub, Settings → Developer settings → Fine-grained tokens → Generate new token, `pepito2t/homebrew-tap` repository only, permission *Contents: Read and write*. Then:
 
    ```bash
-   gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # colle le jeton
+   gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # paste the token
    ```
 
-4. Le runner `hepaistos` doit rester réservé à ce dépôt. Aucun workflow ne se déclenche sur `pull_request` : une PR d'un fork ne peut pas y exécuter de code.
+4. The `hepaistos` runner must stay reserved for this repository. No workflow triggers on `pull_request`: a PR from a fork cannot run code on it.
 
-## Mises à jour
+## Updates
 
-- **Dans l'app** : quelques secondes après le lancement, Orbit lit `https://github.com/pepito2t/orbit/releases/latest/download/latest.json`. Une nouvelle version s'annonce par une notification « Mettre à jour » / « Ignorer » (ignorée : plus proposée au lancement pour cette version). Réglages › À propos › « Rechercher des mises à jour » vérifie à la demande. Rien en mode dev.
-- **Homebrew** (macOS) :
+- **In the app**: a few seconds after launch, Orbit reads `https://github.com/pepito2t/orbit/releases/latest/download/latest.json`. A new version is announced by a notification with "Update" / "Dismiss" (dismissed: no longer offered at launch for that version). Settings › About › "Check for updates" checks on demand. Nothing in dev mode.
+- **Homebrew** (macOS):
 
   ```bash
   brew install --cask pepito2t/tap/orbit
-  brew upgrade --cask orbit   # le cask déclare auto_updates : un simple `brew upgrade` le saute
+  brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
-- **Build local** : `createUpdaterArtifacts` exige la clé privée. Sans elle :
+- **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash
   pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
   ```
 
-## macOS sans notarisation
+## macOS without notarization
 
-Pas de compte Apple Developer : l'app est signée ad hoc (`signingIdentity: "-"`). Le cask retire l'attribut de quarantaine après installation. Avec le `.dmg` téléchargé à la main, macOS refuse d'ouvrir l'app ; `xattr -dr com.apple.quarantine /Applications/Orbit.app` la débloque.
+No Apple Developer account: the app is ad-hoc signed (`signingIdentity: "-"`). The cask removes the quarantine attribute after installation. With a `.dmg` downloaded by hand, macOS refuses to open the app; `xattr -dr com.apple.quarantine /Applications/Orbit.app` unblocks it.

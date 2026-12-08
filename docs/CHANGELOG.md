@@ -1,168 +1,169 @@
 # Changelog
 
 
-## Dépôts Git : branches, tags, stashes, conflits
+## Git repos: branches, tags, stashes, conflicts
 
-À essayer :
+Try this:
 
-1. `g r` : un onglet par dépôt (« + » pour en ajouter, « × » pour le fermer : Orbit l'oublie, le dossier reste), `[` / `]` pour passer de l'un à l'autre.
-2. La colonne de gauche montre le dépôt actif : Modifications, Historique, Branches (l'actuelle marquée), Remotes avec leurs branches, Tags, Stashes. `b` y place le curseur ; choisir une branche ou un tag saute à son commit dans l'historique, un stash montre son contenu.
-3. `Entrée` (ou `a`) sur une entrée : ce qu'on peut en faire. Branche : passer dessus (une branche distante crée la branche locale qui la suit), nouvelle branche, fusionner, rebaser, renommer, supprimer (une branche non fusionnée demande confirmation). Tag : nouvelle branche, fusionner, supprimer. Stash : appliquer, appliquer et supprimer, supprimer.
-4. Modifications : `d` annule les modifications d'un fichier après confirmation ; `a` propose aussi le blame et « Mettre tout de côté (stash) ».
-5. Historique : `⌘F` cherche par message, auteur ou id dans toutes les branches ; `m` marque un commit, le suivant choisi lui est comparé ; `Entrée` : cherry-pick, revert, nouvelle branche ou tag ici, blame d'un fichier du commit.
-6. Un merge, rebase, cherry-pick ou revert qui bute sur des conflits s'arrête : une bannière les compte, « Continuer » une fois les fichiers résolus et indexés, « Abandonner » revient à l'état d'avant.
+1. `g r`: one tab per repo ("+" to add one, "×" to close it: Orbit forgets it, the folder stays), `[` / `]` to switch between them.
+2. The left column shows the active repo: Changes, History, Branches (the current one marked), Remotes with their branches, Tags, Stashes. `b` puts the cursor there; choosing a branch or a tag jumps to its commit in the history, a stash shows its contents.
+3. `Enter` (or `a`) on an entry: what you can do with it. Branch: switch to it (a remote branch creates the local branch that tracks it), new branch, merge, rebase, rename, delete (an unmerged branch asks for confirmation). Tag: new branch, merge, delete. Stash: apply, apply and delete, delete.
+4. Changes: `d` discards a file's changes after confirmation; `a` also offers blame and "Stash all changes".
+5. History: `⌘F` searches by message, author or id across all branches; `m` marks a commit, the next one chosen is compared to it; `Enter`: cherry-pick, revert, new branch or tag here, blame a file of the commit.
+6. A merge, rebase, cherry-pick or revert that hits conflicts stops: a banner counts them, "Continue" once the files are resolved and staged, "Abort" goes back to the previous state.
 
-## Versions publiées et mises à jour
+## Published releases and updates
 
-À essayer :
+Try this:
 
-1. Un tag `vX.Y.Z` construit Orbit pour macOS (universel), Windows et Linux et publie la Release GitHub (`docs/RELEASING.md`, ADR 0019). Chaque push sur `main` vérifie aussi que l'app compile sous macOS et Windows.
-2. Quelques secondes après le lancement d'une version publiée : « Orbit X.Y.Z est disponible. » avec « Mettre à jour » (téléchargement avec pourcentage, installation, redémarrage) et « Ignorer » (plus proposée au lancement pour cette version).
-3. Réglages › À propos : version, « Rechercher des mises à jour », liens (dépôt, versions, signaler un problème, licence) et les contributeurs du dépôt.
-4. macOS : `brew install --cask pepito2t/tap/orbit`.
+1. A `vX.Y.Z` tag builds Orbit for macOS (universal), Windows and Linux and publishes the GitHub Release (`docs/RELEASING.md`, ADR 0019). Every push to `main` also checks that the app compiles on macOS and Windows.
+2. A few seconds after launching a published version: "Orbit X.Y.Z is available." with "Update" (download with a percentage, install, restart) and "Dismiss" (no longer offered at launch for that version).
+3. Settings › About: version, "Check for updates", links (repo, releases, report an issue, license) and the repo's contributors.
+4. macOS: `brew install --cask pepito2t/tap/orbit`.
 
-## Après la Phase 8 — Agenda complet, Apps, retours visuels
+## After Phase 8 — Full calendar, Apps, visual feedback
 
-À essayer :
+Try this:
 
-1. `g c` puis `c` : un événement avec invités (« Envoyer l'invitation » coché ou non), Google Meet, répétition, rappels, disponibilité, couleur, visibilité. `w` passe en vue Semaine (`←` / `→` changent de semaine, `j` / `k` d'événement, clic dans un créneau pour créer).
-2. Sur une invitation : `y` oui, `m` peut-être, `n` non. Sur un événement répété, `e` ou `#` demandent « cette occurrence » ou « toute la série ».
-3. Réglages › Apps : les apps liées à Orbit (Google, autre mail, GitHub, GitLab, Git, fournisseurs IA, Claude/MCP, coffres). WhatsApp, Slack, Notion… sont grisées « Bientôt ». Réglages › Compte Orbit : ton identité et la sync, distincte des comptes GitHub de travail.
-4. Réglages › Apps › Fournisseurs IA : « Autoriser la lecture de mon agenda », comme pour le mail.
-5. Les listes montrent des lignes grises au premier chargement ; une erreur s'affiche avec « Réessayer ». Les notifications distinguent succès (✓), information et erreur ; une erreur reste 8 s et se ferme.
+1. `g c` then `c`: an event with guests ("Email the invitation to guests" ticked or not), Google Meet, repeat, reminders, availability, color, visibility. `w` switches to the Week view (`←` / `→` change week, `j` / `k` change event, click in a slot to create).
+2. On an invitation: `y` yes, `m` maybe, `n` no. On a repeating event, `e` or `#` ask for "This occurrence" or "Whole series".
+3. Settings › Apps: the apps linked to Orbit (Google, other mail, GitHub, GitLab, Git, AI providers, Claude/MCP, vaults). WhatsApp, Slack, Notion… are greyed out as "Soon". Settings › Orbit account: your identity and sync, separate from your work GitHub accounts.
+4. Settings › Apps › AI providers: "Allow reading my calendar", like for mail.
+5. Lists show grey rows on first load; an error is displayed with "Retry". Notifications distinguish success (✓), information and error; an error stays 8 s and can be dismissed.
 
-## Phase 8 — Agents IA
+## Phase 8 — AI agents
 
-À essayer :
+Try this:
 
-1. Réglages › IA et agents : ajoute un fournisseur (Anthropic, OpenAI, OpenCode Zen ou Ollama en local), son modèle et sa clé. Coche « Autoriser la lecture de mes mails » si l'agent doit lire le mail.
-2. Home, rien de sélectionné : « Sur quoi on travaille ? ». Écris « Résume les mails de la semaine de Camille et crée les tâches correspondantes », `Entrée`.
-3. L'agent cherche et lit sans demander ; chaque tâche à créer s'affiche avec ses arguments : `y` accepte, `n` refuse (rien n'est écrit, l'agent s'arrête).
-4. `@` dans le message référence un block, `/` en début de message ajoute une skill (Réglages › IA › Skills). `g a` : toutes les conversations ; chacune est un block, cherchable.
-5. « Prépare une réponse à Camille » : le compositeur s'ouvre, marqué « préparé par un agent ». L'agent n'envoie jamais rien.
-## Phase 7 — Forges GitHub / GitLab
+1. Settings › AI and agents: add a provider (Anthropic, OpenAI, OpenCode Zen or a local Ollama), its model and its key. Tick "Allow reading my mail" if the agent needs to read mail.
+2. Home, nothing selected: "What are we working on?". Write "Summarize Camille's mails from this week and create the matching tasks", `Enter`.
+3. The agent searches and reads without asking; each task to create is shown with its arguments: `y` accepts, `n` refuses (nothing is written, the agent stops).
+4. `@` in the message references a block, `/` at the start of a message adds a skill (Settings › AI › Skills). `g a`: all conversations; each one is a block, searchable.
+5. "Prepare a reply to Camille": the composer opens, marked "Drafted by an agent". The agent never sends anything.
 
-Démo :
+## Phase 7 — GitHub / GitLab forges
 
-1. Réglages → GitHub / GitLab → « + GitHub » ou « + GitLab » : un jeton personnel (et l'adresse de l'instance si elle est auto-hébergée). Plusieurs comptes possibles.
-2. `g f` : les PR et issues qui te concernent, groupées (À relire, Assigné, Les miens, Mentions), avec l'état de la CI ; sélecteur d'avatars entre comptes.
-3. `Entrée` ouvre la page de la PR (état, CI, commentaire GitHub), `o` l'ouvre dans le navigateur, `t` en fait une tâche liée.
-4. Mentionne une PR dans un doc avec `@` : la PR liste le doc dans ses références, et son état reste à jour même après fusion.
-5. `g r` : tes dépôts Git (« + » pour en ajouter). Modifications : `espace` indexe un fichier, `Entrée` ouvre le diff où `v` choisit des lignes et `s` les indexe (`u` les retire) ; `c` puis `⌘↵` committe (amend, sign-off). Historique : le graphe des branches et le diff de chaque commit. `f` / `p` / `⇧P` : fetch, pull (avance rapide), push.
+Demo:
 
-## Phase 6 — Calendrier (Google)
+1. Settings → GitHub / GitLab → "+ GitHub" or "+ GitLab": a personal token (and the instance address if it is self-hosted). Several accounts possible.
+2. `g f`: the PRs and issues that concern you, grouped (To review, Assigned, Mine, Mentions), with CI status; avatar switcher between accounts.
+3. `Enter` opens the PR page (state, CI, GitHub comment), `o` opens it in the browser, `t` turns it into a linked task.
+4. Mention a PR in a doc with `@`: the PR lists the doc in its references, and its state stays up to date even after merging.
+5. `g r`: your Git repos ("+" to add one). Changes: `space` stages a file, `Enter` opens the diff where `v` selects lines and `s` stages them (`u` unstages them); `c` then `⌘↵` commits (amend, sign-off). History: the branch graph and each commit's diff. `f` / `p` / `⇧P`: fetch, pull (fast-forward), push.
 
-Démo :
+## Phase 6 — Calendar (Google)
 
-1. Réglages → Mail → « Reconnecter » (ou « Continuer avec Google ») : la connexion demande maintenant aussi le calendrier.
-2. `g c` : l'agenda des 30 prochains jours, groupé par jour ; puces pour afficher / masquer chaque calendrier ; sélecteur d'avatars si plusieurs comptes.
-3. `c` crée un événement (journée entière possible), `e` modifie les tiens, `#` supprime (après confirmation). Rien n'est envoyé aux invités.
-4. 10 minutes avant un événement : notification (Réglages → Notifications → Événements du calendrier).
+Demo:
 
-## Phase 3 — Compte GitHub et synchronisation multi-appareils
+1. Settings → Mail → "Reconnect" (or "Continue with Google"): the sign-in now also requests the calendar.
+2. `g c`: the agenda for the next 30 days, grouped by day; chips to show / hide each calendar; avatar switcher if there are several accounts.
+3. `c` creates an event (all-day possible), `e` edits yours, `#` deletes (after confirmation). Nothing is sent to guests.
+4. 10 minutes before an event: notification (Settings → Notifications → Calendar events).
 
-Démo :
+## Phase 3 — GitHub account and multi-device sync
 
-1. Premier lancement : écran d'accueil, rien d'autre n'est accessible. Si l'app ne connaît pas encore l'OAuth App GitHub, elle demande une fois son Client ID.
-2. « Se connecter avec GitHub » : le navigateur ouvre github.com/login/device et Orbit affiche le code à saisir (bouton Copier). Après validation sur GitHub, Orbit s'ouvre.
-3. Le jeton reste dans le trousseau, le profil (login, nom, e-mail, avatar) dans Orbit : les lancements suivants passent directement, même hors ligne.
-4. Réglages → Compte : qui est connecté, « Se déconnecter » (les données restent, la session serveur est révoquée).
-5. Réglages → Compte → Synchronisation : l'adresse du serveur (`orbit-server`). Docs, tâches, tags, liens et notes de coffres se synchronisent ; deux appareils qui modifient hors ligne convergent (`cargo test -p orbit-sync -- --ignored`, avec Postgres local).
-6. Serveur : `crates/orbit-server` (Dockerfile, config Traefik dans `deploy/traefik/`). ADR 0014.
+Demo:
+
+1. First launch: welcome screen, nothing else is accessible. If the app does not know the GitHub OAuth App yet, it asks once for its Client ID.
+2. "Continue with GitHub": the browser opens github.com/login/device and Orbit shows the code to enter (Copy button). After validation on GitHub, Orbit opens.
+3. The token stays in the keychain, the profile (login, name, email, avatar) in Orbit: later launches go straight through, even offline.
+4. Settings → Account: who is signed in, "Sign out" (the data stays, the server session is revoked).
+5. Settings → Account → Sync: the server address (`orbit-server`). Docs, tasks, tags, links and vault notes sync; two devices that edit offline converge (`cargo test -p orbit-sync -- --ignored`, with a local Postgres).
+6. Server: `crates/orbit-server` (Dockerfile, Traefik config in `deploy/traefik/`). ADR 0014.
 
 ## Phase 5 — Email
 
-Démo (app lancée) :
+Demo (app running):
 
-1. Réglages (`⌘,`) → Mail : une fois, l'ID et le secret de ton client Google Cloud, puis « Continuer avec Google » (le navigateur s'ouvre). Le jeton va dans le trousseau du système. Le mot de passe d'application reste possible dans « Autres méthodes ».
-2. `g m` : la boîte, avec les onglets Signal / Noise / Archivées (`1` `2` `3`). Les newsletters et notifications arrivent dans Noise.
-3. `e` archive (aussi sur le serveur, `⌘Z` annule), `s` étoile, `#` corbeille, `m` reclasse l'expéditeur dans l'autre onglet, `c` écrit un message. Les libellés Gmail et les avatars s'affichent sur chaque ligne ; les catégories Gmail (Promotions, Réseaux sociaux…) vont dans Noise.
-4. `Entrée` ouvre la conversation (marquée lue ici et sur le serveur) : `r` répond, `⇧R` répond à tous, `⌘↵` envoie, `t` crée une tâche liée.
-5. Un mail lu ou archivé sur ton téléphone l'est aussi dans Orbit à la synchro suivante (toutes les 2 minutes, ou le bouton de synchro).
-6. Un nouveau mail Signal non lu notifie (Réglages → Notifications → Nouveaux mails).
+1. Settings (`⌘,`) → Mail: once, the ID and secret of your Google Cloud client, then "Continue with Google" (the browser opens). The token goes into the system keychain. An app password remains possible under "Other methods".
+2. `g m`: the inbox, with the Signal / Noise / Archived tabs (`1` `2` `3`). Newsletters and notifications land in Noise.
+3. `e` archives (on the server too, `⌘Z` undoes), `s` stars, `#` trashes, `m` reclassifies the sender into the other tab, `c` writes a message. Gmail labels and avatars are shown on each row; Gmail categories (Promotions, Social…) go into Noise.
+4. `Enter` opens the conversation (marked read here and on the server): `r` replies, `⇧R` replies to all, `⌘↵` sends, `t` creates a linked task.
+5. A mail read or archived on your phone is also read or archived in Orbit at the next sync (every 2 minutes, or the sync button).
+6. A new unread Signal mail notifies (Settings → Notifications → New mail).
 
-Livré :
+Shipped:
 
-- `orbit-mail` : IMAP par lots bornés, SMTP, analyse, Signal / Noise, fils de conversation ; TLS vérifié contre Gmail et Infomaniak.
-- Stockage local-first avec actions en attente, réconciliation avec les autres appareils, mail exclu du serveur MCP (ADR 0013).
-- Tests de bout en bout contre un serveur GreenMail local (`cargo test -- --ignored`).
+- `orbit-mail`: IMAP in bounded batches, SMTP, parsing, Signal / Noise, conversation threads; TLS verified against Gmail and Infomaniak.
+- Local-first storage with pending actions, reconciliation with other devices, mail excluded from the MCP server (ADR 0013).
+- End-to-end tests against a local GreenMail server (`cargo test -- --ignored`).
 
-## Phase 4 — Recherche unifiée, Home, notifications
+## Phase 4 — Unified search, Home, notifications
 
-Démo (`pnpm dev`) :
+Demo (`pnpm dev`):
 
-1. `/` ouvre la recherche dans le split actif. Tape (les résultats suivent la frappe, sans tenir compte des accents) ; `"…"` cherche une phrase exacte ; filtre par type ou par tag (au moins un / tous).
-2. `↓` passe aux résultats, `l` ouvre l'aperçu du contenu, `h` le ferme, `Entrée` ouvre.
-3. Home : le fil du travail ouvert, avec un point pour ce qui est non lu. `e` termine une tâche (ou archive un doc), `⌘Z` annule, `f` donne le focus aux filtres (Non lu / Lu / Tout, types).
-4. Mets une échéance à aujourd'hui sur une tâche : après 9 h, une notification arrive (système et centre). La cloche du rail affiche le nombre de non-lues ; `g n` ouvre le panneau, `Entrée` ouvre la tâche.
-5. Réglages → Notifications : Système / Dans Orbit / Muet, Ne pas déranger, notification de test.
-6. Splits : `⌘\` (ou `Ctrl-w v`) côte à côte, `⌘⇧\` (ou `Ctrl-w s`) en dessous, imbricables ; `⇧H/J/K/L` (ou `Ctrl-w h/j/k/l`) pour se déplacer.
-7. Mode vim : `:` ouvre la ligne de commande (`:e plan`, `:vs`, `:sp`, `:task Appeler Camille`, `:done`, `:q`, `:set theme=light`, Tab pour compléter, ↑/↓ pour l'historique) ; `gg` / `G` et `Ctrl-d` / `Ctrl-u` dans les listes.
+1. `/` opens search in the active split. Type (results follow your typing, accent-insensitive); `"…"` searches for an exact phrase; filter by type or by tag (at least one / all).
+2. `↓` moves to the results, `l` opens the content preview, `h` closes it, `Enter` opens.
+3. Home: the feed of open work, with a dot for what is unread. `e` completes a task (or archives a doc), `⌘Z` undoes, `f` focuses the filters (Unread / Read / All, types).
+4. Set a task's due date to today: after 9 am, a notification arrives (system and center). The rail's bell shows the number of unread items; `g n` opens the panel, `Enter` opens the task.
+5. Settings → Notifications: System / In Orbit / Muted, Do not disturb, test notification.
+6. Splits: `⌘\` (or `Ctrl-w v`) side by side, `⌘⇧\` (or `Ctrl-w s`) below, nestable; `⇧H/J/K/L` (or `Ctrl-w h/j/k/l`) to move around.
+7. Vim mode: `:` opens the command line (`:e plan`, `:vs`, `:sp`, `:task Call Camille`, `:done`, `:q`, `:set theme=light`, Tab to complete, ↑/↓ for history); `gg` / `G` and `Ctrl-d` / `Ctrl-u` in lists.
 
-Livré :
+Shipped:
 
-- `orbit-search` (tantivy) et bench reproductible : `cargo bench -p orbit-search`, **p95 = 4 ms sur 50 000 blocks** (budget 50 ms) (ADR 0011).
-- Indexation incrémentale par triggers SQL, qui couvre l'app, la synchro des coffres et le serveur MCP.
-- Home actionnable avec lu / non lu, mise à jour optimiste et annulation ; centre de notifications et rappels d'échéance (ADR 0012).
+- `orbit-search` (tantivy) and a reproducible benchmark: `cargo bench -p orbit-search`, **p95 = 4 ms on 50,000 blocks** (budget 50 ms) (ADR 0011).
+- Incremental indexing through SQL triggers, covering the app, vault sync and the MCP server.
+- Actionable Home with read / unread, optimistic updates and undo; notification center and due-date reminders (ADR 0012).
 
-## Phase 2 — Docs, tâches, @mentions, coffres Markdown
+## Phase 2 — Docs, tasks, @mentions, Markdown vaults
 
-Démo (`pnpm dev`) :
+Demo (`pnpm dev`):
 
-1. `g d`, puis `c` : nouveau doc. Écris ; `/` ouvre le menu de blocs (titres, listes, checklist, citation, code, tableau, séparateur). L'enregistrement est automatique.
-2. Tape `@` puis le début d'un titre : la mention devient une pill. Survole-la pour l'aperçu ; elle suit en direct le titre et le statut de sa cible.
-3. Ouvre la tâche mentionnée : le doc apparaît dans « Références », avec sa phrase. Change le statut (menu Statut) : la pill du doc change aussi.
-4. Tâches : statut, priorité, échéance, tags. `g t` affiche la liste groupée par statut ; `v` bascule en kanban (`h`/`l` changent de colonne, `j`/`k` de carte, `⇧←`/`⇧→` déplacent la carte, ou glisser-déposer).
-5. Tags colorés : bouton Tags sur n'importe quel block, création à la volée.
-6. Docs → « Coffres Markdown » → `+` : choisis ton dossier Obsidian. Les notes apparaissent ; les `[[wikiliens]]` deviennent des backlinks. Une modification faite dans Obsidian apparaît dans Orbit, et une modification faite dans Orbit réécrit le fichier.
-7. `⌘K` → « Importer un fichier Markdown » / « Exporter en Markdown ».
+1. `g d`, then `c`: new doc. Write; `/` opens the block menu (headings, lists, checklist, quote, code, table, divider). Saving is automatic.
+2. Type `@` then the start of a title: the mention becomes a pill. Hover it for the preview; it follows its target's title and status live.
+3. Open the mentioned task: the doc appears in "References", with its sentence. Change the status (Status menu): the doc's pill changes too.
+4. Tasks: status, priority, due date, tags. `g t` shows the list grouped by status; `v` switches to kanban (`h`/`l` change column, `j`/`k` card, `⇧←`/`⇧→` move the card, or drag and drop).
+5. Colored tags: Tags button on any block, created on the fly.
+6. Docs → "Markdown vaults" → `+`: choose your Obsidian folder. The notes appear; `[[wikilinks]]` become backlinks. A change made in Obsidian shows up in Orbit, and a change made in Orbit rewrites the file.
+7. `⌘K` → "Import a Markdown file" / "Export as Markdown".
 
-Livré :
+Shipped:
 
-- Éditeur Tiptap + Loro, sauvegarde automatique sans écriture à l'ouverture, `Esc` pour quitter l'éditeur (ADR 0007).
-- Mentions vivantes, liens remplacés dans la même transaction que le contenu, panneau Références (ADR 0008).
-- Coffres Markdown avec watcher, écriture atomique, conflits détectés (ADR 0009).
-- Recherche insensible aux accents, listes jusqu'à 10 000 blocks, erreurs de démarrage affichées (audit).
-- Notes de coffre avec frontmatter, callouts, embeds, maths… ouvertes en lecture seule (Orbit ne les réécrit jamais de façon approximative) ; date du fichier vérifiée avant chaque écriture.
+- Tiptap + Loro editor, autosave with no write on open, `Esc` to leave the editor (ADR 0007).
+- Live mentions, links replaced in the same transaction as the content, References panel (ADR 0008).
+- Markdown vaults with a watcher, atomic writes, detected conflicts (ADR 0009).
+- Accent-insensitive search, lists up to 10,000 blocks, startup errors displayed (audit).
+- Vault notes with frontmatter, callouts, embeds, math… opened read-only (Orbit never rewrites them approximately); file date checked before every write.
 
-### En plus : Réglages et serveur MCP
+### Also: Settings and MCP server
 
-8. `⌘,` ouvre les Réglages : thème (système possible), raccourcis (Modifier → tape la combinaison ; conflits refusés), coffres, Données.
-9. Réglages → Claude (MCP) : copie la commande `claude mcp add …` dans un terminal. Claude peut alors chercher, lire, créer et mettre à jour tes tâches et docs ; les changements apparaissent dans Orbit en quelques secondes.
+8. `⌘,` opens Settings: theme (system possible), shortcuts (Edit → type the combination; conflicts refused), vaults, Data.
+9. Settings → Claude (MCP): copy the `claude mcp add …` command into a terminal. Claude can then search, read, create and update your tasks and docs; changes appear in Orbit within a few seconds.
 
-## Phase 1 — Shell keyboard-first
+## Phase 1 — Keyboard-first shell
 
-Démo (`pnpm dev`) :
+Demo (`pnpm dev`):
 
-1. `⌘K` → « Créer des données de démo » (en dev) remplit le workspace.
-2. Rail d'icônes à gauche, sidebar du module (récents, bouton Nouveau), liste groupée par temps et aperçu.
-3. `g h` / `g m` / `g d` / `g t` changent de module ; `j`/`k` naviguent ; `Entrée` ouvre ; `⇧Entrée` ouvre dans un nouveau split.
-4. `⌘\` crée un split, `⇧H` / `⇧L` changent de split, `⌥[` / `⌥]` reculent et avancent dans l'historique du split, `⇧Esc` maximise, `⌘Esc` ferme. La disposition est conservée au redémarrage.
-5. `⌘K` ouvre la palette : recherche floue dans les commandes et par titre dans tous les blocks.
-6. `c` crée un doc ou une tâche selon le module, `?` affiche tous les raccourcis.
+1. `⌘K` → "Create demo data" (in dev) fills the workspace.
+2. Icon rail on the left, module sidebar (recents, New button), list grouped by time and preview.
+3. `g h` / `g m` / `g d` / `g t` switch module; `j`/`k` navigate; `Enter` opens; `⇧Enter` opens in a new split.
+4. `⌘\` creates a split, `⇧H` / `⇧L` switch split, `⌥[` / `⌥]` go back and forward in the split's history, `⇧Esc` maximizes, `⌘Esc` closes. The layout is kept across restarts.
+5. `⌘K` opens the palette: fuzzy search in commands and by title across all blocks.
+6. `c` creates a doc or a task depending on the module, `?` shows all shortcuts.
 
-Livré :
+Shipped:
 
-- Registre de raccourcis (séquences, suspension dans les champs et dialogues), palette, aide générée (ADR 0005).
-- Modèle de splits pur et persistant (ADR 0006).
-- Commandes `list_blocks`, `search_blocks`, `get_block`, `create_block`.
-- Couleurs par type de block (contraste vérifié), icônes Lucide, barre de titre intégrée sur macOS.
-- Test de parcours clavier de bout en bout.
+- Shortcut registry (sequences, suspension in fields and dialogs), palette, generated help (ADR 0005).
+- Pure and persistent split model (ADR 0006).
+- Commands `list_blocks`, `search_blocks`, `get_block`, `create_block`.
+- Colors per block type (contrast verified), Lucide icons, integrated title bar on macOS.
+- End-to-end keyboard walkthrough test.
 
-## Phase 0 — Fondations
+## Phase 0 — Foundations
 
-Démo :
+Demo:
 
-1. `pnpm install && pnpm dev` ouvre la fenêtre Orbit : sidebar (modules avec raccourcis à venir), liste virtualisée de 10 000 éléments, panneau de détail.
-2. Dans la liste : `j`/`k` ou flèches pour naviguer, `Home`/`End`, `Entrée` ouvre un dialogue (`Esc` le ferme et rend le focus à la liste).
-3. Le bouton **Actions** ouvre un menu clavier avec raccourcis affichés à droite.
-4. L'onglet **Workspace** affiche le résultat de la commande typée `workspace_stats`, lue dans `orbit.db` (SQLite WAL, migrations appliquées au démarrage).
-5. Le bouton **Thème** en bas de la sidebar bascule clair/sombre ; le choix est conservé au redémarrage.
+1. `pnpm install && pnpm dev` opens the Orbit window: sidebar (modules with upcoming shortcuts), a virtualized list of 10,000 items, detail panel.
+2. In the list: `j`/`k` or arrows to navigate, `Home`/`End`, `Enter` opens a dialog (`Esc` closes it and returns focus to the list).
+3. The **Actions** button opens a keyboard menu with shortcuts shown on the right.
+4. The **Workspace** tab shows the result of the typed command `workspace_stats`, read from `orbit.db` (SQLite WAL, migrations applied at startup).
+5. The **Theme** button at the bottom of the sidebar toggles light/dark; the choice is kept across restarts.
 
-Livré :
+Shipped:
 
-- Workspace Cargo (8 crates) + pnpm, CI GitHub Actions 3 OS (lint, tests, `tauri build`, smoke launch Linux).
-- `orbit-core` : `Block`, `Link`, `Tag`, `Property` + ports ; `orbit-store` : adapter SQLite.
-- IPC typé tauri-specta, bindings vérifiés en CI.
-- Thème tokens clair/sombre, composants `List`, `Kbd`, `Pill`, `Tabs`, `Menu`, `Dialog`.
-- ADR 0001 à 0004.
+- Cargo workspace (8 crates) + pnpm, GitHub Actions CI on 3 OSes (lint, tests, `tauri build`, Linux smoke launch).
+- `orbit-core`: `Block`, `Link`, `Tag`, `Property` + ports; `orbit-store`: SQLite adapter.
+- Typed IPC with tauri-specta, bindings verified in CI.
+- Light/dark token theme, `List`, `Kbd`, `Pill`, `Tabs`, `Menu`, `Dialog` components.
+- ADRs 0001 to 0004.

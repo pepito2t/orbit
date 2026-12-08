@@ -1,24 +1,24 @@
-# 0006 — Splits et navigation
+# 0006 — Splits and navigation
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
-## Contexte
+## Context
 
-Plusieurs panneaux côte à côte, chacun avec son propre historique, sans perdre le focus clavier.
+Several panes side by side, each with its own history, without losing keyboard focus.
 
-## Décision
+## Decision
 
-- **Modèle pur** (`app/layout.ts`) : `Layout { panes, focused, maximized }`, chaque `Pane` a un historique de `Route` (`module` ou `block`). Toutes les opérations (naviguer, retour, suivant, ouvrir dans un nouveau split, fermer, focus, maximiser) sont des fonctions pures testées.
-- **Store Solid** avec `reconcile` par `id` de pane : un pane garde son composant (et son état) quand les autres changent.
-- **Limites** : 6 splits maximum (au-delà, le dernier est réutilisé), 50 entrées d'historique par pane, jamais 0 pane.
-- **Persistance** en `localStorage`, validée au chargement : tout ce qui est mal formé est écarté plutôt que de faire échouer l'app. Un block supprimé affiche « Ce block n'existe plus ».
-- **Arbre de splits** (mis à jour Phase 4) : `Layout.tree` décrit l'agencement. Les feuilles désignent les panes ; un split est « row » (côte à côte, `:vs`) ou « column » (empilé, `:sp`) et partage l'espace à parts égales. Découper dans le même sens qu'un split parent ajoute un frère plutôt qu'un niveau, comme vim. Fermer un pane remplace un split à un seul enfant par cet enfant.
-- **Focus directionnel** : `⇧H/J/K/L` et `Ctrl-w h/j/k/l` vont au pane le plus proche dans cette direction, calculé sur la géométrie de l'arbre. Jusqu'à 6 panes.
-- Un layout sauvegardé sans arbre, ou avec un arbre incohérent, est remis en une rangée côte à côte.
-- Pas encore de redimensionnement à la souris : les parts restent égales.
-- **Focus** : chaque pane désigne son élément principal (`data-autofocus`). Il reçoit le focus quand le pane devient actif ou change de route, et quand son contenu finit de charger si rien d'autre n'a le focus. Un dialogue dont l'élément d'origine a disparu rend le focus au pane actif (événement `orbit:restore-focus`).
+- **Pure model** (`app/layout.ts`): `Layout { panes, focused, maximized }`, each `Pane` has a `Route` history (`module` or `block`). All operations (navigate, back, forward, open in a new split, close, focus, maximize) are tested pure functions.
+- **Solid store** with `reconcile` by pane `id`: a pane keeps its component (and its state) when the others change.
+- **Limits**: 6 splits maximum (beyond that, the last one is reused), 50 history entries per pane, never 0 panes.
+- **Persistence** in `localStorage`, validated on load: anything malformed is discarded rather than making the app fail. A deleted block shows "This block no longer exists."
+- **Split tree** (updated in Phase 4): `Layout.tree` describes the arrangement. Leaves designate panes; a split is "row" (side by side, `:vs`) or "column" (stacked, `:sp`) and shares the space equally. Splitting in the same direction as a parent split adds a sibling rather than a level, like vim. Closing a pane replaces a split with a single child by that child.
+- **Directional focus**: `⇧H/J/K/L` and `Ctrl-w h/j/k/l` go to the nearest pane in that direction, computed from the tree geometry. Up to 6 panes.
+- A saved layout without a tree, or with an inconsistent tree, is reset to a single side-by-side row.
+- No mouse resizing yet: the shares stay equal.
+- **Focus**: each pane designates its main element (`data-autofocus`). It receives focus when the pane becomes active or changes route, and when its content finishes loading if nothing else has focus. A dialog whose originating element has disappeared returns focus to the active pane (`orbit:restore-focus` event).
 
-## Conséquences
+## Consequences
 
-- Un test de parcours (`App.test.tsx`) vérifie l'élément focalisé après chaque étape clavier.
+- A walkthrough test (`App.test.tsx`) checks the focused element after each keyboard step.

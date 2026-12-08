@@ -240,7 +240,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-sync` | Multi-device sync, client side |
 | `orbit-server` | Sync server: GitHub sign-in, sessions, record log |
 
-Design documents (in French): the spec in [`docs/SPEC.md`](docs/SPEC.md), decisions in [`docs/adr/`](docs/adr), what each phase shipped in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), and how to release in [`docs/RELEASING.md`](docs/RELEASING.md).
+Design documents: the spec in [`docs/SPEC.md`](docs/SPEC.md), decisions in [`docs/adr/`](docs/adr), what each phase shipped in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), and how to release in [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Contributing
 

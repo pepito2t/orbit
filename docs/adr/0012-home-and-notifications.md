@@ -1,23 +1,23 @@
-# 0012 — Home actionnable et notifications
+# 0012 — Actionable Home and notifications
 
-- Statut : accepté
-- Date : 2026-12-07
+- Status: accepted
+- Date: 2026-12-07
 
 ## Home
 
-- **Lu / non lu**, par appareil : `block_reads` garde l'heure de la dernière ouverture. Un block jamais ouvert, ou modifié depuis, est non lu.
-- Le fil montre le travail ouvert (ni archivé, ni tâche fermée), groupé par temps.
-- `e` termine une tâche ou archive le reste. L'UI l'applique tout de suite (optimiste) puis l'écrit, et revient en arrière avec un message si l'écriture échoue.
-- **Annulation** : une pile en mémoire (20 actions) des opérations inverses. `⌘Z` hors champ de texte, puisque l'éditeur et les champs gardent leur propre annulation.
+- **Read / unread**, per device: `block_reads` keeps the time of the last opening. A block never opened, or modified since, is unread.
+- The feed shows open work (neither archived nor a closed task), grouped by time.
+- `e` completes a task or archives anything else. The UI applies it immediately (optimistic) then writes it, and rolls back with a message if the write fails.
+- **Undo**: an in-memory stack (20 actions) of inverse operations. `⌘Z` outside a text field, since the editor and fields keep their own undo.
 
 ## Notifications
 
-- **Une table** `notifications` avec une clé de déduplication (`task_due:<tâche>:<date>`) : une échéance n'est annoncée qu'une fois, même après redémarrage.
-- **Règles par source** (Système / Dans Orbit / Muet) et Ne pas déranger, stockées dans `app_settings` côté Rust, qui décide seul d'afficher une notification système (plugin Tauri `notification`, permission demandée au premier envoi).
-- **Échéances** : vérifiées par l'UI chaque minute et après chaque modification, en heure locale. Le jour J à partir de 9 h, tout de suite si l'échéance est dépassée. Les rappels ne tournent que pendant que l'app est ouverte.
-- Le compteur de non-lus et le panneau (`g n`) ont leur propre signal de rafraîchissement, pour ne pas recharger toute l'UI.
-- Les sources suivantes (mail Signal, événements de calendrier, forges, agents) s'ajoutent à la même table et aux mêmes règles.
+- **One table** `notifications` with a deduplication key (`task_due:<task>:<date>`): a due date is announced only once, even after a restart.
+- **Per-source rules** (System / In Orbit / Muted) and Do not disturb, stored in `app_settings` on the Rust side, which alone decides whether to show a system notification (Tauri `notification` plugin, permission requested on first send).
+- **Due dates**: checked by the UI every minute and after each modification, in local time. On the day from 9 am, immediately if the due date has passed. Reminders only run while the app is open.
+- The unread counter and the panel (`g n`) have their own refresh signal, so as not to reload the whole UI.
+- The following sources (Signal mail, calendar events, forges, agents) are added to the same table and the same rules.
 
-## Dépendances ajoutées
+## Added dependencies
 
-`tantivy` (imposé par la spec), `tauri-plugin-notification` (officiel). Sur Linux, ce plugin passe par D-Bus (`zbus`), dont trois crates sont signalées « non maintenues » par RustSec : aucune vulnérabilité connue. À surveiller.
+`tantivy` (imposed by the spec), `tauri-plugin-notification` (official). On Linux, this plugin goes through D-Bus (`zbus`), three of whose crates are flagged "unmaintained" by RustSec: no known vulnerability. To be watched.

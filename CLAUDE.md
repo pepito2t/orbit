@@ -1,24 +1,25 @@
 # Orbit
 
-Workspace desktop keyboard-first. Spec complète : `docs/SPEC.md`. Décisions : `docs/adr/`.
+Keyboard-first desktop workspace. Full spec: `docs/SPEC.md`. Decisions: `docs/adr/`.
 
-## Règles projet
+## Project rules
 
-- Travail phase par phase (SPEC §5). En fin de phase : tests verts, clippy propre, CI verte, démo dans `docs/CHANGELOG.md`, README à jour, puis arrêt et attente de validation.
-- Ne jamais lire ni copier le code source de Macro (AGPLv3). Aucun nom, logo, asset ou texte de Macro.
-- Stack imposée (SPEC §2). Si un choix bloque, s'arrêter et proposer une alternative argumentée.
-- Architecture hexagonale : `orbit-core` sans I/O ; les adapters implémentent les traits de `orbit-core::ports`.
-- Pas de `unwrap()`/`expect()` hors tests. `thiserror` dans les crates, `anyhow` dans l'app, logs via `tracing`.
-- Toutes les couleurs via variables CSS (`apps/desktop/src/theme/tokens.css`). Aucune couleur en dur dans les composants.
-- Plus de 2 nouvelles dépendances pour une fonctionnalité : les justifier (PR + ADR si structurant).
-- Une ADR (`docs/adr/NNNN-titre.md`) par décision structurante.
+- Work phase by phase (SPEC §5). At the end of a phase: green tests, clean clippy, green CI, demo in `docs/CHANGELOG.md`, README up to date, then stop and wait for validation.
+- Never read or copy Macro's source code (AGPLv3). No Macro name, logo, asset or text.
+- Mandated stack (SPEC §2). If a choice blocks, stop and propose a reasoned alternative.
+- Hexagonal architecture: `orbit-core` without I/O; adapters implement the traits of `orbit-core::ports`.
+- No `unwrap()`/`expect()` outside tests. `thiserror` in crates, `anyhow` in the app, logs via `tracing`.
+- All colors via CSS variables (`apps/desktop/src/theme/tokens.css`). No hard-coded color in components.
+- More than 2 new dependencies for a feature: justify them (PR + ADR if structural).
+- One ADR (`docs/adr/NNNN-title.md`) per structural decision.
+- Everything in the repository is written in English: code, comments, docs, ADRs, changelog, commit messages, issues and PRs. The app UI is English by default and translated through `t()`; French lives only in `apps/desktop/src/i18n`.
 
-## Commentaires
+## Comments
 
-- Rust non trivial (lifetimes, async, ownership, traits génériques) : commentaire pédagogique court, une à deux lignes.
-- Ailleurs : zéro commentaire, sauf un WHY non évident.
+- Non-trivial Rust (lifetimes, async, ownership, generic traits): short pedagogical comment, one or two lines.
+- Elsewhere: zero comments, except a non-obvious WHY.
 
-## Commandes
+## Commands
 
 ```bash
 pnpm install
