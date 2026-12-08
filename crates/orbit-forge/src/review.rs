@@ -161,20 +161,10 @@ pub(crate) fn github_event(verdict: Verdict) -> &'static str {
     }
 }
 
-/// GitLab's line code: the SHA-1 of the file path, then the old and new line counters.
-fn gitlab_line_code(path: &str, line: DiffLine) -> String {
-    format!(
-        "{}_{}_{}",
-        sha1_smol::Sha1::from(path).digest(),
-        line.old,
-        line.new
-    )
-}
-
-/// GitLab wants `type` only on changed lines: `new` for added, `old` for removed.
-fn gitlab_range_end(path: &str, line: DiffLine) -> Value {
+/// GitLab wants `type` only on changed lines: `new` for added, `old` for removed. Its
+/// `line_code` is optional and left out: the line numbers say the same.
+fn gitlab_range_end(line: DiffLine) -> Value {
     let mut end = json!({
-        "line_code": gitlab_line_code(path, line),
         "old_line": line.old_line(),
         "new_line": line.new_line(),
     });
@@ -205,8 +195,8 @@ pub(crate) fn gitlab_position(draft: &DraftComment, refs: &DiffRefs) -> Value {
     }
     if let Some(start) = draft.start.filter(|start| *start != draft.end) {
         position["line_range"] = json!({
-            "start": gitlab_range_end(&draft.path, start),
-            "end": gitlab_range_end(&draft.path, draft.end),
+            "start": gitlab_range_end(start),
+            "end": gitlab_range_end(draft.end),
         });
     }
     position
@@ -308,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn gitlab_ranges_name_their_ends_by_line_code() {
+    fn gitlab_ranges_type_only_changed_ends() {
         let renamed = DraftComment {
             old_path: Some("src/old.rs".into()),
             ..draft(Some(CONTEXT), ADDED)
@@ -316,13 +306,11 @@ mod tests {
         let position = gitlab_position(&renamed, &refs());
         assert_eq!(position["old_path"], "src/old.rs");
         assert_eq!(position["new_path"], "src/sync.rs");
-        let path_sha = sha1_smol::Sha1::from("src/sync.rs").digest().to_string();
-        assert_eq!(path_sha.len(), 40);
         assert_eq!(
             position["line_range"],
             json!({
-                "start": { "line_code": format!("{path_sha}_10_12"), "old_line": 10, "new_line": 12 },
-                "end": { "line_code": format!("{path_sha}_12_14"), "type": "new", "old_line": null, "new_line": 14 },
+                "start": { "old_line": 10, "new_line": 12 },
+                "end": { "type": "new", "old_line": null, "new_line": 14 },
             })
         );
     }

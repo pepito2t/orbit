@@ -13,7 +13,7 @@ Forges showed a pull request's state and took a general comment (GitHub only), b
 - **One diff viewer**: the review reuses `GitDiff`. It gained a line-number gutter, content under a line (threads, drafts, the comment box), `J` / `K` to jump between hunks, and a line range with `v` when it is not staging. Staging keys exist only when staging is possible, so other keys reach the review. A forge patch is hunks only: a synthetic `diff --git` header makes `orbit_git::parse_diff` read it, so forge and local diffs share one parser and one `DiffView`.
 - **Line numbers**: every `LineView` carries both running counters (`old_line`, `new_line`), as GitLab counts them. An added line has a real new number and the next old one, and only the sides a line exists on are shown. The UI sends the line back as it got it, and `orbit-forge` maps it:
   - GitHub: `line` + `side` (`RIGHT` for added and unchanged lines, `LEFT` for removed), plus `start_line` / `start_side` for a range.
-  - GitLab: `position` with the diff refs, `new_line` for added, `old_line` for removed, both for unchanged, and for a range `line_range` with `line_code` (the SHA-1 of the path, then both counters). SHA-1 comes from `sha1_smol`, already in the tree through `uuid`.
+  - GitLab: `position` with the diff refs, `new_line` for added, `old_line` for removed, both for unchanged, and for a range `line_range` whose ends carry their line numbers, with `type` (`new` / `old`) on changed lines only. The optional `line_code` is left out.
 - **Pinned to what was read**: the review is loaded with its diff refs (GitHub: base and head SHA; GitLab: `diff_refs`). Submitting sends them back (GitHub `commit_id`, GitLab `position` SHAs and the approval `sha`), so comments land on the lines the user saw even after a push.
 - **Drafts** stay on the device (localStorage, per pull request) until the review is sent: they survive a restart and need no migration. Viewed files are local too, keyed by the head SHA, so a new push shows every file again.
 - **Submit**:
@@ -29,4 +29,4 @@ Forges showed a pull request's state and took a general comment (GitHub only), b
 - Viewed state is not synced with the forge (GitHub's `markFileAsViewed`), and drafts are not GitHub pending reviews.
 - GitLab threads carry no "outdated" flag: they show on the line of their latest position.
 - A comment thread over 100 comments shows its first 100.
-- Not checked against the live APIs, and the payload shapes (notably GitLab's `line_range` `type` and `line_code` for unchanged lines) come from the API references as known when writing, not re-read for this change: the tests run against local fakes of those shapes.
+- Not checked against the live APIs: the payload shapes follow the GitHub and GitLab API references, and the tests run against local fakes of them.
