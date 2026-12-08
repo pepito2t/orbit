@@ -443,11 +443,11 @@ mod tests {
             }
         };
         assert_eq!(
-            block_at("Plan (conflict).md").await,
+            block_at("Plan.md").await,
             synced,
-            "first path in order wins"
+            "the shortest path keeps the id"
         );
-        assert_ne!(block_at("Plan.md").await, synced);
+        assert_ne!(block_at("Plan (conflict).md").await, synced);
         assert_eq!(block_at("Idea.md").await, fresh);
         assert_ne!(block_at("Stray.md").await, task.id, "never binds a task");
         assert_eq!(
@@ -543,6 +543,52 @@ mod tests {
         assert_eq!(
             store.docs().get(plan.id).await.unwrap().unwrap().markdown,
             "New"
+        );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn the_same_name_created_on_two_devices_keeps_each_doc() {
+        let root = temp_dir("same-name");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let folder = PathBuf::from(&notes.path);
+        let ours = create_doc(&store, "Ideas", "Mine", &[]).await.unwrap();
+        let tag = orbit_core::Tag::new("Perso", "#e66b5b").unwrap();
+        store.tags().insert(&tag).await.unwrap();
+        store.tags().attach(ours.id, tag.id).await.unwrap();
+        // Sync: the other device's "Ideas" took the path, ours came back as a conflict copy.
+        let theirs = Uuid::now_v7();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(
+            folder.join("Ideas.md"),
+            format!("---\norbit-id: {theirs}\n---\n\nTheirs"),
+        )
+        .unwrap();
+        std::fs::write(
+            folder.join("Ideas (conflict).md"),
+            format!("---\norbit-id: {}\n---\n\nMine", ours.id),
+        )
+        .unwrap();
+        assert!(sync_vault(&store, &notes).await.unwrap());
+        let path_of = |id: Uuid| {
+            let store = store.clone();
+            async move {
+                store
+                    .vaults()
+                    .file_of_block(id)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .rel_path
+            }
+        };
+        assert_eq!(path_of(ours.id).await, "Ideas (conflict).md");
+        assert_eq!(path_of(theirs).await, "Ideas.md");
+        assert_eq!(store.tags().tags_of(ours.id).await.unwrap().len(), 1);
+        assert_eq!(
+            store.docs().get(theirs).await.unwrap().unwrap().markdown,
+            "Theirs"
         );
         std::fs::remove_dir_all(root).ok();
     }

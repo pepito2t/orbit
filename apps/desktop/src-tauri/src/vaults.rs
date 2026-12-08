@@ -100,9 +100,22 @@ fn pair_moves<'a>(
         .collect()
 }
 
-/// New notes-folder files whose `orbit-id` they may keep, by path: the id of a file that
-/// vanished in this pass (a move), of a doc not yet bound to a file, or of no block here yet.
-/// A second file with the same id (a copy, a sync conflict copy) becomes a new doc.
+/// Whether a file may take block `id`: no block here yet, or a doc not bound to any file.
+async fn id_is_free(store: &Store, id: Uuid) -> anyhow::Result<bool> {
+    Ok(match store.blocks().get(id).await? {
+        None => true,
+        Some(block) => {
+            block.kind == BlockKind::Doc && store.vaults().file_of_block(id).await?.is_none()
+        }
+    })
+}
+
+/// Notes-folder files that take the block their `orbit-id` names, by path.
+/// - A new file takes the id of a file that vanished in this pass (a move), of a doc not yet
+///   bound to a file, or of no block here. Among new files with the same id, the shortest path
+///   wins; the others (a Finder copy, a sync conflict copy) become new docs.
+/// - A known file now carrying another doc's id (the same name written on two devices) becomes
+///   that doc when its old doc's id turned up in a new file of this pass (its conflict copy).
 async fn claimed_ids(
     store: &Store,
     changed: &[(ScannedFile, Option<Uuid>, String)],
@@ -110,24 +123,40 @@ async fn claimed_ids(
     removed: &[&VaultFile],
 ) -> anyhow::Result<HashMap<String, Uuid>> {
     let mut claimed: HashMap<String, Uuid> = HashMap::new();
-    for (file, id, _) in changed {
-        let Some(id) = *id else { continue };
-        if known.contains_key(&file.rel_path) || claimed.values().any(|taken| *taken == id) {
+    let with_ids: Vec<(&str, Uuid)> = changed
+        .iter()
+        .filter_map(|(file, id, _)| Some((file.rel_path.as_str(), (*id)?)))
+        .collect();
+    let mut new: Vec<(&str, Uuid)> = with_ids
+        .iter()
+        .copied()
+        .filter(|(path, _)| !known.contains_key(*path))
+        .collect();
+    new.sort_by_key(|(path, _)| (path.len(), *path));
+
+    for (path, id) in &with_ids {
+        let Some(bound) = known.get(*path) else {
+            continue;
+        };
+        if *id == bound.block_id || claimed.values().any(|taken| taken == id) {
             continue;
         }
-        let free = if removed.iter().any(|old| old.block_id == id) {
-            true
-        } else {
-            match store.blocks().get(id).await? {
-                None => true,
-                Some(block) => {
-                    block.kind == BlockKind::Doc
-                        && store.vaults().file_of_block(id).await?.is_none()
-                }
+        let copy = new.iter().find(|(new_path, new_id)| {
+            *new_id == bound.block_id && !claimed.contains_key(*new_path)
+        });
+        if let Some((copy_path, _)) = copy {
+            if id_is_free(store, *id).await? {
+                claimed.insert((*path).to_owned(), *id);
+                claimed.insert((*copy_path).to_owned(), bound.block_id);
             }
-        };
-        if free {
-            claimed.insert(file.rel_path.clone(), id);
+        }
+    }
+    for (path, id) in new {
+        if claimed.contains_key(path) || claimed.values().any(|taken| *taken == id) {
+            continue;
+        }
+        if removed.iter().any(|old| old.block_id == id) || id_is_free(store, id).await? {
+            claimed.insert(path.to_owned(), id);
         }
     }
     Ok(claimed)
@@ -216,9 +245,17 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
 
     let mut added_any = false;
     let mut updated = Vec::new();
+    let mut changed = changed;
+    // A doc moving off a known path frees that path before another doc takes it.
+    changed.sort_by_key(|(file, _, _)| {
+        !(ids.contains_key(&file.rel_path) && !known.contains_key(&file.rel_path))
+    });
     for (scanned_file, _, text) in changed {
         let modified = time_from_ms(scanned_file.modified_ms);
-        let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
+        let block_id = if let Some(file) = known
+            .get(&scanned_file.rel_path)
+            .filter(|_| !ids.contains_key(&scanned_file.rel_path))
+        {
             store.blocks().touch(file.block_id, modified).await?;
             file.block_id
         } else if let Some(&id) = ids.get(&scanned_file.rel_path) {
@@ -344,7 +381,14 @@ async fn set_up_notes_folder(app: &AppHandle, store: &Store) {
     };
     match crate::notes::migrate(store, &notes, &files_root).await {
         Ok(0) => {}
-        Ok(written) => tracing::info!(written, "docs written to the notes folder"),
+        Ok(written) => {
+            tracing::info!(written, "docs written to the notes folder");
+            // An open doc reloads as its file.
+            mark_seen(store).await;
+            if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
+                tracing::warn!(%error, "cannot notify the UI");
+            }
+        }
         Err(error) => tracing::error!(?error, "docs not written to the notes folder"),
     }
 }

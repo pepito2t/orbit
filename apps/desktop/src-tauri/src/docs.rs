@@ -229,8 +229,8 @@ pub(crate) async fn write_doc(
         Some(mut location) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
-            let expected = expected_modified_ms
-                .ok_or_else(|| CommandError::invalid("date du fichier manquante"))?;
+            // No time: the editor loaded this doc before it became a file (first launch).
+            let expected = expected_modified_ms.ok_or(CommandError::Conflict)?;
             if modified_ms(&location.path)? as f64 != expected {
                 return Err(CommandError::Conflict);
             }

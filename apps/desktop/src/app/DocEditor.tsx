@@ -88,11 +88,11 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
    * Shows a vault note; locks it if saving would not give back exactly the same file. A note of
    * the notes folder only locks if saving would lose text.
    */
-  const showVaultText = (markdown: string, modifiedMs: number | null) => {
+  const showVaultText = (markdown: string, modifiedMs: number | null, notes: boolean) => {
     if (!editor) return;
     editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
     const rewritten = editor.getMarkdown();
-    const lossless = props.payload.vault?.notes
+    const lossless = notes
       ? keepsText(markdown, rewritten)
       : roundTripsExactly(markdown, rewritten);
     lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
@@ -111,7 +111,8 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   const showPayload = (payload: DocPayload_Serialize) => {
-    if (payload.vault) showVaultText(payload.markdown, payload.vault.modified_ms);
+    if (payload.vault)
+      showVaultText(payload.markdown, payload.vault.modified_ms, payload.vault.notes);
     else showOrbitText(payload.markdown, payload.version);
     setSaveState("reloaded");
   };
@@ -301,7 +302,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     });
     version = props.payload.version;
     if (vault) {
-      showVaultText(props.payload.markdown, vault.modified_ms);
+      showVaultText(props.payload.markdown, vault.modified_ms, vault.notes);
     } else if (!props.payload.snapshot) {
       // Markdown without a current snapshot (imported, or written by Claude) is recorded as an
       // edit on top of the previous history if any, so other devices merge it without duplicates.

@@ -182,15 +182,20 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
-                  <DocEditor
-                    blockId={current().block.id}
-                    payload={payload()}
-                    placeholder={
-                      current().block.kind === "task"
-                        ? t("Description… type @ to mention, / to insert")
-                        : undefined
-                    }
-                  />
+                  // A doc written to the notes folder while open switches editor mode: remount.
+                  <Show when={payload().vault ? "file" : "database"} keyed>
+                    {(_mode: string) => (
+                      <DocEditor
+                        blockId={current().block.id}
+                        payload={payload()}
+                        placeholder={
+                          current().block.kind === "task"
+                            ? t("Description… type @ to mention, / to insert")
+                            : undefined
+                        }
+                      />
+                    )}
+                  </Show>
                 )}
               </Show>
             </Show>
