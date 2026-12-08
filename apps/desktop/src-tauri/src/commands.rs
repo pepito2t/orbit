@@ -302,6 +302,12 @@ pub async fn set_archived(
     archived: bool,
 ) -> Result<(), CommandError> {
     workspace::set_archived(&store, id, archived).await?;
+    if !archived {
+        // A doc whose file was deleted was archived: restoring it writes the file again.
+        if let Err(error) = crate::notes::write_doc_file(&store, id, None).await {
+            tracing::warn!(doc = %id, ?error, "doc file not written");
+        }
+    }
     mark_seen(&store).await;
     Ok(())
 }

@@ -266,7 +266,7 @@ function NotesFolder(): JSX.Element {
       </Show>
       <p class="text-xs text-muted">
         {t(
-          "Every doc is a .md file in this folder: edit it in any editor, Orbit follows the changes. Task descriptions stay in the database.",
+          "Every doc is also a .md file in this folder: edit it in any editor, Orbit merges the changes and syncs them. Task descriptions stay in the database.",
         )}
       </p>
       <div>

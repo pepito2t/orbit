@@ -107,7 +107,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             <div class="flex items-center gap-2 text-xs text-muted">
               <BlockIcon kind={current().block.kind} size={14} />
               {KIND_META[current().block.kind].label}
-              <Show when={ready(doc)?.vault?.notes ? null : ready(doc)?.vault}>
+              <Show when={ready(doc)?.vault}>
                 {(vault) => (
                   <span class="flex items-center gap-1" title={vault().rel_path}>
                     · <FolderOpen size={12} /> {vault().vault_name}
@@ -182,20 +182,15 @@ export function BlockView(props: BlockViewProps): JSX.Element {
               </Show>
               <Show when={ready(doc)}>
                 {(payload) => (
-                  // A doc written to the notes folder while open switches editor mode: remount.
-                  <Show when={payload().vault ? "file" : "database"} keyed>
-                    {(_mode: string) => (
-                      <DocEditor
-                        blockId={current().block.id}
-                        payload={payload()}
-                        placeholder={
-                          current().block.kind === "task"
-                            ? t("Description… type @ to mention, / to insert")
-                            : undefined
-                        }
-                      />
-                    )}
-                  </Show>
+                  <DocEditor
+                    blockId={current().block.id}
+                    payload={payload()}
+                    placeholder={
+                      current().block.kind === "task"
+                        ? t("Description… type @ to mention, / to insert")
+                        : undefined
+                    }
+                  />
                 )}
               </Show>
             </Show>

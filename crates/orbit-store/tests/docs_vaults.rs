@@ -360,7 +360,7 @@ async fn a_task_reminder_keeps_its_time_of_day() {
 }
 
 #[tokio::test]
-async fn notes_folder_docs_are_not_vault_notes_and_stay_on_the_device() {
+async fn notes_folder_docs_are_orbit_docs_and_sync_as_blocks() {
     use orbit_store::workspace::summarize;
     let store = Store::in_memory().await.unwrap();
     let notes = Vault {
@@ -398,6 +398,13 @@ async fn notes_folder_docs_are_not_vault_notes_and_stay_on_the_device() {
         "mentioned as an orbit:// link, renamable"
     );
     assert!(store.docs().docs_without_file().await.unwrap().is_empty());
+    let pending = store.sync().changes(500).await.unwrap();
+    assert!(
+        pending
+            .iter()
+            .any(|c| c.entity == "block" && c.key == doc.id.to_string()),
+        "unlike vault notes, the block syncs"
+    );
 
     store
         .vaults()

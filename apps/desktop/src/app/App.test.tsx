@@ -85,7 +85,8 @@ beforeAll(() => {
             in_vault: false,
           }));
       case "get_doc":
-        return { snapshot: null, markdown: "", vault: null, version: null };
+        return { snapshot: null, markdown: "", vault: null, version: null, file_edit: null };
+      case "docs_to_render":
       case "list_backlinks":
       case "list_vaults":
       case "list_tags":

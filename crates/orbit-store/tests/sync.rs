@@ -287,28 +287,23 @@ async fn a_doc_edited_on_both_devices_keeps_both_edits() {
     for store in [&a, &b] {
         let content = store.docs().get(doc.id).await.unwrap().unwrap();
         assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
-        // The Markdown copy lags the merge: it is not written to a file anywhere yet.
+        // Markdown that came with a pull is rendered here again before any file is written.
+        let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
+        assert!(state.stale);
         assert!(store.docs().docs_without_file().await.unwrap().is_empty());
     }
 
-    let merged = b
-        .docs()
-        .get(doc.id)
+    // Rendering is local: nothing goes back to the server, so devices never echo renders.
+    b.docs()
+        .set_rendered(doc.id, "Le Plan de lancement", &[])
         .await
-        .unwrap()
-        .unwrap()
-        .snapshot
         .unwrap();
-    write_doc(&b, doc.id, merged, "Le Plan de lancement").await;
-    sync(&b, &mut server).await;
-    sync(&a, &mut server).await;
-    for store in [&a, &b] {
-        let ready = store.docs().docs_without_file().await.unwrap();
-        assert_eq!(
-            ready,
-            vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
-        );
-    }
+    assert!(b.sync().changes(500).await.unwrap().is_empty());
+    let ready = b.docs().docs_without_file().await.unwrap();
+    assert_eq!(
+        ready,
+        vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
+    );
 }
 
 #[tokio::test]

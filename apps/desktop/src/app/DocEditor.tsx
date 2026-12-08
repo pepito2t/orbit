@@ -1,14 +1,20 @@
 import { Editor, Extension } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
-import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
-import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
 import {
-  editorExtensions,
-  keepsText,
-  roundTripsExactly,
-  withLineEnding,
-} from "../editor/extensions";
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { commands, type DocPayload_Serialize } from "../bindings";
+import { editorExtensions, roundTripsExactly, withLineEnding } from "../editor/extensions";
 import { ATTACHMENT_PREFIX, insertFiles } from "../editor/image";
+import { collectMentions } from "../editor/mention";
+import { isLossy } from "../editor/render";
 import { SlashCommands } from "../editor/slash";
 import { t } from "../i18n";
 import { notifyDataChanged } from "./blocks";
@@ -18,7 +24,6 @@ import { mentionSuggestion, renderPill } from "./mention-suggestion";
 import { focusPaneElement, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
-const CONTEXT_MAX = 200;
 const smallButton =
   "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
@@ -28,23 +33,6 @@ interface DocEditorProps {
   blockId: string;
   payload: DocPayload_Serialize;
   placeholder?: string;
-}
-
-/** Each mention with the text of the paragraph it sits in, for the References panel. */
-export function collectMentions(editor: Editor): MentionInput[] {
-  const found = new Map<string, MentionInput>();
-  editor.state.doc.descendants((node, _pos, parent) => {
-    const id = node.type.name === "mention" ? (node.attrs.id as string | null) : null;
-    if (id && !found.has(id)) {
-      // Mentions are atoms with no text of their own: render them by their label.
-      const text = parent
-        ? parent.textBetween(0, parent.content.size, " ", (leaf) => String(leaf.attrs.label ?? ""))
-        : "";
-      const context = text.trim().slice(0, CONTEXT_MAX);
-      found.set(id, { target: id, context });
-    }
-  });
-  return [...found.values()];
 }
 
 /** Esc leaves the editor for the page title, so the keyboard shortcuts work again. */
@@ -80,21 +68,29 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   const [readOnly, setReadOnly] = createSignal(false);
   /** Text written elsewhere while this editor holds unsaved edits: the user picks one. */
   const [conflict, setConflict] = createSignal<DocPayload_Serialize | null>(null);
+  /** The doc's file was edited elsewhere with text Orbit would lose: it is not merged. */
+  const lossyFileEdit = createMemo(() => {
+    const edit = props.payload.file_edit;
+    return edit !== null && isLossy(edit);
+  });
+  const keepOrbitVersion = async () => {
+    try {
+      await commands.keepOrbitVersion(props.blockId);
+      notifyDataChanged();
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't write the file.")), "error");
+    }
+  };
 
   const versionOf = (payload: DocPayload_Serialize) =>
     payload.vault ? payload.vault.modified_ms : payload.version;
 
-  /**
-   * Shows a vault note; locks it if saving would not give back exactly the same file. A note of
-   * the notes folder only locks if saving would lose text.
-   */
-  const showVaultText = (markdown: string, modifiedMs: number | null, notes: boolean) => {
+  /** Shows a vault note; locks it if saving would not give back exactly the same file. */
+  const showVaultText = (markdown: string, modifiedMs: number | null) => {
     if (!editor) return;
     editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
     const rewritten = editor.getMarkdown();
-    const lossless = notes
-      ? keepsText(markdown, rewritten)
-      : roundTripsExactly(markdown, rewritten);
+    const lossless = roundTripsExactly(markdown, rewritten);
     lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
@@ -111,8 +107,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   };
 
   const showPayload = (payload: DocPayload_Serialize) => {
-    if (payload.vault)
-      showVaultText(payload.markdown, payload.vault.modified_ms, payload.vault.notes);
+    if (payload.vault) showVaultText(payload.markdown, payload.vault.modified_ms);
     else showOrbitText(payload.markdown, payload.version);
     setSaveState("reloaded");
   };
@@ -274,10 +269,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           (vault?.wikilinks ?? []).map((link) => [link.name.toLowerCase(), link.block_id]),
         ),
         renderPill,
-        mentionSuggestion: mentionSuggestion({
-          inVault: vault !== null && !vault.notes,
-          selfId: props.blockId,
-        }),
+        mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
         placeholder: props.placeholder,
         resolveFile,
         extra: [SlashCommands, EscapeToTitle],
@@ -302,7 +294,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     });
     version = props.payload.version;
     if (vault) {
-      showVaultText(props.payload.markdown, vault.modified_ms, vault.notes);
+      showVaultText(props.payload.markdown, vault.modified_ms);
     } else if (!props.payload.snapshot) {
       // Markdown without a current snapshot (imported, or written by Claude) is recorded as an
       // edit on top of the previous history if any, so other devices merge it without duplicates.
@@ -349,14 +341,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           role="note"
           class="rounded-md border border-border bg-elev-1 px-3 py-2 text-xs text-muted"
         >
-          {props.payload.vault?.notes
-            ? t(
-                "Read-only: saving this note from Orbit would lose some of its text (HTML, comments…). Edit the file in another editor; Orbit follows the changes.",
-              )
-            : t(
-                "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
-              )}
+          {t(
+            "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
+          )}
         </p>
+      </Show>
+      <Show when={lossyFileEdit()}>
+        <div
+          role="alert"
+          class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-elev-1 px-3 py-2 text-xs"
+        >
+          <span class="flex-1 text-text">
+            {t(
+              "This doc's file was edited outside Orbit with text Orbit can't show (HTML, comments…). Finish editing it there, or replace the file with this version.",
+            )}
+          </span>
+          <button type="button" class={smallButton} onClick={() => void keepOrbitVersion()}>
+            {t("Replace the file")}
+          </button>
+        </div>
       </Show>
       <Show when={conflict()}>
         {(other) => (

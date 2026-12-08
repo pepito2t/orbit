@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
 use orbit_core::{Block, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
 use orbit_docs::{
-    copy_linked_attachments, extract_links, modified_ms, note_file_name, note_text,
-    split_front_matter, write_atomic, LinkTarget,
+    copy_linked_attachments, extract_links, modified_ms, note_file_name, write_atomic, LinkTarget,
 };
+use orbit_store::sync::frontiers_of;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -29,6 +29,8 @@ pub struct DocPayload {
     /// first save. Vault notes use `vault.modified_ms` instead.
     #[specta(type = Option<f64>)]
     pub version: Option<i64>,
+    /// The doc's file, edited outside Orbit and not merged yet (ADR 0026).
+    pub file_edit: Option<String>,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -42,9 +44,6 @@ pub struct VaultDocInfo {
     /// The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
     /// as live mentions.
     pub wikilinks: Vec<WikiTarget>,
-    /// A doc of Orbit's notes folder: `markdown` is the body (Orbit keeps the front matter),
-    /// mentions are `orbit://` links, and it can be renamed.
-    pub notes: bool,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -135,12 +134,13 @@ pub(crate) fn resolve_links(
 #[tauri::command]
 #[specta::specta]
 pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, CommandError> {
-    if let Some(location) = vault_location(&store, id).await? {
+    // Docs of the notes folder are Orbit docs: the editor works on their CRDT.
+    if let Some(location) = vault_location(&store, id)
+        .await?
+        .filter(|location| !location.notes)
+    {
         let modified_ms = modified_ms(&location.path)?;
-        let mut markdown = tokio::fs::read_to_string(&location.path).await?;
-        if location.notes {
-            markdown = split_front_matter(&markdown).1.to_owned();
-        }
+        let markdown = tokio::fs::read_to_string(&location.path).await?;
         let stems = stem_index(&store, location.file.vault_id).await?;
         let wikilinks = extract_links(&markdown)
             .into_iter()
@@ -157,15 +157,20 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
             base_snapshot: None,
             markdown,
             version: None,
+            file_edit: None,
             vault: Some(VaultDocInfo {
                 vault_name: location.vault_name,
                 rel_path: location.file.rel_path,
                 modified_ms,
                 wikilinks,
-                notes: location.notes,
             }),
         });
     }
+    let file_edit = store
+        .docs()
+        .render_state(id)
+        .await?
+        .and_then(|state| state.file_edit);
     let content = store.docs().get(id).await?;
     let base_snapshot = match &content {
         Some(content) if content.snapshot.is_none() => store.docs().base_snapshot(id).await?,
@@ -177,6 +182,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
         version: content.as_ref().map(|c| version_of(c.updated_at)),
         markdown: content.map(|c| c.markdown).unwrap_or_default(),
         vault: None,
+        file_edit,
     })
 }
 
@@ -225,23 +231,21 @@ pub(crate) async fn write_doc(
         .collect();
 
     let written_ms;
-    let snapshot = match vault_location(store, id).await? {
+    let location = vault_location(store, id)
+        .await?
+        .filter(|location| !location.notes);
+    let in_vault = location.is_some();
+    let snapshot = match location {
         Some(mut location) => {
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
-            // No time: the editor loaded this doc before it became a file (first launch).
-            let expected = expected_modified_ms.ok_or(CommandError::Conflict)?;
+            let expected = expected_modified_ms
+                .ok_or_else(|| CommandError::invalid("date du fichier manquante"))?;
             if modified_ms(&location.path)? as f64 != expected {
                 return Err(CommandError::Conflict);
             }
             let path = location.path.clone();
-            let text = if location.notes {
-                // The front matter (block id, keys added in other editors) is kept as it is.
-                let current = tokio::fs::read_to_string(&path).await?;
-                note_text(split_front_matter(&current).0, id, &markdown)
-            } else {
-                markdown.clone()
-            };
+            let text = markdown.clone();
             location.file.modified_ms =
                 tokio::task::spawn_blocking(move || write_atomic(&path, &text))
                     .await
@@ -278,8 +282,150 @@ pub(crate) async fn write_doc(
     store.blocks().touch(id, now).await?;
     // The user's own edit is not news to them: keep it out of the unread feed.
     store.mark_read(id).await?;
+    if !in_vault {
+        write_file(store, id).await;
+    }
     mark_seen(store).await;
     Ok(written_ms)
+}
+
+/// The doc's Markdown file follows its body; the body is saved whatever happens to the file.
+async fn write_file(store: &Store, id: Uuid) {
+    if let Err(error) = crate::notes::write_doc_file(store, id, None).await {
+        tracing::warn!(doc = %id, ?error, "doc file not written");
+    }
+}
+
+/// A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct DocRender {
+    pub id: Uuid,
+    pub snapshot: Option<Vec<u8>>,
+    pub base_snapshot: Option<Vec<u8>>,
+    pub markdown: String,
+    /// `markdown` was not rendered here from `snapshot`.
+    pub stale: bool,
+    /// The doc's file, edited elsewhere, to merge into the snapshot.
+    pub file_edit: Option<String>,
+    /// The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON).
+    pub file_frontiers: Option<String>,
+    #[specta(type = f64)]
+    pub version: i64,
+}
+
+const RENDER_BATCH: u32 = 20;
+
+#[tauri::command]
+#[specta::specta]
+pub async fn docs_to_render(
+    store: State<'_, Store>,
+    skip: Vec<Uuid>,
+) -> Result<Vec<DocRender>, CommandError> {
+    Ok(store
+        .docs()
+        .to_render(&skip, RENDER_BATCH)
+        .await?
+        .into_iter()
+        .map(|doc| DocRender {
+            id: doc.block_id,
+            snapshot: doc.snapshot,
+            base_snapshot: doc.base_snapshot,
+            markdown: doc.markdown,
+            stale: doc.stale,
+            file_edit: doc.file_edit,
+            file_frontiers: doc.file_frontiers,
+            version: doc.updated_at,
+        })
+        .collect())
+}
+
+/// Saves what the renderer made of a doc: a new snapshot (Markdown or a file edit merged into
+/// the CRDT, sent to other devices) or only the rendered Markdown (kept on this device).
+/// `file_edit`: the file body merged, cleared unless the file changed again. `write_file`:
+/// false when the file already says it all (the edit alone was merged), so the user's bytes
+/// stay. Refused as `Conflict` when the doc was saved since `version`.
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)] // One render result, as the renderer sends it.
+pub async fn save_render(
+    store: State<'_, Store>,
+    id: Uuid,
+    version: f64,
+    snapshot: Option<Vec<u8>>,
+    markdown: String,
+    mentions: Vec<MentionInput>,
+    file_edit: Option<String>,
+    write_file: bool,
+) -> Result<(), CommandError> {
+    store_render(
+        &store, id, version, snapshot, markdown, mentions, file_edit, write_file,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)] // One render result, as the renderer sends it.
+pub(crate) async fn store_render(
+    store: &Store,
+    id: Uuid,
+    version: f64,
+    snapshot: Option<Vec<u8>>,
+    markdown: String,
+    mentions: Vec<MentionInput>,
+    file_edit: Option<String>,
+    write_file: bool,
+) -> Result<(), CommandError> {
+    let current = store
+        .docs()
+        .render_state(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    if current.updated_at as f64 != version {
+        return Err(CommandError::Conflict);
+    }
+    let now = OffsetDateTime::now_utc();
+    let links: Vec<Link> = mentions
+        .into_iter()
+        .filter_map(|mention| Link::new(id, mention.target, mention.context, now).ok())
+        .collect();
+    let rendered_from = snapshot.clone().or(current.snapshot);
+    match snapshot {
+        Some(snapshot) => {
+            let content = DocContent {
+                block_id: id,
+                snapshot: Some(snapshot),
+                markdown,
+                updated_at: now,
+            };
+            store.docs().save(&content, &links).await?;
+            store.blocks().touch(id, now).await?;
+        }
+        None => store.docs().set_rendered(id, &markdown, &links).await?,
+    }
+    if let Some(body) = &file_edit {
+        store.docs().clear_file_edit(id, body).await?;
+    }
+    if write_file {
+        crate::notes::write_doc_file(store, id, None).await?;
+    } else {
+        let frontiers = rendered_from.as_deref().map(frontiers_of).transpose()?;
+        store
+            .docs()
+            .set_file_frontiers(id, frontiers.as_deref())
+            .await?;
+    }
+    mark_seen(store).await;
+    Ok(())
+}
+
+/// Drops an edit made to the doc's file that Orbit cannot merge without losing text, and
+/// writes Orbit's version over the file.
+#[tauri::command]
+#[specta::specta]
+pub async fn keep_orbit_version(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+    store.docs().set_file_edit(id, None).await?;
+    crate::notes::write_doc_file(&store, id, None).await?;
+    mark_seen(&store).await;
+    Ok(())
 }
 
 #[tauri::command]

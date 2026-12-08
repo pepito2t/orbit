@@ -42,16 +42,16 @@ describe("vault note round-trip", () => {
 });
 
 /**
- * Notes-folder docs were Orbit docs: Markdown the editor only restyles or escapes stays
- * editable (as before, when Orbit docs normalised Claude's Markdown); lost text locks the note.
+ * A doc file edited elsewhere is merged when the editor only restyles or escapes its Markdown
+ * (as Orbit docs always normalised Claude's Markdown); lost text waits for the user.
  */
-const PROTECTED_IN_NOTES = new Set(["html"]);
+const LOSES_TEXT = new Set(["html"]);
 
-describe("notes-folder round-trip", () => {
+describe("doc file edits that keep their text", () => {
   for (const [name, markdown] of Object.entries(SAMPLES)) {
-    if (name === "frontmatter") continue; // Orbit strips it before the editor sees the note.
-    const editable = !PROTECTED_IN_NOTES.has(name);
-    it(`${editable ? "edits" : "protects"} ${name}`, () => {
+    if (name === "frontmatter") continue; // Orbit strips it before merging the file.
+    const editable = !LOSES_TEXT.has(name);
+    it(`${editable ? "merges" : "holds"} ${name}`, () => {
       const rewritten = roundTrip(markdown);
       expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(editable);
     });

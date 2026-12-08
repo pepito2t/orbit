@@ -166,7 +166,8 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
     let state = app.state::<SyncState>();
     let run = async {
         let client = SyncClient::new(&url)?;
-        // Vault notes ride along: each mounted vault, recognised on other devices by name.
+        // Vault notes ride along: each mounted vault, recognised on other devices by name. The
+        // notes folder does not: its docs sync as blocks and Loro docs (ADR 0026).
         let vaults: Vec<VaultDir> = {
             use orbit_core::ports::VaultRepository;
             store
@@ -174,6 +175,7 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 .list()
                 .await?
                 .into_iter()
+                .filter(|vault| !vault.notes)
                 .map(|vault| VaultDir {
                     name: vault.name,
                     root: vault.path.into(),
@@ -203,6 +205,9 @@ pub fn start(app: &AppHandle) {
                         state.record(None);
                         if pulled > 0 {
                             crate::indexer::kick();
+                            // New docs and renames from other devices; bodies follow once rendered.
+                            let store = app.state::<Store>().inner().clone();
+                            crate::notes::write_files(&app, &store).await;
                         }
                     }
                     Err(error) => {

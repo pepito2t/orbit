@@ -1,22 +1,31 @@
-//! Orbit's notes folder (ADR 0026): every doc is a Markdown file there. It is a vault with a
-//! flag, so scanning, watching, conflicts, attachments and file sync are the vaults' own.
+//! Orbit's notes folder (ADR 0026): every doc is also a Markdown file there. The database keeps
+//! the Loro CRDT, which syncs and merges as before; the file mirrors it, and edits made to the
+//! file elsewhere are merged back by the app's renderer (`render.ts`).
 
+use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use orbit_core::ports::{DocRepository, VaultRepository};
+use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{copy_linked_attachments, free_note_name, modified_ms, write_new_note};
+use orbit_docs::{
+    copy_linked_attachments, free_note_name, modified_ms, note_file_name, note_id, note_text,
+    scan_markdown_files, split_front_matter, write_atomic, write_new_note, ScannedFile,
+};
+use orbit_store::sync::frontiers_of;
 use orbit_store::{workspace, Store};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::changes::mark_seen;
+use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
-use crate::vaults::VaultWatchers;
+use crate::vaults::{
+    is_evicted, pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
+};
 
-/// How devices recognise the notes folder in sync: no folder name can contain `/`.
-pub const NOTES_SYNC_NAME: &str = "orbit/notes";
+/// The notes folder's name in the vaults table (never a sync key: its docs sync as blocks).
+const NOTES_NAME: &str = "orbit/notes";
 const FOLDER_NAME: &str = "Orbit";
 
 /// `~/Documents/Orbit`.
@@ -53,16 +62,16 @@ pub async fn ensure(store: &Store, default: &Path) -> Result<Option<Vault>, Comm
     let notes = Vault {
         id: Uuid::now_v7(),
         path: default.to_string_lossy().into_owned(),
-        name: NOTES_SYNC_NAME.into(),
+        name: NOTES_NAME.into(),
         notes: true,
     };
     store.vaults().insert(&notes).await?;
     Ok(Some(notes))
 }
 
-/// Writes `body` as doc `id`'s file and binds the block to it. Files dropped in the doc earlier
-/// (`<files_root>/<id>/`) are copied to the folder's `attachments/` first, so its links hold.
-async fn write_note(
+/// Writes `body` as a new file for doc `id` and binds the block to it. Files dropped in the
+/// doc earlier (`<files_root>/<id>/`) are copied to the folder's `attachments/` first.
+async fn materialize(
     store: &Store,
     notes: &Vault,
     id: Uuid,
@@ -91,79 +100,153 @@ async fn write_note(
     Ok(file)
 }
 
-/// Writes every doc still kept in the database as a file of the notes folder; the block (id,
-/// tags, properties, links) stays. The database copy is kept. A doc that fails stays usable
-/// from the database and is tried again at the next launch.
-pub async fn migrate(
+/// Brings doc `id`'s file in line with its body in the database. Nothing is written while the
+/// body was not rendered here (it may lag a merge), while a file edit waits to be merged, or
+/// when the file changed since Orbit last read it (the scan picks that edit up first).
+/// A doc that is not a file yet becomes one, unless archived.
+pub(crate) async fn write_doc_file(
     store: &Store,
-    notes: &Vault,
-    files_root: &Path,
-) -> Result<usize, CommandError> {
-    let mut written = 0;
-    for (id, title, markdown) in store.docs().docs_without_file().await? {
-        match write_note(store, notes, id, &title, &markdown, Some(files_root)).await {
-            Ok(_) => written += 1,
+    id: Uuid,
+    files_root: Option<&Path>,
+) -> Result<(), CommandError> {
+    let Some(notes) = store.vaults().notes_folder().await? else {
+        return Ok(());
+    };
+    // No body yet: an empty doc.
+    let state = store.docs().render_state(id).await?;
+    if state
+        .as_ref()
+        .is_some_and(|state| state.stale || state.file_edit.is_some())
+    {
+        return Ok(());
+    }
+    let (snapshot, body) = state
+        .map(|state| (state.snapshot, state.markdown))
+        .unwrap_or_default();
+    match store.vaults().file_of_block(id).await? {
+        Some(file) if file.vault_id != notes.id => return Ok(()),
+        Some(mut file) => {
+            let path = Path::new(&notes.path).join(&file.rel_path);
+            let markdown = body.clone();
+            let written = tokio::task::spawn_blocking(move || {
+                if modified_ms(&path).ok() != Some(file.modified_ms) {
+                    return Ok::<_, std::io::Error>(None);
+                }
+                let current = std::fs::read_to_string(&path)?;
+                let text = note_text(split_front_matter(&current).0, id, &markdown);
+                if text == current {
+                    return Ok(Some(file));
+                }
+                file.modified_ms = write_atomic(&path, &text)?;
+                Ok(Some(file))
+            })
+            .await
+            .map_err(CommandError::internal)??;
+            let Some(file) = written else {
+                return Ok(());
+            };
+            store.vaults().upsert_file(&file).await?;
+        }
+        None => {
+            let Some(block) = store.blocks().get(id).await? else {
+                return Ok(());
+            };
+            if block.kind != BlockKind::Doc || block.archived_at.is_some() {
+                return Ok(());
+            }
+            materialize(store, &notes, id, &block.title, &body, files_root).await?;
+        }
+    }
+    let frontiers = snapshot.as_deref().map(frontiers_of).transpose()?;
+    store
+        .docs()
+        .set_file_frontiers(id, frontiers.as_deref())
+        .await?;
+    Ok(())
+}
+
+/// Gives every doc its file: writes the docs that are not files yet (the existing ones on
+/// first launch, new ones from other devices), and renames files whose doc was renamed on
+/// another device. A doc that fails stays a working database doc and is tried again next time.
+/// Returns how many files changed.
+pub async fn write_all(store: &Store, files_root: Option<&Path>) -> Result<usize, CommandError> {
+    let Some(notes) = store.vaults().notes_folder().await? else {
+        return Ok(0);
+    };
+    let mut changed = 0;
+    for (id, _, _) in store.docs().docs_without_file().await? {
+        match write_doc_file(store, id, files_root).await {
+            Ok(()) => changed += 1,
             Err(error) => tracing::warn!(doc = %id, ?error, "doc not written as a file yet"),
         }
     }
-    Ok(written)
-}
-
-/// A new doc: a file in the notes folder, or a database doc when there is no notes folder or
-/// the file cannot be written.
-pub async fn create_doc(
-    store: &Store,
-    title: &str,
-    body: &str,
-    links: &[Link],
-) -> Result<Block, CommandError> {
-    let block = workspace::create_block(store, BlockKind::Doc, title).await?;
-    if let Some(notes) = store.vaults().notes_folder().await? {
-        if let Err(error) = write_note(store, &notes, block.id, &block.title, body, None).await {
-            tracing::warn!(?error, "new doc kept in the database");
+    let files = store.vaults().files(notes.id).await?;
+    let ids: Vec<Uuid> = files.iter().map(|file| file.block_id).collect();
+    let titles: HashMap<Uuid, String> = store
+        .blocks()
+        .get_many(&ids)
+        .await?
+        .into_iter()
+        .map(|block| (block.id, block.title))
+        .collect();
+    for file in files {
+        let Some(title) = titles.get(&file.block_id) else {
+            continue;
+        };
+        if names_title(file.stem(), title) {
+            continue;
+        }
+        match rename_file(&notes, file, title).await {
+            Ok(file) => {
+                store.vaults().upsert_file(&file).await?;
+                changed += 1;
+            }
+            Err(error) => tracing::warn!(?error, "note file not renamed"),
         }
     }
-    if !body.is_empty() {
-        let content = DocContent {
-            block_id: block.id,
-            snapshot: None,
-            markdown: body.to_owned(),
-            updated_at: OffsetDateTime::now_utc(),
-        };
-        store.docs().save(&content, links).await?;
+    Ok(changed)
+}
+
+/// `write_all` from the app, telling the UI when files changed.
+pub async fn write_files(app: &AppHandle, store: &Store) {
+    let files_root = crate::doc_files::files_root(app).ok();
+    match write_all(store, files_root.as_deref()).await {
+        Ok(0) => {}
+        Ok(_) => {
+            mark_seen(store).await;
+            if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
+                tracing::warn!(%error, "cannot notify the UI");
+            }
+        }
+        Err(error) => tracing::error!(?error, "notes folder not updated"),
     }
-    Ok(block)
 }
 
-/// The doc's file in the notes folder, if it is one.
-async fn notes_file(store: &Store, id: Uuid) -> Result<Option<(Vault, VaultFile)>, CommandError> {
-    let Some(notes) = store.vaults().notes_folder().await? else {
-        return Ok(None);
-    };
-    Ok(store
-        .vaults()
-        .file_of_block(id)
-        .await?
-        .filter(|file| file.vault_id == notes.id)
-        .map(|file| (notes, file)))
+/// Whether a file name fits a title: `Plan` for "Plan", or `Plan 2` when two docs share it.
+fn names_title(stem: &str, title: &str) -> bool {
+    let name = note_file_name(title);
+    stem == name
+        || stem
+            .strip_prefix(&name)
+            .and_then(|rest| rest.strip_prefix(' '))
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Renames a notes-folder doc and its file (`Plan.md` → `Roadmap.md`, or `Roadmap 2.md` when
-/// taken). Mentions are `orbit://block/<id>` links: they do not depend on the name.
-/// `None` when the doc is not in the notes folder.
-pub async fn rename(store: &Store, id: Uuid, title: &str) -> Result<Option<Block>, CommandError> {
-    let Some((notes, mut file)) = notes_file(store, id).await? else {
-        return Ok(None);
-    };
+/// Renames a doc's file after its title (`Roadmap.md`, or `Roadmap 2.md` when taken).
+async fn rename_file(
+    notes: &Vault,
+    mut file: VaultFile,
+    title: &str,
+) -> Result<VaultFile, CommandError> {
     let root = PathBuf::from(&notes.path);
     let (dir, name) = file
         .rel_path
         .rsplit_once('/')
         .unwrap_or(("", &file.rel_path));
-    let (dir, name, title_owned) = (dir.to_owned(), name.to_owned(), title.trim().to_owned());
+    let (dir, name, title) = (dir.to_owned(), name.to_owned(), title.trim().to_owned());
     let folder = root.join(&dir);
-    let renamed = tokio::task::spawn_blocking(move || {
-        let new_name = free_note_name(&folder, &title_owned, &name)?;
+    let (new_name, modified) = tokio::task::spawn_blocking(move || {
+        let new_name = free_note_name(&folder, &title, &name)?;
         let target = folder.join(&new_name);
         if new_name != name {
             std::fs::rename(folder.join(&name), &target)?;
@@ -173,17 +256,262 @@ pub async fn rename(store: &Store, id: Uuid, title: &str) -> Result<Option<Block
     .await
     .map_err(CommandError::internal)??;
     file.rel_path = if dir.is_empty() {
-        renamed.0
+        new_name
     } else {
-        format!("{dir}/{}", renamed.0)
+        format!("{dir}/{new_name}")
     };
-    file.modified_ms = renamed.1;
+    file.modified_ms = modified;
+    Ok(file)
+}
+
+/// A new doc: a file in the notes folder, or a database doc when there is no notes folder or
+/// the file cannot be written. A body is stored as Markdown; the renderer builds its CRDT.
+pub async fn create_doc(
+    store: &Store,
+    title: &str,
+    body: &str,
+    links: &[Link],
+) -> Result<Block, CommandError> {
+    let block = workspace::create_block(store, BlockKind::Doc, title).await?;
+    if !body.is_empty() {
+        let content = DocContent {
+            block_id: block.id,
+            snapshot: None,
+            markdown: body.to_owned(),
+            updated_at: OffsetDateTime::now_utc(),
+        };
+        store.docs().save(&content, links).await?;
+    }
+    if let Some(notes) = store.vaults().notes_folder().await? {
+        if let Err(error) = materialize(store, &notes, block.id, &block.title, body, None).await {
+            tracing::warn!(?error, "new doc kept in the database");
+        }
+    }
+    Ok(block)
+}
+
+/// Renames a doc and, in the notes folder, its file. Mentions are `orbit://block/<id>` links:
+/// they do not depend on the name. `None` when the doc is not in the notes folder.
+pub async fn rename(store: &Store, id: Uuid, title: &str) -> Result<Option<Block>, CommandError> {
+    let Some(notes) = store.vaults().notes_folder().await? else {
+        return Ok(None);
+    };
+    let Some(file) = store
+        .vaults()
+        .file_of_block(id)
+        .await?
+        .filter(|file| file.vault_id == notes.id)
+    else {
+        return Ok(None);
+    };
+    let file = rename_file(&notes, file, title).await?;
     store.vaults().upsert_file(&file).await?;
     Ok(Some(workspace::rename(store, id, title).await?))
 }
 
+/// Whether a file may take block `id`: no block here yet, or a doc not bound to any file.
+async fn id_is_free(store: &Store, id: Uuid) -> anyhow::Result<bool> {
+    Ok(match store.blocks().get(id).await? {
+        None => true,
+        Some(block) => {
+            block.kind == BlockKind::Doc && store.vaults().file_of_block(id).await?.is_none()
+        }
+    })
+}
+
+/// New files that take the block their `orbit-id` names, by path: the id of a file that
+/// vanished in this pass (a move), of a doc not bound to a file, or of no block here. Among
+/// new files with the same id, the shortest path wins; the others (a Finder copy) are new docs.
+async fn claimed_ids(
+    store: &Store,
+    changed: &[(ScannedFile, Option<Uuid>, String)],
+    known: &HashMap<String, VaultFile>,
+    removed: &[&VaultFile],
+) -> anyhow::Result<HashMap<String, Uuid>> {
+    let mut new: Vec<(&str, Uuid)> = changed
+        .iter()
+        .filter(|(file, _, _)| !known.contains_key(&file.rel_path))
+        .filter_map(|(file, id, _)| Some((file.rel_path.as_str(), (*id)?)))
+        .collect();
+    new.sort_by_key(|(path, _)| (path.len(), *path));
+    let mut claimed: HashMap<String, Uuid> = HashMap::new();
+    for (path, id) in new {
+        if claimed.values().any(|taken| *taken == id) {
+            continue;
+        }
+        if removed.iter().any(|old| old.block_id == id) || id_is_free(store, id).await? {
+            claimed.insert(path.to_owned(), id);
+        }
+    }
+    Ok(claimed)
+}
+
+/// What a file's body means for its doc. The snapshot is never dropped: an edit made to the
+/// file elsewhere waits as `file_edit` until the renderer merges it into the CRDT.
+async fn take_body(store: &Store, id: Uuid, body: String, links: Vec<Link>) -> anyhow::Result<()> {
+    match store.docs().render_state(id).await? {
+        Some(state) if state.snapshot.is_some() => {
+            let same = body.trim_end() == state.markdown.trim_end();
+            let edit = (!same).then_some(body.as_str());
+            if state.file_edit.as_deref() != edit {
+                store.docs().set_file_edit(id, edit).await?;
+            }
+        }
+        // Markdown only (new, or written by Claude): the file's text is the newest.
+        state => {
+            if state.is_some_and(|state| state.markdown == body) {
+                return Ok(());
+            }
+            let content = DocContent {
+                block_id: id,
+                snapshot: None,
+                markdown: body,
+                updated_at: OffsetDateTime::now_utc(),
+            };
+            store.docs().save(&content, &links).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Brings the database in line with the notes folder. A new file is a new doc (or, through
+/// its `orbit-id`, a doc moved or written on another device); an edited file is merged; a
+/// deleted file archives its doc, which other devices then archive too. Returns true if
+/// anything changed.
+pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
+    let root = PathBuf::from(&vault.path);
+    let known: HashMap<String, VaultFile> = store
+        .vaults()
+        .files(vault.id)
+        .await?
+        .into_iter()
+        .map(|file| (file.rel_path.clone(), file))
+        .collect();
+    let known_times: HashMap<String, i64> = known
+        .iter()
+        .map(|(path, file)| (path.clone(), file.modified_ms))
+        .collect();
+    let scan_root = root.clone();
+    let (scanned, changed, evicted) = tokio::task::spawn_blocking(move || {
+        let scanned = scan_markdown_files(&scan_root)?;
+        let changed = read_changed(&scan_root, &scanned, &known_times);
+        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
+        let evicted: HashSet<String> = known_times
+            .into_keys()
+            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
+            .collect();
+        Ok::<_, std::io::Error>((scanned, changed, evicted))
+    })
+    .await??;
+    let changed: Vec<(ScannedFile, Option<Uuid>, String)> = changed
+        .into_iter()
+        .map(|(file, text)| {
+            let (front, body) = split_front_matter(&text);
+            (file, note_id(front), body.to_owned())
+        })
+        .collect();
+
+    let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
+    let removed: Vec<&VaultFile> = known
+        .values()
+        .filter(|file| !on_disk.contains(file.rel_path.as_str()))
+        .filter(|file| !evicted.contains(&file.rel_path))
+        .collect();
+    let ids = claimed_ids(store, &changed, &known, &removed).await?;
+    let added: Vec<(&str, &str)> = changed
+        .iter()
+        .filter(|(file, _, _)| !known.contains_key(&file.rel_path))
+        .filter(|(file, _, _)| !ids.contains_key(&file.rel_path))
+        .map(|(file, _, text)| (file.rel_path.as_str(), text.as_str()))
+        .collect();
+    let unclaimed: Vec<&VaultFile> = removed
+        .iter()
+        .filter(|file| !ids.values().any(|id| *id == file.block_id))
+        .copied()
+        .collect();
+    let cached = if unclaimed.is_empty() || added.is_empty() {
+        HashMap::new()
+    } else {
+        store.vaults().cached_markdown(vault.id).await?
+    };
+    let moves = pair_moves(&unclaimed, &added, &cached);
+    let moved: HashSet<Uuid> = moves
+        .values()
+        .map(|file| file.block_id)
+        .chain(ids.values().copied())
+        .collect();
+    let mut anything = false;
+    for file in removed
+        .iter()
+        .filter(|file| !moved.contains(&file.block_id))
+    {
+        // Never a delete: a file moved out of the folder by mistake costs no doc anywhere.
+        store.vaults().unbind(file.block_id).await?;
+        workspace::set_archived(store, file.block_id, true).await?;
+        anything = true;
+    }
+    let removed_ids: HashSet<Uuid> = removed.iter().map(|file| file.block_id).collect();
+
+    let mut bodies = Vec::with_capacity(changed.len());
+    for (scanned_file, _, body) in changed {
+        let modified = time_from_ms(scanned_file.modified_ms);
+        let title = stem_of(&scanned_file.rel_path);
+        let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
+            file.block_id
+        } else if let Some(&id) = ids.get(&scanned_file.rel_path) {
+            match store.blocks().get(id).await? {
+                // Renamed or moved, maybe edited too: the id says which doc it is.
+                Some(_) if removed_ids.contains(&id) => {
+                    store.blocks().set_title(id, &title, modified).await?;
+                }
+                // Back after a delete-and-rewrite save, or a doc not written here yet.
+                Some(block) => {
+                    if block.archived_at.is_some() {
+                        workspace::set_archived(store, id, false).await?;
+                    }
+                }
+                None => {
+                    let mut block = Block::new(BlockKind::Doc, title, modified);
+                    block.id = id;
+                    store.blocks().insert(&block).await?;
+                }
+            }
+            id
+        } else if let Some(old) = moves.get(&scanned_file.rel_path) {
+            store
+                .blocks()
+                .set_title(old.block_id, &title, modified)
+                .await?;
+            old.block_id
+        } else {
+            let block = Block::new(BlockKind::Doc, title, modified);
+            store.blocks().insert(&block).await?;
+            block.id
+        };
+        store
+            .vaults()
+            .upsert_file(&VaultFile {
+                block_id,
+                vault_id: vault.id,
+                rel_path: scanned_file.rel_path,
+                modified_ms: scanned_file.modified_ms,
+            })
+            .await?;
+        bodies.push((block_id, body));
+        anything = true;
+    }
+
+    let stems = stems_of(&store.vaults().files(vault.id).await?);
+    let now = OffsetDateTime::now_utc();
+    for (block_id, body) in bodies {
+        let links = resolve_links(block_id, &body, &stems, now);
+        take_body(store, block_id, body, links).await?;
+    }
+    Ok(anything)
+}
+
 /// Moves the notes folder into `parent` (same disk: one rename, so the files never look
-/// deleted to the scanner or to sync) and points Orbit at it. Blocks keep their files.
+/// deleted to the scanner) and points Orbit at it. Docs keep their files.
 pub async fn relocate(store: &Store, notes: &Vault, parent: &Path) -> Result<Vault, CommandError> {
     let old = PathBuf::from(&notes.path);
     let name = old
@@ -245,7 +573,7 @@ pub async fn move_notes_folder(
     let parent = picked.into_path().map_err(CommandError::internal)?;
     let notes = match store.vaults().notes_folder().await? {
         Some(notes) => {
-            // No scan of the old path while it moves: it would see every note deleted.
+            // No scan of the old path while it moves: it would see every note gone.
             watchers.forget(notes.id);
             let moved = relocate(&store, &notes, &parent).await;
             let current = match &moved {
@@ -256,19 +584,19 @@ pub async fn move_notes_folder(
             moved?
         }
         None => {
-            let target = parent.join(FOLDER_NAME);
-            let notes = ensure(&store, &target).await?.ok_or_else(|| {
-                CommandError::invalid(
-                    "That place is inside a vault, or contains one. Pick another folder.",
-                )
-            })?;
-            let files_root = crate::doc_files::files_root(&app)?;
-            migrate(&store, &notes, &files_root).await?;
+            let notes = ensure(&store, &parent.join(FOLDER_NAME))
+                .await?
+                .ok_or_else(|| {
+                    CommandError::invalid(
+                        "That place is inside a vault, or contains one. Pick another folder.",
+                    )
+                })?;
+            write_files(&app, &store).await;
             crate::vaults::watch(&app, notes.clone());
             notes
         }
     };
-    if let Err(error) = crate::vaults::sync_vault(&store, &notes).await {
+    if let Err(error) = sync_notes_folder(&store, &notes).await {
         tracing::warn!("notes folder rescan failed: {error:#}");
     }
     mark_seen(&store).await;
@@ -277,10 +605,22 @@ pub async fn move_notes_folder(
 
 #[cfg(test)]
 mod tests {
-    use orbit_core::ports::{BlockRepository, TagRepository};
+    use std::collections::BTreeMap;
+
+    use orbit_core::ports::TagRepository;
+    use orbit_store::sync::{Change, Fields, RemoteRecord};
 
     use super::*;
-    use crate::vaults::sync_vault;
+    use crate::docs::{store_render, write_doc};
+
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../crates/orbit-store/tests/fixtures"
+    );
+
+    fn fixture(name: &str) -> Vec<u8> {
+        std::fs::read(format!("{FIXTURES}/{name}")).unwrap()
+    }
 
     fn temp_dir(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("orbit-notes-{label}-{}", Uuid::now_v7()));
@@ -288,13 +628,13 @@ mod tests {
         dir
     }
 
-    async fn doc(store: &Store, title: &str, markdown: Option<&str>) -> Uuid {
+    async fn doc(store: &Store, title: &str, body: Option<(&str, Vec<u8>)>) -> Uuid {
         let block = Block::new(BlockKind::Doc, title, OffsetDateTime::now_utc());
         store.blocks().insert(&block).await.unwrap();
-        if let Some(markdown) = markdown {
+        if let Some((markdown, snapshot)) = body {
             let content = DocContent {
                 block_id: block.id,
-                snapshot: Some(vec![1, 2, 3]),
+                snapshot: Some(snapshot),
                 markdown: markdown.into(),
                 updated_at: OffsetDateTime::now_utc(),
             };
@@ -303,18 +643,53 @@ mod tests {
         block.id
     }
 
+    async fn version(store: &Store, id: Uuid) -> f64 {
+        store
+            .docs()
+            .render_state(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .updated_at as f64
+    }
+
+    async fn file_text(store: &Store, id: Uuid) -> String {
+        let notes = store.vaults().notes_folder().await.unwrap().unwrap();
+        let file = store.vaults().file_of_block(id).await.unwrap().unwrap();
+        std::fs::read_to_string(Path::new(&notes.path).join(file.rel_path)).unwrap()
+    }
+
+    /// File times have a coarse resolution on some file systems; wait so an edit is visible.
+    fn edit(path: &Path, text: &str) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn frontiers_are_written_as_the_js_side_reads_them() {
+        // `render.test.ts` reads the same fixture back with `LoroDoc.frontiers()`.
+        assert_eq!(
+            frontiers_of(&fixture("base.loro")).unwrap(),
+            r#"[{"counter":3,"peer":"1"}]"#
+        );
+    }
+
+    #[test]
+    fn file_names_fit_titles_with_or_without_a_number() {
+        assert!(names_title("Plan", "Plan"));
+        assert!(names_title("Plan 2", "Plan"));
+        assert!(names_title("a-b", "a/b"));
+        assert!(!names_title("Plan", "Roadmap"));
+        assert!(!names_title("Plan B", "Plan"));
+    }
+
     #[tokio::test]
     async fn existing_docs_become_files_and_keep_their_block() {
         let (root, files) = (temp_dir("root"), temp_dir("files"));
-        let notes_path = root.join("Orbit");
         let store = Store::in_memory().await.unwrap();
-        let plan = doc(
-            &store,
-            "Plan",
-            Some("# Steps\n\n![shot](attachments/a-shot.png)"),
-        )
-        .await;
-        let twin = doc(&store, "Plan", Some("Other plan")).await;
+        let body = "# Steps\n\n![shot](attachments/a-shot.png)";
+        let plan = doc(&store, "Plan", Some((body, fixture("base.loro")))).await;
+        let twin = doc(&store, "Plan", Some(("Other plan", fixture("base.loro")))).await;
         let empty = doc(&store, "a/b", None).await;
         let tag = orbit_core::Tag::new("Projet", "#e66b5b").unwrap();
         store.tags().insert(&tag).await.unwrap();
@@ -325,38 +700,35 @@ mod tests {
             .await
             .unwrap();
 
-        let notes = ensure(&store, &notes_path).await.unwrap().unwrap();
-        assert_eq!(migrate(&store, &notes, &files).await.unwrap(), 3);
-        let plan_text = std::fs::read_to_string(notes_path.join("Plan.md")).unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        assert_eq!(write_all(&store, Some(&files)).await.unwrap(), 3);
+        let folder = PathBuf::from(&notes.path);
         assert_eq!(
-            plan_text,
-            format!("---\norbit-id: {plan}\n---\n\n# Steps\n\n![shot](attachments/a-shot.png)")
+            std::fs::read_to_string(folder.join("Plan.md")).unwrap(),
+            format!("---\norbit-id: {plan}\n---\n\n{body}")
         );
         assert!(
-            notes_path.join("Plan 2.md").exists(),
+            folder.join("Plan 2.md").exists(),
             "same title: a second name"
         );
-        assert!(notes_path.join("a-b.md").exists());
-        assert!(notes_path.join("attachments/a-shot.png").exists());
-        assert!(
-            store
-                .vaults()
-                .file_of_block(task.id)
-                .await
-                .unwrap()
-                .is_none(),
-            "tasks stay"
-        );
-        let kept = store.docs().get(plan).await.unwrap().unwrap();
+        assert!(folder.join("a-b.md").exists());
+        assert!(folder.join("attachments/a-shot.png").exists());
+        assert!(store
+            .vaults()
+            .file_of_block(task.id)
+            .await
+            .unwrap()
+            .is_none());
+        let kept = store.docs().render_state(plan).await.unwrap().unwrap();
+        assert_eq!(kept.snapshot, Some(fixture("base.loro")), "the CRDT stays");
         assert_eq!(
-            kept.snapshot,
-            Some(vec![1, 2, 3]),
-            "the database copy stays"
+            kept.file_frontiers.as_deref(),
+            Some(r#"[{"counter":3,"peer":"1"}]"#)
         );
 
         // Idempotent, and the scan that follows changes nothing.
-        assert_eq!(migrate(&store, &notes, &files).await.unwrap(), 0);
-        assert!(!sync_vault(&store, &notes).await.unwrap());
+        assert_eq!(write_all(&store, Some(&files)).await.unwrap(), 0);
+        assert!(!sync_notes_folder(&store, &notes).await.unwrap());
         assert_eq!(store.tags().tags_of(plan).await.unwrap().len(), 1);
         for id in [plan, twin, empty] {
             assert!(store.blocks().get(id).await.unwrap().is_some());
@@ -369,11 +741,11 @@ mod tests {
     async fn a_failed_write_leaves_the_doc_in_the_database() {
         let root = temp_dir("readonly");
         let store = Store::in_memory().await.unwrap();
-        let plan = doc(&store, "Plan", Some("Body")).await;
+        let plan = doc(&store, "Plan", Some(("Body", fixture("base.loro")))).await;
         let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
         std::fs::remove_dir_all(&notes.path).unwrap();
         std::fs::write(&notes.path, "not a folder").unwrap();
-        assert_eq!(migrate(&store, &notes, &root).await.unwrap(), 0);
+        assert_eq!(write_all(&store, None).await.unwrap(), 0);
         assert!(store.vaults().file_of_block(plan).await.unwrap().is_none());
         assert_eq!(
             store.docs().get(plan).await.unwrap().unwrap().markdown,
@@ -398,38 +770,106 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn files_from_another_device_keep_their_id_and_copies_get_a_new_one() {
+    async fn file_edits_wait_for_the_renderer_and_never_drop_the_crdt() {
+        let root = temp_dir("edit");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        write_all(&store, None).await.unwrap();
+        let path = PathBuf::from(&notes.path).join("Plan.md");
+        let tagged = format!("---\norbit-id: {plan}\ntags: [x]\n---\n\nPlan de lancement\n");
+        edit(&path, &tagged);
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        let state = store.docs().render_state(plan).await.unwrap().unwrap();
+        assert_eq!(state.snapshot, Some(fixture("base.loro")));
+        assert_eq!(state.file_edit.as_deref(), Some("Plan de lancement\n"));
+
+        // An editor save meanwhile leaves the file alone: the edit is not merged yet.
+        let saved = write_doc(
+            &store,
+            plan,
+            Some(fixture("base.loro")),
+            "Plan".into(),
+            vec![],
+            Some(version(&store, plan).await),
+        )
+        .await
+        .unwrap();
+        assert!(saved.is_some());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), tagged);
+
+        // The edit alone was merged: the user's bytes stay, the version moves on.
+        store_render(
+            &store,
+            plan,
+            version(&store, plan).await,
+            Some(fixture("doc-a.loro")),
+            "Plan de lancement".into(),
+            vec![],
+            Some("Plan de lancement\n".into()),
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), tagged);
+        let state = store.docs().render_state(plan).await.unwrap().unwrap();
+        assert_eq!(state.file_edit, None);
+        assert_eq!(
+            state.file_frontiers,
+            Some(frontiers_of(&fixture("doc-a.loro")).unwrap())
+        );
+
+        // Something else merged too: the file is rewritten, its front matter kept.
+        store_render(
+            &store,
+            plan,
+            version(&store, plan).await,
+            Some(fixture("doc-b.loro")),
+            "Le Plan de lancement".into(),
+            vec![],
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("---\norbit-id: {plan}\ntags: [x]\n---\n\nLe Plan de lancement")
+        );
+        assert!(
+            !sync_notes_folder(&store, &notes).await.unwrap(),
+            "our write is no news"
+        );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn files_from_elsewhere_keep_their_id_and_copies_get_a_new_one() {
         let root = temp_dir("ids");
         let store = Store::in_memory().await.unwrap();
         let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
         let folder = PathBuf::from(&notes.path);
-        // A doc synced as a block before the update, not a file here yet.
-        let synced = doc(&store, "Plan", None).await;
+        let unbound = doc(&store, "Plan", None).await;
+        // Nothing to write for an empty doc's body, but it gets its file: drop it to test adoption.
+        write_all(&store, None).await.unwrap();
+        let first = store
+            .vaults()
+            .file_of_block(unbound)
+            .await
+            .unwrap()
+            .unwrap();
+        std::fs::remove_file(folder.join(&first.rel_path)).unwrap();
+        store.vaults().unbind(unbound).await.unwrap();
         let task = workspace::create_block(&store, BlockKind::Task, "Task")
             .await
             .unwrap();
         let fresh = Uuid::now_v7();
-        std::fs::write(
-            folder.join("Plan.md"),
-            format!("---\norbit-id: {synced}\n---\n\nA"),
-        )
-        .unwrap();
-        std::fs::write(
-            folder.join("Plan (conflict).md"),
-            format!("---\norbit-id: {synced}\n---\n\nB"),
-        )
-        .unwrap();
-        std::fs::write(
-            folder.join("Idea.md"),
-            format!("---\norbit-id: {fresh}\n---\n\nIdea"),
-        )
-        .unwrap();
-        std::fs::write(
-            folder.join("Stray.md"),
-            format!("---\norbit-id: {}\n---\n\nx", task.id),
-        )
-        .unwrap();
-        assert!(sync_vault(&store, &notes).await.unwrap());
+        let note = |id: Uuid, body: &str| format!("---\norbit-id: {id}\n---\n\n{body}");
+        std::fs::write(folder.join("Plan.md"), note(unbound, "A")).unwrap();
+        std::fs::write(folder.join("Plan copy.md"), note(unbound, "B")).unwrap();
+        std::fs::write(folder.join("Idea.md"), note(fresh, "Idea")).unwrap();
+        std::fs::write(folder.join("Stray.md"), note(task.id, "x")).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
 
         let block_at = |path: &str| {
             let (store, path) = (store.clone(), path.to_owned());
@@ -444,31 +884,68 @@ mod tests {
         };
         assert_eq!(
             block_at("Plan.md").await,
-            synced,
+            unbound,
             "the shortest path keeps the id"
         );
-        assert_ne!(block_at("Plan (conflict).md").await, synced);
+        assert_ne!(block_at("Plan copy.md").await, unbound);
         assert_eq!(block_at("Idea.md").await, fresh);
         assert_ne!(block_at("Stray.md").await, task.id, "never binds a task");
+        let idea = store.docs().render_state(fresh).await.unwrap().unwrap();
         assert_eq!(
-            store.docs().get(fresh).await.unwrap().unwrap().markdown,
-            "Idea",
-            "the cache holds the body, without front matter"
+            (idea.markdown.as_str(), idea.snapshot),
+            ("Idea", None),
+            "for the renderer"
         );
 
         // Renamed and edited at once: the id keeps the block.
         std::fs::remove_file(folder.join("Idea.md")).unwrap();
-        std::fs::write(
-            folder.join("Roadmap.md"),
-            format!("---\norbit-id: {fresh}\n---\n\nIdea v2"),
-        )
-        .unwrap();
-        assert!(sync_vault(&store, &notes).await.unwrap());
+        std::fs::write(folder.join("Roadmap.md"), note(fresh, "Idea v2")).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
         assert_eq!(block_at("Roadmap.md").await, fresh);
         assert_eq!(
             store.blocks().get(fresh).await.unwrap().unwrap().title,
             "Roadmap"
         );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn a_deleted_file_archives_its_doc_and_restoring_writes_it_back() {
+        let root = temp_dir("delete");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        write_all(&store, None).await.unwrap();
+        let path = PathBuf::from(&notes.path).join("Plan.md");
+        let text = std::fs::read_to_string(&path).unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        let block = store.blocks().get(plan).await.unwrap().unwrap();
+        assert!(block.archived_at.is_some(), "archived, never deleted");
+        assert_eq!(
+            write_all(&store, None).await.unwrap(),
+            0,
+            "not written back while archived"
+        );
+
+        // An editor that deletes then rewrites on save: the file is back, so is the doc.
+        std::fs::write(&path, &text).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        assert!(store
+            .blocks()
+            .get(plan)
+            .await
+            .unwrap()
+            .unwrap()
+            .archived_at
+            .is_none());
+
+        std::fs::remove_file(&path).unwrap();
+        sync_notes_folder(&store, &notes).await.unwrap();
+        workspace::set_archived(&store, plan, false).await.unwrap();
+        write_doc_file(&store, plan, None).await.unwrap();
+        assert!(path.exists(), "restored from the archive");
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -489,24 +966,14 @@ mod tests {
             .unwrap();
         assert_eq!(file.rel_path, "Roadmap 2.md");
         assert!(
-            !sync_vault(&store, &notes).await.unwrap(),
+            !sync_notes_folder(&store, &notes).await.unwrap(),
             "our own rename is no news"
         );
 
         let moved = relocate(&store, &notes, &elsewhere).await.unwrap();
         assert_eq!(PathBuf::from(&moved.path), elsewhere.join("Orbit"));
         assert!(!root.join("Orbit").exists());
-        assert!(!sync_vault(&store, &moved).await.unwrap());
-        assert_eq!(
-            store
-                .vaults()
-                .file_of_block(plan.id)
-                .await
-                .unwrap()
-                .unwrap()
-                .rel_path,
-            "Roadmap 2.md"
-        );
+        assert!(!sync_notes_folder(&store, &moved).await.unwrap());
         assert!(
             relocate(&store, &moved, &elsewhere).await.is_err(),
             "target exists"
@@ -515,80 +982,180 @@ mod tests {
         std::fs::remove_dir_all(elsewhere).ok();
     }
 
+    /// The sync server, in memory: the rule of `orbit-server` (a doc sent on a stale version
+    /// is refused with the current one; other records merge field by field).
+    #[derive(Default)]
+    struct FakeServer {
+        records: BTreeMap<(String, String), (Option<Fields>, i64)>,
+        seq: i64,
+    }
+
+    impl FakeServer {
+        fn push(&mut self, change: &Change) -> Result<RemoteRecord, Option<RemoteRecord>> {
+            let id = (change.entity.clone(), change.key.clone());
+            let current = self.records.get(&id).cloned();
+            let record = |(data, seq): (Option<Fields>, i64)| RemoteRecord {
+                entity: change.entity.clone(),
+                key: change.key.clone(),
+                data,
+                seq,
+            };
+            if change.entity == "doc"
+                && change.base_seq != Some(current.as_ref().map_or(0, |(_, seq)| *seq))
+            {
+                return Err(current.map(record));
+            }
+            let data = change.fields.as_ref().map(|fields| {
+                let mut data = current
+                    .and_then(|(data, _)| data)
+                    .filter(|_| change.entity != "doc")
+                    .unwrap_or_default();
+                data.extend(fields.clone());
+                data
+            });
+            self.seq += 1;
+            self.records.insert(id, (data.clone(), self.seq));
+            Ok(record((data, self.seq)))
+        }
+
+        fn pull(&self, since: i64) -> Vec<RemoteRecord> {
+            let mut records: Vec<RemoteRecord> = self
+                .records
+                .iter()
+                .filter(|(_, (_, seq))| *seq > since)
+                .map(|((entity, key), (data, seq))| RemoteRecord {
+                    entity: entity.clone(),
+                    key: key.clone(),
+                    data: data.clone(),
+                    seq: *seq,
+                })
+                .collect();
+            records.sort_by_key(|record| record.seq);
+            records
+        }
+    }
+
+    async fn sync(store: &Store, server: &mut FakeServer) {
+        for _ in 0..4 {
+            let mut refused = false;
+            for change in store.sync().changes(500).await.unwrap() {
+                match server.push(&change) {
+                    Ok(record) => store.sync().acknowledge(&change, &record).await.unwrap(),
+                    Err(current) => {
+                        refused = true;
+                        let current: Vec<RemoteRecord> = current.into_iter().collect();
+                        store.sync().apply(&current).await.unwrap();
+                    }
+                }
+            }
+            let since = store.sync().cursor("test").await.unwrap();
+            let records = server.pull(since);
+            if let Some(last) = records.last() {
+                store.sync().apply(&records).await.unwrap();
+                store.sync().set_cursor("test", last.seq).await.unwrap();
+            }
+            if !refused {
+                return;
+            }
+        }
+        panic!("sync did not settle");
+    }
+
+    /// A: this version, with a notes folder. B: a store that never touches files, as a device
+    /// still on 0.3.x syncs. Bodies merge through Loro, blocks, tags and archive states travel,
+    /// and A's files follow without ever taking Markdown from the wire.
     #[tokio::test]
-    async fn saving_keeps_the_front_matter_and_caches_the_body() {
-        let root = temp_dir("save");
-        let store = Store::in_memory().await.unwrap();
-        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
-        let plan = create_doc(&store, "Plan", "Old", &[]).await.unwrap();
-        let path = PathBuf::from(&notes.path).join("Plan.md");
-        // A key added in another editor stays.
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        let edited = format!("---\norbit-id: {}\ntags: [x]\n---\n\nOld", plan.id);
-        let modified = orbit_docs::write_atomic(&path, &edited).unwrap();
-        crate::docs::write_doc(
-            &store,
-            plan.id,
-            None,
-            "New".into(),
+    async fn two_devices_converge_with_one_still_on_the_old_version() {
+        let root = temp_dir("devices");
+        let (a, b) = (
+            Store::in_memory().await.unwrap(),
+            Store::in_memory().await.unwrap(),
+        );
+        let mut server = FakeServer::default();
+        let notes = ensure(&a, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&a, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        let tag = orbit_core::Tag::new("Projet", "#e66b5b").unwrap();
+        a.tags().insert(&tag).await.unwrap();
+        a.tags().attach(plan, tag.id).await.unwrap();
+        write_all(&a, None).await.unwrap();
+        sync(&a, &mut server).await;
+        sync(&b, &mut server).await;
+        assert_eq!(
+            b.tags().tags_of(plan).await.unwrap().len(),
+            1,
+            "the doc's tag travels"
+        );
+
+        // Both edit offline: A in Orbit, B on the old version, which also renames it.
+        write_doc(
+            &a,
+            plan,
+            Some(fixture("doc-a.loro")),
+            "Plan de lancement".into(),
             vec![],
-            Some(modified as f64),
+            Some(version(&a, plan).await),
         )
         .await
         .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            format!("---\norbit-id: {}\ntags: [x]\n---\n\nNew", plan.id)
-        );
-        assert_eq!(
-            store.docs().get(plan.id).await.unwrap().unwrap().markdown,
-            "New"
-        );
-        std::fs::remove_dir_all(root).ok();
-    }
-
-    #[tokio::test]
-    async fn the_same_name_created_on_two_devices_keeps_each_doc() {
-        let root = temp_dir("same-name");
-        let store = Store::in_memory().await.unwrap();
-        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
-        let folder = PathBuf::from(&notes.path);
-        let ours = create_doc(&store, "Ideas", "Mine", &[]).await.unwrap();
-        let tag = orbit_core::Tag::new("Perso", "#e66b5b").unwrap();
-        store.tags().insert(&tag).await.unwrap();
-        store.tags().attach(ours.id, tag.id).await.unwrap();
-        // Sync: the other device's "Ideas" took the path, ours came back as a conflict copy.
-        let theirs = Uuid::now_v7();
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        std::fs::write(
-            folder.join("Ideas.md"),
-            format!("---\norbit-id: {theirs}\n---\n\nTheirs"),
-        )
-        .unwrap();
-        std::fs::write(
-            folder.join("Ideas (conflict).md"),
-            format!("---\norbit-id: {}\n---\n\nMine", ours.id),
-        )
-        .unwrap();
-        assert!(sync_vault(&store, &notes).await.unwrap());
-        let path_of = |id: Uuid| {
-            let store = store.clone();
-            async move {
-                store
-                    .vaults()
-                    .file_of_block(id)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .rel_path
-            }
+        assert!(file_text(&a, plan).await.ends_with("Plan de lancement"));
+        let content = DocContent {
+            block_id: plan,
+            snapshot: Some(fixture("doc-b.loro")),
+            markdown: "Le Plan".into(),
+            updated_at: OffsetDateTime::now_utc(),
         };
-        assert_eq!(path_of(ours.id).await, "Ideas (conflict).md");
-        assert_eq!(path_of(theirs).await, "Ideas.md");
-        assert_eq!(store.tags().tags_of(ours.id).await.unwrap().len(), 1);
+        b.docs().save(&content, &[]).await.unwrap();
+        workspace::rename(&b, plan, "Roadmap").await.unwrap();
+        sync(&a, &mut server).await;
+        sync(&b, &mut server).await;
+        sync(&a, &mut server).await;
+
+        let (on_a, on_b) = (
+            a.docs().render_state(plan).await.unwrap().unwrap(),
+            b.docs().render_state(plan).await.unwrap().unwrap(),
+        );
+        let frontiers = |snapshot: Option<Vec<u8>>| frontiers_of(&snapshot.unwrap()).unwrap();
         assert_eq!(
-            store.docs().get(theirs).await.unwrap().unwrap().markdown,
-            "Theirs"
+            frontiers(on_a.snapshot.clone()),
+            frontiers(on_b.snapshot),
+            "one merged CRDT"
+        );
+        // B's Markdown lags its merge ("Le Plan"): A never writes it to the file.
+        assert!(on_a.stale);
+        assert!(file_text(&a, plan).await.ends_with("Plan de lancement"));
+        store_render(
+            &a,
+            plan,
+            on_a.updated_at as f64,
+            None,
+            "Le Plan de lancement".into(),
+            vec![],
+            None,
+            true,
+        )
+        .await
+        .unwrap();
+        assert!(file_text(&a, plan).await.ends_with("Le Plan de lancement"));
+        assert!(
+            a.sync().changes(500).await.unwrap().is_empty(),
+            "a render is not sent back"
+        );
+
+        // B's rename reaches the file name.
+        write_all(&a, None).await.unwrap();
+        let file = a.vaults().file_of_block(plan).await.unwrap().unwrap();
+        assert_eq!(file.rel_path, "Roadmap.md");
+
+        // A deletes the file: the doc is archived on both devices, never deleted.
+        std::fs::remove_file(PathBuf::from(&notes.path).join("Roadmap.md")).unwrap();
+        sync_notes_folder(&a, &notes).await.unwrap();
+        sync(&a, &mut server).await;
+        sync(&b, &mut server).await;
+        let on_b = b.blocks().get(plan).await.unwrap().unwrap();
+        assert!(on_b.archived_at.is_some());
+        assert!(
+            b.docs().get(plan).await.unwrap().is_some(),
+            "B keeps the body"
         );
         std::fs::remove_dir_all(root).ok();
     }

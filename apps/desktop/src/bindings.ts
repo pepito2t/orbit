@@ -69,6 +69,20 @@ export const commands = {
 	setArchived: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_archived", { id, archived }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
 	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
+	docsToRender: (skip: string[], options?: InvokeOptions) => __TAURI_INVOKE<DocRender_Serialize[]>("docs_to_render", { skip }, options),
+	/**
+	 *  Saves what the renderer made of a doc: a new snapshot (Markdown or a file edit merged into
+	 *  the CRDT, sent to other devices) or only the rendered Markdown (kept on this device).
+	 *  `file_edit`: the file body merged, cleared unless the file changed again. `write_file`:
+	 *  false when the file already says it all (the edit alone was merged), so the user's bytes
+	 *  stay. Refused as `Conflict` when the doc was saved since `version`.
+	 */
+	saveRender: (id: string, version: number | null, snapshot: number[] | null, markdown: string, mentions: MentionInput[], fileEdit: string | null, writeFile: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_render", { id, version, snapshot, markdown, mentions, fileEdit, writeFile }, options),
+	/**
+	 *  Drops an edit made to the doc's file that Orbit cannot merge without losing text, and
+	 *  writes Orbit's version over the file.
+	 */
+	keepOrbitVersion: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("keep_orbit_version", { id }, options),
 	listBacklinks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Backlink_Serialize[]>("list_backlinks", { id }, options),
 	/**  Asks where to save, then writes the doc's Markdown. Returns false if the user cancelled. */
 	exportMarkdown: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_markdown", { id }, options),
@@ -743,6 +757,8 @@ export type DocPayload_Deserialize = {
 	 *  first save. Vault notes use `vault.modified_ms` instead.
 	 */
 	version?: number | null,
+	/**  The doc's file, edited outside Orbit and not merged yet (ADR 0026). */
+	file_edit?: string | null,
 };
 
 export type DocPayload_Serialize = {
@@ -760,6 +776,41 @@ export type DocPayload_Serialize = {
 	 *  overwrite a body someone else (Claude through MCP) saved since. `None` before the
 	 *  first save. Vault notes use `vault.modified_ms` instead.
 	 */
+	version: number | null,
+	/**  The doc's file, edited outside Orbit and not merged yet (ADR 0026). */
+	file_edit: string | null,
+};
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender = DocRender_Serialize | DocRender_Deserialize;
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender_Deserialize = {
+	id: string,
+	snapshot?: number[] | null,
+	base_snapshot?: number[] | null,
+	markdown: string,
+	/**  `markdown` was not rendered here from `snapshot`. */
+	stale: boolean,
+	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
+	file_edit?: string | null,
+	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	file_frontiers?: string | null,
+	version: number | null,
+};
+
+/**  A doc the app must render (ADR 0026): see `orbit_store::docs::DocToRender`. */
+export type DocRender_Serialize = {
+	id: string,
+	snapshot: number[] | null,
+	base_snapshot: number[] | null,
+	markdown: string,
+	/**  `markdown` was not rendered here from `snapshot`. */
+	stale: boolean,
+	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
+	file_edit: string | null,
+	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	file_frontiers: string | null,
 	version: number | null,
 };
 
@@ -1690,11 +1741,6 @@ export type VaultDocInfo = {
 	 *  as live mentions.
 	 */
 	wikilinks: WikiTarget[],
-	/**
-	 *  A doc of Orbit's notes folder: `markdown` is the body (Orbit keeps the front matter),
-	 *  mentions are `orbit://` links, and it can be renamed.
-	 */
-	notes: boolean,
 };
 
 export type WikiTarget = {

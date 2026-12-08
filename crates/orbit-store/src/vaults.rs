@@ -26,6 +26,15 @@ impl SqliteVaults {
         row.map(into_vault).transpose()
     }
 
+    /// Forgets which file a doc mirrors; the doc stays.
+    pub async fn unbind(&self, block: Uuid) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM vault_files WHERE block_id = ?")
+            .bind(block.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Points a vault at the folder it was moved to (its files keep their paths inside it).
     pub async fn set_path(&self, id: Uuid, path: &str) -> Result<(), StoreError> {
         sqlx::query("UPDATE vaults SET path = ? WHERE id = ?")
