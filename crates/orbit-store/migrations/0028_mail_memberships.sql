@@ -67,22 +67,6 @@ WHERE action = 'move' AND (source IS NULL OR target IS NULL OR source = target);
 INSERT INTO mail_memberships (message_id, account_id, folder, uid)
 SELECT id, account_id, folder, uid FROM mail_messages WHERE folder IS NOT NULL;
 
--- Conversations archived or trashed in Orbit only (the server had no such folder) stay where
--- the user put them: their mail goes there at the next pass, which creates the folder if needed.
-INSERT INTO mail_pending (message_id, action, created_at, source, target)
-SELECT m.id, 'move', t.last_at, ms.folder,
-       coalesce((SELECT name FROM mail_folders
-                 WHERE account_id = m.account_id
-                   AND role = CASE WHEN t.trashed = 1 THEN 'trash' ELSE 'archive' END),
-                CASE WHEN t.trashed = 1 THEN 'Trash' ELSE 'Archive' END)
-FROM mail_messages m
-JOIN mail_threads t ON t.block_id = m.thread_id
-JOIN blocks b ON b.id = t.block_id
-JOIN mail_memberships ms ON ms.message_id = m.id
-WHERE (b.archived_at IS NOT NULL OR t.trashed = 1)
-  AND ms.folder IN (SELECT name FROM mail_folders WHERE account_id = m.account_id AND role = 'inbox')
-  AND NOT EXISTS (SELECT 1 FROM mail_pending p WHERE p.message_id = m.id);
-
 -- The old columns stay (they sit in a UNIQUE constraint, and rebuilding mail_messages would
 -- cascade into mail_pending) but are no longer read.
 UPDATE mail_messages SET folder = NULL, uid = NULL WHERE folder IS NOT NULL OR uid IS NOT NULL;

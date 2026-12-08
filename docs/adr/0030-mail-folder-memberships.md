@@ -32,7 +32,7 @@ ADR 0029 showed Inbox, Sent, Archived and Trash as views over what Orbit stored,
 
 ## Consequences
 
-- Migration 0028 turns each stored position into a membership, keeps the cursors of INBOX and Sent (no new download), converts waiting archive / unarchive / trash actions into moves, and queues the move to the server for conversations archived or trashed "in Orbit only" on servers without such a folder. The old `folder` / `uid` columns of `mail_messages` stay but are emptied: they sit in a UNIQUE constraint, and rebuilding the table would cascade into `mail_pending`.
+- Migration 0028 turns each stored position into a membership, keeps the cursors of INBOX and Sent (no new download), and converts archive / unarchive / trash actions still waiting to be sent into moves. It queues no other change to the server: after the upgrade, the server's folders are the truth, so a conversation archived or trashed "in Orbit only" (a server without such a folder) that still has an INBOX copy shows in the Inbox again. The old `folder` / `uid` columns of `mail_messages` stay but are emptied: they sit in a UNIQUE constraint, and rebuilding the table would cascade into `mail_pending`.
 - A conversation Orbit only sent and nobody answered shows under Sent, no longer in the inbox.
 - A conversation can appear in several lists (Inbox and a label, a folder and Archive), as in Gmail.
 - No new dependency: async-imap already exposes CONDSTORE, MODSEQ and raw UID FETCH modifiers; VANISHED is read from its unsolicited-response channel.

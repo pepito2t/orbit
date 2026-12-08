@@ -440,9 +440,8 @@ async fn mail_positions_become_memberships_without_losing_anything() {
             [
                 (Some("INBOX"), Some(11), Some("Archive")),
                 (Some("INBOX"), Some(12), Some("Trash")),
-                (Some("INBOX"), Some(13), Some("Archive")),
             ],
-            "waiting moves converted; archived in Orbit only now reaches the server"
+            "waiting moves converted; nothing new is sent to the server"
         );
         assert!(pending.iter().any(|action| action.action == "star"));
 
@@ -461,10 +460,14 @@ async fn mail_positions_become_memberships_without_losing_anything() {
                 titles
             }
         };
-        assert_eq!(titles(Mailbox::Inbox).await, ["Thread 1", "Thread 7"]);
+        assert_eq!(
+            titles(Mailbox::Inbox).await,
+            ["Thread 1", "Thread 6", "Thread 7"],
+            "archived in Orbit only, still in the server's INBOX: the server wins"
+        );
         assert_eq!(
             titles(Mailbox::Archive).await,
-            ["Thread 2", "Thread 3", "Thread 4", "Thread 6"],
+            ["Thread 2", "Thread 3", "Thread 4"],
             "archived elsewhere (no folder) still shows under Archive"
         );
         assert_eq!(titles(Mailbox::Trash).await, ["Thread 5"]);
