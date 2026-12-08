@@ -284,7 +284,12 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
   );
 }
 
-export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
+/** `actions`: what can be done on the item's own page (merge, close…). */
+export function ForgeDetails(props: {
+  item: ForgeItemView;
+  gitlab: boolean;
+  actions?: JSX.Element;
+}): JSX.Element {
   return (
     <div class="group/hints relative flex w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
@@ -328,6 +333,7 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
           {t("Task")} <Shortcut keys="t" />
         </button>
       </div>
+      {props.actions}
     </div>
   );
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Forges: merge, close, re-run CI and draft / ready
+
+Try it: open a pull request's page (Enter on it in the inbox). `⇧M` merges: a dialog offers the methods the repository allows (GitHub merge, squash or rebase; GitLab merge or squash, as the project allows), the repository's default first, and "Delete the branch after merging" set as the repository has it; `Enter` confirms. When the forge would refuse, the Merge button is disabled with its reason in one line: conflicts, branch protection, draft, a pipeline that must pass or is still running, missing approvals, open threads… `⇧X` closes or reopens (issues too), `⇧D` switches between draft and ready for review, and `⇧B` re-runs the failed CI of the head (GitHub Actions' failed jobs, GitLab's latest pipeline). After each action the page and the inbox show the new state right away. A token not allowed to do it (a fine-grained GitHub token without Actions write, say) gets the forge's own reason. All four are in the ⌘K palette and the help screen.
+
 ## Forges: connect GitLab in one click
 
 Try it: Settings › Apps › GitLab, "+ GitLab account". The code is copied and gitlab.com/oauth/device opens; paste it, approve, and the account appears. Orbit asks for the "api" scope (read and write: comments and reviews need it, and GitLab has nothing narrower that writes). GitLab's access tokens last two hours: Orbit keeps the refresh token in the keychain and renews the pair before it expires, or when GitLab refuses it; if GitLab revokes it (or gave none), the account says so and stops retrying, with a "Reconnect" button that starts the one-click sign-in again. Self-managed instances, and builds without Orbit's GitLab application, connect with a personal access token as before, under "Advanced" when one click is available.
