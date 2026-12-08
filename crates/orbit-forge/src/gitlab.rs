@@ -1,10 +1,13 @@
 //! GitLab REST API v4 (gitlab.com, or a self-hosted instance).
 
 use serde::Deserialize;
+use serde_json::json;
 
+use crate::review::{count_changes, gitlab_position};
 use crate::{
-    check, http, optional_ci, parse_time, CiState, ForgeError, ForgeItem, ForgeUser, Involvement,
-    ItemKind,
+    all_pages, check, check_write, http, optional_ci, parse_time, ChangedFile, CiState, DiffRefs,
+    ForgeError, ForgeItem, ForgeUser, Involvement, ItemKind, PullReview, Review, ReviewThread,
+    Side, Submitted, ThreadComment, Verdict,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -57,6 +60,144 @@ struct WireMergeRequest {
 /// A project path as one URL segment (`group/app` → `group%2Fapp`).
 fn project_segment(repo: &str) -> String {
     repo.replace('/', "%2F")
+}
+
+#[derive(Deserialize)]
+struct WireDiffRefs {
+    base_sha: Option<String>,
+    start_sha: Option<String>,
+    head_sha: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WireReviewed {
+    diff_refs: Option<WireDiffRefs>,
+}
+
+#[derive(Deserialize)]
+struct WireDiff {
+    old_path: String,
+    new_path: String,
+    #[serde(default)]
+    diff: String,
+    #[serde(default)]
+    new_file: bool,
+    #[serde(default)]
+    renamed_file: bool,
+    #[serde(default)]
+    deleted_file: bool,
+    #[serde(default)]
+    too_large: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct WireRangeEnd {
+    old_line: Option<u32>,
+    new_line: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct WireRange {
+    start: WireRangeEnd,
+}
+
+#[derive(Deserialize)]
+struct WirePosition {
+    new_path: String,
+    old_line: Option<u32>,
+    new_line: Option<u32>,
+    line_range: Option<WireRange>,
+}
+
+#[derive(Deserialize)]
+struct WireNote {
+    body: String,
+    author: Option<WireAuthor>,
+    created_at: String,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    position: Option<WirePosition>,
+    #[serde(default)]
+    resolvable: bool,
+    #[serde(default)]
+    resolved: bool,
+}
+
+#[derive(Deserialize)]
+struct WireDiscussion {
+    id: String,
+    notes: Vec<WireNote>,
+}
+
+/// A discussion on a diff line becomes a thread; the rest (general notes) is not inline.
+fn thread(discussion: WireDiscussion) -> Result<Option<ReviewThread>, ForgeError> {
+    let Some(first) = discussion.notes.first() else {
+        return Ok(None);
+    };
+    let (Some("DiffNote"), Some(position)) = (first.kind.as_deref(), first.position.as_ref())
+    else {
+        return Ok(None);
+    };
+    // An unchanged line has both numbers: it is read on the new side.
+    let (side, line) = match (position.new_line, position.old_line) {
+        (Some(new), _) => (Side::New, new),
+        (None, Some(old)) => (Side::Old, old),
+        (None, None) => return Ok(None),
+    };
+    let start_line = position.line_range.as_ref().and_then(|range| match side {
+        Side::New => range.start.new_line,
+        Side::Old => range.start.old_line,
+    });
+    let path = position.new_path.clone();
+    let (resolvable, resolved) = (first.resolvable, first.resolved);
+    let comments = discussion
+        .notes
+        .into_iter()
+        .map(|note| {
+            Ok(ThreadComment {
+                author: note
+                    .author
+                    .map(|author| author.username)
+                    .unwrap_or_default(),
+                body: note.body,
+                created_at: parse_time(&note.created_at)?,
+            })
+        })
+        .collect::<Result<Vec<_>, ForgeError>>()?;
+    Ok(Some(ReviewThread {
+        reply_to: discussion.id.clone(),
+        id: discussion.id,
+        path,
+        side,
+        line: Some(line),
+        start_line: start_line.filter(|start| *start != line),
+        resolved,
+        can_resolve: resolvable,
+        comments,
+    }))
+}
+
+fn changed_file(diff: WireDiff) -> ChangedFile {
+    let status = if diff.new_file {
+        "added"
+    } else if diff.deleted_file {
+        "removed"
+    } else if diff.renamed_file {
+        "renamed"
+    } else {
+        "modified"
+    };
+    // Binary files and diffs too large to send come without hunks.
+    let patch = (diff.too_large != Some(true) && diff.diff.starts_with("@@")).then_some(diff.diff);
+    let (additions, deletions) = patch.as_deref().map(count_changes).unwrap_or_default();
+    ChangedFile {
+        old_path: (diff.old_path != diff.new_path).then_some(diff.old_path),
+        path: diff.new_path,
+        status: status.to_owned(),
+        additions,
+        deletions,
+        patch,
+    }
 }
 
 #[derive(Deserialize)]
@@ -221,6 +362,160 @@ impl GitLab {
                 "failed" | "canceled" => CiState::Failure,
                 _ => CiState::Pending,
             }))
+    }
+}
+
+impl GitLab {
+    fn write(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        self.http
+            .request(method, format!("{}{path}", self.api))
+            .header("PRIVATE-TOKEN", &self.token)
+    }
+
+    /// A merge request to review: its diff refs, every changed file, and the diff threads.
+    pub async fn review(&self, repo: &str, iid: i64) -> Result<PullReview, ForgeError> {
+        let base = format!("/projects/{}/merge_requests/{iid}", project_segment(repo));
+        let detail: WireReviewed = check(self.get(&base).send().await?)
+            .await?
+            .json()
+            .await
+            .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let refs = detail
+            .diff_refs
+            .ok_or_else(|| ForgeError::Protocol("the merge request has no diff yet".into()))?;
+        let diffs: Vec<WireDiff> = all_pages(|_| self.get(&format!("{base}/diffs"))).await?;
+        let discussions: Vec<WireDiscussion> =
+            all_pages(|_| self.get(&format!("{base}/discussions"))).await?;
+        let mut threads = Vec::new();
+        for discussion in discussions {
+            threads.extend(thread(discussion)?);
+        }
+        Ok(PullReview {
+            refs: DiffRefs {
+                base: refs.base_sha.unwrap_or_default(),
+                start: refs.start_sha.unwrap_or_default(),
+                head: refs.head_sha.unwrap_or_default(),
+            },
+            files: diffs.into_iter().map(changed_file).collect(),
+            threads,
+        })
+    }
+
+    /// `discussion`: a discussion id, checked by the caller to be plain hex.
+    pub async fn reply(
+        &self,
+        repo: &str,
+        iid: i64,
+        discussion: &str,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let path = format!(
+            "/projects/{}/merge_requests/{iid}/discussions/{discussion}/notes",
+            project_segment(repo)
+        );
+        check_write(
+            self.write(reqwest::Method::POST, &path)
+                .json(&json!({ "body": body }))
+                .send()
+                .await?,
+            "api",
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn resolve(
+        &self,
+        repo: &str,
+        iid: i64,
+        discussion: &str,
+        resolved: bool,
+    ) -> Result<(), ForgeError> {
+        let path = format!(
+            "/projects/{}/merge_requests/{iid}/discussions/{discussion}",
+            project_segment(repo)
+        );
+        check_write(
+            self.write(reqwest::Method::PUT, &path)
+                .json(&json!({ "resolved": resolved }))
+                .send()
+                .await?,
+            "api",
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// GitLab has no single "review" call open to every tier: each draft becomes a diff
+    /// thread, the summary a note, then the merge request is approved. "Request changes"
+    /// posts the same and withdraws the user's approval, if they had given one.
+    pub async fn submit(
+        &self,
+        repo: &str,
+        iid: i64,
+        review: &Review,
+    ) -> Result<Submitted, ForgeError> {
+        let base = format!("/projects/{}/merge_requests/{iid}", project_segment(repo));
+        for (sent, draft) in review.comments.iter().enumerate() {
+            let posted = check_write(
+                self.write(reqwest::Method::POST, &format!("{base}/discussions"))
+                    .json(&json!({ "body": draft.body, "position": gitlab_position(draft, &review.refs) }))
+                    .send()
+                    .await?,
+                "api",
+            )
+            .await;
+            if let Err(error) = posted {
+                return Ok(Submitted {
+                    sent,
+                    error: Some(error),
+                });
+            }
+        }
+        let sent = review.comments.len();
+        let rest = self.conclude(&base, review).await.err();
+        Ok(Submitted { sent, error: rest })
+    }
+
+    async fn conclude(&self, base: &str, review: &Review) -> Result<(), ForgeError> {
+        if !review.body.trim().is_empty() {
+            check_write(
+                self.write(reqwest::Method::POST, &format!("{base}/notes"))
+                    .json(&json!({ "body": review.body }))
+                    .send()
+                    .await?,
+                "api",
+            )
+            .await?;
+        }
+        match review.verdict {
+            Verdict::Comment => Ok(()),
+            Verdict::Approve => {
+                let response = self
+                    .write(reqwest::Method::POST, &format!("{base}/approve"))
+                    .json(&json!({ "sha": review.refs.head }))
+                    .send()
+                    .await?;
+                // GitLab answers 401 to an approval it does not allow (already given, own MR).
+                if response.status().as_u16() == 401 {
+                    return Err(ForgeError::Rejected(
+                        "GitLab does not let you approve this merge request".into(),
+                    ));
+                }
+                check_write(response, "api").await.map(drop)
+            }
+            Verdict::RequestChanges => {
+                let response = self
+                    .write(reqwest::Method::POST, &format!("{base}/unapprove"))
+                    .send()
+                    .await?;
+                // Not approved by the user: nothing to withdraw.
+                if response.status().as_u16() == 404 {
+                    return Ok(());
+                }
+                check_write(response, "api").await.map(drop)
+            }
+        }
     }
 }
 

@@ -13,6 +13,7 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 time.workspace = true
+sha1_smol = "=1.0.1"
 uuid = { workspace = true, features = ["v5"] }
 
 [dev-dependencies]
