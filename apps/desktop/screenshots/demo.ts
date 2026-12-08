@@ -28,6 +28,7 @@ import type {
   OrbitUser_Serialize,
   Priority,
   ProviderView_Serialize,
+  PullReviewView_Serialize,
   RefsView_Serialize,
   RepoEntry,
   Skill,
@@ -1108,6 +1109,72 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   }),
 ];
 
+/** The pull request under review in the README shot: two files and a thread. */
+const PULL_REVIEW: PullReviewView_Serialize = {
+  refs: { base: "9c1e4a7", start: "9c1e4a7", head: "4f2b8d0" },
+  files: [
+    {
+      path: QUEUE_DIFF.path,
+      old_path: null,
+      status: "modified",
+      additions: 15,
+      deletions: 3,
+      diff: QUEUE_DIFF,
+    },
+    {
+      path: "src/sync/backoff.test.ts",
+      old_path: null,
+      status: "added",
+      additions: 6,
+      deletions: 0,
+      diff: {
+        path: "src/sync/backoff.test.ts",
+        old_path: null,
+        binary: false,
+        hunks: [
+          {
+            range: "-0,0 +1,6",
+            section: "",
+            signature: "demo-review",
+            lines: numbered(0, 1, [
+              { kind: "added", text: 'import { backoff } from "./queue";' },
+              { kind: "added", text: "" },
+              { kind: "added", text: 'test("caps the wait at one minute", () => {' },
+              { kind: "added", text: "  expect(backoff(20)).toBeLessThanOrEqual(60_000);" },
+              { kind: "added", text: "  expect(backoff(20)).toBeGreaterThanOrEqual(30_000);" },
+              { kind: "added", text: "});" },
+            ]),
+          },
+        ],
+      },
+    },
+  ],
+  threads: [
+    {
+      id: "demo-thread",
+      reply_to: "1",
+      path: QUEUE_DIFF.path,
+      side: "new",
+      line: 28,
+      start_line: null,
+      resolved: false,
+      can_resolve: true,
+      comments: [
+        {
+          author: "noor-haddad",
+          body: "Should a non-retryable error still reset the timer?",
+          created_at: ago(45),
+        },
+        {
+          author: "alex-morgan",
+          body: "It throws before scheduling, so the old timer just runs out.",
+          created_at: ago(30),
+        },
+      ],
+    },
+  ],
+};
+
 const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "Notes" }];
 
 const NOTIFICATIONS: NotificationView_Serialize[] = [
@@ -1365,6 +1432,11 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   forge_accounts: () => FORGE_ACCOUNTS,
   forge_inbox: () => FORGE_INBOX,
+  forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
+  forge_review: () => PULL_REVIEW,
+  forge_review_reply: () => null,
+  forge_review_resolve: () => null,
+  forge_review_submit: () => ({ sent: 0, error: null }),
 
   git_repos: () => REPOS,
   git_status: () => STATUS,

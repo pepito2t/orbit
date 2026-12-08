@@ -149,6 +149,31 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "forges-review",
+    route: { type: "module", module: "forges" },
+    storage: {
+      "orbit.git.repo": REPO,
+      "orbit.review.drafts": JSON.stringify({
+        "forge-lumen-app/lumen-214": [
+          {
+            id: "demo-draft",
+            path: "src/sync/queue.ts",
+            old_path: null,
+            start: null,
+            end: { kind: "added", old_line: 23, new_line: 24 },
+            body: "Resetting after a success: good, keeps the next failure short.",
+          },
+        ],
+      }),
+    },
+    prepare: async (page) => {
+      const inbox = page.getByRole("listbox", { name: "Pull requests & issues" });
+      await inbox.getByText("Retry queued writes with jittered backoff").click();
+      await inbox.press("r");
+      await visible(page.getByText("Should a non-retryable error still reset the timer?"));
+    },
+  },
+  {
     name: "git",
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
