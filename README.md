@@ -1,95 +1,251 @@
-# Orbit
+<p align="center">
+  <img src="apps/desktop/app-icon.svg" width="96" height="96" alt="Orbit logo">
+</p>
 
-Workspace desktop keyboard-first : mail, documents, tâches, recherche et agents IA dans une fenêtre, reliés par des @mentions. Tauri 2 + Rust + SolidJS, local-first.
+<h1 align="center">Orbit</h1>
 
-Spec : [`docs/SPEC.md`](docs/SPEC.md) · Décisions : [`docs/adr/`](docs/adr) · Démo par phase : [`docs/CHANGELOG.md`](docs/CHANGELOG.md)
+<p align="center">
+  A keyboard-first desktop workspace: mail, calendar, docs, tasks, Git and AI agents in one window, linked by @mentions.
+</p>
 
-## Installer
+<p align="center">
+  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-blue"></a>
+  <a href="https://github.com/pepito2t/orbit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/pepito2t/orbit/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/pepito2t/orbit/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/pepito2t/orbit"></a>
+</p>
 
-Les versions sont sur [GitHub Releases](https://github.com/pepito2t/orbit/releases) (macOS, Windows, Linux) et se mettent à jour depuis l'app. Sur macOS : `brew install --cask pepito2t/tap/orbit`. Publier une version : [`docs/RELEASING.md`](docs/RELEASING.md).
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
+    <img alt="Orbit's Home feed: recent docs, tasks, mail and agent chats, with a preview of the selected doc" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-light.webp">
+  </picture>
+</p>
 
-## Prérequis
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine; every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
 
-- Rust stable (≥ 1.95), Node 22, pnpm 12
-- Linux : `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev`
-- Optionnel : `cargo install cargo-nextest`
+## Install
 
-## Lancer
+| Platform | How |
+|---|---|
+| macOS (Apple Silicon and Intel) | `brew install --cask pepito2t/tap/orbit` |
+| Windows | `Orbit_X.Y.Z_x64-setup.exe` from [Releases](https://github.com/pepito2t/orbit/releases/latest) |
+| Linux | `.AppImage` or `.deb` from [Releases](https://github.com/pepito2t/orbit/releases/latest) |
+
+The macOS build is signed ad hoc and **not notarized** (no Apple Developer account). The Homebrew cask removes the quarantine flag for you; with a `.dmg` downloaded by hand, run `xattr -dr com.apple.quarantine /Applications/Orbit.app` once.
+
+Orbit updates itself: it offers a new version on startup, and Settings › About checks on demand.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/update-toast-dark.webp">
+    <img alt="The in-app update notice with Update and Dismiss buttons" width="420" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/update-toast-light.webp">
+  </picture>
+</p>
+
+On first launch Orbit asks you to sign in with GitHub (device flow: you type a code on github.com). The session stays in the OS keychain and the app keeps working offline.
+
+## Features
+
+### Keyboard first
+
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g t` Tasks, `g f` Forges, `g r` Repos, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-dark.webp">
+    <img alt="The command palette listing commands with their shortcuts, then recent blocks" width="640" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-light.webp">
+  </picture>
+</p>
+
+<details>
+<summary>Main shortcuts</summary>
+
+| Key | Action |
+|---|---|
+| `⌘K` | Command palette and block search |
+| `/` | Full-text search (`l` preview, `h` close) |
+| `g n` / `?` | Notifications / shortcut help |
+| `j` / `k`, `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Next / previous, top / bottom, half page |
+| `Enter` / `⇧Enter` | Open / open in a new split |
+| `c` | Create (a doc or a task, depending on the module) |
+| `⌥[` / `⌥]` | Back / forward in the split |
+| `⌘\` / `⌘⇧\` | New split right / below (`Ctrl-w v` / `Ctrl-w s`) |
+| `⇧H/J/K/L` | Focus the split left / below / above / right (`Ctrl-w h/j/k/l`) |
+| `⇧Esc` / `⌘Esc` | Maximize / close the split |
+| `⌘B` / `⌘J` / `⌘,` | Sidebar / agent panel / Settings |
+| `@` / `/` (editor) | Mention a block / insert a block |
+| `e` / `f` / `⌘Z` (Home) | Done or archive / filters / undo |
+| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Signal / Noise / Archived, archive, star, trash, reclassify the sender, compose |
+| `r` / `⇧R`, `t` (thread) | Reply / reply all, turn into a task |
+| `v`, `h` `j` `k` `l`, `⇧←` / `⇧→` (Tasks) | List or kanban, move around, move the card |
+
+</details>
+
+### Home
+
+One feed of everything that changed, grouped by time, with unread dots, filters by kind and a live preview. `e` marks a task done or archives anything else; `⌘Z` undoes it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-feed-dark.webp">
+    <img alt="The Home feed with filters and the preview of a launch plan doc" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-feed-light.webp">
+  </picture>
+</p>
+
+### Docs and backlinks
+
+A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-dark.webp">
+    <img alt="A doc with @mention pills for tasks, people and mail, and its references below" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/doc-editor-light.webp">
+  </picture>
+</p>
+
+### Mail and calendar
+
+Gmail through Google sign-in (stars, labels, categories) or any IMAP / SMTP server. Mail is split into **Signal** and **Noise**, and one key reclassifies a sender for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-dark.webp">
+    <img alt="The mail list next to an open conversation" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/mail-reader-light.webp">
+  </picture>
+</p>
+
+Google Calendar as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-dark.webp">
+    <img alt="The calendar week view with a selected event, its guests and Meet link" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/calendar-week-light.webp">
+  </picture>
+</p>
+
+### Tasks
+
+Status, priority, due date and colored tags, as a list or a kanban board. Due tasks raise notifications.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp">
+    <img alt="The task kanban with To do, In progress, Done and Cancelled columns" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-light.webp">
+  </picture>
+</p>
+
+### Git workspace
+
+A Git client for your local repos: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. The Forges module lists the GitHub and GitLab issues and pull requests that involve you, with their CI state.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-dark.webp">
+    <img alt="A staged diff in the Repos module" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-light.webp">
+  </picture>
+</p>
+
+<details>
+<summary>History and branch graph</summary>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-dark.webp">
+    <img alt="Commit history with its branch graph, and branches, tags and stashes in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-light.webp">
+  </picture>
+</p>
+</details>
+
+### AI agent, with confirmations
+
+Talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-dark.webp">
+    <img alt="The agent panel proposing a new task and waiting for Accept or Decline" width="420" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/agent-confirm-light.webp">
+  </picture>
+</p>
+
+Orbit also ships an MCP server, so Claude Code, Claude Desktop or opencode can use your workspace. Settings › Apps › Claude and MCP clients gives the command to copy; by hand:
+
+```bash
+claude mcp add orbit --scope user -- /path/to/orbit-desktop --mcp --db "$HOME/Library/Application Support/dev.orbit.workspace/orbit.db"
+```
+
+Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`.
+
+### Apps
+
+Settings › Apps links the services Orbit talks to: Google, other mail servers, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp">
+    <img alt="Settings › Apps: a grid of linkable services with their brand icons" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp">
+  </picture>
+</p>
+
+## Privacy and local-first
+
+- Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
+- Passwords, tokens and API keys go to the OS keychain, never into the database.
+- The network is only used for what you link: mail, calendar, forges, the AI provider you chose, update checks, and multi-device sync if you turn it on.
+- No telemetry.
+
+## Build from source
+
+Requirements: Rust stable (≥ 1.95), Node 22, pnpm 12. On Linux also `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev`. Optional: `cargo install cargo-nextest`.
 
 ```bash
 pnpm install
-pnpm dev            # app en mode dev
-pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'   # bundle de l'OS courant, sans la clé de signature
+pnpm dev            # the app in dev mode
+pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'   # a bundle for this OS, without the update signing key
 ```
 
-Données : `orbit.db` dans le dossier data de l'app (`~/Library/Application Support/dev.orbit.workspace/` sur macOS).
-
-## Vérifier
+Checks:
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo nextest run --workspace   # ou cargo test --workspace
+cargo nextest run --workspace   # or cargo test --workspace
 pnpm check                      # biome + tsc
 pnpm test                       # vitest
-pnpm bindings                   # régénère apps/desktop/src/bindings.ts
+pnpm bindings                   # regenerates apps/desktop/src/bindings.ts
 ```
 
-## Claude (MCP)
+### Screenshots
 
-Orbit inclut un serveur MCP. Le plus simple : Réglages → Claude (MCP) → copier la commande. À la main :
+The images above are the real UI running on demo data (`apps/desktop/screenshots/`). `pnpm screenshots` builds it, shoots every view in light and dark with Playwright, and writes framed WebP files to `/tmp/orbit-screens/readme/` (pass another folder as an argument). They are not stored in Git: `scripts/upload-readme-assets.sh` uploads them to the `readme-assets` release, and the release workflow refreshes them after each version. The first time, run `pnpm --filter desktop exec playwright install chromium`.
 
-```bash
-claude mcp add orbit --scope user -- /chemin/vers/orbit-desktop --mcp --db "$HOME/Library/Application Support/dev.orbit.workspace/orbit.db"
-```
+### Sync server
 
-Outils : `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`, `create_doc`, `append_to_doc`.
+`orbit-server` reads `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ORBIT_ALLOWED_GITHUB_IDS` (numeric GitHub ids, comma-separated; when unset, any GitHub account can sign up).
 
-## Raccourcis
+## Architecture
 
-`⌘` = Ctrl hors macOS. `?` dans l'app affiche la liste complète.
+Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its ports. The desktop app (`apps/desktop`) is a Tauri 2 shell with a SolidJS UI that calls Rust through typed commands ([ADR 0003](docs/adr/0003-typed-ipc.md)).
 
-| Touche | Action |
+| Crate | Role |
 |---|---|
-| `⌘K` | Palette de commandes et recherche de blocks |
-| `/` | Recherche plein texte (`l` aperçu, `h` fermer) |
-| `e` / `f` / `⌘Z` (Home) | Fait ou archiver / filtres / annuler |
-| `g n` | Notifications |
-| `?` | Aide des raccourcis |
-| `g h` / `g m` / `g c` / `g d` / `g t` / `g f` / `g r` / `g a` | Home / Mail / Calendrier / Docs / Tâches / Forges / Dépôts / Agents |
-| `j` / `k`, `↓` / `↑` | Élément suivant / précédent |
-| `Entrée` / `⇧Entrée` | Ouvrir / ouvrir dans un nouveau split |
-| `c` | Créer (doc ou tâche selon le module) |
-| `⌥[` / `⌥]` | Retour / suivant dans le split |
-| `⌘\` / `⌘⇧\` | Nouveau split à droite / en dessous (`Ctrl-w v` / `Ctrl-w s`) |
-| `⇧H/J/K/L` | Split à gauche / dessous / dessus / droite (`Ctrl-w h/j/k/l`) |
-| `⇧Esc` / `⌘Esc` | Maximiser / fermer le split |
-| `⌘B` | Afficher / masquer la sidebar |
-| `:` | Ligne de commande vim : `:e titre`, `:vs`, `:sp`, `:q`, `:task titre`, `:done`, `:set theme=light`… |
-| `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Haut / bas de liste, demi-page |
-| `⌘,` | Réglages (raccourcis modifiables) |
-| `@` / `/` (dans l'éditeur) | Mentionner un block / insérer un bloc |
-| `Esc` (dans l'éditeur) | Revenir au titre, raccourcis actifs |
-| `Entrée` (sur le titre) | Renommer |
-| `1` `2` `3`, `e`, `s`, `#`, `m`, `c` (Mail) | Signal / Noise / Archivées, archiver, étoile, corbeille, reclasser l'expéditeur, écrire |
-| `r` / `⇧R`, `t` (conversation) | Répondre / à tous, transformer en tâche |
-| `v` (Tâches) | Liste / kanban |
-| `h` `j` `k` `l`, `⇧←` / `⇧→` (kanban) | Naviguer, déplacer la carte |
+| `orbit-core` | Domain model and ports, no I/O |
+| `orbit-store` | SQLite adapter (sqlx, WAL) |
+| `orbit-docs` | Markdown and vault files: links, folder scanning, safe writes |
+| `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
+| `orbit-mail` | IMAP sync, SMTP sending, parsing, Signal / Noise, threading |
+| `orbit-calendar` | Google Calendar client |
+| `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
+| `orbit-git` | Local Git through the `git` command |
+| `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
+| `orbit-mcp` | MCP server over the same database |
+| `orbit-sync` | Multi-device sync, client side |
+| `orbit-server` | Sync server: GitHub sign-in, sessions, record log |
 
-## Serveur de synchro
+Design documents (in French): the spec in [`docs/SPEC.md`](docs/SPEC.md), decisions in [`docs/adr/`](docs/adr), what each phase shipped in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), and how to release in [`docs/RELEASING.md`](docs/RELEASING.md).
 
-`orbit-server` lit `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` et `ORBIT_ALLOWED_GITHUB_IDS` (ids GitHub numériques séparés par des virgules, seuls comptes admis ; absente, tout compte GitHub peut s'inscrire).
+## Contributing
 
-## Avancement
+Issues and pull requests are welcome; for anything large, open an issue first. Before a pull request, run the checks above. Commits follow [Conventional Commits](https://www.conventionalcommits.org/), and structural decisions get an ADR in `docs/adr/`.
 
-| Phase | Contenu | État |
-|---|---|---|
-| 0 | Fondations | ✅ |
-| 1 | Shell keyboard-first | ✅ |
-| 2 | Docs, tâches, @mentions, coffres Markdown (Obsidian) | ✅ |
-| 3 | Compte GitHub, sync multi-appareils, coffres via Orbit Cloud | livré, testé en local (Postgres Docker) ; déploiement Dokploy à configurer |
-| 4 | Recherche unifiée, Home, notifications | ✅ |
-| 5 | Email : Gmail (connexion Google, étoiles, libellés, catégories), IMAP/SMTP, Signal / Noise | livré, à confirmer avec ton compte Gmail (IDLE, snooze à venir) |
-| 6 | Calendrier Google (agenda, création, rappels) | livré, à essayer avec ton compte (Microsoft, CalDAV à venir) |
-| 7 | Forges GitHub / GitLab multi-comptes, client Git local | livré (jetons personnels ; branches, tags, stashes, blame, merge, rebase, cherry-pick, revert) |
-| 8 | Agents IA multi-fournisseurs, outils avec confirmation | livré (MCP mail/calendrier à décider) |
+## License
+
+[AGPL-3.0-only](LICENSE)
