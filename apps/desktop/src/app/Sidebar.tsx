@@ -2,7 +2,7 @@ import Plus from "lucide-solid/icons/plus";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
-import { Shortcut } from "../ui/Shortcut";
+import { KeyPill } from "../ui/KeyHints";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
@@ -47,7 +47,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
     >
       <div class="flex items-center justify-between px-2">
         <h2 class="text-sm font-semibold">{meta().label}</h2>
-        <Shortcut keys={meta().goKeys} />
+        <KeyPill keys={[meta().goKeys]} class="opacity-60" />
       </div>
 
       <Show when={meta().creates}>
@@ -59,7 +59,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           >
             <Plus size={15} class="text-muted" />
             <span class="flex-1 text-left">{t("New")}</span>
-            <Shortcut keys="c" />
+            <KeyPill keys={["c"]} class="opacity-60" />
           </button>
         )}
       </Show>
