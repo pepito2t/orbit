@@ -1,6 +1,6 @@
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { dropHover, dropZone, handleDrop, zoneAt } from "./drop";
+import { dropHover, dropZone, fileSize, handleDrop, zoneAt } from "./drop";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -35,12 +35,18 @@ describe("file drops", () => {
       expect(zoneAt(200, 100)).toBe(inner);
       expect(at.calls[0]).toEqual([100, 50]);
       handleDrop(["/Users/me/notes"], 200, 100);
-      expect(toInner).toHaveBeenCalledWith(["/Users/me/notes"]);
+      expect(toInner).toHaveBeenCalledWith(["/Users/me/notes"], { x: 100, y: 50 });
       expect(toOuter).not.toHaveBeenCalled();
       expect(dropHover()).toBeNull();
       dispose();
       expect(zoneAt(200, 100)).toBeNull();
       at.restore();
     });
+  });
+
+  it("shows sizes in kilobytes, then megabytes", () => {
+    expect(fileSize(0)).toBe("1 kB");
+    expect(fileSize(820 * 1024)).toBe("820 kB");
+    expect(fileSize(3.4 * 1024 * 1024)).toBe("3.4 MB");
   });
 });

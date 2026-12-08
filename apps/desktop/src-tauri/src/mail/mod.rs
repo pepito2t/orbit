@@ -11,7 +11,7 @@ use orbit_core::ports::LinkRepository;
 use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
 use orbit_mail::{
     append_message, build_message, check_smtp, connect, normalize_subject, parse_message, send,
-    thread_key, Address, Credential, MailError, Outgoing,
+    thread_key, Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };
 use orbit_store::mail::{Endpoint, IncomingMail, MailAccount, MailAddress, StoredMail};
 use orbit_store::{workspace, Store};
@@ -56,6 +56,8 @@ pub fn start(app: &AppHandle) {
 }
 
 /// What the user can act on, without server internals.
+const ATTACHMENTS_TOO_LARGE: &str = "Attachments are limited to 25 MB in total.";
+
 pub(crate) fn describe(error: &MailError) -> String {
     match error {
         MailError::Login(_) => "Credentials refused by the server.".into(),
@@ -64,6 +66,7 @@ pub(crate) fn describe(error: &MailError) -> String {
         MailError::PlainTextRefused(_) => "Unencrypted connection refused.".into(),
         MailError::Smtp(_) => "The outgoing server (SMTP) refused the connection.".into(),
         MailError::Build(message) => format!("Invalid message: {message}"),
+        MailError::TooLarge => ATTACHMENTS_TOO_LARGE.into(),
         MailError::Imap(_) | MailError::Unsupported(_) => "IMAP server error.".into(),
     }
 }
@@ -344,6 +347,37 @@ pub struct Draft {
     pub text: String,
     /// The message this answers, to keep the reply in its conversation.
     pub reply_to: Option<Uuid>,
+    /// Paths of files the user dropped or picked.
+    pub attachments: Vec<String>,
+}
+
+/// Reads the attached files, checking the total size before loading anything.
+async fn read_attachments(
+    dropped: &crate::drop::DroppedPaths,
+    paths: &[String],
+) -> Result<Vec<OutgoingFile>, CommandError> {
+    let paths = paths
+        .iter()
+        .map(|path| dropped.allowed(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut total = 0u64;
+    for path in &paths {
+        total += tokio::fs::metadata(path).await?.len();
+    }
+    if total > MAX_ATTACHMENTS_BYTES as u64 {
+        return Err(CommandError::invalid(ATTACHMENTS_TOO_LARGE));
+    }
+    let mut files = Vec::with_capacity(paths.len());
+    for path in paths {
+        files.push(OutgoingFile {
+            name: path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "file".into()),
+            data: tokio::fs::read(&path).await?,
+        });
+    }
+    Ok(files)
 }
 
 #[tauri::command]
@@ -697,8 +731,10 @@ pub async fn send_mail(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     google_state: State<'_, GoogleState>,
+    dropped: State<'_, crate::drop::DroppedPaths>,
     draft: Draft,
 ) -> Result<Option<Uuid>, CommandError> {
+    let attachments = read_attachments(&dropped, &draft.attachments).await?;
     let account = store.mail().account(draft.account_id).await?;
     let credential = credential_for(&store, secrets.0.as_ref(), &google_state, &account)
         .await
@@ -728,6 +764,7 @@ pub async fn send_mail(
         text: draft.text,
         in_reply_to,
         references,
+        attachments,
     })
     .map_err(|error| CommandError::invalid(describe(&error)))?;
     send(
@@ -810,7 +847,7 @@ async fn file_sent_mail(
                 references: parsed.references.clone(),
                 sent_at: OffsetDateTime::now_utc(),
                 body: parsed.text.clone(),
-                attachments: Vec::new(),
+                attachments: parsed.attachment_names.clone(),
                 truncated: false,
                 seen: true,
                 outgoing: true,
@@ -890,5 +927,35 @@ mod tests {
     fn only_gmail_files_sent_mail_itself() {
         assert!(server_keeps_sent_copy("imap.gmail.com"));
         assert!(!server_keeps_sent_copy("mail.infomaniak.com"));
+    }
+
+    #[tokio::test]
+    async fn attachments_must_be_dropped_and_fit_the_limit() {
+        let folder = std::env::temp_dir().join(format!("orbit-attach-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let small = folder.join("notes.txt");
+        std::fs::write(&small, b"hello").unwrap();
+        let big = folder.join("video.mp4");
+        std::fs::File::create(&big)
+            .unwrap()
+            .set_len(MAX_ATTACHMENTS_BYTES as u64 + 1)
+            .unwrap();
+        let dropped = crate::drop::DroppedPaths::default();
+        dropped.remember(&[small.clone(), big.clone()]);
+        let path = |file: &std::path::Path| file.to_string_lossy().into_owned();
+
+        let files = read_attachments(&dropped, &[path(&small)]).await.unwrap();
+        assert_eq!(
+            (files[0].name.as_str(), files[0].data.as_slice()),
+            ("notes.txt", &b"hello"[..])
+        );
+        assert!(matches!(
+            read_attachments(&dropped, &[path(&big)]).await,
+            Err(CommandError::Invalid { message }) if message == ATTACHMENTS_TOO_LARGE
+        ));
+        assert!(read_attachments(&dropped, &["/etc/hosts".into()])
+            .await
+            .is_err());
+        std::fs::remove_dir_all(&folder).ok();
     }
 }

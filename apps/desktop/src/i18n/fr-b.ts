@@ -456,4 +456,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "License (AGPL-3.0)": "Licence (AGPL-3.0)",
   Contributors: "Contributeurs",
   "Couldn't load the contributors.": "Impossible de charger les contributeurs.",
+  Attach: "Joindre",
+  Attachments: "Pièces jointes",
+  "Or drop files on this window": "Ou dépose des fichiers sur cette fenêtre",
+  "Couldn't attach the file.": "Impossible de joindre le fichier.",
 };

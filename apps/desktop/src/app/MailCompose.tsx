@@ -1,11 +1,14 @@
+import Paperclip from "lucide-solid/icons/paperclip";
+import X from "lucide-solid/icons/x";
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { commands } from "../bindings";
+import { commands, type HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
+import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { composing, setComposing } from "./mail";
 import { openBlock, showToast } from "./state";
@@ -27,6 +30,19 @@ export function MailCompose(): JSX.Element {
   const [text, setText] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
+  const [attachments, setAttachments] = createSignal<HandedFile[]>([]);
+
+  const attach = async (pending: Promise<HandedFile[]>) => {
+    try {
+      const added = await pending;
+      setAttachments((current) => [
+        ...current,
+        ...added.filter((file) => !current.some((entry) => entry.path === file.path)),
+      ]);
+    } catch (failure) {
+      setError(errorMessage(failure, t("Couldn't attach the file.")));
+    }
+  };
 
   createEffect(() => {
     const init = composing();
@@ -36,6 +52,7 @@ export function MailCompose(): JSX.Element {
     setSubject(init.subject);
     setText(init.text ?? "");
     setError(null);
+    setAttachments([]);
     setAccountId(init.accountId ?? "");
   });
   createEffect(() => {
@@ -61,6 +78,7 @@ export function MailCompose(): JSX.Element {
         subject: subject(),
         text: text(),
         reply_to: init.replyTo,
+        attachments: attachments().map((file) => file.path),
       });
       close();
       notifyDataChanged();
@@ -74,6 +92,7 @@ export function MailCompose(): JSX.Element {
     }
   };
 
+  let zone: HTMLFormElement | undefined;
   return (
     <Dialog
       open={composing() !== null}
@@ -82,6 +101,13 @@ export function MailCompose(): JSX.Element {
       class="max-w-2xl p-4"
     >
       <form
+        ref={(element) => {
+          zone = element;
+          dropZone(element, (paths) => void attach(commands.droppedFiles(paths)));
+        }}
+        classList={{
+          "rounded-md ring-2 ring-accent": dropHover() !== null && dropHover() === zone,
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           void submit();
@@ -154,12 +180,45 @@ export function MailCompose(): JSX.Element {
           onInput={(event) => setText(event.currentTarget.value)}
           class="mt-1 resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
+        <Show when={attachments().length > 0}>
+          <ul aria-label={t("Attachments")} class="flex flex-wrap gap-1.5 text-xs">
+            <For each={attachments()}>
+              {(file) => (
+                <li class="flex h-6 items-center gap-1 rounded-full border border-border pr-1 pl-2 text-muted">
+                  <Paperclip size={11} />
+                  <span class="max-w-48 truncate text-text">{file.name}</span>
+                  <span>{fileSize(file.size ?? 0)}</span>
+                  <button
+                    type="button"
+                    aria-label={t("Remove {title}", { title: file.name })}
+                    onClick={() =>
+                      setAttachments((current) =>
+                        current.filter((entry) => entry.path !== file.path),
+                      )
+                    }
+                    class="rounded-full p-0.5 hover:bg-elev-2 hover:text-text"
+                  >
+                    <X size={11} />
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
         <Show when={error()}>
           <p role="alert" class="text-xs text-danger">
             {error()}
           </p>
         </Show>
         <div class="flex items-center justify-end gap-3 text-xs text-muted">
+          <button
+            type="button"
+            title={t("Or drop files on this window")}
+            onClick={() => void attach(commands.pickFiles())}
+            class="mr-auto flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:text-text"
+          >
+            <Paperclip size={13} /> {t("Attach")}
+          </button>
           <span class="flex items-center gap-1.5">
             <Shortcut keys="mod+enter" /> {t("Send")}
           </span>

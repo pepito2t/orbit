@@ -16,7 +16,9 @@ pub use imap::{
     MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
-pub use smtp::{build_message, check_smtp, send, Outgoing};
+pub use smtp::{
+    build_message, check_smtp, content_type_of, send, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
+};
 pub use thread::{normalize_subject, thread_key};
 
 use thiserror::Error;
@@ -90,6 +92,8 @@ pub enum MailError {
     Imap(#[from] async_imap::error::Error),
     #[error("cannot build the message: {0}")]
     Build(String),
+    #[error("attachments over 25 MB in total")]
+    TooLarge,
     #[error("sending failed: {0}")]
     Smtp(String),
     #[error("not supported by this server: {0}")]

@@ -33,6 +33,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::startup_error,
+            drop::dropped_files,
+            drop::pick_files,
             about::contributors,
             windows::open_agent_window,
             windows::close_agent_window,

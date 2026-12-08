@@ -133,4 +133,8 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "The commit message is empty.": "Le message de commit est vide.",
   "Detached HEAD: nothing to push.": "HEAD détachée : rien à pousser.",
   " (conflict)": " (conflit)",
+  "Attachments are limited to 25 MB in total.":
+    "Les pièces jointes sont limitées à 25 Mo au total.",
+  "Only files can be attached, not folders.":
+    "Seuls des fichiers peuvent être joints, pas des dossiers.",
 };

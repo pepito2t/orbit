@@ -1,5 +1,5 @@
-use lettre::message::header::ContentType;
-use lettre::message::Mailbox;
+use lettre::message::header::{ContentTransferEncoding, ContentType};
+use lettre::message::{Attachment, Body, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
@@ -16,6 +16,63 @@ pub struct Outgoing {
     pub text: String,
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
+    pub attachments: Vec<OutgoingFile>,
+}
+
+/// A file sent with a message.
+#[derive(Debug, Clone, Default)]
+pub struct OutgoingFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// What most providers accept for a whole message (Gmail: 25 MB).
+pub const MAX_ATTACHMENTS_BYTES: usize = 25 * 1024 * 1024;
+
+/// The MIME type of a file, from its extension; unknown ones are sent as plain bytes.
+pub fn content_type_of(name: &str) -> &'static str {
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "heic" => "image/heic",
+        "txt" | "log" => "text/plain",
+        "md" => "text/markdown",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "zip" => "application/zip",
+        "ics" => "text/calendar",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ppt" => "application/vnd.ms-powerpoint",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        _ => "application/octet-stream",
+    }
+}
+
+fn attachment_part(file: &OutgoingFile) -> Result<SinglePart, MailError> {
+    let content_type = ContentType::parse(content_type_of(&file.name))
+        .map_err(|error| MailError::Build(error.to_string()))?;
+    // Base64 whatever the content: always valid, and what every client expects for files.
+    let body = Body::new_with_encoding(file.data.clone(), ContentTransferEncoding::Base64)
+        .map_err(|_| MailError::Build(format!("cannot encode {}", file.name)))?;
+    Ok(Attachment::new(file.name.clone()).body(body, content_type))
 }
 
 fn mailbox(address: &Address) -> Result<Mailbox, MailError> {
@@ -34,8 +91,7 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
     let mut builder = Message::builder()
         .from(mailbox(&outgoing.from)?)
         .subject(outgoing.subject.clone())
-        .message_id(None)
-        .header(ContentType::TEXT_PLAIN);
+        .message_id(None);
     for to in &outgoing.to {
         builder = builder.to(mailbox(to)?);
     }
@@ -54,9 +110,26 @@ pub fn build_message(outgoing: &Outgoing) -> Result<(Message, Vec<u8>), MailErro
             .join(" ");
         builder = builder.references(references);
     }
-    let message = builder
-        .body(outgoing.text.clone())
-        .map_err(|error| MailError::Build(error.to_string()))?;
+    let total: usize = outgoing
+        .attachments
+        .iter()
+        .map(|file| file.data.len())
+        .sum();
+    if total > MAX_ATTACHMENTS_BYTES {
+        return Err(MailError::TooLarge);
+    }
+    let message = if outgoing.attachments.is_empty() {
+        builder
+            .header(ContentType::TEXT_PLAIN)
+            .body(outgoing.text.clone())
+    } else {
+        let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(outgoing.text.clone()));
+        for file in &outgoing.attachments {
+            parts = parts.singlepart(attachment_part(file)?);
+        }
+        builder.multipart(parts)
+    }
+    .map_err(|error| MailError::Build(error.to_string()))?;
     let raw = message.formatted();
     Ok((message, raw))
 }
@@ -136,6 +209,7 @@ mod tests {
             text: "Merci, c'est noté.".into(),
             in_reply_to: Some("b@example.com".into()),
             references: vec!["a@example.com".into(), "b@example.com".into()],
+            attachments: Vec::new(),
         })
         .unwrap();
         let parsed = crate::parse_message(&raw).unwrap();
@@ -158,5 +232,80 @@ mod tests {
             ..base
         };
         assert!(matches!(build_message(&bad), Err(MailError::Build(_))));
+    }
+
+    fn with_files(files: Vec<OutgoingFile>) -> Outgoing {
+        Outgoing {
+            from: address("thomas@orbit.test"),
+            to: vec![address("camille@example.com")],
+            subject: "Budget".into(),
+            text: "Voici les fichiers.".into(),
+            attachments: files,
+            ..Outgoing::default()
+        }
+    }
+
+    #[test]
+    fn attachments_round_trip_through_the_parser() {
+        let pdf = vec![0x25, 0x50, 0x44, 0x46, 0x00, 0xff, 0x10];
+        let (_, raw) = build_message(&with_files(vec![
+            OutgoingFile {
+                name: "budget.pdf".into(),
+                data: pdf.clone(),
+            },
+            OutgoingFile {
+                name: "notes.txt".into(),
+                data: b"plain text".to_vec(),
+            },
+        ]))
+        .unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("multipart/mixed"));
+        assert!(text.contains("Content-Type: application/pdf"));
+        assert!(text.contains("Content-Type: text/plain"));
+        assert_eq!(text.matches("Content-Transfer-Encoding: base64").count(), 2);
+
+        let parsed = crate::parse_message(&raw).unwrap();
+        assert_eq!(parsed.text, "Voici les fichiers.");
+        assert_eq!(parsed.attachment_names, vec!["budget.pdf", "notes.txt"]);
+        let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let first = message.attachments().next().unwrap();
+        assert_eq!(first.decoded().as_ref(), pdf.as_slice());
+    }
+
+    #[test]
+    fn non_ascii_and_quoted_names_are_encoded_and_read_back() {
+        let names = ["Résumé été.pdf", "say \"hi\".txt"];
+        let (_, raw) = build_message(&with_files(
+            names
+                .iter()
+                .map(|name| OutgoingFile {
+                    name: (*name).into(),
+                    data: vec![1, 2, 3],
+                })
+                .collect(),
+        ))
+        .unwrap();
+        let text = String::from_utf8_lossy(&raw);
+        assert!(text.contains("filename*"), "RFC 2231 parameter expected");
+        assert!(!text.contains("Résumé"), "headers stay ASCII");
+        assert_eq!(crate::parse_message(&raw).unwrap().attachment_names, names);
+    }
+
+    #[test]
+    fn refuses_attachments_over_the_limit() {
+        let big = OutgoingFile {
+            name: "video.mp4".into(),
+            data: vec![0; MAX_ATTACHMENTS_BYTES / 2 + 1],
+        };
+        let result = build_message(&with_files(vec![big.clone(), big]));
+        assert!(matches!(result, Err(MailError::TooLarge)));
+    }
+
+    #[test]
+    fn guesses_content_types_from_the_extension() {
+        assert_eq!(content_type_of("Photo.JPG"), "image/jpeg");
+        assert_eq!(content_type_of("a.tar.zip"), "application/zip");
+        assert_eq!(content_type_of("README"), "application/octet-stream");
     }
 }

@@ -6,6 +6,10 @@ import type { InvokeOptions } from "@tauri-apps/api/core";
 /** Commands */
 export const commands = {
 	startupError: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("startup_error", undefined, options),
+	/**  Name and size of dropped files, which stay allowed until Orbit quits. */
+	droppedFiles: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("dropped_files", { paths }, options),
+	/**  Opens a file picker (from Rust: the page never chooses paths); empty when cancelled. */
+	pickFiles: (options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("pick_files", undefined, options),
 	contributors: (options?: InvokeOptions) => __TAURI_INVOKE<Contributor_Serialize[]>("contributors", undefined, options),
 	openAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_agent_window", undefined, options),
 	closeAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_agent_window", undefined, options),
@@ -684,6 +688,8 @@ export type Draft_Deserialize = {
 	text: string,
 	/**  The message this answers, to keep the reply in its conversation. */
 	reply_to?: string | null,
+	/**  Paths of files the user dropped or picked. */
+	attachments: string[],
 };
 
 export type Draft_Serialize = {
@@ -695,6 +701,8 @@ export type Draft_Serialize = {
 	text: string,
 	/**  The message this answers, to keep the reply in its conversation. */
 	reply_to: string | null,
+	/**  Paths of files the user dropped or picked. */
+	attachments: string[],
 };
 
 export type DueState = "today" | "overdue";
@@ -952,6 +960,13 @@ export type GoogleClientView = {
 	has_secret: boolean,
 	/**  This build carries Orbit's own Google client: "Sign in with Google" works as is. */
 	builtin: boolean,
+};
+
+/**  A file the user attached, as the UI shows it. */
+export type HandedFile = {
+	path: string,
+	name: string,
+	size: number | null,
 };
 
 /**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
