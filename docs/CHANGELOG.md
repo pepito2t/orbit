@@ -1,5 +1,20 @@
 # Changelog
 
+## Notifications: per-kind rules, badges, reminders, quiet hours
+
+Try it:
+
+1. Settings › Notifications, grouped by app: each kind (mail to you, VIP mail, invitations, failing CI, agent waiting…) is System, In Orbit or Muted, with or without sound. Turn off one mail account's notifications, add VIPs and muted senders. Your previous three settings carry over.
+2. Rail badges: Mail counts unread Important conversations, Calendar shows a dot 15 minutes before an event (else unanswered invitations), Tasks counts overdue plus due today (red when something is overdue), Forges counts review requests and your pull requests with failing CI, Agent shows a dot while a confirmation waits. A badge hides while you're in its app and returns when something new arrives. Each can be a number, a dot or nothing; optional Dock count (macOS, Linux) and menu bar dot.
+3. Click a system banner: Orbit comes to the front on its mail, task, event, pull request or agent chat. With Orbit in front, a toast shows instead, with actions. The center (`g n`) offers the same actions: mail Archive / Reply / Mute sender, event Join / Snooze 5 min, task Done / Tomorrow, pull request Open, update Update.
+4. Calendar: reminders follow each event's own reminder times (else 10 minutes before), with Join when it has a Meet or web link. New invitations, moved or cancelled events and guests' answers to your events notify after a sync, a whole series once.
+5. Tasks: "Remind me" on a task (in 1 hour, this evening, tomorrow 9:00, next Monday, or a time you pick); from the reminder, snooze 10 min, 1 h or until tomorrow 9:00. Today's tasks arrive as one morning summary at the hour you choose (default 9:00).
+6. Forges: review requests, assignments, mentions, failing CI on your pull requests, and (center only, by default) your merged pull requests.
+7. The agent tells you when it waits for a confirmation or has answered while its panel is closed or Orbit is in the background. Orbit also tells you when an update is out, when an account needs reconnecting (one notification until it's fixed) and when an account keeps failing to sync.
+8. Quiet hours (e.g. 20:00–08:00, plus weekends if you like) hold banners back, letting VIP mail and event reminders through if you allow it. More than three banners of a kind within a minute become one ("5 new messages"); the center keeps each.
+
+New comments on pull requests are not notified: the forge inbox does not track them (ADR 0025).
+
 ## Drop files into mail, docs and the agent
 
 Try it (drag files from the Finder onto the Orbit window):
