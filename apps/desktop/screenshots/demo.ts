@@ -17,6 +17,7 @@ import type {
   FeedItem_Serialize,
   FileView_Serialize,
   ForgeAccountView_Serialize,
+  ForgeItemView_Serialize,
   MailAccountView_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
@@ -1022,6 +1023,72 @@ const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
   },
 ];
 
+const forgeItem = (
+  number: number,
+  repo: string,
+  title: string,
+  options: Partial<ForgeItemView_Serialize> = {},
+): ForgeItemView_Serialize => ({
+  block_id: `forge-${repo}-${number}`,
+  account_id: "forge-gh",
+  account_login: "alex-morgan",
+  host: "github.com",
+  kind: "pull_request",
+  title,
+  repo,
+  number,
+  state: "open",
+  url: `https://github.com/${repo}/pull/${number}`,
+  author: "sam-lee",
+  involvement: "review_requested",
+  ci: "success",
+  labels: [],
+  updated_at: ago(35),
+  in_inbox: true,
+  ...options,
+});
+
+const FORGE_INBOX: ForgeItemView_Serialize[] = [
+  forgeItem(214, "lumen-app/lumen", "Retry queued writes with jittered backoff", {
+    labels: ["sync", "offline"],
+    ci: "pending",
+    updated_at: ago(12),
+  }),
+  forgeItem(41, "lumen-app/design-tokens", "Add the dune palette and amber accent", {
+    author: "noor-haddad",
+    updated_at: ago(140),
+  }),
+  forgeItem(209, "lumen-app/lumen", "Keep both versions when a renamed file conflicts", {
+    involvement: "assigned",
+    kind: "issue",
+    ci: null,
+    url: "https://github.com/lumen-app/lumen/issues/209",
+    author: "jordan-kim",
+    labels: ["bug"],
+    updated_at: ago(60 * 5),
+  }),
+  forgeItem(212, "lumen-app/lumen", "Offline sync: local queue and replay", {
+    involvement: "authored",
+    author: "alex-morgan",
+    state: "draft",
+    updated_at: ago(60 * 26),
+  }),
+  forgeItem(18, "lumen-app/lumen-docs", "Document the 2.0 pricing tiers", {
+    involvement: "authored",
+    author: "alex-morgan",
+    ci: "failure",
+    updated_at: ago(60 * 30),
+  }),
+  forgeItem(205, "lumen-app/lumen", "Calendar view drops all-day events after DST", {
+    involvement: "mentioned",
+    kind: "issue",
+    ci: null,
+    url: "https://github.com/lumen-app/lumen/issues/205",
+    author: "camille-roy",
+    updated_at: ago(60 * 50),
+  }),
+];
+
 const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "Notes" }];
 
 const NOTIFICATIONS: NotificationView_Serialize[] = [
@@ -1197,7 +1264,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   },
 
   forge_accounts: () => FORGE_ACCOUNTS,
-  forge_inbox: () => [],
+  forge_inbox: () => FORGE_INBOX,
 
   git_repos: () => REPOS,
   git_status: () => STATUS,

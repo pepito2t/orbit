@@ -131,11 +131,24 @@ const SHOTS: Shot[] = [
     crops: [{ name: "week", target: (page) => page.locator("main"), margin: 0, maxHeight: 660 }],
   },
   {
+    name: "forges",
+    route: { type: "module", module: "forges" },
+    storage: { "orbit.git.repo": REPO },
+    prepare: async (page) => {
+      await visible(
+        page
+          .getByRole("listbox", { name: "Pull requests & issues" })
+          .getByText("Retry queued writes with jittered backoff"),
+      );
+    },
+  },
+  {
     name: "git",
-    route: { type: "module", module: "repos" },
+    route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
     portfolio: "git",
     prepare: async (page) => {
+      await page.getByRole("tab", { name: "lumen", exact: true }).click();
       await visible(page.getByText("isRetryable"));
     },
     crops: [
@@ -149,11 +162,14 @@ const SHOTS: Shot[] = [
   },
   {
     name: "git-history",
-    route: { type: "module", module: "repos" },
+    route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
     prepare: async (page) => {
+      await page.getByRole("tab", { name: "lumen", exact: true }).click();
       await visible(page.getByText("isRetryable"));
-      await page.getByRole("region", { name: "Repos" }).press("2");
+      // Back into the content first, so the clicked tab doesn't keep a focus ring.
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("2");
       await visible(page.getByText("Merge pull request #212"));
     },
   },
@@ -176,7 +192,7 @@ const SHOTS: Shot[] = [
   },
   {
     name: "code-session",
-    route: { type: "module", module: "repos" },
+    route: { type: "module", module: "forges" },
     storage: {
       "orbit.agent.panel": "open",
       "orbit.agent.mode": "code",
