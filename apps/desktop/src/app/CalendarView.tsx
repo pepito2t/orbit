@@ -165,6 +165,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       week: week(),
       invitations: invitationsOnly(),
     }),
+    // Invitations of every account, as the sidebar counts them.
     ({ account, view, week, invitations }) => {
       const now = new Date();
       const from =
@@ -176,7 +177,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         to.toISOString(),
         localDay(from),
         localDay(to),
-        account,
+        invitations && view === "agenda" ? null : account,
       );
     },
   );
@@ -329,7 +330,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     // The agenda's list, or its empty state when there is nothing to list.
     if (view() === "agenda" && !event.target.hasAttribute("data-autofocus")) return;
     const chosen = current();
-    if (event.key === "c") {
+    if (event.key === "c" && enabled().length > 0) {
       setEditingEvent({
         day: chosen ? listDay(chosen, localDay(new Date())) : undefined,
         accountId: activeAccount() ?? undefined,
@@ -389,6 +390,17 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
             >
               <PanelLeftOpen size={13} />
+            </button>
+          </Show>
+          <Show when={activeAccount() && !invitationsOnly()}>
+            <button
+              type="button"
+              aria-pressed="true"
+              title={t("Show every account")}
+              onClick={() => setCalendarAccount(null)}
+              class={chip}
+            >
+              {switchable().find((entry) => entry.id === activeAccount())?.detail} <X size={11} />
             </button>
           </Show>
           <Show when={invitationsOnly()}>

@@ -3,12 +3,14 @@ import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
   For,
   type JSX,
   Match,
+  onCleanup,
   Show,
   Switch,
 } from "solid-js";
@@ -46,12 +48,12 @@ type Entry =
   | { kind: "account"; key: string; account: CalendarAccountView; collapsed: boolean }
   | { kind: "calendar"; key: string; calendar: CalendarView };
 
-/** Opens the sidebar if needed and puts the keyboard in one of its parts. */
+const [focusWanted, setFocusWanted] = createSignal<string | null>(null);
+
+/** Opens the sidebar if needed and puts the keyboard in one of its parts, once it has loaded. */
 export function focusCalendarSidebar(label: string): void {
   setSidebarOpen(true);
-  queueMicrotask(() =>
-    document.querySelector<HTMLElement>(`[data-sidebar] [aria-label="${t(label)}"]`)?.focus(),
-  );
+  setFocusWanted(label);
 }
 
 function readCollapsed(): string[] {
@@ -104,11 +106,26 @@ export function CalendarSidebar(): JSX.Element {
     }
     return list;
   });
-  const selected = () =>
-    Math.max(
+  // Nothing picked yet: the first calendar, so `b` then Space toggles it.
+  const selected = () => {
+    const picked = entries().findIndex((entry) => entry.key === selectedKey());
+    if (picked >= 0) return picked;
+    return Math.max(
       0,
-      entries().findIndex((entry) => entry.key === selectedKey()),
+      entries().findIndex((entry) => entry.kind === "calendar"),
     );
+  };
+
+  // The list only exists once its rows have loaded: focus waits for them.
+  createEffect(() => {
+    const label = focusWanted();
+    if (label === null || (label === CALENDAR_LIST_LABEL && entries().length === 0)) return;
+    queueMicrotask(() => {
+      document.querySelector<HTMLElement>(`[data-sidebar] [aria-label="${t(label)}"]`)?.focus();
+      setFocusWanted(null);
+    });
+  });
+  onCleanup(() => setFocusWanted(null));
   const someHidden = () => (ready(calendars) ?? []).some((calendar) => !calendar.selected);
 
   const toggleCollapsed = (accountId: string) => {
@@ -151,7 +168,9 @@ export function CalendarSidebar(): JSX.Element {
     <>
       <MiniMonth />
       <div class="flex h-5 items-center justify-between px-2">
-        <h3 class="text-xs font-medium text-muted">{t("Calendars")}</h3>
+        <h3 class="flex items-center gap-1.5 text-xs font-medium text-muted">
+          {t("Calendars")} <KeyPill keys={["b"]} class="opacity-60" />
+        </h3>
         <Show when={someHidden()}>
           <button
             type="button"
@@ -188,6 +207,7 @@ export function CalendarSidebar(): JSX.Element {
       <p class="flex flex-wrap gap-1 px-2 text-xs text-muted">
         <KeyPill keys={["space"]} label={t("show / hide")} />
         <KeyPill keys={["s"]} label={t("only this one")} />
+        <KeyPill keys={["d"]} label={t("go to a date")} />
       </p>
     </>
   );

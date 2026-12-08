@@ -1,20 +1,25 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
+import type { EventView } from "../bindings";
 import { CalendarView } from "./CalendarView";
 import {
   addDays,
   calendarAccount,
   invitationsOnly,
   localDay,
+  parseDay,
   pickedDay,
   setCalendarAccount,
   setInvitationsOnly,
 } from "./calendar";
 import { Sidebar } from "./Sidebar";
+import { setSidebarOpen, sidebarOpen } from "./state";
 
 afterEach(() => {
   clearMocks();
+  setSidebarOpen(true);
   localStorage.clear();
   setCalendarAccount(null);
   setInvitationsOnly(false);
@@ -41,7 +46,7 @@ const calendar = (id: string, accountId: string, name: string, selected: boolean
   google: true,
 });
 
-function mockCalendars(calls: unknown[][]) {
+function mockCalendars(calls: unknown[][], events: Partial<EventView>[] = []) {
   mockIPC((command, args) => {
     if (command === "calendar_accounts")
       return [account("a1", "me@gmail.com"), account("a2", "me@icloud.com")];
@@ -55,7 +60,7 @@ function mockCalendars(calls: unknown[][]) {
     if (command === "badge_counts") return { invitations: 2 };
     if (command === "set_calendar_shown" || command === "show_only_calendar")
       calls.push([command, args]);
-    return command === "events" ? [] : null;
+    return command === "events" ? events : null;
   });
 }
 
@@ -77,9 +82,7 @@ describe("CalendarSidebar", () => {
     await waitFor(() => expect(list.textContent).toContain("Home"));
     expect(list.textContent).toContain("Invitations2");
 
-    // Invitations, me@gmail.com, Me, Team, me@icloud.com, Home.
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "j" });
+    // Invitations, me@gmail.com, Me, Team, me@icloud.com, Home: the first calendar is selected.
     fireEvent.keyDown(list, { key: " " });
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "s" });
@@ -117,5 +120,62 @@ describe("CalendarSidebar", () => {
     fireEvent.keyDown(month, { key: "j" });
     fireEvent.keyDown(month, { key: "Enter" });
     expect(pickedDay()).toBe(addDays(localDay(new Date()), 8));
+  });
+});
+
+describe("CalendarSidebar from the calendar", () => {
+  const tomorrow = () => addDays(localDay(new Date()), 1);
+  const app = () => (
+    <>
+      <Show when={sidebarOpen()}>
+        <Sidebar module="calendar" />
+      </Show>
+      <CalendarView paneIndex={0} focused={false} />
+    </>
+  );
+
+  it("opens a hidden sidebar on b and waits for the calendars to focus them", async () => {
+    setSidebarOpen(false);
+    mockCalendars([]);
+    render(app);
+    const empty = (await screen.findByText(/Nothing planned/)).closest("[data-autofocus]");
+    fireEvent.keyDown(empty as HTMLElement, { key: "b" });
+    const list = await screen.findByRole("listbox", { name: "Calendars" });
+    await waitFor(() => expect(document.activeElement).toBe(list));
+  });
+
+  it("selects the picked day's event in the agenda, else shows its week", async () => {
+    const at = (day: string, title: string): Partial<EventView> => {
+      const start = parseDay(day);
+      start.setHours(23);
+      return {
+        calendar_id: "cal-me",
+        id: title,
+        title,
+        start: start.toISOString(),
+        end: new Date(start.getTime() + 1_800_000).toISOString(),
+        all_day: false,
+        attendees: [],
+        response: null,
+      };
+    };
+    mockCalendars([], [at(localDay(new Date()), "Standup"), at(tomorrow(), "Dentist")]);
+    render(app);
+    const agenda = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(agenda.textContent).toContain("Dentist"));
+    const month = await screen.findByRole("grid", { name: "Go to a date" });
+    fireEvent.keyDown(month, { key: "t" });
+    fireEvent.keyDown(month, { key: "l" });
+    fireEvent.keyDown(month, { key: "Enter" });
+    expect(pickedDay()).toBe(tomorrow());
+    await waitFor(() =>
+      expect(within(agenda).getByRole("option", { selected: true }).textContent).toContain(
+        "Dentist",
+      ),
+    );
+
+    fireEvent.keyDown(month, { key: "PageDown" });
+    fireEvent.keyDown(month, { key: "Enter" });
+    expect(await screen.findByRole("region", { name: "Week" })).toBeTruthy();
   });
 });
