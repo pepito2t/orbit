@@ -7,7 +7,7 @@ import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
-import { presetOf } from "./ai-presets";
+import { lookOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
 import { RowIcon } from "./tasks";
 
@@ -190,9 +190,9 @@ export function AgentComposer(props: {
                   class={chip}
                 >
                   <BrandIcon
-                    icon={presetOf(entry.config.base_url)?.icon}
+                    icon={lookOf(entry.config)?.icon}
                     name={entry.config.label}
-                    color={presetOf(entry.config.base_url)?.color ?? "var(--text-muted)"}
+                    color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
                     size={14}
                   />
                   {entry.config.label}

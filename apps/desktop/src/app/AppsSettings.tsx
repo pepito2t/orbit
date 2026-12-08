@@ -17,7 +17,7 @@ import { commands } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { AiSettings } from "./AiSettings";
-import { AI_PRESETS, presetOf } from "./ai-presets";
+import { AI_PRESETS, lookOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
@@ -278,8 +278,8 @@ export function AppsSettings(): JSX.Element {
           `ai-${preset.id}`,
           providers.filter((entry) =>
             preset.id === "custom"
-              ? presetOf(entry.config.base_url) === undefined
-              : presetOf(entry.config.base_url)?.id === preset.id,
+              ? lookOf(entry.config) === undefined
+              : lookOf(entry.config)?.id === preset.id,
           ).length,
         ]),
       ),

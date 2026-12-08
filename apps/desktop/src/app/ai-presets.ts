@@ -9,7 +9,7 @@ import {
   siOpencode,
   siOpenrouter,
 } from "simple-icons";
-import type { ProviderKind } from "../bindings";
+import type { ProviderConfig, ProviderKind } from "../bindings";
 
 export interface AiPreset {
   id: string;
@@ -164,4 +164,21 @@ export const AI_PRESETS: AiPreset[] = [
 export function presetOf(baseUrl: string): AiPreset | undefined {
   const normalized = baseUrl.trim().replace(/\/+$/, "");
   return AI_PRESETS.find((preset) => preset.base_url !== "" && preset.base_url === normalized);
+}
+
+/** The assistant through the Claude Code the user installed and signed in to: no key, no address. */
+export const CLAUDE_CODE: AiPreset = {
+  id: "claude-code",
+  label: "Claude Code",
+  kind: "claude_code",
+  base_url: "",
+  model: "",
+  needsKey: false,
+  color: "#d97757",
+  icon: siClaude,
+};
+
+/** The preset a saved provider was made from: Claude Code by its kind, the others by address. */
+export function lookOf(config: ProviderConfig): AiPreset | undefined {
+  return config.kind === "claude_code" ? CLAUDE_CODE : presetOf(config.base_url);
 }
