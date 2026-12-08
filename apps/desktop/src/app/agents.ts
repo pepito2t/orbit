@@ -84,6 +84,12 @@ export function describeCall(name: string, input: string, target?: string | null
         : t("Create doc");
     case "append_to_doc":
       return target ? t("Add text to “{title}”", { title: target }) : t("Add text to a doc");
+    case "start_code_session":
+      return t("Start a coding agent in {repo}", { repo: target ?? String(args.repo ?? "") });
+    case "send_to_session":
+      return target
+        ? t("Write to the session “{title}”", { title: target })
+        : t("Write to a session");
     case "draft_email": {
       const to = Array.isArray(args.to) ? args.to.join(", ") : String(args.to ?? "");
       return t("Draft an email to {to}", { to });

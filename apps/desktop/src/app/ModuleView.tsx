@@ -147,6 +147,23 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
       { label: last.outgoing ? t("Me") : personName(last.from), lines: previewLines(last.body, 8) },
     ];
   }
+  if (block.kind === "code_session") {
+    const items = (await commands.codeSession(block.id)).items;
+    const asked = items.map((item) => item.type).lastIndexOf("user");
+    const prompt = items[asked];
+    const answer = items
+      .slice(asked + 1)
+      .filter((item) => item.type === "text")
+      .at(-1);
+    return [
+      ...(prompt?.type === "user"
+        ? [{ label: t("You"), lines: previewLines(prompt.text, 4) }]
+        : []),
+      ...(answer?.type === "text"
+        ? [{ label: t("Agent"), lines: previewLines(answer.text, 10) }]
+        : []),
+    ];
+  }
   if (block.kind === "agent_chat") {
     const entries = (await commands.agentChat(block.id)).entries;
     const asked = entries.map((entry) => entry.role).lastIndexOf("user");

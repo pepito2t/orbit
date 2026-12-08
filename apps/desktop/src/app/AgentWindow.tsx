@@ -11,6 +11,7 @@ import {
   type OnScreen,
   setOnScreen,
 } from "./agents";
+import { listenToCode } from "./code";
 import { MailCompose } from "./MailCompose";
 import { showError, toast } from "./state";
 
@@ -24,6 +25,7 @@ export function AgentWindow(): JSX.Element {
   onMount(() => {
     const stops = [
       listenToAgents(),
+      listenToCode(),
       listen<OnScreen | null>(ON_SCREEN_EVENT, (event) => setOnScreen(event.payload)),
     ].map((pending) => pending.catch(() => () => {}));
     void emit(ON_SCREEN_REQUEST).catch(() => {});

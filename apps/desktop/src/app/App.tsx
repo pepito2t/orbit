@@ -40,9 +40,11 @@ import {
 } from "./agents";
 import { dataVersion, displayTitle, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
+import { listenToCode, OPEN_GIT_EVENT } from "./code";
 import { appCommands } from "./commands";
 import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
+import { openGitAt } from "./git";
 import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
@@ -103,9 +105,14 @@ export function App(): JSX.Element {
       console.warn("cannot listen to agents", error);
       return () => {};
     });
+    const unlistenCode = listenToCode().catch((error: unknown) => {
+      console.warn("cannot listen to code sessions", error);
+      return () => {};
+    });
     onCleanup(() => {
       void unlisten.then((stop) => stop());
       void unlistenAgents.then((stop) => stop());
+      void unlistenCode.then((stop) => stop());
       void unlistenDrops.then((stop) => stop());
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
@@ -151,9 +158,13 @@ export function App(): JSX.Element {
       void emit(ON_SCREEN_EVENT, onScreen()).catch(() => {});
     }).catch(() => () => {});
     const stopDock = listen(DOCK_EVENT, () => setPanelOpen(true)).catch(() => () => {});
+    const stopOpenGit = listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)).catch(
+      () => () => {},
+    );
     onCleanup(() => {
       void stopRequests.then((stop) => stop());
       void stopDock.then((stop) => stop());
+      void stopOpenGit.then((stop) => stop());
     });
   });
 

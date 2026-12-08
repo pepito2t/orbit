@@ -840,6 +840,7 @@ const CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 0,
     },
     {
       role: "tool",
@@ -847,6 +848,7 @@ const CHAT: ChatView_Serialize = {
       tool: "list_tasks",
       input: '{"status":"todo"}',
       error: false,
+      at: 1,
     },
     {
       role: "tool",
@@ -854,6 +856,7 @@ const CHAT: ChatView_Serialize = {
       tool: "read_block",
       input: `{"id":"${PLAN}"}`,
       error: false,
+      at: 1,
     },
     {
       role: "assistant",
@@ -861,8 +864,10 @@ const CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 2,
     },
   ],
+  orchestrator: null,
   pending: [
     {
       id: "call-1",
@@ -883,6 +888,7 @@ const SECOND_CHAT: ChatView_Serialize = {
   provider: "Anthropic",
   model: "claude-opus-5-5",
   running: false,
+  orchestrator: null,
   entries: [
     {
       role: "user",
@@ -890,6 +896,7 @@ const SECOND_CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 0,
     },
     {
       role: "assistant",
@@ -897,6 +904,7 @@ const SECOND_CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 1,
     },
   ],
   pending: [],

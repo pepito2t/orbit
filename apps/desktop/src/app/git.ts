@@ -9,7 +9,8 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { errorMessage } from "./errors";
-import { showToast } from "./state";
+import { MODULE_IDS, type ModuleId, navigate } from "./layout";
+import { showToast, updateLayout } from "./state";
 
 /** What the Repos module shows, picked in its sidebar or with 1 / 2. */
 export type GitPlace =
@@ -66,6 +67,16 @@ export function setGitRepo(path: string | null): void {
   setRepoSignal(path);
   if (path) localStorage.setItem(REPO_KEY, path);
   setGitPlace({ kind: "changes" });
+}
+
+/**
+ * Shows the Git client on a repository folder (a code session's, for instance). The module
+ * that hosts it may be named "repos" or "forges": whichever exists.
+ */
+export function openGitAt(path: string): void {
+  setGitRepo(path);
+  const host = (MODULE_IDS as readonly string[]).includes("repos") ? "repos" : "forges";
+  updateLayout((current) => navigate(current, { type: "module", module: host as ModuleId }));
 }
 
 export const refreshGit = (): void => {

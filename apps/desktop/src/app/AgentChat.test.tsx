@@ -20,13 +20,14 @@ const view: ChatView = {
   model: "claude-opus-5-5",
   running: true,
   entries: [
-    { role: "user", text: "Résume la semaine", tool: null, input: null, error: false },
+    { role: "user", text: "Résume la semaine", tool: null, input: null, error: false, at: 0 },
     {
       role: "assistant",
       text: "<img src=x onerror=alert(1)> Deux tâches :",
       tool: null,
       input: null,
       error: false,
+      at: 1,
     },
   ],
   pending: [
