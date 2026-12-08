@@ -1047,6 +1047,41 @@ const NOTIFICATIONS: NotificationView_Serialize[] = [
     created_at: ago(12),
     unread: true,
   },
+  {
+    id: "n3",
+    kind: "calendar.reminder",
+    block_id: null,
+    title: "In 10 min",
+    body: "Design review · Lumen 2.0",
+    data: { url: "https://meet.google.com/abc-defg-hij", sender: null, chat: null, session: null },
+    created_at: ago(2),
+    unread: true,
+  },
+  {
+    id: "n4",
+    kind: "forge.review_requested",
+    block_id: null,
+    title: "Review requested",
+    body: "lumen/app#128 Fix sync conflict on rename",
+    data: {
+      url: "https://github.com/lumen/app/pull/128",
+      sender: null,
+      chat: null,
+      session: null,
+    },
+    created_at: ago(95),
+    unread: false,
+  },
+  {
+    id: "n5",
+    kind: "agent.done",
+    block_id: null,
+    title: "The agent has answered",
+    body: "Launch week planned: 6 tasks added.",
+    data: { url: null, sender: null, chat: null, session: null },
+    created_at: ago(140),
+    unread: false,
+  },
 ];
 
 const USER: OrbitUser_Serialize = {
@@ -1205,7 +1240,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   save_doc: () => null,
 
   notification_settings: () => NOTIFICATION_SETTINGS,
-  list_notifications: () => NOTIFICATIONS,
+  list_notifications: () =>
+    [...NOTIFICATIONS].sort((a, b) => b.created_at.localeCompare(a.created_at)),
   unread_notification_count: () => NOTIFICATIONS.filter((entry) => entry.unread).length,
   notify_task_due: () => false,
   snooze_notification: () => null,

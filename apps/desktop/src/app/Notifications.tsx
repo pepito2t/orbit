@@ -257,7 +257,7 @@ export function NotificationsDialog(): JSX.Element {
               {t("No notifications.")}
             </p>
           }
-          renderRow={(notification) => (
+          renderRow={(notification, index) => (
             <div class="group flex w-full min-w-0 items-center gap-3 py-1">
               <Dynamic
                 component={APP_ICONS[appOf(notification)] ?? Info}
@@ -270,7 +270,10 @@ export function NotificationsDialog(): JSX.Element {
                 </span>
                 <span class="truncate text-xs text-muted">{t(notification.body)}</span>
               </div>
-              <span class="hidden shrink-0 gap-1 group-hover:flex">
+              <span
+                class="shrink-0 gap-1 group-hover:flex"
+                classList={{ flex: index === selected(), hidden: index !== selected() }}
+              >
                 <For each={notificationActions(notification)}>
                   {(action) => (
                     <button
@@ -286,7 +289,10 @@ export function NotificationsDialog(): JSX.Element {
                   )}
                 </For>
               </span>
-              <span class="shrink-0 text-xs text-muted group-hover:hidden">
+              <span
+                class="shrink-0 text-xs text-muted group-hover:hidden"
+                classList={{ hidden: index === selected() }}
+              >
                 {relativeTime(new Date(notification.created_at))}
               </span>
               <Show when={notification.unread}>
