@@ -4,6 +4,7 @@ pub mod credentials;
 pub mod secrets;
 pub(crate) mod sync;
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -13,7 +14,10 @@ use orbit_mail::{
     append_message, build_message, check_smtp, connect, normalize_subject, parse_message, send,
     thread_key, Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };
-use orbit_store::mail::{Endpoint, IncomingMail, MailAccount, MailAddress, StoredMail};
+use orbit_store::mail::{
+    Endpoint, IncomingMail, MailAccount, MailAddress, MailFolder, Place, StoredMail, ROLE_ARCHIVE,
+    ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT, ROLE_TRASH,
+};
 use orbit_store::{workspace, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -24,11 +28,18 @@ use crate::error::CommandError;
 use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
-use sync::{server_config, sync_account, NewMail};
+use sync::{server_config, sync_folders, sync_inbox, NewMail};
 
 const SYNC_EVERY: Duration = Duration::from_secs(120);
 /// A pass stuck on a dead connection must not block the next ones.
 const PASS_TIMEOUT: Duration = Duration::from_secs(180);
+/// Time given to an account's other folders per pass; what is left waits for the next one.
+const FOLDERS_BUDGET: Duration = Duration::from_secs(90);
+/// Every this many passes, flags are listed even where CONDSTORE says nothing changed (whether
+/// every server bumps HIGHESTMODSEQ for label changes is not documented).
+const FULL_REFRESH_EVERY: u32 = 15;
+
+static PASSES: AtomicU32 = AtomicU32::new(0);
 const THREAD_LIMIT: u32 = 500;
 
 static WAKE: LazyLock<Notify> = LazyLock::new(Notify::new);
@@ -84,16 +95,21 @@ async fn sync_all(
             return;
         }
     };
+    let full_refresh = PASSES
+        .fetch_add(1, Ordering::Relaxed)
+        .is_multiple_of(FULL_REFRESH_EVERY);
+    // Every account's inbox first; then the other folders, within a time budget.
+    let mut open = Vec::new();
     for account in accounts.into_iter().filter(|account| account.has_mail) {
         let mut failed = true;
         let status = match credential_for(store, secrets, google_state, &account).await {
             Ok(credential) => {
-                match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &credential))
-                    .await
-                {
-                    Ok(Ok(outcome)) => {
+                let inbox = sync_inbox(store, &account, &credential, full_refresh);
+                match tokio::time::timeout(PASS_TIMEOUT, inbox).await {
+                    Ok(Ok((outcome, connection))) => {
                         failed = false;
                         announce(app, store, outcome.fresh).await;
+                        open.push((account.clone(), connection));
                         outcome.warning
                     }
                     Ok(Err(sync::SyncError::Mail(error))) => {
@@ -129,6 +145,17 @@ async fn sync_all(
             .await
         {
             tracing::error!(%error, "cannot record the mail sync status");
+        }
+    }
+    crate::indexer::kick();
+    for (account, connection) in open {
+        let folders = sync_folders(store, &account, connection, full_refresh);
+        match tokio::time::timeout(FOLDERS_BUDGET, folders).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(%error, account = %account.id, "mail folders not synced");
+            }
+            Err(_) => tracing::debug!(account = %account.id, "mail folders continue next pass"),
         }
     }
     crate::indexer::kick();
@@ -216,7 +243,8 @@ impl MailCategory {
     }
 }
 
-/// A list of the Mail sidebar: the inbox (whole, or one category), or a derived mailbox.
+/// A list of the Mail sidebar: the inbox (whole, or one category), a special folder, or one
+/// of the user's folders (named apart).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Mailbox {
@@ -225,7 +253,10 @@ pub enum Mailbox {
     Noise,
     Archive,
     Sent,
+    Drafts,
+    Spam,
     Trash,
+    Folder,
 }
 
 impl From<Mailbox> for orbit_store::mail::Mailbox {
@@ -236,30 +267,103 @@ impl From<Mailbox> for orbit_store::mail::Mailbox {
             Mailbox::Noise => Self::Noise,
             Mailbox::Archive => Self::Archive,
             Mailbox::Sent => Self::Sent,
+            Mailbox::Drafts => Self::Drafts,
+            Mailbox::Spam => Self::Junk,
             Mailbox::Trash => Self::Trash,
+            Mailbox::Folder => Self::Folder,
         }
     }
 }
 
-impl From<orbit_store::mail::Mailbox> for Mailbox {
-    fn from(mailbox: orbit_store::mail::Mailbox) -> Self {
-        use orbit_store::mail::Mailbox as Stored;
-        match mailbox {
-            Stored::Inbox => Self::Inbox,
-            Stored::Signal => Self::Signal,
-            Stored::Noise => Self::Noise,
-            Stored::Archive => Self::Archive,
-            Stored::Sent => Self::Sent,
-            Stored::Trash => Self::Trash,
+/// What a special folder is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MailFolderRole {
+    Inbox,
+    Sent,
+    Drafts,
+    Archive,
+    Spam,
+    Trash,
+}
+
+impl MailFolderRole {
+    fn as_str(self) -> &'static str {
+        match self {
+            MailFolderRole::Inbox => ROLE_INBOX,
+            MailFolderRole::Sent => ROLE_SENT,
+            MailFolderRole::Drafts => ROLE_DRAFTS,
+            MailFolderRole::Archive => ROLE_ARCHIVE,
+            MailFolderRole::Spam => ROLE_JUNK,
+            MailFolderRole::Trash => ROLE_TRASH,
         }
+    }
+
+    fn parse(role: &str) -> Option<Self> {
+        [
+            MailFolderRole::Inbox,
+            MailFolderRole::Sent,
+            MailFolderRole::Drafts,
+            MailFolderRole::Archive,
+            MailFolderRole::Spam,
+            MailFolderRole::Trash,
+        ]
+        .into_iter()
+        .find(|known| known.as_str() == role)
     }
 }
 
-/// Conversations with unread mail in one account's mailbox.
+/// A folder of an account, as the sidebar shows it.
 #[derive(Debug, Serialize, specta::Type)]
-pub struct MailboxUnread {
+pub struct MailFolderView {
     pub account_id: Uuid,
-    pub mailbox: Mailbox,
+    /// The server's name: what commands take.
+    pub name: String,
+    /// Decoded, for display; the delimiter splits it into a tree.
+    pub display: String,
+    pub delimiter: Option<String>,
+    pub role: Option<MailFolderRole>,
+    /// `false` for a parent that only holds other folders.
+    pub selectable: bool,
+}
+
+impl MailFolderView {
+    fn new(account_id: Uuid, folder: MailFolder) -> Self {
+        MailFolderView {
+            account_id,
+            role: folder.role.as_deref().and_then(MailFolderRole::parse),
+            name: folder.name,
+            display: folder.display,
+            delimiter: folder.delimiter,
+            selectable: folder.selectable,
+        }
+    }
+}
+
+/// Where a conversation moves from or to: a special folder of its account, or a folder by name.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum MailTarget {
+    Role(MailFolderRole),
+    Folder(String),
+}
+
+impl MailTarget {
+    fn place(&self) -> Place<'_> {
+        match self {
+            MailTarget::Role(role) => Place::Role(role.as_str()),
+            MailTarget::Folder(name) => Place::Folder(name),
+        }
+    }
+}
+
+/// Conversations with unread mail in one folder of an account; the inbox is split by category.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct MailUnread {
+    pub account_id: Uuid,
+    pub folder: String,
+    pub role: Option<MailFolderRole>,
+    pub category: Option<MailCategory>,
     pub unread: u32,
 }
 
@@ -321,6 +425,7 @@ pub struct NewMailAccount {
 #[derive(Debug, Serialize, specta::Type)]
 pub struct ThreadView {
     pub id: Uuid,
+    pub account_id: Uuid,
     pub subject: String,
     pub category: MailCategory,
     pub last_at: String,
@@ -363,6 +468,8 @@ pub struct MailView {
     pub attachments: Vec<String>,
     pub truncated: bool,
     pub outgoing: bool,
+    /// Not sent yet (from the Drafts folder).
+    pub draft: bool,
     pub starred: bool,
     /// Gmail labels, system ones (`\\Inbox`…) left out.
     pub labels: Vec<String>,
@@ -383,6 +490,7 @@ impl From<StoredMail> for MailView {
             attachments: mail.attachments,
             truncated: mail.truncated,
             outgoing: mail.outgoing,
+            draft: mail.draft,
             starred: mail.flagged,
             labels: mail
                 .labels
@@ -405,6 +513,8 @@ pub struct Draft {
     pub reply_to: Option<Uuid>,
     /// Paths of files the user dropped or picked.
     pub attachments: Vec<String>,
+    /// The server draft this message was written from: it goes to the trash once sent.
+    pub from_draft: Option<Uuid>,
 }
 
 /// Reads the attached files, checking the total size before loading anything.
@@ -584,15 +694,17 @@ pub async fn mail_threads(
     store: State<'_, Store>,
     mailbox: Mailbox,
     account: Option<Uuid>,
+    folder: Option<String>,
 ) -> Result<Vec<ThreadView>, CommandError> {
     store
         .mail()
-        .mailbox_threads(mailbox.into(), account, THREAD_LIMIT)
+        .mailbox_threads(mailbox.into(), account, folder.as_deref(), THREAD_LIMIT)
         .await?
         .into_iter()
         .map(|thread| {
             Ok(ThreadView {
                 id: thread.id,
+                account_id: thread.account_id,
                 subject: thread.subject,
                 category: MailCategory::parse(&thread.category),
                 last_at: rfc3339(thread.last_at),
@@ -610,20 +722,74 @@ pub async fn mail_threads(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn mail_unread_counts(
-    store: State<'_, Store>,
-) -> Result<Vec<MailboxUnread>, CommandError> {
+pub async fn mail_unread_counts(store: State<'_, Store>) -> Result<Vec<MailUnread>, CommandError> {
     Ok(store
         .mail()
         .unread_counts()
         .await?
         .into_iter()
-        .map(|count| MailboxUnread {
+        .map(|count| MailUnread {
             account_id: count.account,
-            mailbox: count.mailbox.into(),
+            folder: count.folder,
+            role: count.role.as_deref().and_then(MailFolderRole::parse),
+            category: count.category.as_deref().map(MailCategory::parse),
             unread: count.unread,
         })
         .collect())
+}
+
+/// Every account's folders, for the sidebar and "Move to…".
+#[tauri::command]
+#[specta::specta]
+pub async fn mail_folders(store: State<'_, Store>) -> Result<Vec<MailFolderView>, CommandError> {
+    Ok(store
+        .mail()
+        .every_folder()
+        .await?
+        .into_iter()
+        .map(|(account, folder)| MailFolderView::new(account, folder))
+        .collect())
+}
+
+/// Moves a conversation's mail from `from` (`None`: from every folder) to `to`: here at once,
+/// on the server at the next pass. Moving it back before that pass cancels the move.
+#[tauri::command]
+#[specta::specta]
+pub async fn move_mail_thread(
+    store: State<'_, Store>,
+    id: Uuid,
+    from: Option<MailTarget>,
+    to: MailTarget,
+) -> Result<(), CommandError> {
+    let moved = store
+        .mail()
+        .move_thread(id, from.as_ref().map(MailTarget::place), to.place())
+        .await;
+    match moved {
+        Ok(_) => {}
+        Err(orbit_store::StoreError::NotFound(_)) => {
+            return Err(CommandError::invalid("This account has no such folder."));
+        }
+        Err(error) => return Err(error.into()),
+    }
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
+/// Read or unread: here at once, on the server at the next pass.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_mail_thread_seen(
+    store: State<'_, Store>,
+    id: Uuid,
+    seen: bool,
+) -> Result<(), CommandError> {
+    if store.mail().set_thread_seen(id, seen).await? > 0 {
+        mark_seen(&store).await;
+        kick();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -684,16 +850,14 @@ pub async fn trash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), 
     Ok(())
 }
 
-/// Undo of the trash, possible until the next sync has moved the mail on the server.
+/// Restores a conversation from the trash to the inbox (back where it was, before the next
+/// sync has moved it on the server).
 #[tauri::command]
 #[specta::specta]
 pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
-    if !store.mail().untrash_thread(id).await? {
-        return Err(CommandError::invalid(
-            "Already in the server's trash: restore it from Gmail.",
-        ));
-    }
+    store.mail().untrash_thread(id).await?;
     mark_seen(&store).await;
+    kick();
     Ok(())
 }
 
@@ -859,6 +1023,9 @@ pub async fn send_mail(
             None
         }
     };
+    if let Err(error) = after_sending(&store, draft.reply_to, draft.from_draft).await {
+        tracing::warn!(%error, "answered flag or draft cleanup not recorded");
+    }
     mark_seen(&store).await;
     if let Ok(Some(cursor)) = store.mail().folder(account.id, "sent").await {
         if !server_keeps_sent_copy(&account.imap.host) {
@@ -879,6 +1046,30 @@ pub async fn send_mail(
         }
     }
     Ok(thread)
+}
+
+/// The answered message gets \\Answered; the draft it was written from leaves Drafts.
+async fn after_sending(
+    store: &Store,
+    answered: Option<Uuid>,
+    from_draft: Option<Uuid>,
+) -> Result<(), orbit_store::StoreError> {
+    if let Some(message) = answered {
+        store.mail().mark_answered(message).await?;
+    }
+    if let Some(draft) = from_draft {
+        let thread = store.mail().message(draft).await?.thread_id;
+        store
+            .mail()
+            .move_thread(
+                thread,
+                Some(Place::Role(ROLE_DRAFTS)),
+                Place::Role(ROLE_TRASH),
+            )
+            .await?;
+    }
+    kick();
+    Ok(())
 }
 
 /// Shows a just-sent message in its conversation. `None` if it was already there.
@@ -924,6 +1115,7 @@ async fn file_sent_mail(
                 truncated: false,
                 seen: true,
                 outgoing: true,
+                draft: false,
                 category: "signal".into(),
                 flagged: false,
                 labels: Vec::new(),

@@ -144,8 +144,8 @@ export const commands = {
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
 	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
 	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
-	mailThreads: (mailbox: Mailbox, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { mailbox, account }, options),
-	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailboxUnread[]>("mail_unread_counts", undefined, options),
+	mailThreads: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { mailbox, account, folder }, options),
+	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailUnread_Serialize[]>("mail_unread_counts", undefined, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
@@ -167,8 +167,20 @@ export const commands = {
 	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),
 	/**  No immediate pass: undo keeps working until the next regular sync. */
 	trashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_mail_thread", { id }, options),
-	/**  Undo of the trash, possible until the next sync has moved the mail on the server. */
+	/**
+	 *  Restores a conversation from the trash to the inbox (back where it was, before the next
+	 *  sync has moved it on the server).
+	 */
 	untrashMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("untrash_mail_thread", { id }, options),
+	/**  Every account's folders, for the sidebar and "Move to…". */
+	mailFolders: (options?: InvokeOptions) => __TAURI_INVOKE<MailFolderView_Serialize[]>("mail_folders", undefined, options),
+	/**
+	 *  Moves a conversation's mail from `from` (`None`: from every folder) to `to`: here at once,
+	 *  on the server at the next pass. Moving it back before that pass cancels the move.
+	 */
+	moveMailThread: (id: string, from: MailTarget | null, to: MailTarget, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_mail_thread", { id, from, to }, options),
+	/**  Read or unread: here at once, on the server at the next pass. */
+	setMailThreadSeen: (id: string, seen: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_mail_thread_seen", { id, seen }, options),
 	googleClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<GoogleClientView>("google_client_settings", undefined, options),
 	/**
 	 *  Stores the user's Google Cloud "Desktop app" client. The secret goes to the keychain;
@@ -908,6 +920,8 @@ export type Draft_Deserialize = {
 	reply_to?: string | null,
 	/**  Paths of files the user dropped or picked. */
 	attachments: string[],
+	/**  The server draft this message was written from: it goes to the trash once sent. */
+	from_draft?: string | null,
 };
 
 export type Draft_Serialize = {
@@ -921,6 +935,8 @@ export type Draft_Serialize = {
 	reply_to: string | null,
 	/**  Paths of files the user dropped or picked. */
 	attachments: string[],
+	/**  The server draft this message was written from: it goes to the trash once sent. */
+	from_draft: string | null,
 };
 
 /**
@@ -1321,6 +1337,38 @@ export type MailDraft = {
 	body: string,
 };
 
+/**  What a special folder is for. */
+export type MailFolderRole = "inbox" | "sent" | "drafts" | "archive" | "spam" | "trash";
+
+/**  A folder of an account, as the sidebar shows it. */
+export type MailFolderView = MailFolderView_Serialize | MailFolderView_Deserialize;
+
+/**  A folder of an account, as the sidebar shows it. */
+export type MailFolderView_Deserialize = {
+	account_id: string,
+	/**  The server's name: what commands take. */
+	name: string,
+	/**  Decoded, for display; the delimiter splits it into a tree. */
+	display: string,
+	delimiter?: string | null,
+	role?: MailFolderRole | null,
+	/**  `false` for a parent that only holds other folders. */
+	selectable: boolean,
+};
+
+/**  A folder of an account, as the sidebar shows it. */
+export type MailFolderView_Serialize = {
+	account_id: string,
+	/**  The server's name: what commands take. */
+	name: string,
+	/**  Decoded, for display; the delimiter splits it into a tree. */
+	display: string,
+	delimiter: string | null,
+	role: MailFolderRole | null,
+	/**  `false` for a parent that only holds other folders. */
+	selectable: boolean,
+};
+
 export type MailSecurity = "tls" | "starttls" | "plain";
 
 /**  Incoming and outgoing servers found for an address. */
@@ -1331,6 +1379,30 @@ export type MailServersView = {
 	smtp_host: string,
 	smtp_port: number,
 	smtp_security: MailSecurity,
+};
+
+/**  Where a conversation moves from or to: a special folder of its account, or a folder by name. */
+export type MailTarget = ({ role: MailFolderRole }) & { folder?: never } | ({ folder: string }) & { role?: never };
+
+/**  Conversations with unread mail in one folder of an account; the inbox is split by category. */
+export type MailUnread = MailUnread_Serialize | MailUnread_Deserialize;
+
+/**  Conversations with unread mail in one folder of an account; the inbox is split by category. */
+export type MailUnread_Deserialize = {
+	account_id: string,
+	folder: string,
+	role?: MailFolderRole | null,
+	category?: MailCategory | null,
+	unread: number,
+};
+
+/**  Conversations with unread mail in one folder of an account; the inbox is split by category. */
+export type MailUnread_Serialize = {
+	account_id: string,
+	folder: string,
+	role: MailFolderRole | null,
+	category: MailCategory | null,
+	unread: number,
 };
 
 export type MailView = MailView_Serialize | MailView_Deserialize;
@@ -1349,6 +1421,8 @@ export type MailView_Deserialize = {
 	attachments: string[],
 	truncated: boolean,
 	outgoing: boolean,
+	/**  Not sent yet (from the Drafts folder). */
+	draft: boolean,
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
@@ -1368,20 +1442,18 @@ export type MailView_Serialize = {
 	attachments: string[],
 	truncated: boolean,
 	outgoing: boolean,
+	/**  Not sent yet (from the Drafts folder). */
+	draft: boolean,
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
 };
 
-/**  A list of the Mail sidebar: the inbox (whole, or one category), or a derived mailbox. */
-export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "trash";
-
-/**  Conversations with unread mail in one account's mailbox. */
-export type MailboxUnread = {
-	account_id: string,
-	mailbox: Mailbox,
-	unread: number,
-};
+/**
+ *  A list of the Mail sidebar: the inbox (whole, or one category), a special folder, or one
+ *  of the user's folders (named apart).
+ */
+export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder";
 
 /**
  *  Where Google Meet links open. `supported` is false where webviews can't use the camera.
@@ -1944,6 +2016,7 @@ export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
 
 export type ThreadView = {
 	id: string,
+	account_id: string,
 	subject: string,
 	category: MailCategory,
 	last_at: string,

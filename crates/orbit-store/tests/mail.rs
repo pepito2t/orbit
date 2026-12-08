@@ -3,9 +3,9 @@
 use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
-    Endpoint, FolderCursor, IncomingMail, MailAccount, MailAddress, Mailbox, ServerState,
-    UnreadCount, ACTION_ARCHIVE, ACTION_SEEN, ACTION_STAR, ACTION_TRASH, ACTION_UNARCHIVE,
-    ACTION_UNSTAR,
+    Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder, Mailbox,
+    Outcome, Place, ServerState, UnreadCount, ACTION_MOVE, ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR,
+    ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
@@ -35,20 +35,47 @@ async fn setup() -> (Store, Uuid) {
         caldav: None,
     };
     store.mail().add_account(&account).await.unwrap();
-    for (role, name) in [("inbox", "INBOX"), ("archive", "Archive")] {
-        let cursor = FolderCursor {
-            name: name.into(),
-            uid_validity: 1,
-            last_uid: 0,
-        };
-        store
-            .mail()
-            .set_folder(account.id, role, &cursor)
-            .await
-            .unwrap();
-    }
+    with_folders(&store, account.id, &[]).await;
     (store, account.id)
 }
+
+fn folder(name: &str, role: Option<&str>) -> MailFolder {
+    MailFolder {
+        name: name.into(),
+        display: name.into(),
+        delimiter: Some("/".into()),
+        role: role.map(str::to_owned),
+        selectable: true,
+        cursor: FolderCursor::default(),
+    }
+}
+
+/// The usual special folders, plus `extra` user folders.
+async fn with_folders(store: &Store, account: Uuid, extra: &[&str]) {
+    let mut folders = vec![
+        folder("INBOX", Some("inbox")),
+        folder("Archive", Some("archive")),
+        folder("Sent", Some("sent")),
+        folder("Drafts", Some("drafts")),
+        folder("Junk", Some("junk")),
+        folder("Trash", Some("trash")),
+    ];
+    folders.extend(extra.iter().map(|name| folder(name, None)));
+    store.mail().set_folders(account, &folders).await.unwrap();
+}
+
+const MOVED: Outcome = Outcome::Done { keep_source: false };
+
+fn listed(uid: u32, seen: bool) -> ServerState {
+    ServerState {
+        uid,
+        seen,
+        flagged: false,
+        labels: None,
+    }
+}
+
+const EVERY_UID: Gone<'static> = Gone::Unlisted { from_uid: 1 };
 
 fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail {
     IncomingMail {
@@ -76,6 +103,7 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
         seen: false,
         outgoing: false,
         category: "signal".into(),
+        draft: false,
         flagged: false,
         labels: Vec::new(),
     }
@@ -236,7 +264,8 @@ async fn archiving_queues_a_move_and_undo_cancels_it() {
     );
     let pending = store.mail().pending(account).await.unwrap();
     assert_eq!(pending.len(), 1);
-    assert_eq!(pending[0].action, ACTION_ARCHIVE);
+    assert_eq!(pending[0].action, ACTION_MOVE);
+    assert_eq!(pending[0].target.as_deref(), Some("Archive"));
 
     store
         .mail()
@@ -254,11 +283,7 @@ async fn archiving_queues_a_move_and_undo_cancels_it() {
         .await
         .unwrap();
     let archive = store.mail().pending(account).await.unwrap().remove(0);
-    store
-        .mail()
-        .finish_pending(&archive, Some("Archive"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&archive, MOVED).await.unwrap();
     store
         .mail()
         .set_thread_archived(thread, false)
@@ -298,20 +323,13 @@ async fn reconcile_applies_changes_made_on_other_devices() {
     store.mail().mark_thread_seen(waiting).await.unwrap();
 
     // Another device read message 1 and archived message 2; message 3 still unread there.
-    let state = |uid, seen| ServerState {
-        uid,
-        seen,
-        flagged: false,
-        labels: None,
-    };
     store
         .mail()
         .reconcile(
             account,
             "INBOX",
-            1,
-            &[state(1, true), state(3, false)],
-            true,
+            &[listed(1, true), listed(3, false)],
+            EVERY_UID,
         )
         .await
         .unwrap();
@@ -508,7 +526,7 @@ async fn stars_and_labels_follow_both_sides() {
     };
     store
         .mail()
-        .reconcile(account, "INBOX", 1, &[remote], true)
+        .reconcile(account, "INBOX", &[remote], EVERY_UID)
         .await
         .unwrap();
     let after = summary(store.clone()).await;
@@ -526,21 +544,8 @@ async fn stars_and_labels_follow_both_sides() {
 }
 
 #[tokio::test]
-async fn trash_hides_everywhere_and_undo_works_until_sync() {
+async fn trash_hides_everywhere_and_restore_works_before_and_after_sync() {
     let (store, account) = setup().await;
-    store
-        .mail()
-        .set_folder(
-            account,
-            "trash",
-            &FolderCursor {
-                name: "Trash".into(),
-                uid_validity: 0,
-                last_uid: 0,
-            },
-        )
-        .await
-        .unwrap();
     let thread = store
         .mail()
         .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
@@ -566,9 +571,9 @@ async fn trash_hides_everywhere_and_undo_works_until_sync() {
         "not in Archive either"
     );
     let pending = store.mail().pending(account).await.unwrap();
-    assert_eq!(pending[0].action, ACTION_TRASH);
+    assert_eq!(pending[0].target.as_deref(), Some("Trash"));
 
-    assert!(store.mail().untrash_thread(thread).await.unwrap());
+    store.mail().untrash_thread(thread).await.unwrap();
     assert_eq!(
         store
             .mail()
@@ -582,15 +587,12 @@ async fn trash_hides_everywhere_and_undo_works_until_sync() {
 
     store.mail().trash_thread(thread).await.unwrap();
     let pending = store.mail().pending(account).await.unwrap().remove(0);
-    store
-        .mail()
-        .finish_pending(&pending, Some("Trash"))
-        .await
-        .unwrap();
-    assert!(
-        !store.mail().untrash_thread(thread).await.unwrap(),
-        "already in the server's trash"
-    );
+    store.mail().finish_pending(&pending, MOVED).await.unwrap();
+    store.mail().untrash_thread(thread).await.unwrap();
+    let restore = store.mail().pending(account).await.unwrap();
+    assert_eq!(restore.len(), 1, "restored from the server's trash");
+    assert_eq!(restore[0].folder.as_deref(), Some("Trash"));
+    assert_eq!(restore[0].target.as_deref(), Some("INBOX"));
 }
 
 #[tokio::test]
@@ -623,13 +625,14 @@ async fn second_account(store: &Store) -> Uuid {
     account.id = Uuid::now_v7();
     account.email = "perso@orbit.test".into();
     store.mail().add_account(&account).await.unwrap();
+    with_folders(store, account.id, &[]).await;
     account.id
 }
 
 async fn subjects(store: &Store, mailbox: Mailbox, account: Option<Uuid>) -> Vec<String> {
     let mut found: Vec<String> = store
         .mail()
-        .mailbox_threads(mailbox, account, 10)
+        .mailbox_threads(mailbox, account, None, 10)
         .await
         .unwrap()
         .into_iter()
@@ -680,16 +683,12 @@ async fn mailboxes_list_inbox_archive_sent_and_trash_per_account() {
 
     assert_eq!(
         subjects(&store, Mailbox::Inbox, None).await,
-        [
-            "message home@x",
-            "message important@x",
-            "message mine@x",
-            "message news@x"
-        ]
+        ["message home@x", "message important@x", "message news@x"],
+        "mail only in Sent stays out of the inbox"
     );
     assert_eq!(
         subjects(&store, Mailbox::Inbox, Some(work)).await,
-        ["message important@x", "message mine@x", "message news@x"]
+        ["message important@x", "message news@x"]
     );
     assert_eq!(
         subjects(&store, Mailbox::Noise, None).await,
@@ -753,19 +752,23 @@ async fn unread_conversations_are_counted_per_account_and_mailbox() {
         .unwrap();
 
     let mut counts = mail_store.unread_counts().await.unwrap();
-    counts.sort_by_key(|count| (count.account, format!("{:?}", count.mailbox)));
-    let count = |account, mailbox, unread| UnreadCount {
+    let key = |count: &UnreadCount| (count.account, count.folder.clone(), count.category.clone());
+    counts.sort_by_key(key);
+    let count = |account, folder: &str, role: &str, category: Option<&str>, unread| UnreadCount {
         account,
-        mailbox,
+        folder: folder.into(),
+        role: Some(role.into()),
+        category: category.map(str::to_owned),
         unread,
     };
     let mut expected = vec![
-        count(work, Mailbox::Signal, 2),
-        count(work, Mailbox::Noise, 1),
-        count(work, Mailbox::Archive, 1),
-        count(home, Mailbox::Signal, 1),
+        count(work, "INBOX", ROLE_INBOX, Some("signal"), 2),
+        count(work, "INBOX", ROLE_INBOX, Some("noise"), 1),
+        count(work, "Archive", ROLE_ARCHIVE, None, 1),
+        count(home, "INBOX", ROLE_INBOX, Some("signal"), 1),
+        count(home, "Trash", ROLE_TRASH, None, 1),
     ];
-    expected.sort_by_key(|count| (count.account, format!("{:?}", count.mailbox)));
+    expected.sort_by_key(key);
     assert_eq!(counts, expected);
 }
 
@@ -841,7 +844,16 @@ async fn undoing_the_trash_of_an_archived_thread_keeps_it_archived() {
         .await
         .unwrap();
     store.mail().trash_thread(thread).await.unwrap();
-    assert!(store.mail().untrash_thread(thread).await.unwrap());
+    // The undo puts it back where the list showed it.
+    store
+        .mail()
+        .move_thread(
+            thread,
+            Some(Place::Role(ROLE_TRASH)),
+            Place::Role(ROLE_ARCHIVE),
+        )
+        .await
+        .unwrap();
     let archived = store
         .mail()
         .threads("signal", true, None, 10)
@@ -856,23 +868,9 @@ async fn undoing_the_trash_of_an_archived_thread_keeps_it_archived() {
         .is_empty());
 }
 
-async fn with_trash_folder(store: &Store, account: Uuid) {
-    let trash = FolderCursor {
-        name: "Trash".into(),
-        uid_validity: 0,
-        last_uid: 0,
-    };
-    store
-        .mail()
-        .set_folder(account, "trash", &trash)
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
 async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
     let (store, account) = setup().await;
-    with_trash_folder(&store, account).await;
     let ingest = |uid, id: &'static str| {
         let store = store.clone();
         async move {
@@ -901,21 +899,15 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
     let trashed = ingest(1, "a@x").await;
     store.mail().trash_thread(trashed).await.unwrap();
     let sending = store.mail().pending(account).await.unwrap().remove(0);
-    assert!(store.mail().untrash_thread(trashed).await.unwrap());
+    store.mail().untrash_thread(trashed).await.unwrap();
     assert_eq!(inbox(false).await, 1);
-    store
-        .mail()
-        .finish_pending(&sending, Some("Trash"))
-        .await
-        .unwrap();
-    assert_eq!(
-        inbox(false).await,
-        0,
-        "in the server's trash: shown trashed again"
-    );
-    assert_eq!(inbox(true).await, 0);
-    assert!(store.mail().pending(account).await.unwrap().is_empty());
-    assert!(!store.mail().untrash_thread(trashed).await.unwrap());
+    store.mail().finish_pending(&sending, MOVED).await.unwrap();
+    assert_eq!(inbox(false).await, 1, "still where the undo put it");
+    let back = store.mail().pending(account).await.unwrap();
+    assert_eq!(back.len(), 1, "the server's trash gives it back");
+    assert_eq!(back[0].folder.as_deref(), Some("Trash"));
+    assert_eq!(back[0].target.as_deref(), Some("INBOX"));
+    store.mail().finish_pending(&back[0], MOVED).await.unwrap();
 
     // Archive: the server archived it anyway, so it is brought back to the inbox.
     let archived = ingest(2, "b@x").await;
@@ -930,21 +922,13 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
         .set_thread_archived(archived, false)
         .await
         .unwrap();
-    store
-        .mail()
-        .finish_pending(&sending, Some("Archive"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&sending, MOVED).await.unwrap();
     let back = store.mail().pending(account).await.unwrap();
     assert_eq!(back.len(), 1);
-    assert_eq!(back[0].action, ACTION_UNARCHIVE);
+    assert_eq!(back[0].action, ACTION_MOVE);
     assert_eq!(back[0].folder.as_deref(), Some("Archive"));
-    assert_eq!(inbox(false).await, 1);
-    store
-        .mail()
-        .finish_pending(&back[0], Some("INBOX"))
-        .await
-        .unwrap();
+    assert_eq!(inbox(false).await, 2);
+    store.mail().finish_pending(&back[0], MOVED).await.unwrap();
 
     // Undone then redone before the server answered: nothing more to send.
     store
@@ -963,11 +947,7 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
         .set_thread_archived(archived, true)
         .await
         .unwrap();
-    store
-        .mail()
-        .finish_pending(&sending, Some("Archive"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&sending, MOVED).await.unwrap();
     assert!(store.mail().pending(account).await.unwrap().is_empty());
     assert_eq!(inbox(true).await, 1);
 }
@@ -975,7 +955,6 @@ async fn an_undo_landing_while_the_pass_sends_the_action_is_followed() {
 #[tokio::test]
 async fn mail_moved_back_to_the_inbox_elsewhere_brings_its_thread_back() {
     let (store, account) = setup().await;
-    with_trash_folder(&store, account).await;
     let ingest = |message: IncomingMail| {
         let store = store.clone();
         async move { store.mail().ingest(account, &message).await.unwrap() }
@@ -1001,22 +980,14 @@ async fn mail_moved_back_to_the_inbox_elsewhere_brings_its_thread_back() {
         .await
         .unwrap();
     let sent = store.mail().pending(account).await.unwrap().remove(0);
-    store
-        .mail()
-        .finish_pending(&sent, Some("Archive"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&sent, MOVED).await.unwrap();
     let trashed = ingest(mail(2, "b@x", "b@x", "ana@x.com", 0))
         .await
         .unwrap()
         .thread_id;
     store.mail().trash_thread(trashed).await.unwrap();
     let sent = store.mail().pending(account).await.unwrap().remove(0);
-    store
-        .mail()
-        .finish_pending(&sent, Some("Trash"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&sent, MOVED).await.unwrap();
     assert_eq!(shown(false).await, 0);
 
     // Both read already, so only the move back can bring them to the inbox.
@@ -1050,25 +1021,18 @@ async fn uids_found_again_by_message_id_after_a_renumbering_work_again() {
         .unwrap()
         .unwrap()
         .thread_id;
-    store.mail().forget_uids(account, "INBOX").await.unwrap();
     store
         .mail()
-        .attach_uids(
+        .rebind_folder(
             account,
             "INBOX",
             &[(101, "a@x".into()), (102, "unknown@x".into())],
         )
         .await
         .unwrap();
-    let read_elsewhere = ServerState {
-        uid: 101,
-        seen: true,
-        flagged: false,
-        labels: None,
-    };
     store
         .mail()
-        .reconcile(account, "INBOX", 1, &[read_elsewhere], true)
+        .reconcile(account, "INBOX", &[listed(101, true)], EVERY_UID)
         .await
         .unwrap();
     assert!(!store.unread_ids().await.unwrap().contains(&thread));
@@ -1116,7 +1080,6 @@ async fn clearing_a_sender_rule_forgets_it_and_refiles_the_threads() {
 #[tokio::test]
 async fn undo_follows_what_actually_moved() {
     let (store, account) = setup().await;
-    with_trash_folder(&store, account).await;
     let thread = store
         .mail()
         .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
@@ -1137,11 +1100,7 @@ async fn undo_follows_what_actually_moved() {
         .await
         .unwrap();
     let first = store.mail().pending(account).await.unwrap().remove(0);
-    store
-        .mail()
-        .finish_pending(&first, Some("Archive"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&first, MOVED).await.unwrap();
     store
         .mail()
         .set_thread_archived(thread, false)
@@ -1149,19 +1108,19 @@ async fn undo_follows_what_actually_moved() {
         .unwrap();
     let back = store.mail().pending(account).await.unwrap();
     assert_eq!(back.len(), 1);
-    assert_eq!(back[0].action, ACTION_UNARCHIVE);
+    assert_eq!(back[0].action, ACTION_MOVE);
     assert_eq!(back[0].message, first.message);
-    store
-        .mail()
-        .finish_pending(&back[0], Some("INBOX"))
-        .await
-        .unwrap();
+    store.mail().finish_pending(&back[0], MOVED).await.unwrap();
 
     // The server refused the trash, then the undo landed: nothing to follow.
     store.mail().trash_thread(thread).await.unwrap();
     let refused = store.mail().pending(account).await.unwrap().remove(0);
-    assert!(store.mail().untrash_thread(thread).await.unwrap());
-    store.mail().finish_pending(&refused, None).await.unwrap();
+    store.mail().untrash_thread(thread).await.unwrap();
+    store
+        .mail()
+        .finish_pending(&refused, Outcome::Dropped)
+        .await
+        .unwrap();
     assert!(store.mail().pending(account).await.unwrap().is_empty());
     assert_eq!(
         store
@@ -1172,4 +1131,377 @@ async fn undo_follows_what_actually_moved() {
             .len(),
         1
     );
+}
+
+fn in_folder(folder: &str, uid: u32, id: &str, key: &str, minutes: i64) -> IncomingMail {
+    let mut found = mail(uid, id, key, "camille@x.com", minutes);
+    found.folder = Some(folder.into());
+    found
+}
+
+async fn listing(store: &Store, mailbox: Mailbox, folder: Option<&str>) -> Vec<String> {
+    store
+        .mail()
+        .mailbox_threads(mailbox, None, folder, 10)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|thread| thread.snippet)
+        .collect()
+}
+
+#[tokio::test]
+async fn spam_and_trash_stay_out_of_the_inbox_home_and_the_badge() {
+    let (store, account) = setup().await;
+    let spam = store
+        .mail()
+        .ingest(account, &in_folder("Junk", 1, "spam@x", "spam@x", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let binned = store
+        .mail()
+        .ingest(account, &in_folder("Trash", 1, "bin@x", "bin@x", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    assert!(listing(&store, Mailbox::Inbox, None).await.is_empty());
+    assert!(listing(&store, Mailbox::Archive, None).await.is_empty());
+    assert_eq!(
+        listing(&store, Mailbox::Junk, None).await,
+        ["message spam@x"]
+    );
+    assert_eq!(
+        listing(&store, Mailbox::Trash, None).await,
+        ["message bin@x"]
+    );
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 0);
+    let home = store.unread_ids().await.unwrap();
+    assert!(!home.contains(&spam) && !home.contains(&binned));
+
+    // An inbox conversation read already, then a newsletter-looking reply lands in spam.
+    let mut read = mail(2, "talk@x", "talk@x", "camille@x.com", 0);
+    read.seen = true;
+    let talk = store
+        .mail()
+        .ingest(account, &read)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let mut junk_reply = in_folder("Junk", 3, "talk-2@x", "talk@x", 5);
+    junk_reply.category = "noise".into();
+    store.mail().ingest(account, &junk_reply).await.unwrap();
+    assert_eq!(
+        store.mail().thread_category(talk).await.unwrap().as_deref(),
+        Some("signal"),
+        "only inbox mail sorts a conversation"
+    );
+    assert_eq!(
+        store.mail().unread_threads("signal").await.unwrap(),
+        0,
+        "unread spam never reaches the badge"
+    );
+    let counts = store.mail().unread_counts().await.unwrap();
+    assert!(counts
+        .iter()
+        .all(|count| count.role.as_deref() != Some(ROLE_INBOX)));
+}
+
+#[tokio::test]
+async fn a_message_in_several_folders_shows_in_each_without_a_second_download() {
+    let (store, account) = setup().await;
+    with_folders(&store, account, &["Projects"]).await;
+    store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap();
+    let known = store
+        .mail()
+        .attach_uids(
+            account,
+            "Projects",
+            &[(7, "a@x".into()), (8, "new@x".into())],
+        )
+        .await
+        .unwrap();
+    assert_eq!(known, [7], "only new@x needs downloading");
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await, ["message a@x"]);
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Projects")).await,
+        ["message a@x"]
+    );
+
+    // The inbox copy speaks for the flags: Projects saying "read" does not win.
+    store
+        .mail()
+        .reconcile(account, "Projects", &[listed(7, true)], EVERY_UID)
+        .await
+        .unwrap();
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 1);
+
+    // A changes-only listing that does not mention it leaves it there; VANISHED removes it.
+    store
+        .mail()
+        .reconcile(account, "Projects", &[], Gone::Vanished(&[]))
+        .await
+        .unwrap();
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Projects"))
+            .await
+            .len(),
+        1
+    );
+    store
+        .mail()
+        .reconcile(account, "Projects", &[], Gone::Vanished(&[7]))
+        .await
+        .unwrap();
+    assert!(listing(&store, Mailbox::Folder, Some("Projects"))
+        .await
+        .is_empty());
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await, ["message a@x"]);
+}
+
+#[tokio::test]
+async fn gmail_labels_become_folders() {
+    let (store, account) = setup().await;
+    let gmail = [
+        folder("INBOX", Some("inbox")),
+        folder("[Gmail]/All Mail", Some("archive")),
+        folder("[Gmail]/Sent Mail", Some("sent")),
+        folder("[Gmail]/Spam", Some("junk")),
+        folder("[Gmail]/Trash", Some("trash")),
+        folder("Clients", None),
+        folder("Perso/Famille", None),
+    ];
+    store.mail().set_folders(account, &gmail).await.unwrap();
+    store
+        .mail()
+        .ingest(account, &in_folder("[Gmail]/All Mail", 5, "a@x", "a@x", 0))
+        .await
+        .unwrap();
+    let labelled = |labels: &[&str]| ServerState {
+        uid: 5,
+        seen: false,
+        flagged: false,
+        labels: Some(labels.iter().map(|label| (*label).to_owned()).collect()),
+    };
+    let all_mail = "[Gmail]/All Mail";
+    store
+        .mail()
+        .reconcile(
+            account,
+            all_mail,
+            &[labelled(&["Clients", "\\Sent", "\\Important"])],
+            EVERY_UID,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Clients"))
+            .await
+            .len(),
+        1
+    );
+    assert_eq!(listing(&store, Mailbox::Sent, None).await.len(), 1);
+    assert_eq!(listing(&store, Mailbox::Archive, None).await.len(), 1);
+
+    store
+        .mail()
+        .reconcile(
+            account,
+            all_mail,
+            &[labelled(&["Perso/Famille"])],
+            EVERY_UID,
+        )
+        .await
+        .unwrap();
+    assert!(listing(&store, Mailbox::Folder, Some("Clients"))
+        .await
+        .is_empty());
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Perso/Famille"))
+            .await
+            .len(),
+        1
+    );
+
+    // Gone from All Mail (deleted for good): its labels go with it.
+    store
+        .mail()
+        .reconcile(account, all_mail, &[], EVERY_UID)
+        .await
+        .unwrap();
+    assert!(listing(&store, Mailbox::Folder, Some("Perso/Famille"))
+        .await
+        .is_empty());
+}
+
+#[tokio::test]
+async fn moving_to_a_folder_is_undone_or_redirected_before_the_sync() {
+    let (store, account) = setup().await;
+    with_folders(&store, account, &["Projects"]).await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let inbox = Some(Place::Role(ROLE_INBOX));
+    let moved = store
+        .mail()
+        .move_thread(thread, inbox, Place::Folder("Projects"))
+        .await
+        .unwrap();
+    assert_eq!(moved, 1);
+    assert!(listing(&store, Mailbox::Inbox, None).await.is_empty());
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Projects"))
+            .await
+            .len(),
+        1
+    );
+    assert!(store
+        .blocks()
+        .get(thread)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_archived());
+
+    store
+        .mail()
+        .move_thread(
+            thread,
+            Some(Place::Folder("Projects")),
+            Place::Role(ROLE_INBOX),
+        )
+        .await
+        .unwrap();
+    assert!(store.mail().pending(account).await.unwrap().is_empty());
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await.len(), 1);
+
+    // Moved on before the server saw the first move: one move, straight there.
+    store
+        .mail()
+        .move_thread(thread, inbox, Place::Folder("Projects"))
+        .await
+        .unwrap();
+    store
+        .mail()
+        .move_thread(
+            thread,
+            Some(Place::Folder("Projects")),
+            Place::Role(ROLE_JUNK),
+        )
+        .await
+        .unwrap();
+    let pending = store.mail().pending(account).await.unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].folder.as_deref(), Some("INBOX"));
+    assert_eq!(pending[0].uid, Some(1));
+    assert_eq!(pending[0].target.as_deref(), Some("Junk"));
+    assert_eq!(listing(&store, Mailbox::Junk, None).await.len(), 1);
+
+    // A copy (Gmail's All Mail) keeps the message where it was.
+    store
+        .mail()
+        .finish_pending(&pending[0], Outcome::Done { keep_source: true })
+        .await
+        .unwrap();
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await.len(), 1);
+    assert_eq!(listing(&store, Mailbox::Junk, None).await.len(), 1);
+    assert!(
+        store
+            .mail()
+            .move_thread(thread, inbox, Place::Role("nowhere"))
+            .await
+            .is_err(),
+        "no folder with that role"
+    );
+}
+
+#[tokio::test]
+async fn drafts_are_not_sent_mail() {
+    let (store, account) = setup().await;
+    let mut news = mail(1, "n@x", "n@x", "news@x.com", 0);
+    news.category = "noise".into();
+    let thread = store
+        .mail()
+        .ingest(account, &news)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let mut draft = in_folder("Drafts", 4, "d@x", "n@x", 5);
+    draft.from.address = "me@orbit.test".into();
+    draft.outgoing = true;
+    draft.draft = true;
+    draft.seen = true;
+    store.mail().ingest(account, &draft).await.unwrap();
+    assert_eq!(
+        store
+            .mail()
+            .thread_category(thread)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("noise"),
+        "a draft is not a reply yet"
+    );
+    assert!(listing(&store, Mailbox::Sent, None).await.is_empty());
+    assert_eq!(listing(&store, Mailbox::Drafts, None).await.len(), 1);
+    let messages = store.mail().thread_messages(thread).await.unwrap();
+    assert!(messages.iter().any(|message| message.draft));
+}
+
+#[tokio::test]
+async fn folders_gone_from_the_server_are_forgotten_and_unread_can_be_set_back() {
+    let (store, account) = setup().await;
+    with_folders(&store, account, &["Old"]).await;
+    let thread = store
+        .mail()
+        .ingest(account, &in_folder("Old", 1, "a@x", "a@x", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    assert_eq!(listing(&store, Mailbox::Folder, Some("Old")).await.len(), 1);
+    with_folders(&store, account, &[]).await;
+    assert!(store
+        .mail()
+        .folders(account)
+        .await
+        .unwrap()
+        .iter()
+        .all(|folder| folder.name != "Old"));
+    assert!(listing(&store, Mailbox::Folder, Some("Old"))
+        .await
+        .is_empty());
+    assert_eq!(
+        listing(&store, Mailbox::Archive, None).await.len(),
+        1,
+        "mail in no known folder shows under Archive"
+    );
+
+    let inbox = store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "b@x", "ana@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store.mail().mark_thread_seen(inbox).await.unwrap();
+    assert_eq!(store.mail().set_thread_seen(inbox, false).await.unwrap(), 1);
+    assert!(
+        store.mail().pending(account).await.unwrap().is_empty(),
+        "read then unread before the sync: nothing to send"
+    );
+    assert!(store.unread_ids().await.unwrap().contains(&inbox));
+    assert!(!store.unread_ids().await.unwrap().contains(&thread));
 }
