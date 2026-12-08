@@ -153,9 +153,11 @@ describe("joining a meeting", () => {
     ]);
     expect(layout.focused).toBe(1);
 
-    updateLayout((current) => ({ ...current, focused: 0 }));
     await joinMeeting(meeting);
-    expect(routes()).toHaveLength(2);
+    expect(routes()).toEqual([
+      { type: "web", id: "meet" },
+      { type: "block", id: "note-1" },
+    ]);
     expect(layout.focused).toBe(1);
   });
 

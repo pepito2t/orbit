@@ -124,6 +124,8 @@ mod tests {
             note_of(&store, "ev1").await.unwrap().map(|block| block.id),
             Some(note.id)
         );
+        let listed = orbit_store::workspace::summarize(&store, vec![note.clone()]).await;
+        assert_eq!(listed.unwrap().len(), 1);
         let link = store.properties().get(note.id, MEETING_KEY).await.unwrap();
         assert_eq!(
             link.map(|property| property.value),

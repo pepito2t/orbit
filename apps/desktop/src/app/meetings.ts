@@ -1,8 +1,9 @@
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { showOrNavigate } from "./layout";
 import { openMeetingNote } from "./meeting-notes";
-import { showError } from "./state";
-import { loadWebApps, openWebApp } from "./web-apps";
+import { showError, updateLayout } from "./state";
+import { loadWebApps } from "./web-apps";
 
 /** A meeting to join, with what is known about its event (notes can hang off it). */
 export interface Meeting {
@@ -21,7 +22,8 @@ export async function joinMeeting(meeting: Meeting): Promise<void> {
   const app = await commands.joinMeeting(meeting.url);
   if (app) {
     await loadWebApps();
-    openWebApp(app.id);
+    // Joining again must not turn the note pane, focused since the first join, into Meet.
+    updateLayout((current) => showOrNavigate(current, { type: "web", id: app.id }));
   }
   if (meeting.eventId) await openNotesOnJoin(meeting.eventId);
 }
