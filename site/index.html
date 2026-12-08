@@ -6,14 +6,15 @@
 <title>Orbit: your whole workday, two keys away</title>
 <meta name="description" content="Orbit is a free, open source desktop workspace for mail, calendar, docs, tasks, pull requests and coding agents. Every action has a shortcut, and your data stays on your machine.">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#060814" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f6f7fd" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
 <meta property="og:title" content="Orbit: your whole workday, two keys away">
 <meta property="og:description" content="Mail, calendar, docs, tasks, pull requests and coding agents in one keyboard-first desktop window. Free and open source.">
 <meta property="og:image" content="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-dark.webp">
 <meta property="og:url" content="https://orbit.tmbk.ch/">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://orbit.tmbk.ch/">
+<link rel="preload" href="/fonts/geist-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script>document.documentElement.classList.add("js")</script>
 <script src="/main.js" defer></script>
@@ -57,29 +58,17 @@
     </h2>
 
     <div class="stage">
-      <svg class="orbit" viewBox="0 150 1600 650" aria-hidden="true" focusable="false">
+      <svg class="orbit" viewBox="0 0 1600 1000" aria-hidden="true" focusable="false">
         <defs>
-          <radialGradient id="planet" cx="800" cy="1500" r="1200" gradientUnits="userSpaceOnUse">
-            <stop offset=".86" class="stop-bg"/>
-            <stop offset=".975" class="stop-glow-soft"/>
-            <stop offset="1" class="stop-glow"/>
-          </radialGradient>
-          <linearGradient id="rim" x1="0" y1="0" x2="1600" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset=".05" class="stop-clear"/>
-            <stop offset=".32" class="stop-accent"/>
-            <stop offset=".5" class="stop-white"/>
-            <stop offset=".68" class="stop-accent"/>
-            <stop offset=".95" class="stop-clear"/>
+          <linearGradient id="orbit-inner" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" class="stop-light"/>
+            <stop offset="1" class="stop-deep"/>
           </linearGradient>
-          <filter id="blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>
         </defs>
-        <circle class="ring ring-outer" cx="800" cy="1500" r="1330"/>
-        <circle class="ring ring-mid" cx="800" cy="1500" r="1260"/>
-        <circle cx="800" cy="1500" r="1200" fill="url(#planet)"/>
-        <circle class="rim rim-glow" cx="800" cy="1500" r="1200" pathLength="100" filter="url(#blur)"/>
-        <circle class="rim" cx="800" cy="1500" r="1200" pathLength="100"/>
-        <circle class="moon-halo" cx="134" cy="352" r="22"/>
-        <circle class="moon" cx="134" cy="352" r="7"/>
+        <ellipse class="ring ring-outer" cx="800" cy="620" rx="790" ry="200" pathLength="100"/>
+        <ellipse class="ring ring-inner" cx="800" cy="615" rx="700" ry="165" pathLength="100"/>
+        <circle class="satellite" cx="194" cy="698" r="9"/>
+        <circle class="satellite satellite-outer" cx="1447" cy="735" r="7"/>
       </svg>
 
       <div class="device">
