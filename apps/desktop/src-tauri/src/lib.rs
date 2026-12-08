@@ -16,6 +16,7 @@ mod links;
 mod mail;
 mod notifications;
 mod sync;
+mod tray;
 mod vaults;
 mod windows;
 
@@ -232,6 +233,9 @@ pub fn run() -> anyhow::Result<()> {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
+            if let Err(error) = tray::create(app.handle()) {
+                tracing::warn!(%error, "cannot show the tray icon");
+            }
             // Tauri panics on a setup error, which closes the app with no message; show it instead.
             match open_store(app) {
                 Ok(store) => {
@@ -244,6 +248,11 @@ pub fn run() -> anyhow::Result<()> {
                     sync::start(app.handle());
                     calendar::start(app.handle());
                     forge::start(app.handle());
+                    let handle = app.handle().clone();
+                    let store = handle.state::<Store>().inner().clone();
+                    tauri::async_runtime::spawn(async move {
+                        tray::relabel(&handle, notifications::locale(&store).await);
+                    });
                 }
                 Err(error) => {
                     tracing::error!("{error:#}");

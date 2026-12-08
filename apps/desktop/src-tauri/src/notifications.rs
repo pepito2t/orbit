@@ -39,6 +39,9 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Overdue" => "Échéance dépassée",
         "System notifications are working." => "Les notifications système fonctionnent.",
         "Now" => "Maintenant",
+        "Open Orbit" => "Ouvrir Orbit",
+        "Open the agent" => "Ouvrir l'agent",
+        "Quit Orbit" => "Quitter Orbit",
         _ => english,
     }
 }
@@ -69,11 +72,17 @@ pub(crate) async fn locale(store: &Store) -> Locale {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn set_locale(store: State<'_, Store>, locale: String) -> Result<(), CommandError> {
-    if Locale::parse(&locale).is_none() {
+pub async fn set_locale(
+    app: tauri::AppHandle,
+    store: State<'_, Store>,
+    locale: String,
+) -> Result<(), CommandError> {
+    let Some(parsed) = Locale::parse(&locale) else {
         return Err(CommandError::invalid("Unknown language."));
-    }
-    Ok(store.set_setting(LOCALE_KEY, &locale).await?)
+    };
+    store.set_setting(LOCALE_KEY, &locale).await?;
+    crate::tray::relabel(&app, parsed);
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
