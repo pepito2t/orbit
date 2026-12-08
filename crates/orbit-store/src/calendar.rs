@@ -291,6 +291,26 @@ impl SqliteCalendar {
         Ok(())
     }
 
+    /// Shows `calendar` alone, every account's others hidden; `None` shows them all.
+    pub async fn show_only(&self, calendar: Option<Uuid>) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        if let Some(id) = calendar {
+            let known: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM calendars WHERE id = ?")
+                .bind(id.to_string())
+                .fetch_optional(&mut *transaction)
+                .await?;
+            if known.is_none() {
+                return Err(StoreError::NotFound(format!("calendar {id}")));
+            }
+        }
+        sqlx::query("UPDATE calendars SET selected = (?1 IS NULL OR id = ?1)")
+            .bind(calendar.map(|id| id.to_string()))
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Replaces the calendar's events overlapping `[from_ms, to_ms)` with `events`, at once:
     /// what Google no longer returns (deleted, moved out) is gone.
     pub async fn replace_window(
