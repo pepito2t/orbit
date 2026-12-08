@@ -133,7 +133,7 @@ async fn fake_gitlab() -> String {
 async fn github_inbox_with_ci_from_check_runs_or_statuses() {
     let first = GitHub::new(&fake_github("repo, read:org", true).await, "ghp_one").unwrap();
     assert_eq!(first.user().await.unwrap().login, "thomas");
-    let items = first.inbox("thomas").await.unwrap();
+    let items = first.inbox("thomas").await.unwrap().items;
     assert_eq!(items.len(), 2, "the PR is listed once");
     let pr = &items[0];
     assert_eq!(
@@ -148,7 +148,7 @@ async fn github_inbox_with_ci_from_check_runs_or_statuses() {
     // A second account, an older repository with commit statuses only.
     let second = GitHub::new(&fake_github("repo", false).await, "ghp_two").unwrap();
     assert_eq!(
-        second.inbox("thomas").await.unwrap()[0].ci,
+        second.inbox("thomas").await.unwrap().items[0].ci,
         Some(CiState::Pending)
     );
 }
@@ -170,7 +170,7 @@ async fn gitlab_merge_requests_with_their_pipeline() {
     ));
     let gitlab = GitLab::new(&base, "glpat-good").unwrap();
     assert_eq!(gitlab.user().await.unwrap().login, "thomas");
-    let items = gitlab.inbox("thomas").await.unwrap();
+    let items = gitlab.inbox("thomas").await.unwrap().items;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].repo, "ops/infra");
     assert_eq!(items[0].state, "open");
@@ -221,7 +221,8 @@ async fn ci_a_token_cannot_read_leaves_the_rest_of_the_inbox() {
         .unwrap()
         .inbox("thomas")
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     assert_eq!((items.len(), items[0].ci), (1, None));
 
     let mrs = || async {
@@ -242,8 +243,76 @@ async fn ci_a_token_cannot_read_leaves_the_rest_of_the_inbox() {
         .unwrap()
         .inbox("thomas")
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     assert_eq!(items[0].ci, None);
+}
+
+/// `total` items, 100 a page, the page asked for read from the query.
+fn page_numbers(query: &HashMap<String, String>, total: i64) -> std::ops::Range<i64> {
+    assert_eq!(query["per_page"], "100");
+    let page: i64 = query["page"].parse().unwrap();
+    let first = (page - 1) * 100;
+    first..total.min(first + 100)
+}
+
+#[tokio::test]
+async fn inboxes_read_every_page_and_say_when_the_cap_cut_them() {
+    for (total, complete) in [(150, true), (2000, false)] {
+        let search = move |Query(query): Query<HashMap<String, String>>| async move {
+            let numbers = if query["q"].contains("assignee:") {
+                page_numbers(&query, total)
+            } else {
+                0..0
+            };
+            let items: Vec<Value> = numbers
+                .map(|n| issue("orbit/app", n, "Issue", false, "2026-12-07T10:00:00Z"))
+                .collect();
+            Json(json!({ "items": items }))
+        };
+        let github = serve(Router::new().route("/search/issues", get(search))).await;
+        let inbox = GitHub::new(&github, "ghp")
+            .unwrap()
+            .inbox("thomas")
+            .await
+            .unwrap();
+        assert_eq!(
+            (inbox.items.len(), inbox.complete),
+            (total.min(500) as usize, complete)
+        );
+
+        let issues = move |Query(query): Query<HashMap<String, String>>| async move {
+            let numbers = if query["scope"] == "assigned_to_me" {
+                page_numbers(&query, total)
+            } else {
+                0..0
+            };
+            Json(Value::Array(
+                numbers
+                    .map(|n| {
+                        json!({ "iid": n, "project_id": 42, "title": "Issue", "state": "opened",
+                                "draft": false, "web_url": format!("https://git.example.ch/ops/infra/-/issues/{n}"),
+                                "updated_at": "2026-12-07T11:00:00Z", "author": { "username": "camille" }, "labels": [] })
+                    })
+                    .collect(),
+            ))
+        };
+        let gitlab = serve(
+            Router::new()
+                .route("/merge_requests", get(|| async { Json(json!([])) }))
+                .route("/issues", get(issues)),
+        )
+        .await;
+        let inbox = GitLab::new(&gitlab, "glpat")
+            .unwrap()
+            .inbox("thomas")
+            .await
+            .unwrap();
+        assert_eq!(
+            (inbox.items.len(), inbox.complete),
+            (total.min(500) as usize, complete)
+        );
+    }
 }
 
 #[tokio::test]
