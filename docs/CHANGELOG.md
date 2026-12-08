@@ -1,5 +1,16 @@
 # Changelog
 
+## Forges and Repos are one module
+
+Try it:
+
+1. The rail has one icon for code: Forges (`g f`). `g r` still works and opens Forges on the open repo's changes.
+2. The sidebar starts with "Pull requests & issues": All, then To review, Assigned, Mine and Mentions with their counts (only the reasons you have items for). Pick one with `j` / `k` or a click: the main area shows that slice of the inbox; `o`, `t` and `[` / `]` work as before.
+3. Below come the open repo's sections, as in the former Repos module: Changes, History, Branches, Remotes, Tags, Stashes. When the repo's remote is on a linked GitHub or GitLab account, a "Pull requests & issues" entry lists that repo's items only.
+4. The top bar has an "Inbox" tab before the repo tabs ("+" adds a repo, "×" closes one). `1` / `2` jump to Changes / History, `b` focuses the sidebar.
+5. Hide the sidebar with the button in its header or `⌘B`: the main area takes the width and the focus moves to it; Orbit remembers the choice. The button at the left of the tabs, or `⌘B` again, brings it back.
+6. With no forge account and no repo, Forges offers both "Link GitHub or GitLab in Apps" and "Add a repo". Code mode's "Review changes" opens Forges on the session's folder.
+
 ## Drop files into mail, docs and the agent
 
 Try it (drag files from the Finder onto the Orbit window):

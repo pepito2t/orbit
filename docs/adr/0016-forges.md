@@ -13,6 +13,7 @@
 - **Rate limits**: a limited account waits for the resume time announced by the forge.
 - **Writing**: commenting (GitHub) only on explicit action; "Turn into a task" creates a linked task.
 - **Mixed versions**: a block of an unknown type (sent by a newer version) is set aside (`sync_deferred`) and applied after an update, instead of breaking the sync.
+- **One module with Git** (since the Repos merge): the inbox is the first tab and the first sidebar section of Forges, filtered by involvement; a repo whose remote points to `owner/name` on a forge gets its own entry, filtered from the same local data (no extra request). Remote URLs are parsed in Rust and only the path reaches the UI, never credentials.
 - **External links**: opened in the browser by a Rust command that only accepts http(s).
 
 ## Deferred

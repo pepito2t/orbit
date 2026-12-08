@@ -48,7 +48,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 
 ### Keyboard first
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g t` Tasks, `g f` Forges, `g r` Repos, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -134,14 +134,14 @@ Status, priority, due date and colored tags, as a list or a kanban board. Due ta
   </picture>
 </p>
 
-### Git workspace
+### Forges: Git, GitHub and GitLab
 
-A Git client for your local repos: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. The Forges module lists the GitHub and GitLab issues and pull requests that involve you, with their CI state.
+One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-dark.webp">
-    <img alt="A staged diff in the Repos module" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-light.webp">
+    <img alt="A staged diff in Forges, with the inbox and the repo's branches in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-diff-light.webp">
   </picture>
 </p>
 
@@ -151,6 +151,16 @@ A Git client for your local repos: status, staging by file, hunk or line, commit
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-dark.webp">
     <img alt="Commit history with its branch graph, and branches, tags and stashes in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-light.webp">
+  </picture>
+</p>
+</details>
+
+<details>
+<summary>Pull requests and issues</summary>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-dark.webp">
+    <img alt="The forge inbox grouped by reason, with CI dots and the selected pull request's details" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-light.webp">
   </picture>
 </p>
 </details>
