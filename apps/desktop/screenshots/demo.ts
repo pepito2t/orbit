@@ -831,7 +831,7 @@ const CHAT: ChatView_Serialize = {
   id: LAUNCH_CHAT,
   title: "Plan the launch week",
   provider: "Anthropic",
-  model: "claude-sonnet-4-5",
+  model: "claude-opus-5-5",
   running: false,
   entries: [
     {
@@ -881,7 +881,7 @@ const SECOND_CHAT: ChatView_Serialize = {
   id: uuid(41),
   title: "Summarize beta feedback",
   provider: "Anthropic",
-  model: "claude-sonnet-4-5",
+  model: "claude-opus-5-5",
   running: false,
   entries: [
     {
@@ -909,7 +909,7 @@ const PROVIDERS: ProviderView_Serialize[] = [
       label: "Anthropic",
       kind: "anthropic",
       base_url: "https://api.anthropic.com",
-      model: "claude-sonnet-4-5",
+      model: "claude-opus-5-5",
       reads_mail: true,
       reads_calendar: true,
     },
