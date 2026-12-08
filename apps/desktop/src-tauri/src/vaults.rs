@@ -6,7 +6,7 @@ use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{scan_markdown_files, ScannedFile};
+use orbit_docs::{is_evicted, scan_markdown_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -43,12 +43,6 @@ pub(crate) fn time_from_ms(millis: i64) -> OffsetDateTime {
 pub(crate) fn stem_of(rel_path: &str) -> String {
     let name = rel_path.rsplit('/').next().unwrap_or(rel_path);
     name.strip_suffix(".md").unwrap_or(name).to_owned()
-}
-
-/// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
-pub(crate) fn is_evicted(root: &Path, rel_path: &str) -> bool {
-    let (dir, name) = rel_path.rsplit_once('/').unwrap_or(("", rel_path));
-    root.join(dir).join(format!(".{name}.icloud")).exists()
 }
 
 /// Reads the files whose time changed. One unreadable file (permissions, bad encoding, deleted
@@ -329,6 +323,13 @@ pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandE
     Ok(vaults)
 }
 
+/// Other devices recognise a vault by its name: two with one name would mix their notes.
+fn name_taken(vaults: &[Vault], name: &str) -> bool {
+    vaults
+        .iter()
+        .any(|vault| !vault.notes && vault.name == name)
+}
+
 /// Asks for a folder, mounts it as a vault and imports its notes.
 #[tauri::command]
 #[specta::specta]
@@ -350,14 +351,18 @@ pub async fn add_vault(
         return Err(CommandError::invalid("Drop a folder, not a file."));
     }
     let path_text = path.to_string_lossy().into_owned();
-    if store
-        .vaults()
-        .list()
-        .await?
-        .iter()
-        .any(|vault| vault.path == path_text)
-    {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path_text.clone());
+    let vaults = store.vaults().list().await?;
+    if vaults.iter().any(|vault| vault.path == path_text) {
         return Err(CommandError::invalid("This folder is already a vault."));
+    }
+    if name_taken(&vaults, &name) {
+        return Err(CommandError::invalid(
+            "A vault with this folder name exists: rename the folder first.",
+        ));
     }
     if let Some(notes) = store.vaults().notes_folder().await? {
         let notes = Path::new(&notes.path);
@@ -369,10 +374,7 @@ pub async fn add_vault(
     }
     let vault = Vault {
         id: Uuid::now_v7(),
-        name: path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path_text.clone()),
+        name,
         path: path_text,
         notes: false,
     };
@@ -412,6 +414,23 @@ mod tests {
     use orbit_core::ports::LinkRepository;
 
     use super::*;
+
+    #[test]
+    fn a_second_vault_cannot_take_a_name_already_used() {
+        let vault = |name: &str, notes: bool| Vault {
+            id: Uuid::now_v7(),
+            name: name.into(),
+            path: format!("/somewhere/{name}"),
+            notes,
+        };
+        let vaults = [vault("Notes", false), vault("orbit/notes", true)];
+        assert!(name_taken(&vaults, "Notes"));
+        assert!(!name_taken(&vaults, "Work"));
+        assert!(
+            !name_taken(&vaults, "orbit/notes"),
+            "the notes folder never syncs by name"
+        );
+    }
 
     async fn titles(store: &Store) -> Vec<String> {
         let mut titles: Vec<String> = store

@@ -52,6 +52,10 @@ pub struct RemoteRecord {
     pub seq: i64,
 }
 
+/// The row marking a vault's first full pull done: no note has an empty path, and the row goes
+/// whenever the vault's bases are cleared (vault removed, other account).
+const VAULT_PULLED: &str = "";
+
 /// A vault file as last agreed with the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VaultBase {
@@ -879,6 +883,14 @@ impl SqliteSync {
             Some((Some(local), markdown)) if pending => {
                 (merge_snapshots(&local, &remote)?, markdown)
             }
+            // Merged, not replaced: an edit saved here meanwhile is never lost.
+            Some((Some(local), _)) => {
+                let merged = merge_snapshots(&local, &remote).unwrap_or_else(|error| {
+                    tracing::warn!(%error, doc = id, "doc not merged: the synced version wins");
+                    remote.clone()
+                });
+                (merged, remote_markdown.to_owned())
+            }
             // Written as Markdown only (Claude through MCP) and not sent yet: never replace it.
             // Opening it rebuilds the CRDT, and the next push is merged with this version.
             Some((None, _)) if pending => return Ok(false),
@@ -986,7 +998,7 @@ impl SqliteSync {
         vault: &str,
     ) -> Result<std::collections::HashMap<String, VaultBase>, StoreError> {
         let rows: Vec<(String, Option<String>, i64, i64)> = sqlx::query_as(
-            "SELECT path, hash, modified_ms, seq FROM vault_sync_base WHERE vault = ?",
+            "SELECT path, hash, modified_ms, seq FROM vault_sync_base WHERE vault = ? AND path <> ''",
         )
         .bind(vault)
         .fetch_all(&self.pool)
@@ -1004,6 +1016,30 @@ impl SqliteSync {
                 )
             })
             .collect())
+    }
+
+    /// Whether the vault's first full pull finished on this device.
+    pub async fn vault_pulled(&self, vault: &str) -> Result<bool, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM vault_sync_base WHERE vault = ? AND path = ?)",
+        )
+        .bind(vault)
+        .bind(VAULT_PULLED)
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    pub async fn set_vault_pulled(&self, vault: &str) -> Result<(), StoreError> {
+        self.set_vault_base(
+            vault,
+            VAULT_PULLED,
+            &VaultBase {
+                hash: None,
+                modified_ms: 0,
+                seq: 0,
+            },
+        )
+        .await
     }
 
     pub async fn set_vault_base(
