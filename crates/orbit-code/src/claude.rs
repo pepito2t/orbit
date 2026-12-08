@@ -272,7 +272,9 @@ pub fn assistant_argv(
     args.push(mcp_config.to_string_lossy().into_owned());
     args.push("--allowedTools".to_owned());
     args.push(tools.join(","));
-    // `--name=value`: a value starting with `-` can never pass for another option.
+    // `--name=value`: a value starting with `-` can never pass for another option. No line
+    // breaks: Rust refuses them in the arguments of a `.cmd` (npm's `claude.cmd` on Windows).
+    let system = system.replace(['\r', '\n'], " ");
     args.push(format!("--system-prompt={system}"));
     if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
         args.push(format!("--model={model}"));
@@ -400,5 +402,20 @@ mod tests {
         }
         let line: Value = serde_json::from_str(&user_line("Fix -p \"bug\"")).unwrap();
         assert_eq!(line["message"]["content"], "Fix -p \"bug\"");
+    }
+
+    #[test]
+    fn no_assistant_argument_carries_a_line_break() {
+        let args = assistant_argv(
+            Path::new("/data/a.json"),
+            &["mcp__orbit__create_task".to_owned()],
+            "You are Orbit.\r\nRules:\n- read first",
+            Some("sonnet"),
+        );
+        assert!(
+            args.iter().all(|arg| !arg.contains(['\r', '\n'])),
+            "{args:?}"
+        );
+        assert!(args.contains(&"--system-prompt=You are Orbit.  Rules: - read first".to_owned()));
     }
 }
