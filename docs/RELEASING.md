@@ -10,6 +10,7 @@ Un tag `vX.Y.Z` lance `.github/workflows/release.yml` :
 | `build (linux)` | `hepaistos` | `.AppImage` et `.deb` |
 | `publish` | `ubuntu-latest` | vérifie que `latest.json` liste les 4 plateformes, publie la Release |
 | `homebrew` | `ubuntu-latest` | met à jour `Casks/orbit.rb` dans `pepito2t/homebrew-tap` |
+| `readme-screens` | `ubuntu-latest` | refait les captures du README (`pnpm screenshots`) et les envoie sur la release `readme-assets` |
 
 La Release reste en brouillon pendant les builds : `releases/latest` (que lisent l'updater et les utilisateurs) pointe sur la version précédente tant que tout n'est pas en ligne.
 
