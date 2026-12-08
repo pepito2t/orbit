@@ -1,10 +1,11 @@
 import { commands, type NoticeData, type NotificationView } from "../bindings";
 import { t } from "../i18n";
 import { setPanelChat, setPanelOpen } from "./agents";
+import { addDays, localDay } from "./calendar";
 import { setPanelCode, setPanelMode } from "./code";
 import { replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
-import { inMinutes, localDate, tomorrowAt } from "./reminders";
+import { inMinutes, tomorrowAt } from "./reminders";
 import {
   bumpNotifications,
   openBlock,
@@ -30,7 +31,7 @@ export function openAgent(data: NoticeData): void {
 }
 
 export function tomorrow(now = new Date()): string {
-  return localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  return addDays(localDay(now), 1);
 }
 
 async function runAction(work: () => Promise<unknown>, failure: string): Promise<void> {

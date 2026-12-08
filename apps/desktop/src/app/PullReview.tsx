@@ -221,7 +221,10 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
         comments: sending.map(({ id: _id, ...draft }) => draft),
         refs,
       });
-      dropSentDrafts(props.id, done.sent);
+      dropSentDrafts(
+        props.id,
+        sending.slice(0, done.sent).map((draft) => draft.id),
+      );
       if (done.summary_sent) setSummary("");
       if (done.error) {
         const reason = t(done.error);

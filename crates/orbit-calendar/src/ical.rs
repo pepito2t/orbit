@@ -767,12 +767,14 @@ fn master_index(tree: &Tree<'_>) -> Result<usize, CalendarError> {
         .ok_or_else(|| bad("no event in the resource"))
 }
 
+fn prop_when(property: &Prop<'_>) -> Option<When> {
+    let property: icalendar::Property = property.clone().into();
+    DatePerhapsTime::from_property(&property).and_then(|at| when(&at).ok())
+}
+
 /// The key a RECURRENCE-ID names.
 fn override_key(node: &Node<'_>) -> Option<String> {
-    let id: icalendar::Property = node.find_prop("RECURRENCE-ID")?.clone().into();
-    DatePerhapsTime::from_property(&id)
-        .and_then(|at| when(&at).ok())
-        .map(key)
+    prop_when(node.find_prop("RECURRENCE-ID")?).map(key)
 }
 
 /// The VEVENT a change goes to: the master, or the occurrence's override (created from the
@@ -781,10 +783,11 @@ fn target_node<'t>(
     tree: &'t mut Tree<'static>,
     target: Target<'_>,
 ) -> Result<&'t mut Node<'static>, CalendarError> {
-    let master = master_index(tree)?;
     let Target::Occurrence(occurrence) = target else {
+        let master = master_index(tree)?;
         return Ok(&mut tree.components[master]);
     };
+    // An invitation to one occurrence can come as a resource holding only that override.
     let existing = tree
         .components
         .iter()
@@ -792,6 +795,7 @@ fn target_node<'t>(
     let index = match existing {
         Some(index) => index,
         None => {
+            let master = master_index(tree)?;
             let mut copy = tree.components[master].clone();
             for name in ["RRULE", "RDATE", "EXDATE", "EXRULE"] {
                 remove(&mut copy, name);
@@ -814,9 +818,236 @@ pub fn edit_resource(
     now: OffsetDateTime,
 ) -> Result<String, CalendarError> {
     let mut tree = owned(ics)?;
+    let before = match target {
+        Target::Whole => Some(tree.components[master_index(&tree)?].clone()),
+        Target::Occurrence(_) => None,
+    };
     let node = target_node(&mut tree, target)?;
     apply(node, input, author, now)?;
+    if let Some(before) = before {
+        follow_series(&mut tree, &before)?;
+    }
     Ok(tree.to_string())
+}
+
+fn is_named(property: &Prop<'_>, name: &str) -> bool {
+    property.name.as_str().eq_ignore_ascii_case(name)
+}
+
+fn series_rules_of(node: &Node<'_>) -> Vec<String> {
+    node.properties
+        .iter()
+        .filter(|p| {
+            ["RRULE", "RDATE", "EXRULE"]
+                .iter()
+                .any(|name| is_named(p, name))
+        })
+        .map(|p| p.val.as_str().to_owned())
+        .collect()
+}
+
+fn start_of(node: &Node<'_>) -> Option<(String, Option<String>)> {
+    let start = node.find_prop("DTSTART")?;
+    Some((
+        start.val.as_str().to_owned(),
+        param(start, "TZID").map(str::to_owned),
+    ))
+}
+
+/// After the whole series changed: its exceptions (EXDATE, overrides) move with its start, and
+/// those no longer an occurrence of it go, or they would come back or show twice.
+fn follow_series(tree: &mut Tree<'static>, before: &Node<'static>) -> Result<(), CalendarError> {
+    let master = master_index(tree)?;
+    let (old_start, new_start) = (start_of(before), start_of(&tree.components[master]));
+    if old_start == new_start
+        && series_rules_of(before) == series_rules_of(&tree.components[master])
+    {
+        return Ok(());
+    }
+    let shift = match (&old_start, &new_start) {
+        (Some((old, old_zone)), Some((new, new_zone))) => {
+            Shift::between((old, old_zone.as_deref()), (new, new_zone.as_deref()))
+        }
+        _ => None,
+    };
+    if let Some(shift) = shift {
+        for property in &mut tree.components[master].properties {
+            if is_named(property, "EXDATE") {
+                shift.property(property);
+            }
+        }
+        for node in tree.components.iter_mut().filter(|node| is_vevent(node)) {
+            let Some(id) = node.find_prop("RECURRENCE-ID").and_then(prop_when) else {
+                continue;
+            };
+            // An occurrence changed only in its title or guests keeps following the series.
+            let unmoved = node.find_prop("DTSTART").and_then(prop_when).map(key) == Some(key(id));
+            for property in &mut node.properties {
+                if is_named(property, "RECURRENCE-ID")
+                    || unmoved && (is_named(property, "DTSTART") || is_named(property, "DTEND"))
+                {
+                    shift.property(property);
+                }
+            }
+        }
+    }
+    prune_exceptions(tree)
+}
+
+/// Drops the EXDATE values and overrides that are not an occurrence of the series.
+fn prune_exceptions(tree: &mut Tree<'static>) -> Result<(), CalendarError> {
+    let master = master_index(tree)?;
+    let mut bare = tree.components[master].clone();
+    remove(&mut bare, "EXDATE");
+    let repeats = !series_rules_of(&bare).is_empty();
+    let probe = parse(
+        &Tree {
+            properties: Vec::new(),
+            components: vec![bare],
+        }
+        .to_string(),
+    )?;
+    let series = probe.events().next();
+    let first = series
+        .and_then(|series| series.get_start())
+        .and_then(|start| when(&start).ok());
+    let is_occurrence = |at: When| -> bool {
+        if !repeats {
+            return false;
+        }
+        let (Some(series), Some(first)) = (series, first) else {
+            return true;
+        };
+        // A series that cannot be expanded keeps its exceptions rather than losing them.
+        occurrences(series, first, instant_of(at), instant_of(at)).map_or(true, |starts| {
+            starts.iter().any(|start| key(*start) == key(at))
+        })
+    };
+    let node = &mut tree.components[master];
+    for property in &mut node.properties {
+        if !is_named(property, "EXDATE") {
+            continue;
+        }
+        let kept: Vec<String> = property
+            .val
+            .as_str()
+            .split(',')
+            .filter(|value| {
+                let single = Prop {
+                    val: (*value).to_owned().into(),
+                    ..property.clone()
+                };
+                prop_when(&single).is_none_or(is_occurrence)
+            })
+            .map(str::to_owned)
+            .collect();
+        property.val = kept.join(",").into();
+    }
+    node.properties
+        .retain(|p| !is_named(p, "EXDATE") || !p.val.as_str().is_empty());
+    tree.components.retain(|node| {
+        !is_vevent(node)
+            || node
+                .find_prop("RECURRENCE-ID")
+                .is_none_or(|id| prop_when(id).is_none_or(is_occurrence))
+    });
+    Ok(())
+}
+
+fn is_date_value(value: &str) -> bool {
+    !value.contains('T')
+}
+
+/// The zone a value is written in: UTC with `Z`, its TZID (unknown ones read as UTC, like
+/// `in_zone`), or none (floating), read in `frame`.
+fn written_in(value: &str, tzid: Option<&str>, frame: chrono_tz::Tz) -> chrono_tz::Tz {
+    if value.ends_with('Z') {
+        return chrono_tz::Tz::UTC;
+    }
+    match tzid {
+        Some(tzid) => zone(tzid).unwrap_or(chrono_tz::Tz::UTC),
+        None => frame,
+    }
+}
+
+/// A DTSTART/EXDATE/RECURRENCE-ID value as a wall-clock time in `frame`.
+fn local_in(value: &str, tzid: Option<&str>, frame: chrono_tz::Tz) -> Option<NaiveDateTime> {
+    if is_date_value(value) {
+        return NaiveDate::parse_from_str(value, "%Y%m%d")
+            .ok()?
+            .and_hms_opt(0, 0, 0);
+    }
+    let local = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
+    let at = written_in(value, tzid, frame)
+        .from_local_datetime(&local)
+        .earliest()?;
+    Some(at.with_timezone(&frame).naive_local())
+}
+
+/// How a series' start moved in wall-clock time, from the zone it was written in to the one it
+/// is now: every occurrence moves the same way on either side of a DST change.
+pub(crate) struct Shift {
+    from: chrono_tz::Tz,
+    to: chrono_tz::Tz,
+    by: chrono::TimeDelta,
+    dates: bool,
+}
+
+impl Shift {
+    /// `None` when the start turned from a date into a time or back: nothing maps across.
+    pub(crate) fn between(old: (&str, Option<&str>), new: (&str, Option<&str>)) -> Option<Shift> {
+        let dates = is_date_value(old.0);
+        if dates != is_date_value(new.0) {
+            return None;
+        }
+        let zone_of = |(value, tzid): (&str, Option<&str>)| match dates {
+            true => chrono_tz::Tz::UTC,
+            false => written_in(value, tzid, chrono_tz::Tz::UTC),
+        };
+        let (from, to) = (zone_of(old), zone_of(new));
+        let by = local_in(new.0, new.1, to)? - local_in(old.0, old.1, from)?;
+        Some(Shift {
+            from,
+            to,
+            by,
+            dates,
+        })
+    }
+
+    /// One value moved, written as it was (its TZID, `Z`, or a date).
+    fn value(&self, value: &str, tzid: Option<&str>) -> Option<String> {
+        if is_date_value(value) != self.dates {
+            return None;
+        }
+        let moved = local_in(value, tzid, self.from)? + self.by;
+        if self.dates {
+            return Some(moved.format("%Y%m%d").to_string());
+        }
+        let own = written_in(value, tzid, self.to);
+        let at = self
+            .to
+            .from_local_datetime(&moved)
+            .earliest()?
+            .with_timezone(&own);
+        let utc = if value.ends_with('Z') { "Z" } else { "" };
+        Some(format!("{}{utc}", at.format("%Y%m%dT%H%M%S")))
+    }
+
+    /// A comma-separated list of values (EXDATE), each moved; one that cannot be read stays.
+    pub(crate) fn values(&self, list: &str, tzid: Option<&str>) -> String {
+        list.split(',')
+            .map(|value| {
+                self.value(value.trim(), tzid)
+                    .unwrap_or_else(|| value.to_owned())
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    fn property(&self, property: &mut Prop<'static>) {
+        let moved = self.values(property.val.as_str(), param(property, "TZID"));
+        property.val = moved.into();
+    }
 }
 
 /// The resource without one occurrence: an EXDATE on the series, its override gone.
@@ -840,11 +1071,25 @@ pub fn set_response(
 ) -> Result<Option<String>, CalendarError> {
     let status = partstat(answer).ok_or_else(|| bad(format!("unknown response {answer}")))?;
     let mut tree = owned(ics)?;
-    let node = target_node(&mut tree, target)?;
+    let answered = if target == Target::Whole && master_index(&tree).is_err() {
+        // Invited to some occurrences only, without their series: the answer goes to each.
+        let mut any = false;
+        for node in tree.components.iter_mut().filter(|node| is_vevent(node)) {
+            any |= answer_in(node, me, status, now);
+        }
+        any
+    } else {
+        answer_in(target_node(&mut tree, target)?, me, status, now)
+    };
+    Ok(answered.then(|| tree.to_string()))
+}
+
+/// Sets the user's PARTSTAT in one VEVENT; `false` when the user is not a guest there.
+fn answer_in(node: &mut Node<'static>, me: &[String], status: &str, now: OffsetDateTime) -> bool {
     let Some(guest) = node.properties.iter_mut().find(|p| {
         p.name.as_str().eq_ignore_ascii_case("ATTENDEE") && me.contains(&address(p.val.as_str()))
     }) else {
-        return Ok(None);
+        return false;
     };
     guest.params.retain(|p| {
         !p.key.as_str().eq_ignore_ascii_case("PARTSTAT")
@@ -855,7 +1100,7 @@ pub fn set_response(
         val: Some(status.to_owned().into()),
     });
     set(node, prop("DTSTAMP", stamp(now), &[]));
-    Ok(Some(tree.to_string()))
+    true
 }
 
 /// The series itself (its first start, its `RRULE:…` lines), for editing the whole series.

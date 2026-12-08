@@ -35,6 +35,7 @@ import {
   setCalendarAccount,
   setInvitationsOnly,
 } from "./calendar";
+import { persistedSet } from "./persisted-set";
 import { focusPaneElement, setSidebarOpen, showError, showToast } from "./state";
 
 /** Labels of the sidebar's two parts: `b` focuses the calendars, `d` the mini month. */
@@ -54,15 +55,6 @@ const [focusWanted, setFocusWanted] = createSignal<string | null>(null);
 export function focusCalendarSidebar(label: string): void {
   setSidebarOpen(true);
   setFocusWanted(label);
-}
-
-function readCollapsed(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "[]");
-    return Array.isArray(saved) ? saved.filter((id) => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 const changeFailed = (failure: unknown) => showError(failure, t("Couldn't change this calendar."));
@@ -87,7 +79,7 @@ export function CalendarSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.calendarAccounts());
   const [calendars] = createResource(dataVersion, () => commands.calendars(null));
   const [counts] = createResource(dataVersion, () => commands.badgeCounts(localDay(new Date())));
-  const [collapsed, setCollapsed] = createSignal(readCollapsed());
+  const [collapsed, toggleCollapsedId] = persistedSet(COLLAPSED_KEY);
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
 
   const entries = createMemo<Entry[]>(() => {
@@ -99,7 +91,7 @@ export function CalendarSidebar(): JSX.Element {
     for (const account of ready(accounts) ?? []) {
       const own = all.filter((calendar) => calendar.account_id === account.account_id);
       if (own.length === 0) continue;
-      const closed = collapsed().includes(account.account_id);
+      const closed = collapsed().has(account.account_id);
       list.push({ kind: "account", key: account.account_id, account, collapsed: closed });
       if (closed) continue;
       for (const calendar of own) list.push({ kind: "calendar", key: calendar.id, calendar });
@@ -129,12 +121,8 @@ export function CalendarSidebar(): JSX.Element {
   const someHidden = () => (ready(calendars) ?? []).some((calendar) => !calendar.selected);
 
   const toggleCollapsed = (accountId: string) => {
-    const next = collapsed().includes(accountId)
-      ? collapsed().filter((id) => id !== accountId)
-      : [...collapsed(), accountId];
-    setCollapsed(next);
+    toggleCollapsedId(accountId);
     setSelectedKey(accountId);
-    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
   };
   const filterAccount = (accountId: string) =>
     setCalendarAccount(calendarAccount() === accountId ? null : accountId);

@@ -5,9 +5,9 @@ use serde_json::json;
 
 use crate::review::{count_changes, gitlab_position};
 use crate::{
-    all_pages, check, check_write, http, optional_ci, parse_time, ChangedFile, CiState, DiffRefs,
-    ForgeError, ForgeItem, ForgeUser, Involvement, ItemKind, PullReview, Review, ReviewThread,
-    Side, Submitted, ThreadComment, Verdict,
+    all_pages, check, check_write, http, optional_ci, pages, parse_time, ChangedFile, CiState,
+    DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, PullReview, Review,
+    ReviewThread, Side, Submitted, ThreadComment, Verdict, INBOX_PAGES,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -265,16 +265,12 @@ impl GitLab {
         })
     }
 
-    async fn list(&self, path: &str) -> Result<Vec<WireItem>, ForgeError> {
-        check(self.get(path).query(&[("per_page", "50")]).send().await?)
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    async fn list(&self, path: &str) -> Result<(Vec<WireItem>, bool), ForgeError> {
+        pages::<Vec<WireItem>, _>(INBOX_PAGES, |_| self.get(path)).await
     }
 
     /// Open merge requests and issues involving `login`, each once, with pipeline states.
-    pub async fn inbox(&self, login: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+    pub async fn inbox(&self, login: &str) -> Result<Inbox, ForgeError> {
         let lists = [
             (
                 format!("/merge_requests?state=opened&scope=all&reviewer_username={login}"),
@@ -303,8 +299,11 @@ impl GitLab {
             ),
         ];
         let mut items: Vec<(ForgeItem, i64)> = Vec::new();
+        let mut complete = true;
         for (path, kind, involvement) in lists {
-            for wire in self.list(&path).await? {
+            let (found, whole) = self.list(&path).await?;
+            complete &= whole;
+            for wire in found {
                 if items.iter().any(|(known, _)| known.url == wire.web_url) {
                     continue;
                 }
@@ -342,7 +341,10 @@ impl GitLab {
         {
             item.ci = optional_ci(self.pipeline(*project, item.number).await)?;
         }
-        Ok(items.into_iter().map(|(item, _)| item).collect())
+        Ok(Inbox {
+            items: items.into_iter().map(|(item, _)| item).collect(),
+            complete,
+        })
     }
 
     async fn pipeline(&self, project: i64, iid: i64) -> Result<Option<CiState>, ForgeError> {

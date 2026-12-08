@@ -21,6 +21,7 @@ import {
   setShortcut,
 } from "../keymap/overrides";
 import { Dialog } from "../ui/Dialog";
+import { smallButton } from "../ui/inputs";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { AboutSettings } from "./AboutSettings";
@@ -52,8 +53,6 @@ const SECTIONS = [
 ] as const;
 
 const card = "rounded-lg border border-border bg-bg p-4";
-const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Element {
   return (

@@ -553,18 +553,33 @@ fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, in
     if !input.private && current["visibility"] == "private" {
         patch["visibility"] = serde_json::json!("default");
     }
+    let patch_start = patch["start"].clone();
     if let (Some(rules), Some(lines)) = (
         patch.get_mut("recurrence"),
         current["recurrence"].as_array(),
     ) {
         if rules.as_array().is_some_and(|rules| !rules.is_empty()) {
+            let shift = match (ical_start(&current["start"]), ical_start(&patch_start)) {
+                (Some(old), Some(new)) if old != new => Some(ical::Shift::between(
+                    (&old.0, old.1.as_deref()),
+                    (&new.0, new.1.as_deref()),
+                )),
+                _ => None,
+            };
             let mut kept: Vec<serde_json::Value> = lines
                 .iter()
-                .filter(|line| {
-                    line.as_str()
-                        .is_some_and(|line| !line.starts_with("RRULE:"))
+                .filter_map(|line| {
+                    let line = line.as_str().filter(|line| !line.starts_with("RRULE:"))?;
+                    match (&shift, line.split_once(':')) {
+                        (Some(shift), Some((head, values))) if head.starts_with("EXDATE") => {
+                            let tzid = head.split(';').find_map(|p| p.strip_prefix("TZID="));
+                            // A series turned all-day (or back): its old exceptions match nothing.
+                            let moved = shift.as_ref()?.values(values, tzid);
+                            Some(serde_json::json!(format!("{head}:{moved}")))
+                        }
+                        _ => Some(serde_json::json!(line)),
+                    }
                 })
-                .cloned()
                 .collect();
             kept.extend(rules.as_array().cloned().unwrap_or_default());
             *rules = serde_json::Value::Array(kept);
@@ -575,6 +590,35 @@ fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, in
             object.remove("conferenceData");
         }
     }
+}
+
+/// The UTC offset a zone has at an instant, DST included; `None` for an unknown zone.
+pub fn offset_in(zone: &str, at: OffsetDateTime) -> Option<time::UtcOffset> {
+    use chrono::{Offset as _, TimeZone as _};
+    let tz = ical::zone(zone)?;
+    let utc = chrono::DateTime::from_timestamp(at.unix_timestamp(), 0)?.naive_utc();
+    let seconds = tz.offset_from_utc_datetime(&utc).fix().local_minus_utc();
+    time::UtcOffset::from_whole_seconds(seconds).ok()
+}
+
+/// A Google start as an iCalendar value and TZID, to move EXDATE lines with the series.
+fn ical_start(start: &serde_json::Value) -> Option<(String, Option<String>)> {
+    if let Some(date) = start["date"].as_str() {
+        return Some((date.replace('-', ""), None));
+    }
+    let at = chrono::DateTime::parse_from_rfc3339(start["dateTime"].as_str()?).ok()?;
+    Some(match start["timeZone"].as_str().and_then(ical::zone) {
+        Some(tz) => (
+            at.with_timezone(&tz).format("%Y%m%dT%H%M%S").to_string(),
+            Some(tz.name().to_owned()),
+        ),
+        None => (
+            at.with_timezone(&chrono::Utc)
+                .format("%Y%m%dT%H%M%SZ")
+                .to_string(),
+            None,
+        ),
+    })
 }
 
 fn is_address(email: &str) -> bool {
@@ -840,5 +884,66 @@ impl CalendarClient {
             .map_err(|error| CalendarError::Protocol(error.to_string()))?;
         wire.into_event()?
             .ok_or_else(|| CalendarError::Protocol("event without times".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use time::macros::datetime;
+
+    #[test]
+    fn offsets_follow_daylight_saving_time() {
+        let hours = |at| offset_in("Europe/Zurich", at).map(|offset| offset.whole_hours());
+        assert_eq!(hours(datetime!(2027-03-27 12:00 UTC)), Some(1));
+        assert_eq!(hours(datetime!(2027-03-28 12:00 UTC)), Some(2));
+        assert_eq!(
+            offset_in("Mars/Olympus", datetime!(2027-03-28 12:00 UTC)),
+            None
+        );
+    }
+
+    #[test]
+    fn moving_a_google_series_moves_its_exdates() {
+        let current = serde_json::json!({
+            "start": { "dateTime": "2026-12-07T09:00:00+01:00", "timeZone": "Europe/Zurich" },
+            "recurrence": [
+                "EXDATE;TZID=Europe/Zurich:20261214T090000,20261221T090000",
+                "RRULE:FREQ=WEEKLY",
+                "RDATE;VALUE=DATE:20270101",
+            ],
+        });
+        let mut input = EventInput::simple(
+            "Standup",
+            When::At(datetime!(2026-12-07 10:00 +01:00)),
+            When::At(datetime!(2026-12-07 10:30 +01:00)),
+        );
+        input.time_zone = Some("Europe/Zurich".into());
+        input.recurrence = Some(vec!["RRULE:FREQ=WEEKLY".into()]);
+        let mut patch = body(&input).unwrap();
+        keep_untouched(&mut patch, &current, &input);
+        assert_eq!(
+            patch["recurrence"],
+            serde_json::json!([
+                "EXDATE;TZID=Europe/Zurich:20261214T100000,20261221T100000",
+                "RDATE;VALUE=DATE:20270101",
+                "RRULE:FREQ=WEEKLY",
+            ])
+        );
+
+        let all_day = EventInput {
+            start: When::Date(time::macros::date!(2026 - 12 - 07)),
+            end: When::Date(time::macros::date!(2026 - 12 - 08)),
+            time_zone: None,
+            ..input
+        };
+        let mut patch = body(&all_day).unwrap();
+        keep_untouched(&mut patch, &current, &all_day);
+        assert_eq!(
+            patch["recurrence"],
+            serde_json::json!(["RDATE;VALUE=DATE:20270101", "RRULE:FREQ=WEEKLY"])
+        );
     }
 }

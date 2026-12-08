@@ -129,8 +129,8 @@ export const commands = {
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
 	/**  Hides a notification and delivers it again in `minutes`. */
 	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
-	/**  The window's UTC offset, kept for the workers (and the next launch, before the window). */
-	setUtcOffset: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes }, options),
+	/**  The window's UTC offset and zone, kept for the workers (and the next launch, before the window). */
+	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	/**  The morning summary: the tasks due today, in one notification per day. */
 	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
 	/**  A task's reminder, once per reminder time. */

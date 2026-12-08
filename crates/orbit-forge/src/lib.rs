@@ -88,6 +88,14 @@ pub enum Involvement {
     Mentioned,
 }
 
+/// An account's open items. `complete` is false when a list ran past what Orbit reads: items
+/// beyond it may still be in the inbox.
+#[derive(Debug, Clone)]
+pub struct Inbox {
+    pub items: Vec<ForgeItem>,
+    pub complete: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForgeItem {
     pub kind: ItemKind,
@@ -240,8 +248,23 @@ fn refusal_reason(text: &str) -> String {
 pub(crate) async fn all_pages<T: serde::de::DeserializeOwned>(
     request: impl Fn(u32) -> reqwest::RequestBuilder,
 ) -> Result<Vec<T>, ForgeError> {
+    Ok(pages::<Vec<T>, T>(review::MAX_PAGES, request).await?.0)
+}
+
+/// An inbox list is read up to 500 items (GitHub search serves 1000 at most).
+pub(crate) const INBOX_PAGES: u32 = 5;
+
+/// Pages of a list, 100 at a time, until a short page or `max` pages; `false` when the cap
+/// left items out.
+pub(crate) async fn pages<P, T>(
+    max: u32,
+    request: impl Fn(u32) -> reqwest::RequestBuilder,
+) -> Result<(Vec<T>, bool), ForgeError>
+where
+    P: serde::de::DeserializeOwned + Into<Vec<T>>,
+{
     let mut all = Vec::new();
-    for page in 1..=review::MAX_PAGES {
+    for page in 1..=max {
         let batch: Vec<T> = check(
             request(page)
                 .query(&[("per_page", review::PER_PAGE), ("page", page)])
@@ -249,16 +272,17 @@ pub(crate) async fn all_pages<T: serde::de::DeserializeOwned>(
                 .await?,
         )
         .await?
-        .json()
+        .json::<P>()
         .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        .map_err(|error| ForgeError::Protocol(error.to_string()))?
+        .into();
         let last = batch.len() < review::PER_PAGE as usize;
         all.extend(batch);
         if last {
-            break;
+            return Ok((all, true));
         }
     }
-    Ok(all)
+    Ok((all, false))
 }
 
 pub(crate) fn parse_time(text: &str) -> Result<OffsetDateTime, ForgeError> {

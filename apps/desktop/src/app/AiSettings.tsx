@@ -3,7 +3,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Agent, commands, type ProviderConfig, type Skill } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
 import { AGENT_NAMES } from "./code";
@@ -12,10 +12,6 @@ import { openExternal } from "./ForgeView";
 import { checkLocalServer, type LocalServer } from "./local-server";
 import { showToast } from "./state";
 
-const field =
-  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
-const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 const primaryButton =
   "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
 

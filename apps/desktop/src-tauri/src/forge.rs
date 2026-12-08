@@ -8,7 +8,7 @@ use orbit_core::ports::LinkRepository;
 use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
 use orbit_forge::{
     item_id, Change, ChangedFile, DiffLine, DiffRefs, DraftComment, ForgeError, ForgeItem, GitHub,
-    GitLab, ItemKind, PullReview, Review, ReviewThread, Side, Submitted, Verdict,
+    GitLab, Inbox, ItemKind, PullReview, Review, ReviewThread, Side, Submitted, Verdict,
 };
 use orbit_store::forge::{ForgeAccount, ItemRecord, StoredItem};
 use orbit_store::{workspace, Store};
@@ -57,7 +57,7 @@ impl Client {
         }
     }
 
-    async fn inbox(&self, login: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+    async fn inbox(&self, login: &str) -> Result<Inbox, ForgeError> {
         match self {
             Client::GitHub(client) => client.inbox(login).await,
             Client::GitLab(client) => client.inbox(login).await,
@@ -231,6 +231,17 @@ fn forge_notice(
     }
 }
 
+/// The forge said nothing past the cap: what was known there stays in the inbox, rather than
+/// leaving it and coming back as new on the next pass.
+fn keep_beyond_the_cap(inbox: &mut Vec<ItemRecord>, before: &[ItemRecord]) {
+    let unseen: Vec<ItemRecord> = before
+        .iter()
+        .filter(|known| !inbox.iter().any(|now| now.block_id == known.block_id))
+        .cloned()
+        .collect();
+    inbox.extend(unseen);
+}
+
 /// What the new inbox brings compared to the stored one: review requests, assignments and
 /// mentions new to the user, and their pull requests whose CI turned red.
 fn inbox_changes(before: &[ItemRecord], after: &[ItemRecord], locale: Locale) -> Vec<Notice> {
@@ -299,9 +310,9 @@ pub async fn sync_account(
 ) -> Result<Vec<Notice>, ForgeError> {
     let client = Client::new(&account.kind, &account.api, token)?;
     let host = client.host();
-    let inbox: Vec<ItemRecord> = client
-        .inbox(&account.login)
-        .await?
+    let fetched = client.inbox(&account.login).await?;
+    let mut inbox: Vec<ItemRecord> = fetched
+        .items
         .into_iter()
         .map(|item| record(&host, item))
         .collect();
@@ -313,6 +324,9 @@ pub async fn sync_account(
         .into_iter()
         .map(|stored| stored.item)
         .collect();
+    if !fetched.complete {
+        keep_beyond_the_cap(&mut inbox, &before);
+    }
     let locale = crate::notifications::locale(store).await;
     // Nothing stored for the account yet: its whole inbox is not news.
     let first_pass = !store
@@ -1294,6 +1308,15 @@ mod tests {
         );
         assert!(inbox_changes(&after, &after, Locale::En).is_empty());
         assert_eq!(merged_notice(&after[0], Locale::Fr).title, "Fusionnée");
+    }
+
+    #[test]
+    fn items_past_the_cap_stay_in_the_inbox_without_a_new_notice() {
+        let before = [item(1, "review_requested", None), item(2, "assigned", None)];
+        let mut after = vec![item(2, "assigned", None)];
+        keep_beyond_the_cap(&mut after, &before);
+        assert_eq!(after.len(), 2);
+        assert!(inbox_changes(&before, &after, Locale::En).is_empty());
     }
 
     #[test]

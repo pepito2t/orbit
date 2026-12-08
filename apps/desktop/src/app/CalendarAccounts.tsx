@@ -3,18 +3,16 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type CalendarAccountView, commands } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import {
   FormActions,
-  field,
   focusSoon,
   GoogleAdvanced,
   GoogleButton,
   ICloudForm,
   ProviderBadge,
-  smallButton,
 } from "./MailAccounts";
 import { showSuccess } from "./state";
 
