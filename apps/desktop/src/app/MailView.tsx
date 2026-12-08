@@ -13,9 +13,8 @@ import { commands, type MailCategory, type ThreadView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
-import { KeyHints } from "../ui/KeyHints";
+import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
@@ -479,7 +478,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                 <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
                 <MailThread id={thread().id} archived={box() === "archive"} onGone={leaveReader} />
                 <p class="flex items-center gap-1.5 text-xs text-muted">
-                  <Shortcut keys="escape" /> {t("Back to list")}
+                  <KeyPill keys={["escape"]} label={t("Back to list")} />
                 </p>
               </article>
             </Show>

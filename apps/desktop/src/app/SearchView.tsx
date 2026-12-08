@@ -2,8 +2,8 @@ import { createMemo, createResource, createSignal, For, type JSX, Show } from "s
 import { type BlockKind, commands, type SearchResult } from "../bindings";
 import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import { back } from "./layout";
 import { openBlock, updateLayout } from "./state";
@@ -201,8 +201,9 @@ export function SearchView(props: SearchViewProps): JSX.Element {
                   </Show>
                 </Show>
                 <p class="flex items-center gap-1.5 text-xs">
-                  <Shortcut keys="arrowdown" /> {t("results")} · <Shortcut keys="l" />{" "}
-                  {t("preview")} · <Shortcut keys="h" /> {t("close preview")}
+                  <KeyPill keys={["arrowdown"]} label={t("results")} />
+                  <KeyPill keys={["l"]} label={t("preview")} />
+                  <KeyPill keys={["h"]} label={t("close preview")} />
                 </p>
               </div>
             }
@@ -248,10 +249,10 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
       </p>
       <p class="mt-auto flex items-center gap-3 text-xs text-muted">
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="enter" /> {t("Open")}
+          <KeyPill keys={["enter"]} label={t("Open")} />
         </span>
         <span class="flex items-center gap-1.5">
-          <Shortcut keys="h" /> {t("Close")}
+          <KeyPill keys={["h"]} label={t("Close")} />
         </span>
       </p>
     </aside>

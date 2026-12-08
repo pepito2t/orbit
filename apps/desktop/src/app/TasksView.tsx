@@ -14,8 +14,8 @@ import {
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
+import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
 import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
@@ -80,7 +80,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
           <Kanban size={14} /> {t("Kanban")}
         </button>
         <span class="ml-auto flex items-center gap-1.5 text-xs text-muted">
-          <Shortcut keys="v" /> {t("change view")}
+          <KeyPill keys={["v"]} label={t("change view")} />
         </span>
       </header>
       <div class="min-h-0 flex-1">
@@ -111,7 +111,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
                   <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
                     <p>{t("No tasks yet.")}</p>
                     <p class="flex items-center gap-1">
-                      <Shortcut keys="c" /> {t("to create")}
+                      <KeyPill keys={["c"]} label={t("to create")} />
                     </p>
                   </div>
                 </Show>

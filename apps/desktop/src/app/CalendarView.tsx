@@ -15,7 +15,7 @@ import { commands, type EventScope, type EventView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Dialog } from "../ui/Dialog";
-import { KeyHints } from "../ui/KeyHints";
+import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
@@ -458,7 +458,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                   >
                     <p>{t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}</p>
                     <p class="flex items-center gap-1">
-                      <Shortcut keys="c" /> {t("to create")}
+                      <KeyPill keys={["c"]} label={t("to create")} />
                     </p>
                   </Show>
                 </div>
@@ -697,7 +697,7 @@ function EventDetails(props: {
       <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
         <Show when={props.event.editable}>
           <span class="flex items-center gap-1.5">
-            <Shortcut keys="e" /> {t("Edit")}
+            <KeyPill keys={["e"]} label={t("Edit")} />
           </span>
         </Show>
         <Show when={props.event.link}>

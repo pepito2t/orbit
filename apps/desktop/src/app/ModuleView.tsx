@@ -9,9 +9,8 @@ import {
 } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { KeyHints } from "../ui/KeyHints";
+import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
 import {
   type Block,
@@ -89,7 +88,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
                 <p>{meta().emptyHint}</p>
                 <Show when={meta().creates}>
                   <p class="flex items-center gap-1">
-                    <Shortcut keys="c" /> {t("to create")}
+                    <KeyPill keys={["c"]} label={t("to create")} />
                   </p>
                 </Show>
               </div>

@@ -13,7 +13,7 @@ import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { Shortcut } from "../ui/Shortcut";
+import { KeyPill } from "../ui/KeyHints";
 import { AgentChat } from "./AgentChat";
 import {
   BlockIcon,
@@ -96,7 +96,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             {t("This block no longer exists.")}
           </p>
           <p class="flex items-center gap-1.5 text-xs">
-            <Shortcut keys="alt+[" /> {t("to go back")}
+            <KeyPill keys={["alt+["]} label={t("to go back")} />
           </p>
         </div>
       </Show>

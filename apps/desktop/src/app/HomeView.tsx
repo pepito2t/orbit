@@ -9,9 +9,8 @@ import {
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
-import { KeyHints } from "../ui/KeyHints";
+import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
-import { Shortcut } from "../ui/Shortcut";
 import { reportSelection } from "./agents";
 import {
   BlockIcon,
@@ -234,7 +233,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
                   <p>{t("All caught up. Nothing new here.")}</p>
                   <p class="flex items-center gap-1">
-                    <Shortcut keys="c" /> {t("to create")}
+                    <KeyPill keys={["c"]} label={t("to create")} />
                   </p>
                 </div>
               </Show>

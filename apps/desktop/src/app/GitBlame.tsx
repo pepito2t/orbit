@@ -2,7 +2,7 @@ import { createResource, For, type JSX, onMount, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { Shortcut } from "../ui/Shortcut";
+import { KeyPill } from "../ui/KeyHints";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { relativeTime } from "./time-groups";
@@ -37,7 +37,7 @@ export function GitBlame(props: {
       <header class="flex items-center gap-2 border-b border-border bg-elev-2 px-3 py-1 text-xs">
         <span class="truncate font-medium">{t("Blame of {path}", { path: props.file })}</span>
         <span class="ml-auto flex shrink-0 items-center gap-1 text-muted">
-          <Shortcut keys="escape" small /> {t("close")}
+          <KeyPill keys={["escape"]} label={t("close")} />
         </span>
       </header>
       <div class="min-h-0 flex-1 overflow-auto font-mono text-xs">
