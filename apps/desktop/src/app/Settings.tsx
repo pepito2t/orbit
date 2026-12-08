@@ -29,6 +29,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { CopyBlock } from "./ClaudeSettings";
+import { errorMessage } from "./errors";
 import { NotificationSettingsPanel } from "./NotificationSettings";
 import {
   setOpenedApp,
@@ -237,10 +238,52 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
   );
 }
 
+/** Where docs live as Markdown files, and a way to move that folder. */
+function NotesFolder(): JSX.Element {
+  const [folder, { mutate }] = createResource(() => ipc.notesFolder());
+  const [error, setError] = createSignal<string | null>(null);
+  const move = async () => {
+    try {
+      const moved = await ipc.moveNotesFolder();
+      if (moved !== null) mutate(moved);
+      setError(null);
+    } catch (failure) {
+      console.error("move_notes_folder failed", failure);
+      setError(errorMessage(failure, t("Couldn't move the notes folder.")));
+    }
+  };
+  return (
+    <div class="flex flex-col gap-1.5">
+      <Show
+        when={ready(folder)}
+        fallback={
+          <p class="text-xs text-muted">
+            {t("No notes folder yet: docs are kept in the database until you pick one.")}
+          </p>
+        }
+      >
+        {(path) => <CopyBlock label={t("Notes folder (Markdown)")} text={path()} />}
+      </Show>
+      <p class="text-xs text-muted">
+        {t(
+          "Every doc is a .md file in this folder: edit it in any editor, Orbit follows the changes. Task descriptions stay in the database.",
+        )}
+      </p>
+      <div>
+        <button type="button" class={smallButton} onClick={() => void move()}>
+          {ready(folder) ? t("Move…") : t("Choose…")}
+        </button>
+      </div>
+      <Show when={error()}>{(message) => <p class="text-xs text-danger">{message()}</p>}</Show>
+    </div>
+  );
+}
+
 function DataSettings(): JSX.Element {
   const [info] = createResource(() => ipc.appInfo());
   return (
     <section class="flex flex-col gap-4">
+      <NotesFolder />
       <Show when={ready(info)}>
         {(current) => (
           <>

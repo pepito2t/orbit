@@ -55,6 +55,16 @@ export function roundTripsExactly(original: string, rewritten: string): boolean 
   return normalize(original) === normalize(rewritten);
 }
 
+const textOf = (markdown: string) => (markdown.match(/[\p{L}\p{N}]/gu) ?? []).join("");
+
+/**
+ * True when the editor keeps every letter and digit, only restyling the Markdown (`*` bullets
+ * become `-`…). Notes of Orbit's notes folder open editable under this looser rule, as docs did.
+ */
+export function keepsText(original: string, rewritten: string): boolean {
+  return textOf(original) === textOf(rewritten);
+}
+
 /** The editor writes `\n`; a note read with CRLF line endings is written back with them. */
 export function withLineEnding(markdown: string, lineEnding: string): string {
   return lineEnding === "\r\n" ? markdown.replace(/\r?\n/g, "\r\n") : markdown;

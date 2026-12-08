@@ -2,7 +2,12 @@ import { Editor, Extension } from "@tiptap/core";
 import { LoroDoc } from "loro-crdt";
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
-import { editorExtensions, roundTripsExactly, withLineEnding } from "../editor/extensions";
+import {
+  editorExtensions,
+  keepsText,
+  roundTripsExactly,
+  withLineEnding,
+} from "../editor/extensions";
 import { ATTACHMENT_PREFIX, insertFiles } from "../editor/image";
 import { SlashCommands } from "../editor/slash";
 import { t } from "../i18n";
@@ -79,12 +84,17 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   const versionOf = (payload: DocPayload_Serialize) =>
     payload.vault ? payload.vault.modified_ms : payload.version;
 
-  /** Shows a vault note; locks it if saving would not give back exactly the same file. */
+  /**
+   * Shows a vault note; locks it if saving would not give back exactly the same file. A note of
+   * the notes folder only locks if saving would lose text.
+   */
   const showVaultText = (markdown: string, modifiedMs: number | null) => {
     if (!editor) return;
     editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: false });
     const rewritten = editor.getMarkdown();
-    const lossless = roundTripsExactly(markdown, rewritten);
+    const lossless = props.payload.vault?.notes
+      ? keepsText(markdown, rewritten)
+      : roundTripsExactly(markdown, rewritten);
     lineEnding = markdown.includes("\r\n") ? "\r\n" : "\n";
     editor.setEditable(lossless, false);
     setReadOnly(!lossless);
@@ -263,7 +273,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           (vault?.wikilinks ?? []).map((link) => [link.name.toLowerCase(), link.block_id]),
         ),
         renderPill,
-        mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
+        mentionSuggestion: mentionSuggestion({
+          inVault: vault !== null && !vault.notes,
+          selfId: props.blockId,
+        }),
         placeholder: props.placeholder,
         resolveFile,
         extra: [SlashCommands, EscapeToTitle],
@@ -335,9 +348,13 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           role="note"
           class="rounded-md border border-border bg-elev-1 px-3 py-2 text-xs text-muted"
         >
-          {t(
-            "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
-          )}
+          {props.payload.vault?.notes
+            ? t(
+                "Read-only: saving this note from Orbit would lose some of its text (HTML, comments…). Edit the file in another editor; Orbit follows the changes.",
+              )
+            : t(
+                "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
+              )}
         </p>
       </Show>
       <Show when={conflict()}>

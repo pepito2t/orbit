@@ -133,12 +133,35 @@ describe("DocEditor file drops", () => {
 });
 
 describe("DocEditor on vault notes", () => {
-  const vault = (markdown: string) => ({
+  const vault = (markdown: string, notes = false) => ({
     snapshot: null,
     base_snapshot: null,
     markdown,
     version: null,
-    vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: 1000, wikilinks: [] },
+    vault: {
+      vault_name: "notes",
+      rel_path: "Note.md",
+      modified_ms: 1000,
+      wikilinks: [],
+      notes,
+    },
+  });
+
+  it("keeps notes-folder docs editable when only the Markdown style changes", async () => {
+    mockIPC(() => null);
+    render(() => <DocEditor blockId={A} payload={vault("* un\n* deux", true)} />);
+    const content = await screen.findByLabelText("Content");
+    expect(content.getAttribute("contenteditable")).toBe("true");
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("locks notes-folder docs whose text Orbit would lose", async () => {
+    mockIPC(() => null);
+    const html = "<details>\n<summary>Plus</summary>\n\nCaché\n\n</details>";
+    render(() => <DocEditor blockId={A} payload={vault(html, true)} />);
+    const content = await screen.findByLabelText("Content");
+    expect(content.getAttribute("contenteditable")).toBe("false");
+    expect(screen.getByRole("note").textContent).toContain("lose some of its text");
   });
 
   it("opens notes it cannot rewrite exactly as read-only", async () => {
@@ -278,7 +301,13 @@ describe("DocEditor save conflicts", () => {
     base_snapshot: null,
     markdown,
     version: null,
-    vault: { vault_name: "notes", rel_path: "Note.md", modified_ms: modified, wikilinks: [] },
+    vault: {
+      vault_name: "notes",
+      rel_path: "Note.md",
+      modified_ms: modified,
+      wikilinks: [],
+      notes: false,
+    },
   });
 
   it("keeps typed text and lets the user choose when the file changed elsewhere", async () => {

@@ -1,6 +1,6 @@
 import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { editorExtensions, roundTripsExactly } from "./extensions";
+import { editorExtensions, keepsText, roundTripsExactly } from "./extensions";
 
 /** Syntax real Obsidian / ZenNotes notes use; a vault note must survive load + save unchanged. */
 const SAMPLES: Record<string, string> = {
@@ -37,6 +37,23 @@ describe("vault note round-trip", () => {
     it(`${lossless ? "edits" : "protects"} ${name}`, () => {
       // When a sample starts round-tripping, move it to LOSSLESS: it becomes editable.
       expect(roundTripsExactly(markdown, roundTrip(markdown))).toBe(lossless);
+    });
+  }
+});
+
+/**
+ * Notes-folder docs were Orbit docs: Markdown the editor only restyles or escapes stays
+ * editable (as before, when Orbit docs normalised Claude's Markdown); lost text locks the note.
+ */
+const PROTECTED_IN_NOTES = new Set(["html"]);
+
+describe("notes-folder round-trip", () => {
+  for (const [name, markdown] of Object.entries(SAMPLES)) {
+    if (name === "frontmatter") continue; // Orbit strips it before the editor sees the note.
+    const editable = !PROTECTED_IN_NOTES.has(name);
+    it(`${editable ? "edits" : "protects"} ${name}`, () => {
+      const rewritten = roundTrip(markdown);
+      expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(editable);
     });
   }
 });

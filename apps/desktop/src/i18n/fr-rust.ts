@@ -146,4 +146,14 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Files in a doc are limited to 50 MB.": "Les fichiers d'un doc sont limités à 50 Mo.",
   "Only images are shown in a doc.": "Seules les images s'affichent dans un doc.",
   "Image too large to show here.": "Image trop lourde pour s'afficher ici.",
+  "This folder holds Orbit's notes folder, or is inside it.":
+    "Ce dossier contient le dossier de notes d'Orbit, ou se trouve dedans.",
+  "The notes folder can't be removed.": "Le dossier de notes ne peut pas être retiré.",
+  "Pick a folder outside the notes folder.": "Choisis un dossier hors du dossier de notes.",
+  "A folder with that name is already there. Pick another place.":
+    "Un dossier de ce nom existe déjà à cet endroit. Choisis un autre emplacement.",
+  "That place is inside a vault, or contains one. Pick another folder.":
+    "Cet emplacement est dans un coffre, ou en contient un. Choisis un autre dossier.",
+  "Pick a folder on the same disk as the notes folder.":
+    "Choisis un dossier sur le même disque que le dossier de notes.",
 };

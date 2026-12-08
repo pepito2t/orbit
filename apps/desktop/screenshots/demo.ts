@@ -1092,7 +1092,9 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   }),
 ];
 
-const VAULTS: Vault[] = [{ id: "vault-notes", path: "/Users/alex/Notes", name: "Notes" }];
+const VAULTS: Vault[] = [
+  { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
+];
 
 const NOTIFICATIONS: NotificationView_Serialize[] = [
   {
@@ -1303,6 +1305,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
   list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
   list_vaults: () => VAULTS,
+  notes_folder: () => "/Users/alex/Documents/Orbit",
+  move_notes_folder: () => null,
   mark_read: () => null,
   // The editor may normalise the doc and save it while a shot is taken (seen on Linux).
   save_doc: () => null,
