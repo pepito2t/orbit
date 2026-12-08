@@ -110,7 +110,9 @@ export function renderItem(item: DocRender): RenderResult {
     writeMarkdown(doc, item.markdown);
     const rendered = renderDoc(doc);
     if (!rendered) return null;
-    return { ...rendered, snapshot: snapshotOf(doc), fileEdit: null, writeFile: true };
+    // A new file Orbit cannot take whole stays as it is until the user decides.
+    if (item.file_edit !== null && !keepsText(item.file_edit, rendered.markdown)) return "lossy";
+    return { ...rendered, snapshot: snapshotOf(doc), fileEdit: item.file_edit, writeFile: true };
   }
   const doc = LoroDoc.fromSnapshot(new Uint8Array(item.snapshot));
   if (item.file_edit !== null) {

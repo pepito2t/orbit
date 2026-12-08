@@ -297,6 +297,7 @@ pub async fn mark_read(store: State<'_, Store>, id: Uuid) -> Result<(), CommandE
 #[tauri::command]
 #[specta::specta]
 pub async fn set_archived(
+    app: AppHandle,
     store: State<'_, Store>,
     id: Uuid,
     archived: bool,
@@ -304,7 +305,8 @@ pub async fn set_archived(
     workspace::set_archived(&store, id, archived).await?;
     if !archived {
         // A doc whose file was deleted was archived: restoring it writes the file again.
-        if let Err(error) = crate::notes::write_doc_file(&store, id, None).await {
+        let files_root = crate::docs::files_root(&app);
+        if let Err(error) = crate::notes::write_doc_file(&store, id, files_root.as_deref()).await {
             tracing::warn!(doc = %id, ?error, "doc file not written");
         }
     }

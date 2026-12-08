@@ -36,8 +36,8 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
 ## From the CRDT to the file
 
 - A file is written only from Markdown that this device rendered from the snapshot. Markdown that arrives with a pull may lag its own merges, because older versions kept their own copy after merging. Every doc taken from the server is therefore marked `markdown_stale` (migration 0027 also marks every existing doc). The app renders it again before any file is written from it.
-- **The renderer** runs in the main window on startup and on `workspace-changed` (`renderer.ts`, `editor/render.ts`). It asks `docs_to_render` for three kinds of doc and answers with `save_render`:
-  - **Markdown only** (Claude, an import, a new file): it builds the doc's CRDT on top of the previous history, as the editor does.
+- **The renderer** runs in the main window on startup and on `workspace-changed`, which the sync worker also emits after each pull (`renderer.ts`, `editor/render.ts`). It only takes docs of the notes folder and docs that have no file yet. Vault notes and task descriptions are left to the editor as before. It asks `docs_to_render` for three kinds of doc and answers with `save_render`:
+  - **Markdown only** (Claude, an import, a new file; notes folder only): it builds the doc's CRDT on top of the previous history, as the editor does. An open editor that built the same Markdown itself is remounted on the saved CRDT, so the two builds are never merged into each other.
   - **Stale Markdown**: it renders the snapshot through `loro-prosemirror`'s `createNodeFromLoroObj`, which needs no editor and no timing.
   - **A file edit**: see below.
 
@@ -46,7 +46,7 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
 
 ## From the file to the CRDT
 
-- The scan never touches the snapshot. When a file's body differs from the doc's Markdown, the body waits in `doc_contents.file_edit`, which stays on the device and is not synced.
+- The scan never touches the snapshot. When a file's body differs from the doc's Markdown, the body waits in `doc_contents.file_edit`, which stays on the device and is not synced. A new file is kept the same way, so it stays byte for byte until the renderer has taken it whole.
 - The renderer forks the CRDT at `file_frontiers`, the version the file was written from, and sets the file's Markdown on the fork as an editor would. It then imports the fork back. Edits that arrived meanwhile from other devices or from Orbit's editor therefore stay, and both sides merge character by character. If that version is missing from the history, the edit is applied to the latest version.
 - If nothing else happened since the file was written, the file already holds the result. Orbit records the new version and leaves the user's bytes alone, so it never rewrites a file under the editor that just saved it.
 - Sometimes applying the edit would lose letters or digits (HTML blocks, comments). The edit is then not merged, and the doc shows a banner: finish editing the file elsewhere, or "Replace the file" with Orbit's version. Escaped or restyled syntax (`*` bullets become `-`, a callout's `[!tip]` gets escaped) is merged.
@@ -69,5 +69,7 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
 
 - A doc's file is written only on devices running this version; a device on 0.3.x has no notes folder.
 - Files in `attachments/` are still not synced (ADR 0024). The copies under `<app data>/files/` stay until their doc is deleted.
+- An edit made to a file is merged only while Orbit's main window runs (or at its next launch).
+- A notes folder that looks empty (a disk not mounted, a folder emptied by another app) archives every doc, on every device. Restoring them from the archive brings the files back.
 - On macOS, creating `~/Documents/Orbit` triggers the system's Documents access prompt. If access is refused, docs stay in the database and Settings › Data offers another folder.
 - A notes folder moved in the Finder while Orbit is closed is not found again. Moving it from Settings works.

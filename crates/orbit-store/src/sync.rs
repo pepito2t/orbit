@@ -872,6 +872,8 @@ impl SqliteSync {
                 .fetch_optional(&mut **transaction)
                 .await?;
         let (snapshot, markdown) = match local {
+            // Our own push coming back: nothing new, the Markdown stays as rendered here.
+            Some((Some(local), _)) if local == remote => return Ok(true),
             // Changed on both sides: keep every edit. The Markdown copy stays ours until the
             // app renders the merged doc again.
             Some((Some(local), markdown)) if pending => {

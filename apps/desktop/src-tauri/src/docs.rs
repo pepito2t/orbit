@@ -193,6 +193,7 @@ use orbit_store::to_millis as version_of;
 #[tauri::command]
 #[specta::specta]
 pub async fn save_doc(
+    app: AppHandle,
     store: State<'_, Store>,
     id: Uuid,
     snapshot: Option<Vec<u8>>,
@@ -207,8 +208,14 @@ pub async fn save_doc(
         markdown,
         mentions,
         expected_modified_ms,
+        files_root(&app).as_deref(),
     )
     .await
+}
+
+/// Where files dropped into docs before they were Markdown files wait to be copied.
+pub(crate) fn files_root(app: &AppHandle) -> Option<PathBuf> {
+    crate::doc_files::files_root(app).ok()
 }
 
 pub(crate) async fn write_doc(
@@ -218,6 +225,7 @@ pub(crate) async fn write_doc(
     markdown: String,
     mentions: Vec<MentionInput>,
     expected_modified_ms: Option<f64>,
+    files_root: Option<&Path>,
 ) -> Result<Option<f64>, CommandError> {
     store
         .blocks()
@@ -283,15 +291,15 @@ pub(crate) async fn write_doc(
     // The user's own edit is not news to them: keep it out of the unread feed.
     store.mark_read(id).await?;
     if !in_vault {
-        write_file(store, id).await;
+        write_file(store, id, files_root).await;
     }
     mark_seen(store).await;
     Ok(written_ms)
 }
 
 /// The doc's Markdown file follows its body; the body is saved whatever happens to the file.
-async fn write_file(store: &Store, id: Uuid) {
-    if let Err(error) = crate::notes::write_doc_file(store, id, None).await {
+async fn write_file(store: &Store, id: Uuid, files_root: Option<&Path>) {
+    if let Err(error) = crate::notes::write_doc_file(store, id, files_root).await {
         tracing::warn!(doc = %id, ?error, "doc file not written");
     }
 }
@@ -348,6 +356,7 @@ pub async fn docs_to_render(
 #[specta::specta]
 #[allow(clippy::too_many_arguments)] // One render result, as the renderer sends it.
 pub async fn save_render(
+    app: AppHandle,
     store: State<'_, Store>,
     id: Uuid,
     version: f64,
@@ -358,7 +367,15 @@ pub async fn save_render(
     write_file: bool,
 ) -> Result<(), CommandError> {
     store_render(
-        &store, id, version, snapshot, markdown, mentions, file_edit, write_file,
+        &store,
+        id,
+        version,
+        snapshot,
+        markdown,
+        mentions,
+        file_edit,
+        write_file,
+        files_root(&app).as_deref(),
     )
     .await
 }
@@ -373,6 +390,7 @@ pub(crate) async fn store_render(
     mentions: Vec<MentionInput>,
     file_edit: Option<String>,
     write_file: bool,
+    files_root: Option<&Path>,
 ) -> Result<(), CommandError> {
     let current = store
         .docs()
@@ -405,7 +423,7 @@ pub(crate) async fn store_render(
         store.docs().clear_file_edit(id, body).await?;
     }
     if write_file {
-        crate::notes::write_doc_file(store, id, None).await?;
+        crate::notes::write_doc_file(store, id, files_root).await?;
     } else {
         let frontiers = rendered_from.as_deref().map(frontiers_of).transpose()?;
         store
@@ -421,9 +439,13 @@ pub(crate) async fn store_render(
 /// writes Orbit's version over the file.
 #[tauri::command]
 #[specta::specta]
-pub async fn keep_orbit_version(store: State<'_, Store>, id: Uuid) -> Result<(), CommandError> {
+pub async fn keep_orbit_version(
+    app: AppHandle,
+    store: State<'_, Store>,
+    id: Uuid,
+) -> Result<(), CommandError> {
     store.docs().set_file_edit(id, None).await?;
-    crate::notes::write_doc_file(&store, id, None).await?;
+    crate::notes::write_doc_file(&store, id, files_root(&app).as_deref()).await?;
     mark_seen(&store).await;
     Ok(())
 }
@@ -597,7 +619,7 @@ mod tests {
         let (store, id) = store_with_doc().await;
         // The editor opened an empty doc (no version), then Claude appended through MCP.
         let version = claude_writes(&store, id, "Ajouté par Claude").await;
-        let result = write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None).await;
+        let result = write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None, None).await;
         assert!(matches!(result, Err(CommandError::Conflict)));
         let kept = store.docs().get(id).await.unwrap().unwrap();
         assert_eq!(kept.markdown, "Ajouté par Claude");
@@ -609,6 +631,7 @@ mod tests {
             "Tapé".into(),
             vec![],
             Some(version),
+            None,
         )
         .await
         .unwrap();
@@ -620,7 +643,7 @@ mod tests {
         let (store, id) = store_with_doc().await;
         store.mark_read(id).await.unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
-        write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None)
+        write_doc(&store, id, Some(vec![1]), "Tapé".into(), vec![], None, None)
             .await
             .unwrap();
         assert!(!store.unread_ids().await.unwrap().contains(&id));

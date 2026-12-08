@@ -7,7 +7,7 @@ use std::time::Duration;
 use orbit_store::Store;
 use orbit_sync::{sync_once, Session, SyncClient, SyncError, SyncReport, VaultDir};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
@@ -205,9 +205,13 @@ pub fn start(app: &AppHandle) {
                         state.record(None);
                         if pulled > 0 {
                             crate::indexer::kick();
-                            // New docs and renames from other devices; bodies follow once rendered.
+                            // New docs and renames from other devices; bodies follow once rendered,
+                            // so the window's renderer is told now, not at the next poll.
                             let store = app.state::<Store>().inner().clone();
                             crate::notes::write_files(&app, &store).await;
+                            if let Err(error) = app.emit(crate::vaults::WORKSPACE_CHANGED, ()) {
+                                tracing::warn!(%error, "cannot notify the UI");
+                            }
                         }
                     }
                     Err(error) => {

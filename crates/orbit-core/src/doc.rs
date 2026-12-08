@@ -4,9 +4,9 @@ use uuid::Uuid;
 
 /// Body of a doc or task description.
 ///
-/// Task descriptions keep a Loro `snapshot` (the CRDT, source of truth) plus a Markdown copy for
-/// search and export. Docs are `.md` files (the notes folder or a vault): their file is the
-/// source of truth and `markdown` caches its body (ADR 0007, 0026).
+/// Orbit docs and task descriptions keep a Loro `snapshot` (the CRDT, source of truth for sync)
+/// plus a Markdown copy for search and export; docs also mirror it to a file of the notes folder
+/// (ADR 0026). Vault notes have no snapshot: their `.md` file is the source of truth (ADR 0007).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocContent {
     pub block_id: Uuid,

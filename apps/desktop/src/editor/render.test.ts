@@ -118,4 +118,12 @@ describe("doc renderer", () => {
     if (!result || result === "lossy") throw new Error("not rendered");
     expect([result.snapshot, result.markdown.trimEnd()]).toEqual([null, "# Plan\n\n- one\n- two"]);
   });
+
+  it("holds a new file whose text the editor would lose", () => {
+    const html = "Intro\n\n<details>\n<summary>More</summary>\n\nHidden\n\n</details>";
+    expect(renderItem(item({ markdown: html, file_edit: html }))).toBe("lossy");
+    const plain = renderItem(item({ markdown: "* one", file_edit: "* one" }));
+    if (!plain || plain === "lossy") throw new Error("not built");
+    expect(plain.fileEdit).toBe("* one");
+  });
 });

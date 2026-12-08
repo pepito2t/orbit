@@ -705,3 +705,15 @@ async fn deleting_a_block_whose_doc_changed_elsewhere_still_deletes_the_doc() {
     let (data, _) = &server.records[&("doc".to_owned(), doc.id.to_string())];
     assert!(data.is_none(), "the doc is a tombstone on the server");
 }
+
+#[tokio::test]
+async fn a_doc_coming_back_from_its_own_push_stays_rendered() {
+    let (a, _, mut server) = devices().await;
+    let doc = new_block(&a, BlockKind::Doc, "Plan").await;
+    write_doc(&a, doc.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    a.sync().set_cursor("test", 0).await.unwrap();
+    sync(&a, &mut server).await;
+    let state = a.docs().render_state(doc.id).await.unwrap().unwrap();
+    assert!(!state.stale, "an echo is not news");
+}

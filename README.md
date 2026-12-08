@@ -21,7 +21,7 @@
   </picture>
 </p>
 
-Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your docs are Markdown files in a folder you own (`~/Documents/Orbit` by default), and the rest of your workspace lives in one SQLite file on your machine; every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
 
 ## Install
 

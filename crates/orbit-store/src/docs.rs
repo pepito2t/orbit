@@ -93,8 +93,9 @@ impl SqliteDocs {
             .collect()
     }
 
-    /// Docs the app must render (ADR 0026): Markdown without a snapshot, Markdown not rendered
-    /// here, or a file edit to merge.
+    /// Docs the app must render (ADR 0026), among docs of the notes folder and docs not yet a
+    /// file: Markdown not rendered here, a file edit to merge, or (notes folder only) Markdown
+    /// without a snapshot. Vault notes and task descriptions are left to the editor as before.
     /// `skip`: docs the app already took in this run.
     pub async fn to_render(
         &self,
@@ -102,12 +103,18 @@ impl SqliteDocs {
         limit: u32,
     ) -> Result<Vec<DocToRender>, StoreError> {
         let rows: Vec<RenderRow> = sqlx::query_as(
-            "SELECT block_id, snapshot, base_snapshot, markdown, markdown_stale, file_edit,
-                    file_frontiers, updated_at
-             FROM doc_contents
-             WHERE (snapshot IS NULL OR markdown_stale = 1 OR file_edit IS NOT NULL)
-               AND block_id NOT IN (SELECT value FROM json_each(?))
-             ORDER BY block_id LIMIT ?",
+            "SELECT d.block_id, d.snapshot, d.base_snapshot, d.markdown, d.markdown_stale,
+                    d.file_edit, d.file_frontiers, d.updated_at
+             FROM doc_contents d
+             JOIN blocks b ON b.id = d.block_id
+             LEFT JOIN vault_files f ON f.block_id = d.block_id
+             LEFT JOIN vaults v ON v.id = f.vault_id
+             WHERE b.kind = 'doc' AND coalesce(v.notes, 1) = 1
+               AND ((d.snapshot IS NULL AND v.notes = 1)
+                    OR (d.snapshot IS NOT NULL AND d.markdown_stale = 1)
+                    OR d.file_edit IS NOT NULL)
+               AND d.block_id NOT IN (SELECT value FROM json_each(?))
+             ORDER BY d.block_id LIMIT ?",
         )
         .bind(ids_json(skip))
         .bind(limit)

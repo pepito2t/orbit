@@ -357,7 +357,8 @@ async fn take_body(store: &Store, id: Uuid, body: String, links: Vec<Link>) -> a
                 store.docs().set_file_edit(id, edit).await?;
             }
         }
-        // Markdown only (new, or written by Claude): the file's text is the newest.
+        // Markdown only (new, or written by Claude): the file's text is the newest. It is also
+        // kept as the file edit, so the file stays as it is until the renderer took it whole.
         state => {
             if state.is_some_and(|state| state.markdown == body) {
                 return Ok(());
@@ -365,10 +366,11 @@ async fn take_body(store: &Store, id: Uuid, body: String, links: Vec<Link>) -> a
             let content = DocContent {
                 block_id: id,
                 snapshot: None,
-                markdown: body,
+                markdown: body.clone(),
                 updated_at: OffsetDateTime::now_utc(),
             };
             store.docs().save(&content, &links).await?;
+            store.docs().set_file_edit(id, Some(&body)).await?;
         }
     }
     Ok(())
@@ -792,6 +794,7 @@ mod tests {
             "Plan".into(),
             vec![],
             Some(version(&store, plan).await),
+            None,
         )
         .await
         .unwrap();
@@ -808,6 +811,7 @@ mod tests {
             vec![],
             Some("Plan de lancement\n".into()),
             false,
+            None,
         )
         .await
         .unwrap();
@@ -829,6 +833,7 @@ mod tests {
             vec![],
             None,
             true,
+            None,
         )
         .await
         .unwrap();
@@ -1094,6 +1099,7 @@ mod tests {
             "Plan de lancement".into(),
             vec![],
             Some(version(&a, plan).await),
+            None,
         )
         .await
         .unwrap();
@@ -1132,6 +1138,7 @@ mod tests {
             vec![],
             None,
             true,
+            None,
         )
         .await
         .unwrap();
@@ -1157,6 +1164,157 @@ mod tests {
             b.docs().get(plan).await.unwrap().is_some(),
             "B keeps the body"
         );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn the_renderer_never_takes_vault_notes_or_task_descriptions() {
+        use orbit_core::ports::LinkRepository;
+        let (root, vault_dir) = (temp_dir("scope"), temp_dir("vault"));
+        let store = Store::in_memory().await.unwrap();
+        ensure(&store, &root.join("Orbit")).await.unwrap();
+        std::fs::write(vault_dir.join("Home.md"), "See [[Plan]]").unwrap();
+        std::fs::write(vault_dir.join("Plan.md"), "Plan").unwrap();
+        let vault = Vault {
+            id: Uuid::now_v7(),
+            path: vault_dir.to_string_lossy().into_owned(),
+            name: "Obsidian".into(),
+            notes: false,
+        };
+        store.vaults().insert(&vault).await.unwrap();
+        crate::vaults::sync_vault(&store, &vault).await.unwrap();
+        let task = workspace::create_block(&store, BlockKind::Task, "Task")
+            .await
+            .unwrap();
+        let description = DocContent {
+            block_id: task.id,
+            snapshot: None,
+            markdown: "Written by Claude".into(),
+            updated_at: OffsetDateTime::now_utc(),
+        };
+        store.docs().save(&description, &[]).await.unwrap();
+        let fresh = create_doc(&store, "Idea", "From Claude", &[])
+            .await
+            .unwrap();
+
+        let listed: Vec<Uuid> = store
+            .docs()
+            .to_render(&[], 50)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|doc| doc.block_id)
+            .collect();
+        assert_eq!(listed, vec![fresh.id], "only the notes-folder doc");
+        let plan = store
+            .vaults()
+            .files(vault.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|file| file.rel_path == "Plan.md")
+            .unwrap();
+        assert_eq!(
+            store.links().backlinks(plan.block_id).await.unwrap().len(),
+            1
+        );
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(vault_dir).ok();
+    }
+
+    #[tokio::test]
+    async fn existing_docs_keep_their_attachments_when_first_rendered() {
+        let (root, files) = (temp_dir("render-files"), temp_dir("app-files"));
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let body = "![shot](attachments/a-shot.png)";
+        let plan = doc(&store, "Plan", Some((body, fixture("base.loro")))).await;
+        std::fs::create_dir_all(files.join(plan.to_string())).unwrap();
+        std::fs::write(files.join(plan.to_string()).join("a-shot.png"), "png").unwrap();
+        // As after migration 0027: the Markdown copy waits for a render.
+        let content = DocContent {
+            block_id: plan,
+            snapshot: Some(fixture("base.loro")),
+            markdown: body.into(),
+            updated_at: OffsetDateTime::now_utc(),
+        };
+        store.docs().save(&content, &[]).await.unwrap();
+        mark_stale_by_a_pull(&store, plan).await;
+        assert_eq!(
+            write_all(&store, Some(&files)).await.unwrap(),
+            0,
+            "waits for its render"
+        );
+
+        store_render(
+            &store,
+            plan,
+            version(&store, plan).await,
+            None,
+            body.into(),
+            vec![],
+            None,
+            true,
+            Some(&files),
+        )
+        .await
+        .unwrap();
+        assert!(PathBuf::from(&notes.path)
+            .join("attachments/a-shot.png")
+            .exists());
+        assert!(file_text(&store, plan).await.ends_with(body));
+        std::fs::remove_dir_all(root).ok();
+        std::fs::remove_dir_all(files).ok();
+    }
+
+    /// What a pull does to a doc's Markdown copy.
+    async fn mark_stale_by_a_pull(store: &Store, id: Uuid) {
+        let mut server = FakeServer::default();
+        let other = Store::in_memory().await.unwrap();
+        sync(store, &mut server).await;
+        sync(&other, &mut server).await;
+        let content = DocContent {
+            block_id: id,
+            snapshot: Some(fixture("doc-b.loro")),
+            markdown: "Le Plan".into(),
+            updated_at: OffsetDateTime::now_utc(),
+        };
+        other.docs().save(&content, &[]).await.unwrap();
+        sync(&other, &mut server).await;
+        sync(store, &mut server).await;
+        assert!(store.docs().render_state(id).await.unwrap().unwrap().stale);
+    }
+
+    #[tokio::test]
+    async fn a_new_file_stays_as_it_is_until_the_renderer_takes_it() {
+        let root = temp_dir("new-file");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let path = PathBuf::from(&notes.path).join("Page.md");
+        let html = "Intro\n\n<details>\n<summary>More</summary>\n\nHidden\n\n</details>\n";
+        std::fs::write(&path, html).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        let file = store.vaults().files(notes.id).await.unwrap().pop().unwrap();
+        let state = store
+            .docs()
+            .render_state(file.block_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.file_edit.as_deref(), Some(html));
+        // An editor save meanwhile (it builds the CRDT) never rewrites the file.
+        write_doc(
+            &store,
+            file.block_id,
+            Some(fixture("base.loro")),
+            "Intro".into(),
+            vec![],
+            Some(state.updated_at as f64),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), html);
         std::fs::remove_dir_all(root).ok();
     }
 }
