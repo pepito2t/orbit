@@ -144,7 +144,8 @@ export const commands = {
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
 	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
 	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
-	mailThreads: (category: MailCategory, archived: boolean, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { category, archived, account }, options),
+	mailThreads: (mailbox: Mailbox, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { mailbox, account }, options),
+	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailboxUnread[]>("mail_unread_counts", undefined, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
@@ -1361,6 +1362,16 @@ export type MailView_Serialize = {
 	starred: boolean,
 	/**  Gmail labels, system ones (`\\Inbox`…) left out. */
 	labels: string[],
+};
+
+/**  A list of the Mail sidebar: the inbox (whole, or one category), or a derived mailbox. */
+export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "trash";
+
+/**  Conversations with unread mail in one account's mailbox. */
+export type MailboxUnread = {
+	account_id: string,
+	mailbox: Mailbox,
+	unread: number,
 };
 
 /**  Where Google Meet links open. `supported` is false where webviews can't use the camera. */

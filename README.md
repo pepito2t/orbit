@@ -105,7 +105,7 @@ A rich text editor with tables, task lists and `/` blocks. Type `@` to mention a
 
 ### Mail and calendar
 
-Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard. Drop files on the compose window (or "Attach") to send them.
+Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. The sidebar shows every account's inboxes together, then each account with its Inbox, Sent, Archived and Trash, with unread counts. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard. Drop files on the compose window (or "Attach") to send them.
 
 <p align="center">
   <picture>

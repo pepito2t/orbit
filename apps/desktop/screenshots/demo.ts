@@ -22,6 +22,8 @@ import type {
   ForgeItemView_Serialize,
   LineView,
   MailAccountView_Serialize,
+  Mailbox,
+  MailboxUnread,
   MailView_Serialize,
   NotificationSettings_Serialize,
   NotificationView_Serialize,
@@ -270,9 +272,23 @@ const MAIL_ACCOUNT: MailAccountView_Serialize = {
   last_error: null,
 };
 
+const PERSONAL_MAIL_ACCOUNT: MailAccountView_Serialize = {
+  id: "acct-mail-personal",
+  name: ME.name,
+  email: "alex.morgan@icloud.com",
+  google: false,
+  provider: "icloud",
+  has_mail: true,
+  avatar: null,
+  last_sync_at: ago(3),
+  last_error: null,
+};
+
 interface DemoThread {
   view: ThreadView;
   messages: MailView_Serialize[];
+  accountId: string;
+  archived: boolean;
 }
 
 function thread(
@@ -281,17 +297,25 @@ function thread(
   from: { name: string; address: string },
   snippet: string,
   bodies: { from?: "me"; minutesAgo: number; body: string }[],
-  options: { unread?: number; starred?: boolean; labels?: string[] } = {},
+  options: {
+    unread?: number;
+    starred?: boolean;
+    labels?: string[];
+    account?: MailAccountView_Serialize;
+    subject?: string;
+    archived?: boolean;
+  } = {},
 ): DemoThread {
-  const subject = byId(id)?.block.title ?? "";
+  const account = options.account ?? MAIL_ACCOUNT;
+  const subject = options.subject ?? byId(id)?.block.title ?? "";
   const messages = bodies.map(
     (message, index): MailView_Serialize => ({
       id: `${id}-m${index}`,
-      account_id: MAIL_ACCOUNT.id,
+      account_id: account.id,
       subject,
-      from: message.from === "me" ? { name: ME.name, address: ME.email } : from,
+      from: message.from === "me" ? { name: ME.name, address: account.email } : from,
       reply_to: [],
-      to: message.from === "me" ? [from] : [{ name: ME.name, address: ME.email }],
+      to: message.from === "me" ? [from] : [{ name: ME.name, address: account.email }],
       cc: [],
       sent_at: ago(message.minutesAgo),
       body: message.body,
@@ -308,7 +332,7 @@ function thread(
       subject,
       category,
       last_at: ago(bodies.at(-1)?.minutesAgo ?? 0),
-      account_email: ME.email,
+      account_email: account.email,
       people: [from.name],
       snippet,
       messages: messages.length,
@@ -317,6 +341,8 @@ function thread(
       labels: options.labels ?? [],
     },
     messages,
+    accountId: account.id,
+    archived: options.archived ?? false,
   };
 }
 
@@ -394,7 +420,69 @@ const THREADS: DemoThread[] = [
     "Your weekly report: active workspaces up 8%.",
     [{ minutesAgo: 60 * 30, body: "Active workspaces up 8%." }],
   ),
+  thread(
+    uuid(36),
+    "signal",
+    { name: "Sam Rivera", address: "sam@example.org" },
+    "Are you free for dinner on Saturday? We could try the new place by the lake.",
+    [{ minutesAgo: 50, body: "Are you free for dinner on Saturday?" }],
+    { unread: 1, account: PERSONAL_MAIL_ACCOUNT, subject: "Dinner on Saturday?" },
+  ),
+  thread(
+    uuid(37),
+    "signal",
+    { name: "Nora Berg", address: "nora@example.net" },
+    "Photos from the hike are in the shared album.",
+    [
+      { from: "me", minutesAgo: 60 * 9, body: "Could you share the photos from the hike?" },
+      { minutesAgo: 60 * 8, body: "Photos from the hike are in the shared album." },
+    ],
+    { account: PERSONAL_MAIL_ACCOUNT, subject: "Hike photos" },
+  ),
+  thread(
+    uuid(38),
+    "noise",
+    { name: "Harbor Books", address: "news@example.com" },
+    "Three new titles from authors you follow.",
+    [{ minutesAgo: 60 * 22, body: "Three new titles from authors you follow." }],
+    { unread: 1, account: PERSONAL_MAIL_ACCOUNT, subject: "New this week" },
+  ),
+  thread(
+    uuid(39),
+    "signal",
+    { name: "Accounts payable", address: "billing@example.com" },
+    "Invoice 1042 is paid. Thank you!",
+    [{ minutesAgo: 60 * 50, body: "Invoice 1042 is paid. Thank you!" }],
+    { archived: true, subject: "Invoice 1042 paid" },
+  ),
 ];
+
+function inMailbox(entry: DemoThread, mailbox: Mailbox): boolean {
+  switch (mailbox) {
+    case "inbox":
+      return !entry.archived;
+    case "signal":
+    case "noise":
+      return !entry.archived && entry.view.category === mailbox;
+    case "archive":
+      return entry.archived;
+    case "sent":
+      return entry.messages.some((message) => message.outgoing);
+    case "trash":
+      return false;
+  }
+}
+
+function unreadCounts(): MailboxUnread[] {
+  const counts = new Map<string, MailboxUnread>();
+  for (const entry of THREADS.filter((candidate) => candidate.view.unread > 0)) {
+    const mailbox: Mailbox = entry.archived ? "archive" : entry.view.category;
+    const key = `${entry.accountId}:${mailbox}`;
+    const count = counts.get(key) ?? { account_id: entry.accountId, mailbox, unread: 0 };
+    counts.set(key, { ...count, unread: count.unread + 1 });
+  }
+  return [...counts.values()];
+}
 
 const CALENDAR_ACCOUNT: CalendarAccountView_Serialize = {
   account_id: MAIL_ACCOUNT.id,
@@ -1421,11 +1509,16 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   notify_task_reminder: () => false,
   post_notification: () => false,
 
-  mail_accounts: () => [MAIL_ACCOUNT],
+  mail_accounts: () => [MAIL_ACCOUNT, PERSONAL_MAIL_ACCOUNT],
   mail_threads: (args) =>
-    args.archived
-      ? []
-      : THREADS.filter((entry) => entry.view.category === args.category).map((entry) => entry.view),
+    THREADS.filter(
+      (entry) =>
+        inMailbox(entry, args.mailbox as Mailbox) &&
+        (args.account == null || entry.accountId === args.account),
+    )
+      .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
+      .map((entry) => entry.view),
+  mail_unread_counts: unreadCounts,
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),

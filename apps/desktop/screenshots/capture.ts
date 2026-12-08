@@ -124,7 +124,14 @@ const SHOTS: Shot[] = [
       await page.keyboard.press("Enter");
       await visible(page.getByText("The final tier names"));
     },
-    crops: [{ name: "reader", target: (page) => page.locator("main"), margin: 0, maxHeight: 700 }],
+    crops: [
+      {
+        name: "reader",
+        target: (page) => page.locator("[data-sidebar]").locator(".."),
+        margin: 0,
+        maxHeight: 700,
+      },
+    ],
   },
   {
     name: "calendar",

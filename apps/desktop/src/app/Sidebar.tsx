@@ -8,6 +8,7 @@ import { KeyPill } from "../ui/KeyHints";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
+import { MailSidebar } from "./MailSidebar";
 import { moduleMeta } from "./modules";
 import { NotesFolderNotice } from "./NotesFolderNotice";
 import { openBlock, setCreateKind, setSidebarOpen } from "./state";
@@ -22,17 +23,12 @@ interface RecentItem {
   title: string;
 }
 
-/** Home lists everything already; modules without blocks of their own have nothing to recall. */
+/** Home lists everything already, Mail has its mailboxes; modules without blocks have nothing to recall. */
 const hasRecents = (module: ModuleId): boolean =>
-  module === "search" || (module !== "home" && moduleMeta(module).kind !== null);
+  module === "search" ||
+  (module !== "home" && module !== "mail" && moduleMeta(module).kind !== null);
 
-async function loadRecents(module: ModuleId): Promise<RecentItem[]> {
-  if (module === "mail") {
-    const threads = await commands.mailThreads("signal", false, null);
-    return threads
-      .slice(0, RECENT_LIMIT)
-      .map((thread) => ({ id: thread.id, kind: "mail_thread", title: thread.subject }));
-  }
+function loadRecents(module: ModuleId): Promise<RecentItem[]> {
   return commands.listBlocks(moduleMeta(module).kind, RECENT_LIMIT);
 }
 
@@ -86,6 +82,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "forges"}>
         <GitSidebar />
+      </Show>
+
+      <Show when={props.module === "mail"}>
+        <MailSidebar />
       </Show>
 
       <Show when={hasRecents(props.module)}>

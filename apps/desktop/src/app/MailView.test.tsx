@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
+import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
-import { layout, toast, undoLast } from "./state";
+import { setMailPlace } from "./mail";
+import { layout, setSidebarOpen, sidebarOpen, toast, undoLast } from "./state";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  setMailPlace({ account: null, mailbox: "signal" });
+  setSidebarOpen(true);
+});
 
 const account: MailAccountView = {
   id: "a1",
@@ -41,10 +48,14 @@ describe("MailView", () => {
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];
       if (command === "mail_threads") {
-        const { category, archived: inArchive } = args as { category: string; archived: boolean };
-        boxes.push(category);
+        const { mailbox } = args as { mailbox: string };
+        boxes.push(mailbox);
         const all = [thread("t1", "Budget Q1", "signal"), thread("t2", "Promo -50%", "noise")];
-        return all.filter((t) => t.category === category && archived.has(t.id) === inArchive);
+        return all.filter((t) =>
+          mailbox === "archive"
+            ? archived.has(t.id)
+            : t.category === mailbox && !archived.has(t.id),
+        );
       }
       if (command === "archive_mail_thread") {
         const { id, archived: value } = args as { id: string; archived: boolean };
@@ -84,8 +95,8 @@ describe("MailView", () => {
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];
       if (command === "mail_threads") {
-        const { category } = args as { category: string };
-        return category === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
+        const { mailbox } = args as { mailbox: string };
+        return mailbox === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
       }
       if (command === "mail_thread") {
         return [{ outgoing: false, from: { name: "Camille", address: "camille@x.ch" } }];
@@ -109,6 +120,79 @@ describe("MailView", () => {
     );
   });
 
+  it("] steps to the next mailbox, and e does nothing in the trash", async () => {
+    const asked: unknown[] = [];
+    const calls: string[] = [];
+    mockIPC((command, args) => {
+      calls.push(command);
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") {
+        asked.push(args);
+        return [thread("t1", "Budget Q1", "signal")];
+      }
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    fireEvent.keyDown(list, { key: "]" });
+    await screen.findByRole("listbox", { name: "Other" });
+    expect(asked).toContainEqual({ mailbox: "noise", account: null });
+
+    setMailPlace({ account: null, mailbox: "trash" });
+    const trash = await screen.findByRole("listbox", { name: "Trash" });
+    await waitFor(() => expect(trash.textContent).toContain("Budget Q1"));
+    fireEvent.keyDown(trash, { key: "e" });
+    fireEvent.keyDown(trash, { key: "#" });
+    fireEvent.keyDown(trash, { key: "Enter" });
+    const reader = await screen.findByRole("article", { name: "Budget Q1" });
+    fireEvent.keyDown(reader, { key: "e" });
+    fireEvent.keyDown(reader, { key: "#" });
+    expect(screen.queryByRole("button", { name: /Archive/ })).toBeNull();
+    expect(calls).not.toContain("archive_mail_thread");
+    expect(calls).not.toContain("trash_mail_thread");
+  });
+
+  it("keeps the mailbox keys in an empty mailbox", async () => {
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") {
+        return (args as { mailbox: string }).mailbox === "sent"
+          ? []
+          : [thread("t1", "Budget Q1", "signal")];
+      }
+      return null;
+    });
+    setMailPlace({ account: null, mailbox: "noise" });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Other" }), { key: "]" });
+    await waitFor(() =>
+      expect(screen.getByRole("listbox", { name: "Sent" }).textContent).toContain("Nothing here."),
+    );
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Sent" }), { key: "]" });
+    expect(await screen.findByRole("listbox", { name: "Archived" })).toBeTruthy();
+  });
+
+  it("b shows the hidden sidebar and focuses it once its mailboxes load", async () => {
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") return [thread("t1", "Budget Q1", "signal")];
+      if (command === "mail_unread_counts") return [];
+      return null;
+    });
+    setSidebarOpen(false);
+    render(() => (
+      <>
+        <Show when={sidebarOpen()}>
+          <MailSidebar />
+        </Show>
+        <MailView paneIndex={0} focused={false} />
+      </>
+    ));
+    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Important" }), { key: "b" });
+    const sidebar = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(document.activeElement).toBe(sidebar));
+  });
+
   it("asks to connect an account when there is none", async () => {
     mockIPC((command) => (command === "mail_accounts" || command === "mail_threads" ? [] : null));
     render(() => <MailView paneIndex={0} focused={false} />);
@@ -122,8 +206,8 @@ describe("MailView", () => {
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];
       if (command === "mail_threads") {
-        const { category } = args as { category: string };
-        return category === "signal" && !trashed.has("t1")
+        const { mailbox } = args as { mailbox: string };
+        return mailbox === "signal" && !trashed.has("t1")
           ? [thread("t1", "Budget Q1", "signal")]
           : [];
       }
