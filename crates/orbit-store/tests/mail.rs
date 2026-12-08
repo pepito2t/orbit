@@ -1228,7 +1228,9 @@ async fn a_message_in_several_folders_shows_in_each_without_a_second_download() 
         )
         .await
         .unwrap();
-    assert_eq!(known, [7], "only new@x needs downloading");
+    let uids: Vec<u32> = known.iter().map(|found| found.uid).collect();
+    assert_eq!(uids, [7], "only new@x needs downloading");
+    assert!(known[0].arrived);
     assert_eq!(listing(&store, Mailbox::Inbox, None).await, ["message a@x"]);
     assert_eq!(
         listing(&store, Mailbox::Folder, Some("Projects")).await,

@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use async_imap::types::{Flag, NameAttribute};
-use futures::TryStreamExt;
+use futures::{StreamExt, TryStreamExt};
 use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -412,10 +412,14 @@ async fn fetch_listing(
     session: &mut ImapSession,
     set: String,
     query: &str,
+    by_uid: bool,
 ) -> Result<Vec<RemoteMessage>, MailError> {
-    let mut messages: Vec<RemoteMessage> = session
-        .uid_fetch(set, query)
-        .await?
+    let fetched = if by_uid {
+        session.uid_fetch(set, query).await?.boxed()
+    } else {
+        session.fetch(set, query).await?.boxed()
+    };
+    let mut messages: Vec<RemoteMessage> = fetched
         .try_filter_map(|fetch| async move {
             Ok(fetch.uid.map(|uid| RemoteMessage {
                 uid,
@@ -450,6 +454,7 @@ pub async fn list_messages(
         session,
         format!("{}:*", from_uid.max(1)),
         listing_items(gmail),
+        true,
     )
     .await?;
     // "N:*" always includes the newest message, even when its UID is below N.
@@ -488,13 +493,15 @@ pub struct Listing {
 /// What changed in `folder` since `known`, `from_uid` being the oldest UID Orbit keeps there.
 /// `None`: nothing at all (CONDSTORE: same HIGHESTMODSEQ, UIDNEXT and message count).
 /// With QRESYNC, only new and changed messages are fetched, and expunged ones come as VANISHED;
-/// otherwise every message from `from_uid` is listed. A new UIDVALIDITY lists the whole folder.
+/// otherwise every message from `from_uid` is listed. A folder never listed lists only its
+/// newest `first_window` messages; a new UIDVALIDITY lists the whole folder.
 pub async fn list_changes(
     session: &mut ImapSession,
     folder: &str,
     known: &FolderState,
     from_uid: u32,
     features: &Features,
+    first_window: u32,
 ) -> Result<Option<Listing>, MailError> {
     let mailbox = if features.condstore {
         session.select_condstore(folder).await?
@@ -527,12 +534,24 @@ pub async fn list_changes(
             removed: Removed::Unlisted { from_uid },
         }));
     }
+    if known.uid_validity == 0 && mailbox.exists > first_window {
+        // By position: the newest messages, whatever their UIDs.
+        let start = mailbox.exists - first_window.max(1) + 1;
+        let messages = fetch_listing(session, format!("{start}:*"), items, false).await?;
+        let from_uid = messages.first().map_or(1, |message| message.uid);
+        return Ok(Some(Listing {
+            state,
+            messages,
+            removed: Removed::Unlisted { from_uid },
+        }));
+    }
     if same_folder && features.qresync && known.highest_modseq != 0 && known.last_uid != 0 {
         while session.unsolicited_responses.try_recv().is_ok() {}
         let mut messages = fetch_listing(
             session,
             format!("{}:*", known.last_uid.saturating_add(1)),
             items,
+            true,
         )
         .await?;
         messages.retain(|message| message.uid > known.last_uid);
@@ -541,6 +560,7 @@ pub async fn list_changes(
                 session,
                 format!("{from_uid}:{}", known.last_uid),
                 &format!("{items} (CHANGEDSINCE {} VANISHED)", known.highest_modseq),
+                true,
             )
             .await?;
             messages.extend(changed);
@@ -553,7 +573,7 @@ pub async fn list_changes(
             removed: Removed::Vanished(vanished(session)),
         }));
     }
-    let mut messages = fetch_listing(session, format!("{from_uid}:*"), items).await?;
+    let mut messages = fetch_listing(session, format!("{from_uid}:*"), items, true).await?;
     messages.retain(|message| message.uid >= from_uid);
     Ok(Some(Listing {
         state,
@@ -573,6 +593,12 @@ fn vanished(session: &mut ImapSession) -> Vec<u32> {
         }
     }
     uids
+}
+
+/// The folder's UIDVALIDITY now: a UID stored under another one points at nothing (or at
+/// another message).
+pub async fn uid_validity(session: &mut ImapSession, folder: &str) -> Result<u32, MailError> {
+    Ok(session.select(folder).await?.uid_validity.unwrap_or(0))
 }
 
 /// Splits messages into download batches small enough to hold in memory at once.

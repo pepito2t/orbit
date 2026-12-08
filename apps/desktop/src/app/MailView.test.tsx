@@ -122,7 +122,7 @@ describe("MailView", () => {
     );
   });
 
-  it("] steps to the next mailbox; in the trash e restores and # does nothing", async () => {
+  it("] steps to the next mailbox; in the trash e restores from the reader and # does nothing", async () => {
     const asked: unknown[] = [];
     const calls: string[] = [];
     const moves: unknown[] = [];
@@ -146,19 +146,17 @@ describe("MailView", () => {
     const trash = await screen.findByRole("listbox", { name: "Trash" });
     await waitFor(() => expect(trash.textContent).toContain("Budget Q1"));
     fireEvent.keyDown(trash, { key: "#" });
+    expect(calls).not.toContain("trash_mail_thread");
     fireEvent.keyDown(trash, { key: "Enter" });
     const reader = await screen.findByRole("article", { name: "Budget Q1" });
-    fireEvent.keyDown(reader, { key: "e" });
+    expect(screen.queryByRole("button", { name: /^Trash/ })).toBeNull();
     fireEvent.keyDown(reader, { key: "#" });
-    expect(screen.queryByRole("button", { name: /Archive/ })).toBeNull();
-    expect(calls).not.toContain("archive_mail_thread");
-    expect(calls).not.toContain("trash_mail_thread");
-
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Trash" }), { key: "Escape" });
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Trash" }), { key: "e" });
+    fireEvent.keyDown(reader, { key: "e" });
     await waitFor(() =>
       expect(moves).toContainEqual({ id: "t1", from: { role: "trash" }, to: { role: "inbox" } }),
     );
+    expect(calls).not.toContain("archive_mail_thread");
+    expect(calls).not.toContain("trash_mail_thread");
   });
 
   it("keeps the mailbox keys in an empty mailbox", async () => {

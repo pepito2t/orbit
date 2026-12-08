@@ -250,6 +250,20 @@ export function MailView(props: MailViewProps): JSX.Element {
   };
 
   /** The read thread left the box: select its neighbour, as archiving from the list does. */
+  // The list may be reloading when the reader closes: the focus waits for it.
+  const [listFocusWanted, setListFocusWanted] = createSignal(false);
+  createEffect(() => {
+    if (!listFocusWanted() || threads.state !== "ready") return;
+    setListFocusWanted(false);
+    queueMicrotask(focusList);
+  });
+
+  /** The list already moved its selection on: only the reader closes. */
+  const closeReader = () => {
+    setOpenedId(null);
+    setListFocusWanted(true);
+  };
+
   const leaveReader = () => {
     const next = items()[selected() + 1] ?? items()[selected() - 1];
     setSelectedId(next?.id ?? null);
@@ -334,8 +348,13 @@ export function MailView(props: MailViewProps): JSX.Element {
       pushUndo({
         label,
         undo: async () => {
-          await commands.moveMailThread(thread.id, to, here);
-          hide(thread.id, false);
+          try {
+            await commands.moveMailThread(thread.id, to, here);
+            hide(thread.id, false);
+            notifyDataChanged();
+          } catch (failure) {
+            showToast(errorMessage(failure, t("Couldn't undo.")), "error");
+          }
         },
       });
     } catch (failure) {
@@ -364,14 +383,14 @@ export function MailView(props: MailViewProps): JSX.Element {
     );
 
   /** `e`: archive from the inbox and folders, back to the inbox from Archive, Spam and Trash. */
-  const archiveKey = (thread: ThreadView) => {
+  const archiveKey = async (thread: ThreadView): Promise<void> => {
     const mailbox = box();
     if (mailbox === "folder" || mailbox === "sent") {
-      void moveTo(thread, { role: "archive" }, t("Thread archived"));
+      await moveTo(thread, { role: "archive" }, t("Thread archived"));
     } else if (mailbox === "spam" || mailbox === "trash") {
-      void moveTo(thread, { role: "inbox" }, t("Thread moved back to the inbox"));
+      await moveTo(thread, { role: "inbox" }, t("Thread moved back to the inbox"));
     } else if (mailbox !== "drafts") {
-      void archive(thread);
+      await archive(thread);
     }
   };
 
@@ -435,7 +454,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     } else if (event.key === "b") {
       focusSidebar();
     } else if (event.key === "e" && thread) {
-      archiveKey(thread);
+      void archiveKey(thread);
     } else if (event.key === "v" && thread) {
       setMoving(thread);
     } else if (event.key === "!" && thread) {
@@ -605,9 +624,13 @@ export function MailView(props: MailViewProps): JSX.Element {
                 <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
                 <MailThread
                   id={thread().id}
-                  archived={box() === "archive"}
+                  archived={["archive", "spam", "trash"].includes(box())}
                   trashed={box() === "trash"}
                   onGone={leaveReader}
+                  onArchive={() => {
+                    if (box() !== "drafts") void archiveKey(thread()).then(closeReader);
+                  }}
+                  onTrash={() => void trash(thread()).then(closeReader)}
                 />
                 <p class="flex items-center gap-1.5 text-xs text-muted">
                   <KeyPill keys={["escape"]} label={t("Back to list")} />

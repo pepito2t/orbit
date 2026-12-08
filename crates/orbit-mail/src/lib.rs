@@ -14,8 +14,8 @@ pub use classify::{classify, Category};
 pub use imap::{
     append_message, batches, connect, features, fetch_batch, find_by_message_id, find_folders,
     gmail_copies, gmail_noise, list_changes, list_messages, message_ids, move_message, set_flag,
-    transfer, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState, ImapSession,
-    Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
+    transfer, uid_validity, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState,
+    ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
 };
 pub use parse::{parse_message, Address, ParsedMessage};
 pub use smtp::{

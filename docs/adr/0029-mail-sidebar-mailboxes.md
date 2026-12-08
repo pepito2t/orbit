@@ -21,5 +21,7 @@ Mail showed one list with Important / Other / Archived chips and an avatar row t
 
 ## Consequences
 
+(Since ADR 0030 every server folder is synced; the limits below no longer hold.)
+
 - No migration and no change to the sync: nothing new is downloaded.
 - Mail deleted on another device shows under Archived, not Trash. Mail archived or trashed elsewhere before it reached Orbit's inbox shows in neither; Sent shows only what the Sent folder held since the first sync (its last 50 messages, then new ones).

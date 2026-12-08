@@ -37,6 +37,8 @@ pub struct Mailboxes {
     pub modseq: u64,
     /// Every command received, without its tag.
     pub log: Vec<String>,
+    /// UIDs whose content a body fetch leaves out, as a flaky server can.
+    pub withheld: Vec<u32>,
 }
 
 impl Mailboxes {
@@ -191,6 +193,29 @@ impl FakeServer {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// New UIDVALIDITY, and the messages renumbered in reverse order (UID 1 becomes the last).
+    pub fn renumber(&self, folder: &str) {
+        let mut state = self.state.lock().unwrap();
+        let folder = state.folder(folder).expect("unknown folder");
+        folder.validity += 1000;
+        let count = u32::try_from(folder.messages.len()).unwrap();
+        for (index, message) in folder.messages.iter_mut().enumerate() {
+            message.uid = count - u32::try_from(index).unwrap();
+        }
+        folder.messages.sort_by_key(|message| message.uid);
+        folder.next_uid = count + 1;
+        folder.expunged.clear();
+    }
+
+    /// A body fetch of `uid` returns nothing until called again with `false`.
+    pub fn withhold(&self, uid: u32, withheld: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.withheld.retain(|known| *known != uid);
+        if withheld {
+            state.withheld.push(uid);
+        }
     }
 
     pub fn commands(&self) -> Vec<String> {
@@ -434,6 +459,29 @@ fn answer(
             }
         }
         "UID" => uid_command(&mut state, session, &words[1..], &mut out, tag),
+        "FETCH" => {
+            // By position: turned into the matching UIDs.
+            let positions = words.get(1).cloned().unwrap_or_default();
+            let uids: Vec<String> = session
+                .selected
+                .clone()
+                .and_then(|name| state.folder(&name).map(|f| f.messages.clone()))
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| {
+                    in_set(&positions, u32::try_from(index + 1).unwrap(), u32::MAX)
+                })
+                .map(|(_, m)| m.uid.to_string())
+                .collect();
+            let mut rest = vec!["FETCH".to_owned(), uids.join(",")];
+            rest.extend(words.iter().skip(2).cloned());
+            if uids.is_empty() {
+                ok(&mut out, "nothing");
+            } else {
+                uid_command(&mut state, session, &rest, &mut out, tag);
+            }
+        }
         _ => out.extend_from_slice(format!("{tag} BAD unknown command\r\n").as_bytes()),
     }
     out
@@ -496,8 +544,12 @@ fn uid_command(
                     );
                 }
             }
+            let withheld = state.withheld.clone();
             for (index, message) in folder.messages.iter().enumerate() {
                 if !in_set(&set, message.uid, max) || since.is_some_and(|s| message.modseq <= s) {
+                    continue;
+                }
+                if items.contains("BODY.PEEK[]") && withheld.contains(&message.uid) {
                     continue;
                 }
                 let mut line = format!(
@@ -722,22 +774,29 @@ mod tests {
         let mut session = connect(&server.config("me")).await.unwrap();
         let found = features(&mut session).await.unwrap();
         assert!(found.condstore && !found.qresync);
-        let listing = list_changes(&mut session, "Projects", &FolderState::default(), 1, &found)
-            .await
-            .unwrap()
-            .unwrap();
+        let listing = list_changes(
+            &mut session,
+            "Projects",
+            &FolderState::default(),
+            1,
+            &found,
+            1000,
+        )
+        .await
+        .unwrap()
+        .unwrap();
         assert_eq!(listing.messages.len(), 1);
         let known = state_of(&listing, first);
 
         server.clear_commands();
-        let again = list_changes(&mut session, "Projects", &known, 1, &found)
+        let again = list_changes(&mut session, "Projects", &known, 1, &found, 1000)
             .await
             .unwrap();
         assert!(again.is_none(), "nothing changed: nothing fetched");
         assert!(server.commands().iter().all(|c| !c.contains("FETCH")));
 
         server.set_flags("Projects", first, &["\\Seen"]);
-        let changed = list_changes(&mut session, "Projects", &known, 1, &found)
+        let changed = list_changes(&mut session, "Projects", &known, 1, &found, 1000)
             .await
             .unwrap()
             .unwrap();
@@ -755,16 +814,23 @@ mod tests {
         let mut session = connect(&server.config("me")).await.unwrap();
         let found = features(&mut session).await.unwrap();
         assert!(found.qresync);
-        let listing = list_changes(&mut session, "INBOX", &FolderState::default(), 1, &found)
-            .await
-            .unwrap()
-            .unwrap();
+        let listing = list_changes(
+            &mut session,
+            "INBOX",
+            &FolderState::default(),
+            1,
+            &found,
+            1000,
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let known = state_of(&listing, deleted);
 
         server.set_flags("INBOX", read, &["\\Seen"]);
         server.expunge("INBOX", deleted);
         let fresh = server.deliver("INBOX", &raw("n@x"), &[], &[]);
-        let changes = list_changes(&mut session, "INBOX", &known, kept, &found)
+        let changes = list_changes(&mut session, "INBOX", &known, kept, &found, 1000)
             .await
             .unwrap()
             .unwrap();

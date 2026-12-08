@@ -7,12 +7,13 @@ use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     batches, classify, connect, features, fetch_batch, find_by_message_id, find_folders,
     gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject, parse_message,
-    set_flag, thread_key, transfer, Category, Credential, Features, FetchedMessage, FolderRole,
-    FolderState, ImapSession, MailError, MailFlag, RemoteMessage, Removed, Security, ServerConfig,
+    set_flag, thread_key, transfer, uid_validity, Category, Credential, Features, FetchedMessage,
+    FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage, Removed, Security,
+    ServerConfig,
 };
 use orbit_store::mail::{
-    Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder, Outcome,
-    PendingAction, ServerState, ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
+    Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
+    Outcome, PendingAction, ServerState, ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
     ACTION_UNSEEN, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT,
     ROLE_TRASH,
 };
@@ -226,12 +227,25 @@ async fn discover(
     Ok(store.mail().folders(account.id).await?)
 }
 
+/// The message's UID in `folder`: the stored one while the folder keeps the UIDVALIDITY it
+/// was stored under (else it may name another message), otherwise found by Message-ID.
 async fn uid_of(
     session: &mut ImapSession,
     action: &PendingAction,
     folder: &str,
+    folders: &[MailFolder],
 ) -> Result<Option<u32>, MailError> {
-    match (action.uid, &action.message_id) {
+    let stored_validity = folders
+        .iter()
+        .find(|known| known.name == folder)
+        .map_or(0, |known| known.cursor.uid_validity);
+    let trusted = match action.uid {
+        Some(uid) if stored_validity != 0 => {
+            (uid_validity(session, folder).await? == stored_validity).then_some(uid)
+        }
+        _ => None,
+    };
+    match (trusted, &action.message_id) {
         (Some(uid), _) => Ok(Some(uid)),
         (None, Some(message_id)) => find_by_message_id(session, folder, message_id).await,
         (None, None) => Ok(None),
@@ -286,7 +300,7 @@ async fn apply(
     folders: &[MailFolder],
     features: &Features,
 ) -> Result<Outcome, MailError> {
-    let Some(uid) = uid_of(session, action, folder).await? else {
+    let Some(uid) = uid_of(session, action, folder, folders).await? else {
         return Ok(Outcome::Dropped);
     };
     let flag = |flag, on| (flag, on);
@@ -352,7 +366,9 @@ async fn sync_folder(
         .oldest_uid(account.id, name)
         .await?
         .map_or(next, |oldest| oldest.min(next));
-    let Some(listing) = list_changes(session, name, &known, from, features).await? else {
+    let first_window = u32::try_from(window).unwrap_or(u32::MAX);
+    let Some(listing) = list_changes(session, name, &known, from, features, first_window).await?
+    else {
         return Ok(Vec::new());
     };
     let validity = listing.state.uid_validity;
@@ -376,22 +392,33 @@ async fn sync_folder(
     if first_sync {
         new = new.split_off(new.len().saturating_sub(window));
     }
+    let is_inbox = role == Some(ROLE_INBOX);
+    let mut fresh = Vec::new();
     if !new.is_empty() {
         // Mail already stored from another folder is recorded here, not downloaded again.
         let uids: Vec<u32> = new.iter().map(|message| message.uid).collect();
         let ids = message_ids(session, name, &uids).await?;
-        let stored: HashSet<u32> = store
-            .mail()
-            .attach_uids(account.id, name, &ids)
-            .await?
-            .into_iter()
-            .collect();
+        let attached = store.mail().attach_uids(account.id, name, &ids).await?;
+        if is_inbox && features.gmail {
+            let arrived: Vec<Attached> = attached.iter().filter(|a| a.arrived).copied().collect();
+            let found = arrived_in_inbox(store, session, account, name, &arrived).await?;
+            if !first_sync {
+                fresh.extend(found);
+            }
+        }
+        let stored: HashSet<u32> = attached.iter().map(|found| found.uid).collect();
         new.retain(|message| !stored.contains(&message.uid));
     }
 
-    let is_inbox = role == Some(ROLE_INBOX);
-    let mut fresh = Vec::new();
     let mut progress = last_uid;
+    // Listed but returned without content: the cursor stays below the first one.
+    let mut missing: Vec<u32> = Vec::new();
+    let below_missing = |uid: u32, missing: &[u32]| {
+        missing
+            .iter()
+            .min()
+            .map_or(uid, |first| uid.min(first.saturating_sub(1)))
+    };
     for batch in batches(&new) {
         let downloaded = fetch_batch(session, name, &batch, features.gmail).await?;
         // Gmail's own sorting (Promotions, Social…) decides Signal / Noise in the inbox.
@@ -404,7 +431,14 @@ async fn sync_folder(
         if downloaded.len() < batch.len() {
             tracing::warn!(
                 missing = batch.len() - downloaded.len(),
-                "listed messages came back without content and were skipped"
+                "listed messages came back without content: retried next pass"
+            );
+            let returned: HashSet<u32> = downloaded.iter().map(|message| message.uid).collect();
+            missing.extend(
+                batch
+                    .iter()
+                    .map(|message| message.uid)
+                    .filter(|uid| !returned.contains(uid)),
             );
         }
         for fetched in downloaded {
@@ -428,7 +462,7 @@ async fn sync_folder(
         // Progress only: the folder's change markers are saved once everything is in.
         let saved = FolderCursor {
             uid_validity: validity,
-            last_uid: progress,
+            last_uid: below_missing(progress, &missing).max(last_uid),
             ..FolderCursor::default()
         };
         store.mail().save_cursor(account.id, name, &saved).await?;
@@ -460,8 +494,8 @@ async fn sync_folder(
         .map(|message| message.uid)
         .max()
         .unwrap_or(0)
-        .max(progress)
-        .max(last_uid);
+        .max(progress);
+    let newest = below_missing(newest, &missing).max(last_uid);
     let saved = FolderCursor {
         uid_validity: validity,
         last_uid: newest,
@@ -471,6 +505,75 @@ async fn sync_folder(
     };
     store.mail().save_cursor(account.id, name, &saved).await?;
     Ok(fresh)
+}
+
+/// Gmail mail that All Mail listed before INBOX did: once in the inbox, Gmail's category
+/// sorts its conversation and it is announced like any new inbox mail.
+async fn arrived_in_inbox(
+    store: &Store,
+    session: &mut ImapSession,
+    account: &MailAccount,
+    folder: &str,
+    arrived: &[Attached],
+) -> Result<Vec<NewMail>, SyncError> {
+    if arrived.is_empty() {
+        return Ok(Vec::new());
+    }
+    let uids: Vec<u32> = arrived.iter().map(|found| found.uid).collect();
+    let noise = gmail_noise(session, folder, &uids).await?;
+    let mut fresh = Vec::new();
+    for found in arrived {
+        let mail = store.mail().message(found.message).await?;
+        let category = match store.mail().sender_rule(&mail.from.address).await? {
+            Some(rule) => Some(rule),
+            None => noise
+                .contains(&found.uid)
+                .then(|| Category::Noise.as_str().to_owned()),
+        };
+        if let Some(category) = &category {
+            store
+                .mail()
+                .sort_from_inbox(found.message, category)
+                .await?;
+        }
+        if mail.seen || mail.outgoing || mail.sent_at <= account.created_at {
+            continue;
+        }
+        let important = store
+            .mail()
+            .thread_category(mail.thread_id)
+            .await?
+            .as_deref()
+            == Some(Category::Signal.as_str());
+        fresh.push(NewMail {
+            thread_id: mail.thread_id,
+            message_id: mail.id,
+            account_id: account.id,
+            from: mail
+                .from
+                .name
+                .clone()
+                .unwrap_or_else(|| mail.from.address.clone()),
+            from_address: mail.from.address.to_lowercase(),
+            direct: mail
+                .to
+                .iter()
+                .any(|to| to.address.eq_ignore_ascii_case(&account.email)),
+            subject: mail.subject,
+            important,
+        });
+    }
+    Ok(fresh)
+}
+
+/// What a reply to this message must reference. A message with In-Reply-To but no References
+/// counts its parent as its references (RFC 5322 §3.6.4), so replies stay in the thread.
+fn references_of(parsed: &orbit_mail::ParsedMessage) -> Vec<String> {
+    if parsed.references.is_empty() {
+        parsed.in_reply_to.iter().cloned().collect()
+    } else {
+        parsed.references.clone()
+    }
 }
 
 fn address(parsed: &orbit_mail::Address) -> MailAddress {
@@ -532,7 +635,7 @@ async fn store_message(
         reply_to: parsed.reply_to.iter().map(address).collect(),
         to: parsed.to.iter().map(address).collect(),
         cc: parsed.cc.iter().map(address).collect(),
-        references: parsed.references.clone(),
+        references: references_of(&parsed),
         sent_at,
         body: parsed.text.clone(),
         attachments: parsed.attachment_names.clone(),

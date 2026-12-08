@@ -142,6 +142,15 @@ pub enum Gone<'a> {
     Vanished(&'a [u32]),
 }
 
+/// A stored message recognised in a folder listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attached {
+    pub uid: u32,
+    pub message: Uuid,
+    /// It was not known in that folder before (it just arrived there).
+    pub arrived: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ingested {
     pub thread_id: Uuid,
@@ -885,19 +894,26 @@ async fn attach(
     account: &str,
     folder: &str,
     found: &[(u32, String)],
-) -> Result<(Vec<u32>, HashSet<String>), StoreError> {
+) -> Result<(Vec<Attached>, HashSet<String>), StoreError> {
     let mut known = Vec::new();
     let mut touched = HashSet::new();
     for (server_uid, message_id) in found {
-        let row: Option<(String, String)> = sqlx::query_as(
-            "SELECT id, thread_id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+        let row: Option<(String, String, bool)> = sqlx::query_as(
+            "SELECT m.id, m.thread_id, EXISTS (SELECT 1 FROM mail_memberships ms
+                                               WHERE ms.message_id = m.id AND ms.folder = ?)
+             FROM mail_messages m WHERE m.account_id = ? AND m.message_id = ?",
         )
+        .bind(folder)
         .bind(account)
         .bind(message_id)
         .fetch_optional(&mut **transaction)
         .await?;
-        if let Some((id, thread)) = row {
-            known.push(*server_uid);
+        if let Some((id, thread, was_there)) = row {
+            known.push(Attached {
+                uid: *server_uid,
+                message: parse_uuid(&id)?,
+                arrived: !was_there,
+            });
             if place(transaction, account, &id, folder, Some(*server_uid)).await? {
                 touched.insert(thread);
             }
@@ -1262,13 +1278,13 @@ impl SqliteMail {
     }
 
     /// Mail listed in `folder` that is already stored (seen in another folder, by Message-ID):
-    /// it is recorded there instead of being downloaded again. Returns the UIDs recognised.
+    /// it is recorded there instead of being downloaded again. Returns the messages recognised.
     pub async fn attach_uids(
         &self,
         account: Uuid,
         folder: &str,
         found: &[(u32, String)],
-    ) -> Result<Vec<u32>, StoreError> {
+    ) -> Result<Vec<Attached>, StoreError> {
         let mut transaction = self.pool.begin().await?;
         let (known, touched) =
             attach(&mut transaction, &account.to_string(), folder, found).await?;
@@ -1934,6 +1950,25 @@ impl SqliteMail {
         )
         .await?;
         transaction.commit().await?;
+        Ok(())
+    }
+
+    /// A stored message just reached the inbox (it was first seen in another folder): if it is
+    /// the conversation's newest, it sorts the conversation, as new inbox mail does.
+    pub async fn sort_from_inbox(&self, message: Uuid, category: &str) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_threads SET category = CASE
+                 WHEN EXISTS (SELECT 1 FROM mail_messages
+                              WHERE thread_id = mail_threads.block_id AND outgoing = 1 AND draft = 0)
+                     THEN 'signal'
+                 ELSE ?1 END
+             WHERE block_id = (SELECT thread_id FROM mail_messages WHERE id = ?2)
+               AND (SELECT sent_at FROM mail_messages WHERE id = ?2) >= last_at",
+        )
+        .bind(category)
+        .bind(message.to_string())
+        .execute(&self.pool)
+        .await?;
         Ok(())
     }
 

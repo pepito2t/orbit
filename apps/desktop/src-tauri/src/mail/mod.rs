@@ -981,15 +981,7 @@ pub async fn send_mail(
     if to.is_empty() && cc.is_empty() {
         return Err(CommandError::invalid("Add at least one recipient."));
     }
-    let (in_reply_to, references) = match draft.reply_to {
-        Some(id) => {
-            let original = store.mail().message(id).await?;
-            let mut references = original.references.clone();
-            references.extend(original.message_id.clone());
-            (original.message_id, references)
-        }
-        None => (None, Vec::new()),
-    };
+    let (in_reply_to, references) = reply_headers(&store, draft.reply_to, draft.from_draft).await?;
     let (message, raw) = build_message(&Outgoing {
         from: Address {
             name: Some(account.name.clone()),
@@ -1046,6 +1038,28 @@ pub async fn send_mail(
         }
     }
     Ok(thread)
+}
+
+/// In-Reply-To and References of a message: from the message it answers, else from the
+/// server draft it was written from (a draft of a reply keeps its conversation).
+async fn reply_headers(
+    store: &Store,
+    reply_to: Option<Uuid>,
+    from_draft: Option<Uuid>,
+) -> Result<(Option<String>, Vec<String>), orbit_store::StoreError> {
+    if let Some(id) = reply_to {
+        let original = store.mail().message(id).await?;
+        let mut references = original.references.clone();
+        references.extend(original.message_id.clone());
+        return Ok((original.message_id, references));
+    }
+    match from_draft {
+        Some(id) => {
+            let draft = store.mail().message(id).await?;
+            Ok((draft.references.last().cloned(), draft.references))
+        }
+        None => Ok((None, Vec::new())),
+    }
 }
 
 /// The answered message gets \\Answered; the draft it was written from leaves Drafts.
@@ -1206,6 +1220,81 @@ mod tests {
         assert_eq!(kind(&mail("news@x.ch", true, true), &settings), None);
         settings.muted_accounts.push(Uuid::nil());
         assert_eq!(kind(&mail("boss@x.ch", true, true), &settings), None);
+    }
+
+    #[tokio::test]
+    async fn a_draft_of_a_reply_is_sent_in_its_conversation() {
+        use orbit_store::mail::{Endpoint, MailAccount};
+        let store = Store::in_memory().await.unwrap();
+        let endpoint = Endpoint {
+            host: "localhost".into(),
+            port: 1,
+            security: "plain".into(),
+        };
+        let account = MailAccount {
+            id: Uuid::now_v7(),
+            name: "Me".into(),
+            email: "me@x.ch".into(),
+            username: "me@x.ch".into(),
+            imap: endpoint.clone(),
+            smtp: endpoint,
+            created_at: OffsetDateTime::now_utc(),
+            last_sync_at: None,
+            last_error: None,
+            auth: "password".into(),
+            avatar: None,
+            scopes: String::new(),
+            provider: "imap".into(),
+            has_mail: true,
+            caldav: None,
+        };
+        store.mail().add_account(&account).await.unwrap();
+        let draft = IncomingMail {
+            folder: None,
+            uid: None,
+            message_id: Some("draft@x".into()),
+            thread_key: "parent@x".into(),
+            thread_title: "Plan".into(),
+            subject: "Re: Plan".into(),
+            from: MailAddress {
+                name: None,
+                address: "me@x.ch".into(),
+            },
+            reply_to: Vec::new(),
+            to: Vec::new(),
+            cc: Vec::new(),
+            references: vec!["root@x".into(), "parent@x".into()],
+            sent_at: OffsetDateTime::now_utc(),
+            body: String::new(),
+            attachments: Vec::new(),
+            truncated: false,
+            seen: true,
+            outgoing: true,
+            draft: true,
+            category: "signal".into(),
+            flagged: false,
+            labels: Vec::new(),
+        };
+        let stored = store
+            .mail()
+            .ingest(account.id, &draft)
+            .await
+            .unwrap()
+            .unwrap();
+        let headers = reply_headers(&store, None, Some(stored.message_id))
+            .await
+            .unwrap();
+        assert_eq!(
+            headers,
+            (
+                Some("parent@x".to_owned()),
+                vec!["root@x".to_owned(), "parent@x".to_owned()]
+            )
+        );
+        assert_eq!(
+            reply_headers(&store, None, None).await.unwrap(),
+            (None, Vec::new())
+        );
     }
 
     #[test]
