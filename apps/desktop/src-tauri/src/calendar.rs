@@ -231,7 +231,18 @@ pub fn start(app: &AppHandle) {
                             }
                             Err(error) => Some(error),
                         };
-                        sync_app.state::<CalendarState>().record(account.id, error);
+                        let state = sync_app.state::<CalendarState>();
+                        notifications::account_status(
+                            &sync_app,
+                            &store,
+                            "calendar",
+                            account.id,
+                            &account.email,
+                            error.as_deref(),
+                            state.error(account.id).is_some(),
+                        )
+                        .await;
+                        state.record(account.id, error);
                     }
                 }
                 Err(error) => tracing::error!(%error, "cannot list accounts for the calendar"),

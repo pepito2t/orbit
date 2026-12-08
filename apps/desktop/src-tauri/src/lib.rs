@@ -108,6 +108,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::set_utc_offset,
             notifications::notify_due_today,
             notifications::notify_task_reminder,
+            notifications::post_notification,
             notifications::badges::badge_counts,
             notifications::badges::set_app_badge,
             mail::mail_accounts,

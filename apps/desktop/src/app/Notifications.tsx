@@ -22,10 +22,9 @@ import { commands, type NotificationsEvent, type NotificationView } from "../bin
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
-import { setPanelOpen } from "./agents";
 import { dataVersion, loadState, ready } from "./blocks";
 import { type ModuleId, navigate } from "./layout";
-import { notificationActions } from "./notification-actions";
+import { notificationActions, openAgent } from "./notification-actions";
 import { dueReminders, localDate } from "./reminders";
 import {
   bumpNotifications,
@@ -106,7 +105,7 @@ export async function openNotification(
   }
   const app = appOf(notification);
   if (app === "agent") {
-    setPanelOpen(true);
+    openAgent(notification.data);
     return;
   }
   const module = APP_MODULES[app];
@@ -269,7 +268,7 @@ export function NotificationsDialog(): JSX.Element {
                 <span class="truncate" classList={{ "font-medium": notification.unread }}>
                   {notification.title}
                 </span>
-                <span class="truncate text-xs text-muted">{notification.body}</span>
+                <span class="truncate text-xs text-muted">{t(notification.body)}</span>
               </div>
               <span class="hidden shrink-0 gap-1 group-hover:flex">
                 <For each={notificationActions(notification)}>

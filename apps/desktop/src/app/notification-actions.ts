@@ -1,17 +1,32 @@
-import { commands, type NotificationView } from "../bindings";
+import { commands, type NoticeData, type NotificationView } from "../bindings";
 import { t } from "../i18n";
-import { setPanelOpen } from "./agents";
+import { setPanelChat, setPanelOpen } from "./agents";
+import { setPanelCode, setPanelMode } from "./code";
 import { replyTo, setComposing } from "./mail";
 import { inMinutes, localDate, tomorrowAt } from "./reminders";
 import {
   bumpNotifications,
   openBlock,
   setSettingsOpen,
+  setSettingsSection,
   showError,
   type ToastAction,
 } from "./state";
+import { installUpdate } from "./updates";
 
 const SNOOZE_MINUTES = 5;
+
+/** Opens the agent panel on the chat or coding session a notification is about. */
+export function openAgent(data: NoticeData): void {
+  if (data.chat) {
+    setPanelMode("chat");
+    setPanelChat(data.chat);
+  } else if (data.session) {
+    setPanelMode("code");
+    setPanelCode(data.session);
+  }
+  setPanelOpen(true);
+}
 
 export function tomorrow(now = new Date()): string {
   return localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
@@ -127,10 +142,19 @@ export function notificationActions(notification: NotificationView): ToastAction
     actions.push({ label: t("Open"), run: () => openLink(url) });
   }
   if (app === "agent") {
-    actions.push({ label: t("Open the agent"), run: () => setPanelOpen(true) });
+    actions.push({ label: t("Open the agent"), run: () => openAgent(notification.data) });
   }
   if (notification.kind === "system.reconnect" || notification.kind === "system.sync_error") {
-    actions.push({ label: t("Settings"), run: () => setSettingsOpen(true) });
+    actions.push({
+      label: t("Settings"),
+      run: () => {
+        setSettingsSection("apps");
+        setSettingsOpen(true);
+      },
+    });
+  }
+  if (notification.kind === "system.update") {
+    actions.push({ label: t("Update"), run: () => void installUpdate() });
   }
   return actions;
 }

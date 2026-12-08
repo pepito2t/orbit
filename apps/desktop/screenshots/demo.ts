@@ -1033,7 +1033,7 @@ const NOTIFICATIONS: NotificationView_Serialize[] = [
     block_id: PRICING_TASK,
     title: "Due today",
     body: "Finalize pricing tiers",
-    data: { url: null, sender: null },
+    data: { url: null, sender: null, chat: null, session: null },
     created_at: ago(30),
     unread: true,
   },
@@ -1043,7 +1043,7 @@ const NOTIFICATIONS: NotificationView_Serialize[] = [
     block_id: LAUNCH_THREAD,
     title: "Priya Shah",
     body: "Re: Launch date for Lumen 2.0",
-    data: { url: null, sender: "priya@lumen.dev" },
+    data: { url: null, sender: "priya@lumen.dev", chat: null, session: null },
     created_at: ago(12),
     unread: true,
   },
@@ -1207,6 +1207,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   set_task_reminder: () => null,
   notify_due_today: () => false,
   notify_task_reminder: () => false,
+  post_notification: () => false,
 
   mail_accounts: () => [MAIL_ACCOUNT],
   mail_threads: (args) =>

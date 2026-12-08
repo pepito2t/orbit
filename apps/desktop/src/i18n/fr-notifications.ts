@@ -88,4 +88,9 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Pick a time…": "Choisir une heure…",
   "Remove reminder": "Retirer le rappel",
   "Reminder time": "Heure du rappel",
+  "The agent is waiting for you": "L'agent t'attend",
+  "The agent has answered": "L'agent a répondu",
+  "A coding agent is waiting for you": "Un agent de code t'attend",
+  "It asks before acting.": "Il demande avant d'agir.",
+  "A coding session has finished": "Une session de code est terminée",
 };

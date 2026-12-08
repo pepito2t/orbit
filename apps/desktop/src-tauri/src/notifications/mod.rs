@@ -140,6 +140,9 @@ pub struct NoticeData {
     pub url: Option<String>,
     /// A mail's sender, to mute.
     pub sender: Option<String>,
+    /// The agent chat or coding session to open.
+    pub chat: Option<String>,
+    pub session: Option<String>,
 }
 
 /// A notification about to be made.
@@ -571,6 +574,149 @@ pub async fn notify_task_reminder(
     Ok(notify(&app, &store, vec![notice]).await > 0)
 }
 
+/// A notification the window makes: what only it sees (an agent waiting while its panel is
+/// hidden, an update found).
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct PostedNotice {
+    pub kind: NotificationKind,
+    pub dedupe_key: String,
+    pub title: String,
+    pub body: String,
+    pub data: NoticeData,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn post_notification(
+    app: AppHandle,
+    store: State<'_, Store>,
+    notice: PostedNotice,
+) -> Result<bool, CommandError> {
+    let agent = matches!(
+        notice.kind,
+        NotificationKind::AgentConfirm | NotificationKind::AgentDone
+    );
+    if !agent && notice.kind != NotificationKind::SystemUpdate {
+        return Err(CommandError::invalid(
+            "This notification comes from Orbit itself.",
+        ));
+    }
+    // The detached agent window in front: the user sees it already.
+    if agent
+        && app
+            .get_webview_window("agent")
+            .is_some_and(|window| window.is_focused().unwrap_or(false))
+    {
+        return Ok(false);
+    }
+    let notice = Notice {
+        kind: notice.kind,
+        block_id: None,
+        dedupe_key: notice.dedupe_key,
+        title: notice.title,
+        body: notice.body,
+        data: notice.data,
+    };
+    Ok(notify(&app, &store, vec![notice]).await > 0)
+}
+
+/// How bad an account's sync error is, from the message the sync recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Trouble {
+    /// The user must sign in again.
+    Reconnect,
+    Failing,
+    /// Offline, a slow server, a rate limit: it passes by itself.
+    Transient,
+}
+
+pub(crate) fn trouble(message: &str) -> Trouble {
+    let lower = message.to_lowercase();
+    if [
+        "reconnect",
+        "refused",
+        "not found",
+        "permission missing",
+        "expired",
+    ]
+    .iter()
+    .any(|sign| lower.contains(sign))
+        && !lower.contains("will retry")
+    {
+        Trouble::Reconnect
+    } else if ["unreachable", "will retry", "took too long", "rate limit"]
+        .iter()
+        .any(|sign| lower.contains(sign))
+    {
+        Trouble::Transient
+    } else {
+        Trouble::Failing
+    }
+}
+
+/// Keeps one notification per broken account: made when it needs the user (a sign-in, or a
+/// second failed pass in a row), removed once it syncs again so a later breakage notifies again.
+pub(crate) async fn account_status(
+    app: &AppHandle,
+    store: &Store,
+    source: &str,
+    account: Uuid,
+    name: &str,
+    error: Option<&str>,
+    was_failing: bool,
+) {
+    let reconnect_key = format!("reconnect:{source}:{account}");
+    let failing_key = format!("sync_error:{source}:{account}");
+    let Some(message) = error else {
+        let mut resolved = false;
+        for key in [&reconnect_key, &failing_key] {
+            match store.notifications().resolve(key).await {
+                Ok(done) => resolved |= done,
+                Err(error) => tracing::warn!(%error, "cannot clear an account notification"),
+            }
+        }
+        if resolved {
+            if let Err(error) = app.emit(
+                NOTIFICATIONS_EVENT,
+                NotificationsEvent { shown: Vec::new() },
+            ) {
+                tracing::warn!(%error, "cannot tell the window about notifications");
+            }
+        }
+        return;
+    };
+    let locale = locale(store).await;
+    let (kind, key, title) = match trouble(message) {
+        Trouble::Transient => return,
+        Trouble::Failing if !was_failing => return,
+        Trouble::Reconnect => (
+            NotificationKind::SystemReconnect,
+            reconnect_key,
+            match locale {
+                Locale::En => format!("Reconnect {name}"),
+                Locale::Fr => format!("Reconnecte {name}"),
+            },
+        ),
+        Trouble::Failing => (
+            NotificationKind::SystemSyncError,
+            failing_key,
+            match locale {
+                Locale::En => format!("Sync failing: {name}"),
+                Locale::Fr => format!("Synchronisation en échec : {name}"),
+            },
+        ),
+    };
+    let notice = Notice {
+        kind,
+        block_id: None,
+        dedupe_key: key,
+        title,
+        body: message.to_owned(),
+        data: NoticeData::default(),
+    };
+    notify(app, store, vec![notice]).await;
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn send_test_notification(
@@ -654,6 +800,30 @@ mod tests {
             },
             false,
         )
+    }
+
+    #[test]
+    fn sync_errors_are_sorted_by_what_the_user_can_do() {
+        for message in [
+            "Credentials refused by the server.",
+            "Google sign-in expired: click \"Reconnect\".",
+            "Token refused: replace it in Settings.",
+            "Token not found: reconnect the account.",
+            "Calendar permission missing: reconnect Google.",
+            "The calendar server refused the password.",
+        ] {
+            assert_eq!(trouble(message), Trouble::Reconnect, "{message}");
+        }
+        for message in [
+            "Server unreachable (imap.x.ch:993).",
+            "Google unreachable, will retry on the next sync.",
+            "Google session expired, will retry soon.",
+            "Sync took too long, will retry later.",
+            "Rate limit reached, will retry later.",
+        ] {
+            assert_eq!(trouble(message), Trouble::Transient, "{message}");
+        }
+        assert_eq!(trouble("IMAP server error."), Trouble::Failing);
     }
 
     #[test]

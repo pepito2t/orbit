@@ -27,6 +27,7 @@ import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { Kbd } from "../ui/Kbd";
 import { AgentPanel } from "./AgentPanel";
+import { useAgentNotices } from "./agent-notices";
 import {
   DOCK_EVENT,
   listenToAgents,
@@ -75,6 +76,7 @@ export function App(): JSX.Element {
   const keymap = createKeymap(commands);
   useReminders();
   useNotificationEvents();
+  useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
 

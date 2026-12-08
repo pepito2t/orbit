@@ -85,12 +85,14 @@ async fn sync_all(
         }
     };
     for account in accounts.into_iter().filter(|account| account.has_mail) {
+        let mut failed = true;
         let status = match credential_for(store, secrets, google_state, &account).await {
             Ok(credential) => {
                 match tokio::time::timeout(PASS_TIMEOUT, sync_account(store, &account, &credential))
                     .await
                 {
                     Ok(Ok(outcome)) => {
+                        failed = false;
                         announce(app, store, outcome.fresh).await;
                         outcome.warning
                     }
@@ -111,6 +113,16 @@ async fn sync_all(
             }
             Err(message) => Some(message),
         };
+        notifications::account_status(
+            app,
+            store,
+            "mail",
+            account.id,
+            &account.email,
+            status.as_deref().filter(|_| failed),
+            account.last_error.is_some(),
+        )
+        .await;
         if let Err(error) = store
             .mail()
             .set_sync_status(account.id, status.as_deref())

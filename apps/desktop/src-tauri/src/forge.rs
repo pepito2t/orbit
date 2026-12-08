@@ -336,6 +336,16 @@ pub fn start(app: &AppHandle) {
                                 Some("Keychain unavailable.".into())
                             }
                         };
+                        notifications::account_status(
+                            &app,
+                            &store,
+                            "forge",
+                            account.id,
+                            &format!("{}@{}", account.login, account.host),
+                            status.as_deref(),
+                            account.last_error.is_some(),
+                        )
+                        .await;
                         if let Err(error) = store
                             .forge()
                             .set_status(account.id, status.as_deref())

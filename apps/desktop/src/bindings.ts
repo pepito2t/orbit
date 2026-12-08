@@ -110,6 +110,7 @@ export const commands = {
 	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
 	/**  A task's reminder, once per reminder time. */
 	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
+	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
 	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
 	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
 	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
@@ -1262,6 +1263,9 @@ export type NoticeData_Deserialize = {
 	url?: string | null,
 	/**  A mail's sender, to mute. */
 	sender?: string | null,
+	/**  The agent chat or coding session to open. */
+	chat?: string | null,
+	session?: string | null,
 };
 
 /**  What the actions of a notification need beyond its block. */
@@ -1270,6 +1274,9 @@ export type NoticeData_Serialize = {
 	url: string | null,
 	/**  A mail's sender, to mute. */
 	sender: string | null,
+	/**  The agent chat or coding session to open. */
+	chat: string | null,
+	session: string | null,
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
@@ -1417,6 +1424,36 @@ export type PendingCall_Serialize = {
 	input: string,
 	/**  Title of the block the call changes (update_task, append_to_doc). */
 	target: string | null,
+};
+
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice = PostedNotice_Serialize | PostedNotice_Deserialize;
+
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice_Deserialize = {
+	kind: NotificationKind,
+	dedupe_key: string,
+	title: string,
+	body: string,
+	data: NoticeData_Deserialize,
+};
+
+/**
+ *  A notification the window makes: what only it sees (an agent waiting while its panel is
+ *  hidden, an update found).
+ */
+export type PostedNotice_Serialize = {
+	kind: NotificationKind,
+	dedupe_key: string,
+	title: string,
+	body: string,
+	data: NoticeData_Serialize,
 };
 
 export type Priority = "low" | "medium" | "high" | "urgent";
