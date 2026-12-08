@@ -3,7 +3,9 @@
 pub(crate) mod badges;
 pub(crate) mod settings;
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{LazyLock, Mutex};
 
 use orbit_core::ports::BlockRepository;
 use orbit_core::{OffsetDateTime, Uuid};
@@ -17,7 +19,7 @@ pub(crate) use settings::{Delivery, NotificationKind, NotificationSettings};
 
 const LIST_LIMIT: u32 = 200;
 const LOCALE_KEY: &str = "locale";
-/// Beyond this many new notifications of one kind at once, one summary banner replaces them.
+/// Beyond this many notifications of one kind within a minute, one summary banner replaces them.
 const MAX_BANNERS: usize = 3;
 
 /// New notifications, for the center and the in-app toast.
@@ -208,8 +210,55 @@ struct Banner {
     sound: bool,
 }
 
-/// The banners for what was just created: up to `MAX_BANNERS` per kind, a summary beyond.
-fn banners(created: &[(Uuid, Notice, bool)], locale: Locale) -> Vec<Banner> {
+/// Recent banners of one kind, to turn a burst into one summary banner.
+#[derive(Debug, Default)]
+struct Burst {
+    /// When notifications of this kind went out, in the last `BURST_WINDOW_MS`.
+    recent: Vec<i64>,
+    /// When the summary of the current burst was shown.
+    summarized_at: Option<i64>,
+}
+
+const BURST_WINDOW_MS: i64 = 60_000;
+
+#[derive(Debug, PartialEq, Eq)]
+enum BurstPlan {
+    Individual,
+    /// One banner for this many notifications.
+    Summary(usize),
+    /// The burst's summary is out already.
+    Silent,
+}
+
+impl Burst {
+    fn plan(&mut self, now_ms: i64, count: usize) -> BurstPlan {
+        self.recent.retain(|at| *at > now_ms - BURST_WINDOW_MS);
+        self.recent.extend(std::iter::repeat_n(now_ms, count));
+        if self
+            .summarized_at
+            .is_some_and(|at| at > now_ms - BURST_WINDOW_MS)
+        {
+            return BurstPlan::Silent;
+        }
+        if self.recent.len() > MAX_BANNERS {
+            self.summarized_at = Some(now_ms);
+            BurstPlan::Summary(self.recent.len())
+        } else {
+            BurstPlan::Individual
+        }
+    }
+}
+
+static BURSTS: LazyLock<Mutex<HashMap<NotificationKind, Burst>>> = LazyLock::new(Default::default);
+
+/// The banners for what was just created: one each, until more than `MAX_BANNERS` of a kind
+/// arrive within a minute; then one summary banner, and silence for the rest of the burst.
+fn banners(
+    created: &[(Uuid, Notice, bool)],
+    locale: Locale,
+    bursts: &mut HashMap<NotificationKind, Burst>,
+    now_ms: i64,
+) -> Vec<Banner> {
     let mut kinds: Vec<NotificationKind> = Vec::new();
     for (_, notice, _) in created {
         if !kinds.contains(&notice.kind) {
@@ -223,16 +272,18 @@ fn banners(created: &[(Uuid, Notice, bool)], locale: Locale) -> Vec<Banner> {
                 .iter()
                 .filter(|(_, notice, _)| notice.kind == kind)
                 .collect();
-            if group.len() > MAX_BANNERS {
-                let (title, body) = burst_summary(locale, kind, group.len());
-                vec![Banner {
-                    id: None,
-                    title,
-                    body,
-                    sound: group.iter().any(|(_, _, sound)| *sound),
-                }]
-            } else {
-                group
+            match bursts.entry(kind).or_default().plan(now_ms, group.len()) {
+                BurstPlan::Summary(count) => {
+                    let (title, body) = burst_summary(locale, kind, count);
+                    vec![Banner {
+                        id: None,
+                        title,
+                        body,
+                        sound: group.iter().any(|(_, _, sound)| *sound),
+                    }]
+                }
+                BurstPlan::Silent => Vec::new(),
+                BurstPlan::Individual => group
                     .into_iter()
                     .map(|(id, notice, sound)| Banner {
                         id: Some(*id),
@@ -240,7 +291,7 @@ fn banners(created: &[(Uuid, Notice, bool)], locale: Locale) -> Vec<Banner> {
                         body: notice.body.clone(),
                         sound: *sound,
                     })
-                    .collect()
+                    .collect(),
             }
         })
         .collect()
@@ -322,7 +373,19 @@ async fn deliver(
     if in_front || settings.do_not_disturb {
         return;
     }
-    for banner in banners(&created, locale(store).await) {
+    let now = OffsetDateTime::now_utc();
+    let local = now.to_offset(local_offset());
+    let created: Vec<_> = created
+        .into_iter()
+        .filter(|(_, notice, _)| !settings.quiet_hours.silences(notice.kind, local))
+        .collect();
+    let locale = locale(store).await;
+    let now_ms = (now.unix_timestamp_nanos() / 1_000_000) as i64;
+    let shown = match BURSTS.lock() {
+        Ok(mut bursts) => banners(&created, locale, &mut bursts, now_ms),
+        Err(_) => banners(&created, locale, &mut HashMap::new(), now_ms),
+    };
+    for banner in shown {
         show_banner(app, &banner);
     }
 }
@@ -827,23 +890,37 @@ mod tests {
     }
 
     #[test]
-    fn many_notifications_of_a_kind_make_one_banner() {
+    fn a_burst_of_a_kind_makes_one_banner() {
         let mails: Vec<_> = (0..5)
             .map(|index| notice(NotificationKind::MailDirect, &format!("Camille {index}")))
             .collect();
-        let shown = banners(&mails, Locale::En);
+        let shown = banners(&mails, Locale::En, &mut HashMap::new(), 0);
         assert_eq!(shown.len(), 1);
         assert_eq!(
             (shown[0].id, shown[0].title.as_str(), shown[0].body.as_str()),
             (None, "Mail", "5 new messages")
         );
-        assert_eq!(banners(&mails, Locale::Fr)[0].body, "5 nouveaux messages");
+        let fr = banners(&mails, Locale::Fr, &mut HashMap::new(), 0);
+        assert_eq!(fr[0].body, "5 nouveaux messages");
 
         let mut mixed = mails[..3].to_vec();
         mixed.push(notice(NotificationKind::ForgeCiFailed, "CI"));
-        let shown = banners(&mixed, Locale::En);
+        let shown = banners(&mixed, Locale::En, &mut HashMap::new(), 0);
         assert_eq!(shown.len(), 4);
         assert!(shown.iter().all(|banner| banner.id.is_some()));
-        assert!(banners(&[], Locale::En).is_empty());
+        assert!(banners(&[], Locale::En, &mut HashMap::new(), 0).is_empty());
+
+        // One at a time: three banners, then the summary, then silence until the burst ends.
+        let mut bursts = HashMap::new();
+        let one = |index: usize| vec![mails[index].clone()];
+        for at in 0..3 {
+            let shown = banners(&one(at), Locale::En, &mut bursts, at as i64 * 1000);
+            assert!(shown[0].id.is_some());
+        }
+        let summary = banners(&one(3), Locale::En, &mut bursts, 3000);
+        assert_eq!(summary[0].body, "4 new messages");
+        assert!(banners(&one(4), Locale::En, &mut bursts, 4000).is_empty());
+        let later = banners(&one(4), Locale::En, &mut bursts, 4000 + BURST_WINDOW_MS);
+        assert!(later[0].id.is_some());
     }
 }

@@ -1103,6 +1103,14 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
   dock_badge: false,
   tray_dot: false,
   summary_hour: 9,
+  quiet_hours: {
+    enabled: false,
+    from: 20 * 60,
+    to: 8 * 60,
+    weekends: false,
+    allow_vip: true,
+    allow_calendar: true,
+  },
 };
 
 const BADGE_COUNTS: BadgeCounts = {

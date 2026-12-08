@@ -1302,6 +1302,7 @@ export type NotificationSettings_Deserialize = {
 	tray_dot?: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour?: number,
+	quiet_hours?: QuietHours_Deserialize,
 };
 
 export type NotificationSettings_Serialize = {
@@ -1322,6 +1323,7 @@ export type NotificationSettings_Serialize = {
 	tray_dot: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour: number,
+	quiet_hours: QuietHours_Serialize,
 };
 
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
@@ -1498,6 +1500,33 @@ export type ProviderView_Deserialize = {
 export type ProviderView_Serialize = {
 	config: ProviderConfig_Serialize,
 	has_key: boolean,
+};
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours_Deserialize = {
+	enabled?: boolean,
+	/**  Minutes after local midnight; `from > to` spans midnight. */
+	from?: number,
+	to?: number,
+	/**  Saturday and Sunday are quiet all day. */
+	weekends?: boolean,
+	allow_vip?: boolean,
+	allow_calendar?: boolean,
+};
+
+/**  No system banners during these hours, except what the user lets through. */
+export type QuietHours_Serialize = {
+	enabled: boolean,
+	/**  Minutes after local midnight; `from > to` spans midnight. */
+	from: number,
+	to: number,
+	/**  Saturday and Sunday are quiet all day. */
+	weekends: boolean,
+	allow_vip: boolean,
+	allow_calendar: boolean,
 };
 
 export type ReadState = "unread" | "read" | "all";

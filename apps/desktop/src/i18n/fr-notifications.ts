@@ -93,4 +93,12 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "A coding agent is waiting for you": "Un agent de code t'attend",
   "It asks before acting.": "Il demande avant d'agir.",
   "A coding session has finished": "Une session de code est terminée",
+  "Quiet hours": "Heures calmes",
+  "No banners at these times; the notification center still receives everything.":
+    "Pas de bannières à ces heures ; le centre de notifications reçoit quand même tout.",
+  "Quiet from": "Calme à partir de",
+  "Quiet until": "Calme jusqu'à",
+  "All weekend": "Tout le week-end",
+  "Let VIP mail through": "Laisser passer les mails VIP",
+  "Let event reminders through": "Laisser passer les rappels d'événements",
 };

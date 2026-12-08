@@ -9,6 +9,7 @@ import {
   type KindRule,
   type NotificationKind,
   type NotificationSettings_Serialize as NotificationSettings,
+  type QuietHours_Serialize as QuietHours,
 } from "../bindings";
 import { t } from "../i18n";
 import { ready } from "./blocks";
@@ -100,6 +101,62 @@ const BADGE_STYLES: { value: BadgeStyle; label: string }[] = [
   { value: "dot", label: "Dot" },
   { value: "none", label: "None" },
 ];
+
+const toTime = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+const fromTime = (text: string): number | null => {
+  const [hours, minutes] = text.split(":").map(Number);
+  return hours === undefined || minutes === undefined || Number.isNaN(hours + minutes)
+    ? null
+    : hours * 60 + minutes;
+};
+
+function QuietHoursSettings(props: {
+  quiet: QuietHours;
+  onChange: (quiet: QuietHours) => void;
+}): JSX.Element {
+  const toggle = (key: "enabled" | "weekends" | "allow_vip" | "allow_calendar", label: string) => (
+    <label class="flex items-center gap-2">
+      <input
+        type="checkbox"
+        checked={props.quiet[key]}
+        disabled={key !== "enabled" && !props.quiet.enabled}
+        onChange={(event) => props.onChange({ ...props.quiet, [key]: event.currentTarget.checked })}
+        class="accent-[var(--accent)]"
+      />
+      {t(label)}
+    </label>
+  );
+  const time = (key: "from" | "to", label: string) => (
+    <input
+      type="time"
+      aria-label={t(label)}
+      value={toTime(props.quiet[key])}
+      disabled={!props.quiet.enabled}
+      onChange={(event) => {
+        const minutes = fromTime(event.currentTarget.value);
+        if (minutes !== null) props.onChange({ ...props.quiet, [key]: minutes });
+      }}
+      class="h-7 rounded-md border border-border bg-bg px-1.5 text-xs disabled:opacity-50"
+    />
+  );
+  return (
+    <div class="flex flex-col gap-2">
+      <h3 class="font-medium">{t("Quiet hours")}</h3>
+      <p class="text-xs text-muted">
+        {t("No banners at these times; the notification center still receives everything.")}
+      </p>
+      {toggle("enabled", "Quiet hours")}
+      <div class="flex items-center gap-2 text-xs">
+        {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
+      </div>
+      {toggle("weekends", "All weekend")}
+      {toggle("allow_vip", "Let VIP mail through")}
+      {toggle("allow_calendar", "Let event reminders through")}
+    </div>
+  );
+}
 
 function AddressList(props: {
   title: string;
@@ -298,6 +355,10 @@ export function NotificationSettingsPanel(): JSX.Element {
                 </div>
               )}
             </For>
+            <QuietHoursSettings
+              quiet={current().quiet_hours}
+              onChange={(quiet) => void save({ ...current(), quiet_hours: quiet })}
+            />
             <div class="flex flex-col gap-2">
               <h3 class="font-medium">{t("Badges")}</h3>
               <p class="text-xs text-muted">

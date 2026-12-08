@@ -1,9 +1,10 @@
 //! What notifies how: one rule per kind of notification, badges, and the people that matter.
 
-use orbit_core::Uuid;
+use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::{Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use time::Weekday;
 
 pub(crate) const SETTINGS_KEY: &str = "notifications";
 
@@ -168,6 +169,57 @@ pub struct BadgeStyles {
     pub bell: BadgeStyle,
 }
 
+/// No system banners during these hours, except what the user lets through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(default)]
+pub struct QuietHours {
+    pub enabled: bool,
+    /// Minutes after local midnight; `from > to` spans midnight.
+    pub from: u16,
+    pub to: u16,
+    /// Saturday and Sunday are quiet all day.
+    pub weekends: bool,
+    pub allow_vip: bool,
+    pub allow_calendar: bool,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        QuietHours {
+            enabled: false,
+            from: 20 * 60,
+            to: 8 * 60,
+            weekends: false,
+            allow_vip: true,
+            allow_calendar: true,
+        }
+    }
+}
+
+impl QuietHours {
+    fn is_quiet(&self, local: OffsetDateTime) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        if self.weekends && matches!(local.weekday(), Weekday::Saturday | Weekday::Sunday) {
+            return true;
+        }
+        let minute = u16::from(local.hour()) * 60 + u16::from(local.minute());
+        if self.from <= self.to {
+            (self.from..self.to).contains(&minute)
+        } else {
+            minute >= self.from || minute < self.to
+        }
+    }
+
+    /// Whether a banner of this kind waits, at this local time.
+    pub fn silences(&self, kind: NotificationKind, local: OffsetDateTime) -> bool {
+        self.is_quiet(local)
+            && !(self.allow_vip && kind == K::MailVip)
+            && !(self.allow_calendar && kind == K::CalendarReminder)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(default)]
 pub struct NotificationSettings {
@@ -188,6 +240,7 @@ pub struct NotificationSettings {
     pub tray_dot: bool,
     /// The local hour of the morning summary of tasks due today.
     pub summary_hour: u8,
+    pub quiet_hours: QuietHours,
 }
 
 impl Default for NotificationSettings {
@@ -207,6 +260,7 @@ impl Default for NotificationSettings {
             dock_badge: false,
             tray_dot: false,
             summary_hour: 9,
+            quiet_hours: QuietHours::default(),
         }
     }
 }
@@ -303,6 +357,33 @@ mod tests {
                 Value::String(kind.code().into())
             );
         }
+    }
+
+    #[test]
+    fn quiet_hours_span_midnight_and_let_chosen_kinds_through() {
+        let at = |text: &str| {
+            OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339).unwrap()
+        };
+        let mut quiet = QuietHours {
+            enabled: true,
+            ..QuietHours::default()
+        };
+        let tuesday_night = at("2026-12-08T22:30:00+01:00");
+        let tuesday_noon = at("2026-12-08T12:00:00+01:00");
+        let early = at("2026-12-09T07:59:00+01:00");
+        let saturday_noon = at("2026-12-12T12:00:00+01:00");
+        assert!(quiet.silences(K::MailDirect, tuesday_night));
+        assert!(quiet.silences(K::MailDirect, early));
+        assert!(!quiet.silences(K::MailDirect, tuesday_noon));
+        assert!(!quiet.silences(K::MailVip, tuesday_night));
+        assert!(!quiet.silences(K::CalendarReminder, tuesday_night));
+        assert!(!quiet.silences(K::MailDirect, saturday_noon));
+        quiet.weekends = true;
+        quiet.allow_vip = false;
+        assert!(quiet.silences(K::MailDirect, saturday_noon));
+        assert!(quiet.silences(K::MailVip, tuesday_night));
+        quiet.enabled = false;
+        assert!(!quiet.silences(K::MailDirect, tuesday_night));
     }
 
     #[test]
