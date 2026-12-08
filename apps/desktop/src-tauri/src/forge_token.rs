@@ -93,7 +93,7 @@ pub(crate) enum TokenError {
     Keychain(#[from] SecretError),
     #[error("Keychain unavailable.")]
     Encode(#[from] serde_json::Error),
-    #[error("GitLab sign-in expired: reconnect the account.")]
+    #[error("GitLab sign-in expired: click \"Reconnect\".")]
     Reconnect,
     #[error("Forge unreachable.")]
     Unreachable,

@@ -13,7 +13,7 @@ GitHub work accounts connect in one click with the device flow; GitLab accounts 
 - **Scope `api`**: comments, review replies, resolving threads and submitting reviews write through the API, and `read_api` cannot. GitLab has no narrower write scope for user-owned applications; the UI says so in one line.
 - **One keychain entry per account**: a personal access token stays a plain string; an OAuth account stores its access token, refresh token, expiry and client ID as one JSON value under the same key. One write saves a rotated pair atomically, and no database change is needed.
 - **One place reads the token** (`forge_token::current`), for sync and for actions. It refreshes when the token expires within five minutes, and a sync pass refused with 401 refreshes once and retries once. Refreshes take turns behind one lock and re-read the keychain first, so two callers never spend the same refresh token.
-- **Revoked**: when GitLab refuses the refresh token, Orbit forgets it, and the account shows "GitLab sign-in expired: reconnect the account." without asking GitLab again. A 429, a 5xx or a network failure keeps the pair for the next pass.
+- **Revoked**: when GitLab refuses the refresh token, Orbit forgets it, and the account shows "GitLab sign-in expired" with a one-click "Reconnect" (the device flow again) without asking GitLab again. A pair that came without a refresh token ends the same way at expiry. A 429, a 5xx or a network failure keeps the pair for the next pass.
 - **Headers**: OAuth tokens go in `Authorization: Bearer`; personal access tokens keep `PRIVATE-TOKEN`.
 
 ## Consequences

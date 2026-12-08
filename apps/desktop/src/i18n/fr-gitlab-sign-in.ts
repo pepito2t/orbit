@@ -6,8 +6,9 @@ export const FR_GITLAB_SIGN_IN: Readonly<Record<string, string>> = {
     "Orbit demande à GitLab la permission « api » : lecture et écriture via l'API, nécessaires pour commenter et relire. GitLab ne propose rien de plus restreint qui puisse écrire.",
   "Advanced: connect with a token (self-managed GitLab)":
     "Avancé : connecter avec un jeton (GitLab auto-hébergé)",
-  "GitLab sign-in expired: reconnect the account.":
-    "Connexion GitLab expirée : reconnecte le compte.",
+  'GitLab sign-in expired: click "Reconnect".':
+    "Connexion GitLab expirée : clique sur « Reconnecter ».",
+  Reconnect: "Reconnecter",
   "Access denied on GitLab.": "Accès refusé sur GitLab.",
   "GitLab unreachable: check your internet connection.":
     "GitLab injoignable : vérifie ta connexion internet.",
