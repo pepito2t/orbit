@@ -29,12 +29,14 @@ import {
   inInbox,
   reference,
 } from "./forges";
+import { openReview } from "./git";
 import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Keys of the forge inbox; listed in the help screen. */
 export const FORGE_KEYS = [
   { keys: ["o"], title: "Open in browser" },
+  { keys: ["r"], title: "Review the pull request" },
   { keys: ["t"], title: "Turn into a task" },
   { keys: ["]", "["], title: "Next / previous account" },
 ];
@@ -136,6 +138,7 @@ export function ForgeView(props: {
     const item = current();
     if (event.key === "o" && item) openExternal(item.url);
     else if (event.key === "t" && item) void itemToTask(item.block_id);
+    else if (event.key === "r" && item?.kind === "pull_request") openReview(item.block_id);
     else if (event.key === "]" || event.key === "[") {
       setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
     } else return;
@@ -239,6 +242,7 @@ export function ForgeView(props: {
             hints={[
               { keys: ["enter"], label: t("open") },
               { keys: ["o"], label: t("browser") },
+              { keys: ["r"], label: t("review") },
               { keys: ["t"], label: t("task") },
             ]}
           />
@@ -300,6 +304,15 @@ export function ForgeDetails(props: { item: ForgeItemView; gitlab: boolean }): J
         </ul>
       </Show>
       <div class="mt-auto flex flex-wrap gap-2">
+        <Show when={props.item.kind === "pull_request"}>
+          <button
+            type="button"
+            onClick={() => openReview(props.item.block_id)}
+            class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
+          >
+            {t("Review")} <Shortcut keys="r" />
+          </button>
+        </Show>
         <button
           type="button"
           onClick={() => openExternal(props.item.url)}

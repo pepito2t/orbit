@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use orbit_core::ports::LinkRepository;
 use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
-use orbit_forge::{item_id, ForgeError, ForgeItem, GitHub, GitLab, ItemKind};
+use orbit_forge::{
+    item_id, Change, ChangedFile, DiffLine, DiffRefs, DraftComment, ForgeError, ForgeItem, GitHub,
+    GitLab, ItemKind, PullReview, Review, ReviewThread, Side, Submitted, Verdict,
+};
 use orbit_store::forge::{ForgeAccount, ItemRecord, StoredItem};
 use orbit_store::{workspace, Store};
 use serde::{Deserialize, Serialize};
@@ -15,6 +18,7 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
+use crate::git::{diff_view, DiffView};
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 
@@ -71,6 +75,82 @@ impl Client {
             Client::GitLab(client) => client.refresh(kind, repo, number).await,
         }
     }
+
+    async fn review(&self, repo: &str, number: i64) -> Result<PullReview, ForgeError> {
+        match self {
+            Client::GitHub(client) => client.review(repo, number).await,
+            Client::GitLab(client) => client.review(repo, number).await,
+        }
+    }
+
+    async fn submit(
+        &self,
+        repo: &str,
+        number: i64,
+        review: &Review,
+    ) -> Result<Submitted, ForgeError> {
+        match self {
+            Client::GitHub(client) => client.submit(repo, number, review).await,
+            Client::GitLab(client) => client.submit(repo, number, review).await,
+        }
+    }
+
+    /// `thread` comes from the UI: checked to be what the forge hands out before it goes into
+    /// a URL (a comment number on GitHub, a hex discussion id on GitLab).
+    async fn reply(
+        &self,
+        repo: &str,
+        number: i64,
+        thread: &str,
+        body: &str,
+    ) -> Result<(), CommandError> {
+        let result = match self {
+            Client::GitHub(client) => {
+                let comment = thread
+                    .parse::<u64>()
+                    .map_err(|_| CommandError::invalid("Unknown thread."))?;
+                client.reply(repo, number, comment, body).await
+            }
+            Client::GitLab(client) => {
+                client
+                    .reply(repo, number, discussion_id(thread)?, body)
+                    .await
+            }
+        };
+        result.map_err(|error| forge_failure("reply", &error))
+    }
+
+    async fn resolve(
+        &self,
+        repo: &str,
+        number: i64,
+        thread: &str,
+        resolved: bool,
+    ) -> Result<(), CommandError> {
+        let result = match self {
+            // A GraphQL node id, sent as a variable.
+            Client::GitHub(client) => client.resolve(thread, resolved).await,
+            Client::GitLab(client) => {
+                client
+                    .resolve(repo, number, discussion_id(thread)?, resolved)
+                    .await
+            }
+        };
+        result.map_err(|error| forge_failure("resolve", &error))
+    }
+}
+
+fn discussion_id(thread: &str) -> Result<&str, CommandError> {
+    if !thread.is_empty() && thread.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Ok(thread)
+    } else {
+        Err(CommandError::invalid("Unknown thread."))
+    }
+}
+
+fn forge_failure(action: &str, error: &ForgeError) -> CommandError {
+    tracing::warn!(%error, action, "forge review call failed");
+    CommandError::invalid(describe(error))
 }
 
 fn kind_name(kind: ItemKind) -> &'static str {
@@ -113,6 +193,7 @@ fn describe(error: &ForgeError) -> String {
         ForgeError::InsecureUrl => "Non-https address refused.".into(),
         ForgeError::Network(_) => "Forge unreachable.".into(),
         ForgeError::Protocol(_) => "Unexpected response from the forge.".into(),
+        ForgeError::Rejected(reason) => format!("The forge refused: {reason}"),
     }
 }
 
@@ -607,20 +688,10 @@ pub async fn comment_on_forge_item(
     if text.trim().is_empty() {
         return Err(CommandError::invalid("The comment is empty."));
     }
-    let known = store
-        .forge()
-        .item(id)
-        .await?
-        .ok_or(CommandError::NotFound)?;
-    let account = store.forge().account(known.account_id).await?;
+    let (known, account, token) = item_account(&store, &secrets, id).await?;
     if account.kind != "github" {
         return Err(CommandError::invalid("GitLab comments are coming soon."));
     }
-    let token = secrets
-        .0
-        .get(&token_key(account.id))
-        .map_err(CommandError::internal)?
-        .ok_or_else(|| CommandError::invalid("Token not found: reconnect the account."))?;
     GitHub::new(&account.api, &token)
         .map_err(|error| CommandError::invalid(describe(&error)))?
         .comment(&known.item.repo, known.item.number, text.trim())
@@ -628,6 +699,334 @@ pub async fn comment_on_forge_item(
         .map_err(|error| CommandError::invalid(describe(&error)))?;
     kick();
     Ok(())
+}
+
+/// The item, its account and the account's token.
+async fn item_account(
+    store: &Store,
+    secrets: &MailSecrets,
+    id: Uuid,
+) -> Result<(StoredItem, ForgeAccount, String), CommandError> {
+    let known = store
+        .forge()
+        .item(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let account = store.forge().account(known.account_id).await?;
+    let token = secrets
+        .0
+        .get(&token_key(account.id))
+        .map_err(CommandError::internal)?
+        .ok_or_else(|| CommandError::invalid("Token not found: reconnect the account."))?;
+    Ok((known, account, token))
+}
+
+/// The pull request's client, once the block is known to be one.
+async fn pull_client(
+    store: &Store,
+    secrets: &MailSecrets,
+    id: Uuid,
+) -> Result<(Client, StoredItem), CommandError> {
+    let (known, account, token) = item_account(store, secrets, id).await?;
+    if known.item.kind != "pull_request" {
+        return Err(CommandError::invalid("Only pull requests are reviewed."));
+    }
+    let client = Client::new(&account.kind, &account.api, &token)
+        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    Ok((client, known))
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct ReviewFileView {
+    pub path: String,
+    pub old_path: Option<String>,
+    /// "added", "removed", "modified" or "renamed".
+    pub status: String,
+    pub additions: u32,
+    pub deletions: u32,
+    /// `None`: binary, or too large for the forge to send.
+    pub diff: Option<DiffView>,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct ReviewCommentView {
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct ReviewThreadView {
+    pub id: String,
+    pub reply_to: String,
+    pub path: String,
+    /// "old" or "new": the side of the diff `line` is on.
+    pub side: String,
+    /// `None`: outdated, the code it was about changed.
+    pub line: Option<u32>,
+    pub start_line: Option<u32>,
+    pub resolved: bool,
+    pub can_resolve: bool,
+    pub comments: Vec<ReviewCommentView>,
+}
+
+/// The commits the review is about; sent back on submit.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+pub struct ReviewRefs {
+    pub base: String,
+    pub start: String,
+    pub head: String,
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct PullReviewView {
+    pub refs: ReviewRefs,
+    pub files: Vec<ReviewFileView>,
+    pub threads: Vec<ReviewThreadView>,
+}
+
+/// A forge patch is hunks only: a file header makes it a diff the Git client's parser reads.
+fn patch_view(file: ChangedFile) -> ReviewFileView {
+    let diff = file.patch.as_deref().and_then(|patch| {
+        let text = format!("diff --git a/{0} b/{0}\n{patch}", file.path);
+        orbit_git::parse_diff(&text)
+            .into_iter()
+            .next()
+            .map(|parsed| {
+                diff_view(orbit_git::FileDiff {
+                    path: file.path.clone(),
+                    old_path: file.old_path.clone(),
+                    ..parsed
+                })
+            })
+    });
+    ReviewFileView {
+        path: file.path,
+        old_path: file.old_path,
+        status: file.status,
+        additions: file.additions,
+        deletions: file.deletions,
+        diff,
+    }
+}
+
+fn thread_view(thread: ReviewThread) -> ReviewThreadView {
+    ReviewThreadView {
+        id: thread.id,
+        reply_to: thread.reply_to,
+        path: thread.path,
+        side: match thread.side {
+            Side::Old => "old",
+            Side::New => "new",
+        }
+        .into(),
+        line: thread.line,
+        start_line: thread.start_line,
+        resolved: thread.resolved,
+        can_resolve: thread.can_resolve,
+        comments: thread
+            .comments
+            .into_iter()
+            .map(|comment| ReviewCommentView {
+                author: comment.author,
+                body: comment.body,
+                created_at: rfc3339(comment.created_at),
+            })
+            .collect(),
+    }
+}
+
+/// A pull request's changed files and inline threads, read live from its forge.
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_review(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+) -> Result<PullReviewView, CommandError> {
+    let (client, known) = pull_client(&store, &secrets, id).await?;
+    let review = client
+        .review(&known.item.repo, known.item.number)
+        .await
+        .map_err(|error| forge_failure("review", &error))?;
+    Ok(PullReviewView {
+        refs: ReviewRefs {
+            base: review.refs.base,
+            start: review.refs.start,
+            head: review.refs.head,
+        },
+        files: review.files.into_iter().map(patch_view).collect(),
+        threads: review.threads.into_iter().map(thread_view).collect(),
+    })
+}
+
+fn non_empty(text: &str) -> Result<&str, CommandError> {
+    match text.trim() {
+        "" => Err(CommandError::invalid("The comment is empty.")),
+        text => Ok(text),
+    }
+}
+
+/// Answers a review thread, on an explicit action only.
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_review_reply(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+    thread: String,
+    text: String,
+) -> Result<(), CommandError> {
+    let body = non_empty(&text)?;
+    let (client, known) = pull_client(&store, &secrets, id).await?;
+    client
+        .reply(&known.item.repo, known.item.number, &thread, body)
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_review_resolve(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+    thread: String,
+    resolved: bool,
+) -> Result<(), CommandError> {
+    let (client, known) = pull_client(&store, &secrets, id).await?;
+    client
+        .resolve(&known.item.repo, known.item.number, &thread, resolved)
+        .await
+}
+
+/// A diff line as the UI has it (a `LineView`).
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+pub struct LineInput {
+    /// "added", "removed" or "context".
+    pub kind: LineChange,
+    pub old_line: u32,
+    pub new_line: u32,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LineChange {
+    Added,
+    Removed,
+    Context,
+}
+
+impl From<LineInput> for DiffLine {
+    fn from(line: LineInput) -> Self {
+        DiffLine {
+            change: match line.kind {
+                LineChange::Added => Change::Added,
+                LineChange::Removed => Change::Removed,
+                LineChange::Context => Change::Context,
+            },
+            old: line.old_line,
+            new: line.new_line,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct DraftInput {
+    pub path: String,
+    pub old_path: Option<String>,
+    /// The first line of a range; none for a single line.
+    pub start: Option<LineInput>,
+    pub end: LineInput,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum VerdictInput {
+    Approve,
+    RequestChanges,
+    Comment,
+}
+
+#[derive(Debug, Deserialize, specta::Type)]
+pub struct ReviewInput {
+    pub verdict: VerdictInput,
+    pub body: String,
+    pub comments: Vec<DraftInput>,
+    pub refs: ReviewRefs,
+}
+
+/// How far a submission went: the first `sent` drafts are on the forge, even on an error.
+#[derive(Debug, Serialize, specta::Type)]
+pub struct SubmittedView {
+    pub sent: u32,
+    /// The summary went out: the UI clears it so a retry does not post it twice.
+    pub summary_sent: bool,
+    pub error: Option<String>,
+}
+
+fn review_of(input: ReviewInput) -> Result<Review, CommandError> {
+    let verdict = match input.verdict {
+        VerdictInput::Approve => Verdict::Approve,
+        VerdictInput::RequestChanges => Verdict::RequestChanges,
+        VerdictInput::Comment => Verdict::Comment,
+    };
+    let body = input.body.trim().to_owned();
+    if verdict == Verdict::RequestChanges && body.is_empty() {
+        return Err(CommandError::invalid("Say what should change."));
+    }
+    if verdict == Verdict::Comment && body.is_empty() && input.comments.is_empty() {
+        return Err(CommandError::invalid("The review is empty."));
+    }
+    let comments = input
+        .comments
+        .into_iter()
+        .map(|draft| {
+            Ok(DraftComment {
+                body: non_empty(&draft.body)?.to_owned(),
+                path: draft.path,
+                old_path: draft.old_path,
+                start: draft.start.map(Into::into),
+                end: draft.end.into(),
+            })
+        })
+        .collect::<Result<Vec<_>, CommandError>>()?;
+    Ok(Review {
+        verdict,
+        body,
+        comments,
+        refs: DiffRefs {
+            base: input.refs.base,
+            start: input.refs.start,
+            head: input.refs.head,
+        },
+    })
+}
+
+/// Sends the review and its draft comments, on an explicit action only.
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_review_submit(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+    review: ReviewInput,
+) -> Result<SubmittedView, CommandError> {
+    let review = review_of(review)?;
+    let (client, known) = pull_client(&store, &secrets, id).await?;
+    let submitted = client
+        .submit(&known.item.repo, known.item.number, &review)
+        .await
+        .map_err(|error| forge_failure("submit review", &error))?;
+    if let Some(error) = &submitted.error {
+        tracing::warn!(%error, sent = submitted.sent, "review partly sent");
+    }
+    kick();
+    Ok(SubmittedView {
+        sent: u32::try_from(submitted.sent).unwrap_or(u32::MAX),
+        summary_sent: submitted.summary_sent,
+        error: submitted.error.as_ref().map(describe),
+    })
 }
 
 /// A task linked to the issue or pull request.
@@ -895,6 +1294,90 @@ mod tests {
         );
         assert!(inbox_changes(&after, &after, Locale::En).is_empty());
         assert_eq!(merged_notice(&after[0], Locale::Fr).title, "Fusionnée");
+    }
+
+    #[test]
+    fn a_forge_patch_reads_as_a_diff_with_line_numbers() {
+        let file = patch_view(ChangedFile {
+            path: "src/new.rs".into(),
+            old_path: Some("src/old.rs".into()),
+            status: "renamed".into(),
+            additions: 2,
+            deletions: 1,
+            patch: Some(
+                "@@ -3,3 +3,4 @@ fn sync()\n a\n-b\n+c\n+d\n e\n\\ No newline at end of file"
+                    .into(),
+            ),
+        });
+        let diff = file.diff.unwrap();
+        assert_eq!(
+            (diff.path.as_str(), diff.old_path.as_deref()),
+            ("src/new.rs", Some("src/old.rs"))
+        );
+        let lines: Vec<(&str, u32, u32)> = diff.hunks[0]
+            .lines
+            .iter()
+            .map(|line| (line.kind.as_str(), line.old_line, line.new_line))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                ("context", 3, 3),
+                ("removed", 4, 4),
+                ("added", 5, 4),
+                ("added", 5, 5),
+                ("context", 5, 6),
+                ("no_newline", 6, 7),
+            ]
+        );
+        assert!(patch_view(ChangedFile {
+            patch: None,
+            ..file_stub()
+        })
+        .diff
+        .is_none());
+    }
+
+    fn file_stub() -> ChangedFile {
+        ChangedFile {
+            path: "logo.png".into(),
+            old_path: None,
+            status: "added".into(),
+            additions: 0,
+            deletions: 0,
+            patch: None,
+        }
+    }
+
+    #[test]
+    fn a_review_needs_something_to_say() {
+        let refs = ReviewRefs {
+            base: "b".into(),
+            start: "b".into(),
+            head: "h".into(),
+        };
+        let input = |verdict, body: &str, comments| ReviewInput {
+            verdict,
+            body: body.into(),
+            comments,
+            refs: refs.clone(),
+        };
+        assert!(review_of(input(VerdictInput::Approve, "", vec![])).is_ok());
+        assert!(review_of(input(VerdictInput::Comment, " ", vec![])).is_err());
+        assert!(review_of(input(VerdictInput::RequestChanges, "", vec![])).is_err());
+        let line = LineInput {
+            kind: LineChange::Added,
+            old_line: 4,
+            new_line: 5,
+        };
+        let blank = DraftInput {
+            path: "a.rs".into(),
+            old_path: None,
+            start: None,
+            end: line,
+            body: "  ".into(),
+        };
+        assert!(review_of(input(VerdictInput::Comment, "", vec![blank])).is_err());
     }
 
     #[test]

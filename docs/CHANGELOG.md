@@ -1,5 +1,19 @@
 # Changelog
 
+## Review pull requests in Forges
+
+Try it:
+
+1. In Forges, select a pull request in the inbox and press `r` (or "Review" in its details). The left column lists its files with `+` / `−` counts and comment counts; hide it with its button. `n` / `p` go to the next / previous file, `Esc` goes back to the inbox.
+2. `Enter` moves into the diff: `j` / `k` move by line, `J` / `K` by hunk. Existing threads show under their lines, with their comments. On a thread's line, `r` replies and `R` resolves or reopens it.
+3. `c` comments on the current line; `v` first, then `j` / `k`, comments on a range. `⌘↵` adds the comment to the review as pending (it stays on this device until sent); "Delete" removes it.
+4. `x` marks the file as viewed: it dims in the list, and a new push shows it again.
+5. `s` opens "Submit review": a summary, then Comment, Approve or Request changes. `⌘↵` sends the review with every pending comment.
+6. GitLab merge requests work the same. "Request changes" posts your comments and summary and withdraws your approval, as the form explains, since GitLab has no such state on every plan.
+7. A large pull request loads every file; a diff over 1500 lines stays folded until "Show the diff", and binary or oversized files offer the browser.
+
+Reviewing needs a token that can write: `repo` on GitHub, `api` on GitLab (a `read_api` token reads the review and says what is missing when sending). Viewed files and pending comments are not synced with the forge (ADR 0028).
+
 ## Notifications: per-kind rules, badges, reminders, quiet hours
 
 Try it:

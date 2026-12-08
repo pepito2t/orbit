@@ -5,6 +5,7 @@
 
 mod github;
 mod gitlab;
+mod review;
 
 use std::time::Duration;
 
@@ -14,6 +15,10 @@ use uuid::Uuid;
 
 pub use github::{contributors, GitHub};
 pub use gitlab::GitLab;
+pub use review::{
+    Change, ChangedFile, DiffLine, DiffRefs, DraftComment, PullReview, Review, ReviewThread, Side,
+    Submitted, ThreadComment, Verdict,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -32,6 +37,9 @@ pub enum ForgeError {
     Network(String),
     #[error("unexpected answer: {0}")]
     Protocol(String),
+    /// The forge understood but said no, with its reason (approving one's own pull request…).
+    #[error("refused: {0}")]
+    Rejected(String),
 }
 
 impl From<reqwest::Error> for ForgeError {
@@ -187,6 +195,72 @@ pub(crate) async fn check(response: reqwest::Response) -> Result<reqwest::Respon
     })
 }
 
+/// [`check`] for a write: a 403 means the token may read but not write, and a 422 comes with
+/// the forge's reason, worth showing as is.
+pub(crate) async fn check_write(
+    response: reqwest::Response,
+    scope: &str,
+) -> Result<reqwest::Response, ForgeError> {
+    if response.status().as_u16() == 422 {
+        let text = response.text().await.unwrap_or_default();
+        return Err(ForgeError::Rejected(refusal_reason(&text)));
+    }
+    match check(response).await {
+        Err(ForgeError::Protocol(code)) if code == "403" => {
+            Err(ForgeError::MissingScopes(scope.to_owned()))
+        }
+        other => other,
+    }
+}
+
+/// GitHub: `{"message": …, "errors": ["Can not approve your own pull request"]}`; GitLab:
+/// `{"message": …}` or `{"error": …}`.
+fn refusal_reason(text: &str) -> String {
+    let value: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    let detail = value
+        .get("errors")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|errors| errors.first())
+        .and_then(|first| first.as_str().or_else(|| first.get("message")?.as_str()));
+    let message = value
+        .get("message")
+        .or_else(|| value.get("error"))
+        .and_then(|message| match message {
+            serde_json::Value::String(text) => Some(text.clone()),
+            serde_json::Value::Null => None,
+            other => Some(other.to_string()),
+        });
+    detail
+        .map(str::to_owned)
+        .or(message)
+        .unwrap_or_else(|| "422".into())
+}
+
+/// Every page of a list, 100 at a time, until a short page (or the cap).
+pub(crate) async fn all_pages<T: serde::de::DeserializeOwned>(
+    request: impl Fn(u32) -> reqwest::RequestBuilder,
+) -> Result<Vec<T>, ForgeError> {
+    let mut all = Vec::new();
+    for page in 1..=review::MAX_PAGES {
+        let batch: Vec<T> = check(
+            request(page)
+                .query(&[("per_page", review::PER_PAGE), ("page", page)])
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let last = batch.len() < review::PER_PAGE as usize;
+        all.extend(batch);
+        if last {
+            break;
+        }
+    }
+    Ok(all)
+}
+
 pub(crate) fn parse_time(text: &str) -> Result<OffsetDateTime, ForgeError> {
     OffsetDateTime::parse(text, &time::format_description::well_known::Rfc3339)
         .map_err(|_| ForgeError::Protocol(format!("bad time {text}")))
@@ -208,6 +282,21 @@ mod tests {
             a,
             item_id("gitlab.com", "orbit/app", ItemKind::PullRequest, 12)
         );
+    }
+
+    #[test]
+    fn refusals_keep_the_forge_reason() {
+        assert_eq!(
+            refusal_reason(
+                r#"{"message":"Unprocessable Entity","errors":["Can not approve your own pull request"]}"#
+            ),
+            "Can not approve your own pull request"
+        );
+        assert_eq!(
+            refusal_reason(r#"{"message":{"note":["can't be blank"]}}"#),
+            r#"{"note":["can't be blank"]}"#
+        );
+        assert_eq!(refusal_reason("<html>"), "422");
     }
 
     #[test]

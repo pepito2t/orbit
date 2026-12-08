@@ -136,7 +136,7 @@ Status, priority, due date, a "Remind me" time and colored tags, as a list or a 
 
 ### Forges: Git, GitHub and GitLab
 
-One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal.
+One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. Review pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox).
 
 <p align="center">
   <picture>
@@ -151,6 +151,16 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-dark.webp">
     <img alt="Commit history with its branch graph, and branches, tags and stashes in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-light.webp">
+  </picture>
+</p>
+</details>
+
+<details>
+<summary>Pull request review</summary>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp">
+    <img alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp">
   </picture>
 </p>
 </details>
