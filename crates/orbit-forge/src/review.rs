@@ -171,13 +171,19 @@ fn gitlab_line_code(path: &str, line: DiffLine) -> String {
     )
 }
 
+/// GitLab wants `type` only on changed lines: `new` for added, `old` for removed.
 fn gitlab_range_end(path: &str, line: DiffLine) -> Value {
-    json!({
+    let mut end = json!({
         "line_code": gitlab_line_code(path, line),
-        "type": if line.change == Change::Added { "new" } else { "old" },
         "old_line": line.old_line(),
         "new_line": line.new_line(),
-    })
+    });
+    match line.change {
+        Change::Added => end["type"] = json!("new"),
+        Change::Removed => end["type"] = json!("old"),
+        Change::Context => {}
+    }
+    end
 }
 
 /// The `position` of a new GitLab diff thread: an added line has only its new number, a
@@ -315,7 +321,7 @@ mod tests {
         assert_eq!(
             position["line_range"],
             json!({
-                "start": { "line_code": format!("{path_sha}_10_12"), "type": "old", "old_line": 10, "new_line": 12 },
+                "start": { "line_code": format!("{path_sha}_10_12"), "old_line": 10, "new_line": 12 },
                 "end": { "line_code": format!("{path_sha}_12_14"), "type": "new", "old_line": null, "new_line": 14 },
             })
         );
