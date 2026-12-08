@@ -8,6 +8,7 @@ import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { createDeviceSignIn, DeviceCodePanel } from "./DeviceCode";
 import { errorMessage } from "./errors";
+import { GuideLauncher } from "./Guide";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -29,6 +30,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [checking, setChecking] = createSignal(false);
   const [clientReady] = createResource(() => commands.githubClientConfigured());
   const oneClick = (choice: ForgeKind | null) => choice === "github" && ready(clientReady) === true;
+  const tokenOnly = () => !clientReady.loading && ready(clientReady) !== true;
 
   const connected = () => {
     setKind(null);
@@ -51,15 +53,13 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     setToken("");
     setError(null);
     github.setError(null);
-    if (!oneClick(choice)) {
-      queueMicrotask(() => document.querySelector<HTMLInputElement>("#forge-token")?.focus());
-    }
+    if (oneClick(choice)) void github.run();
+    else queueMicrotask(() => document.querySelector<HTMLInputElement>("#forge-token")?.focus());
   };
 
-  const submit = async (event: SubmitEvent) => {
+  const submit = async (event: SubmitEvent, chosen: ForgeKind) => {
     event.preventDefault();
-    const chosen = kind();
-    if (!chosen || checking()) return;
+    if (checking()) return;
     setChecking(true);
     try {
       await commands.addForgeAccount({ kind: chosen, instance: instance(), token: token() });
@@ -82,9 +82,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     }
   };
 
-  const tokenForm = (chosen: ForgeKind): JSX.Element => (
+  const tokenForm = (chosen: ForgeKind, closable = true): JSX.Element => (
     <form
-      onSubmit={submit}
+      onSubmit={(event) => void submit(event, chosen)}
       aria-label={chosen === "github" ? t("Connect GitHub") : t("Connect GitLab")}
       class="flex flex-col gap-2 rounded-lg border border-border p-4"
     >
@@ -116,13 +116,15 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         </p>
       </Show>
       <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
-          onClick={() => setKind(null)}
-        >
-          {t("Cancel")}
-        </button>
+        <Show when={closable}>
+          <button
+            type="button"
+            class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+            onClick={() => setKind(null)}
+          >
+            {t("Cancel")}
+          </button>
+        </Show>
         <button
           type="submit"
           disabled={checking() || !token().trim()}
@@ -142,6 +144,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
 
   return (
     <section class="flex flex-col gap-3">
+      <Show when={props.only === "github" && tokenOnly()}>
+        <GuideLauncher id="github" firstTime={accounts().length === 0} />
+      </Show>
       <Show
         when={accounts().length > 0}
         fallback={<p class="text-muted">{t("No work account connected.")}</p>}
@@ -204,11 +209,6 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                 when={github.code()}
                 fallback={
                   <>
-                    <p class="text-xs text-muted">
-                      {t(
-                        "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.",
-                      )}
-                    </p>
                     <Show when={github.error()}>
                       <p role="alert" class="text-xs text-danger">
                         {github.error()}
@@ -238,12 +238,6 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                         )}
                       </button>
                     </div>
-                    <details class="text-sm">
-                      <summary class="cursor-pointer text-xs text-muted">
-                        {t("Advanced: connect with a token (GitHub Enterprise)")}
-                      </summary>
-                      <div class="mt-2">{tokenForm("github")}</div>
-                    </details>
                   </>
                 }
               >
@@ -252,6 +246,22 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
             </div>
           </Show>
         )}
+      </Show>
+      <Show when={props.only !== "gitlab" && oneClick("github")}>
+        <p class="text-xs text-muted">
+          {t(
+            "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.",
+          )}
+        </p>
+        <details class="text-sm">
+          <summary class="cursor-pointer text-xs text-muted">
+            {t("Advanced: connect with a token (GitHub Enterprise)")}
+          </summary>
+          <div class="mt-2 flex flex-col gap-3">
+            <GuideLauncher id="github" firstTime={accounts().length === 0} />
+            {tokenForm("github", false)}
+          </div>
+        </details>
       </Show>
       <p class="text-xs text-muted">
         {t(

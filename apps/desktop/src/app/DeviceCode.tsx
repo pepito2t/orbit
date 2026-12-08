@@ -44,6 +44,7 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
   };
 
   const run = async () => {
+    if (starting() || code()) return;
     setError(null);
     setCopied(false);
     setStarting(true);

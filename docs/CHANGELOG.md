@@ -2,7 +2,7 @@
 
 ## Forges: connect GitHub in one click
 
-Try it: Settings › Apps › GitHub, "+ GitHub account", then "Connect GitHub". The code is copied and github.com/login/device opens; paste it, approve, and the account appears. Orbit asks for the "repo" scope (full access to your repositories: GitHub offers nothing narrower to OAuth apps). A personal access token still works under "Advanced", for GitHub Enterprise; builds without a built-in client ID show the token field as before. When GitHub refuses a sign-in (Orbit account or work account), the message now names GitHub's reason, such as `device_flow_disabled`.
+Try it: Settings › Apps › GitHub, "+ GitHub account". The code is copied and github.com/login/device opens; paste it, approve, and the account appears. Orbit asks for the "repo" scope (full access to your repositories: GitHub offers nothing narrower to OAuth apps). A personal access token and its step-by-step guide move under "Advanced", for GitHub Enterprise; builds without a built-in client ID show the guide and the token field as before. When GitHub refuses a sign-in (Orbit account or work account), the message now names GitHub's reason, such as `device_flow_disabled`.
 
 ## Sync fixes
 
