@@ -6,6 +6,7 @@ import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { createDeviceSignIn, DeviceCodePanel } from "./DeviceCode";
 import { errorMessage } from "./errors";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
@@ -26,13 +27,33 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [token, setToken] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
+  const [clientReady] = createResource(() => commands.githubClientConfigured());
+  const oneClick = (choice: ForgeKind | null) => choice === "github" && ready(clientReady) === true;
+
+  const connected = () => {
+    setKind(null);
+    setToken("");
+    notifyDataChanged();
+    showSuccess(t("Account connected"));
+  };
+
+  const github = createDeviceSignIn({
+    start: commands.startForgeGithubSignIn,
+    finish: commands.finishForgeGithubSignIn,
+    cancel: commands.cancelForgeGithubSignIn,
+    onDone: connected,
+    failure: "GitHub sign-in failed.",
+  });
 
   const open = (choice: ForgeKind) => {
     setKind(choice);
     setInstance("");
     setToken("");
     setError(null);
-    queueMicrotask(() => document.querySelector<HTMLInputElement>("#forge-token")?.focus());
+    github.setError(null);
+    if (!oneClick(choice)) {
+      queueMicrotask(() => document.querySelector<HTMLInputElement>("#forge-token")?.focus());
+    }
   };
 
   const submit = async (event: SubmitEvent) => {
@@ -42,10 +63,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     setChecking(true);
     try {
       await commands.addForgeAccount({ kind: chosen, instance: instance(), token: token() });
-      setKind(null);
-      setToken("");
-      notifyDataChanged();
-      showSuccess(t("Account connected"));
+      connected();
     } catch (failure) {
       console.error("add_forge_account failed", failure);
       setError(errorMessage(failure, t("Token rejected.")));
@@ -63,6 +81,64 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       setError(t("Couldn't remove this account."));
     }
   };
+
+  const tokenForm = (chosen: ForgeKind): JSX.Element => (
+    <form
+      onSubmit={submit}
+      aria-label={chosen === "github" ? t("Connect GitHub") : t("Connect GitLab")}
+      class="flex flex-col gap-2 rounded-lg border border-border p-4"
+    >
+      <p class="text-xs text-muted">{t(HINTS[chosen])}</p>
+      <input
+        {...NO_TEXT_ASSIST}
+        aria-label={t("Instance")}
+        placeholder={
+          chosen === "github"
+            ? t("Empty for github.com, otherwise https://ghe.your-company.com")
+            : t("Empty for gitlab.com, otherwise https://git.your-domain.com")
+        }
+        value={instance()}
+        onInput={(event) => setInstance(event.currentTarget.value)}
+        class={field}
+      />
+      <input
+        id="forge-token"
+        type="password"
+        aria-label={t("Token")}
+        placeholder={t("Personal access token")}
+        value={token()}
+        onInput={(event) => setToken(event.currentTarget.value)}
+        class={field}
+      />
+      <Show when={error()}>
+        <p role="alert" class="text-xs text-danger">
+          {error()}
+        </p>
+      </Show>
+      <div class="flex justify-end gap-2">
+        <button
+          type="button"
+          class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+          onClick={() => setKind(null)}
+        >
+          {t("Cancel")}
+        </button>
+        <button
+          type="submit"
+          disabled={checking() || !token().trim()}
+          class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+        >
+          {checking() ? (
+            <>
+              <Spinner /> {t("Checking…")}
+            </>
+          ) : (
+            t("Connect")
+          )}
+        </button>
+      </div>
+    </form>
+  );
 
   return (
     <section class="flex flex-col gap-3">
@@ -122,61 +198,59 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       </div>
       <Show when={kind()}>
         {(chosen) => (
-          <form
-            onSubmit={submit}
-            aria-label={chosen() === "github" ? t("Connect GitHub") : t("Connect GitLab")}
-            class="flex flex-col gap-2 rounded-lg border border-border p-4"
-          >
-            <p class="text-xs text-muted">{t(HINTS[chosen()])}</p>
-            <input
-              {...NO_TEXT_ASSIST}
-              aria-label={t("Instance")}
-              placeholder={
-                chosen() === "github"
-                  ? t("Empty for github.com, otherwise https://ghe.your-company.com")
-                  : t("Empty for gitlab.com, otherwise https://git.your-domain.com")
-              }
-              value={instance()}
-              onInput={(event) => setInstance(event.currentTarget.value)}
-              class={field}
-            />
-            <input
-              id="forge-token"
-              type="password"
-              aria-label={t("Token")}
-              placeholder={t("Personal access token")}
-              value={token()}
-              onInput={(event) => setToken(event.currentTarget.value)}
-              class={field}
-            />
-            <Show when={error()}>
-              <p role="alert" class="text-xs text-danger">
-                {error()}
-              </p>
-            </Show>
-            <div class="flex justify-end gap-2">
-              <button
-                type="button"
-                class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
-                onClick={() => setKind(null)}
-              >
-                {t("Cancel")}
-              </button>
-              <button
-                type="submit"
-                disabled={checking() || !token().trim()}
-                class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
-              >
-                {checking() ? (
+          <Show when={oneClick(chosen())} fallback={tokenForm(chosen())}>
+            <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+              <Show
+                when={github.code()}
+                fallback={
                   <>
-                    <Spinner /> {t("Checking…")}
+                    <p class="text-xs text-muted">
+                      {t(
+                        "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.",
+                      )}
+                    </p>
+                    <Show when={github.error()}>
+                      <p role="alert" class="text-xs text-danger">
+                        {github.error()}
+                      </p>
+                    </Show>
+                    <div class="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+                        onClick={() => setKind(null)}
+                      >
+                        {t("Cancel")}
+                      </button>
+                      <button
+                        ref={(button) => queueMicrotask(() => button.focus())}
+                        type="button"
+                        disabled={github.starting()}
+                        onClick={() => void github.run()}
+                        class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+                      >
+                        {github.starting() ? (
+                          <>
+                            <Spinner /> {t("Opening GitHub…")}
+                          </>
+                        ) : (
+                          t("Connect GitHub")
+                        )}
+                      </button>
+                    </div>
+                    <details class="text-sm">
+                      <summary class="cursor-pointer text-xs text-muted">
+                        {t("Advanced: connect with a token (GitHub Enterprise)")}
+                      </summary>
+                      <div class="mt-2">{tokenForm("github")}</div>
+                    </details>
                   </>
-                ) : (
-                  t("Connect")
-                )}
-              </button>
+                }
+              >
+                {(code) => <DeviceCodePanel signIn={github} code={code()} />}
+              </Show>
             </div>
-          </form>
+          </Show>
         )}
       </Show>
       <p class="text-xs text-muted">

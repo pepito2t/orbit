@@ -7,8 +7,8 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Access denied on GitHub.": "Accès refusé sur GitHub.",
   "GitHub unreachable: check your internet connection.":
     "GitHub injoignable : vérifie ta connexion internet.",
-  'GitHub rejects this Client ID: check it and tick "Enable Device Flow" in the OAuth App.':
-    "GitHub refuse ce Client ID : vérifie-le et coche « Enable Device Flow » dans l'OAuth App.",
+  "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App.":
+    "GitHub a refusé la connexion : vérifie le Client ID et que Device Flow est activé dans l'OAuth App.",
   "Enter the GitHub Client ID first.": "Renseigne d'abord le Client ID GitHub.",
   "GitHub Client ID missing.": "Client ID GitHub manquant.",
   "No sign-in in progress.": "Aucune connexion en cours.",
