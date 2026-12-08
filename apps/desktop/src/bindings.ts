@@ -260,6 +260,15 @@ export const commands = {
 	startForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_forge_github_sign_in", undefined, options),
 	finishForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("finish_forge_github_sign_in", undefined, options),
 	cancelForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_github_sign_in", undefined, options),
+	/**  Whether this build has Orbit's gitlab.com application, for the one-click sign-in. */
+	gitlabClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("gitlab_client_configured", undefined, options),
+	/**
+	 *  Asks gitlab.com for a code with the "api" scope, opens its device page, and returns the
+	 *  code to show.
+	 */
+	startForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_forge_gitlab_sign_in", undefined, options),
+	finishForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("finish_forge_gitlab_sign_in", undefined, options),
+	cancelForgeGitlabSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_gitlab_sign_in", undefined, options),
 	removeForgeAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_forge_account", { id }, options),
 	forgeInbox: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_inbox", { account }, options),
 	/**  Details of an issue or pull request block (for its page), if this device knows them. */

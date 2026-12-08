@@ -27,7 +27,7 @@ export interface DeviceSignIn {
   copy: (text: string) => Promise<void>;
 }
 
-/** GitHub's device flow: show the code (copied right away), then wait for approval. */
+/** A forge's device flow: show the code (copied right away), then wait for approval. */
 export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn {
   const [code, setCode] = createSignal<DeviceCodeView | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -57,7 +57,7 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
       setCode(null);
       steps.onDone(result);
     } catch (failure) {
-      console.error("GitHub sign-in failed", failure);
+      console.error("device sign-in failed", failure);
       setError(errorMessage(failure, t(steps.failure)));
       setCode(null);
       setStarting(false);
@@ -73,17 +73,18 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
   return { code, copied, starting, error, setError, run, cancel, copy };
 }
 
-/** The code to enter on github.com, while Orbit waits for the approval. */
+/** The code to enter on the forge's page, while Orbit waits for the approval. */
 export function DeviceCodePanel(props: {
   signIn: DeviceSignIn;
   code: DeviceCodeView;
+  forge: "GitHub" | "GitLab";
 }): JSX.Element {
   return (
     <div class="flex w-full flex-col items-center gap-4 text-center">
-      <p class="text-sm text-muted">{t("On GitHub, enter this code:")}</p>
+      <p class="text-sm text-muted">{t("On {forge}, enter this code:", { forge: props.forge })}</p>
       <div class="flex items-center gap-2">
         <output
-          aria-label={t("GitHub code")}
+          aria-label={t("{forge} code", { forge: props.forge })}
           class="rounded-lg border border-border bg-elev-1 px-4 py-2 font-mono text-2xl tracking-widest"
         >
           {props.code.user_code}
@@ -99,14 +100,16 @@ export function DeviceCodePanel(props: {
       </div>
       <Show when={props.signIn.copied()}>
         <p class="text-sm text-accent">
-          {t("Code copied — paste it on the GitHub page that just opened.")}
+          {t("Code copied — paste it on the {forge} page that just opened.", {
+            forge: props.forge,
+          })}
         </p>
       </Show>
       <p class="text-xs text-muted">
         {t("The page {url} opened in your browser.", { url: props.code.verification_uri })}
       </p>
       <p class="text-sm" aria-live="polite">
-        {t("Waiting for you to approve on GitHub…")}
+        {t("Waiting for you to approve on {forge}…", { forge: props.forge })}
       </p>
       <button type="button" class={secondary} onClick={() => void props.signIn.cancel()}>
         {t("Cancel")}

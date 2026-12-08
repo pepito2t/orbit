@@ -100,4 +100,96 @@ describe("ForgeAccounts", () => {
       expect(calls).toEqual([{ input: { kind: "github", instance: "", token: "ghp_x" } }]),
     );
   });
+
+  it("connects gitlab.com in one click and keeps the token form for self-managed instances", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const thomas: ForgeAccountView_Serialize = {
+      ...camille,
+      id: "f2",
+      kind: "gitlab",
+      host: "gitlab.com",
+      login: "thomas",
+    };
+    const accounts: ForgeAccountView_Serialize[] = [];
+    const added: unknown[] = [];
+    let approve: (() => void) | undefined;
+    mockIPC((command, args) => {
+      if (command === "forge_accounts") return [...accounts];
+      if (command === "gitlab_client_configured") return true;
+      if (command === "start_forge_gitlab_sign_in") {
+        return { user_code: "0A44L90H", verification_uri: "https://gitlab.com/oauth/device" };
+      }
+      if (command === "finish_forge_gitlab_sign_in") {
+        return new Promise((resolve) => {
+          approve = () => {
+            accounts.push(thomas);
+            resolve(thomas);
+          };
+        });
+      }
+      if (command === "add_forge_account") {
+        added.push(args);
+        return thomas;
+      }
+      return null;
+    });
+    render(() => <ForgeAccounts only="gitlab" />);
+
+    expect(await screen.findByText(/the “api” scope/)).toBeTruthy();
+    expect(screen.getByText("Advanced: connect with a token (self-managed GitLab)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    expect((await screen.findByLabelText("GitLab code")).textContent).toBe("0A44L90H");
+    expect(screen.getByText("Waiting for you to approve on GitLab…")).toBeTruthy();
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("0A44L90H"));
+    await waitFor(() => expect(approve).toBeDefined());
+    approve?.();
+    expect(await screen.findByText("thomas")).toBeTruthy();
+    expect(screen.queryByLabelText("GitLab code")).toBeNull();
+
+    const token = screen.getByLabelText("Token");
+    expect(token.closest("details")).toBeTruthy();
+    fireEvent.input(screen.getByLabelText("Instance"), {
+      target: { value: "https://git.example.ch" },
+    });
+    fireEvent.input(token, { target: { value: "glpat-x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() =>
+      expect(added).toEqual([
+        { input: { kind: "gitlab", instance: "https://git.example.ch", token: "glpat-x" } },
+      ]),
+    );
+  });
+
+  it("says why GitLab refused, with a retry", async () => {
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [];
+      if (command === "gitlab_client_configured") return true;
+      if (command === "start_forge_gitlab_sign_in") {
+        throw { kind: "Invalid", message: "GitLab refused the sign-in. (invalid_client)" };
+      }
+      return null;
+    });
+    render(() => <ForgeAccounts only="gitlab" />);
+    await screen.findByText(/the “api” scope/);
+    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("(invalid_client)");
+    expect(screen.getByRole("button", { name: "Connect GitLab" })).toBeTruthy();
+  });
+
+  it("asks for a GitLab token when no GitLab application is built in", async () => {
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [];
+      if (command === "gitlab_client_configured") return false;
+      return null;
+    });
+    render(() => <ForgeAccounts only="gitlab" />);
+    const guide = await screen.findByText("First time connecting? Follow the guide");
+    expect(guide.closest("details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    const token = await screen.findByLabelText("Token");
+    await waitFor(() => expect(document.activeElement).toBe(token));
+    expect(screen.queryByText(/the “api” scope/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect GitLab" })).toBeNull();
+  });
 });

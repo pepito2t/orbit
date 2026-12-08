@@ -6,7 +6,7 @@ import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
-import { createDeviceSignIn, DeviceCodePanel } from "./DeviceCode";
+import { createDeviceSignIn, DeviceCodePanel, type DeviceSignIn } from "./DeviceCode";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 import { showSuccess } from "./state";
@@ -18,6 +18,31 @@ const HINTS: Record<ForgeKind, string> = {
   gitlab: "Token: Preferences → Access tokens, with “read_api” (or “api” to comment).",
 };
 
+/** The one-click sign-in, for github.com and gitlab.com. */
+const ONE_CLICK: Record<
+  ForgeKind,
+  { name: "GitHub" | "GitLab"; opening: string; connect: string; scope: string; advanced: string }
+> = {
+  github: {
+    name: "GitHub",
+    opening: "Opening GitHub…",
+    connect: "Connect GitHub",
+    scope:
+      "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.",
+    advanced: "Advanced: connect with a token (GitHub Enterprise)",
+  },
+  gitlab: {
+    name: "GitLab",
+    opening: "Opening GitLab…",
+    connect: "Connect GitLab",
+    scope:
+      "Orbit asks GitLab for the “api” scope: read and write access to the API, needed to comment and review. GitLab offers nothing narrower that can write.",
+    advanced: "Advanced: connect with a token (self-managed GitLab)",
+  },
+};
+
+const KINDS: ForgeKind[] = ["github", "gitlab"];
+
 /** GitHub and GitLab accounts, several of each. Tokens go to the system keychain. */
 export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [all] = createResource(dataVersion, () => commands.forgeAccounts());
@@ -28,9 +53,14 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const [token, setToken] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
-  const [clientReady] = createResource(() => commands.githubClientConfigured());
-  const oneClick = (choice: ForgeKind | null) => choice === "github" && ready(clientReady) === true;
-  const tokenOnly = () => !clientReady.loading && ready(clientReady) !== true;
+  const [githubReady] = createResource(() => commands.githubClientConfigured());
+  const [gitlabReady] = createResource(() => commands.gitlabClientConfigured());
+  const clientReady = (choice: ForgeKind) => (choice === "github" ? githubReady : gitlabReady);
+  const oneClick = (choice: ForgeKind | null) =>
+    choice !== null && ready(clientReady(choice)) === true;
+  const tokenOnly = (choice: ForgeKind) =>
+    !clientReady(choice).loading && ready(clientReady(choice)) !== true;
+  const shown = () => KINDS.filter((choice) => !props.only || props.only === choice);
 
   const connected = () => {
     setKind(null);
@@ -39,21 +69,30 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     showSuccess(t("Account connected"));
   };
 
-  const github = createDeviceSignIn({
-    start: commands.startForgeGithubSignIn,
-    finish: commands.finishForgeGithubSignIn,
-    cancel: commands.cancelForgeGithubSignIn,
-    onDone: connected,
-    failure: "GitHub sign-in failed.",
-  });
+  const signIns: Record<ForgeKind, DeviceSignIn> = {
+    github: createDeviceSignIn({
+      start: commands.startForgeGithubSignIn,
+      finish: commands.finishForgeGithubSignIn,
+      cancel: commands.cancelForgeGithubSignIn,
+      onDone: connected,
+      failure: "GitHub sign-in failed.",
+    }),
+    gitlab: createDeviceSignIn({
+      start: commands.startForgeGitlabSignIn,
+      finish: commands.finishForgeGitlabSignIn,
+      cancel: commands.cancelForgeGitlabSignIn,
+      onDone: connected,
+      failure: "GitLab sign-in failed.",
+    }),
+  };
 
   const open = (choice: ForgeKind) => {
     setKind(choice);
     setInstance("");
     setToken("");
     setError(null);
-    github.setError(null);
-    if (oneClick(choice)) void github.run();
+    signIns[choice].setError(null);
+    if (oneClick(choice)) void signIns[choice].run();
     else queueMicrotask(() => document.querySelector<HTMLInputElement>("#forge-token")?.focus());
   };
 
@@ -144,8 +183,8 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
 
   return (
     <section class="flex flex-col gap-3">
-      <Show when={props.only === "github" && tokenOnly()}>
-        <GuideLauncher id="github" firstTime={accounts().length === 0} />
+      <Show when={props.only && tokenOnly(props.only) ? props.only : null}>
+        {(only) => <GuideLauncher id={only()} firstTime={accounts().length === 0} />}
       </Show>
       <Show
         when={accounts().length > 0}
@@ -206,12 +245,12 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
           <Show when={oneClick(chosen())} fallback={tokenForm(chosen())}>
             <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
               <Show
-                when={github.code()}
+                when={signIns[chosen()].code()}
                 fallback={
                   <>
-                    <Show when={github.error()}>
+                    <Show when={signIns[chosen()].error()}>
                       <p role="alert" class="text-xs text-danger">
-                        {github.error()}
+                        {signIns[chosen()].error()}
                       </p>
                     </Show>
                     <div class="flex justify-end gap-2">
@@ -225,44 +264,50 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                       <button
                         ref={(button) => queueMicrotask(() => button.focus())}
                         type="button"
-                        disabled={github.starting()}
-                        onClick={() => void github.run()}
+                        disabled={signIns[chosen()].starting()}
+                        onClick={() => void signIns[chosen()].run()}
                         class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
                       >
-                        {github.starting() ? (
+                        {signIns[chosen()].starting() ? (
                           <>
-                            <Spinner /> {t("Opening GitHub…")}
+                            <Spinner /> {t(ONE_CLICK[chosen()].opening)}
                           </>
                         ) : (
-                          t("Connect GitHub")
+                          t(ONE_CLICK[chosen()].connect)
                         )}
                       </button>
                     </div>
                   </>
                 }
               >
-                {(code) => <DeviceCodePanel signIn={github} code={code()} />}
+                {(code) => (
+                  <DeviceCodePanel
+                    signIn={signIns[chosen()]}
+                    code={code()}
+                    forge={ONE_CLICK[chosen()].name}
+                  />
+                )}
               </Show>
             </div>
           </Show>
         )}
       </Show>
-      <Show when={props.only !== "gitlab" && oneClick("github")}>
-        <p class="text-xs text-muted">
-          {t(
-            "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.",
-          )}
-        </p>
-        <details class="text-sm">
-          <summary class="cursor-pointer text-xs text-muted">
-            {t("Advanced: connect with a token (GitHub Enterprise)")}
-          </summary>
-          <div class="mt-2 flex flex-col gap-3">
-            <GuideLauncher id="github" firstTime={accounts().length === 0} />
-            {tokenForm("github", false)}
-          </div>
-        </details>
-      </Show>
+      <For each={shown().filter(oneClick)}>
+        {(choice) => (
+          <>
+            <p class="text-xs text-muted">{t(ONE_CLICK[choice].scope)}</p>
+            <details class="text-sm">
+              <summary class="cursor-pointer text-xs text-muted">
+                {t(ONE_CLICK[choice].advanced)}
+              </summary>
+              <div class="mt-2 flex flex-col gap-3">
+                <GuideLauncher id={choice} firstTime={accounts().length === 0} />
+                {tokenForm(choice, false)}
+              </div>
+            </details>
+          </>
+        )}
+      </For>
       <p class="text-xs text-muted">
         {t(
           "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.",

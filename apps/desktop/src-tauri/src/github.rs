@@ -1,5 +1,6 @@
-//! GitHub sign-in with the device flow: Orbit shows a short code, the user enters it on
-//! github.com, and Orbit polls until GitHub hands over a token. No secret ships in the app.
+//! Sign-in with the OAuth device flow (GitHub, and gitlab.com work accounts): Orbit shows a
+//! short code, the user enters it on the forge, and Orbit polls until it hands over a token.
+//! No secret ships in the app.
 
 use std::time::Duration;
 
@@ -10,6 +11,8 @@ use tokio::sync::Notify;
 pub const ACCOUNT_SCOPES: &str = "read:user user:email";
 /// Work accounts: private repos, comments and reviews. OAuth apps get nothing narrower.
 pub const REPO_SCOPES: &str = "repo";
+/// gitlab.com work accounts: comments and reviews need write access, and only "api" has it.
+pub const GITLAB_SCOPES: &str = "api";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -27,6 +30,14 @@ impl Endpoints {
             api: "https://api.github.com".into(),
         }
     }
+
+    pub fn gitlab() -> Self {
+        Endpoints {
+            device_code: "https://gitlab.com/oauth/authorize_device".into(),
+            token: "https://gitlab.com/oauth/token".into(),
+            api: "https://gitlab.com/api/v4".into(),
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -35,14 +46,14 @@ pub enum GitHubError {
     Cancelled,
     #[error("the code expired")]
     Expired,
-    #[error("access denied on GitHub")]
+    #[error("access denied")]
     Denied,
-    /// GitHub's `error` code (e.g. `device_flow_disabled`), or the HTTP status without one.
-    #[error("refused by GitHub: {0}")]
+    /// The forge's `error` code (e.g. `device_flow_disabled`), or the HTTP status without one.
+    #[error("refused: {0}")]
     Refused(String),
     #[error("network error: {0}")]
     Network(String),
-    #[error("unexpected answer from GitHub: {0}")]
+    #[error("unexpected answer: {0}")]
     Protocol(String),
 }
 
@@ -52,7 +63,7 @@ impl From<reqwest::Error> for GitHubError {
     }
 }
 
-/// What the user needs to finish on github.com. `device_code` stays on this side.
+/// What the user needs to finish on the forge. `device_code` stays on this side.
 #[derive(Clone, Deserialize)]
 pub struct DeviceCode {
     pub device_code: String,
@@ -112,20 +123,31 @@ pub async fn request_code(
     serde_json::from_str(&body).map_err(|error| GitHubError::Protocol(error.to_string()))
 }
 
+/// What the token endpoint hands over. GitHub's tokens don't expire; GitLab's do, with a
+/// refresh token for the next pair.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Granted {
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub expires_in: Option<u64>,
+}
+
 #[derive(Deserialize)]
 struct TokenAnswer {
     access_token: Option<String>,
+    refresh_token: Option<String>,
+    expires_in: Option<u64>,
     error: Option<String>,
     interval: Option<u64>,
 }
 
-/// Waits for the user to approve on github.com, at the pace GitHub asks for.
+/// Waits for the user to approve on the forge, at the pace it asks for.
 pub async fn poll_token(
     endpoints: &Endpoints,
     client_id: &str,
     code: &DeviceCode,
     cancel: &Notify,
-) -> Result<String, GitHubError> {
+) -> Result<Granted, GitHubError> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(code.expires_in);
     let mut interval = Duration::from_secs(code.interval);
     loop {
@@ -150,7 +172,13 @@ pub async fn poll_token(
             .await
             .map_err(|error| GitHubError::Protocol(error.to_string()))?;
         match (answer.access_token, answer.error.as_deref()) {
-            (Some(token), _) => return Ok(token),
+            (Some(access_token), _) => {
+                return Ok(Granted {
+                    access_token,
+                    refresh_token: answer.refresh_token,
+                    expires_in: answer.expires_in,
+                })
+            }
             (None, Some("authorization_pending")) => {}
             (None, Some("slow_down")) => {
                 interval = Duration::from_secs(answer.interval.unwrap_or(interval.as_secs() + 5));
@@ -161,6 +189,34 @@ pub async fn poll_token(
             (None, None) => return Err(GitHubError::Protocol("no token".into())),
         }
     }
+}
+
+/// Trades a refresh token for a new pair; the old one stops working. A forge `error` (e.g.
+/// `invalid_grant`, revoked) is `Refused`; anything else is worth another try later.
+pub async fn refresh_token(
+    token_url: &str,
+    client_id: &str,
+    refresh_token: &str,
+) -> Result<Granted, GitHubError> {
+    let response = http()?
+        .post(token_url)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .form(&[
+            ("client_id", client_id),
+            ("refresh_token", refresh_token),
+            ("grant_type", "refresh_token"),
+        ])
+        .send()
+        .await?;
+    let status = response.status();
+    let body = response.text().await?;
+    if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
+        return Err(GitHubError::Refused(refusal.error));
+    }
+    if !status.is_success() {
+        return Err(GitHubError::Network(format!("HTTP {status}")));
+    }
+    serde_json::from_str(&body).map_err(|error| GitHubError::Protocol(error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -299,7 +355,8 @@ mod tests {
         assert_eq!(code.user_code, "WDJB-MJHT");
         let token = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new())
             .await
-            .unwrap();
+            .unwrap()
+            .access_token;
         assert_eq!(token, "gho_x");
         let user = fetch_user(&endpoints(&base), &token).await.unwrap();
         assert_eq!(

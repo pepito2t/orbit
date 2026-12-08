@@ -417,13 +417,13 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Welcome to Orbit": "Bienvenue dans Orbit",
   "Mail, docs, tasks and search in one place. Create your Orbit account to get started.":
     "Mail, docs, tâches et recherche au même endroit. Crée ton compte Orbit pour commencer.",
-  "On GitHub, enter this code:": "Sur GitHub, entre ce code :",
-  "GitHub code": "Code GitHub",
+  "On {forge}, enter this code:": "Sur {forge}, entre ce code :",
+  "{forge} code": "Code {forge}",
   "Copy code": "Copier le code",
   Copied: "Copié",
   Copy: "Copier",
   "The page {url} opened in your browser.": "La page {url} s'est ouverte dans ton navigateur.",
-  "Waiting for you to approve on GitHub…": "En attente de ta validation sur GitHub…",
+  "Waiting for you to approve on {forge}…": "En attente de ta validation sur {forge}…",
   "Opening GitHub…": "Ouverture de GitHub…",
   "Continue with GitHub": "Continuer avec GitHub",
   "GitHub is only used to identify you. Your repos, issues and PRs are linked separately afterwards, in Settings › Apps, with the GitHub account of your choice.":
@@ -479,8 +479,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Orbit can't reach it, or most of its files are gone. Your docs are safe and nothing is archived; Orbit keeps looking for it.":
     "Orbit ne l'atteint pas, ou la plupart de ses fichiers ont disparu. Tes docs sont en sécurité et rien n'est archivé ; Orbit continue de le chercher.",
   "Couldn't reach the notes folder.": "Impossible d'atteindre le dossier de notes.",
-  "Code copied — paste it on the GitHub page that just opened.":
-    "Code copié : colle-le sur la page GitHub qui vient de s'ouvrir.",
+  "Code copied — paste it on the {forge} page that just opened.":
+    "Code copié : colle-le sur la page {forge} qui vient de s'ouvrir.",
   "Copy {field}": "Copier {field}",
   "Application name": "Nom de l'application",
   "Homepage URL": "URL de la page d'accueil",
