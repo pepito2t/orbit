@@ -899,7 +899,10 @@ mod tests {
         let hours = |at| offset_in("Europe/Zurich", at).map(|offset| offset.whole_hours());
         assert_eq!(hours(datetime!(2027-03-27 12:00 UTC)), Some(1));
         assert_eq!(hours(datetime!(2027-03-28 12:00 UTC)), Some(2));
-        assert_eq!(offset_in("Mars/Olympus", datetime!(2027-03-28 12:00 UTC)), None);
+        assert_eq!(
+            offset_in("Mars/Olympus", datetime!(2027-03-28 12:00 UTC)),
+            None
+        );
     }
 
     #[test]
