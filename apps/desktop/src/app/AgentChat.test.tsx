@@ -103,4 +103,27 @@ describe("AgentChat", () => {
     expect(describeCall("append_to_doc", '{"id":"x"}', "Plan")).toBe("Add text to “Plan”");
     expect(describeCall("update_task", '{"id":"x"}', null)).toBe("Update a task");
   });
+
+  it("answers again or branches from an answer once the agent is done", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((command, args) => {
+      if (command === "agent_chat")
+        return { ...view, running: false, pending: [], orchestrator: null };
+      if (command === "agent_skills") return [];
+      if (command === "regenerate_agent_message" || command === "branch_agent_chat") {
+        calls.push([command, args]);
+        return command === "branch_agent_chat" ? "c2" : null;
+      }
+      return null;
+    });
+    let opened: string | null = null;
+    render(() => <AgentChat id="c1" onOpenChat={(id) => (opened = id)} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Branch from here" }));
+    await waitFor(() => expect(opened).toBe("c2"));
+    expect(calls).toEqual([
+      ["regenerate_agent_message", { chatId: "c1" }],
+      ["branch_agent_chat", { chatId: "c1", at: 1 }],
+    ]);
+  });
 });

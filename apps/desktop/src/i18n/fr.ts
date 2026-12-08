@@ -1,6 +1,7 @@
 import { FR_A } from "./fr-a";
 import { FR_B } from "./fr-b";
+import { FR_CODE } from "./fr-code";
 import { FR_RUST } from "./fr-rust";
 
 /** French texts, keyed by the English text they translate. */
-export const FR: Readonly<Record<string, string>> = { ...FR_RUST, ...FR_B, ...FR_A };
+export const FR: Readonly<Record<string, string>> = { ...FR_RUST, ...FR_CODE, ...FR_B, ...FR_A };
