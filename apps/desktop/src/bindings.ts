@@ -227,6 +227,12 @@ export const commands = {
 	eventSeries: (calendar: string, id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize>("event_series", { calendar, id }, options),
 	/**  Answers an invitation: "accepted", "tentative" or "declined". */
 	respondEvent: (calendar: string, id: string, response: string, scope: EventScope, options?: InvokeOptions) => __TAURI_INVOKE<null>("respond_event", { calendar, id, response, scope }, options),
+	/**  One event (an occurrence, for a recurring one) by its id; `None` once it is gone. */
+	calendarEvent: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize | null>("calendar_event", { id }, options),
+	/**  The event's notes, if it has some. */
+	meetingNote: (eventId: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("meeting_note", { eventId }, options),
+	/**  The event's notes, made from `title` and `markdown` when it has none yet. */
+	createMeetingNote: (eventId: string, title: string, markdown: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("create_meeting_note", { eventId, title, markdown }, options),
 	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),
 	/**  Checks the token (and its permissions) before saving anything. */
 	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
@@ -296,6 +302,7 @@ export const commands = {
 	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize | null>("join_meeting", { url }, options),
 	meetingSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MeetingSettings>("meeting_settings", undefined, options),
 	setMeetingsInOrbit: (inOrbit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meetings_in_orbit", { inOrbit }, options),
+	setMeetingNotes: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meeting_notes", { enabled }, options),
 };
 
 /* Types */
@@ -1376,10 +1383,14 @@ export type MailboxUnread = {
 	unread: number,
 };
 
-/**  Where Google Meet links open. `supported` is false where webviews can't use the camera. */
+/**
+ *  Where Google Meet links open. `supported` is false where webviews can't use the camera.
+ *  `notes`: joining a meeting opens its notes.
+ */
 export type MeetingSettings = {
 	in_orbit: boolean,
 	supported: boolean,
+	notes: boolean,
 };
 
 export type MentionInput = {
@@ -1434,6 +1445,8 @@ export type NoticeData_Deserialize = {
 	/**  The agent chat or coding session to open. */
 	chat?: string | null,
 	session?: string | null,
+	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
+	event?: string | null,
 };
 
 /**  What the actions of a notification need beyond its block. */
@@ -1445,6 +1458,8 @@ export type NoticeData_Serialize = {
 	/**  The agent chat or coding session to open. */
 	chat: string | null,
 	session: string | null,
+	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
+	event: string | null,
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */

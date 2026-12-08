@@ -145,6 +145,8 @@ pub struct NoticeData {
     /// The agent chat or coding session to open.
     pub chat: Option<String>,
     pub session: Option<String>,
+    /// The calendar event (the occurrence, for a recurring one), for its meeting notes.
+    pub event: Option<String>,
 }
 
 /// A notification about to be made.

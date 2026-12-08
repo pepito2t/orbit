@@ -1,5 +1,16 @@
 # Changelog
 
+## Meeting notes
+
+Try it:
+
+1. Join a meeting (Join in the event details, a reminder toast or the notification center): Meet opens as before, and a doc "Standup — 2026-12-09" opens in a split beside it, ready to type in. It lists when, the attendees and the event's links, then empty "Notes" and "Action items" (a task list). It is an ordinary doc: a file in the notes folder, synced like any other.
+2. Join again: the same note comes back (the pane that shows it gets the focus) instead of a second one. Each occurrence of a recurring meeting gets its own note, titled with its date.
+3. In the calendar, the event details show "Add notes" before the meeting and "Meeting notes" once there is one; `o` does the same from the agenda (listed in `?`).
+4. Settings › Apps › Web apps: untick "Create meeting notes when I join" and joining opens only the meeting.
+
+The note is linked to its event by a synced `meeting_event` property holding the event's id. Archive a note and the next join starts a new one.
+
 ## Calendar sidebar: mini month and calendar checkboxes
 
 Try it:

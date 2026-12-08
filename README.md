@@ -114,7 +114,7 @@ Gmail in one click with "Sign in with Google" (stars, labels, categories), iClou
   </picture>
 </p>
 
-Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders. The sidebar holds a mini month to jump to any day (`d`) and your calendars by account, each with a checkbox in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again. Unanswered invitations get their own list.
+Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links with a meeting note opened beside the call, get reminders. The sidebar holds a mini month to jump to any day (`d`) and your calendars by account, each with a checkbox in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again. Unanswered invitations get their own list.
 
 <p align="center">
   <picture>

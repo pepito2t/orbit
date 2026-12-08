@@ -375,6 +375,17 @@ impl SqliteCalendar {
             .into_event()
     }
 
+    /// An event by its id alone, whichever calendar holds it.
+    pub async fn event_by_id(&self, remote_id: &str) -> Result<Option<StoredEvent>, StoreError> {
+        let row: Option<EventSqlRow> = sqlx::query_as(event_query!(
+            "WHERE e.remote_id = ? ORDER BY c.selected DESC LIMIT 1"
+        ))
+        .bind(remote_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(EventSqlRow::into_event).transpose()
+    }
+
     /// Events of shown calendars, cancelled ones left out: timed ones overlapping
     /// `[from_ms, to_ms)`, all-day ones overlapping the local days `[from_day, to_day)`
     /// (`YYYY-MM-DD`). All-day events are dates, so they are compared as dates: as instants

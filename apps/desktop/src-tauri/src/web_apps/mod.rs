@@ -20,6 +20,8 @@ use crate::error::CommandError;
 
 const SETTING: &str = "web_apps";
 const MEETINGS_SETTING: &str = "meetings_in_browser";
+/// Stored negated: a missing setting reads as false, and notes are on by default.
+const NOTES_OFF_SETTING: &str = "meeting_notes_off";
 /// Camera and microphone work in macOS and Windows webviews; WebKitGTK ships with WebRTC and
 /// media capture turned off, so Linux joins meetings in the browser.
 const MEETINGS_SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
@@ -52,10 +54,12 @@ pub struct WebAppUnread {
 }
 
 /// Where Google Meet links open. `supported` is false where webviews can't use the camera.
+/// `notes`: joining a meeting opens its notes.
 #[derive(Debug, Clone, Copy, Serialize, specta::Type)]
 pub struct MeetingSettings {
     pub in_orbit: bool,
     pub supported: bool,
+    pub notes: bool,
 }
 
 async fn load(store: &Store) -> Result<Vec<WebApp>, CommandError> {
@@ -101,10 +105,19 @@ async fn add(store: &Store, name: &str, site: Url) -> Result<WebApp, CommandErro
 #[specta::specta]
 pub async fn meeting_settings(store: State<'_, Store>) -> Result<MeetingSettings, CommandError> {
     let in_browser: bool = store.setting(MEETINGS_SETTING).await?;
+    let notes_off: bool = store.setting(NOTES_OFF_SETTING).await?;
     Ok(MeetingSettings {
         in_orbit: MEETINGS_SUPPORTED && !in_browser,
         supported: MEETINGS_SUPPORTED,
+        notes: !notes_off,
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_meeting_notes(store: State<'_, Store>, enabled: bool) -> Result<(), CommandError> {
+    store.set_setting(NOTES_OFF_SETTING, &!enabled).await?;
+    Ok(())
 }
 
 #[tauri::command]

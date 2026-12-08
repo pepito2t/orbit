@@ -155,6 +155,30 @@ export function openInNewPane(layout: Layout, route: Route, direction: Direction
   return { panes, focused: insertAt, maximized: false, tree };
 }
 
+/** Focuses a pane that already shows `route`; `null` when none does. */
+function focusShown(layout: Layout, route: Route): Layout | null {
+  const shown = layout.panes.findIndex((pane) => sameRoute(currentRoute(pane), route));
+  return shown === -1 ? null : { ...focusPane(layout, shown), maximized: false };
+}
+
+/** Shows `route` in the pane that already shows it, else in the focused pane. */
+export function showOrNavigate(layout: Layout, route: Route): Layout {
+  return focusShown(layout, route) ?? navigate(layout, route);
+}
+
+/**
+ * Shows `route` beside the focused pane, which stays as it is: focuses a pane that already
+ * shows it, else opens a new pane, else (at the cap) reuses another pane.
+ */
+export function showBeside(layout: Layout, route: Route): Layout {
+  const shown = focusShown(layout, route);
+  if (shown) return shown;
+  if (layout.panes.length < MAX_PANES) return openInNewPane(layout, route);
+  const last = layout.panes.length - 1;
+  const other = layout.focused === last ? last - 1 : last;
+  return navigate({ ...layout, focused: other, maximized: false }, route);
+}
+
 export function splitFocused(layout: Layout, direction: Direction = "row"): Layout {
   const pane = focusedPane(layout);
   return openInNewPane(layout, pane ? currentRoute(pane) : HOME, direction);

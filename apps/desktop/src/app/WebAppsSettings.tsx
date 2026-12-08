@@ -45,6 +45,18 @@ export function WebAppsSettings(): JSX.Element {
     }
   };
 
+  const chooseNotes = async (enabled: boolean) => {
+    const before = meetings();
+    if (!before) return;
+    setMeetings({ ...before, notes: enabled });
+    try {
+      await commands.setMeetingNotes(enabled);
+    } catch (failure) {
+      setMeetings(before);
+      setError(errorMessage(failure, t("Couldn't save these settings.")));
+    }
+  };
+
   const add = async (siteName: string, siteUrl: string): Promise<boolean> => {
     setAdding(true);
     try {
@@ -201,6 +213,19 @@ export function WebAppsSettings(): JSX.Element {
               onChange={(where) => void chooseMeetings(where)}
             />
           </div>
+        )}
+      </Show>
+      <Show when={ready(meetings)}>
+        {(current) => (
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={current().notes}
+              onChange={(event) => void chooseNotes(event.currentTarget.checked)}
+              class="accent-[var(--accent)]"
+            />
+            {t("Create meeting notes when I join")}
+          </label>
         )}
       </Show>
       <p class="text-xs text-muted">
