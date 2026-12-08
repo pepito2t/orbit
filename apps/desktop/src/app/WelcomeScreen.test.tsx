@@ -79,7 +79,7 @@ describe("WelcomeScreen", () => {
     });
     render(() => <WelcomeScreen onSignedIn={() => {}} />);
     const button = await screen.findByRole("button", { name: "Continue with GitHub" });
-    expect(screen.queryByText(/step-by-step guide|Follow the guide/)).toBeNull();
+    expect(screen.queryByText(/step-by-step guide/i)).toBeNull();
     fireEvent.click(button);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
     expect(await screen.findByText(/Code copied/)).toBeTruthy();
@@ -88,6 +88,6 @@ describe("WelcomeScreen", () => {
   it("offers the guide when no client is built in", async () => {
     mockIPC((command) => (command === "github_client_configured" ? false : null));
     render(() => <WelcomeScreen onSignedIn={() => {}} />);
-    expect(await screen.findByText("First time connecting? Follow the guide")).toBeTruthy();
+    expect(await screen.findByText("Step-by-step guide")).toBeTruthy();
   });
 });

@@ -69,7 +69,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
             </Match>
           </Switch>
           <Show when={configured.state === "ready" && !configured()}>
-            <GuideLauncher id="orbit" firstTime />
+            <GuideLauncher id="orbit" />
           </Show>
           <p class="text-xs text-muted">
             {t(

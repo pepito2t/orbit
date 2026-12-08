@@ -61,7 +61,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    | Confidential | unchecked (Orbit ships no secret; a confidential application refuses the device flow without one) |
    | Scopes | `api` only (comments and reviews need write access; `read_api` cannot write) |
 
-   If the form offers a **Device authorization grant** option, tick it. Save, then copy the **Application ID** (64 hex characters):
+   If the form offers a **Device authorization grant** option, tick it. Save, then copy the **Application ID**:
 
    ```bash
    gh secret set ORBIT_GITLAB_CLIENT_ID -R pepito2t/orbit   # paste the Application ID

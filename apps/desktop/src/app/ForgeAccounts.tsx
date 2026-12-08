@@ -58,8 +58,6 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
   const clientReady = (choice: ForgeKind) => (choice === "github" ? githubReady : gitlabReady);
   const oneClick = (choice: ForgeKind | null) =>
     choice !== null && ready(clientReady(choice)) === true;
-  const tokenOnly = (choice: ForgeKind) =>
-    !clientReady(choice).loading && ready(clientReady(choice)) !== true;
   const shown = () => KINDS.filter((choice) => !props.only || props.only === choice);
 
   const connected = () => {
@@ -128,6 +126,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       class="flex flex-col gap-2 rounded-lg border border-border p-4"
     >
       <p class="text-xs text-muted">{t(HINTS[chosen])}</p>
+      <GuideLauncher id={chosen} />
       <input
         {...NO_TEXT_ASSIST}
         aria-label={t("Instance")}
@@ -183,9 +182,6 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
 
   return (
     <section class="flex flex-col gap-3">
-      <Show when={props.only && tokenOnly(props.only) ? props.only : null}>
-        {(only) => <GuideLauncher id={only()} firstTime={accounts().length === 0} />}
-      </Show>
       <Show
         when={accounts().length > 0}
         fallback={<p class="text-muted">{t("No work account connected.")}</p>}
@@ -212,6 +208,11 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                         : t("First sync…"))}
                   </span>
                 </div>
+                <Show when={account.last_error && oneClick(account.kind)}>
+                  <button type="button" class={smallButton} onClick={() => open(account.kind)}>
+                    {t("Reconnect")}
+                  </button>
+                </Show>
                 <button
                   type="button"
                   aria-label={t("Remove {login} ({host})", {
@@ -300,10 +301,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
               <summary class="cursor-pointer text-xs text-muted">
                 {t(ONE_CLICK[choice].advanced)}
               </summary>
-              <div class="mt-2 flex flex-col gap-3">
-                <GuideLauncher id={choice} firstTime={accounts().length === 0} />
-                {tokenForm(choice, false)}
-              </div>
+              <div class="mt-2">{tokenForm(choice, false)}</div>
             </details>
           </>
         )}

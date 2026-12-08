@@ -1876,13 +1876,13 @@ mod tests {
         store: &Store,
         secrets: &dyn Secrets,
         gitlab: &FakeGitLab,
-        refresh: &str,
+        refresh: Option<&str>,
         expires_in: i64,
     ) -> ForgeAccount {
         let account = account(store, "gitlab", gitlab.endpoints.api.clone(), "thomas").await;
         let tokens = OAuthTokens {
             access_token: "a1".into(),
-            refresh_token: Some(refresh.into()),
+            refresh_token: refresh.map(str::to_owned),
             expires_at: Some(OffsetDateTime::now_utc().unix_timestamp() + expires_in),
             client_id: "app".into(),
         };
@@ -1934,7 +1934,7 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let account = oauth_account(&store, &secrets, &gitlab, "r1", 60).await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 60).await;
         *gitlab.valid.lock().unwrap() = "a2".into();
 
         sync_once(&store, &secrets, &account).await.unwrap();
@@ -1960,7 +1960,7 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let account = oauth_account(&store, &secrets, &gitlab, "r1", 3600).await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 3600).await;
         *gitlab.valid.lock().unwrap() = "a2".into();
 
         sync_once(&store, &secrets, &account).await.unwrap();
@@ -1974,7 +1974,7 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let account = oauth_account(&store, &secrets, &gitlab, "revoked", 60).await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("revoked"), 60).await;
 
         for _ in 0..2 {
             let error = sync_once(&store, &secrets, &account).await.unwrap_err();
@@ -1987,8 +1987,23 @@ mod tests {
         assert_eq!(stored_pair(&secrets, account.id).refresh_token, None);
         assert_eq!(
             TokenError::Reconnect.to_string(),
-            "GitLab sign-in expired: reconnect the account."
+            "GitLab sign-in expired: click \"Reconnect\"."
         );
+    }
+
+    #[tokio::test]
+    async fn a_gitlab_pair_without_refresh_token_asks_to_reconnect_at_expiry() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let gitlab = fake_oauth_gitlab().await;
+        let account = oauth_account(&store, &secrets, &gitlab, None, 60).await;
+
+        let error = sync_once(&store, &secrets, &account).await.unwrap_err();
+        assert!(
+            matches!(&error, PassError::Token(TokenError::Reconnect)),
+            "{error:?}"
+        );
+        assert_eq!(*gitlab.refreshes.lock().unwrap(), 0);
     }
 
     #[tokio::test]
@@ -1996,7 +2011,7 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let account = oauth_account(&store, &secrets, &gitlab, "r1", 60).await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 60).await;
         *gitlab.outage.lock().unwrap() = true;
 
         let error = sync_once(&store, &secrets, &account).await.unwrap_err();

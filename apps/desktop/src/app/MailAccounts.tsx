@@ -330,7 +330,7 @@ export function GoogleAdvanced(): JSX.Element {
                     "Create an OAuth client of type “Desktop app” in Google Cloud, then paste it here.",
                   )}
             </p>
-            <GuideLauncher id="google" firstTime={false} />
+            <GuideLauncher id="google" />
             <input
               {...NO_TEXT_ASSIST}
               id="google-client-id"

@@ -2,7 +2,9 @@
 
 ## Forges: connect GitLab in one click
 
-Try it: Settings › Apps › GitLab, "+ GitLab account". The code is copied and gitlab.com/oauth/device opens; paste it, approve, and the account appears. Orbit asks for the "api" scope (read and write: comments and reviews need it, and GitLab has nothing narrower that writes). GitLab's access tokens last two hours: Orbit keeps the refresh token in the keychain and renews the pair before it expires, or when GitLab refuses it; if GitLab revokes it, the account says "GitLab sign-in expired: reconnect the account." and stops retrying. Self-managed instances, and builds without Orbit's GitLab application, connect with a personal access token as before, under "Advanced" when one click is available.
+Try it: Settings › Apps › GitLab, "+ GitLab account". The code is copied and gitlab.com/oauth/device opens; paste it, approve, and the account appears. Orbit asks for the "api" scope (read and write: comments and reviews need it, and GitLab has nothing narrower that writes). GitLab's access tokens last two hours: Orbit keeps the refresh token in the keychain and renews the pair before it expires, or when GitLab refuses it; if GitLab revokes it (or gave none), the account says so and stops retrying, with a "Reconnect" button that starts the one-click sign-in again. Self-managed instances, and builds without Orbit's GitLab application, connect with a personal access token as before, under "Advanced" when one click is available.
+
+The big "First time connecting? Follow the guide" card is gone from every page. Where a guide still helps, it is a small "Step-by-step guide" link beside the manual path: next to the GitHub or GitLab token form, under "Advanced" for AI providers with a key and for your own Google client, and below the panel for apps without a one-click path.
 
 ## AI assistant: Claude Code without a key
 
