@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Orbit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "dev.orbit.workspace",
   "build": {
     "beforeDevCommand": "pnpm vite",
@@ -44,7 +44,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_THE_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERCMzJBRjBGNDQyMUU3RDUKUldUVjV5RkVENjh5MjN4ZHdvUTNtMmthREJ3VnVUc2VpV0VUbUU0MUxoVHlOOFZmSnZpSUUxTTcK",
       "endpoints": [
         "https://github.com/pepito2t/orbit/releases/latest/download/latest.json"
       ],

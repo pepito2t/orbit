@@ -4065,7 +4065,7 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "orbit-ai"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "futures",
@@ -4079,7 +4079,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-calendar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "reqwest",
@@ -4092,7 +4092,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4104,7 +4104,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -4145,14 +4145,14 @@ dependencies = [
 
 [[package]]
 name = "orbit-docs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "orbit-core",
 ]
 
 [[package]]
 name = "orbit-forge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "reqwest",
@@ -4166,14 +4166,14 @@ dependencies = [
 
 [[package]]
 name = "orbit-git"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "orbit-mail"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-imap",
  "base64 0.22.1",
@@ -4191,7 +4191,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "orbit-core",
  "orbit-docs",
@@ -4208,7 +4208,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-search"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "orbit-core",
  "tantivy",
@@ -4217,7 +4217,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -4241,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "loro",
@@ -4258,7 +4258,7 @@ dependencies = [
 
 [[package]]
 name = "orbit-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
