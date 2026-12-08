@@ -72,6 +72,12 @@ export const commands = {
 	exportMarkdown: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("export_markdown", { id }, options),
 	/**  Asks for a `.md` file and creates a doc from it. Returns `None` if the user cancelled. */
 	importMarkdown: (options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("import_markdown", undefined, options),
+	/**  Copies a dropped file next to the doc and returns how to link it. */
+	attachDocFile: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<DocFile>("attach_doc_file", { id, path }, options),
+	/**  An image of the doc as a data URL (the page's CSP allows `data:` images only). */
+	docFileData: (id: string, link: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("doc_file_data", { id, link }, options),
+	/**  Shows a file of the doc in the Finder (revealed rather than opened: nothing runs). */
+	revealDocFile: (id: string, link: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_doc_file", { id, link }, options),
 	listVaults: (options?: InvokeOptions) => __TAURI_INVOKE<Vault[]>("list_vaults", undefined, options),
 	/**
 	 *  Asks for a folder, mounts it as a vault and imports its notes.
@@ -637,6 +643,13 @@ export type DiffView_Serialize = {
 	old_path: string | null,
 	binary: boolean,
 	hunks: HunkView[],
+};
+
+export type DocFile = {
+	/**  What the Markdown links to: `attachments/<file>`, relative to the doc. */
+	link: string,
+	name: string,
+	image: boolean,
 };
 
 export type DocPayload = DocPayload_Serialize | DocPayload_Deserialize;

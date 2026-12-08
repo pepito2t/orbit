@@ -4248,6 +4248,7 @@ name = "orbit-docs"
 version = "0.2.0"
 dependencies = [
  "orbit-core",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

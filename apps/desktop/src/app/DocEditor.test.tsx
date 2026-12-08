@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { DocPayload_Serialize } from "../bindings";
 import { editorExtensions } from "../editor/extensions";
 import { collectMentions, DocEditor } from "./DocEditor";
+import { handleDrop } from "./drop";
 
 const A = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const B = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
@@ -80,6 +81,54 @@ describe("DocEditor", () => {
       />
     ));
     await waitFor(() => expect(saves).toBe(1), { timeout: 1500 });
+  });
+});
+
+describe("DocEditor file drops", () => {
+  it("copies dropped files and inserts an image and a file link, saved as Markdown", async () => {
+    const saved: string[] = [];
+    const attached: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "attach_doc_file") {
+        attached.push(args);
+        const path = (args as { path: string }).path;
+        return path.endsWith(".png")
+          ? { link: "attachments/1-plan.png", name: "plan.png", image: true }
+          : { link: "attachments/2-devis.pdf", name: "devis.pdf", image: false };
+      }
+      if (command === "doc_file_data") return "data:image/png;base64,iVBORw==";
+      if (command === "save_doc") saved.push((args as { markdown: string }).markdown);
+      return command === "block_summaries" ? [] : null;
+    });
+    render(() => (
+      <DocEditor
+        blockId={A}
+        payload={{ snapshot: null, base_snapshot: null, markdown: "", vault: null, version: null }}
+      />
+    ));
+    const content = await screen.findByLabelText("Content");
+    const zone = content.parentElement;
+    if (!zone) throw new Error("no editor wrapper");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => zone });
+    handleDrop(["/Users/me/plan.png", "/Users/me/devis.pdf"], 10, 10);
+    Reflect.deleteProperty(document, "elementFromPoint");
+
+    await waitFor(() => expect(attached).toHaveLength(2));
+    await waitFor(() =>
+      expect(content.querySelector('img[alt="plan.png"]')?.getAttribute("src")).toBe(
+        "data:image/png;base64,iVBORw==",
+      ),
+    );
+    expect(content.querySelector('a[href="attachments/2-devis.pdf"]')?.textContent).toBe(
+      "devis.pdf",
+    );
+    await waitFor(
+      () =>
+        expect(saved.at(-1)?.trim()).toBe(
+          "![plan.png](attachments/1-plan.png) [devis.pdf](attachments/2-devis.pdf)",
+        ),
+      { timeout: 1500 },
+    );
   });
 });
 

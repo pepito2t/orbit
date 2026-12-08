@@ -143,4 +143,7 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Only text files can go to the agent.": "Seuls des fichiers texte peuvent aller à l'agent.",
   "Files go to the agent in Chat mode only: coding agents read the repository themselves.":
     "Les fichiers vont à l'agent en mode Chat uniquement : les agents de code lisent le dépôt eux-mêmes.",
+  "Files in a doc are limited to 50 MB.": "Les fichiers d'un doc sont limités à 50 Mo.",
+  "Only images are shown in a doc.": "Seules les images s'affichent dans un doc.",
+  "Image too large to show here.": "Image trop lourde pour s'afficher ici.",
 };

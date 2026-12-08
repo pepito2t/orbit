@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
-use orbit_docs::{extract_links, modified_ms, write_atomic, LinkTarget};
+use orbit_docs::{copy_linked_attachments, extract_links, modified_ms, write_atomic, LinkTarget};
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -316,10 +316,16 @@ pub async fn export_markdown(
         return Ok(false);
     };
     let path = target.into_path().map_err(CommandError::internal)?;
-    let contents = format!("# {}\n\n{}", block.title, markdown);
-    tokio::task::spawn_blocking(move || write_atomic(&path, &contents))
-        .await
-        .map_err(CommandError::internal)??;
+    let attachments = crate::doc_files::export_source(&app, &store, id).await?;
+    tokio::task::spawn_blocking(move || {
+        // The links stay `attachments/<file>`: the files go to that folder beside the export.
+        if let Some(folder) = path.parent() {
+            copy_linked_attachments(&markdown, &attachments, folder)?;
+        }
+        write_atomic(&path, &format!("# {}\n\n{}", block.title, markdown))
+    })
+    .await
+    .map_err(CommandError::internal)??;
     Ok(true)
 }
 

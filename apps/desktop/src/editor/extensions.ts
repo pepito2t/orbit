@@ -7,6 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 import type { SuggestionOptions } from "@tiptap/suggestion";
 import type { LoroDoc } from "loro-crdt";
 import { t } from "../i18n";
+import { OrbitImage } from "./image";
 import { LoroCollab } from "./loro";
 import { type MentionAttrs, OrbitMention } from "./mention";
 
@@ -17,6 +18,8 @@ export interface EditorSetup {
   renderPill?: (attrs: MentionAttrs, dom: HTMLElement) => () => void;
   mentionSuggestion?: Partial<SuggestionOptions>;
   placeholder?: string;
+  /** Shows the doc's own files (`attachments/…`); without it they render as missing. */
+  resolveFile?: (link: string) => Promise<string>;
   extra?: AnyExtension[];
 }
 
@@ -31,6 +34,7 @@ export function editorExtensions(setup: EditorSetup): AnyExtension[] {
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: setup.placeholder ?? t("Write, or type / to insert…") }),
     Markdown,
+    OrbitImage.configure({ resolveFile: setup.resolveFile ?? null }),
     OrbitMention.configure({
       wikiTargets: setup.wikiTargets,
       renderPill: setup.renderPill ?? null,

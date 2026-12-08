@@ -6,6 +6,7 @@ mod calendar;
 mod changes;
 mod code;
 mod commands;
+mod doc_files;
 mod docs;
 mod drop;
 mod error;
@@ -83,6 +84,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             docs::list_backlinks,
             docs::export_markdown,
             docs::import_markdown,
+            doc_files::attach_doc_file,
+            doc_files::doc_file_data,
+            doc_files::reveal_doc_file,
             vaults::list_vaults,
             vaults::add_vault,
             vaults::remove_vault,
@@ -321,8 +325,14 @@ pub fn run() -> anyhow::Result<()> {
                     forge::start(app.handle());
                     let handle = app.handle().clone();
                     let store = handle.state::<Store>().inner().clone();
+                    let files = doc_files::files_root(&handle);
                     tauri::async_runtime::spawn(async move {
                         tray::relabel(&handle, notifications::locale(&store).await);
+                        if let Ok(files) = files {
+                            if let Err(error) = doc_files::prune(&store, &files).await {
+                                tracing::warn!(?error, "files of deleted docs not removed");
+                            }
+                        }
                     });
                 }
                 Err(error) => {

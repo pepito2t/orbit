@@ -3,11 +3,14 @@ import { LoroDoc } from "loro-crdt";
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from "solid-js";
 import { commands, type DocPayload_Serialize, type MentionInput } from "../bindings";
 import { editorExtensions, roundTripsExactly, withLineEnding } from "../editor/extensions";
+import { ATTACHMENT_PREFIX, insertFiles } from "../editor/image";
 import { SlashCommands } from "../editor/slash";
 import { t } from "../i18n";
 import { notifyDataChanged } from "./blocks";
+import { type DropPoint, dropHover, dropZone } from "./drop";
+import { errorMessage } from "./errors";
 import { mentionSuggestion, renderPill } from "./mention-suggestion";
-import { focusPaneElement } from "./state";
+import { focusPaneElement, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
 const CONTEXT_MAX = 200;
@@ -209,6 +212,41 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     }
   };
 
+  /** Each file's data URL, asked once per open doc. */
+  const fileUrls = new Map<string, Promise<string>>();
+  const resolveFile = (link: string) => {
+    let url = fileUrls.get(link);
+    if (!url) {
+      url = commands.docFileData(props.blockId, link);
+      fileUrls.set(link, url);
+    }
+    return url;
+  };
+
+  const dropFiles = async (paths: string[], point: DropPoint) => {
+    if (!editor) return;
+    if (readOnly()) {
+      showToast(t("This note is read-only in Orbit: add the file in Obsidian."));
+      return;
+    }
+    let at = editor.state.selection.to;
+    try {
+      at = editor.view.posAtCoords({ left: point.x, top: point.y })?.pos ?? at;
+    } catch {
+      // No layout to measure (the drop lands at the cursor instead).
+    }
+    const results = await Promise.allSettled(
+      paths.map((path) => commands.attachDocFile(props.blockId, path)),
+    );
+    const files = results.flatMap((result) =>
+      result.status === "fulfilled" ? [result.value] : [],
+    );
+    if (files.length > 0) insertFiles(editor, files, Math.min(at, editor.state.doc.content.size));
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed)
+      showToast(errorMessage(failed.reason, t("Couldn't add the file to the doc.")), "error");
+  };
+
   onMount(() => {
     if (!element) return;
     const vault = props.payload.vault;
@@ -227,9 +265,26 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         renderPill,
         mentionSuggestion: mentionSuggestion({ inVault: vault !== null, selfId: props.blockId }),
         placeholder: props.placeholder,
+        resolveFile,
         extra: [SlashCommands, EscapeToTitle],
       }),
-      editorProps: { attributes: { class: "orbit-editor", "aria-label": t("Content") } },
+      editorProps: {
+        attributes: { class: "orbit-editor", "aria-label": t("Content") },
+        handleDOMEvents: {
+          click: (_view, event) => {
+            const link = (event.target as HTMLElement | null)?.closest?.("a");
+            const href = link?.getAttribute("href");
+            if (!href?.startsWith(ATTACHMENT_PREFIX)) return false;
+            event.preventDefault();
+            commands
+              .revealDocFile(props.blockId, href)
+              .catch((failure: unknown) =>
+                showToast(errorMessage(failure, t("This file isn't on this device.")), "error"),
+              );
+            return true;
+          },
+        },
+      },
     });
     version = props.payload.version;
     if (vault) {
@@ -309,7 +364,14 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
           </div>
         )}
       </Show>
-      <div ref={element} class="min-h-40" />
+      <div
+        ref={(node) => {
+          element = node;
+          dropZone(node, (paths, point) => void dropFiles(paths, point));
+        }}
+        class="min-h-40 rounded-md"
+        classList={{ "ring-2 ring-accent": dropHover() !== null && dropHover() === element }}
+      />
       <p aria-live="polite" class="h-4 text-right text-xs text-muted">
         <Show when={saveState() === "saving"}>{t("Saving…")}</Show>
         <Show when={saveState() === "error"}>

@@ -12,6 +12,9 @@ const SAMPLES: Record<string, string> = {
   html: "<details>\n<summary>Plus</summary>\n\nCaché\n\n</details>",
   table: "| A | B |\n|:--|--:|\n| 1 | 2 |",
   star_bullets: "* un\n* deux",
+  image:
+    "Le schéma ![Schéma v2](attachments/0193-schema.png) et [devis.pdf](attachments/0193-devis.pdf).",
+  remote_image: '![logo](https://example.com/logo.png "Logo")',
   simple: "# Titre\n\nUn paragraphe avec [[Lien]] et **gras**.\n\n- un\n- deux",
 };
 
@@ -26,7 +29,7 @@ function roundTrip(markdown: string): string {
 }
 
 /** Notes the serializer rewrites exactly; every other sample must open read-only. */
-const LOSSLESS = new Set(["simple"]);
+const LOSSLESS = new Set(["simple", "image", "remote_image"]);
 
 describe("vault note round-trip", () => {
   for (const [name, markdown] of Object.entries(SAMPLES)) {
