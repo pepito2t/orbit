@@ -75,6 +75,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::set_locale,
             tray::tray_icon,
             tray::set_tray_icon,
+            windows::set_glass,
             notifications::notify_task_due,
             notifications::send_test_notification,
             notifications::list_notifications,
@@ -236,10 +237,20 @@ pub fn run() -> anyhow::Result<()> {
         .setup(move |app| {
             builder.mount_events(app);
             let store = open_store(app);
-            let icon = match &store {
-                Ok(store) => tauri::async_runtime::block_on(tray::stored_icon(store)),
-                Err(_) => tray::TrayIconChoice::default(),
+            let (icon, glass) = match &store {
+                Ok(store) => tauri::async_runtime::block_on(async {
+                    (
+                        tray::stored_icon(store).await,
+                        windows::stored_glass(store).await,
+                    )
+                }),
+                Err(_) => (tray::TrayIconChoice::default(), false),
             };
+            if glass {
+                if let Some(window) = app.get_webview_window("main") {
+                    windows::apply_glass(&window, true);
+                }
+            }
             if let Err(error) = tray::create(app.handle(), icon) {
                 tracing::warn!(%error, "cannot show the tray icon");
             }
