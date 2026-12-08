@@ -41,13 +41,13 @@ describe("ForgeAccounts", () => {
     });
     render(() => <ForgeAccounts only="github" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitHub account" }));
-    const connect = await screen.findByRole("button", { name: "Connect GitHub" });
-    await waitFor(() => expect(document.activeElement).toBe(connect));
-    expect(screen.getByText(/full access to your repositories/)).toBeTruthy();
-    expect(screen.getByLabelText("Token")).toBeTruthy();
+    expect(await screen.findByText(/full access to your repositories/)).toBeTruthy();
+    expect(screen.getByLabelText("Token").closest("details")).toBeTruthy();
+    expect(
+      screen.getByText("First time connecting? Follow the guide").closest("details"),
+    ).toBeTruthy();
 
-    fireEvent.click(connect);
+    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
     expect((await screen.findByLabelText("GitHub code")).textContent).toBe("WDJB-MJHT");
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
     await waitFor(() => expect(approve).toBeDefined());
@@ -70,9 +70,10 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="github" />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitHub account" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Connect GitHub" }));
+    await screen.findByText(/full access to your repositories/);
+    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
     expect((await screen.findByRole("alert")).textContent).toContain("(device_flow_disabled)");
+    expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeTruthy();
   });
 
   it("asks for a token when no GitHub client is built in", async () => {
@@ -87,7 +88,9 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="github" />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitHub account" }));
+    const guide = await screen.findByText("First time connecting? Follow the guide");
+    expect(guide.closest("details")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
     const token = await screen.findByLabelText("Token");
     await waitFor(() => expect(document.activeElement).toBe(token));
     expect(screen.queryByRole("button", { name: "Connect GitHub" })).toBeNull();

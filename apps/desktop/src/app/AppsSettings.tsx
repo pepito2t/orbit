@@ -355,10 +355,13 @@ export function AppsSettings(): JSX.Element {
               <p class="text-xs text-muted">{t(app().tagline)}</p>
             </div>
           </div>
-          <GuideLauncher
-            id={app().guide ?? app().id}
-            firstTime={(ready(linked)?.[app().id] ?? 0) === 0}
-          />
+          {/* GitHub's token guide sits behind one-click Connect, so ForgeAccounts places it. */}
+          <Show when={app().id !== "github"}>
+            <GuideLauncher
+              id={app().guide ?? app().id}
+              firstTime={(ready(linked)?.[app().id] ?? 0) === 0}
+            />
+          </Show>
           <AppPanel id={app().id} />
         </section>
       )}
