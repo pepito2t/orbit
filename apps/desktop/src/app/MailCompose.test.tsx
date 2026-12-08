@@ -66,4 +66,26 @@ describe("MailCompose", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ attachments: ["/tmp/a.pdf"] });
   });
+
+  it("sends from a server draft so it leaves the drafts once sent", async () => {
+    const sent: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "send_mail") sent.push((args as { draft: unknown }).draft);
+      return null;
+    });
+    render(() => <MailCompose />);
+    setComposing({
+      accountId: "acc",
+      to: "ana@y.com",
+      cc: "",
+      subject: "Plan",
+      replyTo: null,
+      fromDraft: "d1",
+    });
+    await screen.findByRole("textbox", { name: "To" });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ from_draft: "d1", reply_to: null });
+  });
 });

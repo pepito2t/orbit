@@ -463,7 +463,7 @@ const THREADS: DemoThread[] = [
     { archived: true, subject: "Invoice 1042 paid" },
   ),
   thread(
-    uuid(40),
+    uuid(960),
     "signal",
     { name: "Lena Fischer", address: "lena@example.com" },
     "Attached is the signed statement of work for the Q1 rollout.",
@@ -471,7 +471,7 @@ const THREADS: DemoThread[] = [
     { unread: 1, folder: "Clients", subject: "Signed SOW for Q1" },
   ),
   thread(
-    uuid(41),
+    uuid(961),
     "noise",
     { name: "Northwind Air", address: "trips@example.com" },
     "Your booking to Lisbon is confirmed: seat 14A, 18 March.",
@@ -479,7 +479,7 @@ const THREADS: DemoThread[] = [
     { folder: "Travel/2026", subject: "Booking confirmed: Lisbon" },
   ),
   thread(
-    uuid(42),
+    uuid(962),
     "signal",
     { name: "Theo Martin", address: "theo@example.net" },
     "Pushed the sidebar branch, folders now fold with the arrow keys.",

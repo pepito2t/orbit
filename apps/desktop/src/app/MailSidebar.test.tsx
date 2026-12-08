@@ -104,7 +104,7 @@ describe("MailSidebar", () => {
     fireEvent.keyDown(list, { key: "ArrowLeft" });
     await waitFor(() => expect(list.textContent).not.toContain("Orbit"));
     expect(localStorage.getItem("orbit.mail.collapsed")).toBe('["folder:a1:Projects"]');
-    fireEvent.keyDown(list, { key: "l" });
+    fireEvent.keyDown(list, { key: "ArrowRight" });
     await waitFor(() => expect(list.textContent).toContain("Orbit"));
 
     fireEvent.keyDown(list, { key: "j" });
