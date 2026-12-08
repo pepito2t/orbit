@@ -152,6 +152,7 @@ const reducedTransparency = (): boolean =>
 
 /** Native blur exists on macOS and Windows 11 only; elsewhere the window stays opaque. */
 const [glassAvailable, setGlassAvailable] = createSignal(IS_MAC);
+const [glassKnown, setGlassKnown] = createSignal(false);
 
 export { glassAvailable };
 
@@ -164,7 +165,10 @@ export async function detectGlass(): Promise<void> {
       };
     }
   ).userAgentData;
-  if (IS_MAC || agent?.platform !== "Windows") return;
+  if (IS_MAC || agent?.platform !== "Windows") {
+    setGlassKnown(true);
+    return;
+  }
   try {
     const { platformVersion = "0" } = await agent.getHighEntropyValues(["platformVersion"]);
     // Windows 11 reports a platform version of 13 or more.
@@ -173,6 +177,7 @@ export async function detectGlass(): Promise<void> {
   } catch (error) {
     console.warn("cannot read the Windows version", error);
   }
+  setGlassKnown(true);
 }
 
 /** Glass is on, possible here, and not turned off by the system's “Reduce transparency”. */
@@ -192,6 +197,8 @@ export function useNativeAppearance(): void {
   void syncTrayIcon();
   void detectGlass();
   createEffect(() => {
+    // Until Windows 11 is confirmed, sending "off" would clear and forget the saved effect.
+    if (!glassKnown()) return;
     ipc
       .setGlass(glassActive())
       .catch((error: unknown) => console.warn("cannot change the window glass", error));

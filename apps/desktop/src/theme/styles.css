@@ -80,9 +80,12 @@
   }
 
   /* Glass: the window itself is transparent and the system blurs what is behind it. */
-  html[data-glass],
-  html[data-glass] body {
+  html[data-glass] {
     background: transparent;
+  }
+
+  html[data-glass] body {
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
   }
 
   :focus-visible {

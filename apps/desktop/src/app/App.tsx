@@ -165,11 +165,11 @@ export function App(): JSX.Element {
   };
 
   return (
-    <div class="flex h-full flex-col bg-bg glass:bg-bg/70">
+    <div class="flex h-full flex-col bg-bg glass:bg-transparent">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
         <Rail activeModule={activeModule()} />
-        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/80">
+        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
           <Show when={sidebarOpen()}>
             <Sidebar module={activeModule()} />
           </Show>
