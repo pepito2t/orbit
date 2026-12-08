@@ -1539,6 +1539,7 @@ const SYNC_STATUS: SyncStatus_Serialize = {
   last_sync_at: null,
   last_error: null,
   pending: null,
+  other_user: null,
 };
 
 type Args = Record<string, unknown>;
@@ -1723,6 +1724,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
 
   sync_status: () => SYNC_STATUS,
+  upload_workspace_to_account: () => null,
   github_client_configured: () => true,
 };
 

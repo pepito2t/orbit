@@ -9,17 +9,18 @@ runs:
   using: composite
   steps:
     # Node first: pnpm's installer needs it.
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
       with:
         node-version: 22
         # v5 caches the package manager named in package.json by default; pnpm is not there yet.
         package-manager-cache: false
-    - uses: pnpm/action-setup@v4
-    - uses: dtolnay/rust-toolchain@stable
+    - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+    - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
       with:
+        toolchain: stable
         components: clippy, rustfmt
         targets: ${{ inputs.rust-targets }}
-    - uses: Swatinem/rust-cache@v2
+    - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
     - name: Linux system dependencies
       if: runner.os == 'Linux'
       shell: bash

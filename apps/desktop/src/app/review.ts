@@ -14,7 +14,10 @@ const VIEWED_KEY = "orbit.review.viewed";
 
 function load<T>(key: string): Record<string, T> {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, T>;
+    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored)
+      ? (stored as Record<string, T>)
+      : {};
   } catch (failure) {
     console.warn(`cannot read ${key}`, failure);
     return {};
@@ -50,9 +53,9 @@ export function removeDraft(pull: string, id: string): void {
   updateDrafts(pull, (list) => list.filter((draft) => draft.id !== id));
 }
 
-/** Forgets the first `count` drafts: the ones the forge now has. */
-export function dropSentDrafts(pull: string, count: number): void {
-  updateDrafts(pull, (list) => list.slice(count));
+/** Forgets the drafts the forge now has; ones written or deleted meanwhile are left as they are. */
+export function dropSentDrafts(pull: string, sent: readonly string[]): void {
+  updateDrafts(pull, (list) => list.filter((draft) => !sent.includes(draft.id)));
 }
 
 /** Viewed files, per pull request head: a new push shows every file again. */

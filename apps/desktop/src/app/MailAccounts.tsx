@@ -10,7 +10,7 @@ import {
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
@@ -18,10 +18,6 @@ import { GuideLauncher } from "./Guide";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
-export const field =
-  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
-export const smallButton =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 export const primaryButton =
   "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
 const cancelButton = "h-8 rounded-md border border-border px-3 text-muted hover:text-text";

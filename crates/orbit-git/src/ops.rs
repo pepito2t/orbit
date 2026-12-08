@@ -303,7 +303,10 @@ impl Repo {
         if message != "--message=" {
             args.push(&message);
         }
-        self.git(&args).map(drop)
+        // Stash cleans untracked files through the `:/` magic pathspec, which literal mode breaks.
+        let mut command = crate::command(&self.root, &args);
+        command.env_remove("GIT_LITERAL_PATHSPECS");
+        crate::run(command, None, &[]).map(drop)
     }
 
     /// `pop`: also drops the stash, unless applying it hit conflicts.

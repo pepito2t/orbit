@@ -13,7 +13,7 @@ export interface GuideStep {
   body: string;
   scene: Scene;
   links?: { label: string; url: string }[];
-  copy?: { label: string; text: string };
+  copies?: { field: string; value: string }[];
 }
 
 export interface Guide {
@@ -34,6 +34,7 @@ const ICLOUD_STEP: GuideStep = {
     button: "Create",
   },
   links: [{ label: "Apple Account", url: "https://appleid.apple.com/account/manage" }],
+  copies: [{ field: "Password label", value: "Orbit" }],
 };
 
 /** One guide per thing the user can connect, keyed like the Apps catalog. */
@@ -52,6 +53,11 @@ export const GUIDES: Record<string, Guide> = {
           button: "Register application",
         },
         links: [{ label: "Open GitHub", url: "https://github.com/settings/applications/new" }],
+        copies: [
+          { field: "Application name", value: "Orbit" },
+          { field: "Homepage URL", value: "http://localhost" },
+          { field: "Authorization callback URL", value: "http://localhost" },
+        ],
       },
       {
         title: "Turn on Device Flow",
@@ -121,6 +127,7 @@ export const GUIDES: Record<string, Guide> = {
         links: [
           { label: "Google Auth Platform", url: "https://console.cloud.google.com/auth/overview" },
         ],
+        copies: [{ field: "App name", value: "Orbit" }],
       },
       {
         title: "Add the permissions",
@@ -132,7 +139,7 @@ export const GUIDES: Record<string, Guide> = {
           button: "Add or remove scopes",
         },
         links: [{ label: "Data Access", url: "https://console.cloud.google.com/auth/scopes" }],
-        copy: { label: "Copy both addresses", text: GOOGLE_SCOPES },
+        copies: [{ field: "Scopes", value: GOOGLE_SCOPES }],
       },
       {
         title: "Publish the app",
@@ -253,6 +260,10 @@ export const GUIDES: Record<string, Guide> = {
             url: "https://github.com/settings/tokens/new?scopes=repo,read:user&description=Orbit",
           },
         ],
+        copies: [
+          { field: "Note", value: "Orbit" },
+          { field: "Select scopes", value: "repo, read:user" },
+        ],
       },
       {
         title: "Generate it and copy it",
@@ -294,6 +305,10 @@ export const GUIDES: Record<string, Guide> = {
             label: "Prepare the token",
             url: "https://gitlab.com/-/user_settings/personal_access_tokens?name=Orbit&scopes=read_api",
           },
+        ],
+        copies: [
+          { field: "Token name", value: "Orbit" },
+          { field: "Scopes", value: "read_api" },
         ],
       },
       {
@@ -347,7 +362,10 @@ export const GUIDES: Record<string, Guide> = {
         title: "Locally, with Ollama",
         body: "Install Ollama and download a model: Orbit talks to it at http://localhost:11434/v1, nothing leaves your machine.",
         scene: { kind: "terminal", command: "ollama pull llama3.1" },
-        copy: { label: "Copy the command", text: "ollama pull llama3.1" },
+        copies: [
+          { field: "Command", value: "ollama pull llama3.1" },
+          { field: "Base URL", value: "http://localhost:11434/v1" },
+        ],
       },
       {
         title: "Paste it into Orbit",
@@ -374,6 +392,7 @@ export const GUIDES: Record<string, Guide> = {
         title: "A command to paste",
         body: "Copy the command shown on this page and paste it into a terminal: Claude Code then knows Orbit. For Claude Desktop or opencode, the same configuration is shown.",
         scene: { kind: "terminal", command: "claude mcp add orbit -- orbit --mcp" },
+        copies: [{ field: "Command", value: "claude mcp add orbit -- orbit --mcp" }],
       },
       {
         title: "Ask Claude",

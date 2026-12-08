@@ -8,6 +8,7 @@ import type {
   MailUnread,
   MailView,
 } from "../bindings";
+import { persistedSet } from "./persisted-set";
 
 /** What the composer opens with; `null` keeps it closed. */
 export interface ComposeInit {
@@ -134,24 +135,11 @@ export function setMailPlace(place: MailPlace): void {
   remember(PLACE_KEY, place);
 }
 
-const storedCollapsed = storedJson(COLLAPSED_KEY);
 /** Folded sidebar rows: account ids and folder keys (`folder:<account>:<path>`). */
-const [collapsedRows, setCollapsedSignal] = createSignal<ReadonlySet<string>>(
-  new Set(Array.isArray(storedCollapsed) ? storedCollapsed.map(String) : []),
-);
-
-export { collapsedRows };
+export const [collapsedRows, toggleCollapsed] = persistedSet(COLLAPSED_KEY);
 
 export function setCollapsed(key: string, collapsed: boolean): void {
-  const next = new Set(collapsedRows());
-  if (collapsed) next.add(key);
-  else next.delete(key);
-  setCollapsedSignal(next);
-  remember(COLLAPSED_KEY, [...next]);
-}
-
-export function toggleCollapsed(key: string): void {
-  setCollapsed(key, !collapsedRows().has(key));
+  if (collapsedRows().has(key) !== collapsed) toggleCollapsed(key);
 }
 
 /** A row that folds what is under it. */

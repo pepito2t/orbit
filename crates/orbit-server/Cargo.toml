@@ -24,7 +24,6 @@ sqlx = { workspace = true, features = ["postgres", "json", "uuid", "time"] }
 thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["net", "signal"] }
-tower = { version = "0.5", default-features = false }
 tower-http = { version = "=0.7.1", default-features = false, features = ["limit", "set-header", "trace"] }
 tower_governor = { version = "=0.8.0", default-features = false, features = ["axum"] }
 tracing.workspace = true

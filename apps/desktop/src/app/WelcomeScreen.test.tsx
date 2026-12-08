@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OrbitUser } from "../bindings";
 import { WelcomeScreen } from "./WelcomeScreen";
 
@@ -64,5 +64,30 @@ describe("WelcomeScreen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Continue with GitHub" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Access denied");
     expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeTruthy();
+  });
+
+  it("copies the code on sign-in and hides the OAuth App guide when the client is built in", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    mockIPC((command) => {
+      if (command === "github_client_configured") return true;
+      if (command === "start_github_sign_in") {
+        return { user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device" };
+      }
+      if (command === "finish_github_sign_in") return new Promise(() => {});
+      return null;
+    });
+    render(() => <WelcomeScreen onSignedIn={() => {}} />);
+    const button = await screen.findByRole("button", { name: "Continue with GitHub" });
+    expect(screen.queryByText(/step-by-step guide|Follow the guide/)).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
+    expect(await screen.findByText(/Code copied/)).toBeTruthy();
+  });
+
+  it("offers the guide when no client is built in", async () => {
+    mockIPC((command) => (command === "github_client_configured" ? false : null));
+    render(() => <WelcomeScreen onSignedIn={() => {}} />);
+    expect(await screen.findByText("First time connecting? Follow the guide")).toBeTruthy();
   });
 });

@@ -8,3 +8,8 @@ export const NO_TEXT_ASSIST = {
   autocapitalize: "off",
   spellcheck: false,
 } as const;
+
+export const field =
+  "h-8 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
+export const smallButton =
+  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";

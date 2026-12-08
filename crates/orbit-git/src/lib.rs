@@ -426,6 +426,8 @@ fn command(at: &Path, args: &[&str]) -> Command {
         .args(args)
         // Never wait for a password on a terminal nobody sees.
         .env("GIT_TERMINAL_PROMPT", "0")
+        // A file named `a[1].txt` is that file, not a glob that also matches `a1.txt`.
+        .env("GIT_LITERAL_PATHSPECS", "1")
         // Reading status must not take the index lock from the user's own git.
         .env("GIT_OPTIONAL_LOCKS", "0")
         // No editor can open here: a merge or `--continue` keeps the message git prepared.

@@ -30,6 +30,7 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
       const device = await commands.startGithubSignIn();
       setCode(device);
       setStarting(false);
+      void copy(device.user_code);
       const user = await commands.finishGithubSignIn();
       props.onSignedIn(user);
     } catch (failure) {
@@ -97,6 +98,11 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
                       <Copy size={14} /> {copied() ? t("Copied") : t("Copy")}
                     </button>
                   </div>
+                  <Show when={copied()}>
+                    <p class="text-sm text-accent">
+                      {t("Code copied — paste it on the GitHub page that just opened.")}
+                    </p>
+                  </Show>
                   <p class="text-xs text-muted">
                     {t("The page {url} opened in your browser.", {
                       url: current().verification_uri,
@@ -129,7 +135,9 @@ export function WelcomeScreen(props: { onSignedIn: (user: OrbitUser) => void }):
               </button>
             </Match>
           </Switch>
-          <GuideLauncher id="orbit" firstTime={!configured()} />
+          <Show when={configured.state === "ready" && !configured()}>
+            <GuideLauncher id="orbit" firstTime />
+          </Show>
           <p class="text-xs text-muted">
             {t(
               "GitHub is only used to identify you. Your repos, issues and PRs are linked separately afterwards, in Settings › Apps, with the GitHub account of your choice.",

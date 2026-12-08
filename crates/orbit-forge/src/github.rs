@@ -5,9 +5,9 @@ use serde_json::{json, Value};
 
 use crate::review::{github_comment, github_event, MAX_PAGES};
 use crate::{
-    all_pages, check, check_write, http, optional_ci, parse_time, ChangedFile, CiState,
-    Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Involvement, ItemKind, PullReview,
-    Review, ReviewThread, Side, Submitted, ThreadComment,
+    all_pages, check, check_write, http, optional_ci, pages, parse_time, ChangedFile, CiState,
+    Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind,
+    PullReview, Review, ReviewThread, Side, Submitted, ThreadComment, INBOX_PAGES,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -57,6 +57,12 @@ struct WireIssue {
 #[derive(Deserialize)]
 struct SearchAnswer {
     items: Vec<WireIssue>,
+}
+
+impl From<SearchAnswer> for Vec<WireIssue> {
+    fn from(answer: SearchAnswer) -> Self {
+        answer.items
+    }
 }
 
 #[derive(Deserialize)]
@@ -270,23 +276,17 @@ impl GitHub {
         })
     }
 
-    async fn search(&self, query: &str) -> Result<Vec<WireIssue>, ForgeError> {
-        let answer: SearchAnswer = check(
+    async fn search(&self, query: &str) -> Result<(Vec<WireIssue>, bool), ForgeError> {
+        pages::<SearchAnswer, _>(INBOX_PAGES, |_| {
             self.get("/search/issues")
-                .query(&[("q", query), ("sort", "updated"), ("per_page", "50")])
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
+                .query(&[("q", query), ("sort", "updated")])
+        })
         .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
-        Ok(answer.items)
     }
 
     /// Open issues and pull requests involving `login`, each once (the strongest reason wins),
     /// with the CI state of the newest pull requests.
-    pub async fn inbox(&self, login: &str) -> Result<Vec<ForgeItem>, ForgeError> {
+    pub async fn inbox(&self, login: &str) -> Result<Inbox, ForgeError> {
         let searches = [
             (
                 format!("is:open is:pr review-requested:{login} archived:false"),
@@ -306,8 +306,11 @@ impl GitHub {
             ),
         ];
         let mut items: Vec<ForgeItem> = Vec::new();
+        let mut complete = true;
         for (query, involvement) in searches {
-            for wire in self.search(&query).await? {
+            let (found, whole) = self.search(&query).await?;
+            complete &= whole;
+            for wire in found {
                 if items.iter().any(|known| known.url == wire.html_url) {
                     continue;
                 }
@@ -349,7 +352,7 @@ impl GitHub {
         {
             item.ci = optional_ci(self.ci(&item.repo, item.number).await)?;
         }
-        Ok(items)
+        Ok(Inbox { items, complete })
     }
 
     /// Check runs first; old-style commit statuses when there are none.

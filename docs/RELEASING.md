@@ -52,7 +52,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Without it, release builds ask each user for a client ID on the welcome screen. Google's client is set up in `docs/GOOGLE.md`.
 
-5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets.
+5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 

@@ -157,6 +157,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             sync::sync_status,
             sync::set_sync_url,
             sync::sync_now,
+            sync::upload_workspace_to_account,
             calendar::calendar_accounts,
             calendar::calendars,
             calendar::set_calendar_shown,

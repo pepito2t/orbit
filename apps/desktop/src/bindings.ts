@@ -129,8 +129,8 @@ export const commands = {
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
 	/**  Hides a notification and delivers it again in `minutes`. */
 	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
-	/**  The window's UTC offset, kept for the workers (and the next launch, before the window). */
-	setUtcOffset: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes }, options),
+	/**  The window's UTC offset and zone, kept for the workers (and the next launch, before the window). */
+	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	/**  The morning summary: the tasks due today, in one notification per day. */
 	notifyDueToday: (date: string, ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_due_today", { date, ids }, options),
 	/**  A task's reminder, once per reminder time. */
@@ -221,6 +221,11 @@ export const commands = {
 	/**  `None` turns sync off. Only HTTPS, except to this machine (a local test server). */
 	setSyncUrl: (url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_sync_url", { url }, options),
 	syncNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_now", undefined, options),
+	/**
+	 *  The person's answer when signed in as another user of the server: this device's workspace
+	 *  is sent to that account. The account is the live session's, never one the page names.
+	 */
+	uploadWorkspaceToAccount: (options?: InvokeOptions) => __TAURI_INVOKE<null>("upload_workspace_to_account", undefined, options),
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
@@ -1986,6 +1991,11 @@ export type SyncStatus_Deserialize = {
 	last_sync_at?: string | null,
 	last_error?: string | null,
 	pending: number | null,
+	/**
+	 *  Signed in as this other user of the same server: sync waits for the person to choose
+	 *  between sending them this workspace and keeping it on this device.
+	 */
+	other_user?: string | null,
 };
 
 export type SyncStatus_Serialize = {
@@ -1993,6 +2003,11 @@ export type SyncStatus_Serialize = {
 	last_sync_at: string | null,
 	last_error: string | null,
 	pending: number | null,
+	/**
+	 *  Signed in as this other user of the same server: sync waits for the person to choose
+	 *  between sending them this workspace and keeping it on this device.
+	 */
+	other_user: string | null,
 };
 
 export type Tag = {

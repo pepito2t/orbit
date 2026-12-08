@@ -10,7 +10,7 @@ Release builds of Orbit sign in to Google with Orbit's own OAuth client, so user
 ## 2. The consent screen
 
 1. Google Auth Platform › Get started (<https://console.cloud.google.com/auth/overview>): app name `Orbit`, a support email, audience **External**, a contact email.
-2. Branding: home page `https://github.com/pepito2t/orbit`, privacy policy `https://github.com/pepito2t/orbit/blob/main/PRIVACY.md`, authorized domain `github.com`. No logo: a logo requires Google's brand verification before the app can be published.
+2. Branding: home page `https://orbit.tmbk.ch`, privacy policy `https://orbit.tmbk.ch/privacy/`, authorized domain `tmbk.ch`. Google requires domain ownership: verify the Domain property `tmbk.ch` in Google Search Console with a DNS TXT record. No logo: a logo requires Google's brand verification before the app can be published.
 3. Data Access › Add or remove scopes: tick `userinfo.email`, `userinfo.profile` and `openid` (Orbit shows which account is connected), then under "Manually add scopes" add:
    - `https://mail.google.com/`
    - `https://www.googleapis.com/auth/calendar`
