@@ -247,6 +247,7 @@ pub fn start(app: &AppHandle) {
             resync(&app, &store, &vault).await;
             watch(&app, vault);
         }
+        crate::notes::keep_retrying(&app);
     });
 }
 

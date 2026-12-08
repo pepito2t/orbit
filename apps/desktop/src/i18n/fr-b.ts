@@ -475,4 +475,8 @@ export const FR_B: Readonly<Record<string, string>> = {
     "Chaque doc est aussi un fichier .md dans ce dossier : modifie-le dans n'importe quel éditeur, Orbit fusionne les changements et les synchronise. Les descriptions de tâches restent dans la base.",
   "Move…": "Déplacer…",
   "Choose…": "Choisir…",
+  "Notes folder unavailable": "Dossier de notes indisponible",
+  "Orbit can't reach it, or most of its files are gone. Your docs are safe and nothing is archived; Orbit keeps looking for it.":
+    "Orbit ne l'atteint pas, ou la plupart de ses fichiers ont disparu. Tes docs sont en sécurité et rien n'est archivé ; Orbit continue de le chercher.",
+  "Couldn't reach the notes folder.": "Impossible d'atteindre le dossier de notes.",
 };

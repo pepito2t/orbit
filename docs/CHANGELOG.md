@@ -10,7 +10,7 @@ Try it:
 4. Settings › Data shows the notes folder, and "Move…" moves it to another place on the same disk.
 5. With sync on, edit the same doc on two devices, in Orbit or in the files: both edits are merged. Tags, properties and archive state travel as before. A device still on 0.3.x keeps working with the same docs.
 
-Paste HTML into a doc's file and the doc shows "Replace the file": Orbit would lose that text, so it waits for you. Task descriptions stay in the database (ADR 0026).
+Unplug the disk the notes folder is on, or empty the folder: the Docs sidebar says "Notes folder unavailable" (Retry, Choose…), and nothing is archived. Plug it back in: everything resumes. Paste HTML into a doc's file and the doc shows "Replace the file": Orbit would lose that text, so it waits for you. Task descriptions stay in the database (ADR 0026).
 
 ## Review pull requests in Forges
 

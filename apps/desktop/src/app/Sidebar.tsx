@@ -9,6 +9,7 @@ import { dataVersion, displayTitle, ready } from "./blocks";
 import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
 import { moduleMeta } from "./modules";
+import { NotesFolderNotice } from "./NotesFolderNotice";
 import { openBlock, setCreateKind, setSidebarOpen } from "./state";
 import { RowIcon } from "./tasks";
 import { VaultList } from "./VaultList";
@@ -79,6 +80,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       </Show>
 
       <Show when={props.module === "docs"}>
+        <NotesFolderNotice />
         <VaultList />
       </Show>
 

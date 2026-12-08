@@ -109,6 +109,10 @@ export const commands = {
 	 *  Returns the new path, `None` if the user cancelled.
 	 */
 	moveNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("move_notes_folder", undefined, options),
+	/**  Whether the notes folder can be used (`true` when there is none). */
+	notesFolderAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_available", undefined, options),
+	/**  Looks for the notes folder again now. Returns whether it is available. */
+	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
 	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),

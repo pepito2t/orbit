@@ -30,6 +30,7 @@ import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { CopyBlock } from "./ClaudeSettings";
 import { errorMessage } from "./errors";
+import { NotesFolderNotice } from "./NotesFolderNotice";
 import { NotificationSettingsPanel } from "./NotificationSettings";
 import {
   setOpenedApp,
@@ -254,6 +255,7 @@ function NotesFolder(): JSX.Element {
   };
   return (
     <div class="flex flex-col gap-1.5">
+      <NotesFolderNotice />
       <Show
         when={ready(folder)}
         fallback={

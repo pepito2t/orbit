@@ -50,7 +50,8 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
 - The renderer forks the CRDT at `file_frontiers`, the version the file was written from, and sets the file's Markdown on the fork as an editor would. It then imports the fork back. Edits that arrived meanwhile from other devices or from Orbit's editor therefore stay, and both sides merge character by character. If that version is missing from the history, the edit is applied to the latest version.
 - If nothing else happened since the file was written, the file already holds the result. Orbit records the new version and leaves the user's bytes alone, so it never rewrites a file under the editor that just saved it.
 - Sometimes applying the edit would lose letters or digits (HTML blocks, comments). The edit is then not merged, and the doc shows a banner: finish editing the file elsewhere, or "Replace the file" with Orbit's version. Escaped or restyled syntax (`*` bullets become `-`, a callout's `[!tip]` gets escaped) is merged.
-- A file deleted, or moved out of the folder, archives its doc, and the archive syncs. A doc is never deleted this way, on any device. If the file comes back (an editor that saves by deleting and rewriting), the doc is unarchived. Restoring the doc from the archive writes its file again.
+- **An unavailable folder changes nothing.** The folder may be missing or unreadable, or a scan may find too many files gone at once to be a deliberate delete: every one of two or more, or more than 5 and over half. A disk not mounted or a sync client that emptied the folder looks like that. Orbit then archives nothing and writes nothing there. The Docs sidebar and Settings › Data show "Notes folder unavailable" with Retry and Choose…, and Orbit looks again every 30 seconds. When the files are back, everything resumes, and docs saved in Orbit meanwhile catch up in their files. Choose… on an unavailable folder starts the notes folder over at the new place: every doc gets a new file there from the CRDT.
+- A single deletion (a file deleted, or moved out of the folder) archives its doc, and the archive syncs. A doc is never deleted this way, on any device. If the file comes back (an editor that saves by deleting and rewriting), the doc is unarchived. Restoring the doc from the archive writes its file again.
 
 ## Migration and creation
 
@@ -70,6 +71,6 @@ Vault notes (ADR 0009) are `.md` files that any editor and any LLM can read. Orb
 - A doc's file is written only on devices running this version; a device on 0.3.x has no notes folder.
 - Files in `attachments/` are still not synced (ADR 0024). The copies under `<app data>/files/` stay until their doc is deleted.
 - An edit made to a file is merged only while Orbit's main window runs (or at its next launch).
-- A notes folder that looks empty (a disk not mounted, a folder emptied by another app) archives every doc, on every device. Restoring them from the archive brings the files back.
+- Deleting most notes at once outside Orbit is taken for an unavailable folder: archive them in Orbit instead.
 - On macOS, creating `~/Documents/Orbit` triggers the system's Documents access prompt. If access is refused, docs stay in the database and Settings › Data offers another folder.
 - A notes folder moved in the Finder while Orbit is closed is not found again. Moving it from Settings works.

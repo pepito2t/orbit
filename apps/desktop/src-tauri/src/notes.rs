@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
@@ -23,6 +24,35 @@ use crate::error::CommandError;
 use crate::vaults::{
     is_evicted, pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
 };
+
+/// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
+/// id: nothing is archived or written there until they come back.
+static UNAVAILABLE: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Mutex::default);
+
+/// Whether the notes folder can be read and written.
+pub fn is_available(vault: Uuid) -> bool {
+    UNAVAILABLE
+        .lock()
+        .map_or(true, |unavailable| !unavailable.contains(&vault))
+}
+
+/// Records whether the folder is available; true when that changed.
+fn set_available(vault: Uuid, available: bool) -> bool {
+    let Ok(mut unavailable) = UNAVAILABLE.lock() else {
+        return false;
+    };
+    if available {
+        unavailable.remove(&vault)
+    } else {
+        unavailable.insert(vault)
+    }
+}
+
+/// More files gone at once than someone deletes on purpose: a disk not mounted, a sync client
+/// that emptied the folder. Every file gone (two or more), or more than 5 and over half.
+fn looks_unavailable(gone: usize, known: usize) -> bool {
+    (gone >= 2 && gone == known) || (gone > 5 && gone * 2 > known)
+}
 
 /// The notes folder's name in the vaults table (never a sync key: its docs sync as blocks).
 const NOTES_NAME: &str = "orbit/notes";
@@ -109,7 +139,12 @@ pub(crate) async fn write_doc_file(
     id: Uuid,
     files_root: Option<&Path>,
 ) -> Result<(), CommandError> {
-    let Some(notes) = store.vaults().notes_folder().await? else {
+    let Some(notes) = store
+        .vaults()
+        .notes_folder()
+        .await?
+        .filter(|notes| is_available(notes.id))
+    else {
         return Ok(());
     };
     // No body yet: an empty doc.
@@ -170,7 +205,12 @@ pub(crate) async fn write_doc_file(
 /// another device. A doc that fails stays a working database doc and is tried again next time.
 /// Returns how many files changed.
 pub async fn write_all(store: &Store, files_root: Option<&Path>) -> Result<usize, CommandError> {
-    let Some(notes) = store.vaults().notes_folder().await? else {
+    let Some(notes) = store
+        .vaults()
+        .notes_folder()
+        .await?
+        .filter(|notes| is_available(notes.id))
+    else {
         return Ok(0);
     };
     let mut changed = 0;
@@ -282,7 +322,8 @@ pub async fn create_doc(
         };
         store.docs().save(&content, links).await?;
     }
-    if let Some(notes) = store.vaults().notes_folder().await? {
+    let notes = store.vaults().notes_folder().await?;
+    if let Some(notes) = notes.filter(|notes| is_available(notes.id)) {
         if let Err(error) = materialize(store, &notes, block.id, &block.title, body, None).await {
             tracing::warn!(?error, "new doc kept in the database");
         }
@@ -304,8 +345,11 @@ pub async fn rename(store: &Store, id: Uuid, title: &str) -> Result<Option<Block
     else {
         return Ok(None);
     };
-    let file = rename_file(&notes, file, title).await?;
-    store.vaults().upsert_file(&file).await?;
+    // The folder unavailable: the file follows the title once it is back (`write_all`).
+    if is_available(notes.id) {
+        let file = rename_file(&notes, file, title).await?;
+        store.vaults().upsert_file(&file).await?;
+    }
     Ok(Some(workspace::rename(store, id, title).await?))
 }
 
@@ -394,7 +438,10 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
     let scan_root = root.clone();
-    let (scanned, changed, evicted) = tokio::task::spawn_blocking(move || {
+    let scan = tokio::task::spawn_blocking(move || {
+        if !scan_root.is_dir() {
+            return Err(std::io::Error::from(ErrorKind::NotFound));
+        }
         let scanned = scan_markdown_files(&scan_root)?;
         let changed = read_changed(&scan_root, &scanned, &known_times);
         let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
@@ -404,7 +451,14 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
             .collect();
         Ok::<_, std::io::Error>((scanned, changed, evicted))
     })
-    .await??;
+    .await?;
+    let (scanned, changed, evicted) = match scan {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::warn!(%error, path = %vault.path, "notes folder unavailable");
+            return Ok(set_available(vault.id, false));
+        }
+    };
     let changed: Vec<(ScannedFile, Option<Uuid>, String)> = changed
         .into_iter()
         .map(|(file, text)| {
@@ -442,11 +496,17 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         .map(|file| file.block_id)
         .chain(ids.values().copied())
         .collect();
-    let mut anything = false;
-    for file in removed
+    let gone: Vec<&&VaultFile> = removed
         .iter()
         .filter(|file| !moved.contains(&file.block_id))
-    {
+        .collect();
+    if looks_unavailable(gone.len(), known.len()) {
+        tracing::warn!(gone = gone.len(), path = %vault.path, "notes folder looks unavailable");
+        return Ok(set_available(vault.id, false));
+    }
+    let came_back = set_available(vault.id, true);
+    let mut anything = came_back;
+    for file in gone {
         // Never a delete: a file moved out of the folder by mistake costs no doc anywhere.
         store.vaults().unbind(file.block_id).await?;
         workspace::set_archived(store, file.block_id, true).await?;
@@ -509,6 +569,14 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         let links = resolve_links(block_id, &body, &stems, now);
         take_body(store, block_id, body, links).await?;
     }
+    if came_back {
+        // Saved in Orbit while the folder was away: those files catch up now.
+        for file in store.vaults().files(vault.id).await? {
+            if let Err(error) = write_doc_file(store, file.block_id, None).await {
+                tracing::warn!(doc = %file.block_id, ?error, "doc file not written");
+            }
+        }
+    }
     Ok(anything)
 }
 
@@ -553,6 +621,96 @@ pub async fn relocate(store: &Store, notes: &Vault, parent: &Path) -> Result<Vau
     })
 }
 
+/// Starts the notes folder over at `path`, its old place being unavailable: docs keep their
+/// blocks and get new files there from the database (the CRDT has every edit Orbit merged).
+pub async fn repoint(store: &Store, notes: &Vault, path: &Path) -> Result<Vault, CommandError> {
+    if path.exists() {
+        return Err(CommandError::invalid(
+            "A folder with that name is already there. Pick another place.",
+        ));
+    }
+    if overlapping_vault(store, path).await?.is_some() {
+        return Err(CommandError::invalid(
+            "That place is inside a vault, or contains one. Pick another folder.",
+        ));
+    }
+    tokio::fs::create_dir_all(path).await?;
+    for file in store.vaults().files(notes.id).await? {
+        store.vaults().unbind(file.block_id).await?;
+    }
+    let path = path.to_string_lossy().into_owned();
+    store.vaults().set_path(notes.id, &path).await?;
+    set_available(notes.id, true);
+    Ok(Vault {
+        path,
+        ..notes.clone()
+    })
+}
+
+/// Rescans the notes folder after watching it again (a disk that came back has a new watch).
+pub async fn retry(app: &AppHandle, store: &Store) -> Result<bool, CommandError> {
+    let Some(notes) = store.vaults().notes_folder().await? else {
+        return Ok(true);
+    };
+    app.state::<VaultWatchers>().forget(notes.id);
+    crate::vaults::watch(app, notes.clone());
+    match sync_notes_folder(store, &notes).await {
+        Ok(true) => {
+            mark_seen(store).await;
+            if let Err(error) = app.emit(WORKSPACE_CHANGED, ()) {
+                tracing::warn!(%error, "cannot notify the UI");
+            }
+        }
+        Ok(false) => {}
+        Err(error) => tracing::warn!("notes folder rescan failed: {error:#}"),
+    }
+    let available = is_available(notes.id);
+    if available {
+        write_files(app, store).await;
+    }
+    Ok(available)
+}
+
+/// While the notes folder is unavailable, looks for it again every half minute.
+pub fn keep_retrying(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            let store = app.state::<Store>().inner().clone();
+            let Ok(Some(notes)) = store.vaults().notes_folder().await else {
+                continue;
+            };
+            if !is_available(notes.id) {
+                if let Err(error) = retry(&app, &store).await {
+                    tracing::warn!(?error, "notes folder retry failed");
+                }
+            }
+        }
+    });
+}
+
+/// Whether the notes folder can be used (`true` when there is none).
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_folder_available(store: State<'_, Store>) -> Result<bool, CommandError> {
+    Ok(store
+        .vaults()
+        .notes_folder()
+        .await?
+        .is_none_or(|notes| is_available(notes.id)))
+}
+
+/// Looks for the notes folder again now. Returns whether it is available.
+#[tauri::command]
+#[specta::specta]
+pub async fn retry_notes_folder(
+    app: AppHandle,
+    store: State<'_, Store>,
+) -> Result<bool, CommandError> {
+    retry(&app, &store).await
+}
+
 /// Where the notes folder is, `None` before it is set up.
 #[tauri::command]
 #[specta::specta]
@@ -574,6 +732,13 @@ pub async fn move_notes_folder(
     };
     let parent = picked.into_path().map_err(CommandError::internal)?;
     let notes = match store.vaults().notes_folder().await? {
+        Some(notes) if !is_available(notes.id) || !Path::new(&notes.path).is_dir() => {
+            watchers.forget(notes.id);
+            let notes = repoint(&store, &notes, &parent.join(FOLDER_NAME)).await?;
+            write_files(&app, &store).await;
+            crate::vaults::watch(&app, notes.clone());
+            notes
+        }
         Some(notes) => {
             // No scan of the old path while it moves: it would see every note gone.
             watchers.forget(notes.id);
@@ -1315,6 +1480,142 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), html);
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn mass_disappearances_look_like_an_unavailable_folder() {
+        assert!(!looks_unavailable(1, 1), "one deliberate delete");
+        assert!(!looks_unavailable(1, 10));
+        assert!(!looks_unavailable(5, 6), "a handful");
+        assert!(looks_unavailable(2, 2), "everything");
+        assert!(looks_unavailable(6, 10));
+        assert!(!looks_unavailable(6, 12), "not over half");
+    }
+
+    async fn folder_with_docs(label: &str, count: usize) -> (PathBuf, Store, Vault, Vec<Uuid>) {
+        let root = temp_dir(label);
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let mut ids = Vec::new();
+        for n in 0..count {
+            let title = format!("Doc {n}");
+            ids.push(doc(&store, &title, Some(("Body", fixture("base.loro")))).await);
+        }
+        write_all(&store, None).await.unwrap();
+        (root, store, notes, ids)
+    }
+
+    async fn archived(store: &Store, ids: &[Uuid]) -> usize {
+        let blocks = store.blocks().get_many(ids).await.unwrap();
+        blocks.iter().filter(|b| b.archived_at.is_some()).count()
+    }
+
+    #[tokio::test]
+    async fn a_missing_folder_archives_nothing_and_catches_up_when_back() {
+        let (root, store, notes, ids) = folder_with_docs("missing", 3).await;
+        let folder = PathBuf::from(&notes.path);
+        let away = root.join("Unmounted");
+        std::fs::rename(&folder, &away).unwrap();
+        assert!(
+            sync_notes_folder(&store, &notes).await.unwrap(),
+            "the status changed"
+        );
+        assert!(!is_available(notes.id));
+        assert_eq!(archived(&store, &ids).await, 0);
+        // Edited and created meanwhile: kept in the database, nothing written anywhere.
+        write_doc(
+            &store,
+            ids[0],
+            Some(fixture("doc-a.loro")),
+            "Edited away".into(),
+            vec![],
+            Some(version(&store, ids[0]).await),
+            None,
+        )
+        .await
+        .unwrap();
+        let idea = create_doc(&store, "Idea", "", &[]).await.unwrap();
+        assert!(store
+            .vaults()
+            .file_of_block(idea.id)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(!folder.exists());
+
+        std::fs::rename(&away, &folder).unwrap();
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        assert!(is_available(notes.id));
+        assert_eq!(archived(&store, &ids).await, 0);
+        assert!(
+            file_text(&store, ids[0]).await.ends_with("Edited away"),
+            "caught up"
+        );
+        write_all(&store, None).await.unwrap();
+        assert!(store
+            .vaults()
+            .file_of_block(idea.id)
+            .await
+            .unwrap()
+            .is_some());
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn an_emptied_folder_archives_nothing_but_one_delete_still_does() {
+        let (root, store, notes, ids) = folder_with_docs("emptied", 8).await;
+        let folder = PathBuf::from(&notes.path);
+        let aside = root.join("aside");
+        std::fs::create_dir_all(&aside).unwrap();
+        let names: Vec<String> = (0..8).map(|n| format!("Doc {n}.md")).collect();
+        for name in &names[..6] {
+            std::fs::rename(folder.join(name), aside.join(name)).unwrap();
+        }
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        assert!(!is_available(notes.id));
+        assert_eq!(
+            archived(&store, &ids).await,
+            0,
+            "6 of 8 gone at once: unavailable"
+        );
+
+        for name in &names[..6] {
+            std::fs::rename(aside.join(name), folder.join(name)).unwrap();
+        }
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        assert!(is_available(notes.id));
+        assert_eq!(archived(&store, &ids).await, 0);
+        for id in &ids {
+            assert!(store.vaults().file_of_block(*id).await.unwrap().is_some());
+        }
+
+        std::fs::remove_file(folder.join(&names[0])).unwrap();
+        sync_notes_folder(&store, &notes).await.unwrap();
+        assert!(is_available(notes.id));
+        assert_eq!(
+            archived(&store, &ids).await,
+            1,
+            "a deliberate delete archives"
+        );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn a_new_place_for_an_unavailable_folder_gets_every_doc() {
+        let (root, store, notes, ids) = folder_with_docs("repoint", 2).await;
+        std::fs::remove_dir_all(&notes.path).unwrap();
+        sync_notes_folder(&store, &notes).await.unwrap();
+        assert!(!is_available(notes.id));
+        let new_place = root.join("Elsewhere").join("Orbit");
+        let moved = repoint(&store, &notes, &new_place).await.unwrap();
+        assert!(is_available(notes.id));
+        assert_eq!(write_all(&store, None).await.unwrap(), 2);
+        assert!(!sync_notes_folder(&store, &moved).await.unwrap());
+        for id in &ids {
+            assert!(file_text(&store, *id).await.ends_with("Body"));
+        }
+        assert_eq!(archived(&store, &ids).await, 0);
         std::fs::remove_dir_all(root).ok();
     }
 }
