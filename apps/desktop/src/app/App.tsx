@@ -70,6 +70,10 @@ import {
 } from "./state";
 import { Titlebar } from "./Titlebar";
 import { scheduleUpdateCheck } from "./updates";
+import { loadWebApps } from "./web-apps";
+
+/** macOS menu shortcuts, active while a web app has the keyboard, run app commands by id. */
+const MENU_COMMAND_EVENT = "menu-command";
 
 export function App(): JSX.Element {
   // User-chosen shortcuts apply everywhere: keymap, palette, help.
@@ -80,6 +84,7 @@ export function App(): JSX.Element {
   useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
+  onMount(() => void loadWebApps());
 
   createEffect(() => {
     ipc
@@ -129,7 +134,8 @@ export function App(): JSX.Element {
 
   const routeKey = () => {
     const route = activeRoute();
-    return route?.type === "block" ? `block:${route.id}` : `module:${route?.module ?? ""}`;
+    if (route?.type === "block" || route?.type === "web") return `${route.type}:${route.id}`;
+    return `module:${route?.module ?? ""}`;
   };
 
   createEffect(
@@ -168,28 +174,40 @@ export function App(): JSX.Element {
     const stopOpenGit = listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)).catch(
       () => () => {},
     );
+    const stopMenu = listen<string>(MENU_COMMAND_EVENT, (event) =>
+      commands()
+        .find((command) => command.id === event.payload)
+        ?.run(),
+    ).catch(() => () => {});
     onCleanup(() => {
       void stopRequests.then((stop) => stop());
       void stopDock.then((stop) => stop());
       void stopOpenGit.then((stop) => stop());
+      void stopMenu.then((stop) => stop());
     });
   });
 
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
+    if (route?.type === "web") return undefined;
     const block = ready(activeBlock);
     return block ? moduleForKind(block.kind) : "home";
+  };
+
+  const activeWebApp = () => {
+    const route = activeRoute();
+    return route?.type === "web" ? route.id : undefined;
   };
 
   return (
     <div class="flex h-full flex-col bg-bg glass:bg-transparent">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
-        <Rail activeModule={activeModule()} />
+        <Rail activeModule={activeModule()} activeWebApp={activeWebApp()} />
         <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
-          <Show when={sidebarOpen()}>
-            <Sidebar module={activeModule()} />
+          <Show when={sidebarOpen() && activeModule()}>
+            {(module) => <Sidebar module={module()} />}
           </Show>
           <main class="flex min-w-0 flex-1 bg-bg airy:bg-transparent airy:p-2">
             <Show

@@ -19,7 +19,9 @@ export type GitPlace =
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
-  | { kind: "stash"; index: number; message: string };
+  | { kind: "stash"; index: number; message: string }
+  /** A pull request under review (its block id); needs no local repo. */
+  | { kind: "review"; id: string };
 
 export interface GitAction {
   label: string;
@@ -46,7 +48,8 @@ const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(R
 export const gitRepo = repo;
 export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "inbox" });
 /** With no repo open, only the inbox is left to show. */
-export const shownPlace = (): GitPlace => (repo() ? gitPlace() : { kind: "inbox" });
+export const shownPlace = (): GitPlace =>
+  repo() || gitPlace().kind === "review" ? gitPlace() : { kind: "inbox" };
 export const [gitVersion, setGitVersion] = createSignal(0);
 export const [gitBusy, setGitBusy] = createSignal<string | null>(null);
 export const [gitActions, setGitActions] = createSignal<{
@@ -71,14 +74,21 @@ export function setGitRepo(path: string | null): void {
   setRepoSignal(path);
   if (path) localStorage.setItem(REPO_KEY, path);
   const place = gitPlace();
-  // The whole inbox stays; anything else belonged to the previous repo.
-  if (place.kind !== "inbox" || place.repos) setGitPlace({ kind: "changes" });
+  // The whole inbox and a review stay; anything else belonged to the previous repo.
+  const stays = place.kind === "review" || (place.kind === "inbox" && !place.repos);
+  if (!stays) setGitPlace({ kind: "changes" });
 }
 
 /** The repo's changes rather than the inbox. */
 export function showRepo(path: string | null): void {
   setGitRepo(path);
   if (gitPlace().kind === "inbox") setGitPlace({ kind: "changes" });
+}
+
+/** Opens Forges on the review of a pull request (its block id). */
+export function openReview(id: string): void {
+  setGitPlace({ kind: "review", id });
+  updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
 
 /** Opens Forges on a repository folder (a code session's, for instance), at its changes. */

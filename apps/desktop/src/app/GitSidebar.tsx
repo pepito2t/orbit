@@ -41,6 +41,8 @@ function placeKey(place: GitPlace): string {
   switch (place.kind) {
     case "inbox":
       return place.repos ? "pulls" : `inbox:${place.involvement ?? ""}`;
+    case "review":
+      return "inbox:";
     case "changes":
       return "changes";
     case "stash":

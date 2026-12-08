@@ -4,7 +4,6 @@ import { createSignal, For, type JSX, Show } from "solid-js";
 import coreIcon from "../../src-tauri/icons/tray/core.svg";
 import filledIcon from "../../src-tauri/icons/tray/filled.svg";
 import markIcon from "../../src-tauri/icons/tray/mark.svg";
-import tileIcon from "../../src-tauri/icons/tray/tile.svg";
 import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
 import {
   ACCENTS,
@@ -63,7 +62,6 @@ const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
 };
 
 const TRAY_OPTIONS: { value: TrayIcon; label: string; image?: string }[] = [
-  { value: "tile", label: "Tile", image: tileIcon },
   { value: "mark", label: "Mark", image: markIcon },
   { value: "filled", label: "Filled", image: filledIcon },
   { value: "core", label: "Core", image: coreIcon },

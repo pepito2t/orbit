@@ -337,7 +337,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Menu bar icon": "Icône de la barre des menus",
   "On Windows, the icon sits in the notification area.":
     "Sous Windows, l'icône se trouve dans la zone de notification.",
-  Tile: "Tuile",
   Mark: "Logo",
   Filled: "Plein",
   Core: "Noyau",

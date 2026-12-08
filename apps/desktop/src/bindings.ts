@@ -132,7 +132,7 @@ export const commands = {
 	/**  A task's reminder, once per reminder time. */
 	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
-	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
+	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts_Serialize>("badge_counts", { today }, options),
 	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
 	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
@@ -230,6 +230,13 @@ export const commands = {
 	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
 	/**  Posts a comment, on an explicit action only. GitHub for now. */
 	commentOnForgeItem: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("comment_on_forge_item", { id, text }, options),
+	/**  A pull request's changed files and inline threads, read live from its forge. */
+	forgeReview: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PullReviewView_Serialize>("forge_review", { id }, options),
+	/**  Answers a review thread, on an explicit action only. */
+	forgeReviewReply: (id: string, thread: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_reply", { id, thread, text }, options),
+	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
+	/**  Sends the review and its draft comments, on an explicit action only. */
+	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
@@ -265,6 +272,15 @@ export const commands = {
 	gitBlame: (repo: string, file: string, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BlameLineView[]>("git_blame", { repo, file, commit }, options),
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
+	webApps: (options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize[]>("web_apps", undefined, options),
+	addWebApp: (name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize>("add_web_app", { name, url }, options),
+	removeWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_web_app", { id }, options),
+	/**  Puts the web apps in the order of `ids`; any id left out keeps its place after them. */
+	setWebAppOrder: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_web_app_order", { ids }, options),
+	/**  Shows the web app over `bounds`, creating its webview the first time. */
+	showWebApp: (id: string, bounds: WebAppBounds, focus: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_web_app", { id, bounds, focus }, options),
+	/**  Hides the web app; it keeps running, ready to show again as it was. */
+	hideWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_web_app", { id }, options),
 };
 
 /* Types */
@@ -342,7 +358,9 @@ export type Backlink_Serialize = {
 	context: string,
 };
 
-export type BadgeCounts = {
+export type BadgeCounts = BadgeCounts_Serialize | BadgeCounts_Deserialize;
+
+export type BadgeCounts_Deserialize = {
 	/**  Inbox conversations with unread Important mail. */
 	mail: number,
 	/**  A timed event starts within 15 minutes. */
@@ -357,6 +375,27 @@ export type BadgeCounts = {
 	agent_waiting: boolean,
 	/**  Unread notifications in the center. */
 	unread: number,
+	/**  Web apps whose page title shows something unread. */
+	web_apps: WebAppUnread_Deserialize[],
+};
+
+export type BadgeCounts_Serialize = {
+	/**  Inbox conversations with unread Important mail. */
+	mail: number,
+	/**  A timed event starts within 15 minutes. */
+	event_soon: boolean,
+	/**  Invitations still waiting for an answer. */
+	invitations: number,
+	tasks_overdue: number,
+	tasks_today: number,
+	/**  Review requests and the user's pull requests whose CI fails. */
+	forges: number,
+	/**  An agent (chat or coding session) waits for a confirmation. */
+	agent_waiting: boolean,
+	/**  Unread notifications in the center. */
+	unread: number,
+	/**  Web apps whose page title shows something unread. */
+	web_apps: WebAppUnread_Serialize[],
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -816,6 +855,26 @@ export type DocRender_Serialize = {
 
 export type Draft = Draft_Serialize | Draft_Deserialize;
 
+export type DraftInput = DraftInput_Serialize | DraftInput_Deserialize;
+
+export type DraftInput_Deserialize = {
+	path: string,
+	old_path?: string | null,
+	/**  The first line of a range; none for a single line. */
+	start?: LineInput | null,
+	end: LineInput,
+	body: string,
+};
+
+export type DraftInput_Serialize = {
+	path: string,
+	old_path: string | null,
+	/**  The first line of a range; none for a single line. */
+	start: LineInput | null,
+	end: LineInput,
+	body: string,
+};
+
 export type Draft_Deserialize = {
 	account_id: string,
 	/**  Addresses separated by commas or semicolons. */
@@ -1164,6 +1223,16 @@ export type KindRule = {
 	sound: boolean,
 };
 
+export type LineChange = "added" | "removed" | "context";
+
+/**  A diff line as the UI has it (a `LineView`). */
+export type LineInput = {
+	/**  "added", "removed" or "context". */
+	kind: LineChange,
+	old_line: number,
+	new_line: number,
+};
+
 /**  Some lines of one hunk, as the UI showed them. */
 export type LineSelection = {
 	file: string,
@@ -1179,6 +1248,12 @@ export type LineView = {
 	/**  "context", "added", "removed", "no_newline". */
 	kind: string,
 	text: string,
+	/**
+	 *  Running line counters on each side; only the sides the line exists on are its numbers
+	 *  (an added line has no old line, a removed one no new line).
+	 */
+	old_line: number,
+	new_line: number,
 };
 
 export type MailAccountView = MailAccountView_Serialize | MailAccountView_Deserialize;
@@ -1564,6 +1639,20 @@ export type ProviderView_Serialize = {
 	has_key: boolean,
 };
 
+export type PullReviewView = PullReviewView_Serialize | PullReviewView_Deserialize;
+
+export type PullReviewView_Deserialize = {
+	refs: ReviewRefs,
+	files: ReviewFileView_Deserialize[],
+	threads: ReviewThreadView_Deserialize[],
+};
+
+export type PullReviewView_Serialize = {
+	refs: ReviewRefs,
+	files: ReviewFileView_Serialize[],
+	threads: ReviewThreadView_Serialize[],
+};
+
 /**  No system banners during these hours, except what the user lets through. */
 export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;
 
@@ -1625,6 +1714,89 @@ export type RepoEntry = {
 	name: string,
 };
 
+export type ReviewCommentView = {
+	author: string,
+	body: string,
+	created_at: string,
+};
+
+export type ReviewFileView = ReviewFileView_Serialize | ReviewFileView_Deserialize;
+
+export type ReviewFileView_Deserialize = {
+	path: string,
+	old_path?: string | null,
+	/**  "added", "removed", "modified" or "renamed". */
+	status: string,
+	additions: number,
+	deletions: number,
+	/**  `None`: binary, or too large for the forge to send. */
+	diff?: DiffView_Deserialize | null,
+};
+
+export type ReviewFileView_Serialize = {
+	path: string,
+	old_path: string | null,
+	/**  "added", "removed", "modified" or "renamed". */
+	status: string,
+	additions: number,
+	deletions: number,
+	/**  `None`: binary, or too large for the forge to send. */
+	diff: DiffView_Serialize | null,
+};
+
+export type ReviewInput = ReviewInput_Serialize | ReviewInput_Deserialize;
+
+export type ReviewInput_Deserialize = {
+	verdict: VerdictInput,
+	body: string,
+	comments: DraftInput_Deserialize[],
+	refs: ReviewRefs,
+};
+
+export type ReviewInput_Serialize = {
+	verdict: VerdictInput,
+	body: string,
+	comments: DraftInput_Serialize[],
+	refs: ReviewRefs,
+};
+
+/**  The commits the review is about; sent back on submit. */
+export type ReviewRefs = {
+	base: string,
+	start: string,
+	head: string,
+};
+
+export type ReviewThreadView = ReviewThreadView_Serialize | ReviewThreadView_Deserialize;
+
+export type ReviewThreadView_Deserialize = {
+	id: string,
+	reply_to: string,
+	path: string,
+	/**  "old" or "new": the side of the diff `line` is on. */
+	side: string,
+	/**  `None`: outdated, the code it was about changed. */
+	line?: number | null,
+	start_line?: number | null,
+	resolved: boolean,
+	can_resolve: boolean,
+	comments: ReviewCommentView[],
+};
+
+export type ReviewThreadView_Serialize = {
+	id: string,
+	reply_to: string,
+	path: string,
+	/**  "old" or "new": the side of the diff `line` is on. */
+	side: string,
+	/**  `None`: outdated, the code it was about changed. */
+	line: number | null,
+	start_line: number | null,
+	resolved: boolean,
+	can_resolve: boolean,
+	comments: ReviewCommentView[],
+};
+
 export type SearchResult = {
 	id: string,
 	kind: BlockKind,
@@ -1668,6 +1840,25 @@ export type StatusView_Serialize = {
 	files: FileView_Serialize[],
 	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
 	operation: string | null,
+};
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView = SubmittedView_Serialize | SubmittedView_Deserialize;
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView_Deserialize = {
+	sent: number,
+	/**  The summary went out: the UI clears it so a retry does not post it twice. */
+	summary_sent: boolean,
+	error?: string | null,
+};
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView_Serialize = {
+	sent: number,
+	/**  The summary went out: the UI clears it so a retry does not post it twice. */
+	summary_sent: boolean,
+	error: string | null,
 };
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
@@ -1741,6 +1932,49 @@ export type VaultDocInfo = {
 	 *  as live mentions.
 	 */
 	wikilinks: WikiTarget[],
+};
+
+export type VerdictInput = "approve" | "request_changes" | "comment";
+
+export type WebApp = WebApp_Serialize | WebApp_Deserialize;
+
+/**  Where the web app's view sits in the main window, in CSS pixels from its top-left corner. */
+export type WebAppBounds = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
+};
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread = WebAppUnread_Serialize | WebAppUnread_Deserialize;
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread_Deserialize = {
+	id: string,
+	count?: number | null,
+};
+
+/**  A web app whose page title says something waits: a count, or `None` for a dot. */
+export type WebAppUnread_Serialize = {
+	id: string,
+	count: number | null,
+};
+
+export type WebApp_Deserialize = {
+	id: string,
+	name: string,
+	url: string,
+	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	icon?: string | null,
+};
+
+export type WebApp_Serialize = {
+	id: string,
+	name: string,
+	url: string,
+	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	icon: string | null,
 };
 
 export type WikiTarget = {

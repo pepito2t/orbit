@@ -15,6 +15,8 @@ import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
 import { setCreateKind, setHelpOpen, setPaletteOpen, setSettingsOpen, updateLayout } from "./state";
+import { WebAppIcon } from "./WebAppView";
+import { openWebApp, webApps } from "./web-apps";
 
 const label = (title: string, keys?: string) =>
   keys
@@ -83,9 +85,9 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
   );
 }
 
-export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
+export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }): JSX.Element {
   const activeModule = () => props.activeModule;
-  const badges = useRailBadges(activeModule);
+  const badges = useRailBadges(activeModule, () => props.activeWebApp);
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
@@ -108,6 +110,21 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
             }
           >
             <Dynamic component={module.icon} size={17} />
+          </RailButton>
+        )}
+      </For>
+      <Show when={webApps().length > 0}>
+        <div class="my-1 h-px w-6 bg-border" />
+      </Show>
+      <For each={webApps()}>
+        {(app) => (
+          <RailButton
+            title={app.name}
+            active={props.activeWebApp === app.id}
+            badge={badges.webAppBadge(app.id)}
+            onClick={() => openWebApp(app.id)}
+          >
+            <WebAppIcon app={app} size={18} />
           </RailButton>
         )}
       </For>

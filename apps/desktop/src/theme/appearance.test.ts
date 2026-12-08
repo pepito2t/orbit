@@ -102,7 +102,7 @@ describe("appearance", () => {
     expect([density(), layoutMode(), trayIcon(), textSize()]).toEqual([
       "comfortable",
       "compact",
-      "tile",
+      "mark",
       "13",
     ]);
     expect(localStorage.getItem("orbit.appearance.density")).toBeNull();

@@ -26,6 +26,7 @@ import { GuideLauncher } from "./Guide";
 import { MailAccounts } from "./MailAccounts";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { VaultList } from "./VaultList";
+import { WebAppsSettings } from "./WebAppsSettings";
 
 export interface AppEntry {
   id: string;
@@ -57,6 +58,13 @@ export const APPS: AppEntry[] = [
     name: "Calendar",
     tagline: "Google, iCloud or any CalDAV server",
     color: "#e8710a",
+    category: "Communication",
+  },
+  {
+    id: "web-apps",
+    name: "Web apps",
+    tagline: "Slack, Discord or any site, in the rail",
+    color: "var(--accent)",
     category: "Communication",
   },
   {
@@ -230,6 +238,8 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <ClaudeSettings />;
     case "vaults":
       return <VaultList />;
+    case "web-apps":
+      return <WebAppsSettings />;
     case "git":
       return (
         <p class="text-muted">
@@ -247,12 +257,13 @@ function AppPanel(props: { id: string }): JSX.Element {
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
-    const [mail, calendars, forges, providers, vaults] = await Promise.all([
+    const [mail, calendars, forges, providers, vaults, webApps] = await Promise.all([
       commands.mailAccounts(),
       commands.calendarAccounts(),
       commands.forgeAccounts(),
       commands.aiProviders(),
       commands.listVaults(),
+      commands.webApps(),
     ]);
     return {
       mail: mail.length,
@@ -270,6 +281,7 @@ export function AppsSettings(): JSX.Element {
         ]),
       ),
       vaults: vaults.length,
+      "web-apps": webApps.length,
     } as Record<string, number>;
   });
   const opened = () => APPS.find((app) => app.id === openedApp() && !app.soon);

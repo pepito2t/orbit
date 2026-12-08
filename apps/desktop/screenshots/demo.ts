@@ -20,6 +20,7 @@ import type {
   FileView_Serialize,
   ForgeAccountView_Serialize,
   ForgeItemView_Serialize,
+  LineView,
   MailAccountView_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
@@ -27,6 +28,7 @@ import type {
   OrbitUser_Serialize,
   Priority,
   ProviderView_Serialize,
+  PullReviewView_Serialize,
   RefsView_Serialize,
   RepoEntry,
   Skill,
@@ -634,6 +636,21 @@ const STATUS: StatusView_Serialize = {
   ] satisfies FileView_Serialize[],
 };
 
+/** Diff lines with their running line counters, from where the hunk starts on each side. */
+const numbered = (
+  oldStart: number,
+  newStart: number,
+  lines: { kind: string; text: string }[],
+): LineView[] => {
+  let [oldLine, newLine] = [oldStart, newStart];
+  return lines.map((line) => {
+    const view = { ...line, old_line: oldLine, new_line: newLine };
+    if (line.kind !== "added") oldLine += 1;
+    if (line.kind !== "removed") newLine += 1;
+    return view;
+  });
+};
+
 const QUEUE_DIFF: DiffView_Serialize = {
   path: "src/sync/queue.ts",
   old_path: null,
@@ -643,7 +660,7 @@ const QUEUE_DIFF: DiffView_Serialize = {
       range: "-18,14 +18,24",
       section: "export class SyncQueue {",
       signature: "demo-1",
-      lines: [
+      lines: numbered(18, 18, [
         { kind: "context", text: "  async flush(): Promise<void> {" },
         { kind: "context", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
         { kind: "context", text: "    if (batch.length === 0) return;" },
@@ -665,20 +682,20 @@ const QUEUE_DIFF: DiffView_Serialize = {
         { kind: "added", text: "    clearTimeout(this.timer);" },
         { kind: "added", text: "    this.timer = setTimeout(() => void this.flush(), delayMs);" },
         { kind: "context", text: "  }" },
-      ],
+      ]),
     },
     {
       range: "-61,6 +71,11",
       section: "",
       signature: "demo-2",
-      lines: [
+      lines: numbered(61, 71, [
         { kind: "context", text: "" },
         { kind: "added", text: "/** 1 s, 2 s, 4 s… capped at one minute, with jitter. */" },
         { kind: "added", text: "export function backoff(attempt: number): number {" },
         { kind: "added", text: "  const base = Math.min(60_000, 1000 * 2 ** (attempt - 1));" },
         { kind: "added", text: "  return base / 2 + Math.random() * (base / 2);" },
         { kind: "added", text: "}" },
-      ],
+      ]),
     },
   ],
 };
@@ -692,10 +709,10 @@ const plainDiff = (path: string, lines: string[]): DiffView_Serialize => ({
       range: `-1,${lines.length} +1,${lines.length + 1}`,
       section: "",
       signature: `demo-${path}`,
-      lines: [
+      lines: numbered(1, 1, [
         ...lines.map((text) => ({ kind: "context", text })),
         { kind: "added", text: "// Last writer wins, the other title is kept in history." },
-      ],
+      ]),
     },
   ],
 });
@@ -1092,6 +1109,72 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   }),
 ];
 
+/** The pull request under review in the README shot: two files and a thread. */
+const PULL_REVIEW: PullReviewView_Serialize = {
+  refs: { base: "9c1e4a7", start: "9c1e4a7", head: "4f2b8d0" },
+  files: [
+    {
+      path: QUEUE_DIFF.path,
+      old_path: null,
+      status: "modified",
+      additions: 15,
+      deletions: 3,
+      diff: QUEUE_DIFF,
+    },
+    {
+      path: "src/sync/backoff.test.ts",
+      old_path: null,
+      status: "added",
+      additions: 6,
+      deletions: 0,
+      diff: {
+        path: "src/sync/backoff.test.ts",
+        old_path: null,
+        binary: false,
+        hunks: [
+          {
+            range: "-0,0 +1,6",
+            section: "",
+            signature: "demo-review",
+            lines: numbered(0, 1, [
+              { kind: "added", text: 'import { backoff } from "./queue";' },
+              { kind: "added", text: "" },
+              { kind: "added", text: 'test("caps the wait at one minute", () => {' },
+              { kind: "added", text: "  expect(backoff(20)).toBeLessThanOrEqual(60_000);" },
+              { kind: "added", text: "  expect(backoff(20)).toBeGreaterThanOrEqual(30_000);" },
+              { kind: "added", text: "});" },
+            ]),
+          },
+        ],
+      },
+    },
+  ],
+  threads: [
+    {
+      id: "demo-thread",
+      reply_to: "1",
+      path: QUEUE_DIFF.path,
+      side: "new",
+      line: 28,
+      start_line: null,
+      resolved: false,
+      can_resolve: true,
+      comments: [
+        {
+          author: "noor-haddad",
+          body: "Should a non-retryable error still reset the timer?",
+          created_at: ago(45),
+        },
+        {
+          author: "alex-morgan",
+          body: "It throws before scheduling, so the old timer just runs out.",
+          created_at: ago(30),
+        },
+      ],
+    },
+  ],
+};
+
 const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
@@ -1227,7 +1310,14 @@ const BADGE_COUNTS: BadgeCounts = {
   forges: 2,
   agent_waiting: false,
   unread: NOTIFICATIONS.filter((entry) => entry.unread).length,
+  web_apps: [{ id: "web-slack", count: 3 }],
 };
+
+/** No real site loads in the demo: the rail shows them, the view shows its placeholder. */
+const WEB_APPS = [
+  { id: "web-slack", name: "Slack", url: "https://app.slack.com/client", icon: null },
+  { id: "web-discord", name: "Discord", url: "https://discord.com/app", icon: null },
+];
 
 const SYNC_STATUS: SyncStatus_Serialize = {
   url: null,
@@ -1251,7 +1341,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   startup_error: () => null,
   current_user: () => USER,
   set_locale: () => null,
-  tray_icon: () => "tile",
+  tray_icon: () => "mark",
   set_tray_icon: () => null,
   set_glass: () => null,
   "plugin:window|set_theme": () => null,
@@ -1357,6 +1447,11 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   forge_accounts: () => FORGE_ACCOUNTS,
   forge_inbox: () => FORGE_INBOX,
+  forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
+  forge_review: () => structuredClone(PULL_REVIEW),
+  forge_review_reply: () => null,
+  forge_review_resolve: () => null,
+  forge_review_submit: () => ({ sent: 0, summary_sent: true, error: null }),
 
   git_repos: () => REPOS,
   git_status: () => STATUS,
@@ -1382,6 +1477,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   code_agents: () => CODE_AGENTS,
   code_session: () => CODE_SESSION,
   code_children: () => [],
+
+  web_apps: () => WEB_APPS,
+  show_web_app: () => null,
+  hide_web_app: () => null,
 
   sync_status: () => SYNC_STATUS,
   github_client_configured: () => true,

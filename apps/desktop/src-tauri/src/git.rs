@@ -190,6 +190,10 @@ pub struct LineView {
     /// "context", "added", "removed", "no_newline".
     pub kind: String,
     pub text: String,
+    /// Running line counters on each side; only the sides the line exists on are its numbers
+    /// (an added line has no old line, a removed one no new line).
+    pub old_line: u32,
+    pub new_line: u32,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -226,7 +230,35 @@ fn signature(hunk: &orbit_git::Hunk) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-fn diff_view(file: FileDiff) -> DiffView {
+fn line_views(hunk: &orbit_git::Hunk) -> Vec<LineView> {
+    let (mut old, mut new) = (hunk.old_start, hunk.new_start);
+    hunk.lines
+        .iter()
+        .map(|line| {
+            let view = LineView {
+                kind: match line.kind {
+                    LineKind::Context => "context",
+                    LineKind::Added => "added",
+                    LineKind::Removed => "removed",
+                    LineKind::NoNewline => "no_newline",
+                }
+                .into(),
+                text: line.text.trim_end_matches('\r').to_owned(),
+                old_line: old,
+                new_line: new,
+            };
+            match line.kind {
+                LineKind::Context => (old, new) = (old + 1, new + 1),
+                LineKind::Added => new += 1,
+                LineKind::Removed => old += 1,
+                LineKind::NoNewline => {}
+            }
+            view
+        })
+        .collect()
+}
+
+pub(crate) fn diff_view(file: FileDiff) -> DiffView {
     DiffView {
         hunks: file
             .hunks
@@ -238,20 +270,7 @@ fn diff_view(file: FileDiff) -> DiffView {
                 ),
                 section: hunk.section.clone(),
                 signature: signature(hunk),
-                lines: hunk
-                    .lines
-                    .iter()
-                    .map(|line| LineView {
-                        kind: match line.kind {
-                            LineKind::Context => "context",
-                            LineKind::Added => "added",
-                            LineKind::Removed => "removed",
-                            LineKind::NoNewline => "no_newline",
-                        }
-                        .into(),
-                        text: line.text.trim_end_matches('\r').to_owned(),
-                    })
-                    .collect(),
+                lines: line_views(hunk),
             })
             .collect(),
         path: file.path,

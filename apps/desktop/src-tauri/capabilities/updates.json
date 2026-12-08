@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "updates",
   "description": "Checking for, installing and restarting into a new version: main window only",
-  "windows": ["main"],
+  "webviews": ["main"],
   "permissions": ["updater:default", "process:allow-restart"]
 }

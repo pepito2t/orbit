@@ -298,7 +298,7 @@ fn banners(
 }
 
 fn main_window_in_front(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|window| {
+    app.get_window("main").is_some_and(|window| {
         window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
     })
 }

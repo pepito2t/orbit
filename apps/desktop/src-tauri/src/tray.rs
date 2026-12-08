@@ -26,7 +26,6 @@ const ICON_KEY: &str = "tray_icon";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum TrayIconChoice {
     #[default]
-    Tile,
     Mark,
     Filled,
     Core,
@@ -36,8 +35,8 @@ pub(crate) enum TrayIconChoice {
 impl TrayIconChoice {
     fn parse(code: &str) -> Option<Self> {
         match code {
-            "tile" => Some(Self::Tile),
-            "mark" => Some(Self::Mark),
+            // "tile", the framed icon, was dropped: users who picked it get the mark.
+            "tile" | "mark" => Some(Self::Mark),
             "filled" => Some(Self::Filled),
             "core" => Some(Self::Core),
             "hidden" => Some(Self::Hidden),
@@ -47,7 +46,6 @@ impl TrayIconChoice {
 
     fn code(self) -> &'static str {
         match self {
-            Self::Tile => "tile",
             Self::Mark => "mark",
             Self::Filled => "filled",
             Self::Core => "core",
@@ -56,14 +54,12 @@ impl TrayIconChoice {
     }
 
     /// White on transparent: macOS draws it as a template, tinted for the menu bar.
-    /// A hidden icon keeps the tile image, ready for when it shows again.
+    /// A hidden icon keeps the mark image, ready for when it shows again.
     /// `dot`: the variant marked with a dot, while something is unread.
     fn image(self, dot: bool) -> tauri::Result<Image<'static>> {
         Image::from_bytes(match (self, dot) {
-            (Self::Tile | Self::Hidden, false) => include_bytes!("../icons/tray/tile.png"),
-            (Self::Tile | Self::Hidden, true) => include_bytes!("../icons/tray/tile-dot.png"),
-            (Self::Mark, false) => include_bytes!("../icons/tray/mark.png"),
-            (Self::Mark, true) => include_bytes!("../icons/tray/mark-dot.png"),
+            (Self::Mark | Self::Hidden, false) => include_bytes!("../icons/tray/mark.png"),
+            (Self::Mark | Self::Hidden, true) => include_bytes!("../icons/tray/mark-dot.png"),
             (Self::Filled, false) => include_bytes!("../icons/tray/filled.png"),
             (Self::Filled, true) => include_bytes!("../icons/tray/filled-dot.png"),
             (Self::Core, false) => include_bytes!("../icons/tray/core.png"),
@@ -106,7 +102,7 @@ pub async fn set_tray_icon(
 }
 
 /// The icon shown now and whether it carries the unread dot.
-static SHOWN: Mutex<(TrayIconChoice, bool)> = Mutex::new((TrayIconChoice::Tile, false));
+static SHOWN: Mutex<(TrayIconChoice, bool)> = Mutex::new((TrayIconChoice::Mark, false));
 
 fn show_icon(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<()> {
     let dot = match SHOWN.lock() {
@@ -216,7 +212,7 @@ pub(crate) fn relabel(app: &AppHandle, locale: Locale) {
 }
 
 pub(crate) fn show_main(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_window("main") else {
         return;
     };
     let shown = window
@@ -234,13 +230,14 @@ mod tests {
 
     #[test]
     fn parses_only_known_icons_and_round_trips() {
-        for code in ["tile", "mark", "filled", "core", "hidden"] {
+        for code in ["mark", "filled", "core", "hidden"] {
             let choice = TrayIconChoice::parse(code);
             assert_eq!(choice.map(TrayIconChoice::code), Some(code));
         }
         for unknown in ["", "Tile", "tray", "../tile.png"] {
             assert_eq!(TrayIconChoice::parse(unknown), None);
         }
-        assert_eq!(TrayIconChoice::default(), TrayIconChoice::Tile);
+        assert_eq!(TrayIconChoice::parse("tile"), Some(TrayIconChoice::Mark));
+        assert_eq!(TrayIconChoice::default(), TrayIconChoice::Mark);
     }
 }

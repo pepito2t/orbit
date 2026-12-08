@@ -12,6 +12,33 @@ Try it:
 
 Paste HTML into a doc's file and the doc shows "Replace the file": Orbit would lose that text, so it waits for you. Task descriptions stay in the database (ADR 0026).
 
+## Review pull requests in Forges
+
+Try it:
+
+1. In Forges, select a pull request in the inbox and press `r` (or "Review" in its details). The left column lists its files with `+` / `−` counts and comment counts; hide it with its button. `n` / `p` go to the next / previous file, `Esc` goes back to the inbox.
+2. `Enter` moves into the diff: `j` / `k` move by line, `J` / `K` by hunk. Existing threads show under their lines, with their comments. On a thread's line, `r` replies and `R` resolves or reopens it.
+3. `c` comments on the current line; `v` first, then `j` / `k`, comments on a range. `⌘↵` adds the comment to the review as pending (it stays on this device until sent); "Delete" removes it.
+4. `x` marks the file as viewed: it dims in the list, and a new push shows it again.
+5. `s` opens "Submit review": a summary, then Comment, Approve or Request changes. `⌘↵` sends the review with every pending comment.
+6. GitLab merge requests work the same. "Request changes" posts your comments and summary and withdraws your approval, as the form explains, since GitLab has no such state on every plan.
+7. A large pull request loads every file; a diff over 1500 lines stays folded until "Show the diff", and binary or oversized files offer the browser.
+
+Reviewing needs a token that can write: `repo` on GitHub, `api` on GitLab (a `read_api` token reads the review and says what is missing when sending). Viewed files and pending comments are not synced with the forge (ADR 0028).
+
+## Web apps: Slack, Discord or any site in the rail
+
+Try it:
+
+1. Settings › Apps › Web apps: "Add Slack", "Add Discord", or type any address under "Add a site" (the name is optional). Each one gets its site's icon in the rail, below the modules; reorder or remove them with the arrows and the cross.
+2. Click its icon (or `⌘K`, "Go to Slack"): the site opens in the main area, signed out the first time. Sign in once: Orbit remembers it after a restart, separately for each site.
+3. Go to Mail and come back: the site is where you left it, it was only hidden. It also works in a split (`⌘\`).
+4. While a site has the keyboard on macOS, `⌘K`, `⌘J` and `⌘,` still open the palette, the agent and Settings.
+5. When the site's title shows unread messages ("(3) …" or "• …"), its rail icon gets a badge, hidden while you look at it.
+6. A link to another site opens in your browser; Google, Apple and Microsoft sign-in popups stay in Orbit. Removing a site signs you out of it and deletes what it stored.
+
+Sites never reach Orbit's commands or data. On Windows and Linux, Orbit's shortcuts don't work while a site has the keyboard (ADR 0027).
+
 ## Notifications: per-kind rules, badges, reminders, quiet hours
 
 Try it:
@@ -80,7 +107,7 @@ Try it:
 3. Layout › Panes: "Airy" floats each split, the agent panel included, as a rounded card with space around it; "Compact" keeps today's flush panes. Density (Compact / Comfortable / Spacious) scales spacing and list rows.
 4. Layout › Glass (off by default, macOS and Windows 11): the desktop shows through, blurred by the system, behind the rail, sidebar and title bar; reading surfaces stay opaque. Off by itself when the system asks for reduced transparency.
 5. Layout › Motion: follow the system or always reduce animations.
-6. Menu bar: pick the tray icon (tile, mark, filled, core) or hide it. "Reset appearance" restores every default (language aside), with an undo.
+6. Menu bar: pick the tray icon (mark, filled, core) or hide it. "Reset appearance" restores every default (language aside), with an undo.
 7. Settings › About: the logo follows the accent color.
 
 ## Git repos: branches, tags, stashes, conflicts

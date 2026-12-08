@@ -25,6 +25,7 @@ mod providers;
 mod sync;
 mod tray;
 mod vaults;
+mod web_apps;
 mod windows;
 
 use anyhow::Context;
@@ -166,6 +167,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::forge_item,
             forge::sync_forges_now,
             forge::comment_on_forge_item,
+            forge::forge_review,
+            forge::forge_review_reply,
+            forge::forge_review_resolve,
+            forge::forge_review_submit,
             forge::forge_item_to_task,
             links::open_external,
             git::git_repos,
@@ -189,6 +194,12 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_blame,
             git::git_operation,
             git::git_remote,
+            web_apps::web_apps,
+            web_apps::add_web_app,
+            web_apps::remove_web_app,
+            web_apps::set_web_app_order,
+            web_apps::show_web_app,
+            web_apps::hide_web_app,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
@@ -284,8 +295,12 @@ pub fn run() -> anyhow::Result<()> {
         .init();
 
     let builder = specta_builder();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let app = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let app = app
+        .menu(web_apps::menu::app_menu)
+        .on_menu_event(|app, event| web_apps::menu::on_menu_event(app, &event));
+    app.plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
@@ -301,9 +316,13 @@ pub fn run() -> anyhow::Result<()> {
             mail::secrets::from_env(),
         )))
         .manage(drop::DroppedPaths::default())
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                window.state::<drop::DroppedPaths>().remember(paths);
+        .manage(web_apps::WebAppState::default())
+        // With `unstable` (web apps), every webview is a window child: drops come as webview events.
+        .on_webview_event(|webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                if !web_apps::is_web_app(webview.label()) {
+                    webview.state::<drop::DroppedPaths>().remember(paths);
+                }
             }
         })
         .invoke_handler(builder.invoke_handler())
@@ -320,7 +339,7 @@ pub fn run() -> anyhow::Result<()> {
                 Err(_) => (tray::TrayIconChoice::default(), false),
             };
             if glass {
-                if let Some(window) = app.get_webview_window("main") {
+                if let Some(window) = app.get_window("main") {
                     windows::apply_glass(&window, true);
                 }
             }

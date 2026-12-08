@@ -136,7 +136,7 @@ Status, priority, due date, a "Remind me" time and colored tags, as a list or a 
 
 ### Forges: Git, GitHub and GitLab
 
-One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal.
+One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. Review pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox).
 
 <p align="center">
   <picture>
@@ -151,6 +151,16 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-dark.webp">
     <img alt="Commit history with its branch graph, and branches, tags and stashes in the sidebar" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/git-history-light.webp">
+  </picture>
+</p>
+</details>
+
+<details>
+<summary>Pull request review</summary>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp">
+    <img alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp">
   </picture>
 </p>
 </details>
@@ -205,6 +215,8 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
 
+**Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp">
@@ -216,7 +228,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), the web apps you add (and their icon, fetched once), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source

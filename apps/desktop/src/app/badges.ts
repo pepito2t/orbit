@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
 import { agentVersion, panelOpen } from "./agents";
@@ -6,6 +7,7 @@ import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
 import { localDate } from "./reminders";
 import { notificationsVersion } from "./state";
+import { WEB_APPS_UNREAD_EVENT } from "./web-apps";
 
 const REFRESH_MS = 60_000;
 
@@ -61,16 +63,25 @@ const isBadged = (module: ModuleId | undefined): module is BadgedModule =>
 
 export interface RailBadges {
   badge: (module: ModuleId) => Badge | null;
+  webAppBadge: (id: string) => Badge | null;
   unread: () => number;
   bellDot: () => boolean;
 }
 
 /** Badge counts for the rail, refreshed on changes and every minute; also the Dock and tray. */
-export function useRailBadges(activeModule: () => ModuleId | undefined): RailBadges {
+export function useRailBadges(
+  activeModule: () => ModuleId | undefined,
+  activeWebApp: () => string | undefined = () => undefined,
+): RailBadges {
   const [tick, setTick] = createSignal(0);
   onMount(() => {
-    const timer = setInterval(() => setTick((value) => value + 1), REFRESH_MS);
-    onCleanup(() => clearInterval(timer));
+    const refresh = () => setTick((value) => value + 1);
+    const timer = setInterval(refresh, REFRESH_MS);
+    const stopWebApps = listen(WEB_APPS_UNREAD_EVENT, refresh).catch(() => () => {});
+    onCleanup(() => {
+      clearInterval(timer);
+      void stopWebApps.then((stop) => stop());
+    });
   });
   const [counts] = createResource(
     () => [notificationsVersion(), dataVersion(), agentVersion(), codeVersion(), tick()],
@@ -114,6 +125,12 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
       const styles = ready(settings)?.badges;
       const style = styles?.[STYLE_KEYS[module]] ?? "number";
       return visibleBadge(waiting(current, module), seen()[module] ?? 0, viewing, style);
+    },
+    // The site's title already clears once read there, so no "seen" count is kept.
+    webAppBadge: (id) => {
+      const unread = ready(counts)?.web_apps?.find((entry) => entry.id === id);
+      if (!unread || activeWebApp() === id) return null;
+      return { value: unread.count, danger: false };
     },
     unread: () => (bellStyle() === "none" ? 0 : (ready(counts)?.unread ?? 0)),
     bellDot: () => bellStyle() === "dot",
