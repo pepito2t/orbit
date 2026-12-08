@@ -59,9 +59,9 @@ jobs:
             echo "::error::ORBIT_GITHUB_CLIENT_ID is not an OAuth App client ID (Ov23…): set it again (docs/RELEASING.md)"
             exit 1
           fi
-          # Optional: without it, GitLab accounts connect with a token.
-          if [[ -n "$ORBIT_GITLAB_CLIENT_ID" && ! "$ORBIT_GITLAB_CLIENT_ID" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "::error::ORBIT_GITLAB_CLIENT_ID is not a GitLab Application ID (64 hex characters): set it again (docs/RELEASING.md)"
+          # Optional: without it, GitLab accounts connect with a token. GitLab IDs have no fixed shape.
+          if [[ "$ORBIT_GITLAB_CLIENT_ID" =~ [[:space:]] ]]; then
+            echo "::error::ORBIT_GITLAB_CLIENT_ID contains whitespace: paste the Application ID alone (docs/RELEASING.md)"
             exit 1
           fi
       # A draft until every platform is uploaded: releases/latest (what the updater and users
