@@ -1,5 +1,11 @@
 # Changelog
 
+## Security fixes
+
+- Workflows: every action is pinned to a commit SHA (Dependabot keeps them current) and release checkouts drop the job token. The site deploy builds and deploys in two jobs, so a push no longer fails to find its own artifact.
+- Web apps: camera, microphone and screen go to the page only while it is on Google Meet, checked at each request. New windows open as popups only for sign-in pages; the site's own links show in its webview, under its navigation rules. A web app's storage folder is always named by its UUID, and removing an unknown web app is refused.
+- Sync: signing in with another GitHub account on the same server pauses sync. Settings › Account offers "Upload this device's workspace to @login" or "Keep it on this device only"; nothing is sent before that choice. A new server still starts over and sends everything.
+
 ## Meeting notes
 
 Try it:
