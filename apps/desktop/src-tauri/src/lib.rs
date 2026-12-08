@@ -18,6 +18,7 @@ mod google;
 mod indexer;
 mod links;
 mod mail;
+mod meeting_notes;
 mod notes;
 mod notifications;
 mod orchestrator;
@@ -162,6 +163,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             calendar::delete_event,
             calendar::event_series,
             calendar::respond_event,
+            calendar::calendar_event,
+            meeting_notes::meeting_note,
+            meeting_notes::create_meeting_note,
             forge::forge_accounts,
             forge::add_forge_account,
             forge::remove_forge_account,
@@ -205,6 +209,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             web_apps::join_meeting,
             web_apps::meeting_settings,
             web_apps::set_meetings_in_orbit,
+            web_apps::set_meeting_notes,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()

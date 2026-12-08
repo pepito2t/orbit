@@ -85,6 +85,7 @@ fn join_link(event: &EventRow) -> Option<String> {
 fn event_data(event: &EventRow) -> NoticeData {
     NoticeData {
         url: join_link(event),
+        event: Some(event.remote_id.clone()),
         ..NoticeData::default()
     }
 }

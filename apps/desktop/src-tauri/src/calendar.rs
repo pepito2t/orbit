@@ -517,17 +517,34 @@ pub async fn events(
         )
         .await?
         .into_iter()
-        .map(|stored| {
-            let dav = caldav.contains(&stored.account_id);
-            let account = stored.account_id;
-            let mut view = EventView::from(stored);
-            if dav {
-                view.google = false;
-                view.can_respond = providers::can_respond(account);
-            }
-            view
-        })
+        .map(|stored| view_of(stored, &caldav))
         .collect())
+}
+
+fn view_of(stored: StoredEvent, caldav: &[Uuid]) -> EventView {
+    let dav = caldav.contains(&stored.account_id);
+    let account = stored.account_id;
+    let mut view = EventView::from(stored);
+    if dav {
+        view.google = false;
+        view.can_respond = providers::can_respond(account);
+    }
+    view
+}
+
+/// One event (an occurrence, for a recurring one) by its id; `None` once it is gone.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_event(
+    store: State<'_, Store>,
+    id: String,
+) -> Result<Option<EventView>, CommandError> {
+    let caldav = caldav_accounts(&store).await?;
+    Ok(store
+        .calendar()
+        .event_by_id(&id)
+        .await?
+        .map(|stored| view_of(stored, &caldav)))
 }
 
 #[tauri::command]

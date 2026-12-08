@@ -10,8 +10,10 @@ import {
   type Layout,
   navigate,
   openInNewPane,
+  type Pane,
   parseLayout,
   type Route,
+  showBeside,
   splitFocused,
   toggleMaximize,
 } from "./layout";
@@ -189,5 +191,29 @@ describe("split tree", () => {
 
     const broken = { ...JSON.parse(JSON.stringify(layout)), tree: { type: "pane", id: "ghost" } };
     expect(shape(parseLayout(broken).tree)).toEqual({ row: ["pane", "pane", "pane"] });
+  });
+});
+
+describe("showBeside", () => {
+  const note: Route = { type: "block", id: "note" };
+
+  it("never replaces the focused pane, even at the pane cap", () => {
+    let full = initialLayout();
+    for (let index = 1; index < 6; index += 1) {
+      full = openInNewPane(full, { type: "block", id: `b${index}` });
+    }
+    const shown = showBeside(full, note);
+    expect(shown.panes).toHaveLength(6);
+    expect(shown.focused).toBe(4);
+    expect(currentRoute(shown.panes[5] as Pane)).toEqual({ type: "block", id: "b5" });
+    expect(currentRoute(shown.panes[4] as Pane)).toEqual(note);
+  });
+
+  it("focuses a pane that already shows the route", () => {
+    const opened = showBeside(initialLayout(), note);
+    const again = showBeside({ ...opened, focused: 0, maximized: true }, note);
+    expect(again.panes).toHaveLength(2);
+    expect(again.focused).toBe(1);
+    expect(again.maximized).toBe(false);
   });
 });

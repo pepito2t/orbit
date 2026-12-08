@@ -14,6 +14,25 @@ impl SqliteProperties {
     pub(crate) fn new(pool: SqlitePool) -> Self {
         Self { pool }
     }
+
+    /// The first live block (by id, so every device picks the same one) whose `key` holds the
+    /// text `value`.
+    pub async fn block_with_text(
+        &self,
+        key: &str,
+        value: &str,
+    ) -> Result<Option<Uuid>, StoreError> {
+        let row: Option<(String,)> = sqlx::query_as(
+            "SELECT p.block_id FROM properties p JOIN blocks b ON b.id = p.block_id
+             WHERE p.key = ? AND json_extract(p.value, '$.value') = ? AND b.archived_at IS NULL
+             ORDER BY p.block_id LIMIT 1",
+        )
+        .bind(key)
+        .bind(value)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|(id,)| parse_uuid(&id)).transpose()
+    }
 }
 
 #[derive(sqlx::FromRow)]

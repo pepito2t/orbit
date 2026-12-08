@@ -81,7 +81,7 @@ export function notificationActions(notification: NotificationView): ToastAction
       await commands.markNotificationsRead(notification.id);
     }, failure);
   const block = notification.block_id;
-  const { url, sender } = notification.data;
+  const { url, sender, event } = notification.data;
   const app = notification.kind.split(".")[0];
   const actions: ToastAction[] = [];
   if (app === "mail" && block) {
@@ -106,7 +106,7 @@ export function notificationActions(notification: NotificationView): ToastAction
     label: t("Join"),
     run: () =>
       void run(
-        () => joinMeeting({ url: link, eventId: block, title: notification.body }),
+        () => joinMeeting({ url: link, eventId: event, title: notification.body }),
         t("Couldn't open the link."),
       ),
   });

@@ -33,6 +33,7 @@ import {
 } from "./calendar";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
+import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
 import { joinMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast } from "./state";
 
@@ -78,6 +79,12 @@ export const CALENDAR_KEYS = [
     keys: ["y", "m", "n"],
     get title() {
       return t("Reply yes / maybe / no to an invitation");
+    },
+  },
+  {
+    keys: [MEETING_NOTES_KEY],
+    get title() {
+      return t("Meeting notes");
     },
   },
 ];
@@ -292,6 +299,8 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       chosen.can_respond
     ) {
       respond(chosen, { y: "accepted", m: "tentative", n: "declined" }[event.key] as string);
+    } else if (event.key === MEETING_NOTES_KEY && chosen) {
+      openEventNotes(chosen);
     } else if ((event.key === "#" || event.key === "Backspace") && chosen) {
       askDelete(chosen);
     } else if (event.key === "]" || event.key === "[") {
@@ -726,6 +735,7 @@ function EventDetails(props: {
             <KeyPill keys={["e"]} label={t("Edit")} />
           </span>
         </Show>
+        <MeetingNotesButton event={props.event} />
         <Show when={props.event.link}>
           {(link) => (
             <button
