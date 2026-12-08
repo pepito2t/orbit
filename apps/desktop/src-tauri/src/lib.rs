@@ -174,6 +174,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             meeting_notes::create_meeting_note,
             forge::forge_accounts,
             forge::add_forge_account,
+            forge::start_forge_github_sign_in,
+            forge::finish_forge_github_sign_in,
+            forge::cancel_forge_github_sign_in,
             forge::remove_forge_account,
             forge::forge_inbox,
             forge::forge_item,
@@ -324,6 +327,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
         .manage(account::GitHubState::default())
+        .manage(forge::ForgeSignIn::default())
         .manage(sync::SyncState::default())
         .manage(calendar::CalendarState::default())
         .manage(agent::AgentState::default())

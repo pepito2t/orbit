@@ -371,6 +371,10 @@ export const PART3: Readonly<Record<string, string>> = {
   "+ GitLab account": "+ Compte GitLab",
   "Connect GitHub": "Connecter GitHub",
   "Connect GitLab": "Connecter GitLab",
+  "Orbit asks GitHub for full access to your repositories, private ones included: GitHub offers nothing narrower to apps like Orbit.":
+    "Orbit demande à GitHub un accès complet à tes dépôts, privés compris : GitHub ne propose rien de plus restreint aux apps comme Orbit.",
+  "Advanced: connect with a token (GitHub Enterprise)":
+    "Avancé : connecter avec un jeton (GitHub Enterprise)",
   Instance: "Instance",
   "Empty for github.com, otherwise https://ghe.your-company.com":
     "Vide pour github.com, sinon https://ghe.mon-entreprise.ch",

@@ -253,6 +253,13 @@ export const commands = {
 	forgeAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize[]>("forge_accounts", undefined, options),
 	/**  Checks the token (and its permissions) before saving anything. */
 	addForgeAccount: (input: NewForgeAccount, options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("add_forge_account", { input }, options),
+	/**
+	 *  Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
+	 *  returns the code to show.
+	 */
+	startForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeviceCodeView>("start_forge_github_sign_in", undefined, options),
+	finishForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<ForgeAccountView_Serialize>("finish_forge_github_sign_in", undefined, options),
+	cancelForgeGithubSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_forge_github_sign_in", undefined, options),
 	removeForgeAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_forge_account", { id }, options),
 	forgeInbox: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize[]>("forge_inbox", { account }, options),
 	/**  Details of an issue or pull request block (for its page), if this device knows them. */

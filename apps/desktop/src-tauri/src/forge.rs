@@ -16,9 +16,12 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
+use crate::account::{self, DeviceCodeView, GitHubState};
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::git::{diff_view, DiffView};
+use crate::github::{self, Endpoints};
+use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 
@@ -595,12 +598,28 @@ pub async fn add_forge_account(
     secrets: State<'_, MailSecrets>,
     input: NewForgeAccount,
 ) -> Result<ForgeAccountView, CommandError> {
-    let api = api_root(input.kind, &input.instance);
-    let kind = match input.kind {
+    save_account(
+        &store,
+        secrets.0.as_ref(),
+        input.kind,
+        api_root(input.kind, &input.instance),
+        input.token.trim(),
+    )
+    .await
+}
+
+/// Checks the token against the forge, then keeps it in the keychain and the account in the store.
+async fn save_account(
+    store: &Store,
+    secrets: &dyn Secrets,
+    kind: ForgeKind,
+    api: String,
+    token: &str,
+) -> Result<ForgeAccountView, CommandError> {
+    let kind = match kind {
         ForgeKind::Github => "github",
         ForgeKind::Gitlab => "gitlab",
     };
-    let token = input.token.trim();
     let client =
         Client::new(kind, &api, token).map_err(|error| CommandError::invalid(describe(&error)))?;
     let user = match &client {
@@ -628,7 +647,6 @@ pub async fn add_forge_account(
         },
     };
     secrets
-        .0
         .set(&token_key(account.id), token)
         .map_err(CommandError::internal)?;
     store
@@ -640,6 +658,78 @@ pub async fn add_forge_account(
         .await?;
     kick();
     Ok(store.forge().account(account.id).await?.into())
+}
+
+/// The github.com sign-in for work accounts, apart from the Orbit account's so neither
+/// clobbers the other.
+#[derive(Default)]
+pub struct ForgeSignIn(GitHubState);
+
+/// Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
+/// returns the code to show.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_forge_github_sign_in(
+    app: AppHandle,
+    store: State<'_, Store>,
+    sign_in: State<'_, ForgeSignIn>,
+) -> Result<DeviceCodeView, CommandError> {
+    let client_id = account::client_id(&store)
+        .await?
+        .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
+    let code = sign_in
+        .0
+        .request(&Endpoints::github(), &client_id, github::REPO_SCOPES)
+        .await?;
+    account::open_verification_page(&app, &code);
+    Ok(code)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn finish_forge_github_sign_in(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    sign_in: State<'_, ForgeSignIn>,
+) -> Result<ForgeAccountView, CommandError> {
+    let client_id = account::client_id(&store)
+        .await?
+        .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
+    finish_github_sign_in(
+        &store,
+        secrets.0.as_ref(),
+        &sign_in.0,
+        &Endpoints::github(),
+        &client_id,
+    )
+    .await
+}
+
+async fn finish_github_sign_in(
+    store: &Store,
+    secrets: &dyn Secrets,
+    sign_in: &GitHubState,
+    endpoints: &Endpoints,
+    client_id: &str,
+) -> Result<ForgeAccountView, CommandError> {
+    let token = sign_in.wait_token(endpoints, client_id).await?;
+    save_account(
+        store,
+        secrets,
+        ForgeKind::Github,
+        endpoints.api.clone(),
+        &token,
+    )
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cancel_forge_github_sign_in(
+    sign_in: State<'_, ForgeSignIn>,
+) -> Result<(), CommandError> {
+    sign_in.0.cancel();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1414,6 +1504,95 @@ mod tests {
         assert_eq!(
             api_root(ForgeKind::Gitlab, "https://git.example.ch"),
             "https://git.example.ch/api/v4"
+        );
+    }
+
+    /// A github.com for the device flow: a code, then a token with the "repo" scope.
+    async fn fake_device_github(scopes: Arc<Mutex<Vec<String>>>) -> Endpoints {
+        let router = Router::new()
+            .route(
+                "/device",
+                axum::routing::post(move |body: String| {
+                    let scopes = scopes.clone();
+                    async move {
+                        scopes.lock().unwrap().push(body);
+                        Json(json!({ "device_code": "dc", "user_code": "WDJB-MJHT",
+                                     "verification_uri": "https://github.com/login/device",
+                                     "expires_in": 900, "interval": 0 }))
+                    }
+                }),
+            )
+            .route(
+                "/token",
+                axum::routing::post(|| async { Json(json!({ "access_token": "gho_repo" })) }),
+            )
+            .route(
+                "/user",
+                get(|| async {
+                    (
+                        [("x-oauth-scopes", "repo, read:user")],
+                        Json(json!({ "id": 7, "login": "camille", "name": "Camille", "avatar_url": null })),
+                    )
+                }),
+            )
+            .route(
+                "/refused/device",
+                axum::routing::post(|| async {
+                    (
+                        axum::http::StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": "device_flow_disabled" })),
+                    )
+                }),
+            );
+        let base = serve(router).await;
+        Endpoints {
+            device_code: format!("{base}/device"),
+            token: format!("{base}/token"),
+            api: base,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_github_sign_in_adds_a_work_account_with_the_repo_scope() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let sign_in = GitHubState::default();
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let endpoints = fake_device_github(bodies.clone()).await;
+
+        let code = sign_in
+            .request(&endpoints, "Iv1.test", github::REPO_SCOPES)
+            .await
+            .unwrap();
+        assert_eq!(code.user_code, "WDJB-MJHT");
+        assert!(bodies.lock().unwrap()[0].contains("scope=repo"));
+
+        let account = finish_github_sign_in(&store, &secrets, &sign_in, &endpoints, "Iv1.test")
+            .await
+            .unwrap();
+        assert_eq!(account.login, "camille");
+        assert_eq!(store.forge().accounts().await.unwrap().len(), 1);
+        assert_eq!(
+            secrets.get(&token_key(account.id)).unwrap().as_deref(),
+            Some("gho_repo")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_github_sign_in_says_why() {
+        let endpoints = fake_device_github(Arc::default()).await;
+        let refused = Endpoints {
+            device_code: endpoints.device_code.replace("/device", "/refused/device"),
+            ..endpoints
+        };
+        let error = GitHubState::default()
+            .request(&refused, "Iv1.test", github::REPO_SCOPES)
+            .await
+            .err()
+            .unwrap();
+        assert!(
+            matches!(&error, CommandError::Invalid { message } if message.ends_with("(device_flow_disabled)")),
+            "{error:?}"
         );
     }
 }

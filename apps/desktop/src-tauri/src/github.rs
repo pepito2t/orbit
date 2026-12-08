@@ -7,7 +7,9 @@ use serde::Deserialize;
 use tokio::sync::Notify;
 
 /// Who signed in, plus a public email when GitHub shares one.
-const SCOPES: &str = "read:user user:email";
+pub const ACCOUNT_SCOPES: &str = "read:user user:email";
+/// Work accounts: private repos, comments and reviews. OAuth apps get nothing narrower.
+pub const REPO_SCOPES: &str = "repo";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -35,6 +37,9 @@ pub enum GitHubError {
     Expired,
     #[error("access denied on GitHub")]
     Denied,
+    /// GitHub's `error` code (e.g. `device_flow_disabled`), or the HTTP status without one.
+    #[error("refused by GitHub: {0}")]
+    Refused(String),
     #[error("network error: {0}")]
     Network(String),
     #[error("unexpected answer from GitHub: {0}")]
@@ -79,26 +84,32 @@ fn http() -> Result<reqwest::Client, GitHubError> {
         .build()?)
 }
 
+#[derive(Deserialize)]
+struct Refusal {
+    error: String,
+}
+
 pub async fn request_code(
     endpoints: &Endpoints,
     client_id: &str,
+    scopes: &str,
 ) -> Result<DeviceCode, GitHubError> {
     let response = http()?
         .post(&endpoints.device_code)
         .header(reqwest::header::ACCEPT, "application/json")
-        .form(&[("client_id", client_id), ("scope", SCOPES)])
+        .form(&[("client_id", client_id), ("scope", scopes)])
         .send()
         .await?;
-    if !response.status().is_success() {
-        return Err(GitHubError::Protocol(format!(
-            "device code refused ({}): check the Client ID and that Device Flow is enabled",
-            response.status()
-        )));
+    let status = response.status();
+    let body = response.text().await?;
+    // GitHub may refuse with a 200 and an `error` field, so the body decides, not the status.
+    if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
+        return Err(GitHubError::Refused(refusal.error));
     }
-    response
-        .json()
-        .await
-        .map_err(|error| GitHubError::Protocol(error.to_string()))
+    if !status.is_success() {
+        return Err(GitHubError::Refused(format!("HTTP {status}")));
+    }
+    serde_json::from_str(&body).map_err(|error| GitHubError::Protocol(error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -146,7 +157,8 @@ pub async fn poll_token(
             }
             (None, Some("expired_token")) => return Err(GitHubError::Expired),
             (None, Some("access_denied")) => return Err(GitHubError::Denied),
-            (None, other) => return Err(GitHubError::Protocol(other.unwrap_or("no token").into())),
+            (None, Some(other)) => return Err(GitHubError::Refused(other.into())),
+            (None, None) => return Err(GitHubError::Protocol("no token".into())),
         }
     }
 }
@@ -238,6 +250,7 @@ mod tests {
                 let lower = request.to_lowercase();
                 let body = if request.starts_with("POST /device") {
                     assert!(request.contains("client_id=Iv1.test"));
+                    assert!(request.contains("scope=read%3Auser+user%3Aemail"));
                     r#"{"device_code":"dc","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900,"interval":0}"#.to_owned()
                 } else if request.starts_with("POST /token") {
                     assert!(request.contains("device_code=dc"));
@@ -280,7 +293,9 @@ mod tests {
     #[tokio::test]
     async fn signs_in_with_the_device_flow_and_reads_the_user() {
         let base = fake_github(false).await;
-        let code = request_code(&endpoints(&base), "Iv1.test").await.unwrap();
+        let code = request_code(&endpoints(&base), "Iv1.test", ACCOUNT_SCOPES)
+            .await
+            .unwrap();
         assert_eq!(code.user_code, "WDJB-MJHT");
         let token = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new())
             .await
@@ -299,10 +314,61 @@ mod tests {
         );
     }
 
+    /// A GitHub that answers every request with `status` and `body`.
+    async fn answering(status: &'static str, body: &'static str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        tokio::spawn(async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 16384];
+                let _ = stream.read(&mut buffer).await.unwrap();
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                stream.write_all(head.as_bytes()).await.unwrap();
+                stream.write_all(body.as_bytes()).await.unwrap();
+            }
+        });
+        base
+    }
+
+    #[tokio::test]
+    async fn a_refused_device_code_names_the_reason() {
+        for (status, body, reason) in [
+            (
+                "400 Bad Request",
+                r#"{"error":"device_flow_disabled"}"#,
+                "device_flow_disabled",
+            ),
+            (
+                "200 OK",
+                r#"{"error":"incorrect_client_credentials","error_description":"x"}"#,
+                "incorrect_client_credentials",
+            ),
+            (
+                "404 Not Found",
+                "<html>Not Found</html>",
+                "HTTP 404 Not Found",
+            ),
+        ] {
+            let base = answering(status, body).await;
+            let refused = request_code(&endpoints(&base), "Iv1.test", REPO_SCOPES).await;
+            assert!(
+                matches!(&refused, Err(GitHubError::Refused(code)) if code == reason),
+                "{status}: {:?}",
+                refused.err().map(|error| error.to_string())
+            );
+        }
+    }
+
     #[tokio::test]
     async fn denial_and_cancel_end_the_wait() {
         let base = fake_github(true).await;
-        let code = request_code(&endpoints(&base), "Iv1.test").await.unwrap();
+        let code = request_code(&endpoints(&base), "Iv1.test", ACCOUNT_SCOPES)
+            .await
+            .unwrap();
         let denied = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new()).await;
         assert!(matches!(denied, Err(GitHubError::Denied)));
 

@@ -42,7 +42,58 @@ pub struct GitHubState {
     cancel: Notify,
 }
 
-async fn client_id(store: &Store) -> Result<Option<String>, CommandError> {
+impl GitHubState {
+    /// Asks GitHub for a code and keeps it until `wait_token`.
+    pub(crate) async fn request(
+        &self,
+        endpoints: &Endpoints,
+        client_id: &str,
+        scopes: &str,
+    ) -> Result<DeviceCodeView, CommandError> {
+        let code = github::request_code(endpoints, client_id, scopes)
+            .await
+            .map_err(describe)?;
+        let view = DeviceCodeView {
+            user_code: code.user_code.clone(),
+            verification_uri: code.verification_uri.clone(),
+        };
+        *self
+            .pending
+            .lock()
+            .map_err(|_| CommandError::internal("sign-in state poisoned"))? = Some(code);
+        Ok(view)
+    }
+
+    /// Waits for approval on github.com and returns the token.
+    pub(crate) async fn wait_token(
+        &self,
+        endpoints: &Endpoints,
+        client_id: &str,
+    ) -> Result<String, CommandError> {
+        let code = self
+            .pending
+            .lock()
+            .map_err(|_| CommandError::internal("sign-in state poisoned"))?
+            .take()
+            .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
+        github::poll_token(endpoints, client_id, &code, &self.cancel)
+            .await
+            .map_err(describe)
+    }
+
+    pub(crate) fn cancel(&self) {
+        self.cancel.notify_waiters();
+    }
+}
+
+/// The code and link stay on screen when the browser can't open: the user opens it by hand.
+pub(crate) fn open_verification_page(app: &AppHandle, code: &DeviceCodeView) {
+    if let Err(error) = app.opener().open_url(&code.verification_uri, None::<&str>) {
+        tracing::warn!(%error, "cannot open the browser");
+    }
+}
+
+pub(crate) async fn client_id(store: &Store) -> Result<Option<String>, CommandError> {
     let setting: ClientSetting = store.setting(CLIENT_SETTING).await?;
     let id = match setting.client_id.trim() {
         "" => option_env!("ORBIT_GITHUB_CLIENT_ID")
@@ -99,9 +150,10 @@ fn describe(error: GitHubError) -> CommandError {
         GitHubError::Network(_) => {
             CommandError::invalid("GitHub unreachable: check your internet connection.")
         }
-        GitHubError::Protocol(detail) if detail.contains("Device Flow") => CommandError::invalid(
-            "GitHub rejects this Client ID: check it and tick \"Enable Device Flow\" in the OAuth App.",
-        ),
+        // The code stays in English: it is what GitHub's docs and support search for.
+        GitHubError::Refused(code) => CommandError::invalid(format!(
+            "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App. ({code})"
+        )),
         other => CommandError::internal(other),
     }
 }
@@ -117,21 +169,10 @@ pub async fn start_github_sign_in(
     let client_id = client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
-    let code = github::request_code(&Endpoints::github(), &client_id)
-        .await
-        .map_err(describe)?;
-    if let Err(error) = app.opener().open_url(&code.verification_uri, None::<&str>) {
-        // The code and link stay on screen: the user can open the page by hand.
-        tracing::warn!(%error, "cannot open the browser");
-    }
-    let view = DeviceCodeView {
-        user_code: code.user_code.clone(),
-        verification_uri: code.verification_uri.clone(),
-    };
-    *github_state
-        .pending
-        .lock()
-        .map_err(|_| CommandError::internal("sign-in state poisoned"))? = Some(code);
+    let view = github_state
+        .request(&Endpoints::github(), &client_id, github::ACCOUNT_SCOPES)
+        .await?;
+    open_verification_page(&app, &view);
     Ok(view)
 }
 
@@ -146,16 +187,8 @@ pub async fn finish_github_sign_in(
     let client_id = client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
-    let code = github_state
-        .pending
-        .lock()
-        .map_err(|_| CommandError::internal("sign-in state poisoned"))?
-        .take()
-        .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
     let endpoints = Endpoints::github();
-    let token = github::poll_token(&endpoints, &client_id, &code, &github_state.cancel)
-        .await
-        .map_err(describe)?;
+    let token = github_state.wait_token(&endpoints, &client_id).await?;
     let profile = github::fetch_user(&endpoints, &token)
         .await
         .map_err(describe)?;
@@ -184,7 +217,7 @@ pub async fn finish_github_sign_in(
 pub async fn cancel_github_sign_in(
     github_state: State<'_, GitHubState>,
 ) -> Result<(), CommandError> {
-    github_state.cancel.notify_waiters();
+    github_state.cancel();
     Ok(())
 }
 
