@@ -59,7 +59,7 @@ export function AccountSwitcher(props: {
             >
               <Avatar name={account.name} src={account.avatar} size={26} />
               <Show when={(account.badge ?? 0) > 0}>
-                <span class="absolute -right-1 -top-1 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 text-accent-contrast">
+                <span class="absolute -right-1 -top-1 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] leading-4 text-accent-contrast">
                   {(account.badge ?? 0) > 99 ? "99+" : account.badge}
                 </span>
               </Show>

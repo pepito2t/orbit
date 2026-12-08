@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
+import { setDensity, setTextSize } from "../theme/appearance";
 import { List } from "./List";
 
 const ITEMS = Array.from({ length: 10_000 }, (_, index) => `Item ${index}`);
@@ -128,5 +129,22 @@ describe("List", () => {
     expect(onOpen).toHaveBeenCalledWith(1, false);
     fireEvent.keyDown(listbox, { key: "Enter", shiftKey: true });
     expect(onOpen).toHaveBeenLastCalledWith(1, true);
+  });
+
+  it("sizes rows from the text size and the density, live", async () => {
+    renderList();
+    const rowHeight = () => screen.getAllByRole("option")[0]?.style.height;
+    expect(rowHeight()).toBe("32px");
+    setDensity("spacious");
+    await Promise.resolve();
+    expect(rowHeight()).toBe("36px");
+    setTextSize("16");
+    await Promise.resolve();
+    // 32 × 16/13 × 1.125
+    expect(rowHeight()).toBe("44px");
+    setDensity("comfortable");
+    setTextSize("13");
+    await Promise.resolve();
+    expect(rowHeight()).toBe("32px");
   });
 });

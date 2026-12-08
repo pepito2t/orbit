@@ -99,7 +99,7 @@ export function MailAccounts(props: { part?: "google" | "other" }): JSX.Element 
                   <span class="flex items-center gap-2 truncate">
                     {account.email}
                     <Show when={account.google}>
-                      <span class="rounded border border-border px-1 text-[10px] text-muted">
+                      <span class="rounded border border-border px-1 text-[0.625rem] text-muted">
                         Google
                       </span>
                     </Show>

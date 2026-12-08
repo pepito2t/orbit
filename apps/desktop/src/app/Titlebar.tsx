@@ -30,10 +30,11 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
     return props.block ? moduleMeta(moduleForKind(props.block.kind)).label : "";
   };
 
+  // Pixels, not rem: the native traffic lights keep their place whatever the text size or density.
   return (
     <header
       data-tauri-drag-region
-      class={`flex h-10 shrink-0 items-center gap-2 border-b border-border pr-3 ${IS_MAC ? "pl-20" : "pl-3"}`}
+      class={`flex h-[40px] shrink-0 items-center gap-2 border-b border-border pr-3 ${IS_MAC ? "pl-[80px]" : "pl-3"}`}
     >
       <OrbitMark size={16} class="pointer-events-none mr-1 text-text" />
       <button
@@ -76,7 +77,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         onClick={() => setPaletteOpen(true)}
-        class="ml-auto flex h-7 w-64 items-center gap-2 rounded-md border border-border bg-elev-1 px-2 text-muted hover:border-muted"
+        class="ml-auto flex h-[28px] w-64 items-center gap-2 rounded-md border border-border bg-elev-1 px-2 text-muted hover:border-muted"
       >
         <Search size={14} />
         <span class="flex-1 text-left">{t("Search or run…")}</span>
@@ -88,7 +89,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         aria-pressed={panelOpen()}
         title={t("Agent (⌘J)")}
         onClick={toggleAgentPanel}
-        class="flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
+        class="flex h-[28px] items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
       >
         <OrbitMark size={14} tone="mono" />
         <span class="text-xs">{t("Agent")}</span>

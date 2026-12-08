@@ -11,6 +11,7 @@ import {
   Switch,
 } from "solid-js";
 import { t } from "../i18n";
+import { scaledPixels } from "../theme/appearance";
 import { ErrorState, SkeletonRows } from "./Feedback";
 
 interface ListProps<T> {
@@ -114,7 +115,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
   let scrollElement: HTMLDivElement | undefined;
   const idPrefix = createUniqueId();
   const rowId = (index: number) => `${idPrefix}-row-${index}`;
-  const rowHeight = () => props.rowHeight ?? DEFAULT_ROW_HEIGHT;
+  const rowHeight = () => scaledPixels(props.rowHeight ?? DEFAULT_ROW_HEIGHT);
 
   const layout = createMemo(() => {
     const rows: Row[] = [];
@@ -137,9 +138,13 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       return layout().rows.length;
     },
     getScrollElement: () => scrollElement ?? null,
-    estimateSize: (row) => (layout().rows[row]?.type === "section" ? SECTION_HEIGHT : rowHeight()),
+    estimateSize: (row) =>
+      layout().rows[row]?.type === "section" ? scaledPixels(SECTION_HEIGHT) : rowHeight(),
     overscan: 8,
   });
+
+  // The virtualizer reads sizes only when it measures: remeasure when text size or density change.
+  createEffect(on(rowHeight, () => virtualizer.measure(), { defer: true }));
 
   const select = (index: number) => {
     if (props.items.length === 0) return;

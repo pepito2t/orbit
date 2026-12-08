@@ -231,7 +231,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
           <span class="truncate">{props.item.title}</span>
           <CiBadge ci={props.item.ci} />
           <Show when={props.item.state === "draft"}>
-            <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+            <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
               {t("draft")}
             </span>
           </Show>

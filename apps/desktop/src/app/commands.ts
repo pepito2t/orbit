@@ -1,6 +1,7 @@
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
+import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
 import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
@@ -322,6 +323,30 @@ export function appCommands(): Command[] {
       title: "Toggle light / dark theme",
       group: "General",
       run: toggleTheme,
+    },
+    {
+      id: "text.bigger",
+      title: "Bigger text",
+      group: "General",
+      keys: ["mod+=", "mod++"],
+      allowInOverlay: true,
+      run: () => stepTextSize(1),
+    },
+    {
+      id: "text.smaller",
+      title: "Smaller text",
+      group: "General",
+      keys: ["mod+-"],
+      allowInOverlay: true,
+      run: () => stepTextSize(-1),
+    },
+    {
+      id: "text.reset",
+      title: "Default text size",
+      group: "General",
+      keys: ["mod+0"],
+      allowInOverlay: true,
+      run: resetTextSize,
     },
   ];
 

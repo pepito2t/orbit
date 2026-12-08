@@ -43,7 +43,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
   return (
     <aside
       aria-label={t("Sidebar {module}", { module: meta().label })}
-      class="flex w-60 shrink-0 flex-col gap-3 border-r border-border px-2 py-3"
+      class="flex w-60 shrink-0 flex-col gap-3 border-r border-border px-2 py-3 airy:border-r-0"
     >
       <div class="flex items-center justify-between px-2">
         <h2 class="text-sm font-semibold">{meta().label}</h2>

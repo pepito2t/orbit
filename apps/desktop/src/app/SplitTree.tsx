@@ -1,9 +1,10 @@
 import { For, type JSX, Match, Show, Switch } from "solid-js";
+import { layoutMode } from "../theme/appearance";
 import type { SplitNode } from "./layout";
 import { PaneView } from "./PaneView";
 import { layout } from "./state";
 
-/** Draws the split tree: nested rows and columns of panes, separated by 1 px lines. */
+/** Draws the split tree: nested rows and columns of panes, separated by 1 px lines or, airy, gaps. */
 export function SplitTree(props: { node: SplitNode }): JSX.Element {
   return (
     <Switch>
@@ -26,8 +27,12 @@ export function SplitTree(props: { node: SplitNode }): JSX.Element {
             <div
               class="flex min-h-0 min-w-0 flex-1"
               classList={{
-                "flex-row divide-x divide-border": split().direction === "row",
-                "flex-col divide-y divide-border": split().direction === "column",
+                "flex-row": split().direction === "row",
+                "flex-col": split().direction === "column",
+                "divide-x": split().direction === "row" && layoutMode() === "compact",
+                "divide-y": split().direction === "column" && layoutMode() === "compact",
+                "divide-border": layoutMode() === "compact",
+                "gap-2": layoutMode() === "airy",
               }}
             >
               <For each={split().children}>{(child) => <SplitTree node={child} />}</For>

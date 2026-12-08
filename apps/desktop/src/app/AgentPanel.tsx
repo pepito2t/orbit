@@ -48,7 +48,10 @@ export function AgentPanel(props: {
     <aside
       aria-label={t("Agent")}
       class="flex h-full min-h-0 w-full flex-col bg-bg"
-      classList={{ "border-l border-border": !props.floating }}
+      classList={{
+        "border-l border-border airy:rounded-xl airy:border airy:shadow-pane airy:overflow-hidden":
+          !props.floating,
+      }}
     >
       <header
         class="flex items-center gap-1 border-b border-border px-2 py-1.5"
