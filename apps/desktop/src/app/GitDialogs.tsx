@@ -4,7 +4,7 @@ import { Dialog } from "../ui/Dialog";
 import { List } from "../ui/List";
 import { gitActions, gitAsk, setGitActions, setGitAsk } from "./git";
 
-/** The Repos module's two dialogs: what can be done with the selection, and its confirmations. */
+/** The Git client's two dialogs: what can be done with the selection, and its confirmations. */
 export function GitDialogs(): JSX.Element {
   const [index, setIndex] = createSignal(0);
   const [name, setName] = createSignal("");
