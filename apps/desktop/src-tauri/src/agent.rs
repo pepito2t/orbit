@@ -16,7 +16,7 @@ use orbit_store::agents::create_chat;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use time::macros::format_description;
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
 use tokio::sync::{oneshot, Notify};
@@ -130,6 +130,8 @@ pub struct ChatEntry {
     pub tool: Option<String>,
     pub input: Option<String>,
     pub error: bool,
+    /// Index of the history message it comes from (to branch a chat there).
+    pub at: u32,
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -141,6 +143,8 @@ pub struct ChatView {
     pub entries: Vec<ChatEntry>,
     pub running: bool,
     pub pending: Vec<PendingCall>,
+    /// `ask` or `auto` when this chat orchestrates code sessions.
+    pub orchestrator: Option<String>,
 }
 
 struct Run {
@@ -189,7 +193,7 @@ fn secret_key(id: &str) -> String {
     format!("ai:{id}")
 }
 
-fn emit(app: &AppHandle, event: AgentEvent) {
+fn emit<R: Runtime>(app: &AppHandle<R>, event: AgentEvent) {
     if let Err(error) = app.emit(AGENT_EVENT, event) {
         tracing::warn!(%error, "agent event not delivered");
     }
@@ -387,10 +391,13 @@ pub async fn agent_chat(
         entries: entries(&chat.history),
         running,
         pending,
+        orchestrator: chat.orchestrator,
     })
 }
 
 /// Starts a chat with its first message; returns its id at once, the answer streams in events.
+// Each argument is a named field of the IPC call.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 #[specta::specta]
 pub async fn start_agent_chat(
@@ -401,7 +408,14 @@ pub async fn start_agent_chat(
     context: Vec<String>,
     skill: Option<String>,
     clock: ClientClock,
+    orchestrator: Option<String>,
 ) -> Result<String, CommandError> {
+    if orchestrator
+        .as_deref()
+        .is_some_and(|mode| !matches!(mode, "ask" | "auto"))
+    {
+        return Err(CommandError::invalid("Unknown agent or mode."));
+    }
     let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
     let config = configs
         .into_iter()
@@ -417,16 +431,31 @@ pub async fn start_agent_chat(
     if title.trim().is_empty() {
         return Err(CommandError::invalid("Write a message first."));
     }
+    // An orchestrator writes prompts for coding CLIs: mail and events never reach it.
+    let private = orchestrator.is_none();
     let id = create_chat(
         &store,
         &title,
         &config.id,
         &config.model,
-        config.reads_mail,
-        config.reads_calendar,
+        config.reads_mail && private,
+        config.reads_calendar && private,
     )
     .await?;
-    send(app, id, message, context, skill, clock).await?;
+    if let Some(mode) = &orchestrator {
+        store.agents().set_orchestrator(id, mode).await?;
+    }
+    send(
+        app,
+        id,
+        UserTurn::New {
+            message,
+            context,
+            skill,
+            clock,
+        },
+    )
+    .await?;
     Ok(id.to_string())
 }
 
@@ -443,7 +472,124 @@ pub async fn send_agent_message(
     if message.trim().is_empty() {
         return Err(CommandError::invalid("Write a message first."));
     }
-    send(app, parse_chat(&chat_id)?, message, context, skill, clock).await
+    send(
+        app,
+        parse_chat(&chat_id)?,
+        UserTurn::New {
+            message,
+            context,
+            skill,
+            clock,
+        },
+    )
+    .await
+}
+
+/// A message the user wrote (not one carrying tool results).
+fn is_user_words(message: &Value) -> bool {
+    message["role"] == "user"
+        && match &message["content"] {
+            Value::String(_) => true,
+            Value::Array(blocks) => blocks.iter().any(|block| block["type"] == "text"),
+            _ => false,
+        }
+}
+
+/// The last message the user wrote: its index and the message.
+fn last_user_turn(history: &[Value]) -> Option<(usize, Value)> {
+    history
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, message)| is_user_words(message))
+        .map(|(at, message)| (at, message.clone()))
+}
+
+/// Where a branch from `at` ends: before the next user message, so that every tool call it
+/// keeps has its result.
+fn branch_end(history: &[Value], at: usize) -> usize {
+    history
+        .iter()
+        .enumerate()
+        .skip(at + 1)
+        .find(|(_, message)| is_user_words(message))
+        .map_or(history.len(), |(index, _)| index)
+}
+
+/// Answers the last message again: the history goes back to it, and it is resent as it was
+/// (with the date and the quoted context of that time).
+#[tauri::command]
+#[specta::specta]
+pub async fn regenerate_agent_message(
+    app: AppHandle,
+    store: State<'_, Store>,
+    state: State<'_, AgentState>,
+    chat_id: String,
+    clock: ClientClock,
+) -> Result<(), CommandError> {
+    let chat = parse_chat(&chat_id)?;
+    if state.with(|runs| runs.contains_key(&chat))? {
+        return Err(CommandError::invalid(
+            "The agent is still replying: wait or stop it.",
+        ));
+    }
+    let saved = store
+        .agents()
+        .chat(chat)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let (at, message) = last_user_turn(&saved.history)
+        .ok_or_else(|| CommandError::invalid("Nothing to answer again."))?;
+    store
+        .agents()
+        .save_history(chat, &saved.history[..at])
+        .await?;
+    send(app, chat, UserTurn::Replay { message, clock }).await
+}
+
+/// A new chat with the history up to the answer at `at`, same provider and model (signed
+/// thinking only replays to the provider that wrote it).
+#[tauri::command]
+#[specta::specta]
+pub async fn branch_agent_chat(
+    store: State<'_, Store>,
+    chat_id: String,
+    at: u32,
+) -> Result<String, CommandError> {
+    let chat = parse_chat(&chat_id)?;
+    let saved = store
+        .agents()
+        .chat(chat)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let title = store
+        .blocks()
+        .get(chat)
+        .await?
+        .map(|block| block.title)
+        .unwrap_or_default();
+    let at = usize::try_from(at).unwrap_or(usize::MAX);
+    if at >= saved.history.len() {
+        return Err(CommandError::invalid("Nothing to branch from here."));
+    }
+    let end = branch_end(&saved.history, at);
+    let id = create_chat(
+        &store,
+        &format!("{title} ↳"),
+        &saved.provider_id,
+        &saved.model,
+        saved.reads_mail,
+        saved.reads_calendar,
+    )
+    .await?;
+    if let Some(mode) = &saved.orchestrator {
+        store.agents().set_orchestrator(id, mode).await?;
+    }
+    store
+        .agents()
+        .save_history(id, &saved.history[..end])
+        .await?;
+    Ok(id.to_string())
 }
 
 #[tauri::command]
@@ -474,14 +620,21 @@ pub async fn cancel_agent(
     })
 }
 
-async fn send(
-    app: AppHandle,
-    chat: Uuid,
-    message: String,
-    context: Vec<String>,
-    skill: Option<String>,
-    clock: ClientClock,
-) -> Result<(), CommandError> {
+/// A new message from the composer, or the last one sent again (regenerate).
+enum UserTurn {
+    New {
+        message: String,
+        context: Vec<String>,
+        skill: Option<String>,
+        clock: ClientClock,
+    },
+    Replay {
+        message: Value,
+        clock: ClientClock,
+    },
+}
+
+async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandError> {
     let cancel = Arc::new(Notify::new());
     let state = app.state::<AgentState>();
     let started = state.with(|runs| {
@@ -504,7 +657,7 @@ async fn send(
     }
     let worker = app.clone();
     tauri::async_runtime::spawn(async move {
-        let result = run_message(&worker, chat, message, context, skill, clock, cancel).await;
+        let result = run_message(&worker, chat, turn, cancel).await;
         if let Ok(state) = worker.state::<AgentState>().with(|runs| runs.remove(&chat)) {
             drop(state);
         }
@@ -535,10 +688,7 @@ async fn send(
 async fn run_message(
     app: &AppHandle,
     chat: Uuid,
-    message: String,
-    context: Vec<String>,
-    skill: Option<String>,
-    clock: ClientClock,
+    turn: UserTurn,
     cancel: Arc<Notify>,
 ) -> Result<Outcome, String> {
     let store = app.state::<Store>().inner().clone();
@@ -579,7 +729,9 @@ async fn run_message(
         ),
     };
     let skills: Vec<Skill> = store.setting(SKILLS_SETTING).await.map_err(internal)?;
-    let skill = skill.and_then(|name| skills.into_iter().find(|skill| skill.name == name));
+    let offset_minutes = match &turn {
+        UserTurn::New { clock, .. } | UserTurn::Replay { clock, .. } => clock.offset_minutes,
+    };
     let tools = AppTools {
         app: app.clone(),
         store: store.clone(),
@@ -587,20 +739,37 @@ async fn run_message(
         chat,
         reads_mail: saved.reads_mail,
         reads_calendar: saved.reads_calendar,
-        offset: UtcOffset::from_whole_seconds(clock.offset_minutes.saturating_mul(60))
+        offset: UtcOffset::from_whole_seconds(offset_minutes.saturating_mul(60))
             .unwrap_or(UtcOffset::UTC),
         cancel: cancel.clone(),
+        orchestrator: saved.orchestrator.clone(),
     };
-    let quoted = tools.quote_context(&context).await;
-    let user_text = user_turn(&message, &clock, skill.as_ref(), &quoted);
     let mut history = saved.history;
     provider.close_dangling(&mut history);
-    provider.push_user(&mut history, &user_text);
+    match turn {
+        UserTurn::New {
+            message,
+            context,
+            skill,
+            clock,
+        } => {
+            let skill = skill.and_then(|name| skills.into_iter().find(|skill| skill.name == name));
+            let quoted = tools.quote_context(&context).await;
+            let user_text = user_turn(&message, &clock, skill.as_ref(), &quoted);
+            provider.push_user(&mut history, &user_text);
+        }
+        UserTurn::Replay { message, .. } => history.push(message),
+    }
     tools.saved(&history).await;
+    let system = if tools.orchestrator.is_some() {
+        crate::orchestrator::SYSTEM_PROMPT
+    } else {
+        SYSTEM_PROMPT
+    };
     run_agent(
         &provider,
         &tools,
-        SYSTEM_PROMPT,
+        system,
         &mut history,
         Limits::default(),
         &cancel,
@@ -640,10 +809,19 @@ async fn quoted_body(
         BlockKind::MailThread | BlockKind::Mail if !reads_mail => {
             "(mail not shared with this provider)".to_owned()
         }
-        // A chat may quote mail and events it read.
-        BlockKind::AgentChat if !(reads_mail && reads_calendar) => {
-            "(conversation not shared with this provider)".to_owned()
-        }
+        // A chat may quote mail and events it read, an orchestrator what code sessions did.
+        BlockKind::AgentChat => match store.agents().chat(id).await {
+            Ok(Some(chat))
+                if chat.orchestrator.is_none()
+                    && (reads_mail || !chat.reads_mail)
+                    && (reads_calendar || !chat.reads_calendar) =>
+            {
+                store.agents().chat_text(id).await.unwrap_or_default()
+            }
+            _ => "(conversation not shared with this provider)".to_owned(),
+        },
+        // Private code a CLI read: never quoted to a chat provider.
+        BlockKind::CodeSession => "(code session not shared with chat providers)".to_owned(),
         BlockKind::MailThread => store.mail().thread_text(id).await.unwrap_or_default(),
         // MCP's read_block refuses mail: quote the conversation the message belongs to.
         BlockKind::Mail => match store.mail().message(id).await {
@@ -654,7 +832,6 @@ async fn quoted_body(
                 .unwrap_or_default(),
             Err(_) => String::new(),
         },
-        BlockKind::AgentChat => store.agents().chat_text(id).await.unwrap_or_default(),
         _ => server
             .call("read_block", json!({ "id": id.to_string() }))
             .await
@@ -750,6 +927,7 @@ fn entries(history: &[Value]) -> Vec<ChatEntry> {
             tool: Some(name.to_owned()),
             input: Some(input),
             error,
+            at: 0,
         }
     };
     let words = |role: &str, text: String| ChatEntry {
@@ -758,9 +936,11 @@ fn entries(history: &[Value]) -> Vec<ChatEntry> {
         tool: None,
         input: None,
         error: false,
+        at: 0,
     };
-    let mut shown = Vec::new();
-    for message in history {
+    let mut shown: Vec<ChatEntry> = Vec::new();
+    for (at, message) in history.iter().enumerate() {
+        let before = shown.len();
         let role = message["role"].as_str().unwrap_or_default();
         match (role, &message["content"]) {
             ("user", Value::String(text)) => shown.push(words("user", user_words(text))),
@@ -805,6 +985,9 @@ fn entries(history: &[Value]) -> Vec<ChatEntry> {
                 ));
             }
         }
+        for entry in &mut shown[before..] {
+            entry.at = u32::try_from(at).unwrap_or(u32::MAX);
+        }
     }
     shown.retain(|entry| entry.role == "tool" || !entry.text.trim().is_empty());
     shown
@@ -816,8 +999,8 @@ fn pretty(value: &Value) -> String {
 
 // ---------------------------------------------------------------- tools
 
-struct AppTools {
-    app: AppHandle,
+struct AppTools<R: Runtime = tauri::Wry> {
+    app: AppHandle<R>,
     store: Store,
     server: OrbitServer,
     chat: Uuid,
@@ -825,6 +1008,8 @@ struct AppTools {
     reads_calendar: bool,
     offset: UtcOffset,
     cancel: Arc<Notify>,
+    /// `ask` or `auto` for an orchestrator chat: it has the code-session tools.
+    orchestrator: Option<String>,
 }
 
 const MAIL_TOOLS: [&str; 2] = ["search_mail", "read_mail_thread"];
@@ -903,7 +1088,7 @@ fn json_text(value: &impl Serialize) -> Result<String, String> {
     serde_json::to_string_pretty(value).map_err(|error| error.to_string())
 }
 
-impl AppTools {
+impl<R: Runtime> AppTools<R> {
     /// Mail and calendar tools exist only where the user allowed them for this chat.
     fn allows(&self, tool: &str) -> bool {
         (self.reads_mail || !MAIL_TOOLS.contains(&tool))
@@ -1086,7 +1271,7 @@ impl AppTools {
     }
 }
 
-impl ToolHost for AppTools {
+impl<R: Runtime> ToolHost for AppTools<R> {
     fn specs(&self) -> Vec<ToolSpec> {
         let shared = OrbitServer::tools().into_iter().map(|tool| ToolSpec {
             name: tool.name,
@@ -1097,7 +1282,11 @@ impl ToolHost for AppTools {
             .into_iter()
             .map(|(spec, _)| spec)
             .filter(|spec| self.allows(&spec.name));
-        shared.chain(own).collect()
+        let code = crate::orchestrator::tools()
+            .into_iter()
+            .filter(|_| self.orchestrator.is_some())
+            .map(|(spec, _)| spec);
+        shared.chain(own).chain(code).collect()
     }
 
     fn kind(&self, name: &str) -> Option<ToolKind> {
@@ -1110,6 +1299,9 @@ impl ToolHost for AppTools {
             } else {
                 ToolKind::Read
             });
+        }
+        if let Some(kind) = crate::orchestrator::kind(name) {
+            return self.orchestrator.is_some().then_some(kind);
         }
         if !self.allows(name) {
             return None;
@@ -1127,12 +1319,24 @@ impl ToolHost for AppTools {
             "read_mail_thread" => self.read_mail_thread(input).await,
             "list_events" => self.list_events(input).await,
             "draft_email" => self.draft_email(input),
+            code if crate::orchestrator::kind(code).is_some() => {
+                crate::orchestrator::run(&self.app, self.chat, code, input, &self.cancel).await
+            }
             other => self.server.call(other, input.clone()).await,
         }
     }
 
     async fn confirm(&self, _call_id: &str, name: &str, input: &Value) -> bool {
-        let call = PendingCall::new(name, input, target_title(&self.store, name, input).await);
+        // "Automatic" covers starting and steering code sessions, nothing else.
+        if self.orchestrator.as_deref() == Some("auto") && crate::orchestrator::kind(name).is_some()
+        {
+            return true;
+        }
+        let target = match crate::orchestrator::kind(name) {
+            Some(_) => crate::orchestrator::target(&self.store, input).await,
+            None => target_title(&self.store, name, input).await,
+        };
+        let call = PendingCall::new(name, input, target);
         let Some(receiver) = self.app.state::<AgentState>().ask(self.chat, call.clone()) else {
             return false;
         };
@@ -1298,6 +1502,26 @@ mod tests {
         assert!(quoted_body(&store, &server, &chat, true, true)
             .await
             .contains("salaire"));
+        // A chat that read neither may go to any provider, unless it orchestrated code.
+        let plain = create_chat(&store, "Idées", "p", "m", false, false)
+            .await
+            .unwrap();
+        store
+            .agents()
+            .save_history(
+                plain,
+                &[json!({ "role": "assistant", "content": "Trois idées" })],
+            )
+            .await
+            .unwrap();
+        let plain_block = store.blocks().get(plain).await.unwrap().unwrap();
+        assert!(quoted_body(&store, &server, &plain_block, false, false)
+            .await
+            .contains("Trois idées"));
+        store.agents().set_orchestrator(plain, "ask").await.unwrap();
+        assert!(!quoted_body(&store, &server, &plain_block, true, true)
+            .await
+            .contains("Trois idées"));
 
         let ingested = mail_in(&store, "Le budget est validé.").await;
         let message = Block {
@@ -1311,6 +1535,30 @@ mod tests {
         assert!(!quoted_body(&store, &server, &message, false, true)
             .await
             .contains("budget"));
+
+        let session = orbit_store::code::create_session(
+            &store,
+            orbit_store::code::NewCodeSession {
+                title: "Fix",
+                agent: "claude",
+                mode: "ask",
+                repo: "/r",
+                folder: "/r",
+                branch: None,
+                orchestrator_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        store
+            .code()
+            .save_items(session, &[json!({ "type": "text", "text": "API_KEY=abc" })])
+            .await
+            .unwrap();
+        let session = store.blocks().get(session).await.unwrap().unwrap();
+        assert!(!quoted_body(&store, &server, &session, true, true)
+            .await
+            .contains("API_KEY"));
     }
 
     #[tokio::test]
@@ -1359,6 +1607,203 @@ mod tests {
             state.answer(chat, &first.id, true).is_err(),
             "answered once"
         );
+    }
+
+    #[test]
+    fn regenerate_goes_back_to_the_last_words_and_a_branch_keeps_whole_turns() {
+        let history = vec![
+            json!({ "role": "user", "content": [{ "type": "text", "text": "Résume" }] }),
+            json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": "t1", "name": "search_blocks", "input": {} }] }),
+            json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "t1", "content": "[]" }] }),
+            json!({ "role": "assistant", "content": [{ "type": "text", "text": "Rien." }] }),
+            json!({ "role": "user", "content": "Et demain ?" }),
+            json!({ "role": "assistant", "content": "Rien non plus." }),
+        ];
+        let (at, message) = last_user_turn(&history).unwrap();
+        assert_eq!(at, 4);
+        assert_eq!(message["content"], "Et demain ?");
+        assert_eq!(
+            last_user_turn(&history[..4]).unwrap().0,
+            0,
+            "tool results are not words"
+        );
+        // From the tool call: the branch keeps its result and the answer, not the next question.
+        assert_eq!(branch_end(&history, 1), 4);
+        assert_eq!(branch_end(&history, 5), 6);
+        let shown = entries(&history);
+        assert_eq!(
+            shown.iter().find(|entry| entry.text == "Rien.").unwrap().at,
+            3
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_orchestrator_starts_a_session_waits_for_it_and_reports() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use axum::routing::post;
+        use axum::{Json, Router};
+        use orbit_ai::{Limits, OpenAiCompatible};
+
+        let dir = std::env::temp_dir().join(format!("orbit-orchestrator-{}", orbit_code::secret()));
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let init = std::process::Command::new("git")
+            .args(["init", "--quiet"])
+            .current_dir(&repo)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(init.success());
+        // A fake Codex: answers the handshake, says one thing, ends the turn.
+        let codex = dir.join("codex");
+        std::fs::write(
+            &codex,
+            r#"#!/bin/sh
+read -r line; printf '{"id":0,"result":{}}\n'
+read -r line; read -r line; printf '{"id":1,"result":{"thread":{"id":"thr_1"}}}\n'
+read -r line; printf '{"id":2,"result":{"turn":{"id":"turn_1"}}}\n'
+printf '{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"i1","text":"Fixed the parser."}}}\n'
+printf '{"method":"turn/completed","params":{"turn":{"id":"turn_1","status":"completed"}}}\n'
+read -r line
+exit 0
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let store = Store::in_memory().await.unwrap();
+        let repo_path = repo.to_string_lossy().into_owned();
+        store
+            .set_setting(
+                crate::git::REPOS_SETTING,
+                &vec![crate::git::RepoEntry {
+                    path: repo_path.clone(),
+                    name: "repo".into(),
+                }],
+            )
+            .await
+            .unwrap();
+        store
+            .set_setting(
+                "code_agent_paths",
+                &HashMap::from([("codex".to_owned(), codex.to_string_lossy().into_owned())]),
+            )
+            .await
+            .unwrap();
+        let chat = create_chat(&store, "Plan", "p", "m", false, false)
+            .await
+            .unwrap();
+        store.agents().set_orchestrator(chat, "auto").await.unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(store.clone())
+            .manage(crate::code::CodeState::with_path("/usr/bin:/bin"))
+            .manage(AgentState::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+
+        // The scripted model: start a session, wait for it, report.
+        let turn = Arc::new(AtomicUsize::new(0));
+        let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let handler = {
+            let (turn, requests, repo_path) = (turn.clone(), requests.clone(), repo_path.clone());
+            move |Json(body): Json<Value>| {
+                let (turn, requests, repo_path) =
+                    (turn.clone(), requests.clone(), repo_path.clone());
+                async move {
+                    requests.lock().unwrap().push(body.clone());
+                    let call = |name: &str, arguments: Value| {
+                        json!({ "choices": [{ "delta": { "tool_calls": [{ "index": 0, "id": "c", "function": {
+                            "name": name, "arguments": arguments.to_string() } }] }, "finish_reason": "tool_calls" }] })
+                    };
+                    let chunk = match turn.fetch_add(1, Ordering::SeqCst) {
+                        0 => call(
+                            "start_code_session",
+                            json!({
+                            "repo": repo_path, "cli": "codex", "prompt": "Fix the parser", "worktree": false }),
+                        ),
+                        1 => {
+                            let started = body["messages"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .rev()
+                                .find(|message| message["role"] == "tool")
+                                .unwrap()["content"]
+                                .as_str()
+                                .unwrap()
+                                .to_owned();
+                            let id = serde_json::from_str::<Value>(&started).unwrap()["id"].clone();
+                            call("session_status", json!({ "id": id, "wait": true }))
+                        }
+                        _ => {
+                            json!({ "choices": [{ "delta": { "content": "Done: parser fixed." }, "finish_reason": "stop" }] })
+                        }
+                    };
+                    format!("data: {chunk}\n\ndata: [DONE]\n\n")
+                }
+            }
+        };
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(
+                listener,
+                Router::new().route("/v1/chat/completions", post(handler)),
+            )
+            .await
+            .unwrap()
+        });
+        let provider = Provider::OpenAi(
+            OpenAiCompatible::new(&format!("http://{address}/v1"), None, "m").unwrap(),
+        );
+        let tools = AppTools {
+            app: app.handle().clone(),
+            store: store.clone(),
+            server: OrbitServer::new(store.clone()),
+            chat,
+            reads_mail: false,
+            reads_calendar: false,
+            offset: UtcOffset::UTC,
+            cancel: Arc::new(Notify::new()),
+            orchestrator: Some("auto".into()),
+        };
+        assert!(tools
+            .specs()
+            .iter()
+            .any(|spec| spec.name == "start_code_session"));
+        assert!(!tools.specs().iter().any(|spec| spec.name == "search_mail"));
+        let mut history = Vec::new();
+        provider.push_user(&mut history, "Fix the parser");
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(30),
+            run_agent(
+                &provider,
+                &tools,
+                crate::orchestrator::SYSTEM_PROMPT,
+                &mut history,
+                Limits::default(),
+                &Notify::new(),
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(outcome, Outcome::Answered("Done: parser fixed.".into()));
+
+        let children = store.code().children(chat).await.unwrap();
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].cli_session.as_deref(), Some("thr_1"));
+        assert_eq!(children[0].mode, "accept_edits");
+        let last = requests.lock().unwrap().last().unwrap().to_string();
+        assert!(
+            last.contains("Fixed the parser."),
+            "the status reached the model"
+        );
+        assert!(last.contains("idle"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

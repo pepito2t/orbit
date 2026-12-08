@@ -1,6 +1,7 @@
 import Bot from "lucide-solid/icons/bot";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleDot from "lucide-solid/icons/circle-dot";
+import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
@@ -57,6 +58,13 @@ export const KIND_META: Record<BlockKind, KindMeta> = {
       return t("Agent");
     },
     icon: Bot,
+    colorClass: "text-kind-agent",
+  },
+  code_session: {
+    get label() {
+      return t("Code session");
+    },
+    icon: CodeXml,
     colorClass: "text-kind-agent",
   },
   file: {

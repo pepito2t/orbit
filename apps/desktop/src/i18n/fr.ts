@@ -1,5 +1,6 @@
 import { FR_A } from "./fr-a";
 import { FR_B } from "./fr-b";
+import { FR_CODE } from "./fr-code";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_RUST } from "./fr-rust";
 
@@ -7,6 +8,7 @@ import { FR_RUST } from "./fr-rust";
 export const FR: Readonly<Record<string, string>> = {
   ...FR_RUST,
   ...FR_PROVIDERS,
+  ...FR_CODE,
   ...FR_B,
   ...FR_A,
 };

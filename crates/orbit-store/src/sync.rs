@@ -70,7 +70,7 @@ pub struct SqliteSync {
 /// through their files, not as blocks.
 macro_rules! synced_block {
     () => {
-        "kind NOT IN ('mail', 'mail_thread', 'agent_chat')
+        "kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
          AND NOT EXISTS (SELECT 1 FROM vault_files v WHERE v.block_id = blocks.id)"
     };
 }
@@ -597,7 +597,7 @@ impl SqliteSync {
             }
             (BLOCK, Some(fields)) => {
                 let kind = text(&fields, "kind").unwrap_or("doc");
-                if matches!(kind, "mail" | "mail_thread" | "agent_chat") {
+                if matches!(kind, "mail" | "mail_thread" | "agent_chat" | "code_session") {
                     return Ok(());
                 }
                 if kind.parse::<orbit_core::BlockKind>().is_err() {

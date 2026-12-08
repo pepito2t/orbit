@@ -52,6 +52,7 @@ const MAC_CHROME =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
 const PLAN = "5e1d0c2a-7b3f-4c1e-9a6d-000000000001";
 const LAUNCH_CHAT = "5e1d0c2a-7b3f-4c1e-9a6d-000000000028";
+const CODE_SESSION = "5e1d0c2a-7b3f-4c1e-9a6d-00000000002a";
 const REPO = "/Users/alex/Code/lumen";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -167,6 +168,30 @@ const SHOTS: Shot[] = [
     crops: [
       {
         name: "confirm",
+        target: (page) => page.getByRole("complementary", { name: "Agent" }),
+        margin: 0,
+        maxHeight: 760,
+      },
+    ],
+  },
+  {
+    name: "code-session",
+    route: { type: "module", module: "repos" },
+    storage: {
+      "orbit.agent.panel": "open",
+      "orbit.agent.mode": "code",
+      "orbit.agent.codeKind": "agent",
+      "orbit.agent.codeSession": CODE_SESSION,
+    },
+    prepare: async (page) => {
+      await visible(
+        page.getByRole("region", { name: "Code session" }).getByText("src/sync/rename.ts").first(),
+      );
+      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
+    },
+    crops: [
+      {
+        name: "panel",
         target: (page) => page.getByRole("complementary", { name: "Agent" }),
         margin: 0,
         maxHeight: 760,

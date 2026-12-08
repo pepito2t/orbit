@@ -17,6 +17,7 @@ tauri-build.workspace = true
 anyhow.workspace = true
 orbit-ai = { path = "../../../crates/orbit-ai" }
 orbit-calendar = { path = "../../../crates/orbit-calendar" }
+orbit-code = { path = "../../../crates/orbit-code", features = ["specta"] }
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-forge = { path = "../../../crates/orbit-forge" }
 orbit-git = { path = "../../../crates/orbit-git" }
@@ -49,6 +50,7 @@ tauri-plugin-opener = "=2.7.3"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 
 [dev-dependencies]
+tauri = { workspace = true, features = ["test"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 
 [lints]

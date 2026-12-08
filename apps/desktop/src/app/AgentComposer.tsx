@@ -35,11 +35,13 @@ export function AgentComposer(props: {
   chooseProvider?: boolean;
   busy?: boolean;
   autofocus?: boolean;
+  /** Blocks already referenced when the composer opens. */
+  initialContext?: Block_Serialize[];
   onSend: (message: AgentMessage) => Promise<boolean>;
 }): JSX.Element {
   let field: HTMLTextAreaElement | undefined;
   const [text, setText] = createSignal("");
-  const [context, setContext] = createSignal<Block_Serialize[]>([]);
+  const [context, setContext] = createSignal<Block_Serialize[]>(props.initialContext ?? []);
   const [skill, setSkill] = createSignal<string | null>(null);
   const [picker, setPicker] = createSignal<Picker | null>(null);
   const [providers] = createResource(() => (props.chooseProvider ? commands.aiProviders() : []));

@@ -18,7 +18,10 @@ export const AGENT_KEYS = [
 ];
 
 /** Starts a chat and returns its id, or null (the toast says why). */
-export async function startChat(message: AgentMessage): Promise<string | null> {
+export async function startChat(
+  message: AgentMessage,
+  orchestrator: "ask" | "auto" | null = null,
+): Promise<string | null> {
   if (!message.providerId) return null;
   try {
     return await commands.startAgentChat(
@@ -27,6 +30,7 @@ export async function startChat(message: AgentMessage): Promise<string | null> {
       message.context,
       message.skill,
       clock(),
+      orchestrator,
     );
   } catch (failure) {
     showToast(errorMessage(failure, t("The agent couldn't start.")), "error");

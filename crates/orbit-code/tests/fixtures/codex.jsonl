@@ -1,0 +1,9 @@
+{"method":"thread/started","params":{"thread":{"id":"thr_123"}}}
+{"method":"turn/started","params":{"threadId":"thr_123","turn":{"id":"turn_456"}}}
+{"method":"item/started","params":{"threadId":"thr_123","turnId":"turn_456","item":{"type":"commandExecution","id":"item_1","command":"cargo test","cwd":"/repo","status":"inProgress"}}}
+{"method":"item/completed","params":{"threadId":"thr_123","turnId":"turn_456","item":{"type":"commandExecution","id":"item_1","command":"cargo test","cwd":"/repo","status":"completed","aggregatedOutput":"1 failed","exitCode":101}}}
+{"method":"item/completed","params":{"threadId":"thr_123","turnId":"turn_456","item":{"type":"fileChange","id":"item_2","status":"completed","changes":[{"path":"src/parse.rs","kind":"update","diff":"@@"}]}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"thr_123","turnId":"turn_456","itemId":"item_3","delta":"Fixed "}}
+{"method":"item/completed","params":{"threadId":"thr_123","turnId":"turn_456","item":{"type":"agentMessage","id":"item_3","text":"Fixed the parser."}}}
+{"method":"error","params":{"error":{"message":"Reconnecting…"},"willRetry":true}}
+{"method":"turn/completed","params":{"threadId":"thr_123","turn":{"id":"turn_456","status":"completed","error":null}}}

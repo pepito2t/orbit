@@ -92,7 +92,7 @@ impl SqliteBlocks {
         let rows: Vec<BlockRow> = sqlx::query_as(
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
-             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat')
+             WHERE archived_at IS NULL AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",
         )
@@ -102,7 +102,7 @@ impl SqliteBlocks {
         rows.into_iter().map(BlockRow::into_block).collect()
     }
 
-    /// Title matches other than mail and agent chats, optionally of one kind (MCP).
+    /// Title matches other than mail, agent chats and code sessions, optionally of one kind (MCP).
     pub async fn search_title_without_mail(
         &self,
         query: &str,
@@ -114,7 +114,7 @@ impl SqliteBlocks {
             "SELECT id, kind, title, created_at, updated_at, archived_at, done_at
              FROM blocks
              WHERE archived_at IS NULL AND search_title LIKE ? ESCAPE '\\'
-               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat')
+               AND kind NOT IN ('mail', 'mail_thread', 'agent_chat', 'code_session')
                AND (? IS NULL OR kind = ?)
              ORDER BY updated_at DESC, id DESC
              LIMIT ?",

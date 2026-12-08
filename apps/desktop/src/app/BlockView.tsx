@@ -23,6 +23,7 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
+import { CodeSession } from "./CodeSession";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
 import { MailThread } from "./MailThread";
@@ -147,9 +148,16 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                       <Show
                         when={current().block.kind === "agent_chat"}
                         fallback={
-                          <div class="rounded-lg border border-dashed border-border p-6 text-muted">
-                            {t("This kind of block is coming in a later phase.")}
-                          </div>
+                          <Show
+                            when={current().block.kind === "code_session"}
+                            fallback={
+                              <div class="rounded-lg border border-dashed border-border p-6 text-muted">
+                                {t("This kind of block is coming in a later phase.")}
+                              </div>
+                            }
+                          >
+                            <CodeSession id={current().block.id} />
+                          </Show>
                         }
                       >
                         <AgentChat id={current().block.id} />

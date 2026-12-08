@@ -1,11 +1,12 @@
 import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { commands, type ProviderConfig, type Skill } from "../bindings";
+import { type Agent, commands, type ProviderConfig, type Skill } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
+import { AGENT_NAMES } from "./code";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
 import { checkLocalServer, type LocalServer } from "./local-server";
@@ -34,6 +35,7 @@ export function AiSettings(props: { preset?: string }): JSX.Element {
     <section class="flex flex-col gap-6">
       <Providers preset={props.preset} />
       <Skills />
+      <CodingAgents />
     </section>
   );
 }
@@ -415,6 +417,53 @@ function Skills(): JSX.Element {
           {t("Save skills")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The coding-agent CLIs Code mode can run: found automatically, or a path given here. */
+function CodingAgents(): JSX.Element {
+  const [agents, { refetch }] = createResource(() => commands.codeAgents());
+  const save = async (agent: Agent, path: string) => {
+    try {
+      await commands.setCodeAgentPath(agent, path.trim() || null);
+      await refetch();
+      showToast(t("Saved"), "success");
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
+    }
+  };
+
+  return (
+    <div class="flex flex-col gap-3">
+      <div>
+        <h3 class="font-medium">{t("Coding agents")}</h3>
+        <p class="mt-1 text-muted">
+          {t(
+            "Code mode runs these programs with your own sign-in. Orbit looks for them in the usual places; give a path if yours is elsewhere.",
+          )}
+        </p>
+      </div>
+      <For each={ready(agents)}>
+        {(entry) => (
+          <div class="flex flex-col gap-1.5 rounded-lg border border-border p-3">
+            <div class="flex items-center gap-2">
+              <span class="flex-1 font-medium">{AGENT_NAMES[entry.agent]}</span>
+              <span class="truncate text-xs text-muted" title={entry.path ?? undefined}>
+                {entry.path ?? t("Not found")}
+              </span>
+            </div>
+            <input
+              {...NO_TEXT_ASSIST}
+              aria-label={t("Path to {name}", { name: AGENT_NAMES[entry.agent] })}
+              placeholder={t("Automatic")}
+              class={field}
+              value={entry.custom ?? ""}
+              onChange={(event) => void save(entry.agent, event.currentTarget.value)}
+            />
+          </div>
+        )}
+      </For>
     </div>
   );
 }

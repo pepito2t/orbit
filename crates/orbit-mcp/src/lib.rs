@@ -349,10 +349,10 @@ impl TaskFields {
 
 /// Mail stays on this machine: Claude never reads it through MCP.
 fn is_private(kind: BlockKind) -> bool {
-    // Agent chats quote mail and other private text.
+    // Agent chats quote mail and other private text; code sessions hold private code.
     matches!(
         kind,
-        BlockKind::MailThread | BlockKind::Mail | BlockKind::AgentChat
+        BlockKind::MailThread | BlockKind::Mail | BlockKind::AgentChat | BlockKind::CodeSession
     )
 }
 

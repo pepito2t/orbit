@@ -3,6 +3,7 @@
 pub mod agents;
 mod blocks;
 pub mod calendar;
+pub mod code;
 mod codec;
 mod docs;
 mod error;
@@ -282,6 +283,10 @@ impl Store {
 
     pub fn agents(&self) -> agents::SqliteAgents {
         agents::SqliteAgents::new(self.pool.clone())
+    }
+
+    pub fn code(&self) -> code::SqliteCode {
+        code::SqliteCode::new(self.pool.clone())
     }
 
     pub fn calendar(&self) -> calendar::SqliteCalendar {

@@ -4171,6 +4171,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbit-code"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "futures",
+ "orbit-ai",
+ "reqwest",
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "orbit-core"
 version = "0.2.0"
 dependencies = [
@@ -4194,6 +4213,7 @@ dependencies = [
  "notify",
  "orbit-ai",
  "orbit-calendar",
+ "orbit-code",
  "orbit-core",
  "orbit-docs",
  "orbit-forge",

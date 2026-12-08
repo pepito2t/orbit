@@ -1,10 +1,11 @@
+import { emit } from "@tauri-apps/api/event";
 import AppWindow from "lucide-solid/icons/app-window";
 import Eye from "lucide-solid/icons/eye";
 import PanelRightClose from "lucide-solid/icons/panel-right-close";
 import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { commands } from "../bindings";
+import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
 import { OrbitMark } from "../ui/OrbitMark";
 import { AgentChat } from "./AgentChat";
@@ -12,13 +13,58 @@ import { AgentComposer } from "./AgentComposer";
 import { startChat } from "./AgentsView";
 import { agentVersion, onScreen, panelChat, setPanelChat } from "./agents";
 import { dataVersion, displayTitle, ready } from "./blocks";
+import { CodeComposer } from "./CodeComposer";
+import { CodeSession } from "./CodeSession";
+import {
+  type CodeKind,
+  codeKind,
+  codeVersion,
+  OPEN_GIT_EVENT,
+  type PanelMode,
+  panelCode,
+  panelMode,
+  panelOrchestrator,
+  setCodeKind,
+  setPanelCode,
+  setPanelMode,
+  setPanelOrchestrator,
+} from "./code";
+import { openGitAt } from "./git";
 
 const iconButton =
   "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text";
+const segment =
+  "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-elev-2 aria-pressed:text-text hover:text-text";
+
+function Toggle<T extends string>(props: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+}): JSX.Element {
+  return (
+    <fieldset class="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+      <legend class="sr-only">{props.label}</legend>
+      <For each={props.options}>
+        {(option) => (
+          <button
+            type="button"
+            aria-pressed={props.value === option.value}
+            onClick={() => props.onChange(option.value)}
+            class={segment}
+          >
+            {option.label}
+          </button>
+        )}
+      </For>
+    </fieldset>
+  );
+}
 
 /**
- * The agent beside whatever is open: what is on screen goes with each message (removable),
- * the conversation stays when moving around. `floating`: the detached window's version.
+ * The agent beside whatever is open. Chat: what is on screen goes with each message
+ * (removable). Code: a coding agent in a repository, or an orchestrator that runs several;
+ * nothing on screen is sent there. `floating`: the detached window's version.
  */
 export function AgentPanel(props: {
   floating?: boolean;
@@ -30,19 +76,45 @@ export function AgentPanel(props: {
     () => ({ data: dataVersion(), agents: agentVersion() }),
     () => commands.listBlocks("agent_chat", 20),
   );
+  const [sessions] = createResource(
+    () => (panelMode() === "code" ? { data: dataVersion(), code: codeVersion() } : false),
+    () => commands.listBlocks("code_session", 20),
+  );
   const [picking, setPicking] = createSignal(false);
   /** The on-screen block the user removed from the context, until something else shows. */
   const [dismissed, setDismissed] = createSignal<string | null>(null);
+  /** The chat a new conversation continues ("Continue with another model"). */
+  const [continueFrom, setContinueFrom] = createSignal<Block_Serialize | null>(null);
+  const [automatic, setAutomatic] = createSignal(false);
+  const coding = () => panelMode() === "code";
+  const orchestrating = () => coding() && codeKind() === "orchestrator";
   const shown = () => {
     const current = onScreen();
-    return current && current.id !== dismissed() && current.kind !== "agent_chat" ? current : null;
+    if (coding() || !current || current.id === dismissed()) return null;
+    return current.kind !== "agent_chat" && current.kind !== "code_session" ? current : null;
   };
   const extraContext = () => {
     const current = shown();
     return current ? [current.id] : [];
   };
+  /** What the header picker lists and selects, per mode. */
+  const place = () =>
+    !coding()
+      ? { list: ready(chats), current: panelChat(), select: setPanelChat }
+      : orchestrating()
+        ? { list: ready(chats), current: panelOrchestrator(), select: setPanelOrchestrator }
+        : { list: ready(sessions), current: panelCode(), select: setPanelCode };
   const title = () =>
-    (ready(chats) ?? []).find((chat) => chat.id === panelChat())?.title ?? t("New conversation");
+    (place().list ?? []).find((entry) => entry.id === place().current)?.title ??
+    (coding() && !orchestrating() ? t("New code session") : t("New conversation"));
+  const review = (folder: string) => {
+    if (props.floating) void emit(OPEN_GIT_EVENT, folder).catch(() => {});
+    else openGitAt(folder);
+  };
+  const openSession = (id: string) => {
+    setCodeKind("agent");
+    setPanelCode(id);
+  };
 
   return (
     <aside
@@ -71,31 +143,31 @@ export function AgentPanel(props: {
           <Show when={picking()}>
             <div
               role="listbox"
-              aria-label={t("Conversations")}
+              aria-label={coding() && !orchestrating() ? t("Code sessions") : t("Conversations")}
               class="absolute top-full left-0 z-30 mt-1 max-h-72 w-72 overflow-y-auto rounded-md border border-border bg-elev-1 py-1 shadow-lg"
             >
               <For
-                each={ready(chats)}
+                each={place().list}
                 fallback={<p class="px-3 py-2 text-xs text-muted">{t("No conversations.")}</p>}
               >
-                {(chat) => (
+                {(entry) => (
                   <div
                     role="option"
                     tabIndex={-1}
-                    aria-selected={chat.id === panelChat()}
+                    aria-selected={entry.id === place().current}
                     onClick={() => {
-                      setPanelChat(chat.id);
+                      place().select(entry.id);
                       setPicking(false);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
-                        setPanelChat(chat.id);
+                        place().select(entry.id);
                         setPicking(false);
                       }
                     }}
                     class="cursor-default truncate px-3 py-1.5 text-sm aria-selected:bg-elev-2"
                   >
-                    {displayTitle(chat)}
+                    {displayTitle(entry)}
                   </div>
                 )}
               </For>
@@ -107,7 +179,10 @@ export function AgentPanel(props: {
           aria-label={t("New conversation")}
           title={t("New conversation")}
           class={iconButton}
-          onClick={() => setPanelChat(null)}
+          onClick={() => {
+            setContinueFrom(null);
+            place().select(null);
+          }}
         >
           <Plus size={15} />
         </button>
@@ -145,6 +220,28 @@ export function AgentPanel(props: {
           <X size={15} />
         </button>
       </header>
+      <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
+        <Toggle<PanelMode>
+          label={t("Agent mode")}
+          value={panelMode()}
+          options={[
+            { value: "chat", label: t("Chat") },
+            { value: "code", label: t("Code") },
+          ]}
+          onChange={setPanelMode}
+        />
+        <Show when={coding()}>
+          <Toggle<CodeKind>
+            label={t("Code mode")}
+            value={codeKind()}
+            options={[
+              { value: "agent", label: t("Agent") },
+              { value: "orchestrator", label: t("Orchestrator") },
+            ]}
+            onChange={setCodeKind}
+          />
+        </Show>
+      </div>
       <Show when={shown()}>
         {(current) => (
           <div class="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted">
@@ -164,31 +261,119 @@ export function AgentPanel(props: {
         )}
       </Show>
       <div class="min-h-0 flex-1 overflow-y-auto p-3">
-        <Show
-          when={panelChat()}
-          keyed
-          fallback={
-            <div class="flex h-full flex-col justify-end gap-3">
-              <p class="text-sm text-muted">
-                {t("Ask for anything: the agent sees what is open and searches your workspace.")}
-              </p>
-              <AgentComposer
-                placeholder={t("What are we working on?")}
-                chooseProvider
-                autofocus
-                onSend={async (message) => {
-                  const id = await startChat({
-                    ...message,
-                    context: [...new Set([...message.context, ...extraContext()])],
-                  });
-                  if (id) setPanelChat(id);
-                  return id !== null;
+        <Show when={!coding()}>
+          <Show
+            when={panelChat()}
+            keyed
+            fallback={
+              <div class="flex h-full flex-col justify-end gap-3">
+                <Show
+                  when={continueFrom()}
+                  fallback={
+                    <p class="text-sm text-muted">
+                      {t(
+                        "Ask for anything: the agent sees what is open and searches your workspace.",
+                      )}
+                    </p>
+                  }
+                >
+                  <p class="text-sm text-muted">
+                    {t(
+                      "Pick another model: the conversation goes along as a reference. If it read mail or the calendar, only a provider allowed to read them too sees it (Settings › AI).",
+                    )}
+                  </p>
+                </Show>
+                <Show when={continueFrom() ?? true} keyed>
+                  {(from) => (
+                    <AgentComposer
+                      placeholder={t("What are we working on?")}
+                      chooseProvider
+                      autofocus
+                      initialContext={from === true ? [] : [from]}
+                      onSend={async (message) => {
+                        const id = await startChat({
+                          ...message,
+                          context: [...new Set([...message.context, ...extraContext()])],
+                        });
+                        if (id) {
+                          setContinueFrom(null);
+                          setPanelChat(id);
+                        }
+                        return id !== null;
+                      }}
+                    />
+                  )}
+                </Show>
+              </div>
+            }
+          >
+            {(id) => (
+              <AgentChat
+                id={id}
+                extraContext={extraContext}
+                onOpenChat={setPanelChat}
+                onContinue={(chat) => {
+                  setContinueFrom((ready(chats) ?? []).find((entry) => entry.id === chat) ?? null);
+                  setPanelChat(null);
                 }}
               />
-            </div>
-          }
-        >
-          {(id) => <AgentChat id={id} extraContext={extraContext} />}
+            )}
+          </Show>
+        </Show>
+        <Show when={coding() && !orchestrating()}>
+          <Show
+            when={panelCode()}
+            keyed
+            fallback={
+              <div class="flex h-full flex-col justify-end gap-3">
+                <p class="text-sm text-muted">
+                  {t(
+                    "A coding agent works in one of your repositories. Only what you type here is sent to it.",
+                  )}
+                </p>
+                <CodeComposer onStarted={setPanelCode} />
+              </div>
+            }
+          >
+            {(id) => <CodeSession id={id} onReview={review} onDeleted={() => setPanelCode(null)} />}
+          </Show>
+        </Show>
+        <Show when={orchestrating()}>
+          <Show
+            when={panelOrchestrator()}
+            keyed
+            fallback={
+              <div class="flex h-full flex-col justify-end gap-3">
+                <p class="text-sm text-muted">
+                  {t(
+                    "The orchestrator plans the work, then runs coding agents in your repositories and reports back. It never reads your mail or calendar.",
+                  )}
+                </p>
+                <label class="flex items-center gap-1.5 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={automatic()}
+                    onChange={(event) => setAutomatic(event.currentTarget.checked)}
+                  />
+                  {t("Automatic: start and steer sessions without asking")}
+                </label>
+                <AgentComposer
+                  placeholder={t("What should be built?")}
+                  chooseProvider
+                  autofocus
+                  onSend={async (message) => {
+                    const id = await startChat(message, automatic() ? "auto" : "ask");
+                    if (id) setPanelOrchestrator(id);
+                    return id !== null;
+                  }}
+                />
+              </div>
+            }
+          >
+            {(id) => (
+              <AgentChat id={id} onOpenChat={setPanelOrchestrator} onOpenSession={openSession} />
+            )}
+          </Show>
         </Show>
       </div>
     </aside>

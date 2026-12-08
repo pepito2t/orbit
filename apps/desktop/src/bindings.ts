@@ -19,10 +19,31 @@ export const commands = {
 	saveAgentSkills: (skills: Skill[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_agent_skills", { skills }, options),
 	agentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ChatView_Serialize>("agent_chat", { id }, options),
 	/**  Starts a chat with its first message; returns its id at once, the answer streams in events. */
-	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock }, options),
+	startAgentChat: (providerId: string, message: string, context: string[], skill: string | null, clock: ClientClock, orchestrator: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_agent_chat", { providerId, message, context, skill, clock, orchestrator }, options),
 	sendAgentMessage: (chatId: string, message: string, context: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, skill, clock }, options),
 	answerAgentCall: (chatId: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_agent_call", { chatId, callId, approve }, options),
 	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
+	/**
+	 *  Answers the last message again: the history goes back to it, and it is resent as it was
+	 *  (with the date and the quoted context of that time).
+	 */
+	regenerateAgentMessage: (chatId: string, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("regenerate_agent_message", { chatId, clock }, options),
+	/**
+	 *  A new chat with the history up to the answer at `at`, same provider and model (signed
+	 *  thinking only replays to the provider that wrote it).
+	 */
+	branchAgentChat: (chatId: string, at: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("branch_agent_chat", { chatId, at }, options),
+	codeAgents: (options?: InvokeOptions) => __TAURI_INVOKE<CodeAgentView_Serialize[]>("code_agents", undefined, options),
+	/**  `path`: the executable to use for this agent; `None` goes back to auto-detection. */
+	setCodeAgentPath: (agent: Agent, path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_code_agent_path", { agent, path }, options),
+	startCodeSession: (repo: string, agent: Agent, mode: Mode, worktree: boolean, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_code_session", { repo, agent, mode, worktree, prompt }, options),
+	sendCodeMessage: (id: string, prompt: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_code_message", { id, prompt }, options),
+	codeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeSessionView_Serialize>("code_session", { id }, options),
+	/**  The sessions an orchestrator chat started, each with its last item only. */
+	codeChildren: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<CodeSessionView_Serialize[]>("code_children", { chatId }, options),
+	answerCodeCall: (id: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_code_call", { id, callId, approve }, options),
+	stopCodeSession: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_code_session", { id }, options),
+	deleteCodeSession: (id: string, removeWorktree: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_code_session", { id, removeWorktree }, options),
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	listBlocks: (kind: BlockKind | null, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("list_blocks", { kind, limit }, options),
 	searchBlocks: (query: string, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize[]>("search_blocks", { query, limit }, options),
@@ -214,6 +235,8 @@ export type AddressView_Serialize = {
 	address: string,
 };
 
+export type Agent = "claude" | "codex" | "opencode";
+
 export type AgentEvent = AgentEvent_Serialize | AgentEvent_Deserialize;
 
 export type AgentEventKind = "text" | "confirm" | "changed" | "draft" | "done" | "error";
@@ -289,7 +312,9 @@ export type BlockKind = "doc" | "task" | "mail_thread" | "mail" | "agent_chat" |
 /**  A forge issue (GitHub, GitLab). */
 "issue" | 
 /**  A pull request (GitHub) or merge request (GitLab). */
-"pull_request";
+"pull_request" | 
+/**  A coding-agent CLI (Claude Code, Codex, opencode) working in a repository. */
+"code_session";
 
 /**  A block with what lists, pills and the kanban show next to its title. */
 export type BlockSummary = BlockSummary_Serialize | BlockSummary_Deserialize;
@@ -434,6 +459,8 @@ export type ChatEntry_Deserialize = {
 	tool?: string | null,
 	input?: string | null,
 	error: boolean,
+	/**  Index of the history message it comes from (to branch a chat there). */
+	at: number,
 };
 
 export type ChatEntry_Serialize = {
@@ -443,6 +470,8 @@ export type ChatEntry_Serialize = {
 	tool: string | null,
 	input: string | null,
 	error: boolean,
+	/**  Index of the history message it comes from (to branch a chat there). */
+	at: number,
 };
 
 export type ChatView = ChatView_Serialize | ChatView_Deserialize;
@@ -455,6 +484,8 @@ export type ChatView_Deserialize = {
 	entries: ChatEntry_Deserialize[],
 	running: boolean,
 	pending: PendingCall_Deserialize[],
+	/**  `ask` or `auto` when this chat orchestrates code sessions. */
+	orchestrator?: string | null,
 };
 
 export type ChatView_Serialize = {
@@ -465,6 +496,8 @@ export type ChatView_Serialize = {
 	entries: ChatEntry_Serialize[],
 	running: boolean,
 	pending: PendingCall_Serialize[],
+	/**  `ask` or `auto` when this chat orchestrates code sessions. */
+	orchestrator: string | null,
 };
 
 /**  The user's clock, from the UI: the model needs "today" to read "this week". */
@@ -472,6 +505,72 @@ export type ClientClock = {
 	today: string,
 	zone: string,
 	offset_minutes: number,
+};
+
+export type CodeAgentView = CodeAgentView_Serialize | CodeAgentView_Deserialize;
+
+export type CodeAgentView_Deserialize = {
+	agent: Agent,
+	/**  The executable found, `None` when not installed. */
+	path?: string | null,
+	/**  The path the user typed in Settings, if any. */
+	custom?: string | null,
+};
+
+export type CodeAgentView_Serialize = {
+	agent: Agent,
+	/**  The executable found, `None` when not installed. */
+	path: string | null,
+	/**  The path the user typed in Settings, if any. */
+	custom: string | null,
+};
+
+export type CodeEvent = CodeEvent_Serialize | CodeEvent_Deserialize;
+
+export type CodeEventKind = "text" | "changed" | "confirm" | "done";
+
+export type CodeEvent_Deserialize = {
+	session_id: string,
+	kind: CodeEventKind,
+	text?: string | null,
+};
+
+export type CodeEvent_Serialize = {
+	session_id: string,
+	kind: CodeEventKind,
+	text: string | null,
+};
+
+export type CodeSessionView = CodeSessionView_Serialize | CodeSessionView_Deserialize;
+
+export type CodeSessionView_Deserialize = {
+	id: string,
+	title: string,
+	agent: Agent,
+	mode: Mode,
+	repo: string,
+	folder: string,
+	/**  `orbit/<slug>` when the session works in its own worktree. */
+	branch?: string | null,
+	items: Item_Deserialize[],
+	running: boolean,
+	pending: PendingCall_Deserialize[],
+	orchestrator_id?: string | null,
+};
+
+export type CodeSessionView_Serialize = {
+	id: string,
+	title: string,
+	agent: Agent,
+	mode: Mode,
+	repo: string,
+	folder: string,
+	/**  `orbit/<slug>` when the session works in its own worktree. */
+	branch: string | null,
+	items: Item_Serialize[],
+	running: boolean,
+	pending: PendingCall_Serialize[],
+	orchestrator_id: string | null,
 };
 
 /**  What the UI sees when a command fails. Internal details stay in the logs. */
@@ -872,6 +971,43 @@ export type HunkView = {
 	signature: string,
 };
 
+/**  What a session shows and stores: never the CLI's raw output. */
+export type Item = Item_Serialize | Item_Deserialize;
+
+/**  What a session shows and stores: never the CLI's raw output. */
+export type Item_Deserialize = 
+/**  The user's prompt. */
+{ type: "user"; text: string } | 
+/**  The agent's words. */
+{ type: "text"; text: string } | 
+/**  A tool the agent ran (a command, a read, a search…); `output` once it finished. */
+{ type: "tool"; id: string; name: string; input: string; output?: string | null; error: boolean } | 
+/**  A file the agent changed. */
+{ type: "file_edit"; path: string } | 
+/**  A request the user declined. */
+{ type: "denied"; name: string; input: string } | 
+/**  The end of a turn. */
+{ type: "result"; error: boolean } | 
+/**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
+{ type: "error"; text: string; detail?: string | null };
+
+/**  What a session shows and stores: never the CLI's raw output. */
+export type Item_Serialize = 
+/**  The user's prompt. */
+{ type: "user"; text: string } | 
+/**  The agent's words. */
+{ type: "text"; text: string } | 
+/**  A tool the agent ran (a command, a read, a search…); `output` once it finished. */
+{ type: "tool"; id: string; name: string; input: string; output: string | null; error: boolean } | 
+/**  A file the agent changed. */
+{ type: "file_edit"; path: string } | 
+/**  A request the user declined. */
+{ type: "denied"; name: string; input: string } | 
+/**  The end of a turn. */
+{ type: "result"; error: boolean } | 
+/**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
+{ type: "error"; text: string; detail: string | null };
+
 /**  Some lines of one hunk, as the UI showed them. */
 export type LineSelection = {
 	file: string,
@@ -988,6 +1124,15 @@ export type MentionInput = {
 	target: string,
 	context: string,
 };
+
+/**  How much the agent may do without asking, chosen per session. */
+export type Mode = 
+/**  Every edit and command waits for the user. */
+"ask" | 
+/**  Edits go through; commands and the rest wait for the user. */
+"accept_edits" | 
+/**  Nothing waits (Codex keeps its workspace sandbox). */
+"auto";
 
 /**  The token goes to the keychain only. No `Debug`: it would print the token. */
 export type NewForgeAccount = {

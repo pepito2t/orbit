@@ -339,6 +339,21 @@ async fn mail_and_links_to_mail_stay_on_their_device() {
 }
 
 #[tokio::test]
+async fn code_sessions_stay_on_their_device() {
+    let (a, b, mut server) = devices().await;
+    let session = new_block(&a, BlockKind::CodeSession, "Fix the parser").await;
+    let task = new_block(&a, BlockKind::Task, "Relire").await;
+    a.links()
+        .upsert(&Link::new(task.id, session.id, "code", now()).unwrap())
+        .await
+        .unwrap();
+    sync(&a, &mut server).await;
+    assert_eq!(server.records.len(), 1, "only the task");
+    sync(&b, &mut server).await;
+    assert!(b.blocks().get(session.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn a_delete_wins_over_an_edit_made_meanwhile() {
     let (a, b, mut server) = devices().await;
     let task = new_block(&a, BlockKind::Task, "Obsolète").await;

@@ -18,6 +18,8 @@ pub struct AgentChat {
     /// Fixed for the chat's life, like the model: it decides the tool list.
     pub reads_mail: bool,
     pub reads_calendar: bool,
+    /// `ask` or `auto` for an orchestrator chat (it starts code sessions); fixed at creation.
+    pub orchestrator: Option<String>,
     pub history: Vec<Value>,
     pub created_at: OffsetDateTime,
 }
@@ -28,6 +30,7 @@ struct ChatRow {
     model: String,
     reads_mail: i64,
     reads_calendar: i64,
+    orchestrator: Option<String>,
     history: String,
     created_at: i64,
 }
@@ -44,7 +47,7 @@ impl SqliteAgents {
 
     pub async fn chat(&self, id: Uuid) -> Result<Option<AgentChat>, StoreError> {
         let row: Option<ChatRow> = sqlx::query_as(
-            "SELECT provider_id, model, reads_mail, reads_calendar, history, created_at FROM agent_chats WHERE block_id = ?",
+            "SELECT provider_id, model, reads_mail, reads_calendar, orchestrator, history, created_at FROM agent_chats WHERE block_id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -56,6 +59,7 @@ impl SqliteAgents {
                 model: row.model,
                 reads_mail: row.reads_mail != 0,
                 reads_calendar: row.reads_calendar != 0,
+                orchestrator: row.orchestrator,
                 history: serde_json::from_str(&row.history)?,
                 created_at: from_millis(row.created_at)?,
             })
@@ -77,6 +81,16 @@ impl SqliteAgents {
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Makes a new chat an orchestrator (`ask` or `auto`), before its first message.
+    pub async fn set_orchestrator(&self, id: Uuid, mode: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE agent_chats SET orchestrator = ? WHERE block_id = ?")
+            .bind(mode)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

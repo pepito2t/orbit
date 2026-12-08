@@ -8,6 +8,8 @@ import type {
   CalendarAccountView_Serialize,
   CalendarView_Serialize,
   ChatView_Serialize,
+  CodeAgentView_Serialize,
+  CodeSessionView_Serialize,
   CommitView,
   Contributor_Serialize,
   DiffView_Serialize,
@@ -524,6 +526,68 @@ const REPOS: RepoEntry[] = [
   { path: "/Users/alex/Code/design-tokens", name: "design-tokens" },
 ];
 
+/** Kept out of `blocks`: the other shots must not change. */
+const CODE_BLOCK: Block_Serialize = {
+  id: uuid(42),
+  kind: "code_session",
+  title: "Fix the sync conflict on rename",
+  created_at: ago(40),
+  updated_at: ago(3),
+  archived_at: null,
+  done_at: null,
+};
+
+const CODE_AGENTS: CodeAgentView_Serialize[] = [
+  { agent: "claude", path: "/opt/homebrew/bin/claude", custom: null },
+  { agent: "codex", path: null, custom: null },
+  { agent: "opencode", path: "/opt/homebrew/bin/opencode", custom: null },
+];
+
+const CODE_SESSION: CodeSessionView_Serialize = {
+  id: CODE_BLOCK.id,
+  title: CODE_BLOCK.title,
+  agent: "claude",
+  mode: "accept_edits",
+  repo: REPO,
+  folder: `${REPO}-orbit/fix-sync-conflict-on-rename-3f9a1c`,
+  branch: "orbit/fix-sync-conflict-on-rename-3f9a1c",
+  items: [
+    {
+      type: "user",
+      text: "Renaming a doc twice offline creates a duplicate. Find the cause and fix it, with a test.",
+    },
+    {
+      type: "text",
+      text: "I'll look at how renames are queued while offline.",
+    },
+    {
+      type: "tool",
+      id: "t1",
+      name: "Grep",
+      input: '{\n  "pattern": "resolveRename"\n}',
+      output: "src/sync/queue.ts:42\nsrc/sync/rename.ts:7",
+      error: false,
+    },
+    {
+      type: "tool",
+      id: "t2",
+      name: "Edit",
+      input: '{\n  "file_path": "src/sync/rename.ts"\n}',
+      output: "The file was updated.",
+      error: false,
+    },
+    { type: "file_edit", path: "src/sync/rename.ts" },
+    { type: "file_edit", path: "src/sync/rename.test.ts" },
+    {
+      type: "text",
+      text: "The second rename was queued as a new item instead of replacing the first. It now replaces it; a test covers two offline renames. Running the tests next.",
+    },
+  ],
+  running: true,
+  pending: [{ id: "code-call-1", name: "Bash", input: "pnpm test src/sync", target: null }],
+  orchestrator_id: null,
+};
+
 const STATUS: StatusView_Serialize = {
   branch: "feat/offline-sync",
   upstream: "origin/feat/offline-sync",
@@ -847,6 +911,7 @@ const CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 0,
     },
     {
       role: "tool",
@@ -854,6 +919,7 @@ const CHAT: ChatView_Serialize = {
       tool: "list_tasks",
       input: '{"status":"todo"}',
       error: false,
+      at: 1,
     },
     {
       role: "tool",
@@ -861,6 +927,7 @@ const CHAT: ChatView_Serialize = {
       tool: "read_block",
       input: `{"id":"${PLAN}"}`,
       error: false,
+      at: 1,
     },
     {
       role: "assistant",
@@ -868,8 +935,10 @@ const CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 2,
     },
   ],
+  orchestrator: null,
   pending: [
     {
       id: "call-1",
@@ -890,6 +959,7 @@ const SECOND_CHAT: ChatView_Serialize = {
   provider: "Anthropic",
   model: "claude-opus-5-5",
   running: false,
+  orchestrator: null,
   entries: [
     {
       role: "user",
@@ -897,6 +967,7 @@ const SECOND_CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 0,
     },
     {
       role: "assistant",
@@ -904,6 +975,7 @@ const SECOND_CHAT: ChatView_Serialize = {
       tool: null,
       input: null,
       error: false,
+      at: 1,
     },
   ],
   pending: [],
@@ -1052,7 +1124,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
         }
       : null,
 
-  list_blocks: listBlocks,
+  list_blocks: (args) => (args.kind === "code_session" ? [CODE_BLOCK] : listBlocks(args)),
   search_blocks: (args) =>
     sorted()
       .filter((entry) => matches(entry, args.query))
@@ -1147,6 +1219,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   ai_providers: () => PROVIDERS,
   agent_skills: () => SKILLS,
   agent_chat: (args) => (args.id === CHAT.id ? CHAT : SECOND_CHAT),
+  code_agents: () => CODE_AGENTS,
+  code_session: () => CODE_SESSION,
+  code_children: () => [],
 
   sync_status: () => SYNC_STATUS,
   github_client_configured: () => true,
