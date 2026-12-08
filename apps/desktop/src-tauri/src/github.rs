@@ -124,8 +124,8 @@ pub async fn request_code(
 }
 
 /// What the token endpoint hands over. GitHub's tokens don't expire; GitLab's do, with a
-/// refresh token for the next pair.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// refresh token for the next pair. No `Debug`: it would print the tokens.
+#[derive(Deserialize)]
 pub struct Granted {
     pub access_token: String,
     pub refresh_token: Option<String>,
@@ -191,8 +191,8 @@ pub async fn poll_token(
     }
 }
 
-/// Trades a refresh token for a new pair; the old one stops working. A forge `error` (e.g.
-/// `invalid_grant`, revoked) is `Refused`; anything else is worth another try later.
+/// Trades a refresh token for a new pair; the old one stops working. A 4xx with an `error`
+/// (e.g. `invalid_grant`: revoked) is `Refused`; a 429 or 5xx is worth another try later.
 pub async fn refresh_token(
     token_url: &str,
     client_id: &str,
@@ -209,6 +209,9 @@ pub async fn refresh_token(
         .send()
         .await?;
     let status = response.status();
+    if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(GitHubError::Network(format!("HTTP {status}")));
+    }
     let body = response.text().await?;
     if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
         return Err(GitHubError::Refused(refusal.error));

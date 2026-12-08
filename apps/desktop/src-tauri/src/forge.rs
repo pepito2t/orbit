@@ -1758,12 +1758,15 @@ mod tests {
         valid: Arc<Mutex<String>>,
         bodies: Arc<Mutex<Vec<String>>>,
         refreshes: Arc<Mutex<usize>>,
+        /// While set, the token endpoint answers 503 with an OAuth `error`.
+        outage: Arc<Mutex<bool>>,
     }
 
     async fn fake_oauth_gitlab() -> FakeGitLab {
         let valid = Arc::new(Mutex::new("a1".to_owned()));
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let refreshes = Arc::new(Mutex::new(0));
+        let outage = Arc::new(Mutex::new(false));
         let device = {
             let bodies = bodies.clone();
             move |body: String| {
@@ -1777,11 +1780,13 @@ mod tests {
             }
         };
         let token = {
-            let (bodies, refreshes) = (bodies.clone(), refreshes.clone());
+            let (bodies, refreshes, outage) = (bodies.clone(), refreshes.clone(), outage.clone());
             move |body: String| {
                 bodies.lock().unwrap().push(body.clone());
                 let fields = form(&body);
+                let down = *outage.lock().unwrap();
                 let answer = match fields.get("grant_type").map(String::as_str) {
+                    _ if down => Err(json!({ "error": "temporarily_unavailable" })),
                     Some("urn:ietf:params:oauth:grant-type:device_code") => Ok(json!({
                         "access_token": "a1", "token_type": "Bearer", "expires_in": 7200,
                         "refresh_token": "r1", "scope": "api", "created_at": 1_765_000_000 })),
@@ -1800,6 +1805,9 @@ mod tests {
                 async move {
                     match answer {
                         Ok(body) => (axum::http::StatusCode::OK, Json(body)),
+                        Err(body) if down => {
+                            (axum::http::StatusCode::SERVICE_UNAVAILABLE, Json(body))
+                        }
                         Err(body) => (axum::http::StatusCode::BAD_REQUEST, Json(body)),
                     }
                 }
@@ -1854,6 +1862,7 @@ mod tests {
             valid,
             bodies,
             refreshes,
+            outage,
         }
     }
 
@@ -1980,6 +1989,30 @@ mod tests {
             TokenError::Reconnect.to_string(),
             "GitLab sign-in expired: reconnect the account."
         );
+    }
+
+    #[tokio::test]
+    async fn a_gitlab_outage_keeps_the_refresh_token_for_the_next_pass() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let gitlab = fake_oauth_gitlab().await;
+        let account = oauth_account(&store, &secrets, &gitlab, "r1", 60).await;
+        *gitlab.outage.lock().unwrap() = true;
+
+        let error = sync_once(&store, &secrets, &account).await.unwrap_err();
+        assert!(
+            matches!(&error, PassError::Token(TokenError::Unreachable)),
+            "{error:?}"
+        );
+        assert_eq!(
+            stored_pair(&secrets, account.id).refresh_token.as_deref(),
+            Some("r1")
+        );
+
+        *gitlab.outage.lock().unwrap() = false;
+        *gitlab.valid.lock().unwrap() = "a2".into();
+        sync_once(&store, &secrets, &account).await.unwrap();
+        assert_eq!(stored_pair(&secrets, account.id).access_token, "a2");
     }
 
     #[tokio::test]

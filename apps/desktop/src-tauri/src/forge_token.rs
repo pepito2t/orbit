@@ -20,7 +20,8 @@ pub(crate) fn token_key(account: Uuid) -> String {
     format!("forge:{account}")
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// No `Debug` here or on `Credential`: it would print the tokens.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct OAuthTokens {
     pub access_token: String,
     /// `None` once the forge refused it: only a new sign-in helps.
@@ -50,7 +51,7 @@ impl OAuthTokens {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Credential {
     Token(String),
     OAuth(OAuthTokens),
@@ -181,7 +182,7 @@ mod tests {
     #[test]
     fn a_plain_token_and_an_oauth_pair_share_the_keychain_entry() {
         let token = Credential::decode("glpat-x".into());
-        assert_eq!(token, Credential::Token("glpat-x".into()));
+        assert!(token == Credential::Token("glpat-x".into()));
         assert_eq!(token.encode().unwrap(), "glpat-x");
 
         let pair = Credential::OAuth(OAuthTokens {
@@ -190,7 +191,7 @@ mod tests {
             expires_at: Some(1_800_000_000),
             client_id: "app".into(),
         });
-        assert_eq!(Credential::decode(pair.encode().unwrap()), pair);
+        assert!(Credential::decode(pair.encode().unwrap()) == pair);
         assert_eq!(pair.access(), "a1");
     }
 
