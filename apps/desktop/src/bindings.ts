@@ -209,6 +209,13 @@ export const commands = {
 	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
 	/**  Posts a comment, on an explicit action only. GitHub for now. */
 	commentOnForgeItem: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("comment_on_forge_item", { id, text }, options),
+	/**  A pull request's changed files and inline threads, read live from its forge. */
+	forgeReview: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PullReviewView_Serialize>("forge_review", { id }, options),
+	/**  Answers a review thread, on an explicit action only. */
+	forgeReviewReply: (id: string, thread: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_reply", { id, thread, text }, options),
+	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
+	/**  Sends the review and its draft comments, on an explicit action only. */
+	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
@@ -752,6 +759,26 @@ export type DocPayload_Serialize = {
 
 export type Draft = Draft_Serialize | Draft_Deserialize;
 
+export type DraftInput = DraftInput_Serialize | DraftInput_Deserialize;
+
+export type DraftInput_Deserialize = {
+	path: string,
+	old_path?: string | null,
+	/**  The first line of a range; none for a single line. */
+	start?: LineInput | null,
+	end: LineInput,
+	body: string,
+};
+
+export type DraftInput_Serialize = {
+	path: string,
+	old_path: string | null,
+	/**  The first line of a range; none for a single line. */
+	start: LineInput | null,
+	end: LineInput,
+	body: string,
+};
+
 export type Draft_Deserialize = {
 	account_id: string,
 	/**  Addresses separated by commas or semicolons. */
@@ -1100,6 +1127,16 @@ export type KindRule = {
 	sound: boolean,
 };
 
+export type LineChange = "added" | "removed" | "context";
+
+/**  A diff line as the UI has it (a `LineView`). */
+export type LineInput = {
+	/**  "added", "removed" or "context". */
+	kind: LineChange,
+	old_line: number,
+	new_line: number,
+};
+
 /**  Some lines of one hunk, as the UI showed them. */
 export type LineSelection = {
 	file: string,
@@ -1115,6 +1152,12 @@ export type LineView = {
 	/**  "context", "added", "removed", "no_newline". */
 	kind: string,
 	text: string,
+	/**
+	 *  Running line counters on each side; only the sides the line exists on are its numbers
+	 *  (an added line has no old line, a removed one no new line).
+	 */
+	old_line: number,
+	new_line: number,
 };
 
 export type MailAccountView = MailAccountView_Serialize | MailAccountView_Deserialize;
@@ -1500,6 +1543,20 @@ export type ProviderView_Serialize = {
 	has_key: boolean,
 };
 
+export type PullReviewView = PullReviewView_Serialize | PullReviewView_Deserialize;
+
+export type PullReviewView_Deserialize = {
+	refs: ReviewRefs,
+	files: ReviewFileView_Deserialize[],
+	threads: ReviewThreadView_Deserialize[],
+};
+
+export type PullReviewView_Serialize = {
+	refs: ReviewRefs,
+	files: ReviewFileView_Serialize[],
+	threads: ReviewThreadView_Serialize[],
+};
+
 /**  No system banners during these hours, except what the user lets through. */
 export type QuietHours = QuietHours_Serialize | QuietHours_Deserialize;
 
@@ -1561,6 +1618,89 @@ export type RepoEntry = {
 	name: string,
 };
 
+export type ReviewCommentView = {
+	author: string,
+	body: string,
+	created_at: string,
+};
+
+export type ReviewFileView = ReviewFileView_Serialize | ReviewFileView_Deserialize;
+
+export type ReviewFileView_Deserialize = {
+	path: string,
+	old_path?: string | null,
+	/**  "added", "removed", "modified" or "renamed". */
+	status: string,
+	additions: number,
+	deletions: number,
+	/**  `None`: binary, or too large for the forge to send. */
+	diff?: DiffView_Deserialize | null,
+};
+
+export type ReviewFileView_Serialize = {
+	path: string,
+	old_path: string | null,
+	/**  "added", "removed", "modified" or "renamed". */
+	status: string,
+	additions: number,
+	deletions: number,
+	/**  `None`: binary, or too large for the forge to send. */
+	diff: DiffView_Serialize | null,
+};
+
+export type ReviewInput = ReviewInput_Serialize | ReviewInput_Deserialize;
+
+export type ReviewInput_Deserialize = {
+	verdict: VerdictInput,
+	body: string,
+	comments: DraftInput_Deserialize[],
+	refs: ReviewRefs,
+};
+
+export type ReviewInput_Serialize = {
+	verdict: VerdictInput,
+	body: string,
+	comments: DraftInput_Serialize[],
+	refs: ReviewRefs,
+};
+
+/**  The commits the review is about; sent back on submit. */
+export type ReviewRefs = {
+	base: string,
+	start: string,
+	head: string,
+};
+
+export type ReviewThreadView = ReviewThreadView_Serialize | ReviewThreadView_Deserialize;
+
+export type ReviewThreadView_Deserialize = {
+	id: string,
+	reply_to: string,
+	path: string,
+	/**  "old" or "new": the side of the diff `line` is on. */
+	side: string,
+	/**  `None`: outdated, the code it was about changed. */
+	line?: number | null,
+	start_line?: number | null,
+	resolved: boolean,
+	can_resolve: boolean,
+	comments: ReviewCommentView[],
+};
+
+export type ReviewThreadView_Serialize = {
+	id: string,
+	reply_to: string,
+	path: string,
+	/**  "old" or "new": the side of the diff `line` is on. */
+	side: string,
+	/**  `None`: outdated, the code it was about changed. */
+	line: number | null,
+	start_line: number | null,
+	resolved: boolean,
+	can_resolve: boolean,
+	comments: ReviewCommentView[],
+};
+
 export type SearchResult = {
 	id: string,
 	kind: BlockKind,
@@ -1604,6 +1744,21 @@ export type StatusView_Serialize = {
 	files: FileView_Serialize[],
 	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
 	operation: string | null,
+};
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView = SubmittedView_Serialize | SubmittedView_Deserialize;
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView_Deserialize = {
+	sent: number,
+	error?: string | null,
+};
+
+/**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
+export type SubmittedView_Serialize = {
+	sent: number,
+	error: string | null,
 };
 
 export type SyncStatus = SyncStatus_Serialize | SyncStatus_Deserialize;
@@ -1676,6 +1831,8 @@ export type VaultDocInfo = {
 	 */
 	wikilinks: WikiTarget[],
 };
+
+export type VerdictInput = "approve" | "request_changes" | "comment";
 
 export type WikiTarget = {
 	name: string,

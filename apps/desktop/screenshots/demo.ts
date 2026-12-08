@@ -20,6 +20,7 @@ import type {
   FileView_Serialize,
   ForgeAccountView_Serialize,
   ForgeItemView_Serialize,
+  LineView,
   MailAccountView_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
@@ -634,6 +635,21 @@ const STATUS: StatusView_Serialize = {
   ] satisfies FileView_Serialize[],
 };
 
+/** Diff lines with their running line counters, from where the hunk starts on each side. */
+const numbered = (
+  oldStart: number,
+  newStart: number,
+  lines: { kind: string; text: string }[],
+): LineView[] => {
+  let [oldLine, newLine] = [oldStart, newStart];
+  return lines.map((line) => {
+    const view = { ...line, old_line: oldLine, new_line: newLine };
+    if (line.kind !== "added") oldLine += 1;
+    if (line.kind !== "removed") newLine += 1;
+    return view;
+  });
+};
+
 const QUEUE_DIFF: DiffView_Serialize = {
   path: "src/sync/queue.ts",
   old_path: null,
@@ -643,7 +659,7 @@ const QUEUE_DIFF: DiffView_Serialize = {
       range: "-18,14 +18,24",
       section: "export class SyncQueue {",
       signature: "demo-1",
-      lines: [
+      lines: numbered(18, 18, [
         { kind: "context", text: "  async flush(): Promise<void> {" },
         { kind: "context", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
         { kind: "context", text: "    if (batch.length === 0) return;" },
@@ -665,20 +681,20 @@ const QUEUE_DIFF: DiffView_Serialize = {
         { kind: "added", text: "    clearTimeout(this.timer);" },
         { kind: "added", text: "    this.timer = setTimeout(() => void this.flush(), delayMs);" },
         { kind: "context", text: "  }" },
-      ],
+      ]),
     },
     {
       range: "-61,6 +71,11",
       section: "",
       signature: "demo-2",
-      lines: [
+      lines: numbered(61, 71, [
         { kind: "context", text: "" },
         { kind: "added", text: "/** 1 s, 2 s, 4 s… capped at one minute, with jitter. */" },
         { kind: "added", text: "export function backoff(attempt: number): number {" },
         { kind: "added", text: "  const base = Math.min(60_000, 1000 * 2 ** (attempt - 1));" },
         { kind: "added", text: "  return base / 2 + Math.random() * (base / 2);" },
         { kind: "added", text: "}" },
-      ],
+      ]),
     },
   ],
 };
@@ -692,10 +708,10 @@ const plainDiff = (path: string, lines: string[]): DiffView_Serialize => ({
       range: `-1,${lines.length} +1,${lines.length + 1}`,
       section: "",
       signature: `demo-${path}`,
-      lines: [
+      lines: numbered(1, 1, [
         ...lines.map((text) => ({ kind: "context", text })),
         { kind: "added", text: "// Last writer wins, the other title is kept in history." },
-      ],
+      ]),
     },
   ],
 });

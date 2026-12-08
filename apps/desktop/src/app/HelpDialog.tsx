@@ -12,6 +12,7 @@ import { GIT_KEYS } from "./GitView";
 import { HOME_KEYS } from "./HomeView";
 import { THREAD_KEYS } from "./MailThread";
 import { MAIL_KEYS } from "./MailView";
+import { REVIEW_KEYS } from "./PullReview";
 import { helpOpen, setHelpOpen } from "./state";
 import { BOARD_KEYS } from "./TaskBoard";
 
@@ -40,6 +41,7 @@ export function helpGroups(commands: readonly Command[]): [string, HelpEntry[]][
   groups.set("Mail", MAIL_KEYS);
   groups.set("Calendar", CALENDAR_KEYS);
   groups.set("Forges", [...FORGE_KEYS, ...GIT_KEYS]);
+  groups.set("Pull request review", REVIEW_KEYS);
   groups.set("Agents", AGENT_KEYS);
   groups.set("Conversation", THREAD_KEYS);
   return [...groups];

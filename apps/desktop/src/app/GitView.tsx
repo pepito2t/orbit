@@ -32,6 +32,7 @@ import {
   shownPlace,
   showRepo,
 } from "./git";
+import { PullReview } from "./PullReview";
 import { focusPaneIfIdle, setSidebarOpen, showToast, sidebarOpen } from "./state";
 
 /** Keys of the Git client in Forges; listed in the help screen. */
@@ -79,7 +80,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const place = shownPlace();
     return place.kind === "inbox" ? place : false;
   };
-  const repoShown = (path: string) => path === active() && !inboxPlace();
+  const reviewPlace = () => {
+    const place = shownPlace();
+    return place.kind === "review" ? place : false;
+  };
+  const repoShown = (path: string) => path === active() && !inboxPlace() && !reviewPlace();
   const noRepo = () => repos.state === "ready" && (ready(repos) ?? []).length === 0;
 
   // Keys only reach the module from inside it: after a switch, the focus goes back in.
@@ -154,6 +159,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       p: () => remote("pull", t("Pull")),
       P: () => remote("push", t("Push")),
     };
+    if (reviewPlace()) return;
     const keys = inboxPlace() ? always : { ...always, ...inRepo };
     const handler = keys[event.key];
     if (!handler) return;
@@ -190,12 +196,13 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           <button
             type="button"
             role="tab"
-            aria-selected={inboxPlace() !== false}
+            aria-selected={inboxPlace() !== false || reviewPlace() !== false}
             onClick={() => setGitPlace({ kind: "inbox" })}
             class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
             classList={{
-              "border-accent text-text": inboxPlace() !== false,
-              "border-border text-muted hover:text-text": inboxPlace() === false,
+              "border-accent text-text": inboxPlace() !== false || reviewPlace() !== false,
+              "border-border text-muted hover:text-text":
+                inboxPlace() === false && reviewPlace() === false,
             }}
           >
             <Inbox size={12} /> {t("Inbox")}
@@ -241,7 +248,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
         >
           <Plus size={13} />
         </button>
-        <Show when={!inboxPlace() && ready(status)}>
+        <Show when={!inboxPlace() && !reviewPlace() && ready(status)}>
           {(current) => (
             <span class="ml-auto flex items-center gap-2 text-xs text-muted">
               <Show when={gitBusy()}>
@@ -298,7 +305,14 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           </div>
         )}
       </Show>
-      <Show when={!inboxPlace() && active()} keyed>
+      <Show when={reviewPlace()} keyed>
+        {(place) => (
+          <div class="min-h-0 flex-1">
+            <PullReview id={place.id} onLeave={() => setGitPlace({ kind: "inbox" })} />
+          </div>
+        )}
+      </Show>
+      <Show when={!inboxPlace() && !reviewPlace() && active()} keyed>
         {(path) => (
           <>
             <Show when={ready(status)?.operation}>
