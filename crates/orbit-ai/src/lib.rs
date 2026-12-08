@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::Notify;
 
-pub use agent::{run_agent, Limits, Outcome, ToolHost, ToolKind};
+pub use agent::{run_agent, run_call, Limits, Outcome, ToolHost, ToolKind};
 pub use anthropic::Anthropic;
 pub use models::{list_models, Dialect};
 pub use openai::OpenAiCompatible;

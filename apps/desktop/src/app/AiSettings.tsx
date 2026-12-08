@@ -4,7 +4,8 @@ import { type Agent, commands, type ProviderConfig, type Skill } from "../bindin
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
-import { AI_PRESETS, type AiPreset, presetOf } from "./ai-presets";
+import { rememberProvider } from "./agents";
+import { AI_PRESETS, type AiPreset, CLAUDE_CODE, lookOf, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
 import { AGENT_NAMES } from "./code";
 import { errorMessage } from "./errors";
@@ -25,6 +26,43 @@ const blank = (preset: AiPreset): ProviderConfig => ({
   reads_calendar: false,
 });
 
+interface Detected {
+  preset: AiPreset;
+  config: ProviderConfig;
+  detail: string;
+}
+
+/** What already works on this computer: an installed Claude Code, a running local model server. */
+async function detectAssistants(): Promise<Detected[]> {
+  const local = AI_PRESETS.filter((preset) => !preset.needsKey);
+  const [agents, servers] = await Promise.all([
+    commands.codeAgents().catch(() => null),
+    Promise.all(local.map((preset) => checkLocalServer(blank(preset)))),
+  ]);
+  const found: Detected[] = [];
+  if ((agents ?? []).some((entry) => entry.agent === "claude" && entry.path)) {
+    found.push({
+      preset: CLAUDE_CODE,
+      config: blank(CLAUDE_CODE),
+      detail: t("Detected · uses your Claude account"),
+    });
+  }
+  local.forEach((preset, index) => {
+    const server = servers[index];
+    const [model] = server?.running ? server.models : [];
+    if (model) {
+      found.push({
+        preset,
+        config: { ...blank(preset), model },
+        detail: t("Running on this computer · {count} models", {
+          count: server?.running ? server.models.length : 0,
+        }),
+      });
+    }
+  });
+  return found;
+}
+
 /** `preset`: opened from that provider's tile in Apps — its form opens directly. */
 export function AiSettings(props: { preset?: string }): JSX.Element {
   return (
@@ -38,6 +76,12 @@ export function AiSettings(props: { preset?: string }): JSX.Element {
 
 function Providers(props: { preset?: string }): JSX.Element {
   const [providers, { refetch }] = createResource(() => commands.aiProviders());
+  const [detected] = createResource(detectAssistants);
+  const notAdded = () =>
+    (ready(detected) ?? []).filter(
+      (entry) =>
+        !(ready(providers) ?? []).some((saved) => lookOf(saved.config)?.id === entry.preset.id),
+    );
   const initial = AI_PRESETS.find((preset) => preset.id === props.preset);
   const [form, setForm] = createSignal<ProviderConfig | null>(null);
   const [local, setLocal] = createSignal<LocalServer | "checking" | null>(null);
@@ -83,6 +127,7 @@ function Providers(props: { preset?: string }): JSX.Element {
     if (localPreset()) void checkLocal();
   };
   const keyUrl = () => presetOf(form()?.base_url ?? "")?.keyUrl;
+  const viaCli = () => form()?.kind === "claude_code";
   const [busy, setBusy] = createSignal(false);
   const update = (change: Partial<ProviderConfig>) =>
     setForm((current) => (current ? { ...current, ...change } : current));
@@ -112,6 +157,16 @@ function Providers(props: { preset?: string }): JSX.Element {
       showToast(errorMessage(failure, t("Couldn't delete.")), "error");
     }
   };
+  const use = async (config: ProviderConfig) => {
+    try {
+      const saved = await commands.saveAiProvider(config, null);
+      rememberProvider(saved.id);
+      await refetch();
+      showToast(t("{name} is now your assistant", { name: saved.label }), "success");
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
+    }
+  };
 
   return (
     <div class="flex flex-col gap-3">
@@ -123,21 +178,53 @@ function Providers(props: { preset?: string }): JSX.Element {
           )}
         </p>
       </div>
+      <Show when={notAdded().length > 0}>
+        <section aria-label={t("Ready on this computer")} class="flex flex-col gap-2">
+          <h4 class="text-xs text-muted">{t("Ready on this computer")}</h4>
+          <For each={notAdded()}>
+            {(entry) => (
+              <div class="flex items-center gap-3 rounded-lg border border-border p-3">
+                <BrandIcon
+                  icon={entry.preset.icon}
+                  name={entry.preset.label}
+                  color={entry.preset.color}
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium">{t(entry.preset.label)}</p>
+                  <p class="truncate text-xs text-muted">{entry.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  class={primaryButton}
+                  aria-label={t("Use {name}", { name: t(entry.preset.label) })}
+                  onClick={() => void use(entry.config)}
+                >
+                  {t("Use")}
+                </button>
+              </div>
+            )}
+          </For>
+        </section>
+      </Show>
       <For each={ready(providers)}>
         {(entry) => (
           <div class="flex items-center gap-3 rounded-lg border border-border p-3">
             <BrandIcon
-              icon={presetOf(entry.config.base_url)?.icon}
+              icon={lookOf(entry.config)?.icon}
               name={entry.config.label}
-              color={presetOf(entry.config.base_url)?.color ?? "var(--text-muted)"}
+              color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
             />
             <div class="min-w-0 flex-1">
               <p class="font-medium">{entry.config.label}</p>
               <p class="truncate text-xs text-muted">
-                {entry.config.model} · {entry.config.base_url}
+                {entry.config.kind === "claude_code"
+                  ? [t("Uses your Claude account"), entry.config.model].filter(Boolean).join(" · ")
+                  : `${entry.config.model} · ${entry.config.base_url}`}
                 {entry.config.reads_mail ? ` · ${t("reads mail")}` : ""}
                 {entry.config.reads_calendar ? ` · ${t("reads calendar")}` : ""}
-                {entry.has_key ? "" : ` · ${t("no key")}`}
+                {entry.has_key || lookOf(entry.config)?.needsKey === false
+                  ? ""
+                  : ` · ${t("no key")}`}
               </p>
             </div>
             <button type="button" class={smallButton} onClick={() => openForm({ ...entry.config })}>
@@ -157,21 +244,26 @@ function Providers(props: { preset?: string }): JSX.Element {
       <Show
         when={form()}
         fallback={
-          <div class="flex flex-wrap gap-1.5">
-            <For each={AI_PRESETS}>
-              {(preset) => (
-                <button type="button" class={smallButton} onClick={() => openForm(blank(preset))}>
-                  <BrandIcon
-                    icon={preset.icon}
-                    name={preset.label}
-                    color={preset.color}
-                    size={16}
-                  />
-                  {t(preset.label)}
-                </button>
-              )}
-            </For>
-          </div>
+          <details class="flex flex-col gap-2">
+            <summary class="cursor-pointer text-xs text-muted">
+              {t("Advanced: providers with an API key")}
+            </summary>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <For each={AI_PRESETS}>
+                {(preset) => (
+                  <button type="button" class={smallButton} onClick={() => openForm(blank(preset))}>
+                    <BrandIcon
+                      icon={preset.icon}
+                      name={preset.label}
+                      color={preset.color}
+                      size={16}
+                    />
+                    {t(preset.label)}
+                  </button>
+                )}
+              </For>
+            </div>
+          </details>
         }
       >
         {(current) => (
@@ -182,7 +274,11 @@ function Providers(props: { preset?: string }): JSX.Element {
               void save();
             }}
           >
-            <details open={!presetOf(current().base_url)} class="flex flex-col gap-2">
+            <details
+              open={!presetOf(current().base_url)}
+              class="flex flex-col gap-2"
+              classList={{ hidden: viaCli() }}
+            >
               <summary class="cursor-pointer text-xs text-muted">{t("Name and address")}</summary>
               <label class="flex flex-col gap-1 text-xs text-muted">
                 {t("Name")}
@@ -205,7 +301,7 @@ function Providers(props: { preset?: string }): JSX.Element {
             </details>
             <label
               class="flex flex-col gap-1 text-xs text-muted"
-              classList={{ hidden: localPreset() !== undefined }}
+              classList={{ hidden: localPreset() !== undefined || viaCli() }}
             >
               <span class="flex items-center justify-between gap-2">
                 <span>
@@ -243,14 +339,18 @@ function Providers(props: { preset?: string }): JSX.Element {
                   id="ai-model"
                   list="ai-models"
                   class={`${field} min-w-0 flex-1`}
-                  placeholder={t("Load the list or type the model name")}
+                  placeholder={
+                    viaCli()
+                      ? t("Claude Code's own choice, or sonnet, opus…")
+                      : t("Load the list or type the model name")
+                  }
                   value={current().model}
                   onInput={(event) => update({ model: event.currentTarget.value })}
                 />
                 <datalist id="ai-models">
                   <For each={models()}>{(model) => <option value={model} />}</For>
                 </datalist>
-                <Show when={!localPreset()}>
+                <Show when={!localPreset() && !viaCli()}>
                   <button
                     type="button"
                     class={smallButton}

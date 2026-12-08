@@ -1,5 +1,9 @@
 # Changelog
 
+## AI assistant: Claude Code without a key
+
+Try it: with Claude Code installed and signed in, open the agent panel (`⌘J`) and ask something. No setup: when no provider is configured yet, Orbit picks the installed Claude Code once and answers through it, with your Claude account. Settings › AI lists what is ready on this computer (Claude Code, a running Ollama or LM Studio) as one-click choices; providers that need an API key are under "Advanced". Claude Code only gets Orbit's tools (no shell, no file edits, no web), asks before every change like the other providers, and reads mail or calendar only if you allow it in its settings (ADR 0031).
+
 ## Simpler connections
 
 Try it: Settings › Apps › Mail (or Calendar).

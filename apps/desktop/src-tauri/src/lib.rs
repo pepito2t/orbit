@@ -278,13 +278,35 @@ pub fn run_mcp(args: &[String]) -> i32 {
 /// `orbit-desktop --code-approval <address>`: the approval tool Claude Code calls before acting
 /// (MCP over stdio), relaying each question to the running app. Returns the exit code.
 pub fn run_code_approval(address: Option<&String>) -> i32 {
+    run_relay(
+        "usage: orbit-desktop --code-approval <address>",
+        address,
+        orbit_code::approval::serve_stdio,
+    )
+}
+
+/// `orbit-desktop --orbit-tools <address>`: the chat assistant's tools for Claude Code (MCP over
+/// stdio), each list and call relayed to the running app. Returns the exit code.
+pub fn run_orbit_tools(address: Option<&String>) -> i32 {
+    run_relay(
+        "usage: orbit-desktop --orbit-tools <address>",
+        address,
+        orbit_code::tools::serve_stdio,
+    )
+}
+
+/// A tiny MCP server over stdio that relays to the running app at `address`.
+fn run_relay<F>(usage: &str, address: Option<&String>, serve: impl FnOnce(String) -> F) -> i32
+where
+    F: std::future::Future<Output = Result<(), orbit_code::CodeError>>,
+{
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
         .with_env_filter(EnvFilter::new("warn"))
         .init();
     let Some(address) = address else {
-        tracing::error!("usage: orbit-desktop --code-approval <address>");
+        tracing::error!("{usage}");
         return 2;
     };
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -297,7 +319,7 @@ pub fn run_code_approval(address: Option<&String>) -> i32 {
             return 1;
         }
     };
-    match runtime.block_on(orbit_code::approval::serve_stdio(address.clone())) {
+    match runtime.block_on(serve(address.clone())) {
         Ok(()) => 0,
         Err(error) => {
             tracing::error!("{error}");

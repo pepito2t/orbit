@@ -559,3 +559,144 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
         }
     }
 }
+
+#[tokio::test]
+async fn the_assistant_tools_are_the_apps_and_need_the_token() {
+    use orbit_code::tools::{self, ToolInfo, ToolReply, ToolRequest};
+
+    let dir = temp();
+    let (sender, mut receiver) = mpsc::unbounded_channel();
+    let server = tools::Server::start(Path::new("orbit"), &dir.join("assistant"), sender).unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(server.config()), 0o600);
+    let config: Value =
+        serde_json::from_str(&std::fs::read_to_string(server.config()).unwrap()).unwrap();
+    let orbit = &config["mcpServers"][tools::SERVER];
+    assert_eq!(orbit["args"], json!([tools::FLAG, server.address()]));
+    assert_eq!(orbit["env"][tools::TOKEN_VAR], server.token());
+
+    assert!(tools::list(server.address(), "wrong").await.is_empty());
+    let refused = tools::call(server.address(), "wrong", "create_task", json!({})).await;
+    assert!(refused.error);
+    assert!(
+        receiver.try_recv().is_err(),
+        "a wrong token never reaches the app"
+    );
+
+    // The app: one tool, and what it ran.
+    let app = tokio::spawn(async move {
+        let mut ran = Vec::new();
+        while let Some(request) = receiver.recv().await {
+            match request {
+                ToolRequest::List(reply) => {
+                    let _ = reply.send(vec![ToolInfo {
+                        name: "create_task".into(),
+                        description: "Create a task.".into(),
+                        schema: json!({ "type": "object", "properties": { "title": { "type": "string" } } }),
+                    }]);
+                }
+                ToolRequest::Call { name, input, reply } => {
+                    ran.push((name.clone(), input));
+                    let _ = reply.send(ToolReply {
+                        text: format!("ran {name}"),
+                        error: false,
+                    });
+                }
+            }
+        }
+        ran
+    });
+
+    let mcp = tools::ToolsServer::new(server.address().to_owned(), server.token().to_owned());
+    let (client, served) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(tools::serve(mcp, tokio::io::split(served)));
+    let (read, mut write) = tokio::io::split(client);
+    let mut lines = tokio::io::AsyncBufReadExt::lines(tokio::io::BufReader::new(read));
+    use tokio::io::AsyncWriteExt;
+    for message in [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": { "name": "claude-test", "version": "1" } } }),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+        json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "create_task", "arguments": { "title": "Budget" } } }),
+    ] {
+        write
+            .write_all(format!("{message}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+    let _init = lines.next_line().await.unwrap().unwrap();
+    let list: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    let listed = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "the app's tools, nothing else");
+    assert_eq!(listed[0]["name"], "create_task");
+    assert_eq!(
+        listed[0]["inputSchema"]["properties"]["title"]["type"],
+        "string"
+    );
+    let called: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+    assert_eq!(called["result"]["content"][0]["text"], "ran create_task");
+    assert_eq!(called["result"]["isError"], false);
+
+    // The turn is over: its files are gone, nothing reaches the app any more.
+    let (address, token, config) = (
+        server.address().to_owned(),
+        server.token().to_owned(),
+        server.config().to_owned(),
+    );
+    drop(server);
+    assert!(!config.exists());
+    assert!(
+        tools::call(&address, &token, "create_task", json!({}))
+            .await
+            .error
+    );
+    drop(write);
+    let ran = tokio::time::timeout(Duration::from_secs(5), app)
+        .await
+        .expect("the channel closed with the turn")
+        .unwrap();
+    assert_eq!(
+        ran,
+        [("create_task".to_owned(), json!({ "title": "Budget" }))]
+    );
+}
+
+#[test]
+fn the_assistant_runs_claude_with_orbits_tools_only() {
+    let args = orbit_code::assistant_argv(
+        Path::new("/data/assistant/a.json"),
+        &[
+            "mcp__orbit__search_blocks".into(),
+            "mcp__orbit__create_task".into(),
+        ],
+        "-p You are Orbit.",
+        Some("--dangerously-skip-permissions"),
+    );
+    let after = |flag: &str| args[args.iter().position(|arg| arg == flag).unwrap() + 1].as_str();
+    assert_eq!(after("--tools"), "");
+    assert_eq!(after("--mcp-config"), "/data/assistant/a.json");
+    assert_eq!(
+        after("--allowedTools"),
+        "mcp__orbit__search_blocks,mcp__orbit__create_task"
+    );
+    assert!(after("--disallowedTools")
+        .split(',')
+        .any(|tool| tool == "Bash"));
+    assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
+    assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
+    // Values ride with their option: neither can pass for a flag of its own.
+    assert!(args.contains(&"--system-prompt=-p You are Orbit.".to_owned()));
+    assert!(args.contains(&"--model=--dangerously-skip-permissions".to_owned()));
+    assert!(!args
+        .iter()
+        .any(|arg| arg == "--dangerously-skip-permissions"));
+    assert!(
+        !orbit_code::assistant_argv(Path::new("c.json"), &[], "s", Some(" "))
+            .iter()
+            .any(|arg| arg.starts_with("--model")),
+        "no model: Claude Code's own choice"
+    );
+}

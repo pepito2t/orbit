@@ -1,7 +1,7 @@
 //! Claude Code's approvals. Claude asks an MCP tool (`--permission-prompt-tool`) before acting;
 //! that tool is the Orbit binary started in a tiny MCP mode, which passes each question to the
-//! running app over a socket made for this turn (Unix socket 0600; Windows: localhost TCP),
-//! with a random token. A wrong token, no answer in time, or a stopped session: denied.
+//! running app over a private channel made for this turn (see [`crate::channel`]), with a random
+//! token. A wrong token, no answer in time, or a stopped session: denied.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,12 +13,11 @@ use rmcp::{tool, tool_handler, tool_router, ServerHandler, ServiceExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
-use tokio::task::JoinHandle;
 
+use crate::channel::{exchange, Endpoint, Helper};
 use crate::claude::pretty;
-use crate::{secret, Ask, CodeError, Event};
+use crate::{Ask, CodeError, Event};
 
 /// The flag that starts the Orbit binary as the approval MCP server.
 pub const FLAG: &str = "--code-approval";
@@ -54,54 +53,7 @@ struct Answer {
 }
 
 /// The listening end, for one turn. Dropping it stops listening and removes its files.
-pub struct Server {
-    address: String,
-    token: String,
-    config: PathBuf,
-    files: Vec<PathBuf>,
-    task: JoinHandle<()>,
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        self.task.abort();
-        for file in &self.files {
-            if let Err(error) = std::fs::remove_file(file) {
-                tracing::debug!(%error, "approval file already gone");
-            }
-        }
-    }
-}
-
-#[cfg(unix)]
-fn private_dir(dir: &Path) -> Result<(), CodeError> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(dir)?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn private_dir(dir: &Path) -> Result<(), CodeError> {
-    std::fs::create_dir_all(dir)?;
-    Ok(())
-}
-
-fn write_private(path: &Path, text: &str) -> Result<(), CodeError> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    use std::io::Write;
-    options.open(path)?.write_all(text.as_bytes())?;
-    Ok(())
-}
+pub struct Server(Endpoint);
 
 impl Server {
     /// Listens, and writes the MCP config Claude loads (`--mcp-config`).
@@ -109,105 +61,38 @@ impl Server {
         approvals: &Approvals,
         events: mpsc::UnboundedSender<Event>,
     ) -> Result<Server, CodeError> {
-        private_dir(&approvals.dir)?;
-        let name: String = secret().chars().take(12).collect();
-        let token = secret();
-        let mut files = Vec::new();
-        let (address, task) = listen(&approvals.dir, &name, token.clone(), events, &mut files)?;
-        let config = approvals.dir.join(format!("{name}.json"));
-        let servers = json!({ "mcpServers": { SERVER: {
-            "type": "stdio",
-            "command": approvals.orbit.to_string_lossy(),
-            "args": [FLAG, address],
-            "env": { TOKEN_VAR: token },
-        } } });
-        write_private(&config, &servers.to_string())?;
-        files.push(config.clone());
-        Ok(Server {
-            address,
-            token,
-            config,
-            files,
-            task,
-        })
+        let helper = Helper {
+            orbit: &approvals.orbit,
+            dir: &approvals.dir,
+            server: SERVER,
+            flag: FLAG,
+            token_var: TOKEN_VAR,
+        };
+        let endpoint = Endpoint::start(&helper, move |line, token| {
+            let events = events.clone();
+            async move { json!({ "allow": answer(&line, &token, &events).await }).to_string() }
+        })?;
+        Ok(Server(endpoint))
     }
 
     pub fn config(&self) -> &Path {
-        &self.config
+        &self.0.config
     }
 
     pub fn address(&self) -> &str {
-        &self.address
+        &self.0.address
     }
 
     pub fn token(&self) -> &str {
-        &self.token
+        &self.0.token
     }
 }
 
-/// A Unix socket path must fit in ~104 bytes: a long home folder falls back to the temp dir.
-#[cfg(unix)]
-fn listen(
-    dir: &Path,
-    name: &str,
-    token: String,
-    events: mpsc::UnboundedSender<Event>,
-    files: &mut Vec<PathBuf>,
-) -> Result<(String, JoinHandle<()>), CodeError> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut path = dir.join(format!("{name}.sock"));
-    if path.as_os_str().len() > 100 {
-        path = std::env::temp_dir().join(format!("orbit-{name}.sock"));
-    }
-    let listener = tokio::net::UnixListener::bind(&path)?;
-    files.push(path.clone());
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-    let task = tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(answer(stream, token.clone(), events.clone()));
-        }
-    });
-    Ok((path.to_string_lossy().into_owned(), task))
-}
-
-#[cfg(not(unix))]
-fn listen(
-    _dir: &Path,
-    _name: &str,
-    token: String,
-    events: mpsc::UnboundedSender<Event>,
-    _files: &mut Vec<PathBuf>,
-) -> Result<(String, JoinHandle<()>), CodeError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    listener.set_nonblocking(true)?;
-    let address = listener.local_addr()?.to_string();
-    let listener = tokio::net::TcpListener::from_std(listener)?;
-    let task = tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(answer(stream, token.clone(), events.clone()));
-        }
-    });
-    Ok((address, task))
-}
-
-/// One question: checked, passed to the app, answered. Every failure denies.
-async fn answer<S: AsyncRead + AsyncWrite + Unpin>(
-    stream: S,
-    token: String,
-    events: mpsc::UnboundedSender<Event>,
-) {
-    let mut stream = BufReader::new(stream);
-    let mut line = String::new();
-    let allow = match stream.read_line(&mut line).await {
-        Ok(_) => match serde_json::from_str::<Question>(&line) {
-            Ok(question) if question.token == token => ask_app(question, &events).await,
-            _ => false,
-        },
-        Err(_) => false,
-    };
-    let reply = format!("{}\n", json!({ "allow": allow }));
-    if let Err(error) = stream.get_mut().write_all(reply.as_bytes()).await {
-        tracing::debug!(%error, "approval reply not delivered");
+/// One question: checked, passed to the app. Every failure denies.
+async fn answer(line: &str, token: &str, events: &mpsc::UnboundedSender<Event>) -> bool {
+    match serde_json::from_str::<Question>(line) {
+        Ok(question) if question.token == token => ask_app(question, events).await,
+        _ => false,
     }
 }
 
@@ -237,39 +122,13 @@ pub async fn ask(address: &str, token: &str, tool_name: &str, input: &Value) -> 
     let Ok(line) = serde_json::to_string(&question) else {
         return false;
     };
-    match exchange(address, &format!("{line}\n")).await {
+    match exchange(address, &line).await {
         Ok(reply) => serde_json::from_str::<Answer>(&reply).is_ok_and(|answer| answer.allow),
         Err(error) => {
             tracing::warn!(%error, "Orbit didn't answer the approval");
             false
         }
     }
-}
-
-#[cfg(unix)]
-async fn exchange(address: &str, line: &str) -> std::io::Result<String> {
-    let stream = tokio::net::UnixStream::connect(address).await?;
-    talk(stream, line).await
-}
-
-#[cfg(not(unix))]
-async fn exchange(address: &str, line: &str) -> std::io::Result<String> {
-    let stream = tokio::net::TcpStream::connect(address).await?;
-    talk(stream, line).await
-}
-
-async fn talk<S: AsyncRead + AsyncWrite + Unpin>(stream: S, line: &str) -> std::io::Result<String> {
-    let mut stream = BufReader::new(stream);
-    stream.get_mut().write_all(line.as_bytes()).await?;
-    let mut reply = String::new();
-    // The user may take a while: the wait is bounded by the app's own timeout.
-    tokio::time::timeout(
-        ANSWER_TIMEOUT + Duration::from_secs(5),
-        stream.read_line(&mut reply),
-    )
-    .await
-    .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
-    Ok(reply)
 }
 
 /// What Claude sends the prompt tool. Field names are not documented: the SDK's

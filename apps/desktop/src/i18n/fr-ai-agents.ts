@@ -1,0 +1,16 @@
+/** French texts for the AI assistant through installed agents and local servers, UI and Rust. */
+export const FR_AI_AGENTS: Readonly<Record<string, string>> = {
+  "Ready on this computer": "Prêt sur cet ordinateur",
+  "Detected · uses your Claude account": "Détecté · utilise ton compte Claude",
+  "Running on this computer · {count} models": "Lancé sur cet ordinateur · {count} modèles",
+  Use: "Utiliser",
+  "Use {name}": "Utiliser {name}",
+  "Uses your Claude account": "Utilise ton compte Claude",
+  "{name} is now your assistant": "{name} est maintenant ton assistant",
+  "Advanced: providers with an API key": "Avancé : fournisseurs avec une clé d'API",
+  "Claude Code's own choice, or sonnet, opus…": "Le choix de Claude Code, ou sonnet, opus…",
+  "Claude Code isn't installed on this computer anymore: choose another assistant in Settings › AI.":
+    "Claude Code n'est plus installé sur cet ordinateur : choisis un autre assistant dans Réglages › IA.",
+  "Claude Code couldn't start: check that it is still installed.":
+    "Claude Code n'a pas pu démarrer : vérifie qu'il est toujours installé.",
+};

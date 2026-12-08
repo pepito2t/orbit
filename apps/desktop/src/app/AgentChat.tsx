@@ -94,7 +94,7 @@ export function AgentChat(props: {
           <>
             <div class="flex items-center gap-2 text-xs text-muted">
               <span class="min-w-0 flex-1 truncate">
-                {view().provider} · {view().model}
+                {[view().provider, view().model].filter(Boolean).join(" · ")}
                 {view().orchestrator === "auto"
                   ? ` · ${t("Orchestrator, automatic")}`
                   : view().orchestrator

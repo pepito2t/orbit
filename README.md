@@ -181,7 +181,7 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
 
 ### AI agent, with confirmations
 
-Talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen, Ollama, LM Studio…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider. Drop text or code files on the panel to hand their contents to the agent with your message.
+If Claude Code is installed and signed in, the agent just works through it, with your Claude account and no key; a running Ollama or LM Studio is one click in Settings › AI. Otherwise, talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider. Drop text or code files on the panel to hand their contents to the agent with your message.
 
 <p align="center">
   <picture>
