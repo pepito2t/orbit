@@ -1,0 +1,152 @@
+/* Theme surfaces and accent colors. Dark values come first; the light rule repeats every token so
+   it wins whatever the order. Each rule also applies to a preview card carrying the attributes. */
+
+[data-palette="harbor"] {
+  --bg: #0a0d12;
+  --bg-elev-1: #11161d;
+  --bg-elev-2: #19202a;
+  --border: #26303d;
+  --text-muted: #93a0b2;
+}
+
+[data-theme="light"][data-palette="harbor"] {
+  --bg: #f8fafc;
+  --bg-elev-1: #eff3f7;
+  --bg-elev-2: #e3e9f0;
+  --border: #d2dbe5;
+  --text-muted: #526070;
+}
+
+[data-palette="dune"] {
+  --bg: #0f0d0a;
+  --bg-elev-1: #171410;
+  --bg-elev-2: #211d17;
+  --border: #322c23;
+  --text-muted: #a69c8c;
+}
+
+[data-theme="light"][data-palette="dune"] {
+  --bg: #fbf8f3;
+  --bg-elev-1: #f4efe6;
+  --bg-elev-2: #eae3d6;
+  --border: #dcd3c3;
+  --text-muted: #635a4b;
+}
+
+[data-palette="fern"] {
+  --bg: #090d0b;
+  --bg-elev-1: #0f1612;
+  --bg-elev-2: #16201a;
+  --border: #223027;
+  --text-muted: #8fa597;
+}
+
+[data-theme="light"][data-palette="fern"] {
+  --bg: #f7faf8;
+  --bg-elev-1: #eef4f0;
+  --bg-elev-2: #e1ebe4;
+  --border: #cfdcd3;
+  --text-muted: #4f6356;
+}
+
+[data-palette="bloom"] {
+  --bg: #0e0a0d;
+  --bg-elev-1: #161015;
+  --bg-elev-2: #20171e;
+  --border: #31242e;
+  --text-muted: #a8949f;
+}
+
+[data-theme="light"][data-palette="bloom"] {
+  --bg: #fcf8fa;
+  --bg-elev-1: #f6eff3;
+  --bg-elev-2: #ede2e8;
+  --border: #dfd0d8;
+  --text-muted: #66545e;
+}
+
+[data-palette="ink"] {
+  --bg: #080808;
+  --bg-elev-1: #101010;
+  --bg-elev-2: #1a1a1a;
+  --border: #2a2a2a;
+  --text-muted: #a0a0a0;
+}
+
+[data-theme="light"][data-palette="ink"] {
+  --bg: #ffffff;
+  --bg-elev-1: #f5f5f5;
+  --bg-elev-2: #ebebeb;
+  --border: #d6d6d6;
+  --text-muted: #575757;
+}
+
+[data-accent="blue"] {
+  --accent: #4ea1ff;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="blue"] {
+  --accent: #1a5ccc;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="teal"] {
+  --accent: #2ec4b6;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="teal"] {
+  --accent: #0f6f68;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="green"] {
+  --accent: #4cc38a;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="green"] {
+  --accent: #166f47;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="amber"] {
+  --accent: #f5b53d;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="amber"] {
+  --accent: #8a5a00;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="orange"] {
+  --accent: #ff8a4c;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="orange"] {
+  --accent: #b43c0b;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="pink"] {
+  --accent: #f47ab6;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="pink"] {
+  --accent: #b8225f;
+  --accent-contrast: #ffffff;
+}
+
+[data-accent="graphite"] {
+  --accent: #c4c4cc;
+  --accent-contrast: #0b0b0d;
+}
+
+[data-theme="light"][data-accent="graphite"] {
+  --accent: #3f3f46;
+  --accent-contrast: #ffffff;
+}

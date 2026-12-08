@@ -145,7 +145,7 @@ export function CalendarWeek(props: {
             <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
               {(hour) => (
                 <span
-                  class="absolute right-1 text-[10px] text-muted"
+                  class="absolute right-1 text-[0.625rem] text-muted"
                   style={{ top: `${hour * HOUR - 6}px` }}
                 >
                   {hour === 0 ? "" : `${hour}:00`}

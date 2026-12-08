@@ -52,6 +52,39 @@ function expectContrast(palette: Palette, pairs: [string, string][], minimum: nu
   }
 }
 
+/** Each theme's surfaces and each accent, over Orbit's base palette, in dark and light. */
+function presetPalettes(
+  base: Record<"dark" | "light", Palette>,
+  css: string,
+): { name: string; palette: Palette }[] {
+  const blocks = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector = "", body = ""]) => ({
+    light: selector.includes('data-theme="light"'),
+    palette: selector.match(/data-palette="(\w+)"/)?.[1],
+    accent: selector.match(/data-accent="(\w+)"/)?.[1],
+    tokens: Object.fromEntries(
+      [...body.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map(([, name = "", value = ""]) => [
+        name,
+        value,
+      ]),
+    ),
+  }));
+  const palettes = ["orbit", ...new Set(blocks.flatMap((block) => block.palette ?? []))];
+  const accents = ["violet", ...new Set(blocks.flatMap((block) => block.accent ?? []))];
+  return (["dark", "light"] as const).flatMap((mode) =>
+    palettes.flatMap((palette) =>
+      accents.map((accent) => {
+        const pick = (key: "palette" | "accent", value: string) =>
+          blocks.find((block) => block[key] === value && block.light === (mode === "light"))
+            ?.tokens ?? {};
+        return {
+          name: `${palette} + ${accent} (${mode})`,
+          palette: { ...base[mode], ...pick("palette", palette), ...pick("accent", accent) },
+        };
+      }),
+    ),
+  );
+}
+
 describe("theme tokens", () => {
   const palettes = parsePalettes(readFileSync(new URL("./tokens.css", import.meta.url), "utf8"));
 
@@ -61,6 +94,20 @@ describe("theme tokens", () => {
 
   it.each(["dark", "light"] as const)("%s theme icon colors reach 3:1", (name) => {
     expectContrast(palettes[name], ICON_PAIRS, 3);
+  });
+
+  const presets = presetPalettes(
+    palettes,
+    readFileSync(new URL("./presets.css", import.meta.url), "utf8"),
+  );
+
+  it("covers 6 themes × 8 accents × 2 modes", () => {
+    expect(presets).toHaveLength(2 * 6 * 8);
+  });
+
+  it.each(presets)("$name meets WCAG AA", ({ palette }) => {
+    expectContrast(palette, AA_PAIRS, 4.5);
+    expectContrast(palette, ICON_PAIRS, 3);
   });
 
   it("both themes define the same tokens", () => {

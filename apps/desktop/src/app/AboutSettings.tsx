@@ -25,7 +25,9 @@ export function AboutSettings(): JSX.Element {
   return (
     <section class="flex flex-col gap-5">
       <div class="flex items-center gap-3">
-        <OrbitMark size={40} />
+        <span class="rounded-xl border border-accent/30 bg-accent/12 p-1.5">
+          <OrbitMark size={40} tone="accent" class="text-text" />
+        </span>
         <div class="flex flex-col">
           <span class="text-base font-medium">Orbit</span>
           <Show when={ready(info)}>

@@ -22,6 +22,7 @@ import { Palette } from "../command/Palette";
 import { locale, t } from "../i18n";
 import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
+import { useNativeAppearance } from "../theme/appearance";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { Kbd } from "../ui/Kbd";
@@ -71,6 +72,7 @@ export function App(): JSX.Element {
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
+  useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
 
   createEffect(() => {
@@ -163,15 +165,15 @@ export function App(): JSX.Element {
   };
 
   return (
-    <div class="flex h-full flex-col bg-bg">
+    <div class="flex h-full flex-col bg-bg glass:bg-transparent">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
         <Rail activeModule={activeModule()} />
-        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1">
+        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
           <Show when={sidebarOpen()}>
             <Sidebar module={activeModule()} />
           </Show>
-          <main class="flex min-w-0 flex-1 bg-bg">
+          <main class="flex min-w-0 flex-1 bg-bg airy:bg-transparent airy:p-2">
             <Show
               when={layout.maximized && layout.panes[layout.focused]}
               fallback={<SplitTree node={layout.tree} />}
@@ -180,7 +182,7 @@ export function App(): JSX.Element {
             </Show>
           </main>
           <Show when={panelOpen()}>
-            <div class="w-[min(400px,40vw)] shrink-0 animate-pop-in">
+            <div class="w-[min(400px,40vw)] shrink-0 animate-pop-in airy:py-2 airy:pr-2">
               <AgentPanel
                 onClose={() => setPanelOpen(false)}
                 onDetach={() => {

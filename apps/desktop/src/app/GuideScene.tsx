@@ -51,12 +51,12 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
         <span class="size-2 rounded-full bg-[#ff5f57]" />
         <span class="size-2 rounded-full bg-[#febc2e]" />
         <span class="size-2 rounded-full bg-[#28c840]" />
-        <span class="ml-2 flex-1 truncate rounded-md bg-elev-2 px-2 py-0.5 font-mono text-[10px] text-muted">
+        <span class="ml-2 flex-1 truncate rounded-md bg-elev-2 px-2 py-0.5 font-mono text-[0.625rem] text-muted">
           {props.url}
         </span>
       </div>
       <div class="flex flex-col gap-3 p-4" style={{ transform: "translateZ(24px)" }}>
-        <div class="flex flex-wrap items-center gap-1 text-[10px] text-muted">
+        <div class="flex flex-wrap items-center gap-1 text-[0.625rem] text-muted">
           <For each={props.crumbs}>
             {(crumb, index) => (
               <>
@@ -93,7 +93,7 @@ function KeyIntoKeychain(props: { label: string }): JSX.Element {
         class={`flex w-36 flex-col gap-2 p-3 ${surface}`}
         style={{ transform: "translateZ(10px)" }}
       >
-        <span class="text-[10px] text-muted">{t(props.label)}</span>
+        <span class="text-[0.625rem] text-muted">{t(props.label)}</span>
         <span class="font-mono text-sm tracking-widest">••••••••</span>
       </div>
       <div class="relative">
@@ -102,7 +102,7 @@ function KeyIntoKeychain(props: { label: string }): JSX.Element {
           style={{ transform: "translateZ(30px)" }}
         >
           <Lock size={26} class="text-accent" />
-          <span class="text-[10px] text-muted">{t("Keychain")}</span>
+          <span class="text-[0.625rem] text-muted">{t("Keychain")}</span>
         </div>
         <KeyRound size={26} class="guide-key absolute top-8 left-9 text-accent" />
       </div>
@@ -119,7 +119,7 @@ function DeviceCode(props: { code: string }): JSX.Element {
           class={`absolute inset-0 flex flex-col items-center justify-center gap-1 ${surface}`}
           style={{ "backface-visibility": "hidden" }}
         >
-          <span class="text-[10px] text-muted">{t("Code to enter")}</span>
+          <span class="text-[0.625rem] text-muted">{t("Code to enter")}</span>
           <span class="font-mono text-2xl font-semibold tracking-[0.2em]">{props.code}</span>
         </div>
         <div

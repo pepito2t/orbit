@@ -86,7 +86,10 @@ export function matchesChord(event: KeyboardEvent, chord: Chord, isMac = IS_MAC)
   }
 
   if (chord.mod || chord.ctrl || chord.alt) {
-    return event.shiftKey === chord.shift && event.code === codeFor(chord.key);
+    const code = codeFor(chord.key);
+    // "=", "-", "+" sit on different keys from one layout to another: match what they type.
+    if (code === undefined && chord.key.length === 1) return event.key === chord.key;
+    return event.shiftKey === chord.shift && event.code === code;
   }
 
   const typed = event.key.toLowerCase();

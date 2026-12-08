@@ -10,7 +10,7 @@ export interface KeyHint {
 export function KeyPill(props: { keys: string[]; label?: string; class?: string }): JSX.Element {
   return (
     <span
-      class={`inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-elev-1/90 py-0.5 pl-1 text-[10px] leading-none text-muted ${props.label ? "pr-2" : "pr-1"} ${props.class ?? ""}`}
+      class={`inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-elev-1/90 py-0.5 pl-1 text-[0.625rem] leading-none text-muted ${props.label ? "pr-2" : "pr-1"} ${props.class ?? ""}`}
     >
       <For each={props.keys}>{(keys) => <Shortcut keys={keys} small />}</For>
       <Show when={props.label}>{props.label}</Show>

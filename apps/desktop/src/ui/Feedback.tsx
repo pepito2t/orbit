@@ -1,6 +1,7 @@
 import CircleAlert from "lucide-solid/icons/circle-x";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
+import { scaledPixels } from "../theme/appearance";
 import { OrbitMark } from "./OrbitMark";
 
 /** Work in progress: Orbit's mark turning, in the text colour; announced once by its label. */
@@ -38,7 +39,10 @@ export function SkeletonRows(props: {
     >
       <For each={Array.from({ length: props.rows ?? 8 }, (_, index) => index)}>
         {(index) => (
-          <div class="flex items-center gap-2.5" style={{ height: `${props.rowHeight ?? 32}px` }}>
+          <div
+            class="flex items-center gap-2.5"
+            style={{ height: `${scaledPixels(props.rowHeight ?? 32)}px` }}
+          >
             <span class="size-3.5 shrink-0 animate-pulse rounded bg-elev-2 motion-reduce:animate-none" />
             <span
               class={`h-3 animate-pulse rounded bg-elev-2 motion-reduce:animate-none ${widths[index % widths.length]}`}

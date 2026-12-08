@@ -67,7 +67,7 @@ export function NotificationBell(): JSX.Element {
     >
       <Bell size={17} />
       <Show when={unread() > 0}>
-        <span class="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-4 font-medium text-accent-contrast">
+        <span class="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[0.625rem] leading-4 font-medium text-accent-contrast">
           {unread() > 99 ? "99+" : unread()}
         </span>
       </Show>

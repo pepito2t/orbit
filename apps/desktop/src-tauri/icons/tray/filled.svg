@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
+  <defs>
+    <mask id="knockout" maskUnits="userSpaceOnUse" x="0" y="0" width="44" height="44">
+      <rect x="2" y="2" width="40" height="40" rx="11" fill="#fff"/>
+      <g transform="translate(22 22) scale(0.0452) translate(-512 -512)" fill="#000">
+        <circle cx="512" cy="512" r="305" fill="none" stroke="#000" stroke-width="50" stroke-linecap="round" stroke-dasharray="1756.4 160" stroke-dashoffset="1091.1"/>
+        <circle cx="278.4" cy="708.1" r="44"/>
+        <circle cx="512" cy="512" r="175" fill="none" stroke="#000" stroke-width="64" stroke-linecap="round" stroke-dasharray="913.6 186" stroke-dashoffset="44.4"/>
+        <circle cx="635.7" cy="388.3" r="48"/>
+        <circle cx="512" cy="512" r="92"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="44" height="44" fill="#fff" mask="url(#knockout)"/>
+</svg>

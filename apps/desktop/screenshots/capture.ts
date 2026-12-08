@@ -26,6 +26,10 @@ interface Crop {
 }
 interface Shot {
   name: string;
+  /** A second pane beside the first, split in a row. */
+  split?: Shot["route"];
+  /** Extra CSS, e.g. a wallpaper behind a glass window. */
+  style?: string;
   route: { type: "module"; module: string } | { type: "block"; id: string };
   storage?: Record<string, string>;
   /** Keys and clicks after the app is up; resolves once the view shows what the shot is about. */
@@ -63,6 +67,15 @@ const openSettings = async (page: Page, section: string) => {
   await page.keyboard.press("Meta+Comma");
   await page.getByRole("tab", { name: section }).click();
 };
+
+// What the system blur would show through a glass window: a soft, out-of-focus wallpaper.
+const BLURRED_WALLPAPER = `html[data-glass] {
+  background:
+    radial-gradient(60% 70% at 12% 18%, #5b7cfa 0%, transparent 70%),
+    radial-gradient(50% 60% at 85% 25%, #e47bb1 0%, transparent 70%),
+    radial-gradient(70% 70% at 60% 95%, #f2b056 0%, transparent 70%),
+    linear-gradient(135deg, #2b3a67, #6d4c7d);
+}`;
 
 const SHOTS: Shot[] = [
   {
@@ -194,6 +207,56 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "layout-airy",
+    route: { type: "module", module: "home" },
+    split: { type: "module", module: "tasks" },
+    storage: { "orbit.appearance.layout": "airy" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await visible(page.getByText("Fix sync conflict on rename"));
+    },
+  },
+  {
+    name: "theme-dune",
+    route: { type: "block", id: PLAN },
+    split: { type: "module", module: "tasks" },
+    storage: {
+      "orbit.appearance.preset": "dune",
+      "orbit.appearance.accent": "amber",
+      "orbit.appearance.layout": "airy",
+      "orbit.agent.panel": "open",
+      "orbit.agent.panelChat": LAUNCH_CHAT,
+    },
+    prepare: async (page) => {
+      await visible(page.locator(".ProseMirror").getByText("Finalize pricing tiers"));
+      await visible(page.getByRole("alertdialog", { name: "Action to confirm" }));
+    },
+  },
+  {
+    name: "glass",
+    route: { type: "module", module: "mail" },
+    storage: {
+      "orbit.appearance.glass": "on",
+      "orbit.appearance.preset": "harbor",
+      "orbit.appearance.accent": "blue",
+    },
+    style: BLURRED_WALLPAPER,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox").getByText("Re: Launch date for Lumen 2.0"));
+    },
+  },
+  {
+    name: "settings-appearance",
+    route: { type: "module", module: "home" },
+    full: false,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Appearance");
+      await visible(page.getByText("Accent color"));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "update",
     // The board's empty column bottoms make a quiet backdrop for the toast.
     route: { type: "module", module: "tasks" },
@@ -213,13 +276,30 @@ const SHOTS: Shot[] = [
   },
 ];
 
-function layoutFor(route: Shot["route"]): string {
+function layoutFor(route: Shot["route"], split?: Shot["route"]): string {
   const pane = { id: "pane-demo", history: [route], index: 0 };
+  if (!split) {
+    return JSON.stringify({
+      panes: [pane],
+      focused: 0,
+      maximized: false,
+      tree: { type: "pane", id: pane.id },
+    });
+  }
+  const second = { id: "pane-demo-2", history: [split], index: 0 };
   return JSON.stringify({
-    panes: [pane],
+    panes: [pane, second],
     focused: 0,
     maximized: false,
-    tree: { type: "pane", id: pane.id },
+    tree: {
+      type: "split",
+      id: "split-demo",
+      direction: "row",
+      children: [
+        { type: "pane", id: pane.id },
+        { type: "pane", id: second.id },
+      ],
+    },
   });
 }
 
@@ -355,7 +435,7 @@ async function shoot(browser: Browser, url: string, shot: Shot, theme: Theme, fr
   const storage: Record<string, string> = {
     "orbit.theme": theme,
     "orbit.language": "en",
-    "orbit.layout": layoutFor(shot.route),
+    "orbit.layout": layoutFor(shot.route, shot.split),
     "orbit.agent.panel": "closed",
     ...shot.storage,
   };
@@ -372,6 +452,7 @@ async function shoot(browser: Browser, url: string, shot: Shot, theme: Theme, fr
   await page.clock.setFixedTime(new Date(FIXED_NOW));
   await page.goto(`${url}screenshots/index.html`);
   await page.evaluate(() => document.fonts.ready);
+  if (shot.style) await page.addStyleTag({ content: shot.style });
   await shot.prepare(page);
   // Let pop-in transitions and late resources settle before the picture.
   await page.waitForTimeout(400);

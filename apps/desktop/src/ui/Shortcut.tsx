@@ -10,7 +10,7 @@ export function Shortcut(props: { keys: string; small?: boolean }): JSX.Element 
         {(chord, index) => (
           <>
             <Show when={index() > 0}>
-              <span class="px-0.5 text-[10px] text-muted">{t("then")}</span>
+              <span class="px-0.5 text-[0.625rem] text-muted">{t("then")}</span>
             </Show>
             <For each={chord}>{(cap) => <Kbd small={props.small}>{cap}</Kbd>}</For>
           </>

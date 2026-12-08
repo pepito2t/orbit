@@ -11,6 +11,7 @@ import { WelcomeScreen } from "./app/WelcomeScreen";
 import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
 import { locale, t } from "./i18n";
+import { applyAppearance } from "./theme/appearance";
 import { applyTheme } from "./theme/theme";
 import { OrbitLoader } from "./ui/Feedback";
 
@@ -85,6 +86,7 @@ function Root(): JSX.Element {
 }
 
 applyTheme();
+applyAppearance();
 document.documentElement.lang = locale();
 
 const root = document.getElementById("root");

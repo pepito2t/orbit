@@ -73,6 +73,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::notification_settings,
             notifications::set_notification_settings,
             notifications::set_locale,
+            tray::tray_icon,
+            tray::set_tray_icon,
+            windows::set_glass,
             notifications::notify_task_due,
             notifications::send_test_notification,
             notifications::list_notifications,
@@ -233,11 +236,26 @@ pub fn run() -> anyhow::Result<()> {
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
             builder.mount_events(app);
-            if let Err(error) = tray::create(app.handle()) {
+            let store = open_store(app);
+            let (icon, glass) = match &store {
+                Ok(store) => tauri::async_runtime::block_on(async {
+                    (
+                        tray::stored_icon(store).await,
+                        windows::stored_glass(store).await,
+                    )
+                }),
+                Err(_) => (tray::TrayIconChoice::default(), false),
+            };
+            if glass {
+                if let Some(window) = app.get_webview_window("main") {
+                    windows::apply_glass(&window, true);
+                }
+            }
+            if let Err(error) = tray::create(app.handle(), icon) {
                 tracing::warn!(%error, "cannot show the tray icon");
             }
             // Tauri panics on a setup error, which closes the app with no message; show it instead.
-            match open_store(app) {
+            match store {
                 Ok(store) => {
                     let index_dir = app.path().app_data_dir()?.join("search-index");
                     indexer::start(app.handle(), store.clone(), &index_dir);

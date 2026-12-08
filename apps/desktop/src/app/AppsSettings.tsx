@@ -304,12 +304,12 @@ export function AppsSettings(): JSX.Element {
                           <span class="flex items-center gap-2 font-medium">
                             {t(app.name)}
                             <Show when={app.soon}>
-                              <span class="rounded-full bg-elev-2 px-1.5 text-[10px] font-normal text-muted">
+                              <span class="rounded-full bg-elev-2 px-1.5 text-[0.625rem] font-normal text-muted">
                                 {t("Soon")}
                               </span>
                             </Show>
                             <Show when={(ready(linked)?.[app.id] ?? 0) > 0}>
-                              <span class="rounded-full border border-accent px-1.5 text-[10px] font-normal text-accent">
+                              <span class="rounded-full border border-accent px-1.5 text-[0.625rem] font-normal text-accent">
                                 {t("{count} linked", { count: ready(linked)?.[app.id] ?? 0 })}
                               </span>
                             </Show>

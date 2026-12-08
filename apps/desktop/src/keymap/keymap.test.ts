@@ -26,6 +26,18 @@ describe("matchesChord", () => {
     ).toBe(true);
   });
 
+  it("matches ⌘= ⌘- ⌘+ by the character typed, on any layout", () => {
+    // French Mac AZERTY: "-" sits where US has "=", and "=" where US has "/".
+    const azertyMinus = press({ key: "-", code: "Equal", metaKey: true });
+    expect(matchesChord(azertyMinus, chord("mod+-"), true)).toBe(true);
+    expect(matchesChord(azertyMinus, chord("mod+="), true)).toBe(false);
+    const shiftedPlus = press({ key: "+", code: "Equal", metaKey: true, shiftKey: true });
+    expect(matchesChord(shiftedPlus, chord("mod++"), true)).toBe(true);
+    expect(
+      matchesChord(press({ key: "=", code: "Equal", ctrlKey: true }), chord("mod+="), false),
+    ).toBe(true);
+  });
+
   it("matches Option combos by physical key, whatever character they type", () => {
     const optionBracket = press({ key: "“", code: "BracketLeft", altKey: true });
     expect(matchesChord(optionBracket, chord("alt+["), true)).toBe(true);

@@ -59,6 +59,9 @@ export const commands = {
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
 	setLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_locale", { locale }, options),
+	trayIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string>("tray_icon", undefined, options),
+	setTrayIcon: (icon: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_tray_icon", { icon }, options),
+	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
 	/**  Announces a task's due date once per date. Returns whether a new notification was made. */
 	notifyTaskDue: (id: string, due: string, state: DueState, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due, state }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),

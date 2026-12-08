@@ -184,14 +184,14 @@ export function GitHistory(props: {
                   <GraphCell commit={commit} width={graphWidth()} />
                 </Show>
                 <Show when={marked()?.id === commit.id}>
-                  <span class="shrink-0 rounded bg-accent px-1 text-[10px] text-accent-contrast">
+                  <span class="shrink-0 rounded bg-accent px-1 text-[0.625rem] text-accent-contrast">
                     {t("marked")}
                   </span>
                 </Show>
                 <span class="truncate">{commit.subject}</span>
                 <For each={commit.refs.slice(0, 2)}>
                   {(ref) => (
-                    <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+                    <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
                       {ref.replace("HEAD -> ", "")}
                     </span>
                   )}

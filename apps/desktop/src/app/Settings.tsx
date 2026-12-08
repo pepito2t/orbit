@@ -14,7 +14,7 @@ import {
   commands as ipc,
   type NotificationSettings_Serialize as NotificationSettings,
 } from "../bindings";
-import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
+import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import {
   chordFromEvent,
@@ -24,12 +24,12 @@ import {
   resetShortcut,
   setShortcut,
 } from "../keymap/overrides";
-import { applyTheme, type ThemePreference, themePreference } from "../theme/theme";
 import { Dialog } from "../ui/Dialog";
 import { LIST_KEYS } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
 import { AboutSettings } from "./AboutSettings";
 import { AccountSettings } from "./AccountSettings";
+import { AppearanceSettings } from "./AppearanceSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { CopyBlock } from "./ClaudeSettings";
@@ -112,59 +112,6 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
         </div>
       </Tabs>
     </Dialog>
-  );
-}
-
-const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "dark", label: "Dark" },
-  { value: "light", label: "Light" },
-];
-
-const LANGUAGES: { value: LanguageChoice; label: string }[] = [
-  { value: "system", label: "Automatic" },
-  { value: "en", label: "English" },
-  { value: "fr", label: "Français" },
-];
-
-function AppearanceSettings(): JSX.Element {
-  return (
-    <section class="flex flex-col gap-3">
-      <h3 class="font-medium">{t("Language")}</h3>
-      <fieldset class="flex gap-2">
-        <legend class="sr-only">{t("Language")}</legend>
-        <For each={LANGUAGES}>
-          {(option) => (
-            <button
-              type="button"
-              aria-pressed={languageChoice() === option.value}
-              onClick={() => setLanguage(option.value)}
-              class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
-            >
-              {option.value === "system" ? t(option.label) : option.label}
-            </button>
-          )}
-        </For>
-      </fieldset>
-      <p class="text-xs text-muted">{t("“Automatic” follows your computer’s language.")}</p>
-      <h3 class="mt-2 font-medium">{t("Theme")}</h3>
-      <fieldset class="flex gap-2">
-        <legend class="sr-only">{t("Theme")}</legend>
-        <For each={THEMES}>
-          {(option) => (
-            <button
-              type="button"
-              aria-pressed={themePreference() === option.value}
-              onClick={() => applyTheme(option.value)}
-              class="h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text"
-            >
-              {t(option.label)}
-            </button>
-          )}
-        </For>
-      </fieldset>
-      <p class="text-xs text-muted">{t("“System” follows your OS light / dark setting.")}</p>
-    </section>
   );
 }
 

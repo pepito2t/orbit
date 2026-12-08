@@ -513,7 +513,7 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
           </Show>
           <For each={props.thread.labels.slice(0, 2)}>
             {(label) => (
-              <span class="shrink-0 rounded border border-border px-1 text-[10px] text-muted">
+              <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
                 {label}
               </span>
             )}

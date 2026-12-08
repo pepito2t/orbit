@@ -2,8 +2,11 @@ import { createUniqueId, type JSX, Show } from "solid-js";
 
 interface OrbitMarkProps {
   size?: number;
-  /** `color`: the violet inner orbit; `mono`: everything in the text colour (grey, white…). */
-  tone?: "color" | "mono";
+  /**
+   * `color`: the violet inner orbit; `accent`: the inner orbit in the theme's accent;
+   * `mono`: everything in the text colour (grey, white…).
+   */
+  tone?: "color" | "accent" | "mono";
   /** The orbits turn (loader); still under reduced motion. */
   spin?: boolean;
   /** Announced to screen readers; without it the mark is decorative. */
@@ -28,8 +31,24 @@ export function OrbitMark(props: OrbitMarkProps): JSX.Element {
       <Show when={color()}>
         <defs>
           <linearGradient id={`${id}-inner`} x1="0.2" y1="0" x2="0.8" y2="1">
-            <stop offset="0" stop-color="#9A8FFF" />
-            <stop offset="1" stop-color="#5A6BFF" />
+            <Show
+              when={props.tone === "accent"}
+              fallback={
+                <>
+                  <stop offset="0" stop-color="#9A8FFF" />
+                  <stop offset="1" stop-color="#5A6BFF" />
+                </>
+              }
+            >
+              <stop
+                offset="0"
+                style={{ "stop-color": "color-mix(in srgb, var(--accent), white 22%)" }}
+              />
+              <stop
+                offset="1"
+                style={{ "stop-color": "color-mix(in srgb, var(--accent), black 18%)" }}
+              />
+            </Show>
           </linearGradient>
         </defs>
       </Show>
