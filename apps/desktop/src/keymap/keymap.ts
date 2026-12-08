@@ -126,6 +126,7 @@ const SYMBOLS_OTHER: Record<string, string> = {
 const KEY_LABELS: Record<string, string> = {
   escape: "Esc",
   enter: "↵",
+  space: "Space",
   backspace: "⌫",
   arrowup: "↑",
   arrowdown: "↓",

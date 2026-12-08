@@ -318,3 +318,51 @@ async fn a_calendar_only_account_keeps_its_caldav_link_and_change_tags() {
     store.mail().set_caldav(account.id, None).await.unwrap();
     assert_eq!(store.mail().account(account.id).await.unwrap().caldav, None);
 }
+
+#[tokio::test]
+async fn a_calendar_shown_alone_hides_the_others_until_all_are_shown_again() {
+    let (store, account) = setup().await;
+    let names = ["me@gmail.com", "Team", "Holidays"];
+    store
+        .calendar()
+        .replace_calendars(
+            account,
+            &names.map(|name| calendar(name, name == "me@gmail.com")),
+        )
+        .await
+        .unwrap();
+    let shown = |calendars: Vec<orbit_store::calendar::StoredCalendar>| {
+        calendars
+            .into_iter()
+            .filter(|calendar| calendar.selected)
+            .map(|calendar| calendar.name)
+            .collect::<Vec<_>>()
+    };
+    let calendars = store.calendar().calendars(None).await.unwrap();
+    let team = calendars.iter().find(|c| c.name == "Team").unwrap().id;
+
+    store.calendar().set_selected(team, false).await.unwrap();
+    assert_eq!(
+        shown(store.calendar().calendars(None).await.unwrap()),
+        ["me@gmail.com", "Holidays"]
+    );
+
+    store.calendar().show_only(Some(team)).await.unwrap();
+    assert_eq!(
+        shown(store.calendar().calendars(None).await.unwrap()),
+        ["Team"]
+    );
+
+    let unknown = store.calendar().show_only(Some(Uuid::now_v7())).await;
+    assert!(unknown.is_err(), "an unknown calendar hides nothing");
+    assert_eq!(
+        shown(store.calendar().calendars(None).await.unwrap()),
+        ["Team"]
+    );
+
+    store.calendar().show_only(None).await.unwrap();
+    assert_eq!(
+        shown(store.calendar().calendars(None).await.unwrap()),
+        ["me@gmail.com", "Holidays", "Team"]
+    );
+}

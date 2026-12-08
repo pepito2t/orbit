@@ -490,6 +490,19 @@ pub async fn set_calendar_shown(
     Ok(())
 }
 
+/// Shows one calendar alone, the others hidden; `None` shows every calendar again.
+#[tauri::command]
+#[specta::specta]
+pub async fn show_only_calendar(
+    store: State<'_, Store>,
+    id: Option<Uuid>,
+) -> Result<(), CommandError> {
+    store.calendar().show_only(id).await?;
+    mark_seen(&store).await;
+    kick();
+    Ok(())
+}
+
 /// Events overlapping `[from, to)` (RFC 3339), of every account or one. All-day events are
 /// matched against the user's local days `[from_day, to_day)` (`YYYY-MM-DD`).
 #[tauri::command]

@@ -9,6 +9,7 @@
   --text-muted: #9a9aa3;
   --accent: #7c8cff;
   --accent-contrast: #0b0b0d;
+  --on-color: #ffffff;
   --danger: #f2555a;
   --kind-doc: #6ea8fe;
   --kind-task: #4cc38a;
@@ -30,6 +31,7 @@
   --text-muted: #5c5c66;
   --accent: #3d4fd6;
   --accent-contrast: #ffffff;
+  --on-color: #ffffff;
   --danger: #c3282e;
   --kind-doc: #2459d6;
   --kind-task: #157a43;

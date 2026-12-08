@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import {
+  addDays,
+  addMonths,
   agendaOrder,
+  busyDays,
   dayLabel,
   eventDay,
   formFor,
   listDay,
+  monthGrid,
   nextSlot,
+  pendingInvitations,
   repeatOf,
   timeRange,
   toDraft,
@@ -130,5 +135,59 @@ describe("calendar helpers", () => {
       rule: "RRULE:FREQ=WEEKLY;COUNT=4",
     });
     expect(kept.repeat).toBe("RRULE:FREQ=WEEKLY;COUNT=4");
+  });
+});
+
+describe("mini month", () => {
+  it("lays out six Monday-first weeks around the month", () => {
+    const grid = monthGrid("2026-12-17");
+    expect(grid).toHaveLength(42);
+    expect(grid[0]).toBe("2026-11-30");
+    expect(grid[1]).toBe("2026-12-01");
+    expect(grid[41]).toBe("2027-01-10");
+    expect(monthGrid("2026-06-30")[0]).toBe("2026-06-01");
+  });
+
+  it("moves by days and months across their ends", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    expect(addMonths("2026-01-31", 1)).toBe("2026-02-28");
+    expect(addMonths("2026-01-15", -1)).toBe("2025-12-15");
+  });
+
+  it("dots every day an event covers, inside the grid only", () => {
+    const days = busyDays(
+      [
+        event({
+          start: new Date(2026, 11, 8, 9).toISOString(),
+          end: new Date(2026, 11, 8, 10).toISOString(),
+        }),
+        event({ all_day: true, start_date: "2026-11-29", end_date: "2026-12-02" }),
+        event({
+          start: new Date(2026, 11, 9, 23).toISOString(),
+          end: new Date(2026, 11, 11).toISOString(),
+        }),
+      ],
+      "2026-11-30",
+      "2027-01-10",
+    );
+    expect([...days].sort()).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+    ]);
+  });
+
+  it("lists each unanswered invitation once per series", () => {
+    const pending = pendingInvitations([
+      event({ id: "a", response: "needsAction", series_id: "s" }),
+      event({ id: "b", response: "needsAction", series_id: "s" }),
+      event({ id: "c", response: "accepted" }),
+      event({ id: "d", response: null }),
+      event({ id: "e", response: "needsAction" }),
+    ]);
+    expect(pending.map((entry) => entry.id)).toEqual(["a", "e"]);
   });
 });

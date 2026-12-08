@@ -212,6 +212,8 @@ export const commands = {
 	calendarAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<CalendarAccountView_Serialize[]>("calendar_accounts", undefined, options),
 	calendars: (account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<CalendarView_Serialize[]>("calendars", { account }, options),
 	setCalendarShown: (id: string, shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_calendar_shown", { id, shown }, options),
+	/**  Shows one calendar alone, the others hidden; `None` shows every calendar again. */
+	showOnlyCalendar: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_only_calendar", { id }, options),
 	/**
 	 *  Events overlapping `[from, to)` (RFC 3339), of every account or one. All-day events are
 	 *  matched against the user's local days `[from_day, to_day)` (`YYYY-MM-DD`).

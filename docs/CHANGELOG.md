@@ -1,5 +1,17 @@
 # Changelog
 
+## Calendar sidebar: mini month and calendar checkboxes
+
+Try it:
+
+1. Open Calendar (`g c`). The sidebar (`⌘B` hides or shows it, remembered) starts with a mini month: today is marked, days with events have a dot. Click a day, or press `d`, move with the arrows or `h` `j` `k` `l` (`PgUp` / `PgDn` change month, `t` goes back to today) and press `Enter`: the agenda selects that day's first event; past the agenda's 30 days, or with nothing left after that day, the week view opens on its week. Days outside the synced window (7 days back, 60 ahead) are faded.
+2. Below, your calendars by account, under the account's avatar and address. Each has a checkbox in its own color, filled when shown. Click it, or press `b` (it lands on the first calendar), `j` / `k`, then `Space`: the calendar hides or comes back, and stays so after a restart.
+3. Option-click a calendar, or press `s` on it, to see it alone; "Show all" (or `a`) brings every calendar back.
+4. `Space` on an account folds or unfolds its calendars (remembered); `Enter` or a click limits the view to that account, as `[` / `]` still do. The other accounts dim, and a chip with the address shows in the toolbar; its × shows every account again.
+5. "Invitations" shows how many invitations wait for an answer, across accounts; `Enter` or a click lists only them, a series once, and `y` / `m` / `n` answer as before. The "Invitations ×" chip returns to the whole agenda (`w` switches to the week, which shows everything).
+
+Hiding a calendar also silences its reminders and leaves its invitations out of the badge, as before.
+
 ## Mail: a sidebar with every account and its mailboxes
 
 Try it:

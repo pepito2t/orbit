@@ -141,7 +141,15 @@ const SHOTS: Shot[] = [
       await page.getByTitle("Launch rehearsal").click();
       await visible(page.getByText("Walk through the launch checklist"));
     },
-    crops: [{ name: "week", target: (page) => page.locator("main"), margin: 0, maxHeight: 660 }],
+    // The main area with the Calendar sidebar beside it.
+    crops: [
+      {
+        name: "week",
+        target: (page) => page.locator("main").locator(".."),
+        margin: 0,
+        maxHeight: 660,
+      },
+    ],
   },
   {
     name: "forges",

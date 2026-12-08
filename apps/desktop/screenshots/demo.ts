@@ -494,6 +494,16 @@ const CALENDAR_ACCOUNT: CalendarAccountView_Serialize = {
   error: null,
 };
 
+const ICLOUD_ACCOUNT: CalendarAccountView_Serialize = {
+  account_id: uuid(950),
+  name: ME.name,
+  email: "alex.morgan@icloud.com",
+  avatar: null,
+  provider: "icloud",
+  enabled: true,
+  error: null,
+};
+
 const CALENDARS: CalendarView_Serialize[] = [
   {
     id: "cal-me",
@@ -515,6 +525,26 @@ const CALENDARS: CalendarView_Serialize[] = [
     selected: true,
     google: true,
   },
+  {
+    id: "cal-personal",
+    account_id: ICLOUD_ACCOUNT.account_id,
+    name: "Personal",
+    color: "#e46fb0",
+    primary: true,
+    writable: true,
+    selected: true,
+    google: false,
+  },
+  {
+    id: "cal-family",
+    account_id: ICLOUD_ACCOUNT.account_id,
+    name: "Family",
+    color: "#f5a524",
+    primary: false,
+    writable: true,
+    selected: false,
+    google: false,
+  },
 ];
 
 /** Monday of this week, as a day offset from today. */
@@ -526,16 +556,18 @@ function event(
   weekday: number,
   start: [number, number],
   end: [number, number],
-  options: Partial<EventView_Serialize> & { team?: boolean } = {},
+  options: Partial<EventView_Serialize> & { team?: boolean; personal?: boolean } = {},
 ): EventView_Serialize {
-  const { team, ...rest } = options;
-  const calendar = (team ? CALENDARS[1] : CALENDARS[0]) as CalendarView_Serialize;
+  const { team, personal, ...rest } = options;
+  const calendar = (
+    personal ? CALENDARS[2] : team ? CALENDARS[1] : CALENDARS[0]
+  ) as CalendarView_Serialize;
   const day = mondayOffset() + weekday;
   return {
     calendar_id: calendar.id,
     calendar_name: calendar.name,
     color: calendar.color,
-    account_id: MAIL_ACCOUNT.id,
+    account_id: calendar.account_id,
     id,
     title,
     description: null,
@@ -599,8 +631,12 @@ const EVENTS: EventView_Serialize[] = [
   }),
   event("customer-call", "Customer call: Fernway", 3, [10, 0], [11, 0], {
     attendees: guests("Sofia Alvarez"),
+    editable: false,
+    response: "needsAction",
   }),
   event("podcast", "Podcast recording", 3, [14, 0], [15, 0], { location: "Studio B" }),
+  event("dentist", "Dentist", 0, [8, 0], [9, 0], { personal: true, google: false }),
+  event("climbing", "Climbing with Sam", 4, [12, 30], [13, 30], { personal: true, google: false }),
   event("demo", "Sprint demo", 4, [11, 0], [12, 0], { team: true }),
   event("retro", "Team retro", 4, [16, 0], [17, 0], { team: true }),
   {
@@ -1524,8 +1560,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),
   detect_mail_servers: () => null,
 
-  calendar_accounts: () => [CALENDAR_ACCOUNT],
+  calendar_accounts: () => [CALENDAR_ACCOUNT, ICLOUD_ACCOUNT],
   calendars: () => CALENDARS,
+  set_calendar_shown: () => null,
+  show_only_calendar: () => null,
   events: (args) => {
     const from = Date.parse(String(args.from));
     const to = Date.parse(String(args.to));
