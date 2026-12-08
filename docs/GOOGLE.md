@@ -1,0 +1,37 @@
+# Orbit's Google client (maintainer, once)
+
+Release builds of Orbit sign in to Google with Orbit's own OAuth client, so users only click "Sign in with Google". This page sets that client up: about 5 minutes, once. Builds without it (development, forks) fall back to "Advanced: use your own Google Cloud client" in Settings › Apps.
+
+## 1. The Google Cloud project
+
+1. Open <https://console.cloud.google.com/projectcreate>, name it `Orbit`, create it.
+2. APIs & Services › Library: enable **Google Calendar API** (<https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>). Gmail goes through IMAP/SMTP and needs no API.
+
+## 2. The consent screen
+
+1. Google Auth Platform › Get started (<https://console.cloud.google.com/auth/overview>): app name `Orbit`, a support email, audience **External**, a contact email.
+2. Branding: the app logo, home page `https://github.com/pepito2t/orbit`, privacy policy link if you have one.
+3. Data Access › Add or remove scopes, add both:
+   - `https://mail.google.com/`
+   - `https://www.googleapis.com/auth/calendar`
+
+## 3. The client
+
+Clients › Create client (<https://console.cloud.google.com/auth/clients/create>), type **Desktop app**, name `Orbit`. Keep the client ID and the client secret. Orbit uses PKCE and a `127.0.0.1` loopback redirect: no redirect URI to declare.
+
+## 4. Publish
+
+Audience › **Publish app** (status "In production"). In "Testing", Google cuts every sign-in after 7 days.
+
+Until Google verifies the app, users see **"Google hasn't verified this app"** and must click Advanced › Go to Orbit, and the app is capped at **100 users**. `https://mail.google.com/` is a restricted scope: lifting the warning and the cap needs Google's verification (and a security assessment). Start it from Verification Center when needed.
+
+## 5. The repository secrets
+
+```bash
+gh secret set ORBIT_GOOGLE_CLIENT_ID -R pepito2t/orbit
+gh secret set ORBIT_GOOGLE_CLIENT_SECRET -R pepito2t/orbit
+```
+
+Each command prompts for the value. `.github/workflows/release.yml` passes them to the build step only (never to CI on pull requests), and `option_env!` compiles them into the app. Google considers a desktop client's secret public; it is not a credential for user data.
+
+Check: a release build shows "Sign in with Google" with the Advanced section closed. For a local build with the client: `ORBIT_GOOGLE_CLIENT_ID=… ORBIT_GOOGLE_CLIENT_SECRET=… pnpm dev`.

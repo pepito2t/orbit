@@ -102,6 +102,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Orbit's Google "Desktop app" client, read at compile time (docs/GOOGLE.md).
+          ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
+          ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri

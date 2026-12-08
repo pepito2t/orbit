@@ -1,5 +1,16 @@
 # Changelog
 
+## Mail and Calendar: Google, iCloud, any IMAP or CalDAV server
+
+Try it:
+
+1. Settings › Apps now shows **Mail** and **Calendar** instead of "Google" and "Other mail". Each offers Google, iCloud and Other; Outlook stays "Soon".
+2. Google: "Sign in with Google", pick the account, accept. One sign-in brings Gmail and Google Calendar. Release builds use Orbit's own Google client (setup once: `docs/GOOGLE.md`); "Advanced: use your own Google Cloud client" keeps the previous setup, and accounts already signed in with it keep working.
+3. iCloud: "+ iCloud", your address and an app-specific password ("Create an app-specific password" opens Apple's page). Mail and calendars arrive together.
+4. Other mail: "+ Other (IMAP)", type your address: the servers fill in by themselves (known providers, then Mozilla's database), "Edit" to change them.
+5. Other calendar: Settings › Apps › Calendar › "+ Other (CalDAV)", the server address (e.g. `https://caldav.fastmail.com`), your login and password. Orbit finds the calendars; they show in `g c` next to Google's.
+6. On a CalDAV calendar, create, edit, move and delete events, a single occurrence or the whole series. If someone changed the event elsewhere meanwhile, Orbit says so instead of overwriting it. Meet and colors are hidden there; invitations are answered from Orbit when the server can send the answer, otherwise from the invitation email.
+
 ## Appearance: themes, text size, density, airy layout, glass, menu bar icon
 
 Try it:

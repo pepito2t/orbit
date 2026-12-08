@@ -105,7 +105,7 @@ A rich text editor with tables, task lists and `/` blocks. Type `@` to mention a
 
 ### Mail and calendar
 
-Gmail through Google sign-in (stars, labels, categories) or any IMAP / SMTP server. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
+Gmail in one click with "Sign in with Google" (stars, labels, categories), iCloud with an app-specific password, or any IMAP / SMTP server: type your address and Orbit finds the servers. Mail is split into **Important** and **Other**, and one key (`m`) moves a sender to the other side for good. Read, reply, archive, star, or turn a thread into a task without leaving the keyboard.
 
 <p align="center">
   <picture>
@@ -114,7 +114,7 @@ Gmail through Google sign-in (stars, labels, categories) or any IMAP / SMTP serv
   </picture>
 </p>
 
-Google Calendar as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders.
+Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links, get reminders.
 
 <p align="center">
   <picture>
@@ -176,7 +176,7 @@ Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Google, other mail servers, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. Apps marked "Soon" are not built yet.
 
 <p align="center">
   <picture>
@@ -232,7 +232,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-docs` | Markdown and vault files: links, folder scanning, safe writes |
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
 | `orbit-mail` | IMAP sync, SMTP sending, parsing, Important / Other classification, threading |
-| `orbit-calendar` | Google Calendar client |
+| `orbit-calendar` | Google Calendar and CalDAV clients, iCalendar parsing and recurrence |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Local Git through the `git` command |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |

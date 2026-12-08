@@ -16,3 +16,4 @@
 - **Time zone**: a repeating event is sent with the user's IANA time zone, required by Google to repeat correctly across daylight saving changes.
 - **Reminders**: a Rust worker every minute, 10 minutes before, deduplicated per event and start time. Never for an all-day event, a declined or cancelled event, nor for anything that has already started (no burst at startup). System / In Orbit / Muted rule in the settings.
 - **Several accounts**: an avatar switcher ("All" or one account, `[` / `]`), the same as in Mail.
+- **CalDAV** (iCloud, Fastmail, Nextcloud…): ADR 0023.
