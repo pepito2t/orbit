@@ -10,6 +10,7 @@ mod doc_files;
 mod docs;
 mod drop;
 mod error;
+mod event_notices;
 mod forge;
 mod git;
 mod github;
@@ -103,6 +104,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::unread_notification_count,
             notifications::mark_notifications_read,
             notifications::snooze_notification,
+            notifications::set_utc_offset,
             notifications::badges::badge_counts,
             notifications::badges::set_app_badge,
             mail::mail_accounts,

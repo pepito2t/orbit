@@ -256,6 +256,21 @@ impl NotificationSettings {
         }
         settings
     }
+
+    pub fn is_vip(&self, address: &str) -> bool {
+        contains_address(&self.vip, address)
+    }
+
+    pub fn is_muted_sender(&self, address: &str) -> bool {
+        contains_address(&self.muted_senders, address)
+    }
+}
+
+fn contains_address(list: &[String], address: &str) -> bool {
+    !address.trim().is_empty()
+        && list
+            .iter()
+            .any(|entry| entry.trim().eq_ignore_ascii_case(address.trim()))
 }
 
 pub(crate) async fn load(store: &Store) -> Result<NotificationSettings, StoreError> {

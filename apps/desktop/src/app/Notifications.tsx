@@ -48,6 +48,7 @@ const OPEN_EVENT = "orbit://notification-open";
 export function useReminders(): void {
   const check = async () => {
     try {
+      await commands.setUtcOffset(-new Date().getTimezoneOffset());
       const tasks = await commands.listTaskSummaries();
       for (const reminder of dueReminders(tasks, new Date())) {
         await commands.notifyTaskDue(reminder.id, reminder.due, reminder.state);

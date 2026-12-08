@@ -1201,6 +1201,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   snooze_notification: () => null,
   badge_counts: () => BADGE_COUNTS,
   set_app_badge: () => null,
+  set_utc_offset: () => null,
 
   mail_accounts: () => [MAIL_ACCOUNT],
   mail_threads: (args) =>

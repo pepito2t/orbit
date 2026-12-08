@@ -102,6 +102,57 @@ async fn a_refresh_replaces_the_window_and_keeps_the_rest() {
         .map(|e| e.event.title)
         .collect();
     assert_eq!(titles, ["old", "later"]);
+
+    let window: Vec<String> = store
+        .calendar()
+        .window(id, 0, 1_000)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|event| event.remote_id)
+        .collect();
+    assert_eq!(window, ["old"]);
+}
+
+#[tokio::test]
+async fn unanswered_invitations_count_once_per_series() {
+    let (store, account) = setup().await;
+    store
+        .calendar()
+        .replace_calendars(account, &[calendar("me@gmail.com", true)])
+        .await
+        .unwrap();
+    let id = store.calendar().calendars(None).await.unwrap()[0].id;
+    let invited = |remote: &str, start: i64, series: Option<&str>| {
+        let mut row = event(remote, start, start + 100);
+        row.mine = false;
+        row.response = Some("needsAction".into());
+        row.extras.series_id = series.map(str::to_owned);
+        row
+    };
+    let mut answered = invited("answered", 2_000, None);
+    answered.response = Some("accepted".into());
+    store
+        .calendar()
+        .replace_window(
+            id,
+            0,
+            10_000,
+            &[
+                invited("past", 100, None),
+                invited("weekly_1", 2_000, Some("weekly")),
+                invited("weekly_2", 3_000, Some("weekly")),
+                invited("lunch", 4_000, None),
+                answered,
+                event("mine", 5_000, 5_100),
+            ],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        store.calendar().pending_invitations(1_000).await.unwrap(),
+        2
+    );
 }
 
 #[tokio::test]

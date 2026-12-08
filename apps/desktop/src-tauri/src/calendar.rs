@@ -19,15 +19,15 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
+use crate::event_notices;
 use crate::google::CALENDAR_SCOPE;
 use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
 use crate::mail::MailSecrets;
-use crate::notifications::{self, Notice, NoticeData, NotificationKind};
+use crate::notifications::{self, Notice};
 use crate::providers;
 
 const SYNC_EVERY: Duration = Duration::from_secs(5 * 60);
-const REMIND_EVERY: Duration = Duration::from_secs(60);
-const REMIND_BEFORE: time::Duration = time::Duration::minutes(10);
+const REMIND_EVERY: Duration = Duration::from_secs(30);
 pub(crate) const WINDOW_BACK: time::Duration = time::Duration::days(7);
 pub(crate) const WINDOW_AHEAD: time::Duration = time::Duration::days(60);
 
@@ -115,7 +115,12 @@ async fn token(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<
 }
 
 /// One account: its calendars, then the events of the shown ones in the window.
-async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> Result<(), String> {
+/// Returns what changed for the user since the last read.
+async fn sync_account(
+    store: &Store,
+    app: &AppHandle,
+    account: &MailAccount,
+) -> Result<Vec<Notice>, String> {
     let token = token(store, app, account).await?;
     let client = CalendarClient::new(&Endpoints::google()).map_err(|error| error.to_string())?;
     let describe = |error: CalendarError| match error {
@@ -151,6 +156,7 @@ async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> 
         .map_err(|error| error.to_string())?;
     let now = OffsetDateTime::now_utc();
     let (from, to) = (now - WINDOW_BACK, now + WINDOW_AHEAD);
+    let mut changes = Vec::new();
     for calendar in store
         .calendar()
         .calendars(Some(account.id))
@@ -164,13 +170,13 @@ async fn sync_account(store: &Store, app: &AppHandle, account: &MailAccount) -> 
             .await
             .map_err(describe)?;
         let rows: Vec<EventRow> = events.into_iter().map(row).collect();
-        store
-            .calendar()
-            .replace_window(calendar.id, millis(from), millis(to), &rows)
-            .await
-            .map_err(|error| error.to_string())?;
+        changes.extend(
+            event_notices::replace_window(store, calendar.id, millis(from), millis(to), &rows)
+                .await
+                .map_err(|error| error.to_string())?,
+        );
     }
-    Ok(())
+    Ok(changes)
 }
 
 #[derive(Default)]
@@ -218,9 +224,14 @@ pub fn start(app: &AppHandle) {
                         } else {
                             sync_account(&store, &sync_app, account).await
                         };
-                        sync_app
-                            .state::<CalendarState>()
-                            .record(account.id, outcome.err());
+                        let error = match outcome {
+                            Ok(changes) => {
+                                notifications::notify(&sync_app, &store, changes).await;
+                                None
+                            }
+                            Err(error) => Some(error),
+                        };
+                        sync_app.state::<CalendarState>().record(account.id, error);
                     }
                 }
                 Err(error) => tracing::error!(%error, "cannot list accounts for the calendar"),
@@ -238,19 +249,16 @@ pub fn start(app: &AppHandle) {
     });
 }
 
-/// One reminder per meeting: two invited accounts see the same event id in two calendars.
-fn reminder_key(remote_id: &str, start_at: i64) -> String {
-    format!("event:{remote_id}:{start_at}")
-}
-
-/// Events starting within the next minutes, announced once each. Only from now on: after a
-/// restart, events already under way are not announced late.
+/// Reminders due now, at each event's reminder times. One per meeting and reminder: two
+/// invited accounts see the same event id in two calendars, and the dedupe key matches.
 async fn remind(app: &AppHandle, store: &Store) {
-    let locale = notifications::locale(store).await;
     let now = OffsetDateTime::now_utc();
     let upcoming = match store
         .calendar()
-        .starting_between(millis(now), millis(now + REMIND_BEFORE))
+        .starting_between(
+            millis(now - time::Duration::minutes(5)),
+            millis(now + event_notices::REMINDER_HORIZON),
+        )
         .await
     {
         Ok(upcoming) => upcoming,
@@ -259,30 +267,9 @@ async fn remind(app: &AppHandle, store: &Store) {
             return;
         }
     };
-    let notices = upcoming
-        .into_iter()
-        .map(|stored| {
-            let event = stored.event;
-            let minutes = ((event.start_at - millis(now)) / 60_000).max(0);
-            let title = if minutes <= 1 {
-                notifications::tr(locale, "Now").to_owned()
-            } else {
-                notifications::minutes_away(locale, minutes)
-            };
-            let body = match &event.location {
-                Some(place) if !place.is_empty() => format!("{} · {place}", event.title),
-                _ => event.title.clone(),
-            };
-            Notice {
-                kind: NotificationKind::CalendarReminder,
-                block_id: None,
-                dedupe_key: reminder_key(&event.remote_id, event.start_at),
-                title,
-                body,
-                data: NoticeData::default(),
-            }
-        })
-        .collect();
+    let events: Vec<EventRow> = upcoming.into_iter().map(|stored| stored.event).collect();
+    let locale = notifications::locale(store).await;
+    let notices = event_notices::reminder_notices(&events, millis(now), locale);
     notifications::notify(app, store, notices).await;
 }
 
@@ -912,13 +899,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-
-    #[test]
-    fn one_reminder_per_meeting_and_occurrence() {
-        assert_eq!(reminder_key("e1", 1_000), reminder_key("e1", 1_000));
-        assert_ne!(reminder_key("e1", 1_000), reminder_key("e1", 2_000));
-        assert_ne!(reminder_key("e1", 1_000), reminder_key("e2", 1_000));
-    }
 
     fn draft(all_day: bool, start: &str, end: &str) -> EventDraft {
         EventDraft {

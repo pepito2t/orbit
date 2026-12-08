@@ -400,8 +400,9 @@ pub async fn sync_account(
     account: &MailAccount,
     from: OffsetDateTime,
     to: OffsetDateTime,
-) -> Result<(), String> {
+) -> Result<Vec<crate::notifications::Notice>, String> {
     let (client, link) = client_for(account, secrets)?;
+    let mut changes = Vec::new();
     let calendars = client
         .calendars(&link.url)
         .await
@@ -468,18 +469,24 @@ pub async fn sync_account(
                 }
             }
         }
-        store
-            .calendar()
-            .replace_window(calendar.id, millis(from), millis(to), &rows)
+        changes.extend(
+            crate::event_notices::replace_window(
+                store,
+                calendar.id,
+                millis(from),
+                millis(to),
+                &rows,
+            )
             .await
-            .map_err(store_text)?;
+            .map_err(store_text)?,
+        );
         store
             .calendar()
             .set_sync_tag(calendar.id, tag.as_deref())
             .await
             .map_err(store_text)?;
     }
-    Ok(())
+    Ok(changes)
 }
 
 fn millis(at: OffsetDateTime) -> i64 {

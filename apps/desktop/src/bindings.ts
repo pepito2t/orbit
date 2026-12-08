@@ -102,6 +102,8 @@ export const commands = {
 	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
 	/**  Hides a notification and delivers it again in `minutes`. */
 	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
+	/**  The window's UTC offset, kept for the workers (and the next launch, before the window). */
+	setUtcOffset: (minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes }, options),
 	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
 	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
 	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),

@@ -3,6 +3,8 @@
 pub(crate) mod badges;
 pub(crate) mod settings;
 
+use std::sync::atomic::{AtomicI32, Ordering};
+
 use orbit_core::ports::BlockRepository;
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::{NewNotification, Notification, Store};
@@ -81,6 +83,27 @@ fn burst_summary(locale: Locale, kind: NotificationKind, count: usize) -> (Strin
         (_, Locale::Fr) => format!("{count} nouvelles notifications"),
     };
     (tr(locale, title).to_owned(), body)
+}
+
+/// The user's UTC offset as the window last reported it: Rust has no access to the local time
+/// zone, and quiet hours or event times need it.
+static UTC_OFFSET_MINUTES: AtomicI32 = AtomicI32::new(0);
+const OFFSET_KEY: &str = "utc_offset_minutes";
+
+pub(crate) fn local_offset() -> time::UtcOffset {
+    time::UtcOffset::from_whole_seconds(UTC_OFFSET_MINUTES.load(Ordering::Relaxed) * 60)
+        .unwrap_or(time::UtcOffset::UTC)
+}
+
+/// The window's UTC offset, kept for the workers (and the next launch, before the window).
+#[tauri::command]
+#[specta::specta]
+pub async fn set_utc_offset(store: State<'_, Store>, minutes: i32) -> Result<(), CommandError> {
+    let minutes = minutes.clamp(-18 * 60, 18 * 60);
+    if UTC_OFFSET_MINUTES.swap(minutes, Ordering::Relaxed) != minutes {
+        store.set_setting(OFFSET_KEY, &minutes).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn locale(store: &Store) -> Locale {
@@ -374,6 +397,10 @@ pub(crate) fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
+        match store.setting::<i32>(OFFSET_KEY).await {
+            Ok(minutes) => UTC_OFFSET_MINUTES.store(minutes, Ordering::Relaxed),
+            Err(error) => tracing::warn!(%error, "cannot read the UTC offset"),
+        }
         loop {
             match store
                 .notifications()

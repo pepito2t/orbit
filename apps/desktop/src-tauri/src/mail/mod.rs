@@ -21,7 +21,7 @@ use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
-use crate::notifications::{self, Notice, NoticeData, NotificationKind};
+use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
 use sync::{server_config, sync_account, NewMail};
@@ -122,16 +122,49 @@ async fn sync_all(
     crate::indexer::kick();
 }
 
+/// Which kind of notification a new mail makes, if any.
+fn mail_kind(mail: &NewMail, settings: &NotificationSettings) -> Option<NotificationKind> {
+    if settings.muted_accounts.contains(&mail.account_id)
+        || settings.is_muted_sender(&mail.from_address)
+    {
+        return None;
+    }
+    Some(if settings.is_vip(&mail.from_address) {
+        NotificationKind::MailVip
+    } else if !mail.important {
+        NotificationKind::MailOther
+    } else if mail.direct {
+        NotificationKind::MailDirect
+    } else {
+        NotificationKind::MailImportant
+    })
+}
+
 async fn announce(app: &AppHandle, store: &Store, fresh: Vec<NewMail>) {
+    if fresh.is_empty() {
+        return;
+    }
+    let settings = match notifications::settings::load(store).await {
+        Ok(settings) => settings,
+        Err(error) => {
+            tracing::warn!(%error, "cannot read notification settings");
+            return;
+        }
+    };
     let notices = fresh
         .into_iter()
-        .map(|mail| Notice {
-            kind: NotificationKind::MailImportant,
-            block_id: Some(mail.thread_id),
-            dedupe_key: format!("mail:{}", mail.message_id),
-            title: mail.from,
-            body: mail.subject,
-            data: NoticeData::default(),
+        .filter_map(|mail| {
+            Some(Notice {
+                kind: mail_kind(&mail, &settings)?,
+                block_id: Some(mail.thread_id),
+                dedupe_key: format!("mail:{}", mail.message_id),
+                title: mail.from,
+                body: mail.subject,
+                data: NoticeData {
+                    sender: Some(mail.from_address).filter(|address| !address.is_empty()),
+                    ..NoticeData::default()
+                },
+            })
         })
         .collect();
     notifications::notify(app, store, notices).await;
@@ -866,6 +899,45 @@ mod tests {
         assert_eq!(quoted.len(), 2);
         assert_eq!(quoted[0].name.as_deref(), Some("Dupont, Marie"));
         assert_eq!(quoted[0].address, "m@x.ch");
+    }
+
+    #[test]
+    fn new_mail_is_sorted_into_kinds() {
+        let mail = |from: &str, direct: bool, important: bool| NewMail {
+            thread_id: Uuid::now_v7(),
+            message_id: Uuid::now_v7(),
+            account_id: Uuid::nil(),
+            from: "Camille".into(),
+            from_address: from.into(),
+            subject: "Budget".into(),
+            direct,
+            important,
+        };
+        let mut settings = NotificationSettings {
+            vip: vec!["Boss@X.ch".into()],
+            muted_senders: vec!["news@x.ch".into()],
+            ..NotificationSettings::default()
+        };
+        let kind = |mail: &NewMail, settings: &NotificationSettings| mail_kind(mail, settings);
+        assert_eq!(
+            kind(&mail("a@x.ch", true, true), &settings),
+            Some(NotificationKind::MailDirect)
+        );
+        assert_eq!(
+            kind(&mail("a@x.ch", false, true), &settings),
+            Some(NotificationKind::MailImportant)
+        );
+        assert_eq!(
+            kind(&mail("a@x.ch", true, false), &settings),
+            Some(NotificationKind::MailOther)
+        );
+        assert_eq!(
+            kind(&mail("boss@x.ch", false, false), &settings),
+            Some(NotificationKind::MailVip)
+        );
+        assert_eq!(kind(&mail("news@x.ch", true, true), &settings), None);
+        settings.muted_accounts.push(Uuid::nil());
+        assert_eq!(kind(&mail("boss@x.ch", true, true), &settings), None);
     }
 
     #[test]
