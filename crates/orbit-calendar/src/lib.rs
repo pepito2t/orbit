@@ -1,8 +1,11 @@
-//! Google Calendar API v3, the parts Orbit uses. Endpoints are passed in, so tests run
-//! against a fake server. All-day events are dates with an exclusive end, never instants:
+//! Calendar clients: Google Calendar API v3 (here) and CalDAV (`caldav`, `ical`), both giving the
+//! same `Event`s. Endpoints are passed in, so tests run against a fake server. All-day events are dates with an exclusive end, never instants:
 //! stored as UTC times they would move a day for anyone east or west of Greenwich.
 
 use std::time::Duration;
+
+pub mod caldav;
+pub mod ical;
 
 use serde::{Deserialize, Serialize};
 use time::format_description::well_known::Rfc3339;
@@ -27,6 +30,15 @@ pub enum CalendarError {
     /// Answering an event the user is not a guest of.
     #[error("not invited to this event")]
     NotInvited,
+    /// The server refused this account access (CalDAV: no permission on this resource).
+    #[error("forbidden")]
+    Forbidden,
+    /// Changed on the server since it was read (ETag mismatch).
+    #[error("changed elsewhere")]
+    Conflict,
+    /// Only https is allowed (plain http to this machine only).
+    #[error("insecure address")]
+    Insecure,
     #[error("network error: {0}")]
     Network(String),
     #[error("unexpected answer: {0}")]
