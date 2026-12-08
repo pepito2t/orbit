@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CodeSessionView } from "../bindings";
 import { setLanguage } from "../i18n";
-import { CodeSession } from "./CodeSession";
+import { CodeSession, inputLine } from "./CodeSession";
 import { handleCodeEvent } from "./code";
 
 afterEach(() => {
@@ -104,5 +104,11 @@ describe("CodeSession", () => {
     expect(screen.getByText("Fichiers modifiés")).toBeTruthy();
     expect(screen.getByText("Revoir les changements")).toBeTruthy();
     expect(screen.getByText("Arrêté.")).toBeTruthy();
+  });
+
+  it("sums a tool's input up in one line", () => {
+    expect(inputLine('{\n  "file_path": "src/a.rs",\n  "old": 1\n}')).toBe("src/a.rs");
+    expect(inputLine("cargo test\n--all")).toBe("cargo test");
+    expect(inputLine("{ broken")).toBe("{ broken");
   });
 });

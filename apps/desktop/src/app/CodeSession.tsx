@@ -241,6 +241,20 @@ export function CodeSession(props: {
   );
 }
 
+/** A tool's input on one line: its first text argument (a command, a path), else the start. */
+export function inputLine(input: string): string {
+  try {
+    const parsed: unknown = JSON.parse(input);
+    if (parsed && typeof parsed === "object") {
+      const first = Object.values(parsed).find((value) => typeof value === "string");
+      if (typeof first === "string") return first.split("\n")[0] ?? "";
+    }
+  } catch {
+    // Not JSON: a command line as is.
+  }
+  return input.split("\n")[0] ?? "";
+}
+
 function SessionItem(props: { item: Item }): JSX.Element {
   return (
     <Switch>
@@ -260,7 +274,7 @@ function SessionItem(props: { item: Item }): JSX.Element {
             <details class="text-xs text-muted">
               <summary class="cursor-default truncate" classList={{ "text-danger": item().error }}>
                 <span class="font-medium">{item().name}</span>{" "}
-                <span class="font-mono">{item().input.split("\n")[0]}</span>
+                <span class="font-mono">{inputLine(item().input)}</span>
                 <Show when={item().output === null}> …</Show>
               </summary>
               <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-elev-2 p-2">
@@ -287,7 +301,7 @@ function SessionItem(props: { item: Item }): JSX.Element {
         {(item) => (
           <li class="text-xs text-danger">
             {t("Declined: {name}", { name: item().name })}{" "}
-            <span class="font-mono text-muted">{item().input.split("\n")[0]}</span>
+            <span class="font-mono text-muted">{inputLine(item().input)}</span>
           </li>
         )}
       </Match>
