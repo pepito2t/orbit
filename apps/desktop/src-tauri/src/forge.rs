@@ -37,13 +37,13 @@ pub fn kick() {
 }
 
 /// Either client, behind one face.
-enum Client {
+pub(crate) enum Client {
     GitHub(GitHub),
     GitLab(GitLab),
 }
 
 impl Client {
-    fn new(kind: &str, api: &str, credential: &Credential) -> Result<Self, ForgeError> {
+    pub(crate) fn new(kind: &str, api: &str, credential: &Credential) -> Result<Self, ForgeError> {
         Ok(match (kind, credential) {
             ("gitlab", Credential::OAuth(tokens)) => {
                 Client::GitLab(GitLab::oauth(api, &tokens.access_token)?)
@@ -53,7 +53,7 @@ impl Client {
         })
     }
 
-    fn host(&self) -> String {
+    pub(crate) fn host(&self) -> String {
         match self {
             Client::GitHub(client) => client.host(),
             Client::GitLab(client) => client.host(),
@@ -67,7 +67,7 @@ impl Client {
         }
     }
 
-    async fn refresh(
+    pub(crate) async fn refresh(
         &self,
         kind: ItemKind,
         repo: &str,
@@ -151,7 +151,7 @@ fn discussion_id(thread: &str) -> Result<&str, CommandError> {
     }
 }
 
-fn forge_failure(action: &str, error: &ForgeError) -> CommandError {
+pub(crate) fn forge_failure(action: &str, error: &ForgeError) -> CommandError {
     tracing::warn!(%error, action, "forge review call failed");
     CommandError::invalid(describe(error))
 }
@@ -163,7 +163,7 @@ fn kind_name(kind: ItemKind) -> &'static str {
     }
 }
 
-fn record(host: &str, item: ForgeItem) -> ItemRecord {
+pub(crate) fn record(host: &str, item: ForgeItem) -> ItemRecord {
     let to_text = |value: serde_json::Value| value.as_str().unwrap_or_default().to_owned();
     ItemRecord {
         block_id: item_id(host, &item.repo, item.kind, item.number),
@@ -186,7 +186,7 @@ fn record(host: &str, item: ForgeItem) -> ItemRecord {
     }
 }
 
-fn describe(error: &ForgeError) -> String {
+pub(crate) fn describe(error: &ForgeError) -> String {
     match error {
         ForgeError::Unauthorized => "Token refused: replace it in Settings.".into(),
         ForgeError::MissingScopes(scopes) => {
@@ -944,7 +944,7 @@ pub async fn comment_on_forge_item(
 }
 
 /// The item, its account and the account's credential.
-async fn item_account(
+pub(crate) async fn item_account(
     store: &Store,
     secrets: &MailSecrets,
     id: Uuid,
@@ -962,7 +962,7 @@ async fn item_account(
 }
 
 /// The pull request's client, once the block is known to be one.
-async fn pull_client(
+pub(crate) async fn pull_client(
     store: &Store,
     secrets: &MailSecrets,
     id: Uuid,
@@ -1481,6 +1481,29 @@ mod tests {
         );
         let backlinks = store.links().backlinks(pr_id).await.unwrap();
         assert_eq!(backlinks.len(), 1, "the doc shows in the PR's references");
+    }
+
+    #[tokio::test]
+    async fn an_action_reads_the_item_back_and_keeps_it_in_the_inbox_until_the_next_pass() {
+        let store = Store::in_memory().await.unwrap();
+        let merged = Arc::new(Mutex::new(false));
+        let api = fake_github("orbit/app", 12, merged.clone()).await;
+        let work = account(&store, "github", api.clone(), "thomas").await;
+        let token = Credential::Token("token".into());
+        sync_account(&store, &work, &token).await.unwrap();
+        let pr_id = item_id(&work.host, "orbit/app", ItemKind::PullRequest, 12);
+        let known = store.forge().item(pr_id).await.unwrap().unwrap();
+
+        *merged.lock().unwrap() = true;
+        let client = Client::new("github", &api, &token).unwrap();
+        crate::forge_actions::refresh_after(&store, &client, &known).await;
+        let current = store.forge().item(pr_id).await.unwrap().unwrap();
+        assert_eq!(current.item.state, "merged");
+        assert_eq!(
+            (current.in_inbox, current.item.involvement.as_str()),
+            (true, "review_requested"),
+            "the sync pass decides where it goes"
+        );
     }
 
     fn item(number: i64, involvement: &str, ci: Option<&str>) -> ItemRecord {

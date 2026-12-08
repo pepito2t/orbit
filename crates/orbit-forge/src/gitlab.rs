@@ -3,11 +3,13 @@
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::actions::{draft_title, gitlab_methods, gitlab_readiness};
 use crate::review::{count_changes, gitlab_position};
 use crate::{
-    all_pages, check, check_write, http, optional_ci, pages, parse_time, ChangedFile, CiState,
-    DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, PullReview, Review,
-    ReviewThread, Side, Submitted, ThreadComment, Verdict, INBOX_PAGES,
+    all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
+    CiState, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, MergeMethod,
+    MergeOptions, Merged, PullReview, Review, ReviewThread, Side, Submitted, ThreadComment,
+    Verdict, INBOX_PAGES,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -623,6 +625,177 @@ impl GitLab {
                 })
                 .unwrap_or_default(),
         })
+    }
+}
+
+#[derive(Deserialize)]
+struct WireHeadPipeline {
+    id: i64,
+    project_id: Option<i64>,
+    status: String,
+}
+
+#[derive(Deserialize)]
+struct WireMergeable {
+    title: String,
+    sha: Option<String>,
+    #[serde(default)]
+    draft: bool,
+    detailed_merge_status: Option<String>,
+    merge_status: Option<String>,
+    squash: Option<bool>,
+    force_remove_source_branch: Option<bool>,
+    head_pipeline: Option<WireHeadPipeline>,
+}
+
+#[derive(Deserialize)]
+struct WireProjectSettings {
+    squash_option: Option<String>,
+    remove_source_branch_after_merge: Option<bool>,
+}
+
+impl GitLab {
+    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
+        check(self.get(path).send().await?)
+            .await?
+            .json()
+            .await
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    }
+
+    fn merge_request(repo: &str, iid: i64) -> String {
+        format!("/projects/{}/merge_requests/{iid}", project_segment(repo))
+    }
+
+    /// The project's merge method is fixed; only squashing is a choice, if the project allows.
+    pub async fn merge_options(&self, repo: &str, iid: i64) -> Result<MergeOptions, ForgeError> {
+        let request: WireMergeable = self.json(&Self::merge_request(repo, iid)).await?;
+        let project: WireProjectSettings = self
+            .json(&format!("/projects/{}", project_segment(repo)))
+            .await?;
+        let readiness = if request.draft {
+            crate::Readiness::Blocked("Draft: mark it ready for review first.".into())
+        } else {
+            gitlab_readiness(
+                request.detailed_merge_status.as_deref(),
+                request.merge_status.as_deref(),
+            )
+        };
+        Ok(MergeOptions {
+            methods: gitlab_methods(
+                project.squash_option.as_deref().unwrap_or_default(),
+                request.squash,
+            ),
+            head: request.sha.unwrap_or_default(),
+            delete_branch: Some(
+                request
+                    .force_remove_source_branch
+                    .or(project.remove_source_branch_after_merge)
+                    .unwrap_or(false),
+            ),
+            readiness,
+        })
+    }
+
+    pub async fn merge(
+        &self,
+        repo: &str,
+        iid: i64,
+        method: MergeMethod,
+        head: &str,
+        delete_branch: bool,
+    ) -> Result<Merged, ForgeError> {
+        if method == MergeMethod::Rebase {
+            return Err(ForgeError::Rejected(
+                "GitLab merges with the project's merge method.".into(),
+            ));
+        }
+        let response = self
+            .write(
+                reqwest::Method::PUT,
+                &format!("{}/merge", Self::merge_request(repo, iid)),
+            )
+            .json(&json!({
+                "sha": head,
+                "squash": method == MergeMethod::Squash,
+                "should_remove_source_branch": delete_branch,
+            }))
+            .send()
+            .await?;
+        // GitLab answers 401 to a merge the user may not make, as to an approval.
+        if response.status().as_u16() == 401 {
+            return Err(ForgeError::Rejected(
+                "GitLab does not let you merge this merge request".into(),
+            ));
+        }
+        check_action(response, "api").await?;
+        Ok(Merged { branch_error: None })
+    }
+
+    /// Closes or reopens an issue or a merge request.
+    pub async fn set_open(
+        &self,
+        kind: ItemKind,
+        repo: &str,
+        iid: i64,
+        open: bool,
+    ) -> Result<(), ForgeError> {
+        let collection = match kind {
+            ItemKind::PullRequest => "merge_requests",
+            ItemKind::Issue => "issues",
+        };
+        let path = format!("/projects/{}/{collection}/{iid}", project_segment(repo));
+        let event = if open { "reopen" } else { "close" };
+        check_action(
+            self.write(reqwest::Method::PUT, &path)
+                .json(&json!({ "state_event": event }))
+                .send()
+                .await?,
+            "api",
+        )
+        .await
+        .map(drop)
+    }
+
+    /// GitLab's REST API marks a draft by its title's `Draft:` prefix.
+    pub async fn set_draft(&self, repo: &str, iid: i64, draft: bool) -> Result<(), ForgeError> {
+        let path = Self::merge_request(repo, iid);
+        let request: WireMergeable = self.json(&path).await?;
+        check_action(
+            self.write(reqwest::Method::PUT, &path)
+                .json(&json!({ "title": draft_title(&request.title, draft) }))
+                .send()
+                .await?,
+            "api",
+        )
+        .await
+        .map(drop)
+    }
+
+    /// Retries the failed jobs of the merge request's latest pipeline; how many pipelines.
+    pub async fn rerun_failed(&self, repo: &str, iid: i64) -> Result<usize, ForgeError> {
+        let request: WireMergeable = self.json(&Self::merge_request(repo, iid)).await?;
+        let Some(pipeline) = request
+            .head_pipeline
+            .filter(|pipeline| matches!(pipeline.status.as_str(), "failed" | "canceled"))
+        else {
+            return Ok(0);
+        };
+        // A fork's pipeline runs in the fork.
+        let project = pipeline
+            .project_id
+            .map_or_else(|| project_segment(repo), |id| id.to_string());
+        check_action(
+            self.write(
+                reqwest::Method::POST,
+                &format!("/projects/{project}/pipelines/{}/retry", pipeline.id),
+            )
+            .send()
+            .await?,
+            "api",
+        )
+        .await?;
+        Ok(1)
     }
 }
 

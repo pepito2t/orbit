@@ -12,6 +12,7 @@ mod drop;
 mod error;
 mod event_notices;
 mod forge;
+mod forge_actions;
 mod forge_token;
 mod git;
 mod github;
@@ -191,6 +192,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::forge_review_reply,
             forge::forge_review_resolve,
             forge::forge_review_submit,
+            forge_actions::forge_merge_options,
+            forge_actions::forge_merge,
+            forge_actions::forge_set_open,
+            forge_actions::forge_set_draft,
+            forge_actions::forge_rerun_ci,
             forge::forge_item_to_task,
             links::open_external,
             git::git_repos,

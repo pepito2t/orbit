@@ -283,6 +283,15 @@ export const commands = {
 	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
 	/**  Sends the review and its draft comments, on an explicit action only. */
 	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
+	/**  Whether and how the pull request can merge, read live. */
+	forgeMergeOptions: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MergeOptionsView_Serialize>("forge_merge_options", { id }, options),
+	/**  Merges the head the user saw. `Some`: merged, but the branch could not be deleted (why). */
+	forgeMerge: (id: string, method: MergeMethodView, head: string, deleteBranch: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("forge_merge", { id, method, head, deleteBranch }, options),
+	/**  Closes (`open` false) or reopens an issue or a pull request. */
+	forgeSetOpen: (id: string, open: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_open", { id, open }, options),
+	forgeSetDraft: (id: string, draft: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_draft", { id, draft }, options),
+	/**  Re-runs the failed CI of the pull request's head; how many runs / pipelines it restarted. */
+	forgeRerunCi: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("forge_rerun_ci", { id }, options),
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
@@ -1489,6 +1498,36 @@ export type MeetingSettings = {
 export type MentionInput = {
 	target: string,
 	context: string,
+};
+
+export type MergeMethodView = "merge" | "squash" | "rebase";
+
+export type MergeOptionsView = MergeOptionsView_Serialize | MergeOptionsView_Deserialize;
+
+export type MergeOptionsView_Deserialize = {
+	/**  The repository's allowed methods, its default first. */
+	methods: MergeMethodView[],
+	/**  The head the options are about; sent back with the merge. */
+	head: string,
+	/**  `None`: the branch cannot be deleted from here. Otherwise the repository's default. */
+	delete_branch?: boolean | null,
+	/**  The forge is still working out whether it can merge. */
+	checking: boolean,
+	/**  Why it cannot merge, in one sentence. */
+	blocked?: string | null,
+};
+
+export type MergeOptionsView_Serialize = {
+	/**  The repository's allowed methods, its default first. */
+	methods: MergeMethodView[],
+	/**  The head the options are about; sent back with the merge. */
+	head: string,
+	/**  `None`: the branch cannot be deleted from here. Otherwise the repository's default. */
+	delete_branch: boolean | null,
+	/**  The forge is still working out whether it can merge. */
+	checking: boolean,
+	/**  Why it cannot merge, in one sentence. */
+	blocked: string | null,
 };
 
 /**  How much the agent may do without asking, chosen per session. */
