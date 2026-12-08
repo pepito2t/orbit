@@ -546,3 +546,21 @@ fn a_conflicting_cherry_pick_stops_then_aborts() {
         "un\nMAIN\nquatre\n"
     );
 }
+
+#[test]
+fn a_worktree_gets_its_own_branch_and_is_kept_while_dirty() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    let place = temp("worktree").join("fix");
+    assert!(git.add_worktree(&place, "-D").is_err(), "an option is not a name");
+    git.add_worktree(&place, "orbit/fix").unwrap();
+    let inside = Repo::open(&place).unwrap();
+    assert_eq!(inside.status().unwrap().branch.as_deref(), Some("orbit/fix"));
+
+    std::fs::write(place.join("plan.md"), "changed\n").unwrap();
+    assert!(git.remove_worktree(&place).is_err(), "uncommitted changes are kept");
+    sh(&place, &["checkout", "--", "plan.md"]);
+    git.remove_worktree(&place).unwrap();
+    assert!(!place.exists());
+    assert!(sh(&dir, &["branch", "--list", "orbit/fix"]).contains("orbit/fix"));
+}

@@ -194,6 +194,24 @@ impl Repo {
         self.git(&["branch", "--delete", flag, name]).map(drop)
     }
 
+    /// A linked worktree at `path` on a new branch `branch`, from the current commit.
+    pub fn add_worktree(&self, path: &Path, branch: &str) -> Result<(), GitError> {
+        check_name(branch)?;
+        let path = path.to_str().ok_or_else(|| GitError::Failed {
+            message: "Invalid folder name.".into(),
+        })?;
+        self.git(&["worktree", "add", "-b", branch, "--", path])
+            .map(drop)
+    }
+
+    /// Removes a linked worktree; git refuses one with uncommitted changes. Its branch stays.
+    pub fn remove_worktree(&self, path: &Path) -> Result<(), GitError> {
+        let path = path.to_str().ok_or_else(|| GitError::Failed {
+            message: "Invalid folder name.".into(),
+        })?;
+        self.git(&["worktree", "remove", "--", path]).map(drop)
+    }
+
     pub fn remotes(&self) -> Result<Vec<String>, GitError> {
         Ok(self
             .git(&["remote"])?
