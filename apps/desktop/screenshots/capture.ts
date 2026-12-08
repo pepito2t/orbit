@@ -78,7 +78,7 @@ const SHOTS: Shot[] = [
   {
     name: "doc",
     route: { type: "block", id: PLAN },
-    portfolio: "doc-backlinks",
+    portfolio: "doc-with-backlinks",
     prepare: async (page) => {
       await visible(
         page.getByRole("region", { name: "References" }).getByText("Weekly sync — notes"),
