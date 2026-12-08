@@ -312,8 +312,15 @@ async fn drive(
     );
     let mut stdin = child.stdin.take();
     if let Some(input) = stdin.as_mut() {
-        input.write_all(user_line(prompt).as_bytes()).await?;
-        input.flush().await?;
+        let sent = async {
+            input.write_all(user_line(prompt).as_bytes()).await?;
+            input.flush().await
+        };
+        match sent.await {
+            // The CLI quit before reading ("Please run /login"): its stderr says why.
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => drop(stdin.take()),
+            other => other?,
+        }
     }
     let stdout = child
         .stdout
