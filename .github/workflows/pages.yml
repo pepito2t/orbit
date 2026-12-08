@@ -14,9 +14,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Two jobs, as GitHub's own template: deploy-pages lists the run's artifacts once, and right
-  # after an upload in the same job that list can still be empty. A re-run of a failed deploy
-  # then reuses the one artifact instead of finding two.
+  # Two jobs: deploy-pages lists the run's artifacts once, and right after an upload in the same
+  # job that list can still be empty. Re-running a failed deploy then reuses the one artifact
+  # instead of finding two.
   build:
     runs-on: ubuntu-latest
     steps:
