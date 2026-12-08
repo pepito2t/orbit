@@ -468,6 +468,8 @@ pub async fn start_agent_chat(
     Ok(id.to_string())
 }
 
+// Each argument is a named field of the IPC call.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 #[specta::specta]
 pub async fn send_agent_message(
