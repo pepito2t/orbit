@@ -14,6 +14,7 @@ pub struct BlockSummary {
     /// When to remind the user of the task (RFC 3339, UTC).
     pub remind_at: Option<String>,
     pub tags: Vec<Tag>,
-    /// True for docs mirroring a vault file; mentions of them are written as `[[title]]`.
+    /// True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
+    /// are written as `[[title]]`.
     pub in_vault: bool,
 }

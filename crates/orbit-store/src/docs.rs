@@ -26,6 +26,24 @@ impl SqliteDocs {
         Ok(row.and_then(|(snapshot,)| snapshot))
     }
 
+    /// Doc blocks that are not a file yet, oldest id first (the same order on every device, so
+    /// two devices give the same doc the same file name), with their Markdown copy. Docs whose
+    /// copy lags a sync merge are left out until the editor saves them.
+    pub async fn docs_without_file(&self) -> Result<Vec<(Uuid, String, String)>, StoreError> {
+        let rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT b.id, b.title, coalesce(d.markdown, '') FROM blocks b
+             LEFT JOIN doc_contents d ON d.block_id = b.id
+             WHERE b.kind = 'doc' AND coalesce(d.markdown_stale, 0) = 0
+               AND NOT EXISTS (SELECT 1 FROM vault_files f WHERE f.block_id = b.id)
+             ORDER BY b.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(id, title, markdown)| Ok((parse_uuid(&id)?, title, markdown)))
+            .collect()
+    }
+
     /// Rewrites the links a doc makes without touching its body (a vault target appeared).
     pub async fn replace_links(&self, source: Uuid, links: &[Link]) -> Result<(), StoreError> {
         let mut transaction = self.pool.begin().await?;
@@ -103,6 +121,7 @@ impl DocRepository for SqliteDocs {
                      THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
                  snapshot = excluded.snapshot,
                  markdown = excluded.markdown,
+                 markdown_stale = 0,
                  updated_at = excluded.updated_at",
         )
         .bind(&source)

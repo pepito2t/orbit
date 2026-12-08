@@ -56,7 +56,11 @@ pub async fn create_block(
     kind: BlockKind,
     title: String,
 ) -> Result<Block, CommandError> {
-    let block = workspace::create_block(&store, kind, &title).await?;
+    let block = if kind == BlockKind::Doc {
+        crate::notes::create_doc(&store, &title, "", &[]).await?
+    } else {
+        workspace::create_block(&store, kind, &title).await?
+    };
     mark_seen(&store).await;
     Ok(block)
 }
@@ -68,15 +72,18 @@ pub async fn rename_block(
     id: Uuid,
     title: String,
 ) -> Result<Block, CommandError> {
-    if store.vaults().file_of_block(id).await?.is_some() {
-        return Err(CommandError::invalid(
-            "Rename the file in your vault: its name is the title.",
-        ));
-    }
     if title.trim().is_empty() {
         return Err(CommandError::invalid("The title can't be empty."));
     }
-    let block = workspace::rename(&store, id, &title).await?;
+    let block = match crate::notes::rename(&store, id, &title).await? {
+        Some(block) => block,
+        None if store.vaults().file_of_block(id).await?.is_some() => {
+            return Err(CommandError::invalid(
+                "Rename the file in your vault: its name is the title.",
+            ));
+        }
+        None => workspace::rename(&store, id, &title).await?,
+    };
     mark_seen(&store).await;
     Ok(block)
 }

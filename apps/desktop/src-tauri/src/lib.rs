@@ -18,6 +18,7 @@ mod google;
 mod indexer;
 mod links;
 mod mail;
+mod notes;
 mod notifications;
 mod orchestrator;
 mod providers;
@@ -92,6 +93,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             vaults::list_vaults,
             vaults::add_vault,
             vaults::remove_vault,
+            notes::notes_folder,
+            notes::move_notes_folder,
             indexer::search,
             notifications::notification_settings,
             notifications::set_notification_settings,

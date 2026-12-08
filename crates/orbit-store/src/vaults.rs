@@ -17,6 +17,25 @@ impl SqliteVaults {
         Self { pool }
     }
 
+    /// Orbit's notes folder, once set up.
+    pub async fn notes_folder(&self) -> Result<Option<Vault>, StoreError> {
+        let row: Option<VaultRow> =
+            sqlx::query_as("SELECT id, path, name, notes FROM vaults WHERE notes = 1")
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(into_vault).transpose()
+    }
+
+    /// Points a vault at the folder it was moved to (its files keep their paths inside it).
+    pub async fn set_path(&self, id: Uuid, path: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE vaults SET path = ? WHERE id = ?")
+            .bind(path)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// The Markdown cached for every note of a vault, in one query.
     pub async fn cached_markdown(&self, vault: Uuid) -> Result<HashMap<Uuid, String>, StoreError> {
         let rows: Vec<(String, String)> = sqlx::query_as(
@@ -54,6 +73,17 @@ impl SqliteVaults {
     }
 }
 
+type VaultRow = (String, String, String, bool);
+
+fn into_vault((id, path, name, notes): VaultRow) -> Result<Vault, StoreError> {
+    Ok(Vault {
+        id: parse_uuid(&id)?,
+        path,
+        name,
+        notes,
+    })
+}
+
 fn into_file(
     (block_id, vault_id, rel_path, modified_ms): (String, String, String, i64),
 ) -> Result<VaultFile, StoreError> {
@@ -69,29 +99,22 @@ impl VaultRepository for SqliteVaults {
     type Error = StoreError;
 
     async fn insert(&self, vault: &Vault) -> Result<(), StoreError> {
-        sqlx::query("INSERT INTO vaults (id, path, name) VALUES (?, ?, ?)")
+        sqlx::query("INSERT INTO vaults (id, path, name, notes) VALUES (?, ?, ?, ?)")
             .bind(vault.id.to_string())
             .bind(&vault.path)
             .bind(&vault.name)
+            .bind(vault.notes)
             .execute(&self.pool)
             .await?;
         Ok(())
     }
 
     async fn list(&self) -> Result<Vec<Vault>, StoreError> {
-        let rows: Vec<(String, String, String)> =
-            sqlx::query_as("SELECT id, path, name FROM vaults ORDER BY name")
+        let rows: Vec<VaultRow> =
+            sqlx::query_as("SELECT id, path, name, notes FROM vaults ORDER BY name")
                 .fetch_all(&self.pool)
                 .await?;
-        rows.into_iter()
-            .map(|(id, path, name)| {
-                Ok(Vault {
-                    id: parse_uuid(&id)?,
-                    path,
-                    name,
-                })
-            })
-            .collect()
+        rows.into_iter().map(into_vault).collect()
     }
 
     async fn remove(&self, id: Uuid) -> Result<(), StoreError> {

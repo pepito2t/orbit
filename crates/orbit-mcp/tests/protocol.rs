@@ -354,3 +354,35 @@ async fn mail_matching_a_search_does_not_hide_the_docs() {
         .unwrap();
     assert_eq!(docs.as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn docs_claude_creates_are_files_of_the_notes_folder() {
+    use orbit_core::ports::VaultRepository;
+    let folder =
+        std::env::temp_dir().join(format!("orbit-mcp-notes-{}", orbit_core::Uuid::now_v7()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let store = Store::in_memory().await.unwrap();
+    let notes = orbit_core::Vault {
+        id: orbit_core::Uuid::now_v7(),
+        path: folder.to_string_lossy().into_owned(),
+        name: "orbit/notes".into(),
+        notes: true,
+    };
+    store.vaults().insert(&notes).await.unwrap();
+    let mut client = connect_to(store).await;
+
+    let doc = client
+        .call("create_doc", json!({"title": "Plan", "markdown": "Lundi"}))
+        .await
+        .unwrap();
+    let id = doc["id"].as_str().unwrap().to_owned();
+    client
+        .call("append_to_doc", json!({"id": id, "markdown": "Mardi"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("Plan.md")).unwrap(),
+        format!("---\norbit-id: {id}\n---\n\nLundi\n\nMardi\n")
+    );
+    std::fs::remove_dir_all(folder).ok();
+}

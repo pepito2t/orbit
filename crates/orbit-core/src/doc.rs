@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 /// Body of a doc or task description.
 ///
-/// Orbit docs keep a Loro `snapshot` (the CRDT, source of truth) plus a Markdown copy for search
-/// and export. Vault docs have no snapshot: their `.md` file is the source of truth (ADR 0007).
+/// Task descriptions keep a Loro `snapshot` (the CRDT, source of truth) plus a Markdown copy for
+/// search and export. Docs are `.md` files (the notes folder or a vault): their file is the
+/// source of truth and `markdown` caches its body (ADR 0007, 0026).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DocContent {
     pub block_id: Uuid,
@@ -14,13 +15,15 @@ pub struct DocContent {
     pub updated_at: OffsetDateTime,
 }
 
-/// A folder of Markdown files mounted as docs (Obsidian, ZenNotes…).
+/// A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 pub struct Vault {
     pub id: Uuid,
     pub path: String,
     pub name: String,
+    /// Orbit's notes folder, where every new doc is a file (ADR 0026).
+    pub notes: bool,
 }
 
 /// Which file of which vault a doc block mirrors.

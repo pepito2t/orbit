@@ -550,6 +550,7 @@ async fn a_vault_added_again_gets_what_changed_meanwhile() {
                 id: Uuid::now_v7(),
                 path: vb.root.to_string_lossy().into_owned(),
                 name: vb.name.clone(),
+                notes: false,
             };
             store.vaults().insert(&vault).await.unwrap();
             vault.id

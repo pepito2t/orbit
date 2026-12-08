@@ -88,6 +88,13 @@ export const commands = {
 	addVault: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Vault | null>("add_vault", { path }, options),
 	/**  Unmounts a vault: its docs leave Orbit, its files stay on disk. */
 	removeVault: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_vault", { id }, options),
+	/**  Where the notes folder is, `None` before it is set up. */
+	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
+	/**
+	 *  Asks for a place and moves the notes folder there (or sets it up there, if there was none).
+	 *  Returns the new path, `None` if the user cancelled.
+	 */
+	moveNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("move_notes_folder", undefined, options),
 	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
@@ -395,7 +402,10 @@ export type BlockSummary_Deserialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at?: string | null,
 	tags: Tag[],
-	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	/**
+	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
+	 *  are written as `[[title]]`.
+	 */
 	in_vault: boolean,
 };
 
@@ -409,7 +419,10 @@ export type BlockSummary_Serialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at: string | null,
 	tags: Tag[],
-	/**  True for docs mirroring a vault file; mentions of them are written as `[[title]]`. */
+	/**
+	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
+	 *  are written as `[[title]]`.
+	 */
 	in_vault: boolean,
 };
 
@@ -1655,11 +1668,13 @@ export type ThreadView = {
 	labels: string[],
 };
 
-/**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…). */
+/**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder. */
 export type Vault = {
 	id: string,
 	path: string,
 	name: string,
+	/**  Orbit's notes folder, where every new doc is a file (ADR 0026). */
+	notes: boolean,
 };
 
 export type VaultDocInfo = {
@@ -1675,6 +1690,11 @@ export type VaultDocInfo = {
 	 *  as live mentions.
 	 */
 	wikilinks: WikiTarget[],
+	/**
+	 *  A doc of Orbit's notes folder: `markdown` is the body (Orbit keeps the front matter),
+	 *  mentions are `orbit://` links, and it can be renamed.
+	 */
+	notes: boolean,
 };
 
 export type WikiTarget = {

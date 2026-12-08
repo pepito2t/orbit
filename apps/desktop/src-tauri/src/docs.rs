@@ -2,8 +2,11 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use orbit_core::ports::{BlockRepository, DocRepository, LinkRepository, VaultRepository};
-use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
-use orbit_docs::{copy_linked_attachments, extract_links, modified_ms, write_atomic, LinkTarget};
+use orbit_core::{Block, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
+use orbit_docs::{
+    copy_linked_attachments, extract_links, modified_ms, note_file_name, note_text,
+    split_front_matter, write_atomic, LinkTarget,
+};
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -39,6 +42,9 @@ pub struct VaultDocInfo {
     /// The `[[wikilinks]]` of this note that point to a known file, so the editor can show them
     /// as live mentions.
     pub wikilinks: Vec<WikiTarget>,
+    /// A doc of Orbit's notes folder: `markdown` is the body (Orbit keeps the front matter),
+    /// mentions are `orbit://` links, and it can be renamed.
+    pub notes: bool,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -64,6 +70,7 @@ pub(crate) struct VaultLocation {
     pub file: VaultFile,
     pub vault_name: String,
     pub path: PathBuf,
+    pub notes: bool,
 }
 
 pub(crate) async fn vault_location(
@@ -85,6 +92,7 @@ pub(crate) async fn vault_location(
         file,
         vault_name: vault.name,
         path,
+        notes: vault.notes,
     }))
 }
 
@@ -129,7 +137,10 @@ pub(crate) fn resolve_links(
 pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, CommandError> {
     if let Some(location) = vault_location(&store, id).await? {
         let modified_ms = modified_ms(&location.path)?;
-        let markdown = tokio::fs::read_to_string(&location.path).await?;
+        let mut markdown = tokio::fs::read_to_string(&location.path).await?;
+        if location.notes {
+            markdown = split_front_matter(&markdown).1.to_owned();
+        }
         let stems = stem_index(&store, location.file.vault_id).await?;
         let wikilinks = extract_links(&markdown)
             .into_iter()
@@ -151,6 +162,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
                 rel_path: location.file.rel_path,
                 modified_ms,
                 wikilinks,
+                notes: location.notes,
             }),
         });
     }
@@ -223,7 +235,13 @@ pub(crate) async fn write_doc(
                 return Err(CommandError::Conflict);
             }
             let path = location.path.clone();
-            let text = markdown.clone();
+            let text = if location.notes {
+                // The front matter (block id, keys added in other editors) is kept as it is.
+                let current = tokio::fs::read_to_string(&path).await?;
+                note_text(split_front_matter(&current).0, id, &markdown)
+            } else {
+                markdown.clone()
+            };
             location.file.modified_ms =
                 tokio::task::spawn_blocking(move || write_atomic(&path, &text))
                     .await
@@ -304,7 +322,7 @@ pub async fn export_markdown(
         .await?
         .map(|content| content.markdown)
         .unwrap_or_default();
-    let file_name = format!("{}.md", safe_file_name(&block.title));
+    let file_name = format!("{}.md", note_file_name(&block.title));
     // The dialog runs from Rust, so the page never chooses where the app writes.
     let Some(target) = app
         .dialog()
@@ -347,17 +365,17 @@ pub async fn import_markdown(
     let path = source.into_path().map_err(CommandError::internal)?;
     let text = tokio::fs::read_to_string(&path).await?;
     let (title, body) = split_title(&text, &path);
-    let now = OffsetDateTime::now_utc();
-    let block = Block::new(BlockKind::Doc, title, now);
-    store.blocks().insert(&block).await?;
-    let links = resolve_links(block.id, &body, &StemIndex::new(), now);
-    let content = DocContent {
-        block_id: block.id,
-        snapshot: None,
-        markdown: body,
-        updated_at: now,
-    };
-    store.docs().save(&content, &links).await?;
+    // Links are resolved against the block id, known once the doc exists: written right after.
+    let block = crate::notes::create_doc(&store, &title, &body, &[]).await?;
+    let links = resolve_links(
+        block.id,
+        &body,
+        &StemIndex::new(),
+        OffsetDateTime::now_utc(),
+    );
+    if !links.is_empty() {
+        store.docs().replace_links(block.id, &links).await?;
+    }
     mark_seen(&store).await;
     Ok(Some(block))
 }
@@ -376,27 +394,10 @@ fn split_title(text: &str, path: &Path) -> (String, String) {
     (stem, text.to_owned())
 }
 
-fn safe_file_name(title: &str) -> String {
-    let cleaned: String = title
-        .chars()
-        .map(|c| {
-            if "/\\:*?\"<>|".contains(c) || c.is_control() {
-                '-'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let cleaned = cleaned.trim().trim_matches('.').to_owned();
-    if cleaned.is_empty() {
-        "Untitled".into()
-    } else {
-        cleaned
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use orbit_core::BlockKind;
+
     use super::*;
 
     #[test]
@@ -408,12 +409,6 @@ mod tests {
             (title.as_str(), body.as_str()),
             ("Notes du jour", "No heading")
         );
-    }
-
-    #[test]
-    fn file_names_drop_path_and_reserved_characters() {
-        assert_eq!(safe_file_name("a/b: c?"), "a-b- c-");
-        assert_eq!(safe_file_name(" .. "), "Untitled");
     }
 
     #[test]

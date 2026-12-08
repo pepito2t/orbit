@@ -66,6 +66,9 @@ pub struct SqliteSync {
     pool: SqlitePool,
 }
 
+/// Doc field: the Markdown copy lags the snapshot (a merge); see migration 0027.
+const STALE: &str = "markdown_stale";
+
 /// Mail stays per device (each one reads it from the mail server); vault notes are synced
 /// through their files, not as blocks.
 macro_rules! synced_block {
@@ -237,19 +240,24 @@ async fn read_local(
             if block_stays_here(transaction, key).await? {
                 return Ok(Local::Skip);
             }
-            let row: Option<(Option<Vec<u8>>, String)> =
-                sqlx::query_as("SELECT snapshot, markdown FROM doc_contents WHERE block_id = ?")
-                    .bind(key)
-                    .fetch_optional(&mut **transaction)
-                    .await?;
+            let row: Option<(Option<Vec<u8>>, String, bool)> = sqlx::query_as(
+                "SELECT snapshot, markdown, markdown_stale FROM doc_contents WHERE block_id = ?",
+            )
+            .bind(key)
+            .fetch_optional(&mut **transaction)
+            .await?;
             return Ok(match row {
                 None => Local::Missing,
                 // Vault notes were filtered out above; no snapshot here means Markdown only.
-                Some((None, _)) => Local::Hold,
-                Some((Some(snapshot), markdown)) => {
+                Some((None, _, _)) => Local::Hold,
+                Some((Some(snapshot), markdown, stale)) => {
                     let mut fields = Fields::new();
                     fields.insert("snapshot".into(), Value::String(STANDARD.encode(snapshot)));
                     fields.insert("markdown".into(), Value::String(markdown));
+                    if stale {
+                        // Other devices must not write this lagging copy to a file either.
+                        fields.insert(STALE.into(), Value::Bool(true));
+                    }
                     Local::Fields(fields)
                 }
             });
@@ -853,25 +861,32 @@ impl SqliteSync {
                 .bind(id)
                 .fetch_optional(&mut **transaction)
                 .await?;
-        let (snapshot, markdown) = match local {
+        let (snapshot, markdown, stale) = match local {
             // Changed on both sides: keep every edit. The Markdown copy stays ours until the
             // editor next saves the merged doc.
             Some((Some(local), markdown)) if pending => {
-                (merge_snapshots(&local, &remote)?, markdown)
+                (merge_snapshots(&local, &remote)?, markdown, true)
             }
             // Written as Markdown only (Claude through MCP) and not sent yet: never replace it.
             // Opening it rebuilds the CRDT, and the next push is merged with this version.
             Some((None, _)) if pending => return Ok(false),
-            _ => (remote, remote_markdown.to_owned()),
+            _ => (
+                remote,
+                remote_markdown.to_owned(),
+                fields.get(STALE).and_then(Value::as_bool) == Some(true),
+            ),
         };
         sqlx::query(
-            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at) VALUES (?, ?, ?, ?)
+            "INSERT INTO doc_contents (block_id, snapshot, markdown, markdown_stale, updated_at)
+             VALUES (?, ?, ?, ?, ?)
              ON CONFLICT (block_id) DO UPDATE SET snapshot = excluded.snapshot,
-                 markdown = excluded.markdown, updated_at = excluded.updated_at",
+                 markdown = excluded.markdown, markdown_stale = excluded.markdown_stale,
+                 updated_at = excluded.updated_at",
         )
         .bind(id)
         .bind(snapshot)
         .bind(markdown)
+        .bind(stale)
         .bind(to_millis(OffsetDateTime::now_utc()))
         .execute(&mut **transaction)
         .await?;

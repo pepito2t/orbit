@@ -130,11 +130,14 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
     let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
     let properties = store.properties().list_for_blocks(&ids).await?;
     let tags = store.tags().tags_for_blocks(&ids).await?;
+    // Notes-folder docs are Orbit docs: mentioned through `orbit://` links, renamable.
+    let notes = store.vaults().notes_folder().await?.map(|vault| vault.id);
     let in_vault: HashSet<Uuid> = store
         .vaults()
         .files_for_blocks(&ids)
         .await?
         .into_iter()
+        .filter(|file| Some(file.vault_id) != notes)
         .map(|file| file.block_id)
         .collect();
     let properties: HashMap<(Uuid, &str), &PropertyValue> = properties

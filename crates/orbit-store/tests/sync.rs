@@ -287,6 +287,27 @@ async fn a_doc_edited_on_both_devices_keeps_both_edits() {
     for store in [&a, &b] {
         let content = store.docs().get(doc.id).await.unwrap().unwrap();
         assert_eq!(text_of(&content.snapshot.unwrap()), "Le Plan de lancement");
+        // The Markdown copy lags the merge: it is not written to a file anywhere yet.
+        assert!(store.docs().docs_without_file().await.unwrap().is_empty());
+    }
+
+    let merged = b
+        .docs()
+        .get(doc.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .snapshot
+        .unwrap();
+    write_doc(&b, doc.id, merged, "Le Plan de lancement").await;
+    sync(&b, &mut server).await;
+    sync(&a, &mut server).await;
+    for store in [&a, &b] {
+        let ready = store.docs().docs_without_file().await.unwrap();
+        assert_eq!(
+            ready,
+            vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
+        );
     }
 }
 
