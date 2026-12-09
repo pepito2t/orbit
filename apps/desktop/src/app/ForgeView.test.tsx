@@ -72,6 +72,30 @@ describe("ForgeView", () => {
     await waitFor(() => expect(calls).toContain("task"));
   });
 
+  it("opens no pane until Enter, and Esc closes it back to the list", async () => {
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [];
+      if (command === "forge_inbox") return [item];
+      return null;
+    });
+    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(list.textContent).toContain("To review"));
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    const pane = await screen.findByRole("complementary", { name: "Preview" });
+    expect(pane.textContent).toContain("Sync des coffres");
+
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+    expect(document.activeElement).toBe(list);
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+  });
+
   it("invites to connect an account when there is none", async () => {
     mockIPC((command) => (command === "forge_accounts" || command === "forge_inbox" ? [] : null));
     render(() => <ForgeView paneIndex={0} focused={false} />);

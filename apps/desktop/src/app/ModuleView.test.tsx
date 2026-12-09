@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
@@ -33,6 +33,56 @@ describe("ModuleView", () => {
     notifyDataChanged();
     await waitFor(() => expect(list.textContent).toContain("Nouveau doc"));
     expect(selected()).toContain("Charlie");
+  });
+
+  it("shows the preview only after Enter, then Enter opens and Esc closes", async () => {
+    const opened: string[] = [];
+    mockIPC((command) => (command === "list_blocks" ? [doc("a", "Alpha")] : null));
+    render(() => (
+      <ModuleView module="docs" paneIndex={0} focused onOpen={(b) => opened.push(b.id)} />
+    ));
+    const list = await screen.findByRole("listbox", { name: "Docs" });
+    await waitFor(() => expect(list.textContent).toContain("Alpha"));
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
+    expect(opened).toEqual([]);
+
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(opened).toEqual(["a"]);
+  });
+
+  it("opens the pane on a click, not on j/k, and a double-click opens the doc", async () => {
+    const opened: string[] = [];
+    mockIPC((command) =>
+      command === "list_blocks" ? [doc("a", "Alpha"), doc("b", "Bravo")] : null,
+    );
+    render(() => (
+      <ModuleView module="docs" paneIndex={0} focused onOpen={(b) => opened.push(b.id)} />
+    ));
+    const list = await screen.findByRole("listbox", { name: "Docs" });
+    await waitFor(() => expect(list.textContent).toContain("Bravo"));
+
+    fireEvent.keyDown(list, { key: "j" });
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.click(within(list).getByText("Alpha"));
+    const pane = await screen.findByRole("complementary", { name: "Preview" });
+    expect(pane.textContent).toContain("Alpha");
+
+    fireEvent.click(within(list).getByText("Bravo"));
+    await waitFor(() =>
+      expect(screen.getByRole("complementary", { name: "Preview" }).textContent).toContain("Bravo"),
+    );
+
+    fireEvent.dblClick(within(list).getByText("Bravo"));
+    expect(opened).toEqual(["b"]);
   });
 
   it("previews a doc's first lines as plain text", async () => {

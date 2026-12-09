@@ -20,6 +20,8 @@ interface ListProps<T> {
   selectedIndex: number;
   onSelect: (index: number) => void;
   onOpen?: (index: number, inNewPane: boolean) => void;
+  /** A pointer click on a row, once selected; keyboard moves never call it. */
+  onRowClick?: (index: number) => void;
   renderRow: (item: T, index: number) => JSX.Element;
   sectionOf?: (item: T) => string;
   empty?: JSX.Element;
@@ -236,6 +238,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
         onClick={(event) => {
           select(index);
           if (event.shiftKey) props.onOpen?.(index, true);
+          else props.onRowClick?.(index);
         }}
         onDblClick={() => props.onOpen?.(index, false)}
         class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/50 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:ring-1 group-focus:data-[selected]:ring-border"

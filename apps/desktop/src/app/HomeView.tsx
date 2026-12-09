@@ -9,6 +9,7 @@ import {
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
+import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
@@ -93,6 +94,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  const [shown, setShown] = createSignal(false);
   reportSelection(
     () => props.focused,
     () => {
@@ -178,11 +180,17 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     setKinds(kinds().includes(kind) ? kinds().filter((k) => k !== kind) : [...kinds(), kind]);
 
   return (
-    <div class="flex h-full min-h-0">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the list and the pane
+    <div
+      data-detail-root
+      class="flex h-full min-h-0"
+      onKeyDown={(event) => closeOnEscape(event, shown(), () => setShown(false))}
+    >
       <section
         aria-label={t("Home")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
+        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border @3xl:max-w-md": shown() }}
       >
         <div
           ref={filters}
@@ -223,9 +231,13 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             label={t("Home")}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
+            onRowClick={() => setShown(true)}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
-              if (item) openBlock(item.summary.block.id, inNewPane, props.paneIndex);
+              if (!item) return;
+              if (inNewPane || shown())
+                openBlock(item.summary.block.id, inNewPane, props.paneIndex);
+              else setShown(true);
             }}
             sectionOf={(item) => timeGroup(new Date(item.summary.block.updated_at))}
             empty={
@@ -269,6 +281,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         <Show when={items().length > 0}>
           <KeyHints
             hints={[
+              { keys: ["enter"], label: t("preview") },
               { keys: ["e"], label: t("done") },
               { keys: ["f"], label: t("filters") },
               { keys: ["mod+z"], label: t("undo") },
@@ -276,9 +289,17 @@ export function HomeView(props: HomeViewProps): JSX.Element {
           />
         </Show>
       </section>
-      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>{(item) => <BlockPreview block={item().summary.block} />}</Show>
-      </aside>
+      <Show when={shown() && current()}>
+        {(item) => (
+          <DetailPane
+            label={t("Preview")}
+            title={t(KIND_META[item().summary.block.kind].label)}
+            onClose={() => setShown(false)}
+          >
+            <BlockPreview block={item().summary.block} />
+          </DetailPane>
+        )}
+      </Show>
     </div>
   );
 }
