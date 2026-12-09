@@ -23,7 +23,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "This account identifies you and syncs your devices. It only reads your profile and email; your repos are linked separately, in Settings › Apps.":
     "Ce compte t'identifie et synchronise tes appareils. Il ne lit que ton profil et ton e-mail ; tes dépôts se lient à part, dans Réglages › Apps.",
   "Orbit account": "Compte Orbit",
-  "Connect Google (Gmail and Calendar)": "Connecter Google (Gmail et Agenda)",
   "Your Google Cloud project": "Ton projet Google Cloud",
   "Orbit talks to Google through your own project: your data never goes through a third-party server. Create a project, the name doesn't matter.":
     "Orbit parle à Google avec ton propre projet : tes données ne passent par aucun serveur tiers. Crée un projet, le nom importe peu.",
@@ -46,7 +45,6 @@ export const PART3: Readonly<Record<string, string>> = {
   "Data Access › Add or remove scopes: paste these two addresses, one for mail, one for calendar.":
     "Accès aux données › Ajouter des champs d'application : colle ces deux adresses, une pour le mail, une pour l'agenda.",
   "Data Access": "Accès aux données",
-  "Copy both addresses": "Copier les deux adresses",
   Scopes: "Champs d'application",
   "Add or remove scopes": "Ajouter",
   "Publish the app": "Publie l'app",
@@ -75,16 +73,8 @@ export const PART3: Readonly<Record<string, string>> = {
   "The first sync starts. g m opens mail, g c opens the calendar.":
     "La première synchronisation démarre. g m ouvre le mail, g c l'agenda.",
   "Gmail and Calendar": "Gmail et Agenda",
-  "Connect another mail account": "Connecter un autre mail",
-  "An app password": "Un mot de passe d'application",
-  "Gmail without Google Cloud: turn on 2-Step Verification, then create an app password (mail only, not calendar). Elsewhere (Infomaniak…), your usual password often works.":
-    "Gmail sans Google Cloud : active la validation en deux étapes, puis crée un mot de passe d'application (le mail seulement, pas l'agenda). Ailleurs (Infomaniak…), ton mot de passe habituel suffit souvent.",
-  "2-Step Verification": "Validation en deux étapes",
-  "App passwords": "Mots de passe d'application",
   Security: "Sécurité",
   "Paste it into Orbit": "Colle-le dans Orbit",
-  "Pick your provider (the servers fill in on their own), enter your address and the password. It goes in the keychain.":
-    "Choisis ton fournisseur (les serveurs se remplissent seuls), entre ton adresse et le mot de passe. Il va dans le trousseau.",
   Password: "Mot de passe",
   "Orbit checks the connection, then pulls in your conversations. g m to see them.":
     "Orbit vérifie la connexion puis rapatrie tes conversations. g m pour les voir.",

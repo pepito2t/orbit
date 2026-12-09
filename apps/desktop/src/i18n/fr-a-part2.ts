@@ -1,8 +1,6 @@
 export const PART2: Readonly<Record<string, string>> = {
   "Couldn't sign out.": "Impossible de se déconnecter.",
   "Your Orbit account": "Ton compte Orbit",
-  "Your identity in Orbit, and sync between your devices. It is created with GitHub, which only shares your profile and email address: to work with your repos, issues and PRs, link an account in Apps.":
-    "Ton identité dans Orbit et la synchronisation entre tes appareils. Il est créé avec GitHub, qui ne lui donne que ton profil et ton adresse e-mail : pour travailler avec tes dépôts, issues et PR, lie un compte dans Apps.",
   "Signed in with GitHub (@{login})": "Connecté avec GitHub (@{login})",
   "Sign out": "Se déconnecter",
   "Link a work GitHub account in Apps →": "Lier un compte GitHub de travail dans Apps →",
@@ -152,9 +150,6 @@ export const PART2: Readonly<Record<string, string>> = {
   Development: "Développement",
   AI: "IA",
   "Notes and files": "Notes et fichiers",
-  "Gmail and Google Calendar, one connection": "Gmail et Google Agenda, une seule connexion",
-  "Other mail": "Autre messagerie",
-  "Any IMAP / SMTP server (Infomaniak…)": "N'importe quel serveur IMAP / SMTP (Infomaniak…)",
   "Issues, pull requests, reviews and CI": "Issues, pull requests, revues et CI",
   "Issues, merge requests and pipelines": "Issues, merge requests et pipelines",
   "Your local repos: stage, commit, push": "Tes dépôts locaux : stage, commit, push",

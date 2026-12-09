@@ -23,7 +23,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Event deleted": "Événement supprimé",
   "Couldn't delete.": "Suppression impossible.",
   Calendar: "Calendrier",
-  "Google accounts": "Comptes Google",
   Calendars: "Calendriers",
   Hide: "Masquer",
   Show: "Afficher",
@@ -39,8 +38,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Couldn't sync.": "Synchronisation impossible.",
   "Reconnect your Google account to allow calendar access.":
     "Reconnecte ton compte Google pour autoriser le calendrier.",
-  "Connect a Google account to see your agenda.": "Connecte un compte Google pour voir ton agenda.",
-  "Open Google in Apps": "Ouvrir Google dans Apps",
   "Nothing planned for the next {count} days.": "Rien de prévu ces {count} prochains jours.",
   "to create": "pour créer",
   create: "créer",
@@ -51,8 +48,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "This occurrence": "Cette occurrence",
   "Whole series": "Toute la série",
   "Delete this event?": "Supprimer cet événement ?",
-  "“{title}” will also disappear from Google Calendar.":
-    "« {title} » disparaît aussi de Google Agenda.",
   Scope: "Portée",
   "Notify guests of the cancellation": "Prévenir les invités de l'annulation",
   Cancel: "Annuler",
@@ -92,8 +87,6 @@ export const PART1: Readonly<Record<string, string>> = {
   Blueberry: "Myrtille",
   Basil: "Basilic",
   Tomato: "Tomate",
-  "No editable calendar: connect Google with calendar permission.":
-    "Aucun calendrier modifiable : connecte Google avec l'autorisation calendrier.",
   "Event updated": "Événement modifié",
   "Event created": "Événement créé",
   "Couldn't save.": "Enregistrement impossible.",
