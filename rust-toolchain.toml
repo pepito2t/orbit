@@ -1,4 +1,4 @@
 [toolchain]
 # Pinned so every machine and CI build with the same compiler; Dependabot proposes updates.
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["clippy", "rustfmt"]
