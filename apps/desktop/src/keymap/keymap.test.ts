@@ -92,6 +92,12 @@ describe("createKeymap", () => {
     ...extra,
   });
 
+  /** What the window listeners do: the capture handler first, then the bubbling one. */
+  const pressBoth = (keymap: ReturnType<typeof createKeymap>, event: KeyboardEvent) => {
+    keymap.handleKeyDownCapture(event);
+    keymap.handleKeyDown(event);
+  };
+
   beforeEach(() => {
     ran = [];
     vi.useFakeTimers();
@@ -114,7 +120,7 @@ describe("createKeymap", () => {
     const keymap = createKeymap(() => [command("home", "g h"), command("docs", "g d")]);
     keymap.handleKeyDown(press({ key: "g", code: "KeyG" }));
     expect(keymap.pending()?.key).toBe("g");
-    keymap.handleKeyDown(press({ key: "d", code: "KeyD" }));
+    pressBoth(keymap, press({ key: "d", code: "KeyD" }));
     expect(ran).toEqual(["docs"]);
     expect(keymap.pending()).toBeNull();
   });
@@ -155,7 +161,7 @@ describe("createKeymap", () => {
     keymap.handleKeyDown(press({ key: "g", code: "KeyG" }));
     vi.advanceTimersByTime(1500);
     expect(keymap.pending()).toBeNull();
-    keymap.handleKeyDown(press({ key: "h", code: "KeyH" }));
+    pressBoth(keymap, press({ key: "h", code: "KeyH" }));
     expect(ran).toEqual([]);
   });
 

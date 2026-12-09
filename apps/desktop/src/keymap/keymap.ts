@@ -186,21 +186,7 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
     if (event.defaultPrevented || event.isComposing) return;
     if (["Shift", "Meta", "Control", "Alt"].includes(event.key)) return;
     const options = candidates(event);
-
-    const started = pending();
-    if (started) {
-      const second = options.find(
-        ({ binding }) =>
-          binding.length === 2 &&
-          sameChord(binding[0], started) &&
-          binding[1] !== undefined &&
-          matchesChord(event, binding[1], isMac),
-      );
-      if (second) {
-        run(event, second.command);
-        return;
-      }
-    }
+    // A sequence's second key was already taken by handleKeyDownCapture: any other key ends it.
     setPending(null);
 
     const single = options.find(
