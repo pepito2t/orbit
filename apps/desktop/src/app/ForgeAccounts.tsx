@@ -208,7 +208,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                         : t("First sync…"))}
                   </span>
                 </div>
-                <Show when={account.last_error && oneClick(account.kind)}>
+                <Show when={account.reconnect && oneClick(account.kind)}>
                   <button type="button" class={smallButton} onClick={() => open(account.kind)}>
                     {t("Reconnect")}
                   </button>

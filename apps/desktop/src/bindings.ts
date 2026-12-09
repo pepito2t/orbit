@@ -1159,6 +1159,8 @@ export type ForgeAccountView_Deserialize = {
 	avatar?: string | null,
 	last_sync_at?: string | null,
 	last_error?: string | null,
+	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
+	reconnect: boolean,
 };
 
 export type ForgeAccountView_Serialize = {
@@ -1170,6 +1172,8 @@ export type ForgeAccountView_Serialize = {
 	avatar: string | null,
 	last_sync_at: string | null,
 	last_error: string | null,
+	/**  The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed. */
+	reconnect: boolean,
 };
 
 export type ForgeItemView = ForgeItemView_Serialize | ForgeItemView_Deserialize;

@@ -82,6 +82,15 @@ impl Credential {
     pub fn is_oauth(&self) -> bool {
         matches!(self, Credential::OAuth(_))
     }
+
+    /// Granted by a sign-in through Orbit rather than pasted: GitHub prefixes its OAuth app
+    /// tokens with `gho_`, and only a gitlab.com sign-in stores a pair.
+    pub fn signed_in(&self) -> bool {
+        match self {
+            Credential::Token(token) => token.starts_with("gho_"),
+            Credential::OAuth(_) => true,
+        }
+    }
 }
 
 /// Shown as the account's error, so each one says what to do.
@@ -93,7 +102,7 @@ pub(crate) enum TokenError {
     Keychain(#[from] SecretError),
     #[error("Keychain unavailable.")]
     Encode(#[from] serde_json::Error),
-    #[error("GitLab sign-in expired: click \"Reconnect\".")]
+    #[error("Sign-in expired: click \"Reconnect\".")]
     Reconnect,
     #[error("Forge unreachable.")]
     Unreachable,

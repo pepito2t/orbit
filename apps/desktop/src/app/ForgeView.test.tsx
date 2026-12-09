@@ -40,6 +40,7 @@ describe("ForgeView", () => {
             avatar: null,
             last_sync_at: null,
             last_error: null,
+            reconnect: false,
           },
         ];
       }

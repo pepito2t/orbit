@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::error::CommandError;
-use crate::forge::{describe, forge_failure, item_account, kick, pull_client, record, Client};
+use crate::forge::{describe, item_account, kick, pull_client, record, Client, Forge};
 use crate::mail::MailSecrets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -74,9 +74,9 @@ impl From<MergeOptions> for MergeOptionsView {
 
 impl Client {
     async fn merge_options(&self, repo: &str, number: i64) -> Result<MergeOptions, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.merge_options(repo, number).await,
-            Client::GitLab(client) => client.merge_options(repo, number).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.merge_options(repo, number).await,
+            Forge::GitLab(client) => client.merge_options(repo, number).await,
         }
     }
 
@@ -88,13 +88,13 @@ impl Client {
         head: &str,
         delete_branch: bool,
     ) -> Result<Merged, ForgeError> {
-        match self {
-            Client::GitHub(client) => {
+        match &self.forge {
+            Forge::GitHub(client) => {
                 client
                     .merge(repo, number, method, head, delete_branch)
                     .await
             }
-            Client::GitLab(client) => {
+            Forge::GitLab(client) => {
                 client
                     .merge(repo, number, method, head, delete_branch)
                     .await
@@ -109,23 +109,23 @@ impl Client {
         number: i64,
         open: bool,
     ) -> Result<(), ForgeError> {
-        match self {
-            Client::GitHub(client) => client.set_open(repo, number, open).await,
-            Client::GitLab(client) => client.set_open(kind, repo, number, open).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.set_open(repo, number, open).await,
+            Forge::GitLab(client) => client.set_open(kind, repo, number, open).await,
         }
     }
 
     async fn set_draft(&self, repo: &str, number: i64, draft: bool) -> Result<(), ForgeError> {
-        match self {
-            Client::GitHub(client) => client.set_draft(repo, number, draft).await,
-            Client::GitLab(client) => client.set_draft(repo, number, draft).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.set_draft(repo, number, draft).await,
+            Forge::GitLab(client) => client.set_draft(repo, number, draft).await,
         }
     }
 
     async fn rerun_failed(&self, repo: &str, number: i64) -> Result<usize, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.rerun_failed(repo, number).await,
-            Client::GitLab(client) => client.rerun_failed(repo, number).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.rerun_failed(repo, number).await,
+            Forge::GitLab(client) => client.rerun_failed(repo, number).await,
         }
     }
 }
@@ -175,7 +175,7 @@ pub async fn forge_merge_options(
         .merge_options(&known.item.repo, known.item.number)
         .await
         .map(Into::into)
-        .map_err(|error| forge_failure("merge options", &error))
+        .map_err(|error| client.failure("merge options", &error))
 }
 
 /// Merges the head the user saw. `Some`: merged, but the branch could not be deleted (why).
@@ -199,7 +199,7 @@ pub async fn forge_merge(
             delete_branch,
         )
         .await
-        .map_err(|error| forge_failure("merge", &error))?;
+        .map_err(|error| client.failure("merge", &error))?;
     refresh_after(&store, &client, &known).await;
     Ok(merged.branch_error.map(|error| {
         tracing::warn!(%error, "merged, the branch was not deleted");
@@ -227,7 +227,7 @@ pub async fn forge_set_open(
             open,
         )
         .await
-        .map_err(|error| forge_failure("close or reopen", &error))?;
+        .map_err(|error| client.failure("close or reopen", &error))?;
     refresh_after(&store, &client, &known).await;
     Ok(())
 }
@@ -244,7 +244,7 @@ pub async fn forge_set_draft(
     client
         .set_draft(&known.item.repo, known.item.number, draft)
         .await
-        .map_err(|error| forge_failure("draft", &error))?;
+        .map_err(|error| client.failure("draft", &error))?;
     refresh_after(&store, &client, &known).await;
     Ok(())
 }
@@ -261,7 +261,7 @@ pub async fn forge_rerun_ci(
     let restarted = client
         .rerun_failed(&known.item.repo, known.item.number)
         .await
-        .map_err(|error| forge_failure("rerun CI", &error))?;
+        .map_err(|error| client.failure("rerun CI", &error))?;
     if restarted > 0 {
         refresh_after(&store, &client, &known).await;
     }
