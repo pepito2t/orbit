@@ -588,7 +588,8 @@ async fn handle<R: Runtime>(
             let call = PendingCall {
                 id: Uuid::now_v7().to_string(),
                 name: ask.name.clone(),
-                input: orbit_code::clip(&ask.input, MAX_OUTPUT),
+                // The full input: it is what an approval runs.
+                input: ask.input.clone(),
                 target: None,
             };
             let (answer, decided) = oneshot::channel();
