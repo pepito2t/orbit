@@ -22,8 +22,9 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
+import { HomeOverview } from "./HomeOverview";
 import { BlockPreview } from "./ModuleView";
-import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
+import { focusPaneElement, focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { StatusIcon } from "./tasks";
 import { relativeTime, timeGroup } from "./time-groups";
 
@@ -41,7 +42,15 @@ export const HOME_KEYS = [
       return t("Filters");
     },
   },
+  {
+    keys: ["o"],
+    get title() {
+      return t("Show or hide the overview");
+    },
+  },
 ];
+
+const OVERVIEW_KEY = "orbit.home.overview";
 
 const READ_STATES: { value: ReadState; label: string }[] = [
   {
@@ -95,6 +104,14 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   });
   const current = () => items()[selected()];
   const [shown, setShown] = createSignal(false);
+  const [overviewOpen, setOverviewOpen] = createSignal(
+    localStorage.getItem(OVERVIEW_KEY) !== "hidden",
+  );
+  const toggleOverview = () => {
+    const open = !overviewOpen();
+    setOverviewOpen(open);
+    localStorage.setItem(OVERVIEW_KEY, open ? "shown" : "hidden");
+  };
   reportSelection(
     () => props.focused,
     () => {
@@ -173,6 +190,9 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     } else if (event.key === "f") {
       event.preventDefault();
       filters?.querySelector<HTMLElement>("button[aria-pressed='true']")?.focus();
+    } else if (event.key === "o") {
+      event.preventDefault();
+      toggleOverview();
     }
   };
 
@@ -192,6 +212,14 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         class="group/hints relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": shown() }}
       >
+        <HomeOverview
+          paneIndex={props.paneIndex}
+          open={overviewOpen()}
+          onToggle={() => {
+            toggleOverview();
+            focusPaneElement(props.paneIndex);
+          }}
+        />
         <div
           ref={filters}
           role="toolbar"
@@ -284,6 +312,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
               { keys: ["enter"], label: t("preview") },
               { keys: ["e"], label: t("done") },
               { keys: ["f"], label: t("filters") },
+              { keys: ["o"], label: t("overview") },
               { keys: ["mod+z"], label: t("undo") },
             ]}
           />

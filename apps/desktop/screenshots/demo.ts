@@ -151,6 +151,7 @@ const RELEASE_NOTES = addBlock(13, "task", "Write release notes", 60 * 3, {
 addBlock(14, "task", "Refresh landing page screenshots", 60 * 22, {
   status: "todo",
   priority: "low",
+  due: due(-1),
   tags: [TAGS.marketing as Tag],
 });
 addBlock(15, "task", "Review onboarding emails", 60 * 28, {
@@ -806,6 +807,7 @@ const EVENTS: EventView_Serialize[] = [
   }),
   event("pricing", "Pricing workshop", 1, [11, 0], [12, 30], {
     location: "Room 3",
+    meet: "https://meet.example.com/pricing-workshop",
     attendees: guests("Priya Shah", "Daniel Okafor"),
   }),
   event("one-on-one", "1:1 with Priya", 1, [16, 0], [17, 0]),
@@ -1625,7 +1627,7 @@ const BADGE_COUNTS: BadgeCounts = {
   mail: 2,
   event_soon: false,
   invitations: 1,
-  tasks_overdue: 0,
+  tasks_overdue: 1,
   tasks_today: 2,
   forges: 2,
   agent_waiting: false,

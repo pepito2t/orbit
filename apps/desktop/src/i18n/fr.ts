@@ -7,6 +7,7 @@ import { FR_CONNECTIONS } from "./fr-connections";
 import { FR_DRIVE } from "./fr-drive";
 import { FR_FORGE_ACTIONS } from "./fr-forge-actions";
 import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
+import { FR_HOME } from "./fr-home";
 import { FR_MAIL } from "./fr-mail";
 import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
@@ -32,6 +33,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_PROVIDERS,
   ...FR_CONNECTIONS,
   ...FR_GITLAB_SIGN_IN,
+  ...FR_HOME,
   ...FR_CODE,
   ...FR_B,
   ...FR_A,
