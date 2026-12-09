@@ -21,7 +21,7 @@ export { updateState };
 
 let pending: Update | null = null;
 
-/** Release builds whose updater key is set; dev builds never look. */
+/** Release builds only; dev builds never look. */
 async function updatesEnabled(): Promise<boolean> {
   try {
     return (await ipc.appInfo()).updates;
