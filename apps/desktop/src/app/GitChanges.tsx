@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { SkeletonText } from "../ui/Feedback";
 import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
@@ -36,12 +37,15 @@ const LETTER: Record<string, string> = {
 
 const FILES_LABEL = "Changed files";
 
+const FILES_WIDTH = { initial: 320, min: 220, max: 520 };
+
 /** Changed files to stage (whole, or line by line in the diff) and the commit form. */
 export function GitChanges(props: {
   path: string;
   status: Resource<StatusView>;
   onRetry: () => void;
 }): JSX.Element {
+  const [width, setWidth] = createColumnWidth("git-changes", FILES_WIDTH);
   const rows = createMemo<Row[]>(() => {
     const files = ready(props.status)?.files ?? [];
     return [
@@ -138,7 +142,11 @@ export function GitChanges(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list and the diff inside
     <div class="group/hints relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
-      <section class="flex w-80 min-w-0 shrink-0 flex-col border-r border-border">
+      <section
+        style={{ width: `${width()}px` }}
+        class="relative flex min-w-0 shrink-0 flex-col border-r border-border"
+      >
+        <ResizeHandle width={width()} onChange={setWidth} {...FILES_WIDTH} />
         <div class="min-h-0 flex-1">
           <List
             items={rows()}

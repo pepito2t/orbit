@@ -309,6 +309,7 @@ export const PART3: Readonly<Record<string, string>> = {
   "Pull requests & issues": "Pull requests et issues",
   Inbox: "Boîte de réception",
   "Hide the sidebar": "Masquer la barre latérale",
+  "Resize the column": "Redimensionner la colonne",
   "Show the sidebar": "Afficher la barre latérale",
   "Link GitHub or GitLab for your PRs and issues, or add a Git repo.":
     "Lie GitHub ou GitLab pour tes PR et issues, ou ajoute un dépôt Git.",
