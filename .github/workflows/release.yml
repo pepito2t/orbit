@@ -49,12 +49,20 @@ jobs:
             exit 1
           fi
       # A wrong value only shows when a user signs in, so check the shape before building.
-      - name: GitHub and GitLab client IDs look like ones
+      - name: GitHub, GitLab and Google clients look like ones
         shell: bash
         env:
           ORBIT_GITHUB_CLIENT_ID: ${{ secrets.ORBIT_GITHUB_CLIENT_ID }}
           ORBIT_GITLAB_CLIENT_ID: ${{ secrets.ORBIT_GITLAB_CLIENT_ID }}
+          ORBIT_GOOGLE_CLIENT_ID: ${{ secrets.ORBIT_GOOGLE_CLIENT_ID }}
+          ORBIT_GOOGLE_CLIENT_SECRET: ${{ secrets.ORBIT_GOOGLE_CLIENT_SECRET }}
         run: |
+          for name in ORBIT_GOOGLE_CLIENT_ID ORBIT_GOOGLE_CLIENT_SECRET; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name is not set: Google accounts would not connect (docs/GOOGLE.md)"
+              exit 1
+            fi
+          done
           if [[ ! "$ORBIT_GITHUB_CLIENT_ID" =~ ^(Ov23[A-Za-z0-9]{16}|[0-9a-f]{20})$ ]]; then
             echo "::error::ORBIT_GITHUB_CLIENT_ID is not an OAuth App client ID (Ov23…): set it again (docs/RELEASING.md)"
             exit 1
