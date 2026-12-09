@@ -205,7 +205,7 @@ export const commands = {
 	 *  Any CalDAV server (Fastmail, Nextcloud, Infomaniak…): its address, a login and a password.
 	 *  Joins the account with the same address if there is one.
 	 */
-	connectCaldav: (server: string, username: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_caldav", { server, username, password }, options),
+	connectCaldav: (server: string, email: string, username: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_caldav", { server, email, username, password }, options),
 	currentUser: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize | null>("current_user", undefined, options),
 	/**  Whether a GitHub OAuth App client ID is known (built in, or entered once). */
 	githubClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("github_client_configured", undefined, options),
@@ -900,8 +900,13 @@ export type DocRender_Deserialize = {
 	stale: boolean,
 	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
 	file_edit?: string | null,
-	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	/**
+	 *  The version this device last wrote the file from, as `LoroDoc.frontiers()` gives it
+	 *  (JSON).
+	 */
 	file_frontiers?: string | null,
+	/**  The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read. */
+	file_version?: string | null,
 	version: number | null,
 };
 
@@ -915,8 +920,13 @@ export type DocRender_Serialize = {
 	stale: boolean,
 	/**  The doc's file, edited elsewhere, to merge into the snapshot. */
 	file_edit: string | null,
-	/**  The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON). */
+	/**
+	 *  The version this device last wrote the file from, as `LoroDoc.frontiers()` gives it
+	 *  (JSON).
+	 */
 	file_frontiers: string | null,
+	/**  The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read. */
+	file_version: string | null,
 	version: number | null,
 };
 
