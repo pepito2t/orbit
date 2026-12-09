@@ -203,6 +203,12 @@ export function App(): JSX.Element {
     return block ? moduleForKind(block.kind) : "home";
   };
 
+  /** Home is a dashboard that takes the whole width; asked of the route, since a loading block also falls back to "home". */
+  const onHome = () => {
+    const route = activeRoute();
+    return route?.type === "module" && route.module === "home";
+  };
+
   const activeWebApp = () => {
     const route = activeRoute();
     return route?.type === "web" ? route.id : undefined;
@@ -214,7 +220,7 @@ export function App(): JSX.Element {
       <div class="flex min-h-0 flex-1">
         <Rail activeModule={activeModule()} activeWebApp={activeWebApp()} />
         <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
-          <Show when={sidebarOpen() && activeModule()}>
+          <Show when={sidebarOpen() && !onHome() && activeModule()}>
             {(module) => <Sidebar module={module()} />}
           </Show>
           <main class="flex min-w-0 flex-1 bg-bg airy:bg-transparent airy:p-2">

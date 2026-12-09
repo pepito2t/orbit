@@ -91,22 +91,18 @@ const SHOTS: Shot[] = [
     portfolio: "home",
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(
-        page.getByRole("region", { name: "At a glance" }).getByText("New conversation"),
-      );
+      await visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
     },
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
-    // Home in a narrow pane: the overview's cards stack in one column.
+    // Home in a narrow pane: the cards reflow to the columns the pane has room for.
     name: "home-narrow",
     route: { type: "module", module: "home" },
     split: { type: "module", module: "tasks" },
     full: false,
     prepare: async (page) => {
-      await visible(
-        page.getByRole("region", { name: "At a glance" }).getByText("Pricing workshop"),
-      );
+      await visible(page.getByRole("region", { name: "Today" }).getByText("Pricing workshop"));
       await visible(page.getByText("Fix sync conflict on rename"));
     },
     crops: [

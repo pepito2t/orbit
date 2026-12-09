@@ -1,14 +1,9 @@
-/** French texts for the overview at the top of Home. */
+/** French texts for the Home dashboard. */
 export const FR_HOME: Readonly<Record<string, string>> = {
-  "At a glance": "En un coup d'œil",
   "Good morning": "Bonjour",
   "Good afternoon": "Bon après-midi",
   "Good evening": "Bonsoir",
   "Connect mail and calendar…": "Connecter mail et calendrier…",
-  "Hide overview": "Masquer l'aperçu",
-  "Show overview": "Afficher l'aperçu",
-  "Show or hide the overview": "Afficher ou masquer l'aperçu",
-  overview: "aperçu",
   "Inbox zero": "Boîte vide",
   "Nothing else today": "Plus rien aujourd'hui",
   "Tomorrow morning": "Demain matin",
@@ -16,4 +11,17 @@ export const FR_HOME: Readonly<Record<string, string>> = {
   "1 more this week": "1 autre cette semaine",
   "{count} more this week": "{count} autres cette semaine",
   "Nothing due today": "Rien à rendre aujourd'hui",
+  "(No title)": "(Sans titre)",
+  Activity: "Activité",
+  "Recent docs": "Docs récents",
+  Width: "Largeur",
+  "1 column": "1 colonne",
+  "2 columns": "2 colonnes",
+  "3 columns": "3 colonnes",
+  "Move up": "Monter",
+  "Move down": "Descendre",
+  "{card} options": "Options de {card}",
+  "Add card": "Ajouter une carte",
+  "Every card is shown.": "Toutes les cartes sont affichées.",
+  "Reset layout": "Réinitialiser la disposition",
 };

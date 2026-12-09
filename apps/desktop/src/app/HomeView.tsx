@@ -22,9 +22,9 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
-import { HomeOverview } from "./HomeOverview";
+import { HomeDashboard } from "./HomeDashboard";
 import { BlockPreview } from "./ModuleView";
-import { focusPaneElement, focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
+import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { StatusIcon } from "./tasks";
 import { relativeTime, timeGroup } from "./time-groups";
 
@@ -42,15 +42,7 @@ export const HOME_KEYS = [
       return t("Filters");
     },
   },
-  {
-    keys: ["o"],
-    get title() {
-      return t("Show or hide the overview");
-    },
-  },
 ];
-
-const OVERVIEW_KEY = "orbit.home.overview";
 
 const READ_STATES: { value: ReadState; label: string }[] = [
   {
@@ -104,14 +96,6 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   });
   const current = () => items()[selected()];
   const [shown, setShown] = createSignal(false);
-  const [overviewOpen, setOverviewOpen] = createSignal(
-    localStorage.getItem(OVERVIEW_KEY) !== "hidden",
-  );
-  const toggleOverview = () => {
-    const open = !overviewOpen();
-    setOverviewOpen(open);
-    localStorage.setItem(OVERVIEW_KEY, open ? "shown" : "hidden");
-  };
   reportSelection(
     () => props.focused,
     () => {
@@ -181,6 +165,8 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
       return;
     }
+    // The feed keeps focus wherever its card sits: bring it on screen before acting on it.
+    event.target.scrollIntoView?.({ block: "nearest" });
     if (event.key === "e") {
       const item = current();
       if (item) {
@@ -190,9 +176,6 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     } else if (event.key === "f") {
       event.preventDefault();
       filters?.querySelector<HTMLElement>("button[aria-pressed='true']")?.focus();
-    } else if (event.key === "o") {
-      event.preventDefault();
-      toggleOverview();
     }
   };
 
@@ -206,118 +189,113 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       class="flex h-full min-h-0"
       onKeyDown={(event) => closeOnEscape(event, shown(), () => setShown(false))}
     >
-      <section
-        aria-label={t("Home")}
-        onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-72 flex-1 flex-col"
-        classList={{ "border-r border-border": shown() }}
-      >
-        <HomeOverview
-          paneIndex={props.paneIndex}
-          open={overviewOpen()}
-          onToggle={() => {
-            toggleOverview();
-            focusPaneElement(props.paneIndex);
-          }}
-        />
-        <div
-          ref={filters}
-          role="toolbar"
-          aria-label={t("Filters")}
-          class="flex items-center gap-1 overflow-x-auto border-b border-border px-3 py-2"
-        >
-          <For each={READ_STATES}>
-            {(state) => (
-              <button
-                type="button"
-                aria-pressed={readState() === state.value}
-                onClick={() => setReadState(state.value)}
-                class={chip}
-              >
-                {state.label}
-              </button>
-            )}
-          </For>
-          <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
-          <For each={KIND_FILTERS}>
-            {(kind) => (
-              <button
-                type="button"
-                aria-pressed={kinds().includes(kind)}
-                onClick={() => toggleKind(kind)}
-                class={chip}
-              >
-                {t(SHORT_LABELS[kind] ?? KIND_META[kind].label)}
-              </button>
-            )}
-          </For>
-        </div>
-        <div class="min-h-0 flex-1">
-          <List
-            items={items()}
-            {...loadState(feed, refetchFeed)}
-            label={t("Home")}
-            selectedIndex={selected()}
-            onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
-            onRowClick={() => setShown(true)}
-            onOpen={(index, inNewPane) => {
-              const item = items()[index];
-              if (!item) return;
-              if (inNewPane || shown())
-                openBlock(item.summary.block.id, inNewPane, props.paneIndex);
-              else setShown(true);
-            }}
-            sectionOf={(item) => timeGroup(new Date(item.summary.block.updated_at))}
-            empty={
-              <Show when={feed.state === "ready"}>
-                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <p>{t("All caught up. Nothing new here.")}</p>
-                  <p class="flex items-center gap-1">
-                    <KeyPill keys={["c"]} label={t("to create")} />
-                  </p>
-                </div>
-              </Show>
-            }
-            renderRow={(item) => (
-              <div class="flex w-full min-w-0 items-center gap-2.5">
-                <Show
-                  when={item.unread}
-                  fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}
-                >
-                  <span
-                    role="img"
-                    aria-label={t("Unread")}
-                    class="size-1.5 shrink-0 rounded-full bg-accent"
-                  />
-                </Show>
-                <Show
-                  when={item.summary.block.kind === "task"}
-                  fallback={<BlockIcon kind={item.summary.block.kind} />}
-                >
-                  <StatusIcon status={item.summary.status} />
-                </Show>
-                <span class="truncate" classList={{ "font-medium": item.unread }}>
-                  {displayTitle(item.summary.block)}
-                </span>
-                <span class="ml-auto shrink-0 text-xs text-muted">
-                  {relativeTime(new Date(item.summary.block.updated_at))}
-                </span>
-              </div>
-            )}
-          />
-        </div>
-        <Show when={items().length > 0}>
-          <KeyHints
-            hints={[
-              { keys: ["enter"], label: t("preview") },
-              { keys: ["e"], label: t("done") },
-              { keys: ["f"], label: t("filters") },
-              { keys: ["o"], label: t("overview") },
-              { keys: ["mod+z"], label: t("undo") },
-            ]}
-          />
-        </Show>
-      </section>
+      <HomeDashboard
+        paneIndex={props.paneIndex}
+        activity={
+          <section
+            aria-label={t("Home")}
+            onKeyDown={onKeyDown}
+            class="relative flex min-h-0 flex-1 flex-col"
+          >
+            <div
+              ref={filters}
+              role="toolbar"
+              aria-label={t("Filters")}
+              class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 pb-2.5"
+            >
+              <For each={READ_STATES}>
+                {(state) => (
+                  <button
+                    type="button"
+                    aria-pressed={readState() === state.value}
+                    onClick={() => setReadState(state.value)}
+                    class={chip}
+                  >
+                    {state.label}
+                  </button>
+                )}
+              </For>
+              <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+              <For each={KIND_FILTERS}>
+                {(kind) => (
+                  <button
+                    type="button"
+                    aria-pressed={kinds().includes(kind)}
+                    onClick={() => toggleKind(kind)}
+                    class={chip}
+                  >
+                    {t(SHORT_LABELS[kind] ?? KIND_META[kind].label)}
+                  </button>
+                )}
+              </For>
+            </div>
+            <div class="min-h-0 flex-1">
+              <List
+                items={items()}
+                {...loadState(feed, refetchFeed)}
+                label={t("Home")}
+                selectedIndex={selected()}
+                onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
+                onRowClick={() => setShown(true)}
+                onOpen={(index, inNewPane) => {
+                  const item = items()[index];
+                  if (!item) return;
+                  if (inNewPane || shown())
+                    openBlock(item.summary.block.id, inNewPane, props.paneIndex);
+                  else setShown(true);
+                }}
+                sectionOf={(item) => timeGroup(new Date(item.summary.block.updated_at))}
+                empty={
+                  <Show when={feed.state === "ready"}>
+                    <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                      <p>{t("All caught up. Nothing new here.")}</p>
+                      <p class="flex items-center gap-1">
+                        <KeyPill keys={["c"]} label={t("to create")} />
+                      </p>
+                    </div>
+                  </Show>
+                }
+                renderRow={(item) => (
+                  <div class="flex w-full min-w-0 items-center gap-2.5">
+                    <Show
+                      when={item.unread}
+                      fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}
+                    >
+                      <span
+                        role="img"
+                        aria-label={t("Unread")}
+                        class="size-1.5 shrink-0 rounded-full bg-accent"
+                      />
+                    </Show>
+                    <Show
+                      when={item.summary.block.kind === "task"}
+                      fallback={<BlockIcon kind={item.summary.block.kind} />}
+                    >
+                      <StatusIcon status={item.summary.status} />
+                    </Show>
+                    <span class="truncate" classList={{ "font-medium": item.unread }}>
+                      {displayTitle(item.summary.block)}
+                    </span>
+                    <span class="ml-auto shrink-0 text-xs text-muted">
+                      {relativeTime(new Date(item.summary.block.updated_at))}
+                    </span>
+                  </div>
+                )}
+              />
+            </div>
+            <Show when={items().length > 0}>
+              <KeyHints
+                hints={[
+                  { keys: ["enter"], label: t("preview") },
+                  { keys: ["e"], label: t("done") },
+                  { keys: ["f"], label: t("filters") },
+                  { keys: ["mod+z"], label: t("undo") },
+                ]}
+              />
+            </Show>
+          </section>
+        }
+      />
       <Show when={shown() && current()}>
         {(item) => (
           <DetailPane

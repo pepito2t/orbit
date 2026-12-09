@@ -122,6 +122,8 @@ describe("App keyboard journey", () => {
 
     const home = await screen.findByRole("listbox", { name: "Home" });
     await waitFor(() => expect(document.activeElement).toBe(home));
+    const sidebar = () => screen.queryByRole("complementary", { name: /^Sidebar/ });
+    expect(sidebar()).toBeNull();
 
     press({ key: "j", code: "KeyJ" });
     expect(home.querySelector('[aria-selected="true"]')?.textContent).toContain(
@@ -133,6 +135,7 @@ describe("App keyboard journey", () => {
     press({ key: "Enter", code: "Enter" });
     const title = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
     await waitFor(() => expect(document.activeElement).toBe(title));
+    expect(sidebar()).not.toBeNull();
 
     press({ key: "“", code: "BracketLeft", altKey: true });
     await waitFor(() =>
