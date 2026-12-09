@@ -416,3 +416,50 @@ async fn notes_folder_docs_are_orbit_docs_and_sync_as_blocks() {
         "/Moved/Orbit"
     );
 }
+
+#[tokio::test]
+async fn a_file_edit_is_taken_only_while_orbit_has_not_written_the_file_since() {
+    let store = Store::in_memory().await.unwrap();
+    let notes = Vault {
+        id: Uuid::now_v7(),
+        path: "/Orbit".into(),
+        name: "orbit/notes".into(),
+        notes: true,
+    };
+    store.vaults().insert(&notes).await.unwrap();
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    let saved = content(&doc, "Plan", Some(vec![1]));
+    store.docs().save(&saved, &[]).await.unwrap();
+    let file = |modified_ms| VaultFile {
+        block_id: doc.id,
+        vault_id: notes.id,
+        rel_path: "Plan.md".into(),
+        modified_ms,
+    };
+    store.vaults().upsert_file(&file(1)).await.unwrap();
+
+    // The scan read the file at time 2, but an editor save wrote it at time 3 meanwhile.
+    store.vaults().upsert_file(&file(3)).await.unwrap();
+    let edit = Some(("Plan two", Some("4@1")));
+    assert!(!store
+        .docs()
+        .take_file(&file(2), 1, edit, None)
+        .await
+        .unwrap());
+    let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
+    assert_eq!((state.file_edit, state.file_version), (None, None));
+    let recorded = store.vaults().file_of_block(doc.id).await.unwrap().unwrap();
+    assert_eq!(recorded.modified_ms, 3);
+
+    // Nothing written since: the edit and the file's new time are taken together.
+    assert!(store
+        .docs()
+        .take_file(&file(4), 3, edit, None)
+        .await
+        .unwrap());
+    let state = store.docs().render_state(doc.id).await.unwrap().unwrap();
+    assert_eq!(state.file_edit.as_deref(), Some("Plan two"));
+    assert_eq!(state.file_version.as_deref(), Some("4@1"));
+    let recorded = store.vaults().file_of_block(doc.id).await.unwrap().unwrap();
+    assert_eq!(recorded.modified_ms, 4);
+}

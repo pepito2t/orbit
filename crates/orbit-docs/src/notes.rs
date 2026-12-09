@@ -10,6 +10,8 @@ use orbit_core::Uuid;
 use crate::files::{modified_ms, write_atomic};
 
 pub const NOTE_ID_KEY: &str = "orbit-id";
+/// The doc version the file was written from (ADR 0026).
+pub const NOTE_VERSION_KEY: &str = "orbit-version";
 const MAX_NAME_CHARS: usize = 120;
 
 /// `(front matter, body)`. The front matter runs from a first line `---` to the next `---` or
@@ -39,21 +41,31 @@ pub fn split_front_matter(text: &str) -> (&str, &str) {
     ("", text)
 }
 
-/// The block id a note's front matter carries, if any.
-pub fn note_id(front_matter: &str) -> Option<Uuid> {
+fn value_of<'a>(front_matter: &'a str, key: &str) -> Option<&'a str> {
     front_matter.lines().find_map(|line| {
-        let value = line
-            .strip_prefix(NOTE_ID_KEY)?
-            .trim_start()
-            .strip_prefix(':')?;
-        Uuid::parse_str(value.trim().trim_matches(['"', '\''])).ok()
+        let value = line.strip_prefix(key)?.trim_start().strip_prefix(':')?;
+        Some(value.trim().trim_matches(['"', '\'']))
     })
 }
 
-/// The whole file: the front matter with `orbit-id` set to `id` (other keys kept verbatim),
-/// a blank line, then the body.
-pub fn note_text(front_matter: &str, id: Uuid, body: &str) -> String {
-    let id_line = format!("{NOTE_ID_KEY}: {id}\n");
+/// The block id a note's front matter carries, if any.
+pub fn note_id(front_matter: &str) -> Option<Uuid> {
+    Uuid::parse_str(value_of(front_matter, NOTE_ID_KEY)?).ok()
+}
+
+/// The doc version a note's front matter carries (`counter@peer` ids), if any.
+pub fn note_version(front_matter: &str) -> Option<&str> {
+    value_of(front_matter, NOTE_VERSION_KEY).filter(|version| !version.is_empty())
+}
+
+/// The whole file: the front matter with `orbit-id` set to `id` and `orbit-version` to
+/// `version` (none for a body that is not a CRDT version), other keys kept verbatim, a blank
+/// line, then the body.
+pub fn note_text(front_matter: &str, id: Uuid, version: Option<&str>, body: &str) -> String {
+    let mut own_lines = format!("{NOTE_ID_KEY}: {id}\n");
+    if let Some(version) = version {
+        own_lines.push_str(&format!("{NOTE_VERSION_KEY}: {version}\n"));
+    }
     let (_, inner) = front_matter.split_once('\n').unwrap_or(("", ""));
     let mut kept = String::new();
     let mut closing = "---\n";
@@ -63,11 +75,11 @@ pub fn note_text(front_matter: &str, id: Uuid, body: &str) -> String {
             closing = if trimmed == "..." { "...\n" } else { "---\n" };
             break;
         }
-        if !trimmed.starts_with(NOTE_ID_KEY) {
+        if !trimmed.starts_with(NOTE_ID_KEY) && !trimmed.starts_with(NOTE_VERSION_KEY) {
             kept.push_str(line);
         }
     }
-    format!("---\n{id_line}{kept}{closing}\n{body}")
+    format!("---\n{own_lines}{kept}{closing}\n{body}")
 }
 
 /// A title as a file name: no path or reserved characters, never empty nor hidden.
@@ -113,7 +125,7 @@ fn candidates(title: &str) -> impl Iterator<Item = String> {
 /// then reads it back. A file already carrying this block id is kept as is and returned, so
 /// running this again after a crash never makes a second copy.
 pub fn write_new_note(folder: &Path, title: &str, id: Uuid, body: &str) -> io::Result<WrittenNote> {
-    let text = note_text("", id, body);
+    let text = note_text("", id, None, body);
     for rel_path in candidates(title) {
         let path = folder.join(&rel_path);
         match fs::read_to_string(&path) {
@@ -188,7 +200,7 @@ mod tests {
         assert_eq!(body, "# Body\n");
         assert_eq!(note_id(front), Some(id));
         assert_eq!(
-            note_text(front, id, body),
+            note_text(front, id, None, body),
             format!("---\n{NOTE_ID_KEY}: {id}\ntags: [a]\n---\n\n# Body\n")
         );
         assert_eq!(
@@ -203,11 +215,32 @@ mod tests {
     #[test]
     fn another_id_is_replaced_and_a_missing_one_added() {
         let (old, new) = (Uuid::now_v7(), Uuid::now_v7());
-        let text = note_text(&format!("---\n{NOTE_ID_KEY}: {old}\n---\n"), new, "x");
+        let text = note_text(&format!("---\n{NOTE_ID_KEY}: {old}\n---\n"), new, None, "x");
         assert_eq!(note_id(split_front_matter(&text).0), Some(new));
         assert_eq!(
-            note_text("", new, "x"),
+            note_text("", new, None, "x"),
             format!("---\n{NOTE_ID_KEY}: {new}\n---\n\nx")
+        );
+    }
+
+    #[test]
+    fn the_version_line_follows_the_body() {
+        let id = Uuid::now_v7();
+        let text = note_text("---\ntags: [a]\n---\n", id, Some("4@12,7@3"), "x");
+        assert_eq!(
+            text,
+            format!("---\n{NOTE_ID_KEY}: {id}\n{NOTE_VERSION_KEY}: 4@12,7@3\ntags: [a]\n---\n\nx")
+        );
+        let front = split_front_matter(&text).0;
+        assert_eq!(note_version(front), Some("4@12,7@3"));
+        assert_eq!(
+            note_version(&format!("---\n{NOTE_VERSION_KEY}: \"4@12\"\n---\n")),
+            Some("4@12")
+        );
+        // A body that is no CRDT version drops the line.
+        assert_eq!(
+            note_version(split_front_matter(&note_text(front, id, None, "y")).0),
+            None
         );
     }
 

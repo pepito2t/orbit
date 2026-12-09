@@ -252,11 +252,7 @@ pub(crate) async fn write_doc(
         }
         None => {
             // Same guard for Orbit docs: an MCP write since this editor loaded wins over it.
-            let stored = store
-                .docs()
-                .get(id)
-                .await?
-                .map(|c| to_millis(c.updated_at));
+            let stored = store.docs().get(id).await?.map(|c| to_millis(c.updated_at));
             // A body this editor never saw (Claude appended to a doc never saved here) is newer.
             match (stored, expected_modified_ms) {
                 (Some(stored), Some(expected)) if stored as f64 == expected => {}
@@ -311,8 +307,11 @@ pub struct DocRender {
     pub stale: bool,
     /// The doc's file, edited elsewhere, to merge into the snapshot.
     pub file_edit: Option<String>,
-    /// The version the file was written from, as `LoroDoc.frontiers()` gives it (JSON).
+    /// The version this device last wrote the file from, as `LoroDoc.frontiers()` gives it
+    /// (JSON).
     pub file_frontiers: Option<String>,
+    /// The file's `orbit-version` line (`counter@peer,…`) when `file_edit` was read.
+    pub file_version: Option<String>,
     #[specta(type = f64)]
     pub version: i64,
 }
@@ -338,6 +337,7 @@ pub async fn docs_to_render(
             stale: doc.stale,
             file_edit: doc.file_edit,
             file_frontiers: doc.file_frontiers,
+            file_version: doc.file_version,
             version: doc.updated_at,
         })
         .collect())
@@ -447,7 +447,12 @@ pub async fn keep_orbit_version(
     id: Uuid,
 ) -> Result<(), CommandError> {
     store.docs().set_file_edit(id, None).await?;
-    crate::notes::write_doc_file(&store, id, crate::doc_files::files_root(&app).ok().as_deref()).await?;
+    crate::notes::write_doc_file(
+        &store,
+        id,
+        crate::doc_files::files_root(&app).ok().as_deref(),
+    )
+    .await?;
     mark_seen(&store).await;
     Ok(())
 }

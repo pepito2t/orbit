@@ -11,10 +11,10 @@ use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
     copy_linked_attachments, free_note_name, is_evicted, looks_unavailable, modified_ms,
-    note_file_name, note_id, note_text, scan_markdown_files, split_front_matter, write_atomic,
-    write_new_note, ScannedFile,
+    note_file_name, note_id, note_text, note_version, scan_markdown_files, split_front_matter,
+    write_atomic, write_new_note, ScannedFile,
 };
-use orbit_store::sync::frontiers_of;
+use orbit_store::sync::{frontiers_of, note_version_of};
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -153,6 +153,7 @@ pub(crate) async fn write_doc_file(
     let (snapshot, body) = state
         .map(|state| (state.snapshot, state.markdown))
         .unwrap_or_default();
+    let version = snapshot.as_deref().map(note_version_of).transpose()?;
     match store.vaults().file_of_block(id).await? {
         Some(file) if file.vault_id != notes.id => return Ok(()),
         Some(mut file) => {
@@ -163,10 +164,13 @@ pub(crate) async fn write_doc_file(
                     return Ok::<_, std::io::Error>(None);
                 }
                 let current = std::fs::read_to_string(&path)?;
-                let text = note_text(split_front_matter(&current).0, id, &markdown);
-                if text == current {
+                let front = split_front_matter(&current).0;
+                // Only the version line would change: the file is left as it is, so files
+                // written before that line existed are not all rewritten at once.
+                if note_text(front, id, note_version(front), &markdown) == current {
                     return Ok(Some(file));
                 }
+                let text = note_text(front, id, version.as_deref(), &markdown);
                 file.modified_ms = write_atomic(&path, &text)?;
                 Ok(Some(file))
             })
@@ -358,19 +362,29 @@ async fn id_is_free(store: &Store, id: Uuid) -> anyhow::Result<bool> {
     })
 }
 
+/// A file the scan found new or changed, as read.
+struct ChangedNote {
+    file: ScannedFile,
+    /// Its `orbit-id`.
+    id: Option<Uuid>,
+    body: String,
+    /// Its `orbit-version`, while sync is on.
+    version: Option<String>,
+}
+
 /// New files that take the block their `orbit-id` names, by path: the id of a file that
 /// vanished in this pass (a move), of a doc not bound to a file, or of no block here. Among
 /// new files with the same id, the shortest path wins; the others (a Finder copy) are new docs.
 async fn claimed_ids(
     store: &Store,
-    changed: &[(ScannedFile, Option<Uuid>, String)],
+    changed: &[ChangedNote],
     known: &HashMap<String, VaultFile>,
     removed: &[&VaultFile],
 ) -> anyhow::Result<HashMap<String, Uuid>> {
     let mut new: Vec<(&str, Uuid)> = changed
         .iter()
-        .filter(|(file, _, _)| !known.contains_key(&file.rel_path))
-        .filter_map(|(file, id, _)| Some((file.rel_path.as_str(), (*id)?)))
+        .filter(|note| !known.contains_key(&note.file.rel_path))
+        .filter_map(|note| Some((note.file.rel_path.as_str(), note.id?)))
         .collect();
     new.sort_by_key(|(path, _)| (path.len(), *path));
     let mut claimed: HashMap<String, Uuid> = HashMap::new();
@@ -385,32 +399,45 @@ async fn claimed_ids(
     Ok(claimed)
 }
 
-/// What a file's body means for its doc. The snapshot is never dropped: an edit made to the
-/// file elsewhere waits as `file_edit` until the renderer merges it into the CRDT.
-async fn take_body(store: &Store, id: Uuid, body: String, links: Vec<Link>) -> anyhow::Result<()> {
-    match store.docs().render_state(id).await? {
+/// Takes a file's body for its doc. The snapshot is never dropped: an edit made to the file
+/// elsewhere waits as `file_edit` until the renderer merges it into the CRDT. `read_from`: the
+/// file's time Orbit had recorded when the scan read it; a file Orbit wrote since is left to
+/// the next scan.
+async fn take_body(
+    store: &Store,
+    file: &VaultFile,
+    read_from: i64,
+    body: &str,
+    version: Option<&str>,
+    links: &[Link],
+) -> anyhow::Result<()> {
+    let docs = store.docs();
+    let taken = match docs.render_state(file.block_id).await? {
         Some(state) if state.snapshot.is_some() => {
             let same = body.trim_end() == state.markdown.trim_end();
-            let edit = (!same).then_some(body.as_str());
-            if state.file_edit.as_deref() != edit {
-                store.docs().set_file_edit(id, edit).await?;
-            }
+            let edit = (!same).then_some((body, version));
+            docs.take_file(file, read_from, edit, None).await?
+        }
+        Some(state) if state.markdown == body => {
+            let edit = state.file_edit.as_deref().map(|edit| (edit, None));
+            docs.take_file(file, read_from, edit, None).await?
         }
         // Markdown only (new, or written by Claude): the file's text is the newest. It is also
         // kept as the file edit, so the file stays as it is until the renderer took it whole.
-        state => {
-            if state.is_some_and(|state| state.markdown == body) {
-                return Ok(());
-            }
+        _ => {
             let content = DocContent {
-                block_id: id,
+                block_id: file.block_id,
                 snapshot: None,
-                markdown: body.clone(),
+                markdown: body.to_owned(),
                 updated_at: OffsetDateTime::now_utc(),
             };
-            store.docs().save(&content, &links).await?;
-            store.docs().set_file_edit(id, Some(&body)).await?;
+            let edit = Some((body, None));
+            docs.take_file(file, read_from, edit, Some((&content, links)))
+                .await?
         }
+    };
+    if !taken {
+        tracing::debug!(doc = %file.block_id, "note written meanwhile: read again next scan");
     }
     Ok(())
 }
@@ -454,11 +481,20 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
             return Ok(set_available(vault.id, false));
         }
     };
-    let changed: Vec<(ScannedFile, Option<Uuid>, String)> = changed
+    // Without sync, other devices' versions never arrive here: the line cannot be used.
+    let use_versions = crate::sync::is_configured(store).await;
+    let changed: Vec<ChangedNote> = changed
         .into_iter()
         .map(|(file, text)| {
             let (front, body) = split_front_matter(&text);
-            (file, note_id(front), body.to_owned())
+            ChangedNote {
+                file,
+                id: note_id(front),
+                body: body.to_owned(),
+                version: note_version(front)
+                    .filter(|_| use_versions)
+                    .map(str::to_owned),
+            }
         })
         .collect();
 
@@ -471,9 +507,9 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
     let ids = claimed_ids(store, &changed, &known, &removed).await?;
     let added: Vec<(&str, &str)> = changed
         .iter()
-        .filter(|(file, _, _)| !known.contains_key(&file.rel_path))
-        .filter(|(file, _, _)| !ids.contains_key(&file.rel_path))
-        .map(|(file, _, text)| (file.rel_path.as_str(), text.as_str()))
+        .filter(|note| !known.contains_key(&note.file.rel_path))
+        .filter(|note| !ids.contains_key(&note.file.rel_path))
+        .map(|note| (note.file.rel_path.as_str(), note.body.as_str()))
         .collect();
     let unclaimed: Vec<&VaultFile> = removed
         .iter()
@@ -510,7 +546,13 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
     let removed_ids: HashSet<Uuid> = removed.iter().map(|file| file.block_id).collect();
 
     let mut bodies = Vec::with_capacity(changed.len());
-    for (scanned_file, _, body) in changed {
+    for ChangedNote {
+        file: scanned_file,
+        body,
+        version,
+        ..
+    } in changed
+    {
         let modified = time_from_ms(scanned_file.modified_ms);
         let title = stem_of(&scanned_file.rel_path);
         let block_id = if let Some(file) = known.get(&scanned_file.rel_path) {
@@ -545,24 +587,29 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
             store.blocks().insert(&block).await?;
             block.id
         };
-        store
-            .vaults()
-            .upsert_file(&VaultFile {
-                block_id,
-                vault_id: vault.id,
-                rel_path: scanned_file.rel_path,
-                modified_ms: scanned_file.modified_ms,
-            })
-            .await?;
-        bodies.push((block_id, body));
+        let file = VaultFile {
+            block_id,
+            vault_id: vault.id,
+            rel_path: scanned_file.rel_path,
+            modified_ms: scanned_file.modified_ms,
+        };
+        // A known file's new time is saved with its body (`take_body`), never before.
+        let read_from = match known.get(&file.rel_path) {
+            Some(known) => known.modified_ms,
+            None => {
+                store.vaults().upsert_file(&file).await?;
+                file.modified_ms
+            }
+        };
+        bodies.push((file, read_from, body, version));
         anything = true;
     }
 
     let stems = stems_of(&store.vaults().files(vault.id).await?);
     let now = OffsetDateTime::now_utc();
-    for (block_id, body) in bodies {
-        let links = resolve_links(block_id, &body, &stems, now);
-        take_body(store, block_id, body, links).await?;
+    for (file, read_from, body, version) in bodies {
+        let links = resolve_links(file.block_id, &body, &stems, now);
+        take_body(store, &file, read_from, &body, version.as_deref(), &links).await?;
     }
     if came_back {
         // Saved in Orbit while the folder was away: those files catch up now.
@@ -834,6 +881,7 @@ mod tests {
             frontiers_of(&fixture("base.loro")).unwrap(),
             r#"[{"counter":3,"peer":"1"}]"#
         );
+        assert_eq!(note_version_of(&fixture("base.loro")).unwrap(), "3@1");
     }
 
     #[test]
@@ -983,7 +1031,7 @@ mod tests {
             Some(frontiers_of(&fixture("doc-a.loro")).unwrap())
         );
 
-        // Something else merged too: the file is rewritten, its front matter kept.
+        // Something else merged too: the file is rewritten with its version, its keys kept.
         store_render(
             &store,
             plan,
@@ -997,14 +1045,52 @@ mod tests {
         )
         .await
         .unwrap();
+        let version = note_version_of(&fixture("doc-b.loro")).unwrap();
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
-            format!("---\norbit-id: {plan}\ntags: [x]\n---\n\nLe Plan de lancement")
+            format!(
+                "---\norbit-id: {plan}\norbit-version: {version}\ntags: [x]\n---\n\nLe Plan de lancement"
+            )
         );
         assert!(
             !sync_notes_folder(&store, &notes).await.unwrap(),
             "our write is no news"
         );
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn an_edited_file_hands_its_version_to_the_renderer_when_sync_is_on() {
+        let root = temp_dir("version");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        write_all(&store, None).await.unwrap();
+        let path = PathBuf::from(&notes.path).join("Plan.md");
+        let file = |body: &str| format!("---\norbit-id: {plan}\norbit-version: 3@1\n---\n\n{body}");
+        let taken = |store: Store| async move {
+            let state = store.docs().render_state(plan).await.unwrap().unwrap();
+            (state.file_edit, state.file_version)
+        };
+
+        // Without sync, versions from other devices never arrive: the line is not used.
+        edit(&path, &file("Plan two"));
+        sync_notes_folder(&store, &notes).await.unwrap();
+        assert_eq!(taken(store.clone()).await, (Some("Plan two".into()), None));
+
+        let url = serde_json::json!({ "url": "https://sync.example" });
+        store.set_setting("sync", &url).await.unwrap();
+        edit(&path, &file("Plan three"));
+        sync_notes_folder(&store, &notes).await.unwrap();
+        assert_eq!(
+            taken(store.clone()).await,
+            (Some("Plan three".into()), Some("3@1".into()))
+        );
+
+        // A Markdown-only body is no CRDT version: its file gets no line.
+        let draft = create_doc(&store, "Draft", "Draft", &[]).await.unwrap();
+        write_doc_file(&store, draft.id, None).await.unwrap();
+        assert!(!file_text(&store, draft.id).await.contains("orbit-version"));
         std::fs::remove_dir_all(root).ok();
     }
 

@@ -44,6 +44,15 @@ pub struct SyncStatus {
     pub other_user: Option<String>,
 }
 
+/// Whether a sync server is set: docs then also reach this device as CRDT edits, not only as
+/// files (ADR 0026).
+pub async fn is_configured(store: &Store) -> bool {
+    store
+        .setting::<SyncSetting>(SETTING)
+        .await
+        .is_ok_and(|setting| setting.url.is_some())
+}
+
 /// One refresh token per server: a token is never sent to another one.
 fn refresh_key(url: &str) -> String {
     format!("sync:refresh:{url}")

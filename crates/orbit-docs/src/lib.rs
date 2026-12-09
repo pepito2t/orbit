@@ -15,6 +15,6 @@ pub use files::{
 };
 pub use links::{extract_links, LinkTarget, MarkdownLink};
 pub use notes::{
-    free_note_name, note_file_name, note_id, note_text, split_front_matter, write_new_note,
-    WrittenNote, NOTE_ID_KEY,
+    free_note_name, note_file_name, note_id, note_text, note_version, split_front_matter,
+    write_new_note, WrittenNote, NOTE_ID_KEY,
 };

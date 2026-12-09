@@ -1,5 +1,5 @@
 use orbit_core::ports::DocRepository;
-use orbit_core::{DocContent, Link, Uuid};
+use orbit_core::{DocContent, Link, Uuid, VaultFile};
 use sqlx::SqlitePool;
 
 use crate::codec::{from_millis, ids_json, parse_uuid, to_millis};
@@ -17,8 +17,12 @@ pub struct DocToRender {
     pub stale: bool,
     /// The doc's file, edited elsewhere, not merged yet.
     pub file_edit: Option<String>,
-    /// The version the file was written from (JSON frontiers).
+    /// The version this device last wrote the file from, or merged an edit of it into (JSON
+    /// frontiers).
     pub file_frontiers: Option<String>,
+    /// The file's `orbit-version` line when `file_edit` was read: the version its text was
+    /// written from, maybe on another device.
+    pub file_version: Option<String>,
     /// Save time in ms: the version a render is based on.
     pub updated_at: i64,
 }
@@ -32,6 +36,7 @@ struct RenderRow {
     markdown_stale: bool,
     file_edit: Option<String>,
     file_frontiers: Option<String>,
+    file_version: Option<String>,
     updated_at: i64,
 }
 
@@ -47,6 +52,7 @@ impl TryFrom<RenderRow> for DocToRender {
             stale: row.markdown_stale,
             file_edit: row.file_edit,
             file_frontiers: row.file_frontiers,
+            file_version: row.file_version,
             updated_at: row.updated_at,
         })
     }
@@ -117,7 +123,7 @@ impl SqliteDocs {
     ) -> Result<Vec<DocToRender>, StoreError> {
         let rows: Vec<RenderRow> = sqlx::query_as(
             "SELECT d.block_id, d.snapshot, d.base_snapshot, d.markdown, d.markdown_stale,
-                    d.file_edit, d.file_frontiers, d.updated_at
+                    d.file_edit, d.file_frontiers, d.file_version, d.updated_at
              FROM doc_contents d
              JOIN blocks b ON b.id = d.block_id
              LEFT JOIN vault_files f ON f.block_id = d.block_id
@@ -140,7 +146,7 @@ impl SqliteDocs {
     pub async fn render_state(&self, block: Uuid) -> Result<Option<DocToRender>, StoreError> {
         let row: Option<RenderRow> = sqlx::query_as(
             "SELECT block_id, snapshot, base_snapshot, markdown, markdown_stale, file_edit,
-                    file_frontiers, updated_at
+                    file_frontiers, file_version, updated_at
              FROM doc_contents WHERE block_id = ?",
         )
         .bind(block.to_string())
@@ -178,6 +184,49 @@ impl SqliteDocs {
             block,
         )
         .await
+    }
+
+    /// Takes what the scan read in doc `file.block_id`'s file, in one transaction with the
+    /// file's new time `file.modified_ms`, so an editor save never writes over an edit it has not
+    /// seen. Taken only while the time Orbit recorded is still `read_from`; otherwise Orbit wrote
+    /// the file since the scan read it, nothing changes, and false is returned (the next scan
+    /// reads the file again).
+    /// `file_edit`: the body waiting to be merged (`None`: the file says what the doc says), with
+    /// the file's `orbit-version`. `markdown_only`: the new body of a doc without a CRDT yet.
+    pub async fn take_file(
+        &self,
+        file: &VaultFile,
+        read_from: i64,
+        file_edit: Option<(&str, Option<&str>)>,
+        markdown_only: Option<(&DocContent, &[Link])>,
+    ) -> Result<bool, StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        let still_read = sqlx::query(
+            "UPDATE vault_files SET modified_ms = ? WHERE block_id = ? AND modified_ms = ?",
+        )
+        .bind(file.modified_ms)
+        .bind(file.block_id.to_string())
+        .bind(read_from)
+        .execute(&mut *transaction)
+        .await?
+        .rows_affected();
+        if still_read == 0 {
+            return Ok(false);
+        }
+        if let Some((content, links)) = markdown_only {
+            upsert(&mut transaction, content, links).await?;
+        }
+        let (body, version) = file_edit.unzip();
+        quiet(&mut transaction, true).await?;
+        sqlx::query("UPDATE doc_contents SET file_edit = ?, file_version = ? WHERE block_id = ?")
+            .bind(body)
+            .bind(version.flatten())
+            .bind(file.block_id.to_string())
+            .execute(&mut *transaction)
+            .await?;
+        quiet(&mut transaction, false).await?;
+        transaction.commit().await?;
+        Ok(true)
     }
 
     /// Clears the file edit if it is still `body` (a newer one may have arrived meanwhile).
@@ -261,6 +310,22 @@ impl SqliteDocs {
     }
 }
 
+async fn upsert(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    content: &DocContent,
+    links: &[Link],
+) -> Result<(), StoreError> {
+    // A transaction borrows a pooled connection; `&mut **transaction` reborrows it per query.
+    sqlx::query(upsert_doc!())
+        .bind(content.block_id.to_string())
+        .bind(content.snapshot.as_deref())
+        .bind(&content.markdown)
+        .bind(to_millis(content.updated_at))
+        .execute(&mut **transaction)
+        .await?;
+    write_links(transaction, content.block_id, links).await
+}
+
 async fn write_links(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     source: Uuid,
@@ -318,16 +383,8 @@ impl DocRepository for SqliteDocs {
     }
 
     async fn save(&self, content: &DocContent, links: &[Link]) -> Result<(), StoreError> {
-        // A transaction borrows a pooled connection; `&mut *transaction` reborrows it per query.
         let mut transaction = self.pool.begin().await?;
-        sqlx::query(upsert_doc!())
-            .bind(content.block_id.to_string())
-            .bind(content.snapshot.as_deref())
-            .bind(&content.markdown)
-            .bind(to_millis(content.updated_at))
-            .execute(&mut *transaction)
-            .await?;
-        write_links(&mut transaction, content.block_id, links).await?;
+        upsert(&mut transaction, content, links).await?;
         transaction.commit().await?;
         Ok(())
     }

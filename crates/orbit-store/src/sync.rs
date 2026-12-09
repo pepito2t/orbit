@@ -107,18 +107,36 @@ fn json_fields(text: Option<String>) -> Result<Option<Fields>, StoreError> {
         .transpose()
 }
 
-/// The version a Loro snapshot is at, as the JS `LoroDoc.frontiers()` writes it:
-/// `[{"peer":"<id>","counter":n}]`, so the app can fork the doc at that version.
-pub fn frontiers_of(snapshot: &[u8]) -> Result<String, StoreError> {
+fn oplog_frontiers(snapshot: &[u8]) -> Result<loro::Frontiers, StoreError> {
     let doc = loro::LoroDoc::new();
     doc.import(snapshot)
         .map_err(|error| StoreError::Corrupt(format!("doc snapshot: {error}")))?;
-    let ids: Vec<Value> = doc
-        .oplog_frontiers()
+    Ok(doc.oplog_frontiers())
+}
+
+/// The version a Loro snapshot is at, as the JS `LoroDoc.frontiers()` writes it:
+/// `[{"peer":"<id>","counter":n}]`, so the app can fork the doc at that version.
+pub fn frontiers_of(snapshot: &[u8]) -> Result<String, StoreError> {
+    let ids: Vec<Value> = oplog_frontiers(snapshot)?
         .iter()
         .map(|id| serde_json::json!({ "peer": id.peer.to_string(), "counter": id.counter }))
         .collect();
     Ok(Value::Array(ids).to_string())
+}
+
+/// The same version as a note's `orbit-version` line writes it: `counter@peer` ids, sorted, so
+/// two devices write the same line for the same version.
+pub fn note_version_of(snapshot: &[u8]) -> Result<String, StoreError> {
+    let mut ids: Vec<(u64, i32)> = oplog_frontiers(snapshot)?
+        .iter()
+        .map(|id| (id.peer, id.counter))
+        .collect();
+    ids.sort_unstable();
+    let ids: Vec<String> = ids
+        .iter()
+        .map(|(peer, counter)| format!("{counter}@{peer}"))
+        .collect();
+    Ok(ids.join(","))
 }
 
 /// Merges two Loro snapshots of the same doc; every edit from both sides is kept.
