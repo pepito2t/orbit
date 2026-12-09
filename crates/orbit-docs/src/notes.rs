@@ -13,6 +13,8 @@ pub const NOTE_ID_KEY: &str = "orbit-id";
 /// The doc version the file was written from (ADR 0026).
 pub const NOTE_VERSION_KEY: &str = "orbit-version";
 const MAX_NAME_CHARS: usize = 120;
+/// File names are limited to 255 bytes; the temporary name of a write adds about 60.
+const MAX_NAME_BYTES: usize = 150;
 
 /// `(front matter, body)`. The front matter runs from a first line `---` to the next `---` or
 /// `...` line, both included; one blank line after it belongs to it too. Without a closing
@@ -84,6 +86,7 @@ pub fn note_text(front_matter: &str, id: Uuid, version: Option<&str>, body: &str
 
 /// A title as a file name: no path or reserved characters, never empty nor hidden.
 pub fn note_file_name(title: &str) -> String {
+    let mut bytes = 0;
     let cleaned: String = title
         .chars()
         .map(|c| {
@@ -94,6 +97,10 @@ pub fn note_file_name(title: &str) -> String {
             }
         })
         .take(MAX_NAME_CHARS)
+        .take_while(|c| {
+            bytes += c.len_utf8();
+            bytes <= MAX_NAME_BYTES
+        })
         .collect();
     let cleaned = cleaned.trim().trim_matches('.').trim();
     if cleaned.is_empty() {
@@ -249,6 +256,9 @@ mod tests {
         assert_eq!(note_file_name("a/b: c?"), "a-b- c-");
         assert_eq!(note_file_name(" .. "), "Untitled");
         assert_eq!(note_file_name(".hidden"), "hidden");
+        assert_eq!(note_file_name(&"é".repeat(200)), "é".repeat(75));
+        assert_eq!(note_file_name(&"🚀".repeat(120)).len(), 148);
+        assert_eq!(note_file_name(&"a".repeat(200)).len(), 120);
     }
 
     #[test]
