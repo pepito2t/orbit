@@ -6,13 +6,23 @@ import { DiffFiles } from "./GitHistory";
 import { gitVersion, showActions, stashActions } from "./git";
 
 /** What a stash holds, and what can be done with it. */
-export function GitStash(props: { path: string; index: number; message: string }): JSX.Element {
+export function GitStash(props: {
+  path: string;
+  index: number;
+  commit: string;
+  message: string;
+}): JSX.Element {
   const [files] = createResource(
     () => ({ repo: props.path, index: props.index, version: gitVersion() }),
     ({ repo, index }) => commands.gitStashDiff(repo, index),
   );
   const actions = () =>
-    stashActions(props.path, { index: props.index, message: props.message, at: 0 });
+    stashActions(props.path, {
+      index: props.index,
+      commit: props.commit,
+      message: props.message,
+      at: 0,
+    });
 
   return (
     <section

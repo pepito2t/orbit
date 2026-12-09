@@ -10,9 +10,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
+use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::error::CommandError;
 use crate::forge::ForgeKind;
-use crate::github::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -54,12 +54,15 @@ impl DeviceSignIn {
         client_id: &str,
         scopes: &str,
     ) -> Result<DeviceCodeView, CommandError> {
-        let view = self.request(forge, endpoints, client_id, scopes).await?;
+        let code = self.request(forge, endpoints, client_id, scopes).await?;
         // The code and link stay on screen when the browser can't open: the user opens it by hand.
-        if let Err(error) = app.opener().open_url(&view.verification_uri, None::<&str>) {
+        if let Err(error) = app.opener().open_url(code.page(), None::<&str>) {
             tracing::warn!(%error, "cannot open the browser");
         }
-        Ok(view)
+        Ok(DeviceCodeView {
+            user_code: code.user_code,
+            verification_uri: code.verification_uri,
+        })
     }
 
     pub(crate) async fn request(
@@ -68,19 +71,15 @@ impl DeviceSignIn {
         endpoints: &Endpoints,
         client_id: &str,
         scopes: &str,
-    ) -> Result<DeviceCodeView, CommandError> {
-        let code = github::request_code(endpoints, client_id, scopes)
+    ) -> Result<DeviceCode, CommandError> {
+        let code = device_flow::request_code(endpoints, client_id, scopes)
             .await
             .map_err(|error| describe(forge, error))?;
-        let view = DeviceCodeView {
-            user_code: code.user_code.clone(),
-            verification_uri: code.verification_uri.clone(),
-        };
         *self
             .pending
             .lock()
-            .map_err(|_| CommandError::internal("sign-in state poisoned"))? = Some(code);
-        Ok(view)
+            .map_err(|_| CommandError::internal("sign-in state poisoned"))? = Some(code.clone());
+        Ok(code)
     }
 
     /// Waits for approval on the forge and returns the tokens.
@@ -96,7 +95,7 @@ impl DeviceSignIn {
             .map_err(|_| CommandError::internal("sign-in state poisoned"))?
             .take()
             .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
-        github::poll_token(endpoints, client_id, &code, &self.cancel)
+        device_flow::poll_token(endpoints, client_id, &code, &self.cancel)
             .await
             .map_err(|error| describe(forge, error))
     }
@@ -196,7 +195,7 @@ pub async fn start_github_sign_in(
             ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
-            github::ACCOUNT_SCOPES,
+            device_flow::ACCOUNT_SCOPES,
         )
         .await
 }
@@ -217,7 +216,7 @@ pub async fn finish_github_sign_in(
         .wait_token(ForgeKind::Github, &endpoints, &client_id)
         .await?
         .access_token;
-    let profile = github::fetch_user(&endpoints, &token)
+    let profile = device_flow::fetch_user(&endpoints, &token)
         .await
         .map_err(|error| describe(ForgeKind::Github, error))?;
     let avatar = match &profile.avatar_url {

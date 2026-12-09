@@ -1,6 +1,6 @@
 //! Merging, closing / reopening, re-running CI and draft / ready, on an explicit action only.
-//! Each write is followed by a read of the item, so its page and the inbox show the result
-//! without waiting for the next sync pass.
+//! Each write is followed by a read of the item in the background, so its page and the inbox
+//! show the result without waiting for the next sync pass.
 
 use orbit_core::Uuid;
 use orbit_forge::{ForgeError, ItemKind, MergeMethod, MergeOptions, Merged, Readiness};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::error::CommandError;
-use crate::forge::{describe, item_account, kick, pull_client, record, Client, Forge};
+use crate::forge::{describe, item_account, item_kind, kick, pull_client, record, Client, Forge};
 use crate::mail::MailSecrets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -53,14 +53,17 @@ pub struct MergeOptionsView {
     pub checking: bool,
     /// Why it cannot merge, in one sentence.
     pub blocked: Option<String>,
+    /// Why the forge may refuse the merge, which stays offered (an admin may bypass it).
+    pub warning: Option<String>,
 }
 
 impl From<MergeOptions> for MergeOptionsView {
     fn from(options: MergeOptions) -> Self {
-        let (checking, blocked) = match options.readiness {
-            Readiness::Ready => (false, None),
-            Readiness::Checking => (true, None),
-            Readiness::Blocked(reason) => (false, Some(reason)),
+        let (checking, blocked, warning) = match options.readiness {
+            Readiness::Ready => (false, None, None),
+            Readiness::Checking => (true, None, None),
+            Readiness::Blocked(reason) => (false, Some(reason), None),
+            Readiness::MayRefuse(reason) => (false, None, Some(reason)),
         };
         MergeOptionsView {
             methods: options.methods.into_iter().map(Into::into).collect(),
@@ -68,6 +71,7 @@ impl From<MergeOptions> for MergeOptionsView {
             delete_branch: options.delete_branch,
             checking,
             blocked,
+            warning,
         }
     }
 }
@@ -130,14 +134,6 @@ impl Client {
     }
 }
 
-fn item_kind(kind: &str) -> ItemKind {
-    if kind == "issue" {
-        ItemKind::Issue
-    } else {
-        ItemKind::PullRequest
-    }
-}
-
 /// Reads the item back after a write and keeps it where it was (inbox or not): the next sync
 /// pass, started here, moves it out of the inbox if it left. The write already happened, so a
 /// failed read is only logged.
@@ -160,6 +156,13 @@ pub(crate) async fn refresh_after(store: &Store, client: &Client, known: &Stored
         Err(error) => tracing::warn!(%error, "cannot read the forge item after an action"),
     }
     kick();
+}
+
+/// [`refresh_after`] without holding the action's answer: the read lands in the store, which
+/// tells the UI.
+fn refresh_later(store: &Store, client: Client, known: StoredItem) {
+    let store = store.clone();
+    tauri::async_runtime::spawn(async move { refresh_after(&store, &client, &known).await });
 }
 
 /// Whether and how the pull request can merge, read live.
@@ -200,7 +203,7 @@ pub async fn forge_merge(
         )
         .await
         .map_err(|error| client.failure("merge", &error))?;
-    refresh_after(&store, &client, &known).await;
+    refresh_later(&store, client, known);
     Ok(merged.branch_error.map(|error| {
         tracing::warn!(%error, "merged, the branch was not deleted");
         describe(&error)
@@ -228,7 +231,7 @@ pub async fn forge_set_open(
         )
         .await
         .map_err(|error| client.failure("close or reopen", &error))?;
-    refresh_after(&store, &client, &known).await;
+    refresh_later(&store, client, known);
     Ok(())
 }
 
@@ -245,7 +248,7 @@ pub async fn forge_set_draft(
         .set_draft(&known.item.repo, known.item.number, draft)
         .await
         .map_err(|error| client.failure("draft", &error))?;
-    refresh_after(&store, &client, &known).await;
+    refresh_later(&store, client, known);
     Ok(())
 }
 
@@ -263,7 +266,7 @@ pub async fn forge_rerun_ci(
         .await
         .map_err(|error| client.failure("rerun CI", &error))?;
     if restarted > 0 {
-        refresh_after(&store, &client, &known).await;
+        refresh_later(&store, client, known);
     }
     Ok(u32::try_from(restarted).unwrap_or(u32::MAX))
 }

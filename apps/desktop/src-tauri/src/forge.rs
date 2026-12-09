@@ -18,10 +18,10 @@ use tokio::sync::Notify;
 
 use crate::account::{self, DeviceCodeView, DeviceSignIn};
 use crate::changes::mark_seen;
+use crate::device_flow::{self, Endpoints};
 use crate::error::CommandError;
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
 use crate::git::{diff_view, DiffView};
-use crate::github::{self, Endpoints};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
@@ -64,6 +64,10 @@ impl Client {
 
     pub(crate) fn failure(&self, action: &str, error: &ForgeError) -> CommandError {
         tracing::warn!(%error, action, "forge call failed");
+        // The sync pass refreshes or flags the token now, so Reconnect shows without waiting.
+        if matches!(error, ForgeError::Unauthorized) {
+            kick();
+        }
         CommandError::invalid(explain(self.signed_in, error))
     }
 
@@ -169,6 +173,14 @@ fn kind_name(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Issue => "issue",
         ItemKind::PullRequest => "pull_request",
+    }
+}
+
+pub(crate) fn item_kind(name: &str) -> ItemKind {
+    if name == "issue" {
+        ItemKind::Issue
+    } else {
+        ItemKind::PullRequest
     }
 }
 
@@ -359,12 +371,8 @@ pub async fn sync_account(
     } else {
         inbox_changes(&before, &inbox, locale)
     };
-    store
-        .forge()
-        .record(account.id, &inbox, true)
-        .await
-        .map_err(store_error)?;
-    // The user's open pull requests that left the inbox: merged, or closed.
+    // The user's open pull requests that left the inbox: merged, or closed. The inbox is
+    // recorded after them, so a pass that fails here looks at them again next time.
     let mut refreshed = Vec::new();
     if !first_pass {
         for gone in before.iter().filter(|item| {
@@ -389,19 +397,23 @@ pub async fn sync_account(
             }
         }
     }
+    store
+        .forge()
+        .record(account.id, &inbox, true)
+        .await
+        .map_err(store_error)?;
     let stale = store
         .forge()
         .mentioned_outside_inbox(account.id, MENTIONED_REFRESH)
         .await
         .map_err(store_error)?;
     for known in stale {
-        let kind = if known.item.kind == "issue" {
-            ItemKind::Issue
-        } else {
-            ItemKind::PullRequest
-        };
         match client
-            .refresh(kind, &known.item.repo, known.item.number)
+            .refresh(
+                item_kind(&known.item.kind),
+                &known.item.repo,
+                known.item.number,
+            )
             .await
         {
             Ok(item) => refreshed.push(record(&host, item)),
@@ -749,7 +761,7 @@ pub async fn start_forge_github_sign_in(
             ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
-            github::REPO_SCOPES,
+            device_flow::REPO_SCOPES,
         )
         .await
 }
@@ -836,7 +848,7 @@ pub async fn start_forge_gitlab_sign_in(
             ForgeKind::Gitlab,
             &Endpoints::gitlab(),
             client_id,
-            github::GITLAB_SCOPES,
+            device_flow::GITLAB_SCOPES,
         )
         .await
 }
@@ -931,16 +943,15 @@ pub async fn comment_on_forge_item(
         return Err(CommandError::invalid("The comment is empty."));
     }
     let (known, account, credential) = item_account(&store, &secrets, id).await?;
-    if account.kind != "github" {
+    let client = Client::new(&account.kind, &account.api, &credential)
+        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    let Forge::GitHub(github) = &client.forge else {
         return Err(CommandError::invalid("GitLab comments are coming soon."));
-    }
-    let failure =
-        |error: ForgeError| CommandError::invalid(explain(credential.signed_in(), &error));
-    GitHub::new(&account.api, credential.access())
-        .map_err(failure)?
+    };
+    github
         .comment(&known.item.repo, known.item.number, text.trim())
         .await
-        .map_err(failure)?;
+        .map_err(|error| client.failure("comment", &error))?;
     kick();
     Ok(())
 }
@@ -1267,7 +1278,10 @@ pub async fn forge_review_submit(
     Ok(SubmittedView {
         sent: u32::try_from(submitted.sent).unwrap_or(u32::MAX),
         summary_sent: submitted.summary_sent,
-        error: submitted.error.as_ref().map(describe),
+        error: submitted
+            .error
+            .as_ref()
+            .map(|error| explain(client.signed_in, error)),
     })
 }
 
@@ -1302,6 +1316,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use axum::extract::{Path, Query};
+    use axum::response::IntoResponse;
     use axum::routing::get;
     use axum::{Json, Router};
     use orbit_core::ports::{BlockRepository, LinkRepository};
@@ -1318,6 +1333,18 @@ mod tests {
 
     /// A GitHub where PR #`number` of `repo` is open (in the inbox) until `merged` is set.
     async fn fake_github(repo: &'static str, number: i64, merged: Arc<Mutex<bool>>) -> String {
+        fake_github_as("review-requested", repo, number, merged, Arc::default()).await
+    }
+
+    /// The same, the PR found by the search containing `search`; reads of the PR answer 401
+    /// while `refusals` is above zero.
+    async fn fake_github_as(
+        search: &'static str,
+        repo: &'static str,
+        number: i64,
+        merged: Arc<Mutex<bool>>,
+        refusals: Arc<Mutex<u32>>,
+    ) -> String {
         let issue = move |done: bool| {
             json!({ "number": number, "title": "Sync des coffres", "state": if done { "closed" } else { "open" },
                     "html_url": format!("https://github.com/{repo}/pull/{number}"),
@@ -1331,11 +1358,9 @@ mod tests {
                 let merged = merged.clone();
                 async move {
                     let done = *merged.lock().unwrap();
-                    let review = query
-                        .get("q")
-                        .is_some_and(|q| q.contains("review-requested"));
+                    let found = query.get("q").is_some_and(|q| q.contains(search));
                     Json(
-                        json!({ "items": if review && !done { vec![issue(false)] } else { Vec::<Value>::new() } }),
+                        json!({ "items": if found && !done { vec![issue(false)] } else { Vec::<Value>::new() } }),
                     )
                 }
             }
@@ -1343,8 +1368,15 @@ mod tests {
         let single = {
             let merged = merged.clone();
             move |Path((_, _, _)): Path<(String, String, i64)>| {
-                let merged = merged.clone();
-                async move { Json(issue(*merged.lock().unwrap())) }
+                let (merged, refusals) = (merged.clone(), refusals.clone());
+                async move {
+                    let mut refusals = refusals.lock().unwrap();
+                    if *refusals > 0 {
+                        *refusals -= 1;
+                        return axum::http::StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    Json(issue(*merged.lock().unwrap())).into_response()
+                }
             }
         };
         let pull = {
@@ -1506,6 +1538,33 @@ mod tests {
             (true, "review_requested"),
             "the sync pass decides where it goes"
         );
+    }
+
+    #[tokio::test]
+    async fn a_pass_that_fails_on_a_pr_that_left_the_inbox_looks_at_it_again() {
+        let store = Store::in_memory().await.unwrap();
+        let (merged, refusals) = (Arc::new(Mutex::new(false)), Arc::new(Mutex::new(0)));
+        let api =
+            fake_github_as("author:", "orbit/app", 12, merged.clone(), refusals.clone()).await;
+        let work = account(&store, "github", api, "thomas").await;
+        let token = Credential::Token("token".into());
+        sync_account(&store, &work, &token).await.unwrap();
+
+        *merged.lock().unwrap() = true;
+        *refusals.lock().unwrap() = 1;
+        assert!(matches!(
+            sync_account(&store, &work, &token).await,
+            Err(ForgeError::Unauthorized)
+        ));
+        let notices = sync_account(&store, &work, &token).await.unwrap();
+        let pr_id = item_id(&work.host, "orbit/app", ItemKind::PullRequest, 12);
+        assert_eq!(
+            store.forge().item(pr_id).await.unwrap().unwrap().item.state,
+            "merged"
+        );
+        assert!(notices
+            .iter()
+            .any(|notice| notice.kind == NotificationKind::ForgeMerged));
     }
 
     fn item(number: i64, involvement: &str, ci: Option<&str>) -> ItemRecord {
@@ -1732,7 +1791,7 @@ mod tests {
                 ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
-                github::REPO_SCOPES,
+                device_flow::REPO_SCOPES,
             )
             .await
             .unwrap();
@@ -1766,7 +1825,7 @@ mod tests {
                 ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
-                github::REPO_SCOPES,
+                device_flow::REPO_SCOPES,
             )
             .await
             .unwrap();
@@ -1790,7 +1849,12 @@ mod tests {
             ..endpoints
         };
         let error = DeviceSignIn::default()
-            .request(ForgeKind::Github, &refused, "Iv1.test", github::REPO_SCOPES)
+            .request(
+                ForgeKind::Github,
+                &refused,
+                "Iv1.test",
+                device_flow::REPO_SCOPES,
+            )
             .await
             .err()
             .unwrap();
@@ -1808,15 +1872,15 @@ mod tests {
         };
         for (forge, name) in [(ForgeKind::Github, "GitHub"), (ForgeKind::Gitlab, "GitLab")] {
             assert_eq!(
-                message(forge, github::DeviceFlowError::Denied),
+                message(forge, device_flow::DeviceFlowError::Denied),
                 format!("Access denied on {name}.")
             );
             assert_eq!(
-                message(forge, github::DeviceFlowError::Network("x".into())),
+                message(forge, device_flow::DeviceFlowError::Network("x".into())),
                 format!("{name} unreachable: check your internet connection.")
             );
             assert_eq!(
-                message(forge, github::DeviceFlowError::Expired),
+                message(forge, device_flow::DeviceFlowError::Expired),
                 "The code expired: start again."
             );
         }
@@ -1986,7 +2050,7 @@ mod tests {
                 ForgeKind::Gitlab,
                 &gitlab.endpoints,
                 "app",
-                github::GITLAB_SCOPES,
+                device_flow::GITLAB_SCOPES,
             )
             .await
             .unwrap();
@@ -2191,7 +2255,12 @@ mod tests {
             ..gitlab.endpoints
         };
         let error = DeviceSignIn::default()
-            .request(ForgeKind::Gitlab, &refused, "app", github::GITLAB_SCOPES)
+            .request(
+                ForgeKind::Gitlab,
+                &refused,
+                "app",
+                device_flow::GITLAB_SCOPES,
+            )
             .await
             .err()
             .unwrap();

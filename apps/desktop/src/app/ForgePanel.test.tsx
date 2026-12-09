@@ -1,15 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ForgeItemView, MergeOptionsView } from "../bindings";
+import { notifyDataChanged } from "./blocks";
 import { appCommands } from "./commands";
 import { ForgePanel } from "./ForgePanel";
 import { setMergeAsked } from "./forge-actions";
 import { helpGroups } from "./HelpDialog";
 import { navigate } from "./layout";
-import { openBlock, updateLayout } from "./state";
+import { openBlock, toast, undoLast, updateLayout } from "./state";
 
 afterEach(() => {
+  vi.useRealTimers();
   clearMocks();
   setMergeAsked(null);
 });
@@ -33,16 +35,28 @@ const pull: ForgeItemView = {
   in_inbox: true,
 };
 
+const ready: MergeOptionsView = {
+  methods: ["merge"],
+  head: "h1",
+  delete_branch: null,
+  checking: false,
+  blocked: null,
+  warning: null,
+};
+
 function mockForge(options: MergeOptionsView, calls: [string, unknown][] = []) {
   mockIPC((command, args) => {
     calls.push([command, args]);
-    if (command === "forge_item") return pull;
+    if (command === "forge_item") return { ...pull };
     if (command === "forge_accounts") return [];
-    if (command === "forge_merge_options") return options;
+    if (command === "forge_merge_options") return { ...options };
     return null;
   });
   return calls;
 }
+
+const called = (calls: [string, unknown][], name: string) =>
+  calls.filter(([command]) => command === name);
 
 describe("ForgePanel actions", () => {
   it("disables the merge with the forge's reason", async () => {
@@ -52,6 +66,7 @@ describe("ForgePanel actions", () => {
       delete_branch: null,
       checking: false,
       blocked: "Missing approvals.",
+      warning: null,
     });
     render(() => <ForgePanel id="b12" />);
     expect(await screen.findByText("Can't merge: Missing approvals.")).toBeTruthy();
@@ -67,6 +82,7 @@ describe("ForgePanel actions", () => {
       delete_branch: true,
       checking: false,
       blocked: null,
+      warning: null,
     });
     render(() => <ForgePanel id="b12" />);
     const open = await screen.findByRole("button", { name: /^Merge/ });
@@ -93,6 +109,59 @@ describe("ForgePanel actions", () => {
   });
 });
 
+describe("ForgePanel merge readiness", () => {
+  it("keeps the merge offered when GitHub may refuse it, with the reason", async () => {
+    mockForge({ ...ready, warning: "Branch protection may require reviews or checks first." });
+    render(() => <ForgePanel id="b12" />);
+    expect(
+      await screen.findByText("Branch protection may require reviews or checks first."),
+    ).toBeTruthy();
+    const open = screen.getByRole("button", { name: /^Merge/ });
+    await waitFor(() => expect(open.hasAttribute("disabled")).toBe(false));
+  });
+
+  it("asks again while the forge is still checking, a few times at most", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const calls = mockForge({ ...ready, checking: true });
+    render(() => <ForgePanel id="b12" />);
+    await waitFor(() => expect(called(calls, "forge_merge_options")).toHaveLength(1));
+    for (let tick = 0; tick < 8; tick++) await vi.advanceTimersByTimeAsync(2000);
+    expect(called(calls, "forge_merge_options")).toHaveLength(6);
+  });
+
+  it("reads the merge options once per change", async () => {
+    const calls = mockForge(ready);
+    render(() => <ForgePanel id="b12" />);
+    await waitFor(() => expect(called(calls, "forge_merge_options")).toHaveLength(1));
+    notifyDataChanged();
+    await waitFor(() => expect(called(calls, "forge_item")).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(called(calls, "forge_merge_options")).toHaveLength(2);
+  });
+});
+
+describe("forge state changes", () => {
+  it("can be undone", async () => {
+    const calls = mockForge(ready);
+    render(() => <ForgePanel id="b12" />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Close/ }));
+    await waitFor(() => expect(toast()?.message).toContain("Closed · ⌘Z to undo"));
+    await undoLast();
+    expect(called(calls, "forge_set_open")).toEqual([
+      ["forge_set_open", { id: "b12", open: false }],
+      ["forge_set_open", { id: "b12", open: true }],
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Mark as draft/ }));
+    await waitFor(() => expect(toast()?.message).toContain("Marked as draft · ⌘Z to undo"));
+    await undoLast();
+    expect(called(calls, "forge_set_draft")).toEqual([
+      ["forge_set_draft", { id: "b12", draft: true }],
+      ["forge_set_draft", { id: "b12", draft: false }],
+    ]);
+  });
+});
+
 describe("forge action keys", () => {
   it("act on the focused pull request page only", async () => {
     mockForge({
@@ -101,6 +170,7 @@ describe("forge action keys", () => {
       delete_branch: null,
       checking: false,
       blocked: null,
+      warning: null,
     });
     render(() => <ForgePanel id="b12" />);
     await screen.findByRole("button", { name: /^Merge/ });

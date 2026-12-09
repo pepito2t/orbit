@@ -69,6 +69,8 @@ pub struct DeviceCode {
     pub device_code: String,
     pub user_code: String,
     pub verification_uri: String,
+    /// GitLab's page with the code already filled in; GitHub sends none.
+    pub verification_uri_complete: Option<String>,
     pub expires_in: u64,
     #[serde(default = "default_interval")]
     pub interval: u64,
@@ -76,6 +78,15 @@ pub struct DeviceCode {
 
 fn default_interval() -> u64 {
     5
+}
+
+impl DeviceCode {
+    /// The page to open in the browser.
+    pub fn page(&self) -> &str {
+        self.verification_uri_complete
+            .as_deref()
+            .unwrap_or(&self.verification_uri)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,6 +335,24 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn the_page_opened_has_the_code_filled_in_when_the_forge_offers_it() {
+        let gitlab: DeviceCode = serde_json::from_str(
+            r#"{"device_code":"d","user_code":"0A44L90H","verification_uri":"https://gitlab.com/oauth/device",
+                "verification_uri_complete":"https://gitlab.com/oauth/device?user_code=0A44L90H","expires_in":300}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            gitlab.page(),
+            "https://gitlab.com/oauth/device?user_code=0A44L90H"
+        );
+        let github: DeviceCode = serde_json::from_str(
+            r#"{"device_code":"d","user_code":"WDJB-MJHT","verification_uri":"https://github.com/login/device","expires_in":900}"#,
+        )
+        .unwrap();
+        assert_eq!(github.page(), "https://github.com/login/device");
+    }
+
     /// A fake GitHub: the device code, a token after one "pending" poll, the user.
     async fn fake_github(deny: bool) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -517,6 +546,7 @@ mod tests {
             device_code: "dc".into(),
             user_code: "WDJB-MJHT".into(),
             verification_uri: "https://github.com/login/device".into(),
+            verification_uri_complete: None,
             expires_in,
             interval,
         }

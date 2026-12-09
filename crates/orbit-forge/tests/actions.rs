@@ -19,6 +19,10 @@ struct Mood {
     forbidden: bool,
     /// The pull request was closed while still a draft.
     closed: bool,
+    /// Deleting the branch answers 422.
+    branch_refused: bool,
+    /// The branch still exists.
+    branch_kept: bool,
 }
 
 async fn serve(router: Router) -> String {
@@ -87,6 +91,9 @@ fn github_read(path: &str, mood: Mood) -> Option<Value> {
             "repository_url": "https://api.github.com/repos/orbit/app",
             "updated_at": "2026-12-07T10:00:00Z", "user": { "login": "camille" }, "labels": [],
             "pull_request": {} })),
+        "/repos/orbit/app/branches/feat/x%20y" if mood.branch_kept => {
+            Some(json!({ "name": "feat/x y" }))
+        }
         "/repos/orbit/app/actions/runs" => Some(json!({ "workflow_runs": [
             { "id": 1, "conclusion": "failure" },
             { "id": 2, "conclusion": "success" },
@@ -97,6 +104,18 @@ fn github_read(path: &str, mood: Mood) -> Option<Value> {
 }
 
 fn github_write(path: &str, mood: Mood) -> (StatusCode, Value) {
+    if path.ends_with("/comments") && mood.forbidden {
+        return (
+            StatusCode::FORBIDDEN,
+            json!({ "message": "Resource not accessible by personal access token" }),
+        );
+    }
+    if path.starts_with("/repos/orbit/app/git/refs/") && mood.branch_refused {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({ "message": "Reference does not exist" }),
+        );
+    }
     if path.ends_with("/merge") && mood.blocked {
         return (
             StatusCode::METHOD_NOT_ALLOWED,
@@ -153,7 +172,7 @@ async fn github_merges_the_head_read_with_the_method_then_deletes_the_branch() {
 }
 
 #[tokio::test]
-async fn github_says_why_a_merge_is_not_possible() {
+async fn github_says_why_a_merge_may_be_refused_and_keeps_its_refusal() {
     let blocked = Mood {
         blocked: true,
         ..Mood::default()
@@ -161,11 +180,53 @@ async fn github_says_why_a_merge_is_not_possible() {
     let github = github_at(&Seen::default(), blocked).await;
     let options = github.merge_options("orbit/app", 7).await.unwrap();
     assert!(
-        matches!(options.readiness, Readiness::Blocked(reason) if reason.contains("branch protection"))
+        matches!(options.readiness, Readiness::MayRefuse(reason) if reason.contains("Branch protection"))
     );
     assert!(matches!(
         github.merge("orbit/app", 7, MergeMethod::Squash, "h1", true).await,
         Err(ForgeError::Rejected(reason)) if reason == "Pull Request is not mergeable"
+    ));
+}
+
+#[tokio::test]
+async fn github_reads_a_refused_branch_deletion_as_done_only_once_the_branch_is_gone() {
+    let gone = Mood {
+        branch_refused: true,
+        ..Mood::default()
+    };
+    let github = github_at(&Seen::default(), gone).await;
+    let merged = github
+        .merge("orbit/app", 7, MergeMethod::Squash, "h1", true)
+        .await
+        .unwrap();
+    assert!(merged.branch_error.is_none());
+
+    let kept = Mood {
+        branch_refused: true,
+        branch_kept: true,
+        ..Mood::default()
+    };
+    let github = github_at(&Seen::default(), kept).await;
+    let merged = github
+        .merge("orbit/app", 7, MergeMethod::Squash, "h1", true)
+        .await
+        .unwrap();
+    assert!(matches!(
+        merged.branch_error,
+        Some(ForgeError::Rejected(reason)) if reason == "Reference does not exist"
+    ));
+}
+
+#[tokio::test]
+async fn github_says_a_read_only_token_cannot_comment() {
+    let forbidden = Mood {
+        forbidden: true,
+        ..Mood::default()
+    };
+    let github = github_at(&Seen::default(), forbidden).await;
+    assert!(matches!(
+        github.comment("orbit/app", 7, "Looks good").await,
+        Err(ForgeError::MissingScopes(scope)) if scope == "repo"
     ));
 }
 
@@ -329,6 +390,37 @@ async fn gitlab_merges_the_head_read_and_keeps_the_refusal_reason() {
             .await,
         Err(ForgeError::Rejected(_))
     ));
+}
+
+#[tokio::test]
+async fn gitlab_tells_a_dead_token_from_a_refused_merge() {
+    let challenged = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::UNAUTHORIZED,
+            [(
+                "www-authenticate",
+                r#"Bearer realm="", error="invalid_token""#,
+            )],
+            Json(json!({ "error": "invalid_token", "error_description": "Token is expired." })),
+        )
+    }))
+    .await;
+    let bare = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "invalid_token" })),
+        )
+    }))
+    .await;
+    for api in [challenged, bare] {
+        let gitlab = GitLab::oauth(&api, "t").unwrap();
+        assert!(matches!(
+            gitlab
+                .merge("ops/infra", 5, MergeMethod::Merge, "h1", false)
+                .await,
+            Err(ForgeError::Unauthorized)
+        ));
+    }
 }
 
 #[tokio::test]

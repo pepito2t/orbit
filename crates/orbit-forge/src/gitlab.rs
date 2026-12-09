@@ -61,6 +61,14 @@ struct WireMergeRequest {
     head_pipeline: Option<WirePipeline>,
 }
 
+fn ci_state(pipeline_status: &str) -> CiState {
+    match pipeline_status {
+        "success" => CiState::Success,
+        "failed" | "canceled" => CiState::Failure,
+        _ => CiState::Pending,
+    }
+}
+
 /// A project path as one URL segment (`group/app` → `group%2Fapp`).
 fn project_segment(repo: &str) -> String {
     repo.replace('/', "%2F")
@@ -210,6 +218,21 @@ struct WireToken {
     scopes: Vec<String>,
 }
 
+/// GitLab answers 401 both to an action the user may not take (`{"message": "401
+/// Unauthorized"}`) and to a dead token (a `WWW-Authenticate` challenge, `"invalid_token"`).
+async fn refused_or_signed_out(response: reqwest::Response, refusal: &str) -> ForgeError {
+    let challenged = response
+        .headers()
+        .contains_key(reqwest::header::WWW_AUTHENTICATE);
+    let body: serde_json::Value = response.json().await.unwrap_or_default();
+    if challenged || body.get("error").and_then(serde_json::Value::as_str) == Some("invalid_token")
+    {
+        ForgeError::Unauthorized
+    } else {
+        ForgeError::Rejected(refusal.to_owned())
+    }
+}
+
 /// `https://gitlab.com/group/project/-/merge_requests/5` → `group/project`.
 fn repo_of(web_url: &str) -> String {
     let path = web_url.split("://").nth(1).unwrap_or(web_url);
@@ -257,13 +280,17 @@ impl GitLab {
         self.authorized(self.http.get(format!("{}{path}", self.api)))
     }
 
-    /// Who the token belongs to; it must at least read the API.
-    pub async fn user(&self) -> Result<ForgeUser, ForgeError> {
-        let user: WireUser = check(self.get("/user").send().await?)
+    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
+        check(self.get(path).send().await?)
             .await?
             .json()
             .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    }
+
+    /// Who the token belongs to; it must at least read the API.
+    pub async fn user(&self) -> Result<ForgeUser, ForgeError> {
+        let user: WireUser = self.json("/user").await?;
         // OAuth tokens are not personal access tokens, and carry the scope Orbit asked for.
         if !self.oauth {
             self.check_token_scopes().await?;
@@ -375,22 +402,12 @@ impl GitLab {
     }
 
     async fn pipeline(&self, project: i64, iid: i64) -> Result<Option<CiState>, ForgeError> {
-        let detail: WireMergeRequest = check(
-            self.get(&format!("/projects/{project}/merge_requests/{iid}"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let detail: WireMergeRequest = self
+            .json(&format!("/projects/{project}/merge_requests/{iid}"))
+            .await?;
         Ok(detail
             .head_pipeline
-            .map(|pipeline| match pipeline.status.as_str() {
-                "success" => CiState::Success,
-                "failed" | "canceled" => CiState::Failure,
-                _ => CiState::Pending,
-            }))
+            .map(|pipeline| ci_state(&pipeline.status)))
     }
 }
 
@@ -402,11 +419,7 @@ impl GitLab {
     /// A merge request to review: its diff refs, every changed file, and the diff threads.
     pub async fn review(&self, repo: &str, iid: i64) -> Result<PullReview, ForgeError> {
         let base = format!("/projects/{}/merge_requests/{iid}", project_segment(repo));
-        let detail: WireReviewed = check(self.get(&base).send().await?)
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let detail: WireReviewed = self.json(&base).await?;
         let refs = detail
             .diff_refs
             .ok_or_else(|| ForgeError::Protocol("the merge request has no diff yet".into()))?;
@@ -527,11 +540,13 @@ impl GitLab {
                     .json(&json!({ "sha": review.refs.head }))
                     .send()
                     .await?;
-                // GitLab answers 401 to an approval it does not allow (already given, own MR).
+                // Already given, or the user's own merge request.
                 if response.status().as_u16() == 401 {
-                    return Err(ForgeError::Rejected(
-                        "GitLab does not let you approve this merge request".into(),
-                    ));
+                    return Err(refused_or_signed_out(
+                        response,
+                        "GitLab does not let you approve this merge request",
+                    )
+                    .await);
                 }
                 check_write(response, "api").await.map(drop)
             }
@@ -562,18 +577,12 @@ impl GitLab {
             ItemKind::PullRequest => "merge_requests",
             ItemKind::Issue => "issues",
         };
-        let detail: serde_json::Value = check(
-            self.get(&format!(
+        let detail: serde_json::Value = self
+            .json(&format!(
                 "/projects/{}/{collection}/{number}",
                 project_segment(repo)
             ))
-            .send()
-            .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+            .await?;
         let text = |name: &str| {
             detail
                 .get(name)
@@ -593,11 +602,7 @@ impl GitLab {
             .get("head_pipeline")
             .and_then(|pipeline| pipeline.get("status"))
             .and_then(serde_json::Value::as_str)
-            .map(|status| match status {
-                "success" => CiState::Success,
-                "failed" | "canceled" => CiState::Failure,
-                _ => CiState::Pending,
-            });
+            .map(ci_state);
         Ok(ForgeItem {
             kind,
             repo: repo.to_owned(),
@@ -655,14 +660,6 @@ struct WireProjectSettings {
 }
 
 impl GitLab {
-    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
-        check(self.get(path).send().await?)
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))
-    }
-
     fn merge_request(repo: &str, iid: i64) -> String {
         format!("/projects/{}/merge_requests/{iid}", project_segment(repo))
     }
@@ -722,11 +719,12 @@ impl GitLab {
             }))
             .send()
             .await?;
-        // GitLab answers 401 to a merge the user may not make, as to an approval.
         if response.status().as_u16() == 401 {
-            return Err(ForgeError::Rejected(
-                "GitLab does not let you merge this merge request".into(),
-            ));
+            return Err(refused_or_signed_out(
+                response,
+                "GitLab does not let you merge this merge request",
+            )
+            .await);
         }
         check_action(response, "api").await?;
         Ok(Merged { branch_error: None })

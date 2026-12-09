@@ -245,11 +245,32 @@ impl GitHub {
         host.strip_prefix("api.").unwrap_or(host).to_owned()
     }
 
-    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+    fn request(
+        &self,
+        method: reqwest::Method,
+        url: impl reqwest::IntoUrl,
+    ) -> reqwest::RequestBuilder {
         self.http
-            .get(format!("{}{path}", self.api))
+            .request(method, url)
             .bearer_auth(&self.token)
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+    }
+
+    fn get(&self, path: &str) -> reqwest::RequestBuilder {
+        self.request(reqwest::Method::GET, format!("{}{path}", self.api))
+    }
+
+    fn url(&self, path: &str) -> Result<reqwest::Url, ForgeError> {
+        reqwest::Url::parse(&format!("{}{path}", self.api))
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
+    }
+
+    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
+        check(self.get(path).send().await?)
+            .await?
+            .json()
+            .await
+            .map_err(|error| ForgeError::Protocol(error.to_string()))
     }
 
     /// Who the token belongs to. A classic token must be allowed to read repositories;
@@ -359,25 +380,11 @@ impl GitHub {
 
     /// Check runs first; old-style commit statuses when there are none.
     async fn ci(&self, repo: &str, number: i64) -> Result<Option<CiState>, ForgeError> {
-        let pull: WirePull = check(
-            self.get(&format!("/repos/{repo}/pulls/{number}"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
         let sha = pull.head.sha;
-        let runs: RunsAnswer = check(
-            self.get(&format!("/repos/{repo}/commits/{sha}/check-runs"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let runs: RunsAnswer = self
+            .json(&format!("/repos/{repo}/commits/{sha}/check-runs"))
+            .await?;
         if !runs.check_runs.is_empty() {
             let failed = runs.check_runs.iter().any(|run| {
                 matches!(
@@ -394,15 +401,9 @@ impl GitHub {
                 CiState::Success
             }));
         }
-        let status: StatusAnswer = check(
-            self.get(&format!("/repos/{repo}/commits/{sha}/status"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let status: StatusAnswer = self
+            .json(&format!("/repos/{repo}/commits/{sha}/status"))
+            .await?;
         Ok(match (status.total_count, status.state.as_str()) {
             (0, _) => None,
             (_, "success") => Some(CiState::Success),
@@ -418,15 +419,7 @@ impl GitHub {
         repo: &str,
         number: i64,
     ) -> Result<ForgeItem, ForgeError> {
-        let wire: WireIssue = check(
-            self.get(&format!("/repos/{repo}/issues/{number}"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let wire: WireIssue = self.json(&format!("/repos/{repo}/issues/{number}")).await?;
         let mut item = ForgeItem {
             kind,
             repo: repo.to_owned(),
@@ -441,15 +434,7 @@ impl GitHub {
             labels: wire.labels.into_iter().map(|label| label.name).collect(),
         };
         if kind == ItemKind::PullRequest {
-            let pull: WirePull = check(
-                self.get(&format!("/repos/{repo}/pulls/{number}"))
-                    .send()
-                    .await?,
-            )
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+            let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
             let state = pull.state.unwrap_or(item.state);
             // A closed pull request may still say draft.
             item.state = if pull.merged {
@@ -466,13 +451,6 @@ impl GitHub {
         Ok(item)
     }
 
-    fn post(&self, url: String) -> reqwest::RequestBuilder {
-        self.http
-            .post(url)
-            .bearer_auth(&self.token)
-            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-    }
-
     /// `https://api.github.com/graphql`; Enterprise serves it at `/api/graphql`, beside `/api/v3`.
     fn graphql_url(&self) -> String {
         match self.api.strip_suffix("/v3") {
@@ -484,7 +462,7 @@ impl GitHub {
     /// GraphQL answers errors with a 200: they are failures all the same.
     async fn graphql(&self, query: &str, variables: Value) -> Result<Value, ForgeError> {
         let mut answer: Value = check_write(
-            self.post(self.graphql_url())
+            self.request(reqwest::Method::POST, self.graphql_url())
                 .json(&json!({ "query": query, "variables": variables }))
                 .send()
                 .await?,
@@ -513,15 +491,7 @@ impl GitHub {
 
     /// A pull request to review: its commits, every changed file, and the inline threads.
     pub async fn review(&self, repo: &str, number: i64) -> Result<PullReview, ForgeError> {
-        let pull: WirePull = check(
-            self.get(&format!("/repos/{repo}/pulls/{number}"))
-                .send()
-                .await?,
-        )
-        .await?
-        .json()
-        .await
-        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
         let base = pull.base.map(|base| base.sha).unwrap_or_default();
         let files: Vec<WireFile> =
             all_pages(|_| self.get(&format!("/repos/{repo}/pulls/{number}/files"))).await?;
@@ -587,10 +557,13 @@ impl GitHub {
         body: &str,
     ) -> Result<(), ForgeError> {
         check_write(
-            self.post(format!(
-                "{}/repos/{repo}/pulls/{number}/comments/{comment}/replies",
-                self.api
-            ))
+            self.request(
+                reqwest::Method::POST,
+                format!(
+                    "{}/repos/{repo}/pulls/{number}/comments/{comment}/replies",
+                    self.api
+                ),
+            )
             .json(&json!({ "body": body }))
             .send()
             .await?,
@@ -627,10 +600,13 @@ impl GitHub {
             payload["body"] = json!(review.body);
         }
         check_write(
-            self.post(format!("{}/repos/{repo}/pulls/{number}/reviews", self.api))
-                .json(&payload)
-                .send()
-                .await?,
+            self.request(
+                reqwest::Method::POST,
+                format!("{}/repos/{repo}/pulls/{number}/reviews", self.api),
+            )
+            .json(&payload)
+            .send()
+            .await?,
             "repo",
         )
         .await?;
@@ -643,17 +619,15 @@ impl GitHub {
 
     /// Posts a comment (only ever on an explicit user action).
     pub async fn comment(&self, repo: &str, number: i64, body: &str) -> Result<(), ForgeError> {
-        check(
-            self.http
-                .post(format!(
-                    "{}/repos/{repo}/issues/{number}/comments",
-                    self.api
-                ))
-                .bearer_auth(&self.token)
-                .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-                .json(&serde_json::json!({ "body": body }))
-                .send()
-                .await?,
+        check_write(
+            self.request(
+                reqwest::Method::POST,
+                format!("{}/repos/{repo}/issues/{number}/comments", self.api),
+            )
+            .json(&json!({ "body": body }))
+            .send()
+            .await?,
+            "repo",
         )
         .await?;
         Ok(())
@@ -713,26 +687,6 @@ struct WorkflowRuns {
 }
 
 impl GitHub {
-    fn send(&self, method: reqwest::Method, url: reqwest::Url) -> reqwest::RequestBuilder {
-        self.http
-            .request(method, url)
-            .bearer_auth(&self.token)
-            .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-    }
-
-    fn url(&self, path: &str) -> Result<reqwest::Url, ForgeError> {
-        reqwest::Url::parse(&format!("{}{path}", self.api))
-            .map_err(|error| ForgeError::Protocol(error.to_string()))
-    }
-
-    async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
-        check(self.get(path).send().await?)
-            .await?
-            .json()
-            .await
-            .map_err(|error| ForgeError::Protocol(error.to_string()))
-    }
-
     async fn mergeable(&self, repo: &str, number: i64) -> Result<WireMergeable, ForgeError> {
         self.json(&format!("/repos/{repo}/pulls/{number}")).await
     }
@@ -772,7 +726,7 @@ impl GitHub {
     ) -> Result<Merged, ForgeError> {
         let pull = self.mergeable(repo, number).await?;
         check_action(
-            self.send(
+            self.request(
                 reqwest::Method::PUT,
                 self.url(&format!("/repos/{repo}/pulls/{number}/merge"))?,
             )
@@ -791,23 +745,39 @@ impl GitHub {
     }
 
     async fn delete_branch(&self, repo: &str, branch: &str) -> Result<(), ForgeError> {
-        let mut url = self.url(&format!("/repos/{repo}/git/refs/heads"))?;
+        let url = self.branch_url(&format!("/repos/{repo}/git/refs/heads"), branch)?;
+        let response = self.request(reqwest::Method::DELETE, url).send().await?;
+        let status = response.status().as_u16();
+        let deleted = check_action(response, "repo").await.map(drop);
+        // 422 also answers a branch already gone (the repository deletes merged branches).
+        if status == 422 && self.branch_missing(repo, branch).await {
+            return Ok(());
+        }
+        deleted
+    }
+
+    async fn branch_missing(&self, repo: &str, branch: &str) -> bool {
+        let Ok(url) = self.branch_url(&format!("/repos/{repo}/branches"), branch) else {
+            return false;
+        };
+        let response = self.request(reqwest::Method::GET, url).send().await;
+        response.is_ok_and(|response| response.status() == reqwest::StatusCode::NOT_FOUND)
+    }
+
+    /// `path/feat/x%20y`: each part of the branch name encoded as a path segment.
+    fn branch_url(&self, path: &str, branch: &str) -> Result<reqwest::Url, ForgeError> {
+        let mut url = self.url(path)?;
         url.path_segments_mut()
             .map_err(|()| ForgeError::Protocol("bad API address".into()))?
             .extend(branch.split('/'));
-        let response = self.send(reqwest::Method::DELETE, url).send().await?;
-        // The repository deletes merged branches itself: already gone.
-        if response.status().as_u16() == 422 {
-            return Ok(());
-        }
-        check_action(response, "repo").await.map(drop)
+        Ok(url)
     }
 
     /// Closes or reopens an issue or a pull request.
     pub async fn set_open(&self, repo: &str, number: i64, open: bool) -> Result<(), ForgeError> {
         let state = if open { "open" } else { "closed" };
         check_action(
-            self.send(
+            self.request(
                 reqwest::Method::PATCH,
                 self.url(&format!("/repos/{repo}/issues/{number}"))?,
             )
@@ -860,7 +830,7 @@ impl GitHub {
             .collect();
         for id in &failed {
             check_action(
-                self.send(
+                self.request(
                     reqwest::Method::POST,
                     self.url(&format!(
                         "/repos/{repo}/actions/runs/{id}/rerun-failed-jobs"

@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { notifyDataChanged } from "./blocks";
 import { errorMessage } from "./errors";
-import { activeRoute, showToast } from "./state";
+import { activeRoute, pushUndo, showToast } from "./state";
 
 /** Forge items whose page is open, by block id: the keys and the palette act on the focused one. */
 const [pages, setPages] = createSignal<ReadonlyMap<string, ForgeItemView>>(new Map());
@@ -59,7 +59,10 @@ export function toggleOpen(item: ForgeItemView): Promise<void> {
   const open = !isOpen(item);
   return act(async () => {
     await ipc.forgeSetOpen(item.block_id, open);
-    showToast(open ? t("Reopened") : t("Closed"), "success");
+    pushUndo({
+      label: open ? t("Reopened") : t("Closed"),
+      undo: () => ipc.forgeSetOpen(item.block_id, !open),
+    });
   }, t("Couldn't change its state."));
 }
 
@@ -67,7 +70,10 @@ export function toggleDraft(item: ForgeItemView): Promise<void> {
   const draft = item.state !== "draft";
   return act(async () => {
     await ipc.forgeSetDraft(item.block_id, draft);
-    showToast(draft ? t("Marked as draft") : t("Ready for review"), "success");
+    pushUndo({
+      label: draft ? t("Marked as draft") : t("Ready for review"),
+      undo: () => ipc.forgeSetDraft(item.block_id, !draft),
+    });
   }, t("Couldn't change its state."));
 }
 

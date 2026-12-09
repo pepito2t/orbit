@@ -241,6 +241,8 @@ export const PART3: Readonly<Record<string, string>> = {
   Apply: "Appliquer",
   Applied: "Appliqué",
   "Apply and keep the stash": "Appliquer et garder le stash",
+  "The stashes changed in the meantime: pick it again.":
+    "Les stashes ont changé entre-temps : choisis-le à nouveau.",
   "Delete the stash “{name}”?": "Supprimer le stash « {name} » ?",
   "Its changes are lost.": "Ses modifications sont perdues.",
   "Stash all changes": "Mettre tout de côté (stash)",

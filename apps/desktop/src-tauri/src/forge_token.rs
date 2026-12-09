@@ -7,7 +7,7 @@ use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::forge::ForgeAccount;
 use serde::{Deserialize, Serialize};
 
-use crate::github::{self, DeviceFlowError, Granted};
+use crate::device_flow::{self, DeviceFlowError, Granted};
 use crate::mail::secrets::{SecretError, Secrets};
 
 /// Refreshed this long before it expires, so a sync pass never starts with a dying token.
@@ -161,7 +161,7 @@ pub(crate) async fn current(
     let Some(refresh) = tokens.refresh_token.clone() else {
         return Err(TokenError::Reconnect);
     };
-    match github::refresh_token(&token_url(&account.api), &tokens.client_id, &refresh).await {
+    match device_flow::refresh_token(&token_url(&account.api), &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
             // The fresh pair still serves this pass; the next one will ask for a reconnect.

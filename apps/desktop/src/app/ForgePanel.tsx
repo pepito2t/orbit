@@ -44,6 +44,8 @@ const METHOD_LABELS: Record<MergeMethodView, string> = {
   rebase: "Rebase and merge",
 };
 const CHECKING = "The forge is still checking whether it can merge.";
+const RECHECK_AFTER_MS = 2000;
+const MAX_RECHECKS = 5;
 const button =
   "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-60";
 
@@ -67,13 +69,29 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     ),
   );
   onCleanup(() => hideForgePage(props.id));
+  // A string key: a new object on every item read would fetch the options twice per change.
   const [options, { refetch: recheck }] = createResource(
     () => {
       const known = ready(item);
-      return known && isOpenPull(known) ? { id: known.block_id, version: dataVersion() } : false;
+      return known && isOpenPull(known) ? `${known.block_id}:${dataVersion()}` : false;
     },
-    ({ id }) => commands.forgeMergeOptions(id),
+    () => commands.forgeMergeOptions(props.id),
   );
+  // GitHub works out mergeability in the background: ask again a few times while it does.
+  let rechecks = 0;
+  createEffect(() => {
+    if (options.loading) return;
+    if (!ready(options)?.checking) {
+      rechecks = 0;
+      return;
+    }
+    if (rechecks >= MAX_RECHECKS) return;
+    const timer = setTimeout(() => {
+      rechecks += 1;
+      void recheck();
+    }, RECHECK_AFTER_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
   /** Why the merge is not possible now, if it is not. */
   const mergeBlocked = (): string | null => {
     if (options.error)
@@ -82,6 +100,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     if (!known) return null;
     if (known.blocked) return t(known.blocked);
     return known.checking ? t(CHECKING) : null;
+  };
+  const mergeWarning = (): string | null => {
+    const warning = ready(options)?.warning;
+    return warning ? t(warning) : null;
   };
   const [comment, setComment] = createSignal("");
   const [sending, setSending] = createSignal(false);
@@ -130,7 +152,11 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                 item={known()}
                 mergeReady={ready(options) !== undefined && mergeBlocked() === null}
                 mergeBlocked={mergeBlocked()}
-                onRecheck={() => void recheck()}
+                mergeWarning={mergeWarning()}
+                onRecheck={() => {
+                  rechecks = 0;
+                  void recheck();
+                }}
               />
             }
           />
@@ -155,6 +181,7 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                 <MergeForm
                   options={choices()}
                   blocked={mergeBlocked()}
+                  warning={mergeWarning()}
                   busy={forgeBusy()}
                   onMerge={(method, deleteBranch) =>
                     void merge(props.id, method, choices().head, deleteBranch)
@@ -209,6 +236,7 @@ function ItemActions(props: {
   item: ForgeItemView;
   mergeReady: boolean;
   mergeBlocked: string | null;
+  mergeWarning: string | null;
   onRecheck: () => void;
 }): JSX.Element {
   return (
@@ -263,6 +291,9 @@ function ItemActions(props: {
             </p>
           )}
         </Show>
+        <Show when={isOpenPull(props.item) && props.mergeWarning}>
+          {(warning) => <p class="text-xs text-muted">{warning()}</p>}
+        </Show>
       </div>
     </Show>
   );
@@ -271,6 +302,7 @@ function ItemActions(props: {
 function MergeForm(props: {
   options: MergeOptionsView;
   blocked: string | null;
+  warning: string | null;
   busy: boolean;
   onMerge: (method: MergeMethodView, deleteBranch: boolean) => void;
   onCancel: () => void;
@@ -328,6 +360,7 @@ function MergeForm(props: {
           <p class="text-sm text-danger">{t("Can't merge: {reason}", { reason: reason() })}</p>
         )}
       </Show>
+      <Show when={props.warning}>{(warning) => <p class="text-sm text-muted">{warning()}</p>}</Show>
       <div class="flex justify-end gap-2">
         <button
           type="button"

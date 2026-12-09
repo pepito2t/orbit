@@ -21,6 +21,9 @@ pub enum Readiness {
     Checking,
     /// Why not, in one English sentence.
     Blocked(String),
+    /// Why the forge may refuse it, in one English sentence: some users (admins) may merge
+    /// anyway, so the forge's own answer decides.
+    MayRefuse(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +67,9 @@ pub(crate) fn github_readiness(draft: bool, mergeable: Option<bool>, state: &str
     match (draft, mergeable, state) {
         (true, _, _) | (_, _, "draft") => blocked("Draft: mark it ready for review first."),
         (_, _, "dirty") | (_, Some(false), _) => blocked("Conflicts with the base branch."),
-        (_, _, "blocked") => blocked("Blocked by branch protection: required reviews or checks."),
+        (_, _, "blocked") => Readiness::MayRefuse(
+            "Branch protection may require reviews or checks first.".to_owned(),
+        ),
         (_, None, _) | (_, _, "unknown") => Readiness::Checking,
         _ => Readiness::Ready,
     }
@@ -169,10 +174,14 @@ mod tests {
             github_readiness(false, None, "unknown"),
             Readiness::Checking
         );
+        // An admin may bypass branch protection: GitHub says if it refuses.
+        assert!(matches!(
+            github_readiness(false, Some(true), "blocked"),
+            Readiness::MayRefuse(reason) if reason.contains("Branch protection")
+        ));
         for (draft, mergeable, state, reason) in [
             (true, Some(true), "draft", "Draft"),
             (false, Some(false), "dirty", "Conflicts"),
-            (false, Some(true), "blocked", "branch protection"),
         ] {
             assert!(
                 matches!(github_readiness(draft, mergeable, state), Readiness::Blocked(text) if text.contains(reason)),

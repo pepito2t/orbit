@@ -29,8 +29,8 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
   "Draft: mark it ready for review first.": "Brouillon : passe-la d'abord en prête pour relecture.",
   "Conflicts with the base branch.": "Conflits avec la branche de base.",
   "Conflicts with the target branch.": "Conflits avec la branche cible.",
-  "Blocked by branch protection: required reviews or checks.":
-    "Bloquée par la protection de branche : relectures ou vérifications requises.",
+  "Branch protection may require reviews or checks first.":
+    "La protection de branche peut d'abord exiger des relectures ou des vérifications.",
   "The pipeline must pass first.": "Le pipeline doit d'abord réussir.",
   "The pipeline is still running.": "Le pipeline tourne encore.",
   "Missing approvals.": "Approbations manquantes.",

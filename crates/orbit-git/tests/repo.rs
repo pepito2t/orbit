@@ -386,19 +386,44 @@ fn stashes_push_apply_pop_and_drop() {
         "untracked files kept"
     );
 
-    git.stash_apply(0, false).unwrap();
+    let first = &stashes[0].commit;
+    git.stash_apply(0, first, false).unwrap();
     assert!(dir.join("new.md").exists());
     assert_eq!(git.stashes().unwrap().len(), 1, "apply keeps the stash");
     git.discard(&["plan.md", "new.md"]).unwrap();
-    git.stash_apply(0, true).unwrap();
+    git.stash_apply(0, first, true).unwrap();
     assert!(git.stashes().unwrap().is_empty(), "pop drops it");
 
     git.stash_push("").unwrap();
-    git.stash_drop(0).unwrap();
+    let only = git.stashes().unwrap()[0].commit.clone();
+    git.stash_drop(0, &only).unwrap();
     assert!(git.stashes().unwrap().is_empty());
     assert!(
         git.status().unwrap().files.is_empty(),
         "drop changes nothing on disk"
+    );
+}
+
+#[test]
+fn a_stash_renumbered_since_it_was_listed_is_left_alone() {
+    let dir = repo();
+    let git = Repo::open(&dir).unwrap();
+    std::fs::write(dir.join("plan.md"), "first\n").unwrap();
+    git.stash_push("First").unwrap();
+    let listed = git.stashes().unwrap()[0].clone();
+    std::fs::write(dir.join("plan.md"), "second\n").unwrap();
+    git.stash_push("Second").unwrap();
+
+    assert!(git.stash_drop(listed.index, &listed.commit).is_err());
+    assert!(git.stash_apply(listed.index, &listed.commit, true).is_err());
+    assert_eq!(git.stashes().unwrap().len(), 2, "both stashes kept");
+    let moved = &git.stashes().unwrap()[1];
+    assert_eq!(moved.commit, listed.commit);
+    git.stash_drop(moved.index, &moved.commit).unwrap();
+    assert!(git.stashes().unwrap()[0].message.contains("Second"));
+    assert!(
+        git.stash_drop(5, &listed.commit).is_err(),
+        "no stash there any more"
     );
 }
 

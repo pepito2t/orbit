@@ -19,7 +19,7 @@ export type GitPlace =
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
-  | { kind: "stash"; index: number; message: string }
+  | { kind: "stash"; index: number; commit: string; message: string }
   /** A pull request under review (its block id); needs no local repo. */
   | { kind: "review"; id: string };
 
@@ -290,7 +290,7 @@ export function tagActions(path: string, tag: TagView, current: string | null): 
 }
 
 export function stashActions(path: string, stash: StashView): GitAction[] {
-  const index = stash.index;
+  const { index, commit } = stash;
   // Its number now belongs to the next stash: show the changes instead.
   const leave = (ok: boolean) => ok && setGitPlace({ kind: "changes" });
   return [
@@ -299,7 +299,7 @@ export function stashActions(path: string, stash: StashView): GitAction[] {
       run: () =>
         void runGit(
           t("Apply"),
-          () => commands.gitStash(path, { kind: "pop", index }),
+          () => commands.gitStash(path, { kind: "pop", index, commit }),
           t("Applied"),
         ).then(leave),
     },
@@ -308,7 +308,7 @@ export function stashActions(path: string, stash: StashView): GitAction[] {
       run: () =>
         void runGit(
           t("Apply"),
-          () => commands.gitStash(path, { kind: "apply", index }),
+          () => commands.gitStash(path, { kind: "apply", index, commit }),
           t("Applied"),
         ),
     },
@@ -322,9 +322,9 @@ export function stashActions(path: string, stash: StashView): GitAction[] {
           confirm: t("Delete"),
           danger: true,
           run: () =>
-            void runGit(t("Delete"), () => commands.gitStash(path, { kind: "drop", index })).then(
-              leave,
-            ),
+            void runGit(t("Delete"), () =>
+              commands.gitStash(path, { kind: "drop", index, commit }),
+            ).then(leave),
         }),
     },
   ];
