@@ -408,9 +408,17 @@ impl GitHub {
         if from_runs == Some(CiState::Failure) {
             return Ok(from_runs);
         }
-        let status: StatusAnswer = self
+        let status: StatusAnswer = match self
             .json(&format!("/repos/{repo}/commits/{sha}/status"))
-            .await?;
+            .await
+        {
+            Ok(status) => status,
+            Err(error) if from_runs.is_some() => {
+                tracing::warn!(%error, "commit status unreadable, CI from check runs only");
+                return Ok(from_runs);
+            }
+            Err(error) => return Err(error),
+        };
         let from_status = match (status.total_count, status.state.as_str()) {
             (0, _) => None,
             (_, "success") => Some(CiState::Success),
