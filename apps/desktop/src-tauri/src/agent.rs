@@ -649,13 +649,22 @@ fn branch_end(history: &[Value], at: usize) -> usize {
 #[specta::specta]
 pub async fn regenerate_agent_message(
     app: AppHandle,
-    store: State<'_, Store>,
-    state: State<'_, AgentState>,
     chat_id: String,
     clock: ClientClock,
 ) -> Result<(), CommandError> {
-    let chat = parse_chat(&chat_id)?;
-    if state.with(|runs| runs.contains_key(&chat))? {
+    regenerate(app, parse_chat(&chat_id)?, clock).await
+}
+
+async fn regenerate<R: Runtime>(
+    app: AppHandle<R>,
+    chat: Uuid,
+    clock: ClientClock,
+) -> Result<(), CommandError> {
+    let store = app.state::<Store>().inner().clone();
+    if app
+        .state::<AgentState>()
+        .with(|runs| runs.contains_key(&chat))?
+    {
         return Err(CommandError::invalid(
             "The agent is still replying: wait or stop it.",
         ));
@@ -667,11 +676,7 @@ pub async fn regenerate_agent_message(
         .ok_or(CommandError::NotFound)?;
     let (at, message) = last_user_turn(&saved.history)
         .ok_or_else(|| CommandError::invalid("Nothing to answer again."))?;
-    store
-        .agents()
-        .save_history(chat, &saved.history[..at])
-        .await?;
-    send(app, chat, UserTurn::Replay { message, clock }).await
+    send(app, chat, UserTurn::Replay { message, at, clock }).await
 }
 
 /// A new chat with the history up to the answer at `at`, same provider and model (signed
@@ -757,13 +762,19 @@ enum UserTurn {
         skill: Option<String>,
         clock: ClientClock,
     },
+    /// The history is cut back to `at` only once the run has really started.
     Replay {
         message: Value,
+        at: usize,
         clock: ClientClock,
     },
 }
 
-async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandError> {
+async fn send<R: Runtime>(
+    app: AppHandle<R>,
+    chat: Uuid,
+    turn: UserTurn,
+) -> Result<(), CommandError> {
     let cancel = Arc::new(Notify::new());
     let state = app.state::<AgentState>();
     let started = state.with(|runs| {
@@ -814,8 +825,8 @@ async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandE
 }
 
 /// One user message, start to finish. `Err` is shown to the user as is.
-async fn run_message(
-    app: &AppHandle,
+async fn run_message<R: Runtime>(
+    app: &AppHandle<R>,
     chat: Uuid,
     turn: UserTurn,
     cancel: Arc<Notify>,
@@ -859,6 +870,9 @@ async fn run_message(
         orchestrator: saved.orchestrator.clone(),
     };
     let mut history = saved.history;
+    if let UserTurn::Replay { at, .. } = &turn {
+        history.truncate(*at);
+    }
     if let Some(provider) = &provider {
         provider.close_dangling(&mut history);
     }
@@ -899,7 +913,11 @@ async fn run_message(
 }
 
 /// An API provider, with the key from the keychain.
-fn api_provider(app: &AppHandle, config: &ProviderConfig, model: &str) -> Result<Provider, String> {
+fn api_provider<R: Runtime>(
+    app: &AppHandle<R>,
+    config: &ProviderConfig,
+    model: &str,
+) -> Result<Provider, String> {
     let key = app
         .state::<MailSecrets>()
         .0
@@ -2184,5 +2202,44 @@ exit 0
             secrets.0.get(&key).unwrap().is_none(),
             "new address: dropped"
         );
+    }
+
+    #[tokio::test]
+    async fn a_regenerate_that_cannot_start_keeps_the_last_turn() {
+        let store = Store::in_memory().await.unwrap();
+        let app = secrets_app(&store);
+        // Saved without a key: the run fails before it calls the provider.
+        let config = save_ai_provider(
+            app.state(),
+            app.state(),
+            api_config(ProviderKind::Anthropic, "https://api.example.com"),
+            None,
+        )
+        .await
+        .unwrap();
+        let chat = create_chat(&store, "Plan", &config.id, "m", false, false)
+            .await
+            .unwrap();
+        let history = vec![
+            json!({ "role": "user", "content": "Hello" }),
+            json!({ "role": "assistant", "content": [{ "type": "text", "text": "Hi" }] }),
+        ];
+        store.agents().save_history(chat, &history).await.unwrap();
+        let clock = ClientClock {
+            today: "2026-12-07".into(),
+            zone: "Europe/Zurich".into(),
+            offset_minutes: 60,
+        };
+        regenerate(app.handle().clone(), chat, clock).await.unwrap();
+        let state = app.state::<AgentState>();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while state.with(|runs| runs.contains_key(&chat)).unwrap() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let saved = store.agents().chat(chat).await.unwrap().unwrap();
+        assert_eq!(saved.history, history);
     }
 }
