@@ -123,6 +123,9 @@ export const MAIL_KEYS = [
   },
 ];
 
+/** Matches the @3xl container breakpoint: below it the reading pane is not shown. */
+const READER_MIN_WIDTH = 768;
+
 const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
 interface MailViewProps {
@@ -210,7 +213,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     },
   );
   let section: HTMLElement | undefined;
-  let aside: HTMLElement | undefined;
+  let root: HTMLDivElement | undefined;
   let reader: HTMLElement | undefined;
   const focusList = () => section?.querySelector<HTMLElement>("[role='listbox']")?.focus();
 
@@ -238,7 +241,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   const read = async (thread: ThreadView, inNewPane: boolean) => {
     if (box() === "drafts" && !inNewPane && (await editDraft(thread))) return;
     // A narrow pane hides the reading pane: open the thread's page instead.
-    if (inNewPane || !aside || getComputedStyle(aside).display === "none") {
+    if (inNewPane || !root || root.clientWidth < READER_MIN_WIDTH) {
       openBlock(thread.id, inNewPane, props.paneIndex);
       return;
     }
@@ -443,6 +446,11 @@ export function MailView(props: MailViewProps): JSX.Element {
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
       return;
     }
+    if (event.key === "Escape" && openedId()) {
+      event.preventDefault();
+      setOpenedId(null);
+      return;
+    }
     const thread = current();
     // Already in the trash: nothing more to delete.
     const movable = thread && box() !== "trash" ? thread : undefined;
@@ -488,12 +496,13 @@ export function MailView(props: MailViewProps): JSX.Element {
       .catch((failure: unknown) => console.error("sync_mail_now failed", failure));
 
   return (
-    <div class="flex h-full min-h-0">
+    <div ref={root} class="flex h-full min-h-0">
       <section
         ref={section}
         aria-label={t("Mail")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border @3xl:max-w-lg": openedId() !== null }}
       >
         <div class="flex h-10 items-center gap-2 border-b border-border px-3">
           <Show when={!sidebarOpen()}>
@@ -604,40 +613,39 @@ export function MailView(props: MailViewProps): JSX.Element {
           />
         </Show>
       </section>
-      <aside ref={aside} aria-label={t("Reading")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>
-          {(thread) => (
-            <Show when={thread().id === openedId()} fallback={<ThreadPreview thread={thread()} />}>
-              <article
-                ref={reader}
-                tabIndex={-1}
-                aria-label={thread().subject}
-                onKeyDown={(event) => {
-                  if (event.key !== "Escape") return;
-                  event.preventDefault();
-                  focusList();
+      <Show when={items().find((entry) => entry.id === openedId())}>
+        {(thread) => (
+          <aside aria-label={t("Reading")} class="hidden min-w-0 flex-1 @3xl:flex">
+            <article
+              ref={reader}
+              tabIndex={-1}
+              aria-label={thread().subject}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                setOpenedId(null);
+                focusList();
+              }}
+              class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
+            >
+              <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
+              <MailThread
+                id={thread().id}
+                archived={["archive", "spam", "trash"].includes(box())}
+                trashed={box() === "trash"}
+                onGone={leaveReader}
+                onArchive={() => {
+                  if (box() !== "drafts") void archiveKey(thread()).then(closeReader);
                 }}
-                class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
-              >
-                <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
-                <MailThread
-                  id={thread().id}
-                  archived={["archive", "spam", "trash"].includes(box())}
-                  trashed={box() === "trash"}
-                  onGone={leaveReader}
-                  onArchive={() => {
-                    if (box() !== "drafts") void archiveKey(thread()).then(closeReader);
-                  }}
-                  onTrash={() => void trash(thread()).then(closeReader)}
-                />
-                <p class="flex items-center gap-1.5 text-xs text-muted">
-                  <KeyPill keys={["escape"]} label={t("Back to list")} />
-                </p>
-              </article>
-            </Show>
-          )}
-        </Show>
-      </aside>
+                onTrash={() => void trash(thread()).then(closeReader)}
+              />
+              <p class="flex items-center gap-1.5 text-xs text-muted">
+                <KeyPill keys={["escape"]} label={t("Back to list")} />
+              </p>
+            </article>
+          </aside>
+        )}
+      </Show>
       <MailMoveDialog
         thread={moving()}
         folders={ready(folders) ?? []}
@@ -698,23 +706,6 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
           — {props.thread.snippet}
         </div>
       </div>
-    </div>
-  );
-}
-
-function ThreadPreview(props: { thread: ThreadView }): JSX.Element {
-  return (
-    <div class="group/hints relative flex w-full flex-col gap-4 p-8">
-      <div class="text-xs text-muted">{props.thread.account_email}</div>
-      <h2 class="text-xl font-semibold tracking-tight">{props.thread.subject}</h2>
-      <p class="text-sm text-muted">{props.thread.people.join(", ") || t("Me")}</p>
-      <p class="line-clamp-6 leading-relaxed">{props.thread.snippet}</p>
-      <KeyHints
-        hints={[
-          { keys: ["enter"], label: t("read") },
-          { keys: ["shift+enter"], label: t("In a new split") },
-        ]}
-      />
     </div>
   );
 }

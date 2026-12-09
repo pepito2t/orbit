@@ -8,6 +8,9 @@ import { MailView } from "./MailView";
 import { composing, setComposing, setMailPlace } from "./mail";
 import { layout, setSidebarOpen, sidebarOpen, toast, undoLast } from "./state";
 
+// jsdom has no layout: pretend the pane is wide enough for the reading pane.
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
+
 afterEach(() => {
   clearMocks();
   setMailPlace({ account: null, mailbox: "signal" });
@@ -288,6 +291,7 @@ describe("MailView", () => {
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     expect(calls).not.toContain("mail_thread");
+    expect(screen.queryByRole("complementary", { name: "Reading" })).toBeNull();
 
     fireEvent.keyDown(list, { key: "Enter" });
     await screen.findByText("Les chiffres sont en pièce jointe.");
@@ -299,6 +303,7 @@ describe("MailView", () => {
 
     fireEvent.keyDown(reader, { key: "Escape" });
     expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" }));
+    expect(screen.queryByRole("article", { name: "Budget Q1" })).toBeNull();
 
     fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "Enter" });
     const again = await screen.findByRole("article", { name: "Budget Q1" });

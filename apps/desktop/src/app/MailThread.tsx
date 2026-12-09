@@ -8,9 +8,9 @@ import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { isEditable } from "../keymap/keymap";
+import { formatBinding, isEditable } from "../keymap/keymap";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { Shortcut } from "../ui/Shortcut";
+import { iconButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
@@ -58,8 +58,24 @@ export const THREAD_KEYS = [
   },
 ];
 
-const action =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text";
+function ToolbarButton(props: {
+  label: string;
+  keys: string;
+  onClick: () => void;
+  children: JSX.Element;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class={`${iconButton} size-7`}
+      aria-label={props.label}
+      title={`${props.label} · ${formatBinding(props.keys)[0]?.join("")}`}
+      onClick={props.onClick}
+    >
+      {props.children}
+    </button>
+  );
+}
 
 /**
  * A mail conversation, in its block page or Mail's reading pane. Opening it marks it read.
@@ -193,35 +209,43 @@ export function MailThread(props: {
 
   return (
     <section ref={section} aria-label={t("Thread")} class="flex flex-col gap-4">
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class={action} onClick={() => reply(false)}>
-          <Reply size={13} /> {t("Reply")} <Shortcut keys="r" />
-        </button>
-        <button type="button" class={action} onClick={() => reply(true)}>
-          <ReplyAll size={13} /> {t("Reply all")} <Shortcut keys="shift+r" />
-        </button>
-        <button type="button" class={action} onClick={() => void archive()}>
-          <Archive size={13} /> {props.archived ? t("Move back to inbox") : t("Archive")}{" "}
-          <Shortcut keys="e" />
-        </button>
-        <button type="button" class={action} onClick={() => void toTask()}>
-          <SquareCheck size={13} /> {t("Task")} <Shortcut keys="t" />
-        </button>
-        <button type="button" class={action} onClick={() => void toggleStar()}>
-          <Star size={13} classList={{ "fill-current text-[#e5a50a]": starred() }} />
-          {starred() ? t("Remove star") : t("Star")} <Shortcut keys="s" />
-        </button>
+      <div role="toolbar" aria-label={t("Actions")} class="flex items-center gap-1 self-end">
+        <ToolbarButton label={t("Reply")} keys="r" onClick={() => reply(false)}>
+          <Reply size={15} />
+        </ToolbarButton>
+        <ToolbarButton label={t("Reply all")} keys="shift+r" onClick={() => reply(true)}>
+          <ReplyAll size={15} />
+        </ToolbarButton>
+        <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
+        <ToolbarButton
+          label={props.archived ? t("Move back to inbox") : t("Archive")}
+          keys="e"
+          onClick={() => void archive()}
+        >
+          <Archive size={15} />
+        </ToolbarButton>
         <Show when={!props.trashed}>
-          <button type="button" class={action} onClick={() => void trash()}>
-            <Trash size={13} /> {t("Trash")} <Shortcut keys="#" />
-          </button>
+          <ToolbarButton label={t("Trash")} keys="#" onClick={() => void trash()}>
+            <Trash size={15} />
+          </ToolbarButton>
         </Show>
+        <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
+        <ToolbarButton label={t("Task")} keys="t" onClick={() => void toTask()}>
+          <SquareCheck size={15} />
+        </ToolbarButton>
+        <ToolbarButton
+          label={starred() ? t("Remove star") : t("Star")}
+          keys="s"
+          onClick={() => void toggleStar()}
+        >
+          <Star size={15} classList={{ "fill-current text-[#e5a50a]": starred() }} />
+        </ToolbarButton>
       </div>
       <Show when={labels().length > 0}>
         <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
           <For each={labels()}>
             {(label) => (
-              <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
+              <li class="rounded-full bg-elev-2 px-2 py-0.5 text-xs text-muted">{label}</li>
             )}
           </For>
         </ul>
