@@ -44,6 +44,8 @@ pub enum DriveSection {
     Search,
     /// `query` is the folder's id.
     Folder,
+    /// `query` is the folder's id; only its subfolders come back.
+    Folders,
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -193,10 +195,13 @@ impl Google<'_> {
             }
             DriveSection::Search => Listing::Search(query),
             DriveSection::Folder => Listing::Folder(query),
+            DriveSection::Folders => Listing::Subfolders(query),
         };
         let accounts = match section {
             // A folder belongs to one account.
-            DriveSection::Folder => vec![self.account(only.ok_or(CommandError::NotFound)?).await?],
+            DriveSection::Folder | DriveSection::Folders => {
+                vec![self.account(only.ok_or(CommandError::NotFound)?).await?]
+            }
             _ => self.accounts(only).await?,
         };
         let answers = futures::future::join_all(accounts.iter().map(|account| {

@@ -32,11 +32,21 @@ import { dataVersion, loadState, ready } from "./blocks";
 import {
   createDebounced,
   DRIVE_KINDS,
+  driveAccount,
+  driveFolders,
   driveKey,
   driveKind,
   driveRequest,
+  driveSearch,
+  driveSection,
   parseCsv,
+  previewOpen,
+  setDriveAccount,
+  setDriveFolders,
   setDriveRequest,
+  setDriveSearch,
+  setDriveSection,
+  setPreviewOpen,
 } from "./drive";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
@@ -47,33 +57,24 @@ import { relativeTime } from "./time-groups";
 /** Keys of the Drive view; listed in the help screen. */
 export const DRIVE_KEYS = [
   { keys: ["/"], title: "Search Drive" },
+  { keys: ["enter"], title: "Preview a file, open a folder" },
+  { keys: ["esc"], title: "Close the preview" },
   { keys: ["o"], title: "Open in Drive" },
   { keys: ["s"], title: "Recent / starred files" },
   { keys: ["backspace"], title: "Parent folder" },
   { keys: ["]", "["], title: "Next / previous account" },
 ];
 
-const ACCOUNT_KEY = "orbit.drive.account";
 const SEARCH_DELAY_MS = 300;
 const PREVIEW_DELAY_MS = 150;
 const SHEET_ROWS = 50;
-
-interface Folder {
-  accountId: string;
-  id: string;
-  name: string;
-}
 
 export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   let searchField: HTMLInputElement | undefined;
   const [accounts] = createResource(dataVersion, () => commands.driveAccounts());
   const enabled = () => (ready(accounts) ?? []).filter((account) => account.enabled);
-  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
-  const setAccount = (id: string | null) => {
-    setAccountState(id);
-    if (id) localStorage.setItem(ACCOUNT_KEY, id);
-    else localStorage.removeItem(ACCOUNT_KEY);
-  };
+  const account = driveAccount;
+  const setAccount = setDriveAccount;
   const switchable = (): SwitchableAccount[] =>
     enabled().map((entry) => ({
       id: entry.account_id,
@@ -86,10 +87,13 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   const accountOf = (id: string): DriveAccountView | undefined =>
     enabled().find((entry) => entry.account_id === id);
 
-  const [section, setSection] = createSignal<"recent" | "starred">("recent");
-  const [search, setSearch] = createSignal("");
+  const section = driveSection;
+  const setSection = setDriveSection;
+  const search = driveSearch;
+  const setSearch = setDriveSearch;
   const query = createDebounced(() => search().trim(), SEARCH_DELAY_MS);
-  const [folders, setFolders] = createSignal<Folder[]>([]);
+  const folders = driveFolders;
+  const setFolders = setDriveFolders;
   const folder = () => folders().at(-1);
 
   const [listing, { refetch }] = createResource(
@@ -122,6 +126,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     setAccount(null);
     setSearch(request.query);
     setSelectedKey(request.key);
+    setPreviewOpen(true);
     setDriveRequest(null);
   });
 
@@ -143,7 +148,8 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         { accountId: file.account_id, id: file.id, name: file.name },
       ]);
       setSelectedKey(null);
-    } else openInDrive(file);
+      setPreviewOpen(false);
+    } else setPreviewOpen(true);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -152,6 +158,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       return;
     const file = current();
     if (event.key === "/") searchField?.focus();
+    else if (event.key === "Escape" && previewOpen()) setPreviewOpen(false);
     else if (event.key === "o" && file) openInDrive(file);
     else if (event.key === "s") {
       setFolders([]);
@@ -187,7 +194,8 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       <section
         aria-label={t("Google Drive")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border @3xl:max-w-lg": previewOpen() }}
       >
         <div class="flex flex-col gap-2 border-b border-border px-3 py-2">
           <div class="flex items-center gap-2">
@@ -328,6 +336,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
           <KeyHints
             hints={[
               { keys: ["enter"], label: t("open") },
+              ...(previewOpen() ? [{ keys: ["esc"], label: t("close") }] : []),
               { keys: ["o"], label: t("Drive") },
               { keys: ["/"], label: t("search") },
               { keys: ["s"], label: t("starred") },
@@ -335,11 +344,13 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
           />
         </Show>
       </section>
-      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={shown()} keyed>
-          {(file) => <DrivePreview file={file} onOpenFolder={() => open(file)} />}
-        </Show>
-      </aside>
+      <Show when={previewOpen()}>
+        <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
+          <Show when={shown()} keyed>
+            {(file) => <DrivePreview file={file} onOpenFolder={() => open(file)} />}
+          </Show>
+        </aside>
+      </Show>
     </div>
   );
 }
@@ -367,7 +378,9 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
       .filter(Boolean)
       .join(" · ");
   return (
-    <div class="flex w-full min-w-0 items-center gap-2.5 py-1">
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
+    <div class="flex w-full min-w-0 items-center gap-2.5 py-1" onClick={() => setPreviewOpen(true)}>
       <DriveIcon mimeType={props.file.mime_type} />
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate">{props.file.name}</span>

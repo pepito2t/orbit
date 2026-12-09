@@ -3,11 +3,23 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DriveAccountView, DriveFileView } from "../bindings";
 import { DriveView } from "./DriveView";
-import { setDriveRequest } from "./drive";
+import {
+  setDriveAccount,
+  setDriveFolders,
+  setDriveRequest,
+  setDriveSearch,
+  setDriveSection,
+  setPreviewOpen,
+} from "./drive";
 
 afterEach(() => {
   clearMocks();
   localStorage.clear();
+  setDriveAccount(null);
+  setDriveFolders([]);
+  setDriveSearch("");
+  setDriveSection("recent");
+  setPreviewOpen(false);
 });
 
 const account = (id: string, email: string, enabled = true): DriveAccountView => ({
@@ -127,7 +139,10 @@ describe("DriveView", () => {
     render(() => <DriveView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drive files" });
     await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+    fireEvent.keyDown(list, { key: "Enter" });
     expect(await screen.findByText("Ship Drive this week.")).toBeTruthy();
+    expect(opened).toEqual([]);
 
     fireEvent.keyDown(list, { key: "j" });
     const table = await screen.findByRole("table");
@@ -136,6 +151,18 @@ describe("DriveView", () => {
 
     fireEvent.keyDown(list, { key: "o" });
     await waitFor(() => expect(opened).toEqual(["https://drive.google.com/sheet1"]));
+  });
+
+  it("opens the preview on a click and closes it with Escape, giving the list its width back", async () => {
+    mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    fireEvent.click(within(list).getByText("Budget"));
+    expect(await screen.findByRole("complementary", { name: "Preview" })).toBeTruthy();
+
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
   });
 
   it("opens a folder with Enter, shows the path and goes back with Backspace", async () => {
@@ -180,6 +207,8 @@ describe("DriveView", () => {
     const { previewed } = mockDrive();
     render(() => <DriveView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    fireEvent.keyDown(list, { key: "Enter" });
     await screen.findByText("Ship Drive this week.");
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
@@ -189,7 +218,7 @@ describe("DriveView", () => {
   });
 
   it("shows a file picked in ⌘K, whichever account the view was filtered on", async () => {
-    localStorage.setItem("orbit.drive.account", "work");
+    setDriveAccount("work");
     const { asked } = mockDrive();
     render(() => <DriveView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drive files" });

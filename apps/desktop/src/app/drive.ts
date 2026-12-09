@@ -95,3 +95,45 @@ export interface DriveRequest {
 }
 
 export const [driveRequest, setDriveRequest] = createSignal<DriveRequest | null>(null);
+
+export interface DriveFolder {
+  accountId: string;
+  id: string;
+  name: string;
+}
+
+/** Drive's name for the top of "My Drive". */
+export const DRIVE_ROOT = "root";
+
+export type DriveSectionName = "recent" | "starred";
+
+const ACCOUNT_KEY = "orbit.drive.account";
+
+/** Where the Drive view is, shared with its sidebar. */
+export const [driveAccount, setDriveAccountState] = createSignal<string | null>(
+  localStorage.getItem(ACCOUNT_KEY),
+);
+export const [driveSection, setDriveSection] = createSignal<DriveSectionName>("recent");
+export const [driveSearch, setDriveSearch] = createSignal("");
+export const [driveFolders, setDriveFolders] = createSignal<DriveFolder[]>([]);
+
+export function setDriveAccount(id: string | null): void {
+  setDriveAccountState(id);
+  if (id) localStorage.setItem(ACCOUNT_KEY, id);
+  else localStorage.removeItem(ACCOUNT_KEY);
+}
+
+/** Shows `folders` (a path from the top) or, with none, one account's Recent / Starred. */
+export function browseDrive(
+  accountId: string,
+  section: DriveSectionName,
+  folders: DriveFolder[],
+): void {
+  setDriveAccount(accountId);
+  setDriveSearch("");
+  setDriveSection(section);
+  setDriveFolders(folders);
+}
+
+/** Whether the preview pane is open: it stays shut until a file is opened. */
+export const [previewOpen, setPreviewOpen] = createSignal(false);
