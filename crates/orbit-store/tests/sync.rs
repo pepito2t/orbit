@@ -421,6 +421,15 @@ async fn push_only(store: &Store, server: &mut FakeServer) {
     }
 }
 
+async fn pull_only(store: &Store, server: &FakeServer) {
+    let since = store.sync().cursor("test").await.unwrap();
+    let records = server.pull(since);
+    if let Some(last) = records.last() {
+        store.sync().apply(&records).await.unwrap();
+        store.sync().set_cursor("test", last.seq).await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn an_edit_after_a_push_never_reverts_what_another_device_changed_meanwhile() {
     let (a, b, mut server) = devices().await;
@@ -449,6 +458,27 @@ async fn an_edit_after_a_push_never_reverts_what_another_device_changed_meanwhil
         assert!(block.is_done());
         assert!(block.is_archived());
     }
+}
+
+#[tokio::test]
+async fn a_delete_not_sent_yet_wins_over_an_edit_pulled_first() {
+    let (a, b, mut server) = devices().await;
+    let task = new_block(&a, BlockKind::Task, "Obsolete").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
+    on_b.rename("Renamed", now());
+    b.blocks().update(&on_b).await.unwrap();
+    sync(&b, &mut server).await;
+
+    a.blocks().delete(task.id).await.unwrap();
+    pull_only(&a, &server).await;
+    assert!(a.blocks().get(task.id).await.unwrap().is_none());
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+    assert!(a.blocks().get(task.id).await.unwrap().is_none());
+    assert!(b.blocks().get(task.id).await.unwrap().is_none());
 }
 
 #[tokio::test]

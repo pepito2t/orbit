@@ -636,10 +636,15 @@ impl SqliteSync {
         let mut kept = Fields::new();
         if pending && record.entity != DOC {
             let base = base_of(transaction, &record.entity, &record.key).await?;
-            if let Local::Fields(current) =
-                read_local(transaction, &record.entity, &record.key).await?
-            {
-                kept = changed_fields(&current, base.as_ref().and_then(|(data, _)| data.as_ref()));
+            let base_data = base.as_ref().and_then(|(data, _)| data.as_ref());
+            match read_local(transaction, &record.entity, &record.key).await? {
+                Local::Fields(current) => kept = changed_fields(&current, base_data),
+                // Deleted here, not sent yet: the delete wins (ADR 0014), so the edit is
+                // neither written nor agreed, and the pending delete still goes out.
+                Local::Missing if base_data.is_some() && record.data.is_some() => {
+                    return Ok(());
+                }
+                _ => {}
             }
         }
         let merged = record.data.as_ref().map(|data| {
