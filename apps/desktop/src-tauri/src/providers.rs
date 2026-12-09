@@ -228,6 +228,24 @@ pub(crate) async fn existing_without_google(
     Ok(existing)
 }
 
+/// The account with this address that a Google sign-in may take over, refused when its mail
+/// is on another server than Gmail: that server would be sent a Google token.
+pub(crate) async fn existing_for_google(
+    store: &Store,
+    email: &str,
+) -> Result<Option<MailAccount>, CommandError> {
+    let existing = store.mail().account_by_email(email).await?;
+    if existing
+        .as_ref()
+        .is_some_and(|account| account.has_mail && account.imap.host != "imap.gmail.com")
+    {
+        return Err(CommandError::invalid(
+            "This address is already connected: remove it first.",
+        ));
+    }
+    Ok(existing)
+}
+
 /// Creates the account, or adds what was found to the one with this address (new servers,
 /// same id and conversations). Secrets first: an account never exists without its password.
 pub(crate) async fn save(
@@ -1023,6 +1041,43 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
         assert_eq!(stored.auth, crate::mail::credentials::AUTH_GOOGLE);
         assert_eq!(stored.provider, GOOGLE);
         assert_eq!(stored.imap.host, google.imap.host);
+    }
+
+    #[tokio::test]
+    async fn google_sign_in_never_takes_over_mail_on_another_server() {
+        let store = Store::in_memory().await.unwrap();
+        let elsewhere = mail_account(
+            "me@corp.example",
+            "me@corp.example",
+            &autoconfig::icloud(),
+            IMAP,
+        );
+        store.mail().add_account(&elsewhere).await.unwrap();
+        let refused = existing_for_google(&store, "me@corp.example")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&refused, CommandError::Invalid { message } if message.contains("remove it first"))
+        );
+
+        let gmail = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::known("me@gmail.com").unwrap(),
+            IMAP,
+        );
+        store.mail().add_account(&gmail).await.unwrap();
+        let mut calendar_only = mail_account(
+            "me@family.example",
+            "me@family.example",
+            &autoconfig::icloud(),
+            CALDAV,
+        );
+        calendar_only.has_mail = false;
+        store.mail().add_account(&calendar_only).await.unwrap();
+        for email in ["me@gmail.com", "me@family.example", "new@gmail.com"] {
+            assert!(existing_for_google(&store, email).await.is_ok(), "{email}");
+        }
     }
 
     #[test]
