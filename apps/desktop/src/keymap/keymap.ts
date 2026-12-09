@@ -161,7 +161,8 @@ interface KeymapOptions {
 export function createKeymap(commands: () => readonly Command[], options: KeymapOptions = {}) {
   const isMac = options.isMac ?? IS_MAC;
   const timeoutMs = options.timeoutMs ?? SEQUENCE_TIMEOUT_MS;
-  const [pending, setPending] = createSignal<{ chord: Chord; at: number } | null>(null);
+  const [pending, setPending] = createSignal<Chord | null>(null);
+  let expiry: ReturnType<typeof setTimeout> | undefined;
 
   const candidates = (event: KeyboardEvent) => {
     const overlay = isOverlayOpen();
@@ -187,11 +188,11 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
     const options = candidates(event);
 
     const started = pending();
-    if (started && Date.now() - started.at <= timeoutMs) {
+    if (started) {
       const second = options.find(
         ({ binding }) =>
           binding.length === 2 &&
-          sameChord(binding[0], started.chord) &&
+          sameChord(binding[0], started) &&
           binding[1] !== undefined &&
           matchesChord(event, binding[1], isMac),
       );
@@ -215,7 +216,9 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
     );
     if (prefix?.binding[0]) {
       event.preventDefault();
-      setPending({ chord: prefix.binding[0], at: Date.now() });
+      setPending(prefix.binding[0]);
+      clearTimeout(expiry);
+      expiry = setTimeout(() => setPending(null), timeoutMs);
     }
   };
 
@@ -225,11 +228,11 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
    */
   const handleKeyDownCapture = (event: KeyboardEvent): void => {
     const started = pending();
-    if (!started || Date.now() - started.at > timeoutMs || event.isComposing) return;
+    if (!started || event.isComposing) return;
     const second = candidates(event).find(
       ({ binding }) =>
         binding.length === 2 &&
-        sameChord(binding[0], started.chord) &&
+        sameChord(binding[0], started) &&
         binding[1] !== undefined &&
         matchesChord(event, binding[1], isMac),
     );
@@ -239,7 +242,7 @@ export function createKeymap(commands: () => readonly Command[], options: Keymap
     }
   };
 
-  return { handleKeyDown, handleKeyDownCapture, pending: () => pending()?.chord ?? null };
+  return { handleKeyDown, handleKeyDownCapture, pending };
 }
 
 function sameChord(a: Chord | undefined, b: Chord): boolean {
