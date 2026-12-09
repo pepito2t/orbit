@@ -12,7 +12,7 @@ use tokio::sync::Notify;
 
 use crate::error::CommandError;
 use crate::forge::ForgeKind;
-use crate::github::{self, DeviceCode, Endpoints, GitHubError, Granted};
+use crate::github::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -39,12 +39,12 @@ struct ClientSetting {
 
 /// Managed state: the sign-in waiting for approval on the forge, and its cancel switch.
 #[derive(Default)]
-pub struct GitHubState {
+pub struct DeviceSignIn {
     pending: Mutex<Option<DeviceCode>>,
     cancel: Notify,
 }
 
-impl GitHubState {
+impl DeviceSignIn {
     /// Asks the forge for a code, keeps it until `wait_token`, and opens the page to enter it.
     pub(crate) async fn start(
         &self,
@@ -159,20 +159,20 @@ pub struct DeviceCodeView {
     pub verification_uri: String,
 }
 
-pub(crate) fn describe(forge: ForgeKind, error: GitHubError) -> CommandError {
+pub(crate) fn describe(forge: ForgeKind, error: DeviceFlowError) -> CommandError {
     let name = forge.name();
     match error {
-        GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
-        GitHubError::Expired => CommandError::invalid("The code expired: start again."),
-        GitHubError::Denied => CommandError::invalid(format!("Access denied on {name}.")),
-        GitHubError::Network(_) => CommandError::invalid(format!(
+        DeviceFlowError::Cancelled => CommandError::invalid("Sign-in cancelled."),
+        DeviceFlowError::Expired => CommandError::invalid("The code expired: start again."),
+        DeviceFlowError::Denied => CommandError::invalid(format!("Access denied on {name}.")),
+        DeviceFlowError::Network(_) => CommandError::invalid(format!(
             "{name} unreachable: check your internet connection."
         )),
         // The code stays in English: it is what the forge's docs and support search for.
-        GitHubError::Refused(code) if forge == ForgeKind::Github => CommandError::invalid(format!(
+        DeviceFlowError::Refused(code) if forge == ForgeKind::Github => CommandError::invalid(format!(
             "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App. ({code})"
         )),
-        GitHubError::Refused(code) => {
+        DeviceFlowError::Refused(code) => {
             CommandError::invalid(format!("{name} refused the sign-in. ({code})"))
         }
         other => CommandError::internal(other),
@@ -185,7 +185,7 @@ pub(crate) fn describe(forge: ForgeKind, error: GitHubError) -> CommandError {
 pub async fn start_github_sign_in(
     app: AppHandle,
     store: State<'_, Store>,
-    github_state: State<'_, GitHubState>,
+    github_state: State<'_, DeviceSignIn>,
 ) -> Result<DeviceCodeView, CommandError> {
     let client_id = client_id(&store)
         .await?
@@ -207,7 +207,7 @@ pub async fn start_github_sign_in(
 pub async fn finish_github_sign_in(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
-    github_state: State<'_, GitHubState>,
+    github_state: State<'_, DeviceSignIn>,
 ) -> Result<OrbitUser, CommandError> {
     let client_id = client_id(&store)
         .await?
@@ -243,7 +243,7 @@ pub async fn finish_github_sign_in(
 #[tauri::command]
 #[specta::specta]
 pub async fn cancel_github_sign_in(
-    github_state: State<'_, GitHubState>,
+    github_state: State<'_, DeviceSignIn>,
 ) -> Result<(), CommandError> {
     github_state.cancel();
     Ok(())

@@ -41,7 +41,7 @@ impl Endpoints {
 }
 
 #[derive(Debug, thiserror::Error)]
-pub enum GitHubError {
+pub enum DeviceFlowError {
     #[error("sign-in cancelled")]
     Cancelled,
     #[error("the code expired")]
@@ -57,9 +57,9 @@ pub enum GitHubError {
     Protocol(String),
 }
 
-impl From<reqwest::Error> for GitHubError {
+impl From<reqwest::Error> for DeviceFlowError {
     fn from(error: reqwest::Error) -> Self {
-        GitHubError::Network(error.to_string())
+        DeviceFlowError::Network(error.to_string())
     }
 }
 
@@ -87,7 +87,7 @@ pub struct GitHubUser {
     pub avatar_url: Option<String>,
 }
 
-fn http() -> Result<reqwest::Client, GitHubError> {
+fn http() -> Result<reqwest::Client, DeviceFlowError> {
     Ok(reqwest::Client::builder()
         .timeout(HTTP_TIMEOUT)
         // GitHub's API refuses requests without a User-Agent.
@@ -104,7 +104,7 @@ pub async fn request_code(
     endpoints: &Endpoints,
     client_id: &str,
     scopes: &str,
-) -> Result<DeviceCode, GitHubError> {
+) -> Result<DeviceCode, DeviceFlowError> {
     let response = http()?
         .post(&endpoints.device_code)
         .header(reqwest::header::ACCEPT, "application/json")
@@ -115,12 +115,12 @@ pub async fn request_code(
     let body = response.text().await?;
     // GitHub may refuse with a 200 and an `error` field, so the body decides, not the status.
     if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
-        return Err(GitHubError::Refused(refusal.error));
+        return Err(DeviceFlowError::Refused(refusal.error));
     }
     if !status.is_success() {
-        return Err(GitHubError::Refused(format!("HTTP {status}")));
+        return Err(DeviceFlowError::Refused(format!("HTTP {status}")));
     }
-    serde_json::from_str(&body).map_err(|error| GitHubError::Protocol(error.to_string()))
+    serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
 /// What the token endpoint hands over. GitHub's tokens don't expire; GitLab's do, with a
@@ -147,7 +147,7 @@ pub async fn poll_token(
     client_id: &str,
     code: &DeviceCode,
     cancel: &Notify,
-) -> Result<Granted, GitHubError> {
+) -> Result<Granted, DeviceFlowError> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(code.expires_in);
     let mut interval = Duration::from_secs(code.interval);
     let client = http()?;
@@ -158,14 +158,14 @@ pub async fn poll_token(
     cancelled.as_mut().enable();
     loop {
         tokio::select! {
-            () = &mut cancelled => return Err(GitHubError::Cancelled),
+            () = &mut cancelled => return Err(DeviceFlowError::Cancelled),
             () = tokio::time::sleep(interval) => {}
         }
         if tokio::time::Instant::now() >= deadline {
-            return Err(GitHubError::Expired);
+            return Err(DeviceFlowError::Expired);
         }
         let answer = tokio::select! {
-            () = &mut cancelled => return Err(GitHubError::Cancelled),
+            () = &mut cancelled => return Err(DeviceFlowError::Cancelled),
             answer = ask_token(&client, endpoints, client_id, code) => answer,
         };
         // A lost answer is asked again at the next tick, until the code expires (RFC 8628).
@@ -182,10 +182,10 @@ pub async fn poll_token(
             (None, Some("slow_down")) => {
                 interval = Duration::from_secs(answer.interval.unwrap_or(interval.as_secs() + 5));
             }
-            (None, Some("expired_token")) => return Err(GitHubError::Expired),
-            (None, Some("access_denied")) => return Err(GitHubError::Denied),
-            (None, Some(other)) => return Err(GitHubError::Refused(other.into())),
-            (None, None) => return Err(GitHubError::Protocol("no token".into())),
+            (None, Some("expired_token")) => return Err(DeviceFlowError::Expired),
+            (None, Some("access_denied")) => return Err(DeviceFlowError::Denied),
+            (None, Some(other)) => return Err(DeviceFlowError::Refused(other.into())),
+            (None, None) => return Err(DeviceFlowError::Protocol("no token".into())),
         }
     }
 }
@@ -226,7 +226,7 @@ pub async fn refresh_token(
     token_url: &str,
     client_id: &str,
     refresh_token: &str,
-) -> Result<Granted, GitHubError> {
+) -> Result<Granted, DeviceFlowError> {
     let response = http()?
         .post(token_url)
         .header(reqwest::header::ACCEPT, "application/json")
@@ -239,16 +239,16 @@ pub async fn refresh_token(
         .await?;
     let status = response.status();
     if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(GitHubError::Network(format!("HTTP {status}")));
+        return Err(DeviceFlowError::Network(format!("HTTP {status}")));
     }
     let body = response.text().await?;
     if let Ok(refusal) = serde_json::from_str::<Refusal>(&body) {
-        return Err(GitHubError::Refused(refusal.error));
+        return Err(DeviceFlowError::Refused(refusal.error));
     }
     if !status.is_success() {
-        return Err(GitHubError::Network(format!("HTTP {status}")));
+        return Err(DeviceFlowError::Network(format!("HTTP {status}")));
     }
-    serde_json::from_str(&body).map_err(|error| GitHubError::Protocol(error.to_string()))
+    serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -269,7 +269,7 @@ struct EmailAnswer {
 
 /// The signed-in user; the email falls back to the verified primary one when the profile
 /// keeps it private.
-pub async fn fetch_user(endpoints: &Endpoints, token: &str) -> Result<GitHubUser, GitHubError> {
+pub async fn fetch_user(endpoints: &Endpoints, token: &str) -> Result<GitHubUser, DeviceFlowError> {
     let client = http()?;
     let get = |path: &str| {
         client
@@ -283,7 +283,7 @@ pub async fn fetch_user(endpoints: &Endpoints, token: &str) -> Result<GitHubUser
         .error_for_status()?
         .json()
         .await
-        .map_err(|error| GitHubError::Protocol(error.to_string()))?;
+        .map_err(|error| DeviceFlowError::Protocol(error.to_string()))?;
     let email = match user.email {
         Some(email) => Some(email),
         None => match get("/user/emails").send().await?.error_for_status() {
@@ -445,7 +445,7 @@ mod tests {
             let base = answering(status, body).await;
             let refused = request_code(&endpoints(&base), "Iv1.test", REPO_SCOPES).await;
             assert!(
-                matches!(&refused, Err(GitHubError::Refused(code)) if code == reason),
+                matches!(&refused, Err(DeviceFlowError::Refused(code)) if code == reason),
                 "{status}: {:?}",
                 refused.err().map(|error| error.to_string())
             );
@@ -459,7 +459,7 @@ mod tests {
             .await
             .unwrap();
         let denied = poll_token(&endpoints(&base), "Iv1.test", &code, &Notify::new()).await;
-        assert!(matches!(denied, Err(GitHubError::Denied)));
+        assert!(matches!(denied, Err(DeviceFlowError::Denied)));
 
         let cancel = Notify::new();
         cancel.notify_one();
@@ -468,7 +468,7 @@ mod tests {
             ..code
         };
         let cancelled = poll_token(&endpoints(&base), "Iv1.test", &slow, &cancel).await;
-        assert!(matches!(cancelled, Err(GitHubError::Cancelled)));
+        assert!(matches!(cancelled, Err(DeviceFlowError::Cancelled)));
     }
 
     enum Step {
@@ -538,7 +538,7 @@ mod tests {
             .await
             .expect("the cancel was lost")
             .unwrap();
-        assert!(matches!(result, Err(GitHubError::Cancelled)));
+        assert!(matches!(result, Err(DeviceFlowError::Cancelled)));
     }
 
     #[tokio::test]
@@ -581,6 +581,6 @@ mod tests {
         ])
         .await;
         let expired = poll_token(&endpoints, "Iv1.test", &code(1, 2), &Notify::new()).await;
-        assert!(matches!(expired, Err(GitHubError::Expired)));
+        assert!(matches!(expired, Err(DeviceFlowError::Expired)));
     }
 }

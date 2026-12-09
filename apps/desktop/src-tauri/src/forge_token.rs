@@ -7,7 +7,7 @@ use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::forge::ForgeAccount;
 use serde::{Deserialize, Serialize};
 
-use crate::github::{self, GitHubError, Granted};
+use crate::github::{self, DeviceFlowError, Granted};
 use crate::mail::secrets::{SecretError, Secrets};
 
 /// Refreshed this long before it expires, so a sync pass never starts with a dying token.
@@ -175,7 +175,7 @@ pub(crate) async fn current(
             }
             Ok(Credential::OAuth(fresh))
         }
-        Err(GitHubError::Refused(code)) => {
+        Err(DeviceFlowError::Refused(code)) => {
             tracing::warn!(%code, account = %account.id, "GitLab refused the refresh token");
             // Forgotten so later passes ask for a reconnect without asking GitLab again.
             save(

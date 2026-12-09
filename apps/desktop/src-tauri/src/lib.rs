@@ -359,7 +359,7 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(vaults::VaultWatchers::default())
         .manage(mail::credentials::GoogleState::default())
-        .manage(account::GitHubState::default())
+        .manage(account::DeviceSignIn::default())
         .manage(forge::ForgeSignIn::default())
         .manage(forge::GitLabSignIn::default())
         .manage(sync::SyncState::default())

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
-use crate::account::{self, DeviceCodeView, GitHubState};
+use crate::account::{self, DeviceCodeView, DeviceSignIn};
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
@@ -730,7 +730,7 @@ async fn save_account(
 /// The github.com sign-in for work accounts, apart from the Orbit account's so neither
 /// clobbers the other.
 #[derive(Default)]
-pub struct ForgeSignIn(GitHubState);
+pub struct ForgeSignIn(DeviceSignIn);
 
 /// Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
 /// returns the code to show.
@@ -782,7 +782,7 @@ pub async fn finish_forge_github_sign_in(
 async fn finish_sign_in(
     store: &Store,
     secrets: &dyn Secrets,
-    sign_in: &GitHubState,
+    sign_in: &DeviceSignIn,
     forge: ForgeKind,
     endpoints: &Endpoints,
     client_id: &str,
@@ -806,7 +806,7 @@ pub async fn cancel_forge_github_sign_in(
 
 /// The gitlab.com sign-in for work accounts. Self-managed instances keep the token form.
 #[derive(Default)]
-pub struct GitLabSignIn(GitHubState);
+pub struct GitLabSignIn(DeviceSignIn);
 
 fn gitlab_client_id() -> Option<&'static str> {
     option_env!("ORBIT_GITLAB_CLIENT_ID")
@@ -1725,7 +1725,7 @@ mod tests {
     async fn a_github_sign_in_adds_a_work_account_with_the_repo_scope() {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
-        let sign_in = GitHubState::default();
+        let sign_in = DeviceSignIn::default();
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let endpoints = fake_device_github(bodies.clone()).await;
 
@@ -1766,7 +1766,7 @@ mod tests {
             device_code: endpoints.device_code.replace("/device", "/refused/device"),
             ..endpoints
         };
-        let error = GitHubState::default()
+        let error = DeviceSignIn::default()
             .request(ForgeKind::Github, &refused, "Iv1.test", github::REPO_SCOPES)
             .await
             .err()
@@ -1785,15 +1785,15 @@ mod tests {
         };
         for (forge, name) in [(ForgeKind::Github, "GitHub"), (ForgeKind::Gitlab, "GitLab")] {
             assert_eq!(
-                message(forge, github::GitHubError::Denied),
+                message(forge, github::DeviceFlowError::Denied),
                 format!("Access denied on {name}.")
             );
             assert_eq!(
-                message(forge, github::GitHubError::Network("x".into())),
+                message(forge, github::DeviceFlowError::Network("x".into())),
                 format!("{name} unreachable: check your internet connection.")
             );
             assert_eq!(
-                message(forge, github::GitHubError::Expired),
+                message(forge, github::DeviceFlowError::Expired),
                 "The code expired: start again."
             );
         }
@@ -1956,7 +1956,7 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let sign_in = GitHubState::default();
+        let sign_in = DeviceSignIn::default();
 
         let code = sign_in
             .request(
@@ -2164,7 +2164,7 @@ mod tests {
             device_code: gitlab.endpoints.device_code.replace("/oauth/", "/refused/"),
             ..gitlab.endpoints
         };
-        let error = GitHubState::default()
+        let error = DeviceSignIn::default()
             .request(ForgeKind::Gitlab, &refused, "app", github::GITLAB_SCOPES)
             .await
             .err()
