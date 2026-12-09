@@ -123,3 +123,40 @@ async fn the_inbox_follows_the_forge_and_mentioned_items_stay_known() {
     assert!(store.blocks().get(block.id).await.unwrap().is_some());
     assert!(store.forge().item(block.id).await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn an_item_in_one_inbox_keeps_its_account_when_another_account_sees_it() {
+    let (store, personal) = setup().await;
+    let work = ForgeAccount {
+        id: Uuid::now_v7(),
+        kind: "github".into(),
+        api: "https://api.github.com".into(),
+        host: "github.com".into(),
+        login: "thomas-work".into(),
+        name: None,
+        avatar: None,
+        created_at: OffsetDateTime::now_utc(),
+        last_sync_at: None,
+        last_error: None,
+    };
+    store.forge().add_account(&work).await.unwrap();
+    let shared = pr(12, "Shared", "open", None);
+    let mut seen_by_work = pr(12, "Shared", "open", None);
+    seen_by_work.involvement = "mentioned".into();
+
+    store.forge().record(personal, &[shared.clone()], true).await.unwrap();
+    store.forge().record(work.id, &[seen_by_work.clone()], true).await.unwrap();
+    let kept = store.forge().item(shared.block_id).await.unwrap().unwrap();
+    assert_eq!(kept.account_id, personal);
+    assert_eq!(kept.item.involvement, "review_requested");
+
+    store.forge().record(personal, &[shared.clone()], true).await.unwrap();
+    let again = store.forge().item(shared.block_id).await.unwrap().unwrap();
+    assert_eq!(again.account_id, personal);
+
+    store.forge().record(personal, &[], true).await.unwrap();
+    store.forge().record(work.id, &[seen_by_work], true).await.unwrap();
+    let handed_over = store.forge().item(shared.block_id).await.unwrap().unwrap();
+    assert_eq!(handed_over.account_id, work.id);
+    assert_eq!(handed_over.item.involvement, "mentioned");
+}

@@ -259,10 +259,13 @@ impl SqliteForge {
                 "INSERT INTO forge_items (block_id, account_id, repo, number, state, url, author,
                      involvement, ci, labels_json, updated_at, in_inbox)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                 ON CONFLICT (block_id) DO UPDATE SET account_id = excluded.account_id,
+                 ON CONFLICT (block_id) DO UPDATE SET
+                     account_id = CASE WHEN forge_items.in_inbox = 1 THEN forge_items.account_id
+                                       ELSE excluded.account_id END,
                      repo = excluded.repo, number = excluded.number, state = excluded.state,
                      url = excluded.url, author = excluded.author,
-                     involvement = CASE WHEN excluded.in_inbox = 1 THEN excluded.involvement
+                     involvement = CASE WHEN forge_items.in_inbox = 0 AND excluded.in_inbox = 1
+                                        THEN excluded.involvement
                                         ELSE forge_items.involvement END,
                      ci = excluded.ci, labels_json = excluded.labels_json,
                      updated_at = excluded.updated_at,
