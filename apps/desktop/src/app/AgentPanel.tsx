@@ -234,7 +234,7 @@ export function AgentPanel(props: {
         <button
           type="button"
           aria-label={t("Close agent")}
-          title={t("Close (⌘J)")}
+          title={t("Close")}
           class={`${iconButton} size-7`}
           onClick={() => props.onClose()}
         >

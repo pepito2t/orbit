@@ -123,12 +123,6 @@ export const commands = {
 	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
 	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
-	listNotifications: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationView_Serialize[]>("list_notifications", undefined, options),
-	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
-	/**  Marks one notification read, or all of them without an id. */
-	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
-	/**  Hides a notification and delivers it again in `minutes`. */
-	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
 	/**  The window's UTC offset and zone, kept for the workers (and the next launch, before the window). */
 	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	/**  The morning summary: the tasks due today, in one notification per day. */
@@ -136,9 +130,7 @@ export const commands = {
 	/**  A task's reminder, once per reminder time. */
 	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
-	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts_Serialize>("badge_counts", { today }, options),
-	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
-	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
+	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -338,23 +330,8 @@ export const commands = {
 	gitBlame: (repo: string, file: string, commit: string | null, options?: InvokeOptions) => __TAURI_INVOKE<BlameLineView[]>("git_blame", { repo, file, commit }, options),
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
-	webApps: (options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize[]>("web_apps", undefined, options),
-	addWebApp: (name: string, url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize>("add_web_app", { name, url }, options),
-	removeWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_web_app", { id }, options),
-	/**  Puts the web apps in the order of `ids`; any id left out keeps its place after them. */
-	setWebAppOrder: (ids: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_web_app_order", { ids }, options),
-	/**  Shows the web app over `bounds`, creating its webview the first time. */
-	showWebApp: (id: string, bounds: WebAppBounds, focus: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_web_app", { id, bounds, focus }, options),
-	/**  Hides the web app; it keeps running, ready to show again as it was. */
-	hideWebApp: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("hide_web_app", { id }, options),
-	/**
-	 *  Joins a meeting: Google Meet in Orbit's "Google Meet" web app (added the first time, one
-	 *  sign-in for every meeting), anything else, or Meet when the user prefers, in the browser.
-	 *  Returns the web app to show, or `None` when the browser took it.
-	 */
-	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<WebApp_Serialize | null>("join_meeting", { url }, options),
+	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_meeting", { url }, options),
 	meetingSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MeetingSettings>("meeting_settings", undefined, options),
-	setMeetingsInOrbit: (inOrbit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meetings_in_orbit", { inOrbit }, options),
 	setMeetingNotes: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meeting_notes", { enabled }, options),
 	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
 	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
@@ -446,9 +423,7 @@ export type Backlink_Serialize = {
 	context: string,
 };
 
-export type BadgeCounts = BadgeCounts_Serialize | BadgeCounts_Deserialize;
-
-export type BadgeCounts_Deserialize = {
+export type BadgeCounts = {
 	/**  Inbox conversations with unread Important mail. */
 	mail: number,
 	/**  A timed event starts within 15 minutes. */
@@ -461,29 +436,6 @@ export type BadgeCounts_Deserialize = {
 	forges: number,
 	/**  An agent (chat or coding session) waits for a confirmation. */
 	agent_waiting: boolean,
-	/**  Unread notifications in the center. */
-	unread: number,
-	/**  Web apps whose page title shows something unread. */
-	web_apps: WebAppUnread_Deserialize[],
-};
-
-export type BadgeCounts_Serialize = {
-	/**  Inbox conversations with unread Important mail. */
-	mail: number,
-	/**  A timed event starts within 15 minutes. */
-	event_soon: boolean,
-	/**  Invitations still waiting for an answer. */
-	invitations: number,
-	tasks_overdue: number,
-	tasks_today: number,
-	/**  Review requests and the user's pull requests whose CI fails. */
-	forges: number,
-	/**  An agent (chat or coding session) waits for a confirmation. */
-	agent_waiting: boolean,
-	/**  Unread notifications in the center. */
-	unread: number,
-	/**  Web apps whose page title shows something unread. */
-	web_apps: WebAppUnread_Serialize[],
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -498,7 +450,6 @@ export type BadgeStyles_Deserialize = {
 	tasks?: BadgeStyle,
 	forges?: BadgeStyle,
 	agent?: BadgeStyle,
-	bell?: BadgeStyle,
 };
 
 /**  How each rail icon shows what waits there. */
@@ -508,7 +459,6 @@ export type BadgeStyles_Serialize = {
 	tasks: BadgeStyle,
 	forges: BadgeStyle,
 	agent: BadgeStyle,
-	bell: BadgeStyle,
 };
 
 export type BlameLineView = {
@@ -832,11 +782,21 @@ export type Contributor_Serialize = {
 	profile_url: string,
 };
 
-export type Delivery = 
-/**  In the center and as a system notification. */
+export type Delivery = Delivery_Serialize | Delivery_Deserialize;
+
+export type Delivery_Deserialize = 
+/**  A system banner, or a toast when Orbit is in front. */
 "system" | 
-/**  Only in Orbit's notification center. */
-"in_app" | "muted";
+/**  "in_app" is what the removed notification center stored. */
+"muted" | 
+/**  "in_app" is what the removed notification center stored. */
+"in_app";
+
+export type Delivery_Serialize = 
+/**  A system banner, or a toast when Orbit is in front. */
+"system" | 
+/**  "in_app" is what the removed notification center stored. */
+"muted";
 
 export type DeviceCodeView = {
 	user_code: string,
@@ -1418,9 +1378,17 @@ export type Item_Serialize =
 /**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
 { type: "error"; text: string; detail: string | null };
 
-export type KindRule = {
+export type KindRule = KindRule_Serialize | KindRule_Deserialize;
+
+export type KindRule_Deserialize = {
 	kind: NotificationKind,
-	delivery: Delivery,
+	delivery: Delivery_Deserialize,
+	sound: boolean,
+};
+
+export type KindRule_Serialize = {
+	kind: NotificationKind,
+	delivery: Delivery_Serialize,
 	sound: boolean,
 };
 
@@ -1639,13 +1607,8 @@ export type MailView_Serialize = {
  */
 export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder";
 
-/**
- *  Where Google Meet links open. `supported` is false where webviews can't use the camera.
- *  `notes`: joining a meeting opens its notes.
- */
+/**  `notes`: joining a meeting opens its notes. */
 export type MeetingSettings = {
-	in_orbit: boolean,
-	supported: boolean,
 	notes: boolean,
 };
 
@@ -1759,8 +1722,8 @@ export type NotificationSettings = NotificationSettings_Serialize | Notification
 
 export type NotificationSettings_Deserialize = {
 	/**  One per kind, in `NotificationKind::ALL` order. */
-	rules?: KindRule[],
-	/**  No system notifications at all; the center still collects them. */
+	rules?: KindRule_Deserialize[],
+	/**  No banners or toasts at all. */
 	do_not_disturb?: boolean,
 	/**  Mail accounts whose mail never notifies. */
 	muted_accounts?: string[],
@@ -1769,10 +1732,6 @@ export type NotificationSettings_Deserialize = {
 	/**  Addresses whose mail never notifies. */
 	muted_senders?: string[],
 	badges?: BadgeStyles_Deserialize,
-	/**  The unread count on the Dock icon (macOS, Linux). */
-	dock_badge?: boolean,
-	/**  A dot on the menu bar icon while something is unread. */
-	tray_dot?: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour?: number,
 	quiet_hours?: QuietHours_Deserialize,
@@ -1780,8 +1739,8 @@ export type NotificationSettings_Deserialize = {
 
 export type NotificationSettings_Serialize = {
 	/**  One per kind, in `NotificationKind::ALL` order. */
-	rules: KindRule[],
-	/**  No system notifications at all; the center still collects them. */
+	rules: KindRule_Serialize[],
+	/**  No banners or toasts at all. */
 	do_not_disturb: boolean,
 	/**  Mail accounts whose mail never notifies. */
 	muted_accounts: string[],
@@ -1790,10 +1749,6 @@ export type NotificationSettings_Serialize = {
 	/**  Addresses whose mail never notifies. */
 	muted_senders: string[],
 	badges: BadgeStyles_Serialize,
-	/**  The unread count on the Dock icon (macOS, Linux). */
-	dock_badge: boolean,
-	/**  A dot on the menu bar icon while something is unread. */
-	tray_dot: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour: number,
 	quiet_hours: QuietHours_Serialize,
@@ -1802,27 +1757,21 @@ export type NotificationSettings_Serialize = {
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
 
 export type NotificationView_Deserialize = {
-	id: string,
-	/**  A `NotificationKind` code; older notifications may carry another text. */
+	/**  A `NotificationKind` code. */
 	kind: string,
 	block_id?: string | null,
 	title: string,
 	body: string,
 	data: NoticeData_Deserialize,
-	created_at: string,
-	unread: boolean,
 };
 
 export type NotificationView_Serialize = {
-	id: string,
-	/**  A `NotificationKind` code; older notifications may carry another text. */
+	/**  A `NotificationKind` code. */
 	kind: string,
 	block_id: string | null,
 	title: string,
 	body: string,
 	data: NoticeData_Serialize,
-	created_at: string,
-	unread: boolean,
 };
 
 /**  What the window learns about new notifications. */
@@ -1830,19 +1779,13 @@ export type NotificationsEvent = NotificationsEvent_Serialize | NotificationsEve
 
 /**  What the window learns about new notifications. */
 export type NotificationsEvent_Deserialize = {
-	/**
-	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
-	 *  when Orbit is in front.
-	 */
+	/**  The new notifications, to show as toasts when Orbit is in front. */
 	shown: NotificationView_Deserialize[],
 };
 
 /**  What the window learns about new notifications. */
 export type NotificationsEvent_Serialize = {
-	/**
-	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
-	 *  when Orbit is in front.
-	 */
+	/**  The new notifications, to show as toasts when Orbit is in front. */
 	shown: NotificationView_Serialize[],
 };
 
@@ -2359,47 +2302,6 @@ export type VaultDocInfo = {
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";
-
-export type WebApp = WebApp_Serialize | WebApp_Deserialize;
-
-/**  Where the web app's view sits in the main window, in CSS pixels from its top-left corner. */
-export type WebAppBounds = {
-	x: number | null,
-	y: number | null,
-	width: number | null,
-	height: number | null,
-};
-
-/**  A web app whose page title says something waits: a count, or `None` for a dot. */
-export type WebAppUnread = WebAppUnread_Serialize | WebAppUnread_Deserialize;
-
-/**  A web app whose page title says something waits: a count, or `None` for a dot. */
-export type WebAppUnread_Deserialize = {
-	id: string,
-	count?: number | null,
-};
-
-/**  A web app whose page title says something waits: a count, or `None` for a dot. */
-export type WebAppUnread_Serialize = {
-	id: string,
-	count: number | null,
-};
-
-export type WebApp_Deserialize = {
-	id: string,
-	name: string,
-	url: string,
-	/**  The site's own icon as a `data:` URL, fetched once in the background after adding. */
-	icon?: string | null,
-};
-
-export type WebApp_Serialize = {
-	id: string,
-	name: string,
-	url: string,
-	/**  The site's own icon as a `data:` URL, fetched once in the background after adding. */
-	icon: string | null,
-};
 
 export type WikiTarget = {
 	name: string,

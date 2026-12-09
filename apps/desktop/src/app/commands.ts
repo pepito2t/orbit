@@ -24,8 +24,6 @@ import {
   layout,
   openBlock,
   setCreateKind,
-  setExOpen,
-  setNotificationsOpen,
   setPaletteOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -36,7 +34,6 @@ import {
   undoLast,
   updateLayout,
 } from "./state";
-import { openWebApp, webApps } from "./web-apps";
 
 const DEMO_BLOCKS = [
   { kind: "doc", title: "Orbit launch plan" },
@@ -87,12 +84,6 @@ export function appCommands(): Command[] {
       updateLayout((current) => navigate(current, { type: "module", module: module.id })),
     ),
   }));
-  const webAppCommands: Command[] = webApps().map((app) => ({
-    id: `go.web.${app.id}`,
-    title: t("Go to {label}", { label: app.name }),
-    group: "Navigation",
-    run: thenRefocus(() => openWebApp(app.id)),
-  }));
 
   const commands: Command[] = [
     {
@@ -103,14 +94,6 @@ export function appCommands(): Command[] {
       allowInOverlay: true,
       hideInPalette: true,
       run: () => setPaletteOpen((open) => !open),
-    },
-    {
-      id: "command.line",
-      title: "Command line (vim)",
-      group: "General",
-      keys: [":"],
-      hideInPalette: true,
-      run: () => setExOpen(true),
     },
     {
       id: "list.top",
@@ -133,13 +116,6 @@ export function appCommands(): Command[] {
       // Fields and the editor keep their own undo.
       when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
       run: () => void undoLast(),
-    },
-    {
-      id: "notifications.open",
-      title: "Notifications",
-      group: "General",
-      keys: ["g n"],
-      run: () => setNotificationsOpen(true),
     },
     {
       id: "agent.panel",
@@ -193,7 +169,14 @@ export function appCommands(): Command[] {
       },
     },
     ...goCommands,
-    ...webAppCommands,
+    {
+      id: "go.notes",
+      title: t("Go to {label}", { label: t("Notes") }),
+      group: "Navigation",
+      run: thenRefocus(() =>
+        updateLayout((current) => navigate(current, { type: "module", module: "tasks" })),
+      ),
+    },
     ...forgeCommands(),
     {
       id: "go.repos",

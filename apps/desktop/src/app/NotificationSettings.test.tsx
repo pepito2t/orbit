@@ -18,10 +18,7 @@ const settings: NotificationSettings_Serialize = {
     tasks: "number",
     forges: "number",
     agent: "dot",
-    bell: "number",
   },
-  dock_badge: false,
-  tray_dot: false,
   summary_hour: 9,
   quiet_hours: {
     enabled: false,
@@ -47,6 +44,7 @@ describe("notification settings", () => {
     render(() => <NotificationSettingsPanel />);
 
     const merged = await screen.findByRole("combobox", { name: "Merged pull requests" });
+    expect(screen.queryByRole("option", { name: "In Orbit" })).toBeNull();
     fireEvent.change(merged, { target: { value: "muted" } });
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]?.rules.find((rule) => rule.kind === "forge.merged")?.delivery).toBe("muted");

@@ -44,9 +44,6 @@ export const PART2: Readonly<Record<string, string>> = {
   "Message to the agent": "Message à l'agent",
   Blocks: "Blocs",
   Skills: "Compétences",
-  "references a block or a Drive file": "référence un bloc ou un fichier Drive",
-  "adds a skill": "ajoute une compétence",
-  "new line": "nouvelle ligne",
   "New conversation": "Nouvelle conversation",
   Agent: "Agent",
   Conversations: "Conversations",
@@ -54,7 +51,6 @@ export const PART2: Readonly<Record<string, string>> = {
   "Detach into a floating window": "Détacher dans une fenêtre flottante",
   "Dock back in Orbit": "Rattacher à Orbit",
   "Close agent": "Fermer l'agent",
-  "Close (⌘J)": "Fermer (⌘J)",
   "On screen:": "À l'écran :",
   "(untitled)": "(sans titre)",
   "Don't send what's on screen": "Ne pas envoyer ce qui est à l'écran",
@@ -106,8 +102,8 @@ export const PART2: Readonly<Record<string, string>> = {
   Instructions: "Instructions",
   "+ Skill": "+ Compétence",
   "Save skills": "Enregistrer les compétences",
-  'Add repos in Forges ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.':
-    "Ajoute des dépôts dans les Forges ({keys}, bouton « + »). Git utilise ta configuration habituelle : clés SSH, signature, hooks.",
+  'Add repos in Forges ("+" button). Git uses your usual configuration: SSH keys, signing, hooks.':
+    "Ajoute des dépôts dans les Forges (bouton « + »). Git utilise ta configuration habituelle : clés SSH, signature, hooks.",
   Apps: "Apps",
   "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.":
     "Les apps que tu lies à Orbit. Elles sont distinctes de ton compte Orbit : lier GitHub ici donne accès à tes issues et PR, pas à ton identité.",

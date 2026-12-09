@@ -188,8 +188,8 @@ export function GitDiff(props: {
                         type="button"
                         title={
                           props.staged
-                            ? t("Unstage the selected lines, or the whole hunk (u)")
-                            : t("Stage the selected lines, or the whole hunk (s)")
+                            ? t("Unstage the selected lines, or the whole hunk")
+                            : t("Stage the selected lines, or the whole hunk")
                         }
                         onClick={() => apply(!props.staged, h())}
                         class={`${smallButton} h-5 shrink-0 font-sans`}

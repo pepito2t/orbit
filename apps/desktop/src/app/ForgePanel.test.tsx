@@ -144,7 +144,7 @@ describe("forge state changes", () => {
     const calls = mockForge(ready);
     render(() => <ForgePanel id="b12" />);
     fireEvent.click(await screen.findByRole("button", { name: /^Close/ }));
-    await waitFor(() => expect(toast()?.message).toContain("Closed · ⌘Z to undo"));
+    await waitFor(() => expect(toast()?.message).toContain("Closed"));
     await undoLast();
     expect(called(calls, "forge_set_open")).toEqual([
       ["forge_set_open", { id: "b12", open: false }],
@@ -152,7 +152,7 @@ describe("forge state changes", () => {
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: /^Mark as draft/ }));
-    await waitFor(() => expect(toast()?.message).toContain("Marked as draft · ⌘Z to undo"));
+    await waitFor(() => expect(toast()?.message).toContain("Marked as draft"));
     await undoLast();
     expect(called(calls, "forge_set_draft")).toEqual([
       ["forge_set_draft", { id: "b12", draft: true }],

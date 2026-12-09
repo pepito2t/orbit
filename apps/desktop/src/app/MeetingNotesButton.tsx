@@ -25,7 +25,7 @@ export function MeetingNotesButton(props: { event: EventView }): JSX.Element {
   return (
     <button
       type="button"
-      title={`${label()} (${MEETING_NOTES_KEY})`}
+      title={label()}
       onClick={() => openEventNotes(props.event)}
       class={smallButton}
     >

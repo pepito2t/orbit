@@ -17,15 +17,13 @@ import {
   Switch,
 } from "solid-js";
 import { commands as ipc } from "../bindings";
-import { CommandLine } from "../command/CommandLine";
 import { Palette } from "../command/Palette";
 import { locale, t } from "../i18n";
-import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
+import { createKeymap, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { useNativeAppearance } from "../theme/appearance";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
-import { Kbd } from "../ui/Kbd";
 import { AgentPanel } from "./AgentPanel";
 import { useAgentNotices } from "./agent-notices";
 import {
@@ -48,7 +46,7 @@ import { EventDialog } from "./EventDialog";
 import { openGitAt } from "./git";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
-import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
+import { useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { renderPendingDocs } from "./renderer";
@@ -69,15 +67,6 @@ import {
 } from "./state";
 import { Titlebar } from "./Titlebar";
 import { scheduleUpdateCheck } from "./updates";
-import {
-  bumpWebAppsUnread,
-  loadWebApps,
-  WEB_APPS_CHANGED_EVENT,
-  WEB_APPS_UNREAD_EVENT,
-} from "./web-apps";
-
-/** macOS menu shortcuts, active while a web app has the keyboard, run app commands by id. */
-const MENU_COMMAND_EVENT = "menu-command";
 
 /** Holds a subscription until the component goes away; one that can't start is logged. */
 function keepListening(what: string, started: Promise<() => void>): void {
@@ -97,7 +86,6 @@ export function App(): JSX.Element {
   useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
-  onMount(() => void loadWebApps());
 
   createEffect(() => {
     ipc
@@ -134,7 +122,7 @@ export function App(): JSX.Element {
 
   const routeKey = () => {
     const route = activeRoute();
-    if (route?.type === "block" || route?.type === "web") return `${route.type}:${route.id}`;
+    if (route?.type === "block") return `block:${route.id}`;
     return `module:${route?.module ?? ""}`;
   };
 
@@ -179,25 +167,11 @@ export function App(): JSX.Element {
       OPEN_GIT_EVENT,
       listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)),
     );
-    keepListening(
-      MENU_COMMAND_EVENT,
-      listen<string>(MENU_COMMAND_EVENT, (event) =>
-        commands()
-          .find((command) => command.id === event.payload)
-          ?.run(),
-      ),
-    );
-    keepListening(WEB_APPS_UNREAD_EVENT, listen(WEB_APPS_UNREAD_EVENT, bumpWebAppsUnread));
-    keepListening(
-      WEB_APPS_CHANGED_EVENT,
-      listen(WEB_APPS_CHANGED_EVENT, () => void loadWebApps()),
-    );
   });
 
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
-    if (route?.type === "web") return undefined;
     const block = ready(activeBlock);
     return block ? moduleForKind(block.kind) : "home";
   };
@@ -208,16 +182,11 @@ export function App(): JSX.Element {
     return route?.type === "module" && route.module === "home";
   };
 
-  const activeWebApp = () => {
-    const route = activeRoute();
-    return route?.type === "web" ? route.id : undefined;
-  };
-
   return (
     <div class="flex h-full flex-col bg-bg glass:bg-transparent">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
-        <Rail activeModule={activeModule()} activeWebApp={activeWebApp()} />
+        <Rail activeModule={activeModule()} />
         <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
           <Show when={sidebarOpen() && !onHome() && activeModule()}>
             {(module) => <Sidebar module={module()} />}
@@ -245,18 +214,6 @@ export function App(): JSX.Element {
           </Show>
         </div>
       </div>
-
-      <Show when={keymap.pending()}>
-        {(chord) => (
-          <div
-            role="status"
-            class="fixed right-4 bottom-4 flex items-center gap-1.5 rounded-md border border-border bg-elev-2 px-2 py-1 text-xs text-muted shadow-lg"
-          >
-            <For each={formatBinding(chord().key)[0]}>{(cap) => <Kbd>{cap}</Kbd>}</For>
-            <span>…</span>
-          </div>
-        )}
-      </Show>
 
       <Show when={toast()}>
         {(current) => (
@@ -324,8 +281,6 @@ export function App(): JSX.Element {
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
       <SettingsDialog commands={commands()} />
-      <NotificationsDialog />
-      <CommandLine />
       <CreateDialog />
       <MailCompose />
       <EventDialog />

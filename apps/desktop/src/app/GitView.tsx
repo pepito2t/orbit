@@ -8,7 +8,6 @@ import X from "lucide-solid/icons/x";
 import { createEffect, createResource, For, type JSX, Match, on, Show, Switch } from "solid-js";
 import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
 import { Spinner } from "../ui/Feedback";
 import { iconButton } from "../ui/inputs";
 import { ready } from "./blocks";
@@ -168,7 +167,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           <button
             type="button"
             aria-label={t("Show the sidebar")}
-            title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+            title={t("Show the sidebar")}
             onClick={focusSidebar}
             class={`${iconButton} size-6`}
           >
@@ -248,7 +247,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <button
                 type="button"
                 aria-label={t("Fetch")}
-                title={`${t("Fetch")} (f)`}
+                title={t("Fetch")}
                 onClick={() => remote("fetch", t("Fetch"))}
                 class={`${iconButton} size-6`}
               >
@@ -257,7 +256,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <button
                 type="button"
                 aria-label={t("Pull")}
-                title={`${t("Pull")} (p)`}
+                title={t("Pull")}
                 onClick={() => remote("pull", t("Pull"))}
                 class={`${iconButton} size-6`}
               >
@@ -266,7 +265,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               <button
                 type="button"
                 aria-label={t("Push")}
-                title={`${t("Push")} (⇧P)`}
+                title={t("Push")}
                 onClick={() => remote("push", t("Push"))}
                 class={`${iconButton} size-6`}
               >

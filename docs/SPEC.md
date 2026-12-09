@@ -71,7 +71,7 @@ Principles:
 - **Hexagonal architecture**: orbit-core depends on nothing; the adapters (SQLite, IMAP, Claude) implement traits defined in the core.
 - **Local-first**: everything works offline; the network is used for mail sync, AI and multi-device sync (Phase 3). Local SQLite remains the source of truth; the sync server exchanges an operation log (fed by the event bus) and the Loro docs. The client never connects directly to the server database.
 - **Optimistic UI**: every action (archive, mark done, change a status) is applied instantly in the UI, persisted in the background, and undoable.
-- **Notifications**: a single notification model (source, linked block, read/unread, priority) fed by the event bus. Shown in a built-in notification center (and the Home feed); delivered as OS notifications (Tauri `notification` plugin) according to per-source rules, with a Do not disturb mode. The sync server later relays them to the other devices.
+- **Notifications**: one notification kind per type of event, fed by the event bus. Delivered as OS banners (Tauri `notification` plugin), or as a toast when Orbit is in front, according to per-kind rules (banner / off), with quiet hours and a Do not disturb mode. There is no in-app notification center (ADR 0037).
 - **Events**: every mutation emits an event (BlockCreated, BlockUpdated, MentionAdded, MailReceived…) consumed by the search indexer, the Home feed and, later, AI routines.
 
 ### Data model (core)
@@ -112,7 +112,7 @@ Visual language: dark by default, nearly monochrome, dense, typographic, in the 
 └──────────┴───────────────────────────┴─────────────────────────────┘
 ```
 
-- Icon rail on the left (create, search, modules), then the current module's sidebar, then content.
+- Icon rail on the left (create, search, modules), then the current module's sidebar, then content. Docs and Tasks share one rail entry and sidebar, Notes (ADR 0035).
 - Title bar: back/forward and breadcrumb of the active split, `⌘K` search. Multiple tabs: later.
 - List + preview pattern everywhere.
 - Splits: side-by-side panes in a single window, each with its own back/forward history. Maximize / close a split.
@@ -187,7 +187,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 
 - Incremental tantivy index (titles, doc bodies, tasks, mails, agent messages), fed by the event bus.
 - `/` search: results < 50 ms on 50k items, filters by type and by tags (Any/All), exact search in quotes, preview `l` / close `h`.
-- Notification center (panel + unread badge on the rail): list, mark read, open the linked block, per-source rules (in-app only / OS / muted), Do not disturb. OS notifications via the Tauri `notification` plugin. First sources: task due dates.
+- Notifications: per-kind rules (banner / off), Do not disturb, rail badges. OS notifications via the Tauri `notification` plugin. First sources: task due dates.
 - Home: unified feed grouped by time ("A few minutes ago", "Last hour", "This morning", then by date) of recent and actionable items; `e` = done, `f` = filters (Unread / Read / All, type), undo.
 - ✅ Criterion: reproducible benchmark (cargo bench or script) that proves the latency budget.
 
@@ -208,7 +208,7 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - **Visual account switcher** in every multi-account section (Mail, Calendar, forges): avatars, "All", switch with one click or `[` / `]`.
 - Day / week / month views, "upcoming" agenda in the sidebar, event creation and editing, invitations (accept / decline).
 - Events = blocks: mentionable, linkable to docs, tasks and mails.
-- Reminders: OS notification and in the notification center before each event (default lead time adjustable, per account and per event), with a button to join the video call.
+- Reminders: OS notification before each event (default lead time adjustable, per account and per event), with a button to join the video call.
 - ✅ Criterion: a Google account and a CalDAV account displayed together; an event created in Orbit appears at the provider and vice versa.
 
 ### Phase 7 — Git forges (GitHub / GitLab)

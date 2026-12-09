@@ -18,7 +18,6 @@ import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/Acc
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { List } from "../ui/List";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
-import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
@@ -155,13 +154,13 @@ export function ForgeView(props: {
     if (!item) return [];
     setSelectedId(id);
     return [
-      [{ label: t("Preview"), keys: "enter", run: () => setShown(true) }],
+      [{ label: t("Preview"), run: () => setShown(true) }],
       [
         ...(item.kind === "pull_request"
-          ? [{ label: t("Review"), keys: "r", run: () => openReview(id) }]
+          ? [{ label: t("Review"), run: () => openReview(id) }]
           : []),
-        { label: t("Open in browser"), keys: "o", run: () => openExternal(item.url) },
-        { label: t("Create task"), keys: "t", run: () => void itemToTask(id) },
+        { label: t("Open in browser"), run: () => openExternal(item.url) },
+        { label: t("Create task"), run: () => void itemToTask(id) },
       ],
     ];
   };
@@ -176,7 +175,7 @@ export function ForgeView(props: {
       <section
         aria-label={t(INBOX_LABEL)}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-72 flex-1 flex-col"
+        class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": shown() }}
       >
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -318,7 +317,7 @@ export function ForgeDetails(props: {
   actions?: JSX.Element;
 }): JSX.Element {
   return (
-    <div class="group/hints relative flex w-full flex-col gap-4 p-8">
+    <div class="relative flex w-full flex-col gap-4 p-8">
       <div class="flex items-center gap-2 text-xs text-muted">
         {reference(props.item, props.gitlab)} · {props.item.state}
         <CiBadge ci={props.item.ci} />
@@ -342,7 +341,7 @@ export function ForgeDetails(props: {
             onClick={() => openReview(props.item.block_id)}
             class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
           >
-            {t("Review")} <Shortcut keys="r" />
+            {t("Review")}
           </button>
         </Show>
         <button
@@ -350,14 +349,14 @@ export function ForgeDetails(props: {
           onClick={() => openExternal(props.item.url)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          <ExternalLink size={12} /> {t("Open")} <Shortcut keys="o" />
+          <ExternalLink size={12} /> {t("Open")}
         </button>
         <button
           type="button"
           onClick={() => void itemToTask(props.item.block_id)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          {t("Task")} <Shortcut keys="t" />
+          {t("Task")}
         </button>
       </div>
       {props.actions}

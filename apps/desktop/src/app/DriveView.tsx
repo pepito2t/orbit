@@ -28,7 +28,6 @@ import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
-import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, ready } from "./blocks";
 import {
@@ -170,8 +169,8 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     const folder = driveKind(file.mime_type) === "folder";
     return [
       [
-        { label: folder ? t("Open folder") : t("Preview"), keys: "enter", run: () => open(file) },
-        { label: t("Open in Drive"), keys: "o", run: () => openInDrive(file) },
+        { label: folder ? t("Open folder") : t("Preview"), run: () => open(file) },
+        { label: t("Open in Drive"), run: () => openInDrive(file) },
       ],
     ];
   };
@@ -199,7 +198,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       <section
         aria-label={t("Google Drive")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-72 flex-1 flex-col"
+        class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": previewOpen() }}
       >
         <div class="flex flex-col gap-2 border-b border-border px-3 py-2">
@@ -434,7 +433,7 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
             onClick={() => props.onOpenFolder()}
             class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
           >
-            {t("Open folder")} <Shortcut keys="enter" />
+            {t("Open folder")}
           </button>
         </Show>
         <button
@@ -442,7 +441,7 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
           onClick={() => openInDrive(props.file)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
         >
-          <ExternalLink size={12} /> {t("Open in Drive")} <Shortcut keys="o" />
+          <ExternalLink size={12} /> {t("Open in Drive")}
         </button>
       </div>
       <Show when={kind() !== "folder"}>

@@ -5,6 +5,7 @@ import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
+import NotebookPen from "lucide-solid/icons/notebook-pen";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import SquareCheck from "lucide-solid/icons/square-check";
@@ -155,6 +156,25 @@ export const MODULES: ModuleMeta[] = [
     },
   },
 ];
+
+/** Tasks and Docs share the Notes rail entry and sidebar; each keeps its own route (ADR 0035). */
+export const isNotes = (id: ModuleId | undefined): boolean => id === "tasks" || id === "docs";
+
+/** Notes opens on Tasks, its first entry, and shares its shortcut. */
+const NOTES: Pick<ModuleMeta, "id" | "label" | "icon" | "goKeys"> = {
+  id: "tasks",
+  get label() {
+    return t("Notes");
+  },
+  icon: NotebookPen,
+  goKeys: "g t",
+};
+
+/** The rail: every module, with Notes in place of Docs and Tasks. */
+export const RAIL_MODULES = MODULES.flatMap((module) => {
+  if (module.id === "docs") return [NOTES];
+  return module.id === "tasks" ? [] : [module];
+});
 
 export function moduleMeta(id: ModuleId): ModuleMeta {
   return MODULES.find((module) => module.id === id) ?? (MODULES[0] as ModuleMeta);

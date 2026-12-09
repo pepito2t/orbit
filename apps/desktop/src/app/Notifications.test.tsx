@@ -1,105 +1,62 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import { NotificationBell, NotificationsDialog } from "./Notifications";
-import { layout, setNotificationsOpen } from "./state";
+import type { NotificationView } from "../bindings";
+import { openNotification } from "./Notifications";
+import { notificationActions } from "./notification-actions";
+import { layout } from "./state";
 
-afterEach(() => {
-  setNotificationsOpen(false);
-  clearMocks();
+afterEach(() => clearMocks());
+
+const noData = { url: null, sender: null, chat: null, session: null, event: null };
+
+const notice = (overrides: Partial<NotificationView>): NotificationView => ({
+  kind: "task.overdue",
+  block_id: null,
+  title: "Overdue",
+  body: "Ship",
+  data: noData,
+  ...overrides,
 });
 
 describe("notifications", () => {
-  it("shows the unread count, and Enter opens the task and marks it read", async () => {
-    let unread = 1;
-    const marked: unknown[] = [];
-    mockIPC((command, args) => {
-      if (command === "unread_notification_count") return unread;
-      if (command === "list_notifications") {
-        return [
-          {
-            id: "n1",
-            kind: "task.due",
-            block_id: "task-1",
-            title: "Échéance aujourd'hui",
-            body: "Livrer la phase 4",
-            data: { url: null, sender: null, chat: null, session: null },
-            created_at: new Date().toISOString(),
-            unread: unread > 0,
-          },
-        ];
-      }
-      if (command === "mark_notifications_read") {
-        marked.push((args as { id: string | null }).id);
-        unread = 0;
-      }
-      return null;
-    });
-    render(() => (
-      <>
-        <NotificationBell unread={1} dot={false} />
-        <NotificationsDialog />
-      </>
-    ));
+  it("opens the block a notification is about, else its app", () => {
+    openNotification(notice({ block_id: "task-1" }));
+    const pane = layout.panes[layout.focused];
+    expect(pane?.history[pane.index]).toEqual({ type: "block", id: "task-1" });
 
-    await screen.findByRole("button", { name: "Notifications (1 unread)" });
-    fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
-    const list = await screen.findByRole("listbox", { name: "Notifications" });
-    await screen.findByText("Livrer la phase 4");
-    await waitFor(() => expect(document.activeElement).toBe(list));
-
-    fireEvent.keyDown(list, { key: "Enter" });
-    await waitFor(() => expect(marked).toEqual(["n1"]));
-    await waitFor(() => {
-      const pane = layout.panes[layout.focused];
-      expect(pane?.history[pane.index]).toEqual({ type: "block", id: "task-1" });
-    });
+    openNotification(notice({ kind: "forge.ci_failed" }));
+    const next = layout.panes[layout.focused];
+    expect(next?.history[next.index]).toEqual({ type: "module", module: "forges" });
   });
 
-  it("offers each kind's actions: a task is done or moved to tomorrow", async () => {
+  it("offers each kind's actions: a reminder is joined, a task is done or moved to tomorrow", async () => {
     const calls: [string, unknown][] = [];
     mockIPC((command, args) => {
       calls.push([command, args]);
-      if (command === "list_notifications") {
-        return [
-          {
-            id: "n2",
-            kind: "calendar.reminder",
-            block_id: null,
-            title: "In 10 min",
-            body: "Weekly sync",
-            data: { url: "https://meet.example/abc", sender: null, chat: null, session: null },
-            created_at: new Date().toISOString(),
-            unread: true,
-          },
-          {
-            id: "n3",
-            kind: "task.overdue",
-            block_id: "task-2",
-            title: "Overdue",
-            body: "Ship",
-            data: { url: null, sender: null, chat: null, session: null },
-            created_at: new Date().toISOString(),
-            unread: true,
-          },
-        ];
-      }
       return null;
     });
-    render(() => <NotificationsDialog />);
-    setNotificationsOpen(true);
-    await screen.findByText("Weekly sync");
-    fireEvent.click(screen.getByRole("button", { name: "Join" }));
-    fireEvent.click(screen.getByRole("button", { name: "Snooze 5 min" }));
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    await waitFor(() =>
-      expect(calls).toEqual(
+    const reminder = notificationActions(
+      notice({
+        kind: "calendar.reminder",
+        title: "In 10 min",
+        body: "Weekly sync",
+        data: { ...noData, url: "https://meet.example/abc" },
+      }),
+    );
+    expect(reminder.map((action) => action.label)).toEqual(["Join"]);
+    reminder[0]?.run();
+
+    const overdue = notificationActions(notice({ block_id: "task-2" }));
+    expect(overdue.map((action) => action.label)).toEqual(["Done", "Tomorrow"]);
+    overdue[0]?.run();
+
+    await expect
+      .poll(() => calls)
+      .toEqual(
         expect.arrayContaining([
           ["join_meeting", { url: "https://meet.example/abc" }],
-          ["snooze_notification", { id: "n2", minutes: 5 }],
           ["set_task_status", { id: "task-2", status: "done" }],
         ]),
-      ),
-    );
+      );
   });
 });

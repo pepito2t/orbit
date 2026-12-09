@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.
+- **Removed the notification center**: the bell, its list, its unread count, `g n`, snooze, and the Dock badge and menu bar dot that counted its unread items. Banners, toasts, reminders, rail badges and quiet hours stay.
+- **Notification delivery is "Banner" or "Off"** (sound as before). A kind that was "In Orbit" (center only) becomes Off; Merged pull requests and Answers to your events are off by default.
+- **Keyboard shortcuts are no longer displayed** in the interface: no key pills in sidebars, buttons, menus, the palette or the title bar, no `(⌘B)` in tooltips, no hint rows. Shortcuts keep working and can still be viewed and rebound in Settings › Shortcuts.
+
+- **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.
+- **Meetings open in your browser**: Join sends the link to your default browser, then opens the event's meeting note beside it. The "Create meeting notes when I join" option moved to Settings › Apps › Calendar.
+- **Settings › Apps** only lists what Orbit can link today, plus WhatsApp and Telegram as "Soon". Slack, Linear, Figma, Jira, Notion and pi entries are removed.
+
 ## Google Drive, read-only
 
 - **Turn Drive on per Google account** in Settings › Apps › Google Drive. Only then does Google ask for Drive (`drive.readonly`), on the same account, with the permissions Orbit already had: someone who only reads mail is never asked. "Turn off" stops Orbit from reading Drive at once (ADR 0033).

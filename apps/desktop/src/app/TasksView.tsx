@@ -67,7 +67,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
         <button
           type="button"
           aria-pressed={taskView() === "list"}
-          title={`${t("List")} (v)`}
+          title={t("List")}
           onClick={() => setTaskView("list")}
           class={toggleButton}
         >
@@ -76,7 +76,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
         <button
           type="button"
           aria-pressed={taskView() === "board"}
-          title={`${t("Kanban")} (v)`}
+          title={t("Kanban")}
           onClick={() => setTaskView("board")}
           class={toggleButton}
         >
@@ -112,7 +112,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
                     <p>{t("No tasks yet.")}</p>
                     <button
                       type="button"
-                      title={`${t("New task")} (c)`}
+                      title={t("New task")}
                       onClick={() => setCreateKind("task")}
                       class={smallButton}
                     >

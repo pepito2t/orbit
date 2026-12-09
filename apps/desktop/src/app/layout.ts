@@ -12,10 +12,7 @@ export const MODULE_IDS = [
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
-export type Route =
-  | { type: "module"; module: ModuleId }
-  | { type: "block"; id: string }
-  | { type: "web"; id: string };
+export type Route = { type: "module"; module: ModuleId } | { type: "block"; id: string };
 
 export interface Pane {
   id: string;
@@ -161,11 +158,6 @@ export function openInNewPane(layout: Layout, route: Route, direction: Direction
 function focusShown(layout: Layout, route: Route): Layout | null {
   const shown = layout.panes.findIndex((pane) => sameRoute(currentRoute(pane), route));
   return shown === -1 ? null : { ...focusPane(layout, shown), maximized: false };
-}
-
-/** Shows `route` in the pane that already shows it, else in the focused pane. */
-export function showOrNavigate(layout: Layout, route: Route): Layout {
-  return focusShown(layout, route) ?? navigate(layout, route);
 }
 
 /**
@@ -320,11 +312,7 @@ function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;
   const route = value as Record<string, unknown>;
   if (route.type === "module") return MODULE_IDS.includes(route.module as ModuleId);
-  return (
-    (route.type === "block" || route.type === "web") &&
-    typeof route.id === "string" &&
-    route.id.length > 0
-  );
+  return route.type === "block" && typeof route.id === "string" && route.id.length > 0;
 }
 
 function parsePane(value: unknown): Pane | null {

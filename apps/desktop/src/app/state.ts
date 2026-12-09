@@ -116,7 +116,7 @@ const [undoStack, setUndoStack] = createSignal<UndoEntry[]>([]);
 /** Records how to revert an action the user just made, and says so in a toast. */
 export function pushUndo(entry: UndoEntry): void {
   setUndoStack((stack) => [...stack.slice(-(UNDO_DEPTH - 1)), entry]);
-  showToast(t("{label} · ⌘Z to undo", { label: entry.label }), "success");
+  showToast(entry.label, "success");
 }
 
 export async function undoLast(): Promise<void> {
@@ -143,9 +143,7 @@ export function setOpenedApp(app: string | null): void {
   setOpenedAppSignal(app);
   setSettingsSection("apps");
 }
-export const [exOpen, setExOpen] = createSignal(false);
-export const [notificationsOpen, setNotificationsOpen] = createSignal(false);
-/** Bumped when notifications change, so the bell and the panel reload (not the whole UI). */
+/** Bumped when notifications or their settings change, so the badges reload (not the whole UI). */
 const [notificationsVersion, setNotificationsVersion] = createSignal(0);
 
 export { notificationsVersion };

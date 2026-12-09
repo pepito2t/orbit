@@ -3,7 +3,6 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
-import { formatBinding } from "../keymap/keymap";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
@@ -280,7 +279,7 @@ describe("Mail keys", () => {
 });
 
 describe("Mail row menu", () => {
-  it("right-click selects the row and lists its actions with their keys", async () => {
+  it("right-click selects the row and lists its actions", async () => {
     const { user, list } = await setup();
     await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Promo") });
     const menu = await screen.findByRole("menu");
@@ -290,17 +289,17 @@ describe("Mail row menu", () => {
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
     ).toEqual([
-      "Open↵",
-      "ReplyR",
-      `Reply all${formatBinding("shift+r")[0]?.join("")}`,
-      "ArchiveE",
-      "Trash#",
-      "StarS",
-      "Mark as readU",
-      "Move to…V",
-      "Mark as spam!",
-      "Move sender to OtherM",
-      "Create taskT",
+      "Open",
+      "Reply",
+      "Reply all",
+      "Archive",
+      "Trash",
+      "Star",
+      "Mark as read",
+      "Move to…",
+      "Mark as spam",
+      "Move sender to Other",
+      "Create task",
     ]);
   });
 
@@ -320,7 +319,7 @@ describe("Mail row menu", () => {
     const labels = within(menu)
       .getAllByRole("menuitem")
       .map((item) => item.textContent);
-    expect(labels).toContain("Move back to inboxE");
+    expect(labels).toContain("Move back to inbox");
     expect(labels.some((label) => label?.startsWith("Trash"))).toBe(false);
   });
 

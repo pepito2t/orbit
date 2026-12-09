@@ -1,7 +1,7 @@
 import { Dialog as DialogPrimitive } from "@kobalte/core/dialog";
+import X from "lucide-solid/icons/x";
 import { createComputed, type JSX, Show, untrack } from "solid-js";
 import { t } from "../i18n";
-import { Kbd } from "./Kbd";
 
 /** Fired when a closing dialog's opener is gone; the shell answers by focusing the active pane. */
 export const RESTORE_FOCUS_EVENT = "orbit:restore-focus";
@@ -64,9 +64,9 @@ export function Dialog(props: DialogProps): JSX.Element {
                 <DialogPrimitive.Title class="text-sm font-medium text-text">
                   {props.title}
                 </DialogPrimitive.Title>
-                <DialogPrimitive.CloseButton class="flex items-center gap-1 text-muted hover:text-text">
+                <DialogPrimitive.CloseButton class="text-muted hover:text-text">
                   <span class="sr-only">{t("Close")}</span>
-                  <Kbd>{t("Esc")}</Kbd>
+                  <X size={14} aria-hidden="true" />
                 </DialogPrimitive.CloseButton>
               </div>
             </Show>

@@ -11,7 +11,6 @@ import {
 } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { AgentChat } from "./AgentChat";
@@ -99,7 +98,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
           </p>
           <button
             type="button"
-            title={`${t("Go back")} (${formatBinding("alt+[")[0]?.join("")})`}
+            title={t("Go back")}
             onClick={() => updateLayout(back)}
             class={smallButton}
           >
@@ -248,7 +247,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             ref={heading}
             tabIndex={-1}
             data-autofocus
-            title={props.renamable ? t("Enter to rename · ↓ to write") : t("↓ to write")}
+            title={props.renamable ? t("Rename") : undefined}
             onKeyDown={(event) => {
               if (event.key === "Enter" && props.renamable) {
                 event.preventDefault();

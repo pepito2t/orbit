@@ -260,7 +260,7 @@ function SearchPreview(props: {
         <p class="mt-auto flex items-center gap-2">
           <button
             type="button"
-            title={`${t("Open")} (↵)`}
+            title={t("Open")}
             onClick={() => props.onOpen()}
             class={smallButton}
           >
@@ -268,7 +268,7 @@ function SearchPreview(props: {
           </button>
           <button
             type="button"
-            title={`${t("Close")} (h)`}
+            title={t("Close")}
             onClick={() => props.onClose()}
             class={smallButton}
           >

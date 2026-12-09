@@ -1,12 +1,9 @@
 import { ContextMenu } from "@kobalte/core/context-menu";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { menuContent, menuItem } from "./inputs";
-import { Shortcut } from "./Shortcut";
 
 export interface RowMenuItem {
   label: string;
-  /** The same action's shortcut, drawn on the right. */
-  keys?: string;
   danger?: boolean;
   run: () => void;
 }
@@ -66,13 +63,6 @@ export function RowMenu(props: {
                       onSelect={item.run}
                     >
                       {item.label}
-                      <Show when={item.keys}>
-                        {(keys) => (
-                          <span class="ml-auto pl-6">
-                            <Shortcut keys={keys()} small />
-                          </span>
-                        )}
-                      </Show>
                     </ContextMenu.Item>
                   )}
                 </For>

@@ -25,7 +25,6 @@ import {
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { ready } from "./blocks";
@@ -310,7 +309,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the file list and the diff inside
-    <div ref={root} class="group/hints relative flex h-full min-h-0" onKeyDown={onKeyDown}>
+    <div ref={root} class="relative flex h-full min-h-0" onKeyDown={onKeyDown}>
       <Show when={filesOpen()}>
         <section
           style={{ width: `${width()}px` }}
@@ -321,7 +320,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
             <button
               type="button"
               aria-label={t("Back to the inbox")}
-              title={`${t("Back to the inbox")} (Esc)`}
+              title={t("Back to the inbox")}
               onClick={() => props.onLeave()}
               class="flex size-6 items-center justify-center rounded hover:bg-elev-2 hover:text-text"
             >
@@ -386,7 +385,9 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
             <Show when={file()?.diff && cursorLine()}>
               <button
                 type="button"
-                title={`${t("Comment on the line picked in the diff; shift-click a second line for a range")} (c)`}
+                title={t(
+                  "Comment on the line picked in the diff; shift-click a second line for a range",
+                )}
                 onClick={comment}
                 class={button}
               >
@@ -398,7 +399,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
                 <button
                   type="button"
                   aria-pressed={viewed().includes(current().path)}
-                  title={`${t("Viewed")} (x)`}
+                  title={t("Viewed")}
                   onClick={() => toggleViewed(props.id, head(), current().path)}
                   class={button}
                 >
@@ -408,7 +409,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
             </Show>
             <button
               type="button"
-              title={`${t("Submit review")} (s)`}
+              title={t("Submit review")}
               onClick={() => setSubmitOpen(true)}
               class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
             >
@@ -587,7 +588,7 @@ function ThreadBox(props: {
         <Show when={props.thread.can_resolve}>
           <button
             type="button"
-            title={`${props.thread.resolved ? t("Reopen") : t("Resolve")} (⇧R)`}
+            title={props.thread.resolved ? t("Reopen") : t("Resolve")}
             onClick={() => props.onResolve()}
             class="hover:text-text"
           >
@@ -598,7 +599,7 @@ function ThreadBox(props: {
           {(reply) => (
             <button
               type="button"
-              title={`${t("Reply")} (r)`}
+              title={t("Reply")}
               onClick={() => reply()()}
               class="ml-auto hover:text-text"
             >
@@ -662,7 +663,7 @@ function CommentBox(props: {
       />
       <div class="flex justify-end gap-1.5">
         <button type="button" onClick={() => props.onCancel()} class={button}>
-          {t("Cancel")} <KeyPill keys={["escape"]} />
+          {t("Cancel")}
         </button>
         <button
           type="button"
@@ -670,7 +671,7 @@ function CommentBox(props: {
           onClick={() => props.onSave(text())}
           class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast disabled:opacity-60"
         >
-          {props.action} <KeyPill keys={["mod+enter"]} />
+          {props.action}
         </button>
       </div>
     </div>
@@ -752,7 +753,7 @@ function SubmitForm(props: {
           <Show when={props.busy}>
             <Spinner size={12} />
           </Show>
-          {t("Submit review")} <KeyPill keys={["mod+enter"]} />
+          {t("Submit review")}
         </button>
       </div>
     </form>

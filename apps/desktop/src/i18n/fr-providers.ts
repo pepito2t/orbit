@@ -61,8 +61,7 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "iCloud address: use + iCloud above.": "Adresse iCloud : utilise + iCloud ci-dessus.",
   "Looks up the servers in Thunderbird's public database":
     "Cherche les serveurs dans la base publique de Thunderbird",
-  "Your calendars appear in a few seconds. g c to see them.":
-    "Tes calendriers apparaissent en quelques secondes. g c pour les voir.",
+  "Your calendars appear in a few seconds.": "Tes calendriers apparaissent en quelques secondes.",
 
   // From Rust.
   "The client ID ends with .apps.googleusercontent.com.":

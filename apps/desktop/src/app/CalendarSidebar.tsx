@@ -17,7 +17,6 @@ import {
 import { type CalendarAccountView, type CalendarView, commands } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { weekIsSynced, weekStart } from "./CalendarWeek";
@@ -161,16 +160,14 @@ export function CalendarSidebar(): JSX.Element {
     <>
       <MiniMonth />
       <div class="flex h-5 items-center justify-between px-2">
-        <h3 class="flex items-center gap-1.5 text-xs font-medium text-muted">
-          {t("Calendars")} <KeyPill keys={["b"]} class="opacity-60" />
-        </h3>
+        <h3 class="text-xs font-medium text-muted">{t("Calendars")}</h3>
         <Show when={someHidden()}>
           <button
             type="button"
             onClick={() => showOnly(null)}
             class="flex items-center gap-1 text-xs text-muted hover:text-text"
           >
-            {t("Show all")} <KeyPill keys={["a"]} class="opacity-60" />
+            {t("Show all")}
           </button>
         </Show>
       </div>
@@ -197,11 +194,6 @@ export function CalendarSidebar(): JSX.Element {
           )}
         />
       </div>
-      <p class="flex flex-wrap gap-1 px-2 text-xs text-muted">
-        <KeyPill keys={["space"]} label={t("show / hide")} />
-        <KeyPill keys={["s"]} label={t("only this one")} />
-        <KeyPill keys={["d"]} label={t("go to a date")} />
-      </p>
     </>
   );
 }

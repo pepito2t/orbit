@@ -68,8 +68,6 @@ beforeAll(() => {
       case "mark_read":
       case "set_archived":
         return null;
-      case "unread_notification_count":
-        return 0;
       case "notify_task_due":
         return false;
       case "list_task_summaries":

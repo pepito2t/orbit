@@ -17,3 +17,5 @@ The spec called Orbit "keyboard-first", and it was applied literally: several ac
 
 - A new action ships with its button or menu entry first; the shortcut is optional.
 - The `?` help screen goes: a dialog of every shortcut is little use when each action shows its own. Settings › Shortcuts still lists and rebinds them all, and the palette shows each command's shortcut.
+
+Update: shortcuts are no longer displayed anywhere outside Settings › Shortcuts (tooltips, menus and the palette included); the keys themselves still work.

@@ -31,7 +31,7 @@ pub use docs::SqliteDocs;
 pub use error::StoreError;
 pub use links::SqliteLinks;
 pub use mail::SqliteMail;
-pub use notifications::{NewNotification, Notification, SqliteNotifications};
+pub use notifications::{NewNotification, SqliteNotifications};
 pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
 pub use vaults::SqliteVaults;

@@ -69,7 +69,6 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
                   <For each={current().tags}>{(tag) => <TagPill tag={tag} />}</For>
                 </p>
               </Show>
-              <p class="mt-2 text-xs text-muted">{t("Click to open · ⇧ click in a split")}</p>
             </HoverCard.Content>
           </HoverCard.Portal>
         </HoverCard>

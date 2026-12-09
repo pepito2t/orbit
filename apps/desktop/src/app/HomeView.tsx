@@ -10,7 +10,6 @@ import {
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
-import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { reportSelection } from "./agents";
@@ -170,17 +169,15 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     setSelectedId(id);
     return [
       [
-        { label: t("Preview"), keys: "enter", run: () => setShown(true) },
+        { label: t("Preview"), run: () => setShown(true) },
         {
           label: t("Open in a new split"),
-          keys: "shift+enter",
           run: () => openBlock(id, true, props.paneIndex),
         },
       ],
       [
         {
           label: item.summary.block.kind === "task" ? t("Mark as done") : t("Archive"),
-          keys: "e",
           run: () => void complete(item),
         },
       ],
@@ -257,9 +254,6 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                   <Show when={feed.state === "ready"}>
                     <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
                       <p>{t("All caught up. Nothing new here.")}</p>
-                      <p class="flex items-center gap-1">
-                        <KeyPill keys={["c"]} label={t("to create")} />
-                      </p>
                     </div>
                   </Show>
                 }

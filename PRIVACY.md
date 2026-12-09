@@ -31,7 +31,6 @@ When you use it:
 - **AI agent**: what you send to the agent, including any mail or event you ask it to read, goes to the AI provider you pick (or stays on your computer with a local model). A Drive file goes there only when you reference it with `@` in a message: its text is read from Google when you send that message.
 - **GitHub and GitLab**: Orbit reads your pull requests and issues with the account you link.
 - **Mail setup**: for an address whose provider Orbit doesn't know, Orbit asks Thunderbird's provider database (`autoconfig.thunderbird.net`) for its servers. Only the domain name is sent.
-- **Web apps**: adding one downloads the site's page and icon; the site then runs in Orbit as in a browser.
 - **About**: Settings › About lists the project's contributors from GitHub.
 
 ## Removing your data

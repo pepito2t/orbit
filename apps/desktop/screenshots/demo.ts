@@ -29,7 +29,6 @@ import type {
   MailUnread_Serialize,
   MailView_Serialize,
   NotificationSettings_Serialize,
-  NotificationView_Serialize,
   OrbitUser_Serialize,
   Priority,
   ProviderView_Serialize,
@@ -1508,71 +1507,6 @@ const VAULTS: Vault[] = [
   { id: "vault-notes", path: "/Users/alex/Notes", name: "Notes", notes: false },
 ];
 
-const NOTIFICATIONS: NotificationView_Serialize[] = [
-  {
-    id: "n1",
-    kind: "task.due",
-    block_id: PRICING_TASK,
-    title: "Due today",
-    body: "Finalize pricing tiers",
-    data: { url: null, sender: null, chat: null, session: null, event: null },
-    created_at: ago(30),
-    unread: true,
-  },
-  {
-    id: "n2",
-    kind: "mail.direct",
-    block_id: LAUNCH_THREAD,
-    title: "Priya Shah",
-    body: "Re: Launch date for Lumen 2.0",
-    data: { url: null, sender: "priya@lumen.dev", chat: null, session: null, event: null },
-    created_at: ago(12),
-    unread: true,
-  },
-  {
-    id: "n3",
-    kind: "calendar.reminder",
-    block_id: null,
-    title: "In 10 min",
-    body: "Design review · Lumen 2.0",
-    data: {
-      url: "https://meet.google.com/abc-defg-hij",
-      sender: null,
-      chat: null,
-      session: null,
-      event: null,
-    },
-    created_at: ago(2),
-    unread: true,
-  },
-  {
-    id: "n4",
-    kind: "forge.review_requested",
-    block_id: null,
-    title: "Review requested",
-    body: "lumen/app#128 Fix sync conflict on rename",
-    data: {
-      url: "https://github.com/lumen/app/pull/128",
-      sender: null,
-      chat: null,
-      session: null,
-      event: null,
-    },
-    created_at: ago(95),
-    unread: false,
-  },
-  {
-    id: "n5",
-    kind: "agent.done",
-    block_id: null,
-    title: "The agent has answered",
-    body: "Launch week planned: 6 tasks added.",
-    data: { url: null, sender: null, chat: null, session: null, event: null },
-    created_at: ago(140),
-    unread: false,
-  },
-];
-
 const USER: OrbitUser_Serialize = {
   github_id: 1,
   login: "alex-morgan",
@@ -1622,10 +1556,7 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
     tasks: "number",
     forges: "number",
     agent: "dot",
-    bell: "number",
   },
-  dock_badge: false,
-  tray_dot: false,
   summary_hour: 9,
   quiet_hours: {
     enabled: false,
@@ -1645,15 +1576,7 @@ const BADGE_COUNTS: BadgeCounts = {
   tasks_today: 2,
   forges: 2,
   agent_waiting: false,
-  unread: NOTIFICATIONS.filter((entry) => entry.unread).length,
-  web_apps: [{ id: "web-slack", count: 3 }],
 };
-
-/** No real site loads in the demo: the rail shows them, the view shows its placeholder. */
-const WEB_APPS = [
-  { id: "web-slack", name: "Slack", url: "https://app.slack.com/client", icon: null },
-  { id: "web-discord", name: "Discord", url: "https://discord.com/app", icon: null },
-];
 
 const SYNC_STATUS: SyncStatus_Serialize = {
   url: null,
@@ -1664,7 +1587,8 @@ const SYNC_STATUS: SyncStatus_Serialize = {
 };
 
 // Telegram: signed in unless a sign-in shot asks for the signed-out state.
-const telegramSignedIn = (): boolean => localStorage.getItem("orbit.demo.telegram") !== "signed-out";
+const telegramSignedIn = (): boolean =>
+  localStorage.getItem("orbit.demo.telegram") !== "signed-out";
 const MAYA_CHAT = 5_550_101;
 const TEAM_CHAT = -1_001_234_567;
 const seconds = (minutes: number): number => Math.floor((NOW - minutes * MINUTE) / 1000);
@@ -1684,9 +1608,19 @@ const telegramMessage = (
   ...fields,
 });
 const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
-  telegramMessage(MAYA_CHAT, 40, 190, { text: "Morning! Did the pricing numbers land?", sender: "Maya Chen" }),
-  telegramMessage(MAYA_CHAT, 41, 182, { text: "Yes, in the launch plan. Tiers look good.", outgoing: true }),
-  telegramMessage(MAYA_CHAT, 42, 181, { media: "photo", text: "Whiteboard from yesterday", outgoing: true }),
+  telegramMessage(MAYA_CHAT, 40, 190, {
+    text: "Morning! Did the pricing numbers land?",
+    sender: "Maya Chen",
+  }),
+  telegramMessage(MAYA_CHAT, 41, 182, {
+    text: "Yes, in the launch plan. Tiers look good.",
+    outgoing: true,
+  }),
+  telegramMessage(MAYA_CHAT, 42, 181, {
+    media: "photo",
+    text: "Whiteboard from yesterday",
+    outgoing: true,
+  }),
   telegramMessage(MAYA_CHAT, 43, 25, { media: "sticker", sender: "Maya Chen" }),
   telegramMessage(MAYA_CHAT, 44, 6, {
     text: "Can you send the deck before the pricing workshop?\nI'd like to read it on the train.",
@@ -1698,7 +1632,10 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
   {
     id: TEAM_CHAT,
     name: "Lumen team",
-    last: telegramMessage(TEAM_CHAT, 310, 14, { text: "Build 2.0-rc3 is up, release notes inside", sender: "Jonas" }),
+    last: telegramMessage(TEAM_CHAT, 310, 14, {
+      text: "Build 2.0-rc3 is up, release notes inside",
+      sender: "Jonas",
+    }),
     unread: 1,
     muted: false,
   },
@@ -1807,13 +1744,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   save_doc: () => null,
 
   notification_settings: () => NOTIFICATION_SETTINGS,
-  list_notifications: () =>
-    [...NOTIFICATIONS].sort((a, b) => b.created_at.localeCompare(a.created_at)),
-  unread_notification_count: () => NOTIFICATIONS.filter((entry) => entry.unread).length,
   notify_task_due: () => false,
-  snooze_notification: () => null,
   badge_counts: () => BADGE_COUNTS,
-  set_app_badge: () => null,
   set_utc_offset: () => null,
   set_task_reminder: () => null,
   notify_due_today: () => false,
@@ -1907,10 +1839,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   code_session: () => CODE_SESSION,
   code_children: () => [],
 
-  web_apps: () => WEB_APPS,
-  show_web_app: () => null,
-  hide_web_app: () => null,
-  meeting_settings: () => ({ in_orbit: true, supported: true, notes: true }),
+  meeting_settings: () => ({ notes: true }),
   set_meeting_notes: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,
   meeting_note: () => null,

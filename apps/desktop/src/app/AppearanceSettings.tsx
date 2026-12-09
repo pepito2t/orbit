@@ -39,7 +39,6 @@ import {
   trayIcon,
 } from "../theme/appearance";
 import { applyTheme, type Theme, theme, themePreference } from "../theme/theme";
-import { Shortcut } from "../ui/Shortcut";
 
 const PRESET_NAMES: Record<Preset, string> = {
   orbit: "Orbit",
@@ -287,11 +286,6 @@ export function AppearanceSettings(): JSX.Element {
               value={textSize()}
               onChange={setTextSize}
             />
-            <span class="flex items-center gap-1.5 text-xs text-muted">
-              <Shortcut keys="mod+=" small />
-              <Shortcut keys="mod+-" small />
-              <Shortcut keys="mod+0" small />
-            </span>
           </div>
         </Setting>
         <Setting title={t("Interface font")}>

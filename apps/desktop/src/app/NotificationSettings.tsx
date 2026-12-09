@@ -4,9 +4,9 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import {
   type BadgeStyle,
   type BadgeStyles,
-  type Delivery,
+  type Delivery_Serialize as Delivery,
   commands as ipc,
-  type KindRule,
+  type KindRule_Serialize as KindRule,
   type NotificationKind,
   type NotificationSettings_Serialize as NotificationSettings,
   type QuietHours_Serialize as QuietHours,
@@ -19,9 +19,8 @@ import { bumpNotifications } from "./state";
 const select = "h-7 rounded-md border border-border bg-bg px-1.5 text-xs";
 
 const DELIVERIES: { value: Delivery; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "in_app", label: "In Orbit" },
-  { value: "muted", label: "Muted" },
+  { value: "system", label: "Banner" },
+  { value: "muted", label: "Off" },
 ];
 
 const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
@@ -31,7 +30,7 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
     hint: "Important mail where you are in copy or on a list.",
   },
   "mail.vip": { title: "VIP mail", hint: "Mail from your VIP list, wherever it is sorted." },
-  "mail.other": { title: "Mail in Other", hint: "Mail sorted in Other. Muted, it only counts." },
+  "mail.other": { title: "Mail in Other", hint: "Mail sorted in Other. Off, it only counts." },
   "calendar.reminder": {
     title: "Event reminders",
     hint: "At the event's reminder times, else 10 minutes before.",
@@ -97,7 +96,6 @@ const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "tasks", title: "Tasks" },
   { key: "forges", title: "Forges" },
   { key: "agent", title: "Agent" },
-  { key: "bell", title: "Notifications" },
 ];
 
 const BADGE_STYLES: { value: BadgeStyle; label: string }[] = [
@@ -148,9 +146,7 @@ function QuietHoursSettings(props: {
   return (
     <div class="flex flex-col gap-2">
       <h3 class="font-medium">{t("Quiet hours")}</h3>
-      <p class="text-xs text-muted">
-        {t("No banners at these times; the notification center still receives everything.")}
-      </p>
+      <p class="text-xs text-muted">{t("No banners or toasts at these times.")}</p>
       {toggle("enabled", "Quiet hours")}
       <div class="flex items-center gap-2 text-xs">
         {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
@@ -279,9 +275,7 @@ export function NotificationSettingsPanel(): JSX.Element {
         {(current) => (
           <>
             <p class="text-xs text-muted">
-              {t(
-                "System: a banner when Orbit is in the background, a toast when it's in front. In Orbit: the notification center only.",
-              )}
+              {t("A banner when Orbit is in the background, a toast when it's in front.")}
             </p>
             <For each={GROUPS}>
               {(group) => (
@@ -397,28 +391,6 @@ export function NotificationSettingsPanel(): JSX.Element {
                   )}
                 </For>
               </ul>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={current().dock_badge}
-                  onChange={(event) =>
-                    void save({ ...current(), dock_badge: event.currentTarget.checked })
-                  }
-                  class="accent-[var(--accent)]"
-                />
-                {t("Unread count on the Dock icon (macOS, Linux)")}
-              </label>
-              <label class="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={current().tray_dot}
-                  onChange={(event) =>
-                    void save({ ...current(), tray_dot: event.currentTarget.checked })
-                  }
-                  class="accent-[var(--accent)]"
-                />
-                {t("A dot on the menu bar icon while something is unread")}
-              </label>
             </div>
             <label class="flex items-center gap-2">
               <input
@@ -429,9 +401,7 @@ export function NotificationSettingsPanel(): JSX.Element {
                 }
                 class="accent-[var(--accent)]"
               />
-              {t(
-                "Do not disturb: no system notifications (the notification center still receives them)",
-              )}
+              {t("Do not disturb: no banners or toasts")}
             </label>
             <div>
               <button

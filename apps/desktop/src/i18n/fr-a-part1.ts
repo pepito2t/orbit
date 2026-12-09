@@ -33,7 +33,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Reconnect your Google account to allow calendar access.":
     "Reconnecte ton compte Google pour autoriser le calendrier.",
   "Nothing planned for the next {count} days.": "Rien de prévu ces {count} prochains jours.",
-  "to create": "pour créer",
   create: "créer",
   edit: "modifier",
   details: "détails",
@@ -142,8 +141,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Description… type @ to mention, / to insert":
     "Description… tape @ pour mentionner, / pour insérer",
   "Couldn't rename.": "Impossible de renommer.",
-  "Enter to rename · ↓ to write": "Entrée pour renommer · ↓ pour écrire",
-  "↓ to write": "↓ pour écrire",
   "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.":
     "Lecture seule : cette note utilise une syntaxe (frontmatter, callout, embed, notes de bas de page, maths…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans Obsidian ; Orbit suit les changements.",
   "The file changed elsewhere while you were typing. Your version isn't saved yet.":

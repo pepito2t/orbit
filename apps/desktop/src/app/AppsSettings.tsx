@@ -1,21 +1,14 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import Calendar from "lucide-solid/icons/calendar";
-import Globe from "lucide-solid/icons/globe";
-import Hash from "lucide-solid/icons/hash";
 import Mail from "lucide-solid/icons/mail";
 import {
   type SimpleIcon,
-  siFigma,
   siGit,
   siGithub,
   siGitlab,
   siGoogledrive,
-  siJira,
-  siLinear,
   siMarkdown,
   siModelcontextprotocol,
-  siNotion,
-  siPi,
   siTelegram,
   siWhatsapp,
 } from "simple-icons";
@@ -35,7 +28,6 @@ import { MailAccounts } from "./MailAccounts";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { TelegramSettings } from "./TelegramSettings";
 import { VaultList } from "./VaultList";
-import { WebAppsSettings } from "./WebAppsSettings";
 
 export interface AppEntry {
   id: string;
@@ -71,14 +63,6 @@ export const APPS: AppEntry[] = [
     tagline: "Google, iCloud or any CalDAV server",
     color: "#e8710a",
     glyph: Calendar,
-    category: "Communication",
-  },
-  {
-    id: "web-apps",
-    name: "Web apps",
-    tagline: "Slack, Discord or any site, in the rail",
-    color: "var(--accent)",
-    glyph: Globe,
     category: "Communication",
   },
   {
@@ -118,15 +102,6 @@ export const APPS: AppEntry[] = [
     }),
   ),
   {
-    id: "pi",
-    name: "pi",
-    tagline: "The pi coding agent, plugged into Orbit",
-    color: "#0f766e",
-    icon: siPi,
-    category: "AI",
-    soon: true,
-  },
-  {
     id: "mcp",
     name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
@@ -152,15 +127,6 @@ export const APPS: AppEntry[] = [
     soon: true,
   },
   {
-    id: "slack",
-    name: "Slack",
-    tagline: "Channels and direct messages",
-    color: "#4a154b",
-    glyph: Hash,
-    category: "Communication",
-    soon: true,
-  },
-  {
     id: "telegram",
     name: "Telegram",
     tagline: "Chats and channels",
@@ -169,48 +135,12 @@ export const APPS: AppEntry[] = [
     category: "Communication",
   },
   {
-    id: "linear",
-    name: "Linear",
-    tagline: "Issues and cycles",
-    color: "#5e6ad2",
-    icon: siLinear,
-    category: "Development",
-    soon: true,
-  },
-  {
-    id: "jira",
-    name: "Jira",
-    tagline: "Tickets and sprints",
-    color: "#0052cc",
-    icon: siJira,
-    category: "Development",
-    soon: true,
-  },
-  {
-    id: "notion",
-    name: "Notion",
-    tagline: "Pages and databases",
-    color: "#111111",
-    icon: siNotion,
-    category: "Notes and files",
-    soon: true,
-  },
-  {
     id: "drive",
     name: "Google Drive",
     tagline: "Recent files, search and previews",
     color: "#0f9d58",
     icon: siGoogledrive,
     category: "Notes and files",
-  },
-  {
-    id: "figma",
-    name: "Figma",
-    tagline: "Files and comments",
-    color: "#a259ff",
-    icon: siFigma,
-    category: "Development",
-    soon: true,
   },
 ];
 
@@ -252,16 +182,13 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <ClaudeSettings />;
     case "vaults":
       return <VaultList />;
-    case "web-apps":
-      return <WebAppsSettings />;
     case "telegram":
       return <TelegramSettings />;
     case "git":
       return (
         <p class="text-muted">
           {t(
-            'Add repos in Forges ({keys}, "+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
-            { keys: "g r" },
+            'Add repos in Forges ("+" button). Git uses your usual configuration: SSH keys, signing, hooks.',
           )}
         </p>
       );
@@ -273,17 +200,15 @@ function AppPanel(props: { id: string }): JSX.Element {
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
-    const [mail, calendars, drives, forges, providers, vaults, webApps, telegram] =
-      await Promise.all([
-        commands.mailAccounts(),
-        commands.calendarAccounts(),
-        commands.driveAccounts(),
-        commands.forgeAccounts(),
-        commands.aiProviders(),
-        commands.listVaults(),
-        commands.webApps(),
-        commands.telegramStatus(),
-      ]);
+    const [mail, calendars, drives, forges, providers, vaults, telegram] = await Promise.all([
+      commands.mailAccounts(),
+      commands.calendarAccounts(),
+      commands.driveAccounts(),
+      commands.forgeAccounts(),
+      commands.aiProviders(),
+      commands.listVaults(),
+      commands.telegramStatus(),
+    ]);
     return {
       mail: mail.length,
       calendar: calendars.filter((account) => account.enabled).length,
@@ -301,7 +226,6 @@ export function AppsSettings(): JSX.Element {
         ]),
       ),
       vaults: vaults.length,
-      "web-apps": webApps.length,
       telegram: telegram.signed_in ? 1 : 0,
     } as Record<string, number>;
   });

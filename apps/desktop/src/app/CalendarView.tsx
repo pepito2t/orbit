@@ -19,7 +19,6 @@ import {
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
@@ -27,7 +26,6 @@ import { iconButton, smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
-import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CALENDAR_LIST_LABEL, focusCalendarSidebar, MINI_MONTH_LABEL } from "./CalendarSidebar";
@@ -305,20 +303,17 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     const canRespond = event.response && event.can_respond;
     return [
       [
-        { label: t("Details"), keys: "enter", run: () => showDetail(event) },
-        ...(event.editable ? [{ label: t("Edit"), keys: "e", run: () => edit(event) }] : []),
-        { label: t("Meeting notes"), keys: MEETING_NOTES_KEY, run: () => openEventNotes(event) },
+        { label: t("Details"), run: () => showDetail(event) },
+        ...(event.editable ? [{ label: t("Edit"), run: () => edit(event) }] : []),
+        { label: t("Meeting notes"), run: () => openEventNotes(event) },
       ],
       canRespond
-        ? (["accepted", "tentative", "declined"] as const).map((answer, index) => ({
+        ? (["accepted", "tentative", "declined"] as const).map((answer) => ({
             label: t(RESPONSE_LABELS[answer] ?? answer),
-            keys: ["y", "m", "n"][index],
             run: () => respond(event, answer),
           }))
         : [],
-      event.editable
-        ? [{ label: t("Delete"), keys: "#", danger: true, run: () => askDelete(event) }]
-        : [],
+      event.editable ? [{ label: t("Delete"), danger: true, run: () => askDelete(event) }] : [],
     ];
   };
 
@@ -374,7 +369,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         ref={root}
         aria-label={t("Calendar")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        class="relative flex min-w-0 flex-1 flex-col"
         classList={{
           "border-r border-border": showPane(),
           "@3xl:max-w-lg": showPane() && view() === "agenda",
@@ -389,7 +384,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             <button
               type="button"
               aria-label={t("Show the sidebar")}
-              title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+              title={t("Show the sidebar")}
               onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
               class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
             >
@@ -466,7 +461,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             <button
               type="button"
               aria-label={t("New event")}
-              title={`${t("New event")} (c)`}
+              title={t("New event")}
               onClick={create}
               class={`${iconButton} size-6`}
             >
@@ -559,7 +554,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                       </p>
                       <button
                         type="button"
-                        title={`${t("New event")} (c)`}
+                        title={t("New event")}
                         onClick={create}
                         class={smallButton}
                       >
@@ -812,10 +807,7 @@ function EventDetails(props: {
                     onClick={() => props.onRespond(answer)}
                     class={chip}
                   >
-                    {t(RESPONSE_LABELS[answer] ?? answer)}{" "}
-                    <Shortcut
-                      keys={answer === "accepted" ? "y" : answer === "tentative" ? "m" : "n"}
-                    />
+                    {t(RESPONSE_LABELS[answer] ?? answer)}
                   </button>
                 )}
               </For>
@@ -859,7 +851,7 @@ function EventDetails(props: {
           <Show when={props.event.editable}>
             <button
               type="button"
-              title={`${t("Edit")} (e)`}
+              title={t("Edit")}
               onClick={() => props.onEdit()}
               class={smallButton}
             >

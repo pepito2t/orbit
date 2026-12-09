@@ -65,6 +65,6 @@ export const FR_DRIVE: Readonly<Record<string, string>> = {
   '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive in read only. Each account has its own switch.':
     "« Activer Drive » à côté de ton compte Google. Google redemande ce qu'Orbit utilise déjà, plus Drive en lecture seule. Chaque compte a son propre interrupteur.",
   "Your files are here": "Tes fichiers sont là",
-  "g v opens Drive: recent and starred files, search, previews. ⌘K finds Drive files too, and @ hands one to the agent.":
-    "g v ouvre Drive : fichiers récents et suivis, recherche, aperçus. ⌘K trouve aussi les fichiers Drive, et @ en confie un à l'agent.",
+  "Drive shows recent and starred files, search and previews. The search bar finds Drive files too, and @ hands one to the agent.":
+    "Drive affiche les fichiers récents et suivis, la recherche et les aperçus. La recherche trouve aussi les fichiers Drive, et @ en confie un à l'agent.",
 };

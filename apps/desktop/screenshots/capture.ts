@@ -219,6 +219,17 @@ const SHOTS: Shot[] = [
     crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
+    name: "tasks-list",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: { "orbit.tasks.view": "list" },
+    prepare: async (page) => {
+      await visible(
+        page.getByRole("listbox", { name: "Tasks" }).getByText("Fix sync conflict on rename"),
+      );
+    },
+  },
+  {
     name: "mail",
     route: { type: "module", module: "mail" },
     prepare: async (page) => {
@@ -399,7 +410,9 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "telegram" },
     prepare: async (page) => {
       await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
-      await visible(page.getByRole("region", { name: "Maya Chen" }).getByText("Whiteboard from yesterday"));
+      await visible(
+        page.getByRole("region", { name: "Maya Chen" }).getByText("Whiteboard from yesterday"),
+      );
     },
     crops: [{ name: "chat", target: (page) => page.locator("main"), margin: 0 }],
   },
@@ -504,7 +517,6 @@ const SHOTS: Shot[] = [
     full: false,
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByRole("button", { name: "Notifications (3 unread)" }));
     },
     crops: [
       {
@@ -516,15 +528,14 @@ const SHOTS: Shot[] = [
     ],
   },
   {
-    name: "notifications",
+    name: "settings-notifications",
     route: { type: "module", module: "home" },
-    full: false,
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
-      await page.getByRole("button", { name: "Notifications (3 unread)" }).click();
-      await visible(page.getByRole("dialog").getByText("Finalize pricing tiers"));
+      await openSettings(page, "Notifications");
+      await visible(page.getByText("Quiet hours").first());
     },
-    crops: [{ name: "center", target: (page) => page.getByRole("dialog"), margin: 0 }],
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
     name: "update",

@@ -483,15 +483,7 @@ export function AgentComposer(props: {
           </For>
         </div>
       </Show>
-      <Show
-        when={props.suggestions && !text()}
-        fallback={
-          <p class="truncate text-center text-[11px] text-muted">
-            <kbd>@</kbd> {t("references a block or a Drive file")} · <kbd>/</kbd>{" "}
-            {t("adds a skill")} · <kbd>⇧↵</kbd> {t("new line")}
-          </p>
-        }
-      >
+      <Show when={props.suggestions && !text()}>
         <div class="flex flex-wrap justify-center gap-2 pt-2">
           <For each={props.suggestions}>
             {(suggestion) => (
