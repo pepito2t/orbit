@@ -38,7 +38,6 @@ export function DiffFiles(props: { files: Resource<DiffView[]>; label: string })
       <For each={ready(props.files)}>
         {(file) => (
           <div class="border-b border-border">
-            <h3 class="bg-elev-2 px-3 py-1 text-xs font-medium">{file.path}</h3>
             <GitDiff diff={file} staged label={t("Diff of {path}", { path: file.path })} />
           </div>
         )}

@@ -81,4 +81,26 @@ describe("GitDiff", () => {
     fireEvent.click(screen.getByText("trois"), { shiftKey: true });
     expect(cursors.at(-1)).toEqual(["trois", "deux"]);
   });
+
+  it("shows the file's counts and marks the words a modified line changed", () => {
+    const modified: DiffView = {
+      ...diff,
+      hunks: [
+        {
+          range: "-1,1 +1,1",
+          section: "",
+          signature: "m",
+          lines: [
+            { kind: "removed", text: "let count = 1;", old_line: 1, new_line: 1 },
+            { kind: "added", text: "let count = 2;", old_line: 2, new_line: 1 },
+          ],
+        },
+      ],
+    };
+    const { container } = render(() => <GitDiff diff={modified} staged label="Diff" />);
+    expect(screen.getByText("+1")).toBeTruthy();
+    expect(screen.getByText("−1")).toBeTruthy();
+    const marks = [...container.querySelectorAll("mark")].map((mark) => mark.textContent);
+    expect(marks).toEqual(["1", "2"]);
+  });
 });
