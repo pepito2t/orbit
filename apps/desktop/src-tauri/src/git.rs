@@ -32,7 +32,7 @@ pub(crate) async fn registered(store: &Store, path: &str) -> Result<PathBuf, Com
 /// A path relative to the repository that stays inside it (`--no-index` would read anything).
 fn is_inside(file: &str) -> bool {
     let path = std::path::Path::new(file);
-    !file.is_empty()
+    path.components().any(|part| matches!(part, std::path::Component::Normal(_)))
         && path.components().all(|part| {
             matches!(
                 part,
@@ -842,6 +842,10 @@ mod tests {
         assert!(!super::is_inside("/etc/passwd"));
         assert!(!super::is_inside("../secret"));
         assert!(!super::is_inside("a/../../b"));
+        assert!(!super::is_inside("."));
+        assert!(!super::is_inside("./"));
+        assert!(!super::is_inside(""));
+        assert!(super::is_inside("./a.txt"));
     }
 
     #[tokio::test]
