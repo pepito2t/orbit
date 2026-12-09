@@ -71,6 +71,8 @@ pub enum Listing<'a> {
     Search(&'a str),
     /// A folder's children, folders first.
     Folder(&'a str),
+    /// A folder's subfolders only, by name: one level of the sidebar's tree.
+    Subfolders(&'a str),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -215,6 +217,15 @@ fn query(listing: Listing) -> Result<(String, Option<&'static str>), DriveError>
             (
                 format!("trashed = false and '{id}' in parents"),
                 Some("folder,name_natural"),
+            )
+        }
+        Listing::Subfolders(id) => {
+            if !is_id(id) {
+                return Err(DriveError::NotFound);
+            }
+            (
+                format!("trashed = false and '{id}' in parents and mimeType = '{FOLDER}'"),
+                Some("name_natural"),
             )
         }
     })

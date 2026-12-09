@@ -1084,7 +1084,9 @@ export type DriveSection = "recent" | "starred" |
 /**  `query` is the text searched. */
 "search" | 
 /**  `query` is the folder's id. */
-"folder";
+"folder" | 
+/**  `query` is the folder's id; only its subfolders come back. */
+"folders";
 
 /**
  *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the

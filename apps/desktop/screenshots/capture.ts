@@ -155,7 +155,10 @@ const SHOTS: Shot[] = [
     name: "drive",
     route: { type: "module", module: "drive" },
     prepare: async (page) => {
-      await visible(page.getByRole("listbox", { name: "Drive files" }).getByText("Pricing model"));
+      const files = page.getByRole("listbox", { name: "Drive files" });
+      await visible(files.getByText("Pricing model"));
+      await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
+      await files.getByText("Lumen roadmap 2027").click();
       await visible(
         page
           .getByRole("complementary", { name: "Preview" })

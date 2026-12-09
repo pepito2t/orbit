@@ -358,6 +358,27 @@ const DRIVE_FILES: DriveFileView_Serialize[] = [
   driveFile("acct-mail", "hero", "Hero shot.png", "image/png", 60 * 72, ME.name),
 ];
 
+const folder = (accountId: string, id: string, name: string) =>
+  driveFile(accountId, id, name, `${GOOGLE_APPS}folder`, 60, "Lumen Studio");
+
+/** Subfolders by "account:parent" for the sidebar's tree. */
+const DRIVE_SUBFOLDERS: Record<string, DriveFileView_Serialize[]> = {
+  "acct-mail:root": [
+    folder("acct-mail", "personal", "Personal"),
+    folder("acct-mail", "projects", "Projects"),
+    folder("acct-mail", "receipts", "Receipts"),
+  ],
+  "acct-drive-studio:root": [
+    folder("acct-drive-studio", "brand", "Brand assets"),
+    folder("acct-drive-studio", "clients", "Clients"),
+    folder("acct-drive-studio", "marketing", "Marketing"),
+  ],
+  "acct-drive-studio:brand": [
+    folder("acct-drive-studio", "logos", "Logos"),
+    folder("acct-drive-studio", "photos", "Photography"),
+  ],
+};
+
 const DRIVE_TEXT: Record<string, string> = {
   roadmap:
     "Lumen roadmap 2027\n\nQ1: offline sync for every device, conflict-free notes.\nQ2: shared spaces for small teams, with roles.\nQ3: the public API and the first integrations.\n\nOpen questions\n- Pricing for teams above 20 seats\n- Which integrations ship first",
@@ -1756,11 +1777,14 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   drive_accounts: () => DRIVE_ACCOUNTS,
   drive_files: (args) => ({
-    files: DRIVE_FILES.filter(
-      (file) =>
-        (args.account == null || file.account_id === args.account) &&
-        (args.section !== "starred" || file.starred),
-    ),
+    files:
+      args.section === "folders"
+        ? (DRIVE_SUBFOLDERS[`${args.account}:${args.query}`] ?? [])
+        : DRIVE_FILES.filter(
+            (file) =>
+              (args.account == null || file.account_id === args.account) &&
+              (args.section !== "starred" || file.starred),
+          ),
     problems: [],
   }),
   drive_preview: (args) => ({

@@ -8,6 +8,7 @@ import { shortcutFor } from "../keymap/overrides";
 import { KeyPill } from "../ui/KeyHints";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
+import { DriveSidebar } from "./DriveSidebar";
 import { GitSidebar } from "./GitSidebar";
 import type { ModuleId } from "./layout";
 import { MailSidebar } from "./MailSidebar";
@@ -88,6 +89,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "mail"}>
         <MailSidebar />
+      </Show>
+
+      <Show when={props.module === "drive"}>
+        <DriveSidebar />
       </Show>
 
       <Show when={props.module === "calendar"}>

@@ -212,6 +212,21 @@ async fn lists_starred_files_and_a_folder() {
 }
 
 #[tokio::test]
+async fn lists_only_the_subfolders_of_a_folder_by_name() {
+    let (base, seen) = fake_drive().await;
+    client(&base)
+        .files("good", Listing::Subfolders("root"))
+        .await
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        seen[0]["q"],
+        "trashed = false and 'root' in parents and mimeType = 'application/vnd.google-apps.folder'"
+    );
+    assert_eq!(seen[0]["orderBy"], "name_natural");
+}
+
+#[tokio::test]
 async fn exports_docs_and_sheets_and_downloads_plain_text() {
     let (base, _) = fake_drive().await;
     let drive = client(&base);
