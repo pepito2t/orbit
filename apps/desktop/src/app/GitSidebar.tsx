@@ -67,7 +67,12 @@ function placeOf(entry: Entry): GitPlace {
     case "tag":
       return { kind: "history", commit: entry.tag.commit, ref: entry.key };
     case "stash":
-      return { kind: "stash", index: entry.stash.index, message: entry.stash.message };
+      return {
+        kind: "stash",
+        index: entry.stash.index,
+        commit: entry.stash.commit,
+        message: entry.stash.message,
+      };
   }
 }
 

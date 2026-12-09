@@ -69,7 +69,7 @@ const refs: RefsView = {
   remotes: ["origin"],
   forge_repos: ["orbit/app"],
   tags: [{ name: "v1", commit: "aaaa111", message: "" }],
-  stashes: [{ index: 0, message: "On main: wip", at: 0 }],
+  stashes: [{ index: 0, commit: "5a5h", message: "On main: wip", at: 0 }],
 };
 
 function mockGit(
@@ -142,7 +142,8 @@ describe("Forges module", () => {
   });
 
   it("lists branches, remotes, tags and stashes; a branch jumps to its commit", async () => {
-    mockGit();
+    const calls: unknown[] = [];
+    mockGit({}, calls);
     renderModule();
     await screen.findByText("Remote origin");
     expect(screen.getByRole("img", { name: "Current branch" })).toBeTruthy();
@@ -152,7 +153,13 @@ describe("Forges module", () => {
     expect(selected).toBeTruthy();
 
     fireEvent.click(screen.getByText("On main: wip"));
-    expect(await screen.findByRole("button", { name: "Apply and delete the stash" })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Apply and keep the stash" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_stash",
+        { repo: "/r/orbit", action: { kind: "apply", index: 0, commit: "5a5h" } },
+      ]),
+    );
   });
 
   it("offers what can be done with a branch, and merges it", async () => {

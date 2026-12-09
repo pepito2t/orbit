@@ -36,6 +36,8 @@ pub struct Tag {
 pub struct Stash {
     /// `n` in `stash@{n}`.
     pub index: u32,
+    /// The stash's own commit: `n` moves when another stash is pushed or dropped.
+    pub commit: String,
     pub message: String,
     /// Unix seconds.
     pub at: i64,
@@ -275,7 +277,7 @@ impl Repo {
     }
 
     pub fn stashes(&self) -> Result<Vec<Stash>, GitError> {
-        let output = self.git(&["stash", "list", "--format=%gd%x00%ct%x00%gs"])?;
+        let output = self.git(&["stash", "list", "--format=%gd%x00%H%x00%ct%x00%gs"])?;
         Ok(output
             .lines()
             .filter_map(|line| {
@@ -286,9 +288,11 @@ impl Repo {
                     .strip_suffix('}')?
                     .parse()
                     .ok()?;
+                let commit = parts.next()?.to_owned();
                 let at = parts.next()?.parse().unwrap_or_default();
                 Some(Stash {
                     index,
+                    commit,
                     at,
                     message: parts.next().unwrap_or_default().to_owned(),
                 })
@@ -310,15 +314,32 @@ impl Repo {
     }
 
     /// `pop`: also drops the stash, unless applying it hit conflicts.
-    pub fn stash_apply(&self, index: u32, pop: bool) -> Result<(), GitError> {
-        let name = format!("stash@{{{index}}}");
+    pub fn stash_apply(&self, index: u32, commit: &str, pop: bool) -> Result<(), GitError> {
+        let name = self.stash_still_at(index, commit)?;
         let action = if pop { "pop" } else { "apply" };
         self.git(&["stash", action, "--quiet", &name]).map(drop)
     }
 
-    pub fn stash_drop(&self, index: u32) -> Result<(), GitError> {
-        let name = format!("stash@{{{index}}}");
+    pub fn stash_drop(&self, index: u32, commit: &str) -> Result<(), GitError> {
+        let name = self.stash_still_at(index, commit)?;
         self.git(&["stash", "drop", "--quiet", &name]).map(drop)
+    }
+
+    /// `stash@{index}`, once checked to still be the stash the user picked.
+    fn stash_still_at(&self, index: u32, commit: &str) -> Result<String, GitError> {
+        let name = format!("stash@{{{index}}}");
+        let current = match self.git(&["rev-parse", "--verify", "--quiet", &name]) {
+            Ok(current) => current,
+            // No stash at that index any more.
+            Err(GitError::Failed { .. }) => String::new(),
+            Err(error) => return Err(error),
+        };
+        if current.trim() != commit {
+            return Err(GitError::Failed {
+                message: "The stashes changed in the meantime: pick it again.".into(),
+            });
+        }
+        Ok(name)
     }
 
     pub fn stash_diff(&self, index: u32) -> Result<Vec<FileDiff>, GitError> {

@@ -1122,6 +1122,7 @@ const REFS: RefsView_Serialize = {
   stashes: [
     {
       index: 0,
+      commit: `5f2d9a1${"0".repeat(33)}`,
       message: "WIP on feat/offline-sync: jitter experiments",
       at: Math.round(NOW / 1000) - 7200,
     },

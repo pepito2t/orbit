@@ -486,6 +486,8 @@ pub struct TagView {
 #[derive(Debug, Serialize, specta::Type)]
 pub struct StashView {
     pub index: u32,
+    /// Sent back with an action: the index alone may point to another stash by then.
+    pub commit: String,
     pub message: String,
     #[specta(type = f64)]
     pub at: i64,
@@ -542,6 +544,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
             .into_iter()
             .map(|stash| StashView {
                 index: stash.index,
+                commit: stash.commit,
                 message: stash.message,
                 at: stash.at,
             })
@@ -617,12 +620,15 @@ pub enum StashAction {
     },
     Apply {
         index: u32,
+        commit: String,
     },
     Pop {
         index: u32,
+        commit: String,
     },
     Drop {
         index: u32,
+        commit: String,
     },
 }
 
@@ -636,9 +642,9 @@ pub async fn git_stash(
     let path = registered(&store, &repo).await?;
     with_repo(path, move |repo| match action {
         StashAction::Push { message } => repo.stash_push(&message),
-        StashAction::Apply { index } => repo.stash_apply(index, false),
-        StashAction::Pop { index } => repo.stash_apply(index, true),
-        StashAction::Drop { index } => repo.stash_drop(index),
+        StashAction::Apply { index, commit } => repo.stash_apply(index, &commit, false),
+        StashAction::Pop { index, commit } => repo.stash_apply(index, &commit, true),
+        StashAction::Drop { index, commit } => repo.stash_drop(index, &commit),
     })
     .await
 }

@@ -361,7 +361,14 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 />
               </Match>
               <Match when={stashPlace()} keyed>
-                {(place) => <GitStash path={path} index={place.index} message={place.message} />}
+                {(place) => (
+                  <GitStash
+                    path={path}
+                    index={place.index}
+                    commit={place.commit}
+                    message={place.message}
+                  />
+                )}
               </Match>
             </Switch>
           </>
