@@ -20,12 +20,11 @@ import { commands as ipc } from "../bindings";
 import { CommandLine } from "../command/CommandLine";
 import { Palette } from "../command/Palette";
 import { locale, t } from "../i18n";
-import { createKeymap, formatBinding, isOverlayOpen } from "../keymap/keymap";
+import { createKeymap, isOverlayOpen } from "../keymap/keymap";
 import { withOverrides } from "../keymap/overrides";
 import { useNativeAppearance } from "../theme/appearance";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
-import { Kbd } from "../ui/Kbd";
 import { AgentPanel } from "./AgentPanel";
 import { useAgentNotices } from "./agent-notices";
 import {
@@ -216,18 +215,6 @@ export function App(): JSX.Element {
           </Show>
         </div>
       </div>
-
-      <Show when={keymap.pending()}>
-        {(chord) => (
-          <div
-            role="status"
-            class="fixed right-4 bottom-4 flex items-center gap-1.5 rounded-md border border-border bg-elev-2 px-2 py-1 text-xs text-muted shadow-lg"
-          >
-            <For each={formatBinding(chord().key)[0]}>{(cap) => <Kbd>{cap}</Kbd>}</For>
-            <span>…</span>
-          </div>
-        )}
-      </Show>
 
       <Show when={toast()}>
         {(current) => (

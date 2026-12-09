@@ -142,7 +142,7 @@ export function GitHistory(props: {
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list and the diff inside
-    <div class="group/hints relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
+    <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <section class="flex min-w-0 flex-1 flex-col border-r border-border">
         <form
           class="border-b border-border px-3 py-1.5"

@@ -12,7 +12,6 @@ import { commands } from "../bindings";
 import { t } from "../i18n";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { smallButton } from "../ui/inputs";
-import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
 import { type Block, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
@@ -95,7 +94,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
                   {(kind) => (
                     <button
                       type="button"
-                      title={`${t("New")} (c)`}
+                      title={t("New")}
                       onClick={() => setCreateKind(kind())}
                       class={smallButton}
                     >
@@ -214,7 +213,7 @@ export function BlockPreview(props: {
     ({ block }) => loadPreview(block),
   );
   return (
-    <div class="group/hints relative flex min-h-0 w-full flex-col gap-4 p-8">
+    <div class="relative flex min-h-0 w-full flex-col gap-4 p-8">
       <h2 class="text-xl font-semibold tracking-tight">{displayTitle(props.block)}</h2>
       <p class="text-xs text-muted">
         {t("Edited {time}", { time: relativeTime(new Date(props.block.updated_at)) })}
@@ -231,33 +230,13 @@ export function BlockPreview(props: {
           )}
         </For>
       </div>
-      <Show
-        when={props.onOpen}
-        fallback={
-          <KeyHints
-            hints={[
-              { keys: ["enter"], label: t("Open") },
-              { keys: ["shift+enter"], label: t("In a new split") },
-            ]}
-          />
-        }
-      >
+      <Show when={props.onOpen}>
         {(open) => (
           <p class="flex items-center gap-2">
-            <button
-              type="button"
-              title={`${t("Open")} (↵)`}
-              onClick={() => open()(false)}
-              class={smallButton}
-            >
+            <button type="button" onClick={() => open()(false)} class={smallButton}>
               {t("Open")}
             </button>
-            <button
-              type="button"
-              title={`${t("In a new split")} (⇧↵)`}
-              onClick={() => open()(true)}
-              class={smallButton}
-            >
+            <button type="button" onClick={() => open()(true)} class={smallButton}>
               {t("In a new split")}
             </button>
           </p>

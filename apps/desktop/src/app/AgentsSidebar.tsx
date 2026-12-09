@@ -2,8 +2,6 @@ import Plus from "lucide-solid/icons/plus";
 import { createResource, type JSX } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { shortcutFor } from "../keymap/overrides";
-import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { agentsChat, agentVersion, newAgentsChat, setAgentsChat } from "./agents";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
@@ -27,7 +25,6 @@ export function AgentsSidebar(): JSX.Element {
       >
         <Plus size={15} class="text-muted" />
         <span class="flex-1 text-left">{t("New conversation")}</span>
-        <KeyPill keys={[shortcutFor("create", "c")]} class="opacity-60" />
       </button>
       <div class="-mx-2 min-h-0 flex-1">
         <List

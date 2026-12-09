@@ -3,7 +3,6 @@ import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { Shortcut } from "../ui/Shortcut";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
 import { createKind, openBlock, setCreateKind } from "./state";
 
@@ -75,11 +74,12 @@ export function CreateDialog(): JSX.Element {
             {error()}
           </p>
         </Show>
-        <div class="flex items-center justify-end gap-3 text-xs text-muted">
-          <span class="flex items-center gap-1.5">
-            <Shortcut keys="enter" /> {t("Create")}
-          </span>
-          <button type="submit" class="sr-only" disabled={saving()}>
+        <div class="flex items-center justify-end text-xs">
+          <button
+            type="submit"
+            class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+            disabled={saving()}
+          >
             {t("Create")}
           </button>
         </div>

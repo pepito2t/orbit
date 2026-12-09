@@ -17,8 +17,6 @@ import {
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { SkeletonText, Spinner } from "../ui/Feedback";
-import { KeyPill } from "../ui/KeyHints";
-import { Shortcut } from "../ui/Shortcut";
 import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeDetails } from "./ForgeView";
@@ -250,7 +248,7 @@ function ItemActions(props: {
               onClick={() => setMergeAsked(props.item.block_id)}
               class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast disabled:opacity-60"
             >
-              {t("Merge")} <Shortcut keys="shift+m" />
+              {t("Merge")}
             </button>
             <button
               type="button"
@@ -258,8 +256,7 @@ function ItemActions(props: {
               onClick={() => void toggleDraft(props.item)}
               class={button}
             >
-              {props.item.state === "draft" ? t("Ready for review") : t("Mark as draft")}{" "}
-              <Shortcut keys="shift+d" />
+              {props.item.state === "draft" ? t("Ready for review") : t("Mark as draft")}
             </button>
             <Show when={props.item.ci === "failure"}>
               <button
@@ -268,7 +265,7 @@ function ItemActions(props: {
                 onClick={() => void rerunCi(props.item)}
                 class={button}
               >
-                {t("Re-run failed CI")} <Shortcut keys="shift+b" />
+                {t("Re-run failed CI")}
               </button>
             </Show>
           </Show>
@@ -278,7 +275,7 @@ function ItemActions(props: {
             onClick={() => void toggleOpen(props.item)}
             class={button}
           >
-            {isOpen(props.item) ? t("Close") : t("Reopen")} <Shortcut keys="shift+x" />
+            {isOpen(props.item) ? t("Close") : t("Reopen")}
           </button>
         </div>
         <Show when={isOpenPull(props.item) && props.mergeBlocked}>
@@ -377,7 +374,7 @@ function MergeForm(props: {
           <Show when={props.busy}>
             <Spinner size={12} />
           </Show>
-          {t("Merge")} <KeyPill keys={["enter"]} />
+          {t("Merge")}
         </button>
       </div>
     </form>

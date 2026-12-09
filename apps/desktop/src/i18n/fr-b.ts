@@ -1,14 +1,12 @@
 /** French texts for the second half of the app (mail, home, tasks, search, editor, shortcuts…). */
 export const FR_B: Readonly<Record<string, string>> = {
   Close: "Fermer",
-  Esc: "Échap",
   "Loading {label}": "Chargement : {label}",
   Retry: "Réessayer",
   "All accounts": "Tous les comptes",
   // biome-ignore lint/suspicious/noThenProperty: the English text is the key
   then: "puis",
   "Command line": "Ligne de commande",
-  "Tab complete · ↑↓ history · Esc close": "Tab compléter · ↑↓ historique · Échap fermer",
   "Command palette": "Palette de commandes",
   "Search for a command or a block": "Rechercher une commande ou un block",
   "Search for a command or a block…": "Rechercher une commande ou un block…",
@@ -80,7 +78,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Opening Orbit…": "Ouverture d'Orbit…",
   "An unexpected error stopped the interface. Restart the app; your data is safe.":
     "Une erreur inattendue a arrêté l'interface. Relance l'app ; tes données sont intactes.",
-  "{label} · ⌘Z to undo": "{label} · ⌘Z pour annuler",
   "Nothing to undo": "Rien à annuler",
   "Undone: {label}": "Annulé : {label}",
   "Couldn't undo.": "Impossible d'annuler.",
@@ -121,7 +118,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "{kind} archived": "{kind} archivé",
   "That didn't work; nothing changed.": "L'action a échoué ; rien n'a changé.",
   "All caught up. Nothing new here.": "Tout est traité. Rien de neuf ici.",
-  "to create": "pour créer",
   Preview: "Aperçu",
   Important: "Important",
   Other: "Autres",
@@ -221,7 +217,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   Connect: "Connecter",
   "Target not found": "Cible introuvable",
   "· due {date}": "· échéance {date}",
-  "Click to open · ⇧ click in a split": "Clic pour ouvrir · ⇧ clic dans un split",
   References: "Références",
   "Couldn't load references.": "Impossible de charger les références.",
   "No block mentions this one.": "Aucun block ne mentionne celui-ci.",
@@ -367,7 +362,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   Next: "Suivant",
   Breadcrumb: "Fil d'Ariane",
   "Search or run…": "Rechercher ou lancer…",
-  "Agent (⌘J)": "Agent (⌘J)",
   "Couldn't add this folder.": "Impossible d'ajouter ce dossier.",
   "Couldn't remove this vault.": "Impossible de retirer ce coffre.",
   "Markdown vaults": "Coffres Markdown",

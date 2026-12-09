@@ -6,7 +6,6 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
@@ -220,9 +219,6 @@ export function MailCompose(): JSX.Element {
           >
             <Paperclip size={13} /> {t("Attach")}
           </button>
-          <span class="flex items-center gap-1.5">
-            <Shortcut keys="mod+enter" /> {t("Send")}
-          </span>
           <button
             type="submit"
             disabled={sending()}

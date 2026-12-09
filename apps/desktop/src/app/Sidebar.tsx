@@ -5,9 +5,6 @@ import SquareCheck from "lucide-solid/icons/square-check";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
-import { shortcutFor } from "../keymap/overrides";
-import { KeyPill } from "../ui/KeyHints";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { AgentsSidebar } from "./AgentsSidebar";
 import { dataVersion, displayTitle, ready } from "./blocks";
@@ -60,11 +57,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       <div class="flex items-center justify-between px-2">
         <h2 class="text-sm font-semibold">{title()}</h2>
         <span class="flex items-center gap-1">
-          <KeyPill keys={[shortcutFor(`go.${props.module}`, meta().goKeys)]} class="opacity-60" />
           <button
             type="button"
             aria-label={t("Hide the sidebar")}
-            title={`${t("Hide the sidebar")} (${formatBinding(shortcutFor("sidebar.toggle", "mod+b"))[0]?.join("")})`}
+            title={t("Hide the sidebar")}
             onClick={() => setSidebarOpen(false)}
             class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
           >
@@ -82,7 +78,6 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           >
             <Plus size={15} class="text-muted" />
             <span class="flex-1 text-left">{t("New")}</span>
-            <KeyPill keys={[shortcutFor("create", "c")]} class="opacity-60" />
           </button>
         )}
       </Show>

@@ -14,7 +14,6 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
-import { Shortcut } from "../ui/Shortcut";
 import { notifyDataChanged, ready } from "./blocks";
 import {
   EVENT_COLORS,
@@ -419,9 +418,7 @@ export function EventDialog(): JSX.Element {
                 <Spinner /> {t("Saving…")}
               </>
             ) : (
-              <>
-                {t("Save")} <Shortcut keys="mod+enter" small />
-              </>
+              t("Save")
             )}
           </button>
         </div>

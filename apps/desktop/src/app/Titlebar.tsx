@@ -6,7 +6,6 @@ import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { OrbitMark } from "../ui/OrbitMark";
-import { Shortcut } from "../ui/Shortcut";
 import { panelOpen, toggleAgentPanel } from "./agents";
 import { type Block, displayTitle } from "./blocks";
 import { back, focusedPane, forward } from "./layout";
@@ -81,13 +80,12 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       >
         <Search size={14} />
         <span class="flex-1 text-left">{t("Search or run…")}</span>
-        <Shortcut keys="mod+k" />
       </button>
       <button
         type="button"
         aria-label={t("Agent")}
         aria-pressed={panelOpen()}
-        title={t("Agent (⌘J)")}
+        title={t("Agent")}
         onClick={toggleAgentPanel}
         class="flex h-[28px] items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
       >

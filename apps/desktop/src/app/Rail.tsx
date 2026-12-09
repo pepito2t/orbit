@@ -5,8 +5,6 @@ import Sun from "lucide-solid/icons/sun";
 import { For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
-import { shortcutFor } from "../keymap/overrides";
 import { theme, toggleTheme } from "../theme/theme";
 import { type Badge, useRailBadges } from "./badges";
 import { creatableKind } from "./commands";
@@ -15,16 +13,8 @@ import { isNotes, RAIL_MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
 import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
 
-const label = (title: string, keys?: string) =>
-  keys
-    ? `${t(title)} (${formatBinding(keys)
-        .map((chord) => chord.join(""))
-        .join(" ")})`
-    : t(title);
-
 interface RailButtonProps {
   title: string;
-  keys?: string;
   active?: boolean;
   badge?: Badge | null;
   onClick: () => void;
@@ -43,8 +33,8 @@ function RailButton(props: RailButtonProps): JSX.Element {
   return (
     <button
       type="button"
-      aria-label={label(props.title, props.keys) + badgeText(props.badge)}
-      title={label(props.title, props.keys)}
+      aria-label={t(props.title) + badgeText(props.badge)}
+      title={t(props.title)}
       aria-current={props.active ? "page" : undefined}
       onClick={() => props.onClick()}
       class="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
@@ -88,11 +78,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
-      <RailButton
-        title="Create"
-        keys={shortcutFor("create", "c")}
-        onClick={() => setCreateKind(creatableKind() ?? "doc")}
-      >
+      <RailButton title="Create" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={18} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
@@ -100,7 +86,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         {(module) => (
           <RailButton
             title={module.label}
-            keys={shortcutFor(`go.${module.id}`, module.goKeys)}
             active={
               props.activeModule === module.id ||
               (isNotes(module.id) && isNotes(props.activeModule))
@@ -119,11 +104,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
           {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
         </RailButton>
         <NotificationBell unread={badges.unread()} dot={badges.bellDot()} />
-        <RailButton
-          title="Settings"
-          keys={shortcutFor("settings.open", "mod+,")}
-          onClick={() => setSettingsOpen(true)}
-        >
+        <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
       </div>

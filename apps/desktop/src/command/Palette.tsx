@@ -12,7 +12,6 @@ import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { Shortcut } from "../ui/Shortcut";
 import { fuzzyFilter } from "./fuzzy";
 
 const BLOCK_LIMIT = 20;
@@ -193,13 +192,6 @@ export function Palette(props: PaletteProps): JSX.Element {
                     <>
                       <CornerDownLeft size={15} class="shrink-0 text-muted" />
                       <span class="truncate">{item.command.title}</span>
-                      <Show when={item.command.keys?.[0]}>
-                        {(keys) => (
-                          <span class="ml-auto">
-                            <Shortcut keys={keys()} />
-                          </span>
-                        )}
-                      </Show>
                     </>
                   ) : (
                     <>

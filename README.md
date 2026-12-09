@@ -52,45 +52,11 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 
 ### Shortcuts as a bonus
 
-Every action has a button, a click or a right-click menu; shortcuts show in tooltips and menus for when your hands stay on the keys.
-
-
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g t` / `g d` Notes on its Tasks or Docs part, `g v` Drive, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-dark.webp">
-    <img alt="The command palette listing commands with their shortcuts, then recent blocks" width="640" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/palette-dialog-light.webp">
-  </picture>
-</p>
-
-<details>
-<summary>Main shortcuts</summary>
-
-| Key | Action |
-|---|---|
-| `⌘K` | Command palette and block search |
-| `/` | Full-text search (`l` preview, `h` close) |
-| `g n` | Notifications |
-| `j` / `k`, `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Next / previous, top / bottom, half page |
-| `Enter` / `⇧Enter` | Open / open in a new split |
-| `c` | Create (a doc or a task, depending on the module) |
-| `⌥[` / `⌥]` | Back / forward in the split |
-| `⌘\` / `⌘⇧\` | New split right / below (`Ctrl-w v` / `Ctrl-w s`) |
-| `⇧H/J/K/L` | Focus the split left / below / above / right (`Ctrl-w h/j/k/l`) |
-| `⇧Esc` / `⌘Esc` | Maximize / close the split |
-| `⌘B` / `⌘J` / `⌘,` | Sidebar / agent panel / Settings |
-| `@` / `/` (editor) | Mention a block / insert a block |
-| `e` / `f` / `⌘Z` (Home) | Done or archive / filters / undo |
-| `1` `2` `3`, `e`, `s`, `#`, `v`, `!`, `u`, `m`, `c` (Mail) | Important / Other / Archived, archive, star, trash, move to a folder, spam, read / unread, reclassify the sender, compose |
-| `r` / `⇧R`, `t` (thread) | Reply / reply all, turn into a task |
-| `v`, `h` `j` `k` `l`, `⇧←` / `⇧→` (Tasks) | List or kanban, move around, move the card |
-
-</details>
+Every action has a button, a click or a right-click menu. Keyboard shortcuts exist too and work everywhere; they are listed, and can be rebound, in Settings › Shortcuts.
 
 ### Home
 
-One feed of everything that changed, grouped by time, with unread dots, filters by kind and a live preview. `e` marks a task done or archives anything else; `⌘Z` undoes it.
+One feed of everything that changed, grouped by time, with unread dots, filters by kind and a live preview. A right-click marks a task done or archives anything else, and the change can be undone.
 
 <p align="center">
   <picture>

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased: no shortcut hints
+
+- **Keyboard shortcuts are no longer displayed** in the interface: no key pills in sidebars, buttons, menus, the palette or the title bar, no `(⌘B)` in tooltips, no hint rows. Shortcuts keep working and can still be viewed and rebound in Settings › Shortcuts.
+
 ## Unreleased: web apps and placeholder apps removed
 
 - **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.

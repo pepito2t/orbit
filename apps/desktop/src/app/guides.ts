@@ -187,7 +187,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "You're connected",
-        body: "The first sync starts. g m opens mail, g c opens the calendar.",
+        body: "The first sync starts. Mail and the calendar open from the rail.",
         scene: { kind: "done", label: "Gmail and Calendar" },
       },
     ],
@@ -214,7 +214,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "You're connected",
-        body: "Orbit checks the connection, then pulls in your conversations. g m to see them.",
+        body: "Orbit checks the connection, then pulls in your conversations.",
         scene: { kind: "done", label: "Mail" },
       },
     ],
@@ -241,7 +241,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "You're connected",
-        body: "Your calendars appear in a few seconds. g c to see them.",
+        body: "Your calendars appear in a few seconds.",
         scene: { kind: "done", label: "Calendar" },
       },
     ],
@@ -262,7 +262,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your files are here",
-        body: "g v opens Drive: recent and starred files, search, previews. ⌘K finds Drive files too, and @ hands one to the agent.",
+        body: "Drive shows recent and starred files, search and previews. The search bar finds Drive files too, and @ hands one to the agent.",
         scene: { kind: "done", label: "Drive" },
       },
     ],
@@ -308,7 +308,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your PRs show up",
-        body: "g f opens Forges. Mention a PR in a doc with @: its status stays up to date.",
+        body: "Mention a PR in a doc with @: its status stays up to date.",
         scene: { kind: "done", label: "GitHub" },
       },
     ],
@@ -344,7 +344,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your merge requests show up",
-        body: "g f opens Forges, with your MRs, issues and pipelines.",
+        body: "Forges shows your MRs, issues and pipelines.",
         scene: { kind: "done", label: "GitLab" },
       },
     ],
@@ -355,7 +355,7 @@ export const GUIDES: Record<string, Guide> = {
     steps: [
       {
         title: "Pick a folder",
-        body: 'g r opens Forges on your repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.',
+        body: 'In Forges, click "+" and pick any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.',
         scene: { kind: "folder", files: ["src/", ".git/", "README.md"] },
       },
       {
@@ -405,7 +405,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "What are we working on?",
-        body: "In Home (with nothing selected) or g a. Every action that changes your workspace is shown to you first: y to accept, n to decline.",
+        body: "In Home (with nothing selected). Every action that changes your workspace is shown to you first: accept or decline it.",
         scene: { kind: "done", label: "Agent" },
       },
     ],

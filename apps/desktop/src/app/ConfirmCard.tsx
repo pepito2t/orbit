@@ -1,6 +1,5 @@
-import { type JSX, Show } from "solid-js";
+import type { JSX } from "solid-js";
 import { t } from "../i18n";
-import { Shortcut } from "../ui/Shortcut";
 
 /** An action the agent waits on: what it does, its exact input, and the user's answer. */
 export function ConfirmCard(props: {
@@ -27,14 +26,14 @@ export function ConfirmCard(props: {
           onClick={() => props.onAnswer(true)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-xs text-accent-contrast"
         >
-          {t("Accept")} <Show when={props.keys !== false}>{<Shortcut keys="y" />}</Show>
+          {t("Accept")}
         </button>
         <button
           type="button"
           onClick={() => props.onAnswer(false)}
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
         >
-          {t("Decline")} <Show when={props.keys !== false}>{<Shortcut keys="n" />}</Show>
+          {t("Decline")}
         </button>
       </div>
     </div>

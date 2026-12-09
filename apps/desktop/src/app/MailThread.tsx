@@ -8,7 +8,7 @@ import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { formatBinding, isEditable } from "../keymap/keymap";
+import { isEditable } from "../keymap/keymap";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { iconButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -47,7 +47,6 @@ export async function threadToTask(id: string): Promise<void> {
 
 function ToolbarButton(props: {
   label: string;
-  keys: string;
   onClick: () => void;
   children: JSX.Element;
 }): JSX.Element {
@@ -56,7 +55,7 @@ function ToolbarButton(props: {
       type="button"
       class={`${iconButton} size-7`}
       aria-label={props.label}
-      title={`${props.label} · ${formatBinding(props.keys)[0]?.join("")}`}
+      title={props.label}
       onClick={props.onClick}
     >
       {props.children}
@@ -181,32 +180,30 @@ export function MailThread(props: {
   return (
     <section ref={section} aria-label={t("Thread")} class="flex flex-col gap-4">
       <div role="toolbar" aria-label={t("Actions")} class="flex items-center gap-1 self-end">
-        <ToolbarButton label={t("Reply")} keys="r" onClick={() => reply(false)}>
+        <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
           <Reply size={15} />
         </ToolbarButton>
-        <ToolbarButton label={t("Reply all")} keys="shift+r" onClick={() => reply(true)}>
+        <ToolbarButton label={t("Reply all")} onClick={() => reply(true)}>
           <ReplyAll size={15} />
         </ToolbarButton>
         <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
         <ToolbarButton
           label={props.archived ? t("Move back to inbox") : t("Archive")}
-          keys="e"
           onClick={() => void archive()}
         >
           <Archive size={15} />
         </ToolbarButton>
         <Show when={!props.trashed}>
-          <ToolbarButton label={t("Trash")} keys="#" onClick={() => void trash()}>
+          <ToolbarButton label={t("Trash")} onClick={() => void trash()}>
             <Trash size={15} />
           </ToolbarButton>
         </Show>
         <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
-        <ToolbarButton label={t("Task")} keys="t" onClick={() => void toTask()}>
+        <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
           <SquareCheck size={15} />
         </ToolbarButton>
         <ToolbarButton
           label={starred() ? t("Remove star") : t("Star")}
-          keys="s"
           onClick={() => void toggleStar()}
         >
           <Star size={15} classList={{ "fill-current text-[#e5a50a]": starred() }} />

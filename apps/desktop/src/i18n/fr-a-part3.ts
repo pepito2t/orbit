@@ -71,14 +71,14 @@ export const PART3: Readonly<Record<string, string>> = {
   Orbit: "Orbit",
   Allow: "Autoriser",
   "You're connected": "C'est relié",
-  "The first sync starts. g m opens mail, g c opens the calendar.":
-    "La première synchronisation démarre. g m ouvre le mail, g c l'agenda.",
+  "The first sync starts. Mail and the calendar open from the rail.":
+    "La première synchronisation démarre. Le mail et l'agenda s'ouvrent depuis la barre latérale.",
   "Gmail and Calendar": "Gmail et Agenda",
   Security: "Sécurité",
   "Paste it into Orbit": "Colle-le dans Orbit",
   Password: "Mot de passe",
-  "Orbit checks the connection, then pulls in your conversations. g m to see them.":
-    "Orbit vérifie la connexion puis rapatrie tes conversations. g m pour les voir.",
+  "Orbit checks the connection, then pulls in your conversations.":
+    "Orbit vérifie la connexion puis rapatrie tes conversations.",
   Mail: "Mail",
   "Link a work GitHub account": "Lier un compte GitHub de travail",
   "A token prepared for Orbit": "Un jeton préparé pour Orbit",
@@ -98,8 +98,8 @@ export const PART3: Readonly<Record<string, string>> = {
     "« + Compte GitHub », colle le jeton. Orbit vérifie à qui il appartient puis le range dans le trousseau.",
   "GitHub token": "Jeton GitHub",
   "Your PRs show up": "Tes PR arrivent",
-  "g f opens Forges. Mention a PR in a doc with @: its status stays up to date.":
-    "g f ouvre les Forges. Mentionne une PR dans un doc avec @ : son état reste à jour.",
+  "Mention a PR in a doc with @: its status stays up to date.":
+    "Mentionne une PR dans un doc avec @ : son état reste à jour.",
   GitHub: "GitHub",
   "Link a GitLab account": "Lier un compte GitLab",
   "An access token": "Un jeton d'accès",
@@ -112,13 +112,13 @@ export const PART3: Readonly<Record<string, string>> = {
     "« + Compte GitLab », l'adresse de l'instance si ce n'est pas gitlab.com, puis le jeton. Il va dans le trousseau.",
   "GitLab token": "Jeton GitLab",
   "Your merge requests show up": "Tes merge requests arrivent",
-  "g f opens Forges, with your MRs, issues and pipelines.":
-    "g f ouvre les Forges, avec tes MR, issues et pipelines.",
+  "Forges shows your MRs, issues and pipelines.":
+    "Les Forges affichent tes MR, issues et pipelines.",
   GitLab: "GitLab",
   "Add a Git repo": "Ajouter un dépôt Git",
   "Pick a folder": "Choisis un dossier",
-  'g r opens Forges on your repos, then "+": any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.':
-    "g r ouvre les Forges sur tes dépôts, puis « + » : n'importe quel dossier de ton dépôt. Orbit utilise ta configuration Git : clés SSH, signature, hooks.",
+  'In Forges, click "+" and pick any folder inside your repo. Orbit uses your Git configuration: SSH keys, signing, hooks.':
+    "Dans les Forges, clique sur « + » et choisis n'importe quel dossier de ton dépôt. Orbit utilise ta configuration Git : clés SSH, signature, hooks.",
   "You're set": "C'est prêt",
   "Space stages a file, Enter opens the line-by-line diff, c writes the commit.":
     "Espace indexe un fichier, Entrée ouvre le diff ligne à ligne, c écrit le commit.",
@@ -144,8 +144,8 @@ export const PART3: Readonly<Record<string, string>> = {
     "Coché, l'agent peut lire ton mail ou ton agenda, et ce qu'il lit part chez ce fournisseur. Décoché, il n'a pas ces outils.",
   "Read my mail": "Lecture de mes mails",
   "What are we working on?": "Sur quoi on travaille ?",
-  "In Home (with nothing selected) or g a. Every action that changes your workspace is shown to you first: y to accept, n to decline.":
-    "Dans Home (rien de sélectionné) ou g a. Chaque action qui modifie ton espace t'est montrée avant : y pour accepter, n pour refuser.",
+  "In Home (with nothing selected). Every action that changes your workspace is shown to you first: accept or decline it.":
+    "Dans Home (rien de sélectionné). Chaque action qui modifie ton espace t'est montrée avant : accepte-la ou refuse-la.",
   Agent: "Agent",
   "Plug Claude into Orbit": "Brancher Claude sur Orbit",
   "A command to paste": "Une commande à coller",
@@ -223,7 +223,6 @@ export const PART3: Readonly<Record<string, string>> = {
   Rebase: "Rebase",
   "Rename…": "Renommer…",
   "Rename {name}": "Renommer {name}",
-  Rename: "Renommer",
   "Delete…": "Supprimer…",
   "Delete branch {name}?": "Supprimer la branche {name} ?",
   "Delete tag {name}?": "Supprimer le tag {name} ?",

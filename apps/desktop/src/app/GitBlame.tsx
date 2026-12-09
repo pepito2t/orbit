@@ -40,7 +40,7 @@ export function GitBlame(props: {
         <button
           type="button"
           aria-label={t("Close")}
-          title={`${t("Close")} (Esc)`}
+          title={t("Close")}
           onClick={() => props.onLeave()}
           class={`${iconButton} ml-auto size-6 shrink-0`}
         >

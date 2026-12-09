@@ -35,11 +35,6 @@ export function keysFor(command: Command): string[] | undefined {
   return overrides()[command.id] ?? command.keys;
 }
 
-/** The first shortcut in effect for a command, for hints drawn outside the palette. */
-export function shortcutFor(id: string, defaultKeys: string): string {
-  return overrides()[id]?.[0] ?? defaultKeys;
-}
-
 export function isCustomized(id: string): boolean {
   return id in overrides();
 }

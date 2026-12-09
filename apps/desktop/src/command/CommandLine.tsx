@@ -89,7 +89,6 @@ export function CommandLine(): JSX.Element {
           onBlur={() => exOpen() && setExOpen(false)}
           class="flex-1 bg-transparent text-text outline-none"
         />
-        <span class="text-xs text-muted">{t("Tab complete · ↑↓ history · Esc close")}</span>
       </div>
     </Show>
   );

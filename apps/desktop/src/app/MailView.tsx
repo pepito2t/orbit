@@ -21,13 +21,12 @@ import {
   type ThreadView,
 } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding, isEditable } from "../keymap/keymap";
+import { isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
-import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
@@ -68,11 +67,10 @@ const readerFits = (paneWidth: number): boolean => {
 
 const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
-/** `key` is the typed character; `binding` draws it when it differs (⇧R). */
+/** `key` is the typed character. */
 interface ThreadAction {
   label: string;
   key: string;
-  binding?: string;
   run: () => void;
 }
 
@@ -400,7 +398,6 @@ export function MailView(props: MailViewProps): JSX.Element {
         {
           label: t("Reply all"),
           key: "R",
-          binding: "shift+r",
           run: () => void replyToThread(thread.id, true),
         },
       ],
@@ -527,7 +524,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         ref={section}
         aria-label={t("Mail")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        class="relative flex min-w-0 flex-1 flex-col"
         classList={{ "border-r border-border": openedId() !== null }}
       >
         <div class="flex h-10 items-center gap-2 border-b border-border px-3">
@@ -535,7 +532,7 @@ export function MailView(props: MailViewProps): JSX.Element {
             <button
               type="button"
               aria-label={t("Show the sidebar")}
-              title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
+              title={t("Show the sidebar")}
               onClick={focusSidebar}
               class={`${iconButton} size-6`}
             >
@@ -558,7 +555,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           <button
             type="button"
             aria-label={t("New message")}
-            title={`${t("New message")} (c)`}
+            title={t("New message")}
             onClick={compose}
             class={`shrink-0 ${iconButton} size-6`}
           >
@@ -641,9 +638,6 @@ export function MailView(props: MailViewProps): JSX.Element {
                   <>
                     <ContextMenu.Item class={menuItem} onSelect={() => void read(thread(), false)}>
                       {t("Open")}
-                      <span class="ml-auto pl-6">
-                        <Shortcut keys="enter" small />
-                      </span>
                     </ContextMenu.Item>
                     <For each={threadActions(thread())}>
                       {(group, index) => (
@@ -655,9 +649,6 @@ export function MailView(props: MailViewProps): JSX.Element {
                             {(action) => (
                               <ContextMenu.Item class={menuItem} onSelect={action.run}>
                                 {action.label}
-                                <span class="ml-auto pl-6">
-                                  <Shortcut keys={action.binding ?? action.key} small />
-                                </span>
                               </ContextMenu.Item>
                             )}
                           </For>
@@ -698,7 +689,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                 <button
                   type="button"
                   aria-label={t("Back to list")}
-                  title={`${t("Back to list")} (Esc)`}
+                  title={t("Back to list")}
                   onClick={() => {
                     setOpenedId(null);
                     focusList();
