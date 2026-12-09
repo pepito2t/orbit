@@ -10,7 +10,7 @@ import { setSettingsOpen, setSettingsSection } from "./state";
 
 const commands: Command[] = [
   { id: "create", title: "Create", group: "General", keys: ["c"], run: vi.fn() },
-  { id: "help.open", title: "Shortcuts help", group: "General", keys: ["?"], run: vi.fn() },
+  { id: "undo", title: "Undo last action", group: "General", keys: ["mod+z"], run: vi.fn() },
 ];
 
 afterEach(() => {
@@ -72,7 +72,7 @@ describe("Settings", () => {
     fireEvent.click(editButtons()[1] as HTMLElement);
     fireEvent.keyDown(window, { key: "c", code: "KeyC" });
     await screen.findByText(/already used by Create/);
-    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+    expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
   });
 
   it("refuses a key that starts another command's sequence, or a sequence it starts", async () => {
@@ -81,13 +81,13 @@ describe("Settings", () => {
     fireEvent.keyDown(window, { key: "c", code: "KeyC" });
     fireEvent.keyDown(window, { key: "x", code: "KeyX" });
     await screen.findByText(/“c x” is already used by Create/);
-    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+    expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
 
     setShortcut("create", ["g h"]);
     fireEvent.click(editButtons()[1] as HTMLElement);
     fireEvent.keyDown(window, { key: "g", code: "KeyG" });
     await screen.findByText(/“g” is already used by Create/, undefined, { timeout: 2000 });
-    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+    expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
   });
 
   it("lists apps, greys out those still to come and opens one", async () => {

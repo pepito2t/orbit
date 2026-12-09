@@ -196,6 +196,10 @@ export function GitSidebar(): JSX.Element {
           }}
           onOpen={open}
           sectionOf={(entry) => entry.section}
+          onRowMenu={(index) => {
+            const kind = entries()[index]?.kind;
+            if (kind === "branch" || kind === "tag" || kind === "stash") open(index);
+          }}
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
       </div>

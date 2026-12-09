@@ -292,8 +292,9 @@ describe("Forges module", () => {
     await screen.findAllByText("PR 1");
     expect(screen.queryByRole("button", { name: "Push" })).toBeNull();
 
+    // A repo's tab opens on its graph.
     fireEvent.click(screen.getByRole("tab", { name: "site" }));
-    await screen.findByText("Nothing to commit.");
+    await screen.findByRole("searchbox", { name: "Search commits" });
     expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
     expect(inboxTab.getAttribute("aria-selected")).toBe("false");
   });

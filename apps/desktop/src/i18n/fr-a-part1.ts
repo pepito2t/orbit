@@ -1,16 +1,10 @@
 export const PART1: Readonly<Record<string, string>> = {
   "New event": "Nouvel événement",
-  "Edit (your events)": "Modifier (tes événements)",
-  "Delete (your events)": "Supprimer (tes événements)",
-  "Next / previous account": "Compte suivant / précédent",
-  "Agenda / Week": "Agenda / Semaine",
-  "Previous / next week (Week view)": "Semaine précédente / suivante (vue Semaine)",
-  "Reply yes / maybe / no to an invitation": "Répondre oui / peut-être / non à une invitation",
   Yes: "Oui",
   Maybe: "Peut-être",
   No: "Non",
   "No reply": "Pas répondu",
-  "Invitation: reply with y / m / n.": "Invitation : réponds avec y / m / n.",
+  "Invitation: answer Yes, Maybe or No.": "Invitation : réponds Oui, Peut-être ou Non.",
   "Read-only calendar.": "Calendrier en lecture seule.",
   Edit: "Modifier",
   Reply: "Répondre",
@@ -18,8 +12,8 @@ export const PART1: Readonly<Record<string, string>> = {
   "This isn't an invitation.": "Ce n'est pas une invitation.",
   "Reply sent: {answer}": "Réponse envoyée : {answer}",
   "Couldn't send the reply.": "Réponse impossible.",
-  "You can only delete your own events; for an invitation, reply no (n).":
-    "Seuls tes propres événements se suppriment ; pour une invitation, réponds non (n).",
+  "You can only delete your own events; for an invitation, answer No.":
+    "Seuls tes propres événements se suppriment ; pour une invitation, réponds Non.",
   "Event deleted": "Événement supprimé",
   "Couldn't delete.": "Suppression impossible.",
   Calendar: "Calendrier",
@@ -139,7 +133,6 @@ export const PART1: Readonly<Record<string, string>> = {
   "Couldn't load this block.": "Impossible de charger ce block.",
   Block: "Block",
   "This block no longer exists.": "Ce block n'existe plus.",
-  "to go back": "pour revenir",
   "Created {time}": "Créé {time}",
   "Edited {time}": "Modifié {time}",
   "This kind of block is coming in a later phase.":

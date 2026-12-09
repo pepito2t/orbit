@@ -1,7 +1,10 @@
 import ExternalLink from "lucide-solid/icons/external-link";
 import MapPin from "lucide-solid/icons/map-pin";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
+import Pencil from "lucide-solid/icons/pencil";
+import Plus from "lucide-solid/icons/plus";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Trash from "lucide-solid/icons/trash";
 import Video from "lucide-solid/icons/video";
 import X from "lucide-solid/icons/x";
 import {
@@ -20,10 +23,10 @@ import { formatBinding } from "../keymap/keymap";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
-import { iconButton } from "../ui/inputs";
-import { KeyHints, KeyPill } from "../ui/KeyHints";
+import { iconButton, smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
@@ -34,6 +37,7 @@ import {
   agendaOrder,
   calendarAccount,
   dayLabel,
+  descriptionText,
   eventColor,
   eventDay,
   eventTitle,
@@ -53,70 +57,6 @@ import { openExternal } from "./ForgeView";
 import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
 import { joinMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
-
-/** Keys of the agenda; listed in the help screen. */
-export const CALENDAR_KEYS = [
-  {
-    keys: ["c"],
-    get title() {
-      return t("New event");
-    },
-  },
-  {
-    keys: ["e"],
-    get title() {
-      return t("Edit (your events)");
-    },
-  },
-  {
-    keys: ["#"],
-    get title() {
-      return t("Delete (your events)");
-    },
-  },
-  {
-    keys: ["]", "["],
-    get title() {
-      return t("Next / previous account");
-    },
-  },
-  {
-    keys: ["w"],
-    get title() {
-      return t("Agenda / Week");
-    },
-  },
-  {
-    keys: ["←", "→"],
-    get title() {
-      return t("Previous / next week (Week view)");
-    },
-  },
-  {
-    keys: ["y", "m", "n"],
-    get title() {
-      return t("Reply yes / maybe / no to an invitation");
-    },
-  },
-  {
-    keys: ["b"],
-    get title() {
-      return t("Calendars in the sidebar (Space: show / hide, s: only this one, a: show all)");
-    },
-  },
-  {
-    keys: ["d"],
-    get title() {
-      return t("Go to a date in the mini month (arrows or hjkl, PgUp / PgDn, t: today, Enter)");
-    },
-  },
-  {
-    keys: [MEETING_NOTES_KEY],
-    get title() {
-      return t("Meeting notes");
-    },
-  },
-];
 
 const VIEW_KEY = "orbit.calendar.view";
 const RESPONSE_LABELS: Record<string, string> = {
@@ -234,7 +174,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       showToast(
         event.response
           ? event.can_respond
-            ? t("Invitation: reply with y / m / n.")
+            ? t("Invitation: answer Yes, Maybe or No.")
             : t("Invitation: reply from the invitation email.")
           : t("Read-only calendar."),
       );
@@ -329,7 +269,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   const [notifyGuests, setNotifyGuests] = createSignal(true);
   const askDelete = (event: EventView) => {
     if (!event.editable) {
-      showToast(t("You can only delete your own events; for an invitation, reply no (n)."));
+      showToast(t("You can only delete your own events; for an invitation, answer No."));
       return;
     }
     setDeleteScope("occurrence");
@@ -349,6 +289,39 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     }
   };
 
+  /** A new event on the chosen event's day, else today. */
+  const create = () => {
+    const chosen = current();
+    setEditingEvent({
+      day: chosen ? listDay(chosen, localDay(new Date())) : undefined,
+      accountId: activeAccount() ?? undefined,
+    });
+  };
+
+  const eventMenu = (key: string): RowMenuItem[][] => {
+    const event = items().find((entry) => keyOf(entry) === key);
+    if (!event) return [];
+    setSelectedId(key);
+    const canRespond = event.response && event.can_respond;
+    return [
+      [
+        { label: t("Details"), keys: "enter", run: () => showDetail(event) },
+        ...(event.editable ? [{ label: t("Edit"), keys: "e", run: () => edit(event) }] : []),
+        { label: t("Meeting notes"), keys: MEETING_NOTES_KEY, run: () => openEventNotes(event) },
+      ],
+      canRespond
+        ? (["accepted", "tentative", "declined"] as const).map((answer, index) => ({
+            label: t(RESPONSE_LABELS[answer] ?? answer),
+            keys: ["y", "m", "n"][index],
+            run: () => respond(event, answer),
+          }))
+        : [],
+      event.editable
+        ? [{ label: t("Delete"), keys: "#", danger: true, run: () => askDelete(event) }]
+        : [],
+    ];
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
     if (!(event.target instanceof HTMLElement) || event.target.closest("input, textarea, select"))
@@ -359,10 +332,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     if (event.key === "Escape" && detailOpen()) {
       closeDetail();
     } else if (event.key === "c" && enabled().length > 0) {
-      setEditingEvent({
-        day: chosen ? listDay(chosen, localDay(new Date())) : undefined,
-        accountId: activeAccount() ?? undefined,
-      });
+      create();
     } else if (event.key === "e" && chosen) {
       edit(chosen);
     } else if (event.key === "w") {
@@ -492,6 +462,17 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               {t("Week")}
             </button>
           </div>
+          <Show when={enabled().length > 0}>
+            <button
+              type="button"
+              aria-label={t("New event")}
+              title={`${t("New event")} (c)`}
+              onClick={create}
+              class={`${iconButton} size-6`}
+            >
+              <Plus size={14} />
+            </button>
+          </Show>
           <button
             type="button"
             aria-label={t("Sync now")}
@@ -514,91 +495,86 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             </p>
           )}
         </For>
-        <Show when={view() === "week"}>
-          <CalendarWeek
-            events={ready(events) ?? []}
-            start={week()}
-            selectedKey={selectedId()}
-            keyOf={keyOf}
-            onSelect={showDetail}
-            onOpen={edit}
-            onCreate={(day, time) =>
-              setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
-            }
-          />
-        </Show>
-        <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
-          <List
-            items={items()}
-            {...loadState(events, refetchEvents)}
-            label={t("Agenda")}
-            rowHeight={48}
-            followSelection
-            selectedIndex={selected()}
-            onSelect={(index) => {
-              const event = items()[index];
-              setSelectedId(event ? keyOf(event) : null);
-            }}
-            onOpen={(index) => {
-              const event = items()[index];
-              if (event) showDetail(event);
-            }}
-            sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
-            empty={
-              <Show when={events.state === "ready" && accounts.state === "ready"}>
-                <div
-                  tabIndex={-1}
-                  data-autofocus
-                  class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
-                >
-                  <Show
-                    when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
-                    fallback={
-                      <>
-                        <p>
-                          {needsPermission()
-                            ? t("Reconnect your Google account to allow calendar access.")
-                            : t("Connect a calendar to see your agenda.")}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => openApps("calendar")}
-                          class="h-8 rounded-md border border-border px-3 hover:text-text"
-                        >
-                          {t("Open Calendar in Apps")}
-                        </button>
-                      </>
-                    }
+        <RowMenu class="flex min-h-0 flex-1 flex-col" itemsFor={eventMenu}>
+          <Show when={view() === "week"}>
+            <CalendarWeek
+              events={ready(events) ?? []}
+              start={week()}
+              selectedKey={selectedId()}
+              keyOf={keyOf}
+              onSelect={showDetail}
+              onOpen={edit}
+              onCreate={(day, time) =>
+                setEditingEvent({ day, time, accountId: activeAccount() ?? undefined })
+              }
+            />
+          </Show>
+          <div class="min-h-0 flex-1" classList={{ hidden: view() === "week" }}>
+            <List
+              items={items()}
+              {...loadState(events, refetchEvents)}
+              label={t("Agenda")}
+              rowHeight={48}
+              followSelection
+              selectedIndex={selected()}
+              onSelect={(index) => {
+                const event = items()[index];
+                setSelectedId(event ? keyOf(event) : null);
+              }}
+              onOpen={(index) => {
+                const event = items()[index];
+                if (event) showDetail(event);
+              }}
+              sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
+              empty={
+                <Show when={events.state === "ready" && accounts.state === "ready"}>
+                  <div
+                    tabIndex={-1}
+                    data-autofocus
+                    class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted outline-none"
                   >
-                    <p>
-                      {invitationsOnly()
-                        ? t("No invitation waiting for an answer.")
-                        : t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}
-                    </p>
-                    <p class="flex items-center gap-1">
-                      <KeyPill keys={["c"]} label={t("to create")} />
-                    </p>
-                  </Show>
-                </div>
-              </Show>
-            }
-            renderRow={(event) => <EventRow event={event} onClick={() => setDetailOpen(true)} />}
-          />
-        </div>
-        <Show when={(ready(accounts) ?? []).length > 0 && !needsPermission()}>
-          <KeyHints
-            hints={[
-              { keys: ["c"], label: t("create") },
-              ...(items().length > 0
-                ? [
-                    { keys: ["enter"], label: t("details") },
-                    { keys: ["e"], label: t("edit") },
-                    { keys: ["#"], label: t("delete") },
-                  ]
-                : []),
-            ]}
-          />
-        </Show>
+                    <Show
+                      when={(ready(accounts) ?? []).length > 0 && !needsPermission()}
+                      fallback={
+                        <>
+                          <p>
+                            {needsPermission()
+                              ? t("Reconnect your Google account to allow calendar access.")
+                              : t("Connect a calendar to see your agenda.")}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => openApps("calendar")}
+                            class="h-8 rounded-md border border-border px-3 hover:text-text"
+                          >
+                            {t("Open Calendar in Apps")}
+                          </button>
+                        </>
+                      }
+                    >
+                      <p>
+                        {invitationsOnly()
+                          ? t("No invitation waiting for an answer.")
+                          : t("Nothing planned for the next {count} days.", { count: DAYS_AHEAD })}
+                      </p>
+                      <button
+                        type="button"
+                        title={`${t("New event")} (c)`}
+                        onClick={create}
+                        class={smallButton}
+                      >
+                        <Plus size={12} /> {t("New event")}
+                      </button>
+                    </Show>
+                  </div>
+                </Show>
+              }
+              renderRow={(event) => (
+                <EventRow event={event} rowKey={keyOf(event)} onClick={() => setDetailOpen(true)} />
+              )}
+            />
+          </div>
+        </RowMenu>
       </section>
       <Show when={showPane() ? current() : undefined}>
         {(event) => (
@@ -618,6 +594,8 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               event={event()}
               onClose={closeDetail}
               onRespond={(response) => respond(event(), response)}
+              onEdit={() => edit(event())}
+              onDelete={() => askDelete(event())}
             />
           </aside>
         )}
@@ -719,10 +697,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   );
 }
 
-function EventRow(props: { event: EventView; onClick: () => void }): JSX.Element {
+function EventRow(props: { event: EventView; rowKey: string; onClick: () => void }): JSX.Element {
   return (
     // biome-ignore lint/a11y: the list owns keyboard access; Enter opens the details
     <div
+      data-row-key={props.rowKey}
       onClick={props.onClick}
       class="flex w-full min-w-0 items-center gap-3 py-1"
       classList={{ "opacity-50": props.event.declined }}
@@ -745,6 +724,8 @@ function EventDetails(props: {
   event: EventView;
   onClose: () => void;
   onRespond: (response: string) => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }): JSX.Element {
   return (
     <>
@@ -870,13 +851,28 @@ function EventDetails(props: {
           </div>
         </Show>
         <Show when={props.event.description}>
-          <p class="whitespace-pre-wrap leading-relaxed">{props.event.description}</p>
+          <p class="whitespace-pre-wrap leading-relaxed">
+            {descriptionText(props.event.description ?? "")}
+          </p>
         </Show>
-        <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+        <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted">
           <Show when={props.event.editable}>
-            <span class="flex items-center gap-1.5">
-              <KeyPill keys={["e"]} label={t("Edit")} />
-            </span>
+            <button
+              type="button"
+              title={`${t("Edit")} (e)`}
+              onClick={() => props.onEdit()}
+              class={smallButton}
+            >
+              <Pencil size={12} /> {t("Edit")}
+            </button>
+            <button
+              type="button"
+              title={`${t("Delete")} (#)`}
+              onClick={() => props.onDelete()}
+              class={`${smallButton} hover:text-danger`}
+            >
+              <Trash size={12} /> {t("Delete")}
+            </button>
           </Show>
           <MeetingNotesButton event={props.event} />
           <Show when={props.event.link}>

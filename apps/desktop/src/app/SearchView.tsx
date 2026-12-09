@@ -1,8 +1,7 @@
 import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands, type SearchResult } from "../bindings";
 import { t } from "../i18n";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { KeyPill } from "../ui/KeyHints";
+import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
@@ -187,6 +186,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             rowHeight={56}
             selectedIndex={Math.min(selected(), Math.max(0, items().length - 1))}
             onSelect={setSelected}
+            onRowClick={() => setPreview(true)}
             onOpen={(index, inNewPane) => {
               const result = items()[index];
               if (result) openBlock(result.id, inNewPane, props.paneIndex);
@@ -201,11 +201,6 @@ export function SearchView(props: SearchViewProps): JSX.Element {
                     <p>{t("No results.")}</p>
                   </Show>
                 </Show>
-                <p class="flex items-center gap-1.5 text-xs">
-                  <KeyPill keys={["arrowdown"]} label={t("results")} />
-                  <KeyPill keys={["l"]} label={t("preview")} />
-                  <KeyPill keys={["h"]} label={t("close preview")} />
-                </p>
               </div>
             }
             renderRow={(result) => (
@@ -221,7 +216,15 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             )}
           />
         </section>
-        <Show when={preview() && current()}>{(result) => <SearchPreview result={result()} />}</Show>
+        <Show when={preview() && current()}>
+          {(result) => (
+            <SearchPreview
+              result={result()}
+              onOpen={() => openBlock(result().id, false, props.paneIndex)}
+              onClose={() => setPreview(false)}
+            />
+          )}
+        </Show>
       </div>
     </div>
   );
@@ -229,7 +232,11 @@ export function SearchView(props: SearchViewProps): JSX.Element {
 
 const PREVIEW_WIDTH = { initial: 480, min: 288, max: 800 };
 
-function SearchPreview(props: { result: SearchResult }): JSX.Element {
+function SearchPreview(props: {
+  result: SearchResult;
+  onOpen: () => void;
+  onClose: () => void;
+}): JSX.Element {
   const [width, setWidth] = createColumnWidth("search-preview", PREVIEW_WIDTH);
   const [doc] = createResource(
     () => props.result.id,
@@ -250,13 +257,23 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
         <p class="text-sm whitespace-pre-wrap text-muted">
           {(ready(doc) ?? "").slice(0, 4000) || t("No content.")}
         </p>
-        <p class="mt-auto flex items-center gap-3 text-xs text-muted">
-          <span class="flex items-center gap-1.5">
-            <KeyPill keys={["enter"]} label={t("Open")} />
-          </span>
-          <span class="flex items-center gap-1.5">
-            <KeyPill keys={["h"]} label={t("Close")} />
-          </span>
+        <p class="mt-auto flex items-center gap-2">
+          <button
+            type="button"
+            title={`${t("Open")} (↵)`}
+            onClick={() => props.onOpen()}
+            class={smallButton}
+          >
+            {t("Open")}
+          </button>
+          <button
+            type="button"
+            title={`${t("Close")} (h)`}
+            onClick={() => props.onClose()}
+            class={smallButton}
+          >
+            {t("Close")}
+          </button>
         </p>
       </aside>
     </div>

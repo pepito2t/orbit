@@ -6,7 +6,6 @@ import { notifyDataChanged } from "./blocks";
 import { appCommands } from "./commands";
 import { ForgePanel } from "./ForgePanel";
 import { setMergeAsked } from "./forge-actions";
-import { helpGroups } from "./HelpDialog";
 import { navigate } from "./layout";
 import { openBlock, toast, undoLast, updateLayout } from "./state";
 
@@ -186,7 +185,7 @@ describe("forge action keys", () => {
     expect(command("forge.close")?.when?.()).toBe(false);
   });
 
-  it("are in the palette and the help screen, without colliding", () => {
+  it("are in the palette, without colliding", () => {
     const all = appCommands();
     const forge = all.filter((command) => command.id.startsWith("forge."));
     expect(forge.map((command) => command.keys?.[0])).toEqual([
@@ -197,10 +196,6 @@ describe("forge action keys", () => {
     ]);
     const keys = all.flatMap((command) => command.keys ?? []);
     expect(new Set(keys).size).toBe(keys.length);
-    const group = helpGroups(all).find(([name]) => name === "Pull requests & issues");
-    expect(group?.[1].map((entry) => entry.title)).toContain("Merge the pull request");
-    const review = helpGroups(all).find(([name]) => name === "Pull request review")?.[1] ?? [];
-    for (const key of forge.flatMap((command) => command.keys ?? []))
-      expect(review.flatMap((entry) => entry.keys)).not.toContain(key);
+    expect(forge.map((command) => command.title)).toContain("Merge the pull request");
   });
 });

@@ -11,7 +11,6 @@ import {
 import { type CommitView, commands, type DiffView } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { loadState, ready } from "./blocks";
 import { errorMessage } from "./errors";
@@ -107,14 +106,25 @@ export function GitHistory(props: {
 
   const focusList = () =>
     document.querySelector<HTMLElement>(`[aria-label="${t(HISTORY_LABEL)}"]`)?.focus();
+  const toggleMark = () => {
+    const commit = selected();
+    setMarked(marked()?.id === commit?.id ? null : (commit ?? null));
+  };
   const actions = () => {
     const commit = selected();
     if (!commit) return;
-    const files = (ready(diff) ?? []).map((file) => file.path);
-    showActions(
-      commit.subject,
-      commitActions(props.path, commit, props.branch, files, (file) => setBlame(file)),
-    );
+    // A right-click on another commit asks before its diff is in: no stale files to blame.
+    const files = diff.loading ? [] : (ready(diff) ?? []).map((file) => file.path);
+    showActions(commit.subject, [
+      {
+        label:
+          marked()?.id === commit.id
+            ? t("Stop comparing")
+            : t("Mark to compare with another commit"),
+        run: toggleMark,
+      },
+      ...commitActions(props.path, commit, props.branch, files, (file) => setBlame(file)),
+    ]);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -126,10 +136,8 @@ export function GitHistory(props: {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if ((event.target as HTMLElement).getAttribute("role") !== "listbox") return;
     if (event.key === "a") actions();
-    else if (event.key === "m") {
-      const commit = selected();
-      setMarked(marked()?.id === commit?.id ? null : (commit ?? null));
-    } else return;
+    else if (event.key === "m") toggleMark();
+    else return;
     event.preventDefault();
   };
 
@@ -178,6 +186,7 @@ export function GitHistory(props: {
                 {searching() ? t("No commit matches.") : t("No commits yet.")}
               </p>
             }
+            onRowMenu={actions}
             renderRow={(commit) => (
               <div class="flex w-full min-w-0 items-center gap-2">
                 <Show when={!searching()}>
@@ -212,8 +221,15 @@ export function GitHistory(props: {
             <>
               <Show when={comparing()}>
                 {(pair) => (
-                  <p class="border-b border-border bg-elev-2 px-3 py-1 text-xs">
+                  <p class="flex items-center gap-2 border-b border-border bg-elev-2 px-3 py-1 text-xs">
                     {t("Comparing {from} → {to}", { from: pair().from.short, to: pair().to.short })}
+                    <button
+                      type="button"
+                      onClick={() => setMarked(null)}
+                      class="ml-auto text-muted hover:text-text"
+                    >
+                      {t("Stop comparing")}
+                    </button>
                   </p>
                 )}
               </Show>
@@ -241,14 +257,6 @@ export function GitHistory(props: {
           )}
         </Show>
       </section>
-      <KeyHints
-        hints={[
-          { keys: ["a"], label: t("actions") },
-          { keys: ["b"], label: t("branches") },
-          { keys: ["m"], label: t("compare") },
-          { keys: ["mod+f"], label: t("search") },
-        ]}
-      />
     </div>
   );
 }

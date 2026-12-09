@@ -98,6 +98,7 @@ export function CalendarWeek(props: {
   const eventButton = (event: EventView, style: JSX.CSSProperties, compact: boolean) => (
     <button
       type="button"
+      data-row-key={props.keyOf(event)}
       aria-pressed={props.selectedKey === props.keyOf(event)}
       onClick={(click) => {
         click.stopPropagation();
