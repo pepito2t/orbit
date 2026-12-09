@@ -1,0 +1,319 @@
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
+import { formatBinding } from "../keymap/keymap";
+import { initialLayout } from "./layout";
+import { MailSidebar } from "./MailSidebar";
+import { MailView } from "./MailView";
+import { composing, setComposing, setMailPlace } from "./mail";
+import { updateLayout } from "./state";
+
+// jsdom has no layout: pretend the pane is wide enough for the reading pane.
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
+
+afterEach(() => {
+  clearMocks();
+  setMailPlace({ account: null, mailbox: "signal" });
+  setComposing(null);
+  // `t` opens the new task in a split.
+  updateLayout(() => initialLayout());
+});
+
+const account: MailAccountView = {
+  id: "a1",
+  name: "Thomas",
+  email: "me@orbit.test",
+  google: false,
+  provider: "imap",
+  has_mail: true,
+  avatar: null,
+  last_sync_at: new Date().toISOString(),
+  last_error: null,
+};
+
+const thread = (id: string, subject: string): ThreadView => ({
+  id,
+  account_id: account.id,
+  subject,
+  category: "signal",
+  last_at: new Date().toISOString(),
+  account_email: account.email,
+  people: ["Camille"],
+  snippet: "Les chiffres sont prêts",
+  messages: 1,
+  unread: 1,
+  starred: false,
+  labels: [],
+});
+
+const message = (threadId: string): Message => ({
+  id: `${threadId}-m1`,
+  account_id: account.id,
+  subject: "Budget Q1",
+  from: { name: "Camille", address: "camille@x.ch" },
+  reply_to: [],
+  to: [
+    { name: null, address: account.email },
+    { name: "Léa", address: "lea@x.ch" },
+  ],
+  cc: [],
+  sent_at: new Date().toISOString(),
+  body: `Body of ${threadId}`,
+  attachments: [],
+  truncated: false,
+  outgoing: false,
+  draft: false,
+  starred: false,
+  labels: [],
+});
+
+interface Call {
+  command: string;
+  args: Record<string, unknown>;
+}
+
+/** The Mail view in the focused pane, with two threads; every IPC call is recorded. */
+async function setup(options: { sidebar?: boolean } = {}) {
+  const calls: Call[] = [];
+  mockIPC((command, args) => {
+    calls.push({ command, args: args as Record<string, unknown> });
+    if (command === "mail_accounts") return [account];
+    if (command === "mail_folders") return [];
+    if (command === "mail_threads") return [thread("t1", "Budget Q1"), thread("t2", "Promo")];
+    if (command === "mail_thread") return [message((args as { id: string }).id)];
+    if (command === "mail_to_task") return { id: "task1" };
+    if (command === "mail_unread_counts") return [];
+    return null;
+  });
+  const user = userEvent.setup();
+  render(() => (
+    <>
+      {options.sidebar && <MailSidebar />}
+      <section data-pane-index="0" tabIndex={-1}>
+        <MailView paneIndex={0} focused />
+      </section>
+    </>
+  ));
+  const list = await screen.findByRole("listbox", { name: "Important" });
+  await waitFor(() => expect(list.textContent).toContain("Promo"));
+  await waitFor(() => expect(document.activeElement).toBe(list));
+  return { calls, user, list };
+}
+
+const called = (calls: Call[], command: string) => calls.filter((c) => c.command === command);
+
+/** Each key and what it should do to thread `id`. */
+const THREAD_KEYS: [string, string, (calls: Call[], id: string) => void][] = [
+  [
+    "e",
+    "archives",
+    (calls, id) => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe(id),
+  ],
+  ["#", "trashes", (calls, id) => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe(id)],
+  [
+    "{Backspace}",
+    "trashes with ⌫",
+    (calls, id) => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe(id),
+  ],
+  ["s", "stars", (calls, id) => expect(called(calls, "star_mail_thread")[0]?.args.id).toBe(id)],
+  [
+    "u",
+    "marks read",
+    (calls, id) =>
+      expect(called(calls, "set_mail_thread_seen")[0]?.args).toEqual({ id, seen: true }),
+  ],
+  [
+    "!",
+    "marks spam",
+    (calls, id) =>
+      expect(called(calls, "move_mail_thread")[0]?.args).toMatchObject({
+        id,
+        to: { role: "spam" },
+      }),
+  ],
+  [
+    "m",
+    "moves the sender to Other",
+    (calls) =>
+      expect(called(calls, "set_sender_category")[0]?.args).toMatchObject({
+        address: "camille@x.ch",
+      }),
+  ],
+  [
+    "t",
+    "turns it into a task",
+    (calls, id) => expect(called(calls, "mail_to_task")[0]?.args.id).toBe(id),
+  ],
+  ["r", "replies", (_, id) => expect(composing()).toMatchObject({ replyTo: `${id}-m1`, cc: "" })],
+  [
+    "{Shift>}R{/Shift}",
+    "replies to all",
+    (_, id) => expect(composing()).toMatchObject({ replyTo: `${id}-m1`, cc: "Léa <lea@x.ch>" }),
+  ],
+];
+
+describe("Mail keys", () => {
+  it.each(THREAD_KEYS)(
+    "in the list after a click, %s %s the clicked thread",
+    async (key, _, check) => {
+      const { calls, user, list } = await setup();
+      await user.click(within(list).getByText("Promo"));
+      await user.keyboard("{Escape}");
+      expect(document.activeElement).toBe(list);
+      expect(screen.queryByRole("complementary", { name: "Reading" })).toBeNull();
+      await user.keyboard(key);
+      await waitFor(() => check(calls, "t2"));
+    },
+  );
+
+  it.each(THREAD_KEYS)(
+    "in the reader opened by a click, %s %s that thread",
+    async (key, _, check) => {
+      const { calls, user, list } = await setup();
+      await user.click(within(list).getByText("Promo"));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole("article", { name: "Promo" })),
+      );
+      await user.keyboard(key);
+      await waitFor(() => check(calls, "t2"));
+    },
+  );
+
+  it("acts right after the view opens, on the first thread", async () => {
+    const { calls, user } = await setup();
+    await user.keyboard("e");
+    await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t1"));
+  });
+
+  it("j and k move the selection, Enter opens it, Esc closes it", async () => {
+    const { user, list } = await setup();
+    await user.keyboard("j");
+    expect(within(list).getByRole("option", { selected: true }).textContent).toContain("Promo");
+    await user.keyboard("k");
+    expect(within(list).getByRole("option", { selected: true }).textContent).toContain("Budget");
+    await user.keyboard("{Enter}");
+    const reader = await screen.findByRole("article", { name: "Budget Q1" });
+    await waitFor(() => expect(document.activeElement).toBe(reader));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(document.activeElement).toBe(list);
+  });
+
+  it("j and k in the reader open the next and previous threads", async () => {
+    const { user, list } = await setup();
+    await user.click(within(list).getByText("Budget Q1"));
+    await user.keyboard("j");
+    const next = await screen.findByRole("article", { name: "Promo" });
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    await user.keyboard("k");
+    await screen.findByRole("article", { name: "Budget Q1" });
+  });
+
+  it("v opens the folder picker and c a new message, from the list and the reader", async () => {
+    const { user, list } = await setup();
+    await user.keyboard("v");
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(within(list).getByText("Promo"));
+    await user.keyboard("c");
+    expect(composing()).toMatchObject({ subject: "", replyTo: null });
+  });
+
+  it("a mailbox clicked in the sidebar hands the keys to its threads", async () => {
+    const { calls, user } = await setup({ sidebar: true });
+    const mailboxes = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await user.click(within(mailboxes).getByText("Other"));
+    const other = await screen.findByRole("listbox", { name: "Other" });
+    await waitFor(() => expect(document.activeElement).toBe(other));
+    await user.keyboard("{Backspace}");
+    await waitFor(() => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe("t1"));
+  });
+
+  it("after archiving from the reader, the list keeps the keys", async () => {
+    const { calls, user, list } = await setup();
+    await user.click(within(list).getByText("Budget Q1"));
+    await user.keyboard("e");
+    await waitFor(() => expect(called(calls, "archive_mail_thread")).toHaveLength(1));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("listbox", { name: "Important" })),
+    );
+    await user.keyboard("e");
+    await waitFor(() => expect(called(calls, "archive_mail_thread")).toHaveLength(2));
+  });
+});
+
+describe("Mail row menu", () => {
+  it("right-click selects the row and lists its actions with their keys", async () => {
+    const { user, list } = await setup();
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Promo") });
+    const menu = await screen.findByRole("menu");
+    expect(within(list).getByRole("option", { selected: true }).textContent).toContain("Promo");
+    expect(
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Open↵",
+      "ReplyR",
+      `Reply all${formatBinding("shift+r")[0]?.join("")}`,
+      "ArchiveE",
+      "Trash#",
+      "StarS",
+      "Mark as readU",
+      "Move to…V",
+      "Mark as spam!",
+      "Move sender to OtherM",
+      "Create taskT",
+    ]);
+  });
+
+  it("hides what doesn't apply: no Trash in the trash, Archive becomes Move back", async () => {
+    setMailPlace({ account: null, mailbox: "trash" });
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_folders") return [];
+      if (command === "mail_threads") return [thread("t1", "Budget Q1")];
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Trash" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    fireEvent.contextMenu(within(list).getByText("Budget Q1"));
+    const menu = await screen.findByRole("menu");
+    const labels = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
+    expect(labels).toContain("Move back to inboxE");
+    expect(labels.some((label) => label?.startsWith("Trash"))).toBe(false);
+  });
+
+  it("runs an action, then Esc closes it and the keys still work", async () => {
+    const { calls, user, list } = await setup();
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Promo") });
+    await user.click(await screen.findByRole("menuitem", { name: /Star/ }));
+    await waitFor(() => expect(called(calls, "star_mail_thread")[0]?.args.id).toBe("t2"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(list));
+
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Budget Q1") });
+    const menu = await screen.findByRole("menu");
+    await user.keyboard("{ArrowDown}{Escape}");
+    await waitFor(() => expect(menu.isConnected).toBe(false));
+    expect(called(calls, "archive_mail_thread")).toHaveLength(0);
+    await waitFor(() => expect(document.activeElement).toBe(list));
+    await user.keyboard("e");
+    await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t1"));
+  });
+
+  it("Open from the menu reads the thread in the reader", async () => {
+    const { user, list } = await setup();
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Promo") });
+    await user.click(await screen.findByRole("menuitem", { name: /Open/ }));
+    const reader = await screen.findByRole("article", { name: "Promo" });
+    await waitFor(() => expect(document.activeElement).toBe(reader));
+  });
+});

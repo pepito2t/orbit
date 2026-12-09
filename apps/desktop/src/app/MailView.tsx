@@ -1,3 +1,4 @@
+import { ContextMenu } from "@kobalte/core/context-menu";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Star from "lucide-solid/icons/star";
@@ -18,17 +19,18 @@ import {
   type ThreadView,
 } from "../bindings";
 import { t } from "../i18n";
-import { formatBinding } from "../keymap/keymap";
+import { formatBinding, isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
-import { iconButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { MailMoveDialog } from "./MailMoveDialog";
-import { MailThread } from "./MailThread";
+import { MailThread, replyToThread, threadToTask } from "./MailThread";
 import {
   collapsedRows,
   folderLabel,
@@ -128,6 +130,14 @@ const READER_MIN_WIDTH = 768;
 
 const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
+/** `key` is the typed character; `binding` draws it when it differs (⇧R). */
+interface ThreadAction {
+  label: string;
+  key: string;
+  binding?: string;
+  run: () => void;
+}
+
 interface MailViewProps {
   paneIndex: number;
   focused: boolean;
@@ -205,10 +215,11 @@ export function MailView(props: MailViewProps): JSX.Element {
   const current = () => items()[selected()];
   /** The thread shown in full in the reading pane; selecting another one only previews it. */
   const [openedId, setOpenedId] = createSignal<string | null>(null);
+  const opened = () => items().find((entry) => entry.id === openedId());
   reportSelection(
     () => props.focused,
     () => {
-      const thread = items().find((entry) => entry.id === openedId()) ?? current();
+      const thread = opened() ?? current();
       return thread ? { id: thread.id, title: thread.subject, kind: "mail_thread" } : null;
     },
   );
@@ -250,27 +261,13 @@ export function MailView(props: MailViewProps): JSX.Element {
     queueMicrotask(() => reader?.focus());
   };
 
-  /** The read thread left the box: select its neighbour, as archiving from the list does. */
-  // The list may be reloading when the reader closes: the focus waits for it.
-  const [listFocusWanted, setListFocusWanted] = createSignal(false);
+  // The opened thread left the list (archived, moved, another mailbox): the reader closes and,
+  // if its focus went with it, the list takes the keys.
   createEffect(() => {
-    if (!listFocusWanted() || threads.state !== "ready") return;
-    setListFocusWanted(false);
-    queueMicrotask(focusList);
+    if (!openedId() || opened()) return;
+    setOpenedId(null);
+    if (document.activeElement === null || document.activeElement === document.body) focusList();
   });
-
-  /** The list already moved its selection on: only the reader closes. */
-  const closeReader = () => {
-    setOpenedId(null);
-    setListFocusWanted(true);
-  };
-
-  const leaveReader = () => {
-    const next = items()[selected() + 1] ?? items()[selected() - 1];
-    setSelectedId(next?.id ?? null);
-    setOpenedId(null);
-    focusList();
-  };
   const errors = () => (ready(accounts) ?? []).filter((account) => account.last_error);
 
   createEffect(() => {
@@ -440,39 +437,106 @@ export function MailView(props: MailViewProps): JSX.Element {
     }
   };
 
+  /** One table for the keys and the right-click menu, so both offer the same actions. */
+  const threadActions = (thread: ThreadView): ThreadAction[][] => {
+    const mailbox = box();
+    const archive: ThreadAction[] =
+      mailbox === "drafts"
+        ? []
+        : [
+            {
+              label: ["archive", "spam", "trash"].includes(mailbox)
+                ? t("Move back to inbox")
+                : t("Archive"),
+              key: "e",
+              run: () => void archiveKey(thread),
+            },
+          ];
+    // Already in the trash: nothing more to delete.
+    const remove: ThreadAction[] =
+      mailbox === "trash" ? [] : [{ label: t("Trash"), key: "#", run: () => void trash(thread) }];
+    return [
+      [
+        { label: t("Reply"), key: "r", run: () => void replyToThread(thread.id, false) },
+        {
+          label: t("Reply all"),
+          key: "R",
+          binding: "shift+r",
+          run: () => void replyToThread(thread.id, true),
+        },
+      ],
+      [
+        ...archive,
+        ...remove,
+        {
+          label: isStarred(thread) ? t("Remove star") : t("Star"),
+          key: "s",
+          run: () => void toggleStar(thread),
+        },
+        {
+          label: thread.unread > 0 ? t("Mark as read") : t("Mark as unread"),
+          key: "u",
+          run: () => void toggleRead(thread),
+        },
+      ],
+      [
+        { label: t("Move to…"), key: "v", run: () => setMoving(thread) },
+        {
+          label: mailbox === "spam" ? t("Not spam") : t("Mark as spam"),
+          key: "!",
+          run: () => void spamKey(thread),
+        },
+        {
+          label:
+            thread.category === "signal"
+              ? t("Move sender to Other")
+              : t("Move sender to Important"),
+          key: "m",
+          run: () => void refile(thread),
+        },
+      ],
+      [{ label: t("Create task"), key: "t", run: () => void threadToTask(thread.id) }],
+    ];
+  };
+
+  /** Keys of the list and of the reader: they act on the selected thread, or the opened one. */
   const onKeyDown = (event: KeyboardEvent) => {
+    // The reader's own keys (reply, archive…) already ran.
+    if (event.defaultPrevented || isEditable(event.target)) return;
     // "#" is typed with ⌥ on Swiss and French Mac keyboards: let it through.
     if (event.metaKey || event.ctrlKey || (event.altKey && event.key !== "#")) return;
-    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
-      return;
-    }
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    const inReader = reader?.contains(target) === true;
+    // Keys from a dialog or menu bubble here through their portal: only the list's are ours.
+    const inList = target.getAttribute("role") === "listbox" && section?.contains(target) === true;
+    if (!inReader && !inList) return;
     if (event.key === "Escape" && openedId()) {
       event.preventDefault();
       setOpenedId(null);
+      focusList();
       return;
     }
-    const thread = current();
-    // Already in the trash: nothing more to delete.
-    const movable = thread && box() !== "trash" ? thread : undefined;
+    if (inReader && (event.key === "j" || event.key === "k")) {
+      const next = items()[selected() + (event.key === "j" ? 1 : -1)];
+      if (next) void read(next, false);
+      event.preventDefault();
+      return;
+    }
+    const thread = inReader ? opened() : current();
+    const pressed = event.key === "Backspace" ? "#" : event.key;
+    const action =
+      thread &&
+      threadActions(thread)
+        .flat()
+        .find((entry) => entry.key === pressed);
     const numbered = NUMBER_KEYS[event.key];
-    if (numbered) {
+    if (action) {
+      action.run();
+    } else if (numbered) {
       setMailPlace({ account: null, mailbox: numbered });
     } else if (event.key === "b") {
       focusSidebar();
-    } else if (event.key === "e" && thread) {
-      void archiveKey(thread);
-    } else if (event.key === "v" && thread) {
-      setMoving(thread);
-    } else if (event.key === "!" && thread) {
-      void spamKey(thread);
-    } else if (event.key === "u" && thread) {
-      void toggleRead(thread);
-    } else if (event.key === "m" && thread) {
-      void refile(thread);
-    } else if (event.key === "s" && thread) {
-      void toggleStar(thread);
-    } else if ((event.key === "#" || event.key === "Backspace") && movable) {
-      void trash(movable);
     } else if (event.key === "c") {
       setComposing({
         accountId: activeAccount() ?? undefined,
@@ -487,6 +551,26 @@ export function MailView(props: MailViewProps): JSX.Element {
       return;
     }
     event.preventDefault();
+  };
+
+  const [menuThread, setMenuThread] = createSignal<ThreadView | null>(null);
+  /** Right-click on a row selects it and opens its menu; elsewhere, no menu. */
+  const onRowMenu = (event: MouseEvent) => {
+    const row = event.target instanceof Element ? event.target.closest("[data-thread-id]") : null;
+    const thread = items().find((entry) => entry.id === row?.getAttribute("data-thread-id"));
+    if (!thread) {
+      event.preventDefault();
+      return;
+    }
+    setSelectedId(thread.id);
+    setMenuThread(thread);
+  };
+  /** The menu is gone: keys go back to the reader or the list, unless something took them. */
+  const afterMenu = (event: Event) => {
+    event.preventDefault();
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    if (opened()) reader?.focus();
+    else focusList();
   };
 
   const syncNow = () =>
@@ -537,66 +621,104 @@ export function MailView(props: MailViewProps): JSX.Element {
             </p>
           )}
         </For>
-        <div class="min-h-0 flex-1">
-          <List
-            items={items()}
-            {...loadState(threads, refetchThreads)}
-            label={title()}
-            rowHeight={56}
-            selectedIndex={selected()}
-            onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
-            onOpen={(index, inNewPane) => {
-              const thread = items()[index];
-              if (thread) void read(thread, inNewPane);
-            }}
-            sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
-            empty={
-              <Show when={threads.state === "ready" && accounts.state === "ready"}>
-                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <Show
-                    when={(ready(accounts) ?? []).length > 0}
-                    fallback={
-                      <>
-                        <p>{t("No mail account connected.")}</p>
-                        <button
-                          type="button"
-                          onClick={() => openApps("mail")}
-                          class="h-8 rounded-md border border-border px-3 hover:text-text"
-                        >
-                          {t("Connect an account")}
-                        </button>
-                      </>
-                    }
-                  >
-                    {/* Focusable even when empty, so the mailbox keys keep working. */}
-                    <div
-                      role="listbox"
-                      tabIndex={0}
-                      data-autofocus
-                      aria-label={title()}
-                      class="outline-none"
+        <ContextMenu>
+          <ContextMenu.Trigger class="min-h-0 flex-1" onContextMenu={onRowMenu}>
+            <List
+              items={items()}
+              {...loadState(threads, refetchThreads)}
+              label={title()}
+              rowHeight={56}
+              selectedIndex={selected()}
+              onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
+              onOpen={(index, inNewPane) => {
+                const thread = items()[index];
+                if (thread) void read(thread, inNewPane);
+              }}
+              sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
+              empty={
+                <Show when={threads.state === "ready" && accounts.state === "ready"}>
+                  <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
+                    <Show
+                      when={(ready(accounts) ?? []).length > 0}
+                      fallback={
+                        <>
+                          <p>{t("No mail account connected.")}</p>
+                          <button
+                            type="button"
+                            onClick={() => openApps("mail")}
+                            class="h-8 rounded-md border border-border px-3 hover:text-text"
+                          >
+                            {t("Connect an account")}
+                          </button>
+                        </>
+                      }
                     >
-                      <p>
-                        {box() === "signal" || box() === "inbox"
-                          ? t("Inbox zero. Nothing to process.")
-                          : t("Nothing here.")}
-                      </p>
-                    </div>
-                  </Show>
+                      {/* Focusable even when empty, so the mailbox keys keep working. */}
+                      <div
+                        role="listbox"
+                        tabIndex={0}
+                        data-autofocus
+                        aria-label={title()}
+                        class="outline-none"
+                      >
+                        <p>
+                          {box() === "signal" || box() === "inbox"
+                            ? t("Inbox zero. Nothing to process.")
+                            : t("Nothing here.")}
+                        </p>
+                      </div>
+                    </Show>
+                  </div>
+                </Show>
+              }
+              renderRow={(thread) => (
+                // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
+                <div
+                  data-thread-id={thread.id}
+                  class="flex w-full min-w-0 items-center self-stretch"
+                  onClick={(event) => !event.shiftKey && void read(thread, false)}
+                >
+                  <ThreadRow thread={thread} starred={isStarred(thread)} />
                 </div>
+              )}
+            />
+          </ContextMenu.Trigger>
+          <ContextMenu.Portal>
+            <ContextMenu.Content class={menuContent} onCloseAutoFocus={afterMenu}>
+              <Show when={menuThread()}>
+                {(thread) => (
+                  <>
+                    <ContextMenu.Item class={menuItem} onSelect={() => void read(thread(), false)}>
+                      {t("Open")}
+                      <span class="ml-auto pl-6">
+                        <Shortcut keys="enter" small />
+                      </span>
+                    </ContextMenu.Item>
+                    <For each={threadActions(thread())}>
+                      {(group, index) => (
+                        <>
+                          <Show when={index() > 0}>
+                            <ContextMenu.Separator class="my-1 border-border" />
+                          </Show>
+                          <For each={group}>
+                            {(action) => (
+                              <ContextMenu.Item class={menuItem} onSelect={action.run}>
+                                {action.label}
+                                <span class="ml-auto pl-6">
+                                  <Shortcut keys={action.binding ?? action.key} small />
+                                </span>
+                              </ContextMenu.Item>
+                            )}
+                          </For>
+                        </>
+                      )}
+                    </For>
+                  </>
+                )}
               </Show>
-            }
-            renderRow={(thread) => (
-              // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
-              <div
-                class="w-full min-w-0"
-                onClick={(event) => !event.shiftKey && void read(thread, false)}
-              >
-                <ThreadRow thread={thread} starred={isStarred(thread)} />
-              </div>
-            )}
-          />
-        </div>
+            </ContextMenu.Content>
+          </ContextMenu.Portal>
+        </ContextMenu>
         <Show when={items().length > 0}>
           <KeyHints
             hints={[
@@ -614,19 +736,17 @@ export function MailView(props: MailViewProps): JSX.Element {
           />
         </Show>
       </section>
-      <Show when={items().find((entry) => entry.id === openedId())}>
+      <Show when={opened()}>
         {(thread) => (
-          <aside aria-label={t("Reading")} class="hidden min-w-0 flex-1 @3xl:flex">
+          <aside
+            aria-label={t("Reading")}
+            onKeyDown={onKeyDown}
+            class="hidden min-w-0 flex-1 @3xl:flex"
+          >
             <article
               ref={reader}
               tabIndex={-1}
               aria-label={thread().subject}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                setOpenedId(null);
-                focusList();
-              }}
               class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
             >
               <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
@@ -634,11 +754,10 @@ export function MailView(props: MailViewProps): JSX.Element {
                 id={thread().id}
                 archived={["archive", "spam", "trash"].includes(box())}
                 trashed={box() === "trash"}
-                onGone={leaveReader}
                 onArchive={() => {
-                  if (box() !== "drafts") void archiveKey(thread()).then(closeReader);
+                  if (box() !== "drafts") void archiveKey(thread());
                 }}
-                onTrash={() => void trash(thread()).then(closeReader)}
+                onTrash={() => void trash(thread())}
               />
               <p class="flex items-center gap-1.5 text-xs text-muted">
                 <KeyPill keys={["escape"]} label={t("Back to list")} />

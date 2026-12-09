@@ -47,7 +47,7 @@ export const THREAD_KEYS = [
   {
     keys: ["#"],
     get title() {
-      return t("Trash");
+      return t("Trash (or ⌫)");
     },
   },
   {
@@ -57,6 +57,33 @@ export const THREAD_KEYS = [
     },
   },
 ];
+
+/** Replies to the thread's last received message, or its last one. */
+export async function replyToThread(id: string, all: boolean): Promise<void> {
+  try {
+    const [messages, accounts] = await Promise.all([
+      commands.mailThread(id),
+      commands.mailAccounts(),
+    ]);
+    const message = [...messages].reverse().find((m) => !m.outgoing) ?? messages.at(-1);
+    const myAddresses = accounts.map((account) => account.email);
+    if (message) setComposing(replyTo(message, all, myAddresses));
+  } catch (failure) {
+    console.error("replying to a mail thread failed", failure);
+    showToast(t("Couldn't read this thread."), "error");
+  }
+}
+
+export async function threadToTask(id: string): Promise<void> {
+  try {
+    const task = await commands.mailToTask(id);
+    notifyDataChanged();
+    openBlock(task.id, true);
+  } catch (failure) {
+    console.error("mail_to_task failed", failure);
+    showToast(t("Couldn't create the task."), "error");
+  }
+}
 
 function ToolbarButton(props: {
   label: string;
@@ -95,7 +122,6 @@ export function MailThread(props: {
     () => ({ id: props.id, version: dataVersion() }),
     ({ id }) => commands.mailThread(id),
   );
-  const [accounts] = createResource(() => commands.mailAccounts());
 
   let opened: string | null = null;
   createEffect(() => {
@@ -108,13 +134,7 @@ export function MailThread(props: {
     }
   });
 
-  const myAddresses = () => (ready(accounts) ?? []).map((account) => account.email);
-  const last = (): MailView | undefined => ready(messages)?.at(-1);
-
-  const reply = (all: boolean) => {
-    const message = [...(ready(messages) ?? [])].reverse().find((m) => !m.outgoing) ?? last();
-    if (message) setComposing(replyTo(message, all, myAddresses()));
-  };
+  const reply = (all: boolean) => void replyToThread(props.id, all);
 
   const archive = async () => {
     if (props.onArchive) {
@@ -169,16 +189,7 @@ export function MailThread(props: {
     }
   };
 
-  const toTask = async () => {
-    try {
-      const task = await commands.mailToTask(props.id);
-      notifyDataChanged();
-      openBlock(task.id, true);
-    } catch (failure) {
-      console.error("mail_to_task failed", failure);
-      showToast(t("Couldn't create the task."), "error");
-    }
-  };
+  const toTask = () => threadToTask(props.id);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isEditable(event.target)) return;
@@ -190,7 +201,7 @@ export function MailThread(props: {
       s: () => void toggleStar(),
       t: () => void toTask(),
       e: () => void archive(),
-      ...(props.trashed ? {} : { "#": () => void trash() }),
+      ...(props.trashed ? {} : { "#": () => void trash(), Backspace: () => void trash() }),
     };
     const handler = run[event.key];
     if (handler) {

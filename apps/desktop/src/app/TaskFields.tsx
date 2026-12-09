@@ -5,6 +5,7 @@ import X from "lucide-solid/icons/x";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Priority, type TaskStatus } from "../bindings";
 import { locale, t } from "../i18n";
+import { menuContent, menuItem } from "../ui/inputs";
 import { notifyDataChanged } from "./blocks";
 import { inMinutes, nextMondayAt, todayAt, tomorrowAt } from "./reminders";
 import { showError } from "./state";
@@ -22,10 +23,6 @@ import {
 
 const fieldButton =
   "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text";
-const menuContent =
-  "z-50 min-w-44 rounded-md border border-border bg-elev-1 p-1 shadow-lg data-[expanded]:animate-pop-in";
-const menuItem =
-  "flex h-7 cursor-default items-center gap-2 rounded px-2 outline-none data-[highlighted]:bg-elev-2";
 
 async function run(action: () => Promise<unknown>, what: string): Promise<void> {
   try {
