@@ -1489,4 +1489,50 @@ mod fake_server_tests {
         sync_account(&store, &account, &secret()).await.unwrap();
         assert!(server.find("Drafts", "d@x").is_empty());
     }
+
+    #[tokio::test]
+    async fn a_star_after_a_uidvalidity_change_reaches_the_right_message() {
+        let server = dovecot().await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        server.deliver("INBOX", &mail("b@x", "ana@x.ch", "Plan"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let budget = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|thread| thread.subject == "Budget")
+            .unwrap()
+            .id;
+
+        server.renumber("INBOX");
+        store.mail().set_thread_starred(budget, true).await.unwrap();
+        server.clear_commands();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(downloads(&server), 0, "found again by Message-ID");
+        let flagged = |id: &str| {
+            let uid = server.find("INBOX", id)[0];
+            server.flags("INBOX", uid).contains(&"\\Flagged".to_owned())
+        };
+        assert!(flagged("<a@x>"));
+        assert!(!flagged("<b@x>"));
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let threads = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap();
+        assert_eq!(threads.len(), 2, "no duplicate");
+        let kept = threads.iter().find(|thread| thread.id == budget).unwrap();
+        assert_eq!(kept.subject, "Budget");
+        let messages = store.mail().thread_messages(budget).await.unwrap();
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].flagged, "the star survives the next reconcile");
+        let plan = threads.iter().find(|thread| thread.id != budget).unwrap();
+        let plan_messages = store.mail().thread_messages(plan.id).await.unwrap();
+        assert!(!plan_messages[0].flagged);
+    }
 }
