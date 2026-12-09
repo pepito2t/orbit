@@ -6,7 +6,7 @@ use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{is_evicted, scan_markdown_files, ScannedFile};
+use orbit_docs::{is_evicted, looks_unavailable, scan_markdown_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -141,11 +141,16 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     };
     let moves = pair_moves(&removed, &added, &cached);
     let moved: HashSet<Uuid> = moves.values().map(|file| file.block_id).collect();
-    let mut deleted = false;
-    for file in removed
+    let gone: Vec<&&VaultFile> = removed
         .iter()
         .filter(|file| !moved.contains(&file.block_id))
-    {
+        .collect();
+    if looks_unavailable(gone.len(), known.len()) {
+        tracing::warn!(gone = gone.len(), path = %vault.path, "vault looks unavailable");
+        return Ok(false);
+    }
+    let mut deleted = false;
+    for file in gone {
         store.blocks().delete(file.block_id).await?;
         deleted = true;
     }
@@ -581,6 +586,18 @@ mod tests {
             store.blocks().get(d).await.unwrap().is_none(),
             "two candidates: not paired"
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn an_emptied_vault_keeps_its_blocks() {
+        let (dir, store, vault) = mounted(&[("A.md", b"a"), ("B.md", b"b")]).await;
+        let a = block_at(&store, &vault, "A.md").await.unwrap();
+        std::fs::remove_file(dir.join("A.md")).unwrap();
+        std::fs::remove_file(dir.join("B.md")).unwrap();
+        assert!(!sync_vault(&store, &vault).await.unwrap());
+        assert!(store.blocks().get(a).await.unwrap().is_some());
+        assert!(block_at(&store, &vault, "B.md").await.is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 
