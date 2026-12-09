@@ -5,7 +5,7 @@
 <h1 align="center">Orbit</h1>
 
 <p align="center">
-  A keyboard-first desktop workspace: mail, calendar, docs, tasks, Git and AI agents in one window, linked by @mentions.
+  A desktop workspace: mail, calendar, docs, tasks, Git and AI agents in one window, linked by @mentions.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
   </picture>
 </p>
 
-Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action has a shortcut.
+Orbit is a local-first desktop app built with Tauri 2, Rust and SolidJS. Your workspace lives in one SQLite file on your machine, and every doc is also a Markdown file in a folder you own (`~/Documents/Orbit` by default); every block (doc, task, mail thread, agent chat, issue, pull request) can mention any other, and every action is a click away, with a shortcut for those who want one.
 
 ## Install
 
@@ -50,9 +50,12 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 
 ## Features
 
-### Keyboard first
+### Shortcuts as a bonus
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
+Every action has a button, a click or a right-click menu; shortcuts show in tooltips and menus for when your hands stay on the keys.
+
+
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -68,7 +71,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 |---|---|
 | `⌘K` | Command palette and block search |
 | `/` | Full-text search (`l` preview, `h` close) |
-| `g n` / `?` | Notifications / shortcut help |
+| `g n` | Notifications |
 | `j` / `k`, `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Next / previous, top / bottom, half page |
 | `Enter` / `⇧Enter` | Open / open in a new split |
 | `c` | Create (a doc or a task, depending on the module) |

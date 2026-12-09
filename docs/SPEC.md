@@ -1,6 +1,6 @@
 # Orbit — Specification
 
-Unified keyboard-first workspace (inspired by macro.com). Code name: Orbit.
+Unified workspace, mouse first with keyboard shortcuts as a bonus (inspired by macro.com; ADR 0034). Code name: Orbit.
 
 ## 1. Context and goal
 
@@ -98,7 +98,7 @@ Visual language: dark by default, nearly monochrome, dense, typographic, in the 
 - Animations ≤ 120 ms, opacity/transform only. Respect `prefers-reduced-motion`.
 - Rich, visual UI, not just text: icons per module and per block type, avatars, statuses and priorities as colored icons, colored tags, calendar events as colored blocks. Every color still goes through the tokens.
 - @mentions render as live inline pills (type icon + title + current metadata, e.g. task status); hover = preview.
-- Every button/menu shows its keyboard shortcut on the right.
+- Every action is reachable with the mouse: a visible button, a click or a right-click menu. Its shortcut shows discreetly, in the tooltip or on the right of a menu item, never as the only way in.
 - All colors go through CSS variables (`--bg`, `--bg-elev-1`, `--bg-elev-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--danger`). No hard-coded colors in components.
 - Accessibility: visible focus, WCAG AA contrast, 100% keyboard navigation.
 
@@ -136,7 +136,6 @@ Visual language: dark by default, nearly monochrome, dense, typographic, in the 
 | Back / forward in the split | Alt+[ / Alt+] |
 | Maximize / close the split | Shift+Esc / Cmd/Ctrl+Esc |
 | Create (contextual) | c |
-| Shortcut help | ? |
 
 The registry handles: scopes (global / module / editor), 2-key sequences with a timeout, automatic disabling when a text field has focus, Cmd on mac / Ctrl elsewhere. Every command is also reachable through the palette.
 
@@ -153,12 +152,12 @@ Work phase by phase. At the end of each phase: green tests, clean clippy, the ap
 - GitHub Actions CI (lint + tests + build on 3 OSes).
 - ✅ Criterion: styled empty window, light/dark toggle, green CI.
 
-### Phase 1 — Keyboard-first shell
+### Phase 1 — Shell
 
 - Sidebar, list + preview layout, complete split system (creation, focus, per-split history, maximize, close, layout persistence).
 - Shortcut registry + Cmd+K palette (fuzzy match, commands + navigation to any block by title).
-- `?` help screen generated from the registry.
-- ✅ Criterion: do everything from the keyboard, without a mouse.
+- Settings › Shortcuts lists every shortcut from the registry and rebinds them.
+- ✅ Criterion: everything works with the mouse, and from the keyboard alone.
 
 ### Phase 2 — Docs + Tasks + @mentions
 
