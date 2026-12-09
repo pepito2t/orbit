@@ -426,7 +426,20 @@ const SHOTS: Shot[] = [
         page.getByRole("region", { name: "Maya Chen" }).getByText("Whiteboard from yesterday"),
       );
     },
-    crops: [{ name: "chat", target: (page) => page.locator("main"), margin: 0 }],
+    // The chat list in the sidebar, the open chat beside it.
+    crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
+  },
+  {
+    name: "telegram-no-sidebar",
+    route: { type: "module", module: "telegram" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
+      await page.getByRole("button", { name: "Hide the sidebar" }).click();
+      await visible(page.getByRole("button", { name: "Show the sidebar" }));
+    },
+    crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
   },
   {
     name: "telegram-sign-in",

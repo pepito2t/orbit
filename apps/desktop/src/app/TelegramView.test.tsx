@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TelegramChat, TelegramMessage } from "../bindings";
+import { setSidebarOpen, sidebarOpen } from "./state";
+import { TelegramSidebar } from "./TelegramSidebar";
 import { TelegramView } from "./TelegramView";
 import { bumpTelegram, setTelegramChat, telegramBadge } from "./telegram";
 
@@ -71,10 +73,18 @@ function mockTelegram(signedIn = true) {
   return calls;
 }
 
+const renderModule = () =>
+  render(() => (
+    <>
+      <TelegramSidebar />
+      <TelegramView paneIndex={0} focused={false} />
+    </>
+  ));
+
 describe("TelegramView", () => {
   it("lists the chats with their last message and unread count", async () => {
     mockTelegram();
-    render(() => <TelegramView paneIndex={0} focused={false} />);
+    renderModule();
     const list = await screen.findByRole("listbox", { name: "Chats" });
     expect(await within(list).findByText("Ana Lima")).toBeTruthy();
     expect(within(list).getByText("See you at 7?")).toBeTruthy();
@@ -85,7 +95,7 @@ describe("TelegramView", () => {
 
   it("opens a chat, marks it read and sends a reply", async () => {
     const calls = mockTelegram();
-    render(() => <TelegramView paneIndex={0} focused={false} />);
+    renderModule();
     fireEvent.click(await screen.findByText("Ana Lima"));
 
     const chat = await screen.findByRole("region", { name: "Ana Lima" });
@@ -101,7 +111,7 @@ describe("TelegramView", () => {
 
   it("loads a chat once and marks it read once, however often the list reloads", async () => {
     const calls = mockTelegram();
-    render(() => <TelegramView paneIndex={0} focused={false} />);
+    renderModule();
     fireEvent.click(await screen.findByText("Ana Lima"));
     await screen.findByText("Hi!");
     for (let round = 0; round < 3; round += 1) {
@@ -113,9 +123,18 @@ describe("TelegramView", () => {
     expect(count("telegram_mark_read")).toBe(1);
   });
 
+  it("shows the sidebar button while the sidebar is hidden", async () => {
+    mockTelegram();
+    setSidebarOpen(false);
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    fireEvent.click(await screen.findByRole("button", { name: "Show the sidebar" }));
+    expect(sidebarOpen()).toBe(true);
+  });
+
   it("offers to connect Telegram when signed out", async () => {
     const calls = mockTelegram(false);
-    render(() => <TelegramView paneIndex={0} focused={false} />);
+    renderModule();
     expect(await screen.findByRole("button", { name: "Connect Telegram" })).toBeTruthy();
     expect(calls.some(([command]) => command === "telegram_chats")).toBe(false);
   });

@@ -164,6 +164,7 @@ fn media_kind(media: Option<Media>) -> Option<MediaKind> {
         Media::Contact(_) => MediaKind::Contact,
         Media::Poll(_) => MediaKind::Poll,
         Media::Geo(_) | Media::Venue(_) | Media::GeoLive(_) => MediaKind::Location,
+        Media::Document(document) if document.raw.voice => MediaKind::Voice,
         Media::Document(document) => match document.mime_type().unwrap_or_default() {
             mime if mime.starts_with("video/") => MediaKind::Video,
             mime if mime.starts_with("audio/") => MediaKind::Audio,
@@ -179,7 +180,7 @@ fn message(raw: &RawMessage) -> Message {
     let mut media = media_kind(raw.media());
     // A service message (a join, a pinned message) has neither text nor media.
     if text.is_empty() && media.is_none() {
-        media = Some(MediaKind::Other);
+        media = Some(MediaKind::Service);
     }
     Message {
         id: raw.id(),

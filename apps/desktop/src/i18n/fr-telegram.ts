@@ -25,6 +25,8 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Couldn't send the message.": "Impossible d'envoyer le message.",
   "Couldn't load the messages.": "Impossible de charger les messages.",
   Photo: "Photo",
+  "Voice message": "Message vocal",
+  "Service message": "Message de service",
   Video: "Vidéo",
   Audio: "Audio",
   Sticker: "Sticker",

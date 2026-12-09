@@ -2210,8 +2210,10 @@ export type TelegramChat_Serialize = {
 };
 
 /**  What a message holds besides its text. The media itself is never downloaded. */
-export type TelegramMedia = "photo" | "video" | "audio" | "sticker" | "file" | "location" | "contact" | "poll" | 
-/**  A service message (someone joined…) or anything else Orbit does not show. */
+export type TelegramMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll" | 
+/**  A service message: someone joined, a message was pinned… */
+"service" | 
+/**  Any other kind of message Orbit does not show. */
 "other";
 
 export type TelegramMessage = TelegramMessage_Serialize | TelegramMessage_Deserialize;

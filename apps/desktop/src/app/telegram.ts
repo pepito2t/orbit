@@ -3,6 +3,7 @@ import { createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { commands, type TelegramMedia, type TelegramMessage } from "../bindings";
 import { t } from "../i18n";
 import type { Badge } from "./badges";
+import { ready } from "./blocks";
 import { navigate } from "./layout";
 import { updateLayout } from "./state";
 
@@ -17,6 +18,8 @@ export const telegramMessagesVersion = messagesVersion;
 export const bumpTelegram = (): void => {
   setVersion((value) => value + 1);
 };
+
+export const at = (seconds: number | null) => new Date((seconds ?? 0) * 1000);
 
 /** The chat open in the Telegram module. */
 export const [telegramChat, setTelegramChat] = createSignal<number | null>(null);
@@ -53,11 +56,13 @@ const MEDIA_LABELS: Record<TelegramMedia, string> = {
   photo: "Photo",
   video: "Video",
   audio: "Audio",
+  voice: "Voice message",
   sticker: "Sticker",
   file: "File",
   location: "Location",
   contact: "Contact",
   poll: "Poll",
+  service: "Service message",
   other: "Message",
 };
 
@@ -71,4 +76,15 @@ export function messagePreview(message: TelegramMessage): string {
   const text = message.text.trim();
   if (text) return text;
   return message.media ? mediaLabel(message.media) : "";
+}
+
+/** The sign-in and the chat list, reloaded when Telegram's events say so. */
+export function useTelegramChats() {
+  const [status] = createResource(version, () => commands.telegramStatus());
+  const signedIn = () => ready(status)?.signed_in === true;
+  const [chats, { refetch }] = createResource(
+    () => signedIn() && version() + 1,
+    () => commands.telegramChats(),
+  );
+  return { status, signedIn, chats, refetch };
 }
