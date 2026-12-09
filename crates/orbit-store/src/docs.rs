@@ -23,34 +23,49 @@ pub struct DocToRender {
     pub updated_at: i64,
 }
 
-type RenderRow = (
-    String,
-    Option<Vec<u8>>,
-    Option<Vec<u8>>,
-    String,
-    bool,
-    Option<String>,
-    Option<String>,
-    i64,
-);
+#[derive(sqlx::FromRow)]
+struct RenderRow {
+    block_id: String,
+    snapshot: Option<Vec<u8>>,
+    base_snapshot: Option<Vec<u8>>,
+    markdown: String,
+    markdown_stale: bool,
+    file_edit: Option<String>,
+    file_frontiers: Option<String>,
+    updated_at: i64,
+}
 
 impl TryFrom<RenderRow> for DocToRender {
     type Error = StoreError;
 
-    fn try_from(
-        (id, snapshot, base_snapshot, markdown, stale, file_edit, file_frontiers, updated_at): RenderRow,
-    ) -> Result<Self, StoreError> {
+    fn try_from(row: RenderRow) -> Result<Self, StoreError> {
         Ok(Self {
-            block_id: parse_uuid(&id)?,
-            snapshot,
-            base_snapshot,
-            markdown,
-            stale,
-            file_edit,
-            file_frontiers,
-            updated_at,
+            block_id: parse_uuid(&row.block_id)?,
+            snapshot: row.snapshot,
+            base_snapshot: row.base_snapshot,
+            markdown: row.markdown,
+            stale: row.markdown_stale,
+            file_edit: row.file_edit,
+            file_frontiers: row.file_frontiers,
+            updated_at: row.updated_at,
         })
     }
+}
+
+/// Saves a doc's body. A Markdown-only save keeps the snapshot it replaces as the history the
+/// app builds the new CRDT on (`base_snapshot`).
+macro_rules! upsert_doc {
+    () => {
+        "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (block_id) DO UPDATE SET
+             base_snapshot = CASE WHEN excluded.snapshot IS NULL
+                 THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
+             snapshot = excluded.snapshot,
+             markdown = excluded.markdown,
+             markdown_stale = 0,
+             updated_at = excluded.updated_at"
+    };
 }
 
 #[derive(Clone)]
@@ -217,18 +232,10 @@ impl SqliteDocs {
         expected: Option<i64>,
     ) -> Result<bool, StoreError> {
         let mut transaction = self.pool.begin().await?;
-        let written = sqlx::query(
-            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (block_id) DO UPDATE SET
-                 base_snapshot = CASE WHEN excluded.snapshot IS NULL
-                     THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
-                 snapshot = excluded.snapshot,
-                 markdown = excluded.markdown,
-                 markdown_stale = 0,
-                 updated_at = excluded.updated_at
-             WHERE doc_contents.updated_at IS ?5",
-        )
+        let written = sqlx::query(concat!(
+            upsert_doc!(),
+            " WHERE doc_contents.updated_at IS ?5"
+        ))
         .bind(content.block_id.to_string())
         .bind(content.snapshot.as_deref())
         .bind(&content.markdown)
@@ -311,26 +318,15 @@ impl DocRepository for SqliteDocs {
     }
 
     async fn save(&self, content: &DocContent, links: &[Link]) -> Result<(), StoreError> {
-        let source = content.block_id.to_string();
         // A transaction borrows a pooled connection; `&mut *transaction` reborrows it per query.
         let mut transaction = self.pool.begin().await?;
-        sqlx::query(
-            "INSERT INTO doc_contents (block_id, snapshot, markdown, updated_at)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT (block_id) DO UPDATE SET
-                 base_snapshot = CASE WHEN excluded.snapshot IS NULL
-                     THEN coalesce(doc_contents.snapshot, doc_contents.base_snapshot) END,
-                 snapshot = excluded.snapshot,
-                 markdown = excluded.markdown,
-                 markdown_stale = 0,
-                 updated_at = excluded.updated_at",
-        )
-        .bind(&source)
-        .bind(content.snapshot.as_deref())
-        .bind(&content.markdown)
-        .bind(to_millis(content.updated_at))
-        .execute(&mut *transaction)
-        .await?;
+        sqlx::query(upsert_doc!())
+            .bind(content.block_id.to_string())
+            .bind(content.snapshot.as_deref())
+            .bind(&content.markdown)
+            .bind(to_millis(content.updated_at))
+            .execute(&mut *transaction)
+            .await?;
         write_links(&mut transaction, content.block_id, links).await?;
         transaction.commit().await?;
         Ok(())
