@@ -554,14 +554,15 @@ export function MailView(props: MailViewProps): JSX.Element {
   };
 
   const [menuThread, setMenuThread] = createSignal<ThreadView | null>(null);
-  /** Right-click on a row: the list already selected it; elsewhere, no menu. */
+  /** Right-click on a row selects it and opens its menu; elsewhere, no menu. */
   const onRowMenu = (event: MouseEvent) => {
-    const onRow = event.target instanceof Element && event.target.closest("[role='option']");
-    const thread = onRow ? current() : undefined;
+    const row = event.target instanceof Element ? event.target.closest("[data-thread-id]") : null;
+    const thread = items().find((entry) => entry.id === row?.getAttribute("data-thread-id"));
     if (!thread) {
       event.preventDefault();
       return;
     }
+    setSelectedId(thread.id);
     setMenuThread(thread);
   };
   /** The menu is gone: keys go back to the reader or the list, unless something took them. */
@@ -673,7 +674,8 @@ export function MailView(props: MailViewProps): JSX.Element {
               renderRow={(thread) => (
                 // biome-ignore lint/a11y: the listbox owns keys; a click reads like Enter does
                 <div
-                  class="w-full min-w-0"
+                  data-thread-id={thread.id}
+                  class="flex w-full min-w-0 items-center self-stretch"
                   onClick={(event) => !event.shiftKey && void read(thread, false)}
                 >
                   <ThreadRow thread={thread} starred={isStarred(thread)} />

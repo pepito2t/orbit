@@ -17,6 +17,6 @@ export const smallButton =
 export const iconButton =
   "flex items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40";
 export const menuContent =
-  "z-50 min-w-44 rounded-md border border-border bg-elev-1 p-1 shadow-lg data-[expanded]:animate-pop-in";
+  "z-50 min-w-44 rounded-md border border-border bg-elev-1 p-1 shadow-lg outline-none data-[expanded]:animate-pop-in";
 export const menuItem =
   "flex h-7 cursor-default items-center gap-2 rounded px-2 outline-none data-[highlighted]:bg-elev-2";

@@ -136,7 +136,15 @@ export function MailSidebar(): JSX.Element {
         sectionOf={(entry) =>
           entry.kind === "mailbox" && entry.all ? t("All accounts") : t("Accounts")
         }
-        renderRow={(entry) => <SidebarRow entry={entry} />}
+        renderRow={(entry) => (
+          // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
+          <div
+            class="w-full min-w-0"
+            onClick={() => entry.kind === "mailbox" && focusPaneElement()}
+          >
+            <SidebarRow entry={entry} />
+          </div>
+        )}
       />
     </div>
   );

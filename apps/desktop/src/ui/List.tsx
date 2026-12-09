@@ -238,7 +238,6 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           if (event.shiftKey) props.onOpen?.(index, true);
         }}
         onDblClick={() => props.onOpen?.(index, false)}
-        onContextMenu={() => select(index)}
         class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/50 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:ring-1 group-focus:data-[selected]:ring-border"
         style={style()}
       >

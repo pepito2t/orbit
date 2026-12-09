@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
 import { formatBinding } from "../keymap/keymap";
 import { initialLayout } from "./layout";
+import { MailSidebar } from "./MailSidebar";
 import { MailView } from "./MailView";
 import { composing, setComposing, setMailPlace } from "./mail";
 import { updateLayout } from "./state";
@@ -74,7 +75,7 @@ interface Call {
 }
 
 /** The Mail view in the focused pane, with two threads; every IPC call is recorded. */
-async function setup() {
+async function setup(options: { sidebar?: boolean } = {}) {
   const calls: Call[] = [];
   mockIPC((command, args) => {
     calls.push({ command, args: args as Record<string, unknown> });
@@ -83,14 +84,17 @@ async function setup() {
     if (command === "mail_threads") return [thread("t1", "Budget Q1"), thread("t2", "Promo")];
     if (command === "mail_thread") return [message((args as { id: string }).id)];
     if (command === "mail_to_task") return { id: "task1" };
-    if (command === "set_sender_category") return null;
+    if (command === "mail_unread_counts") return [];
     return null;
   });
   const user = userEvent.setup();
   render(() => (
-    <section data-pane-index="0" tabIndex={-1}>
-      <MailView paneIndex={0} focused />
-    </section>
+    <>
+      {options.sidebar && <MailSidebar />}
+      <section data-pane-index="0" tabIndex={-1}>
+        <MailView paneIndex={0} focused />
+      </section>
+    </>
   ));
   const list = await screen.findByRole("listbox", { name: "Important" });
   await waitFor(() => expect(list.textContent).toContain("Promo"));
@@ -217,6 +221,16 @@ describe("Mail keys", () => {
     await user.click(within(list).getByText("Promo"));
     await user.keyboard("c");
     expect(composing()).toMatchObject({ subject: "", replyTo: null });
+  });
+
+  it("a mailbox clicked in the sidebar hands the keys to its threads", async () => {
+    const { calls, user } = await setup({ sidebar: true });
+    const mailboxes = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await user.click(within(mailboxes).getByText("Other"));
+    const other = await screen.findByRole("listbox", { name: "Other" });
+    await waitFor(() => expect(document.activeElement).toBe(other));
+    await user.keyboard("{Backspace}");
+    await waitFor(() => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe("t1"));
   });
 
   it("after archiving from the reader, the list keeps the keys", async () => {
