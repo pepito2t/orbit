@@ -53,14 +53,17 @@ pub struct MergeOptionsView {
     pub checking: bool,
     /// Why it cannot merge, in one sentence.
     pub blocked: Option<String>,
+    /// Why the forge may refuse the merge, which stays offered (an admin may bypass it).
+    pub warning: Option<String>,
 }
 
 impl From<MergeOptions> for MergeOptionsView {
     fn from(options: MergeOptions) -> Self {
-        let (checking, blocked) = match options.readiness {
-            Readiness::Ready => (false, None),
-            Readiness::Checking => (true, None),
-            Readiness::Blocked(reason) => (false, Some(reason)),
+        let (checking, blocked, warning) = match options.readiness {
+            Readiness::Ready => (false, None, None),
+            Readiness::Checking => (true, None, None),
+            Readiness::Blocked(reason) => (false, Some(reason), None),
+            Readiness::MayRefuse(reason) => (false, None, Some(reason)),
         };
         MergeOptionsView {
             methods: options.methods.into_iter().map(Into::into).collect(),
@@ -68,6 +71,7 @@ impl From<MergeOptions> for MergeOptionsView {
             delete_branch: options.delete_branch,
             checking,
             blocked,
+            warning,
         }
     }
 }

@@ -153,7 +153,7 @@ async fn github_merges_the_head_read_with_the_method_then_deletes_the_branch() {
 }
 
 #[tokio::test]
-async fn github_says_why_a_merge_is_not_possible() {
+async fn github_says_why_a_merge_may_be_refused_and_keeps_its_refusal() {
     let blocked = Mood {
         blocked: true,
         ..Mood::default()
@@ -161,7 +161,7 @@ async fn github_says_why_a_merge_is_not_possible() {
     let github = github_at(&Seen::default(), blocked).await;
     let options = github.merge_options("orbit/app", 7).await.unwrap();
     assert!(
-        matches!(options.readiness, Readiness::Blocked(reason) if reason.contains("branch protection"))
+        matches!(options.readiness, Readiness::MayRefuse(reason) if reason.contains("Branch protection"))
     );
     assert!(matches!(
         github.merge("orbit/app", 7, MergeMethod::Squash, "h1", true).await,
