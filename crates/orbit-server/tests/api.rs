@@ -250,6 +250,20 @@ async fn refresh_tokens_rotate_and_a_reused_one_ends_the_session() {
 
 #[tokio::test]
 #[ignore = "needs Postgres"]
+async fn sign_in_requests_stay_small() {
+    let (server, _, _) = start().await;
+    let (status, _) = server
+        .post(
+            "/auth/github",
+            None,
+            json!({ "access_token": "x".repeat(9 * 1024) }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
 async fn fields_merge_docs_refuse_stale_pushes_and_users_never_see_each_other() {
     let (server, alice, bob) = start().await;
     let alice = server.sign_in(&alice).await["access_token"]
