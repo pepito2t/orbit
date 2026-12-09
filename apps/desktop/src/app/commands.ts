@@ -24,8 +24,6 @@ import {
   layout,
   openBlock,
   setCreateKind,
-  setExOpen,
-  setNotificationsOpen,
   setPaletteOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -98,14 +96,6 @@ export function appCommands(): Command[] {
       run: () => setPaletteOpen((open) => !open),
     },
     {
-      id: "command.line",
-      title: "Command line (vim)",
-      group: "General",
-      keys: [":"],
-      hideInPalette: true,
-      run: () => setExOpen(true),
-    },
-    {
       id: "list.top",
       title: "First item in the list",
       group: "Navigation",
@@ -126,13 +116,6 @@ export function appCommands(): Command[] {
       // Fields and the editor keep their own undo.
       when: () => !isEditable(document.activeElement) && !isOverlayOpen(),
       run: () => void undoLast(),
-    },
-    {
-      id: "notifications.open",
-      title: "Notifications",
-      group: "General",
-      keys: ["g n"],
-      run: () => setNotificationsOpen(true),
     },
     {
       id: "agent.panel",

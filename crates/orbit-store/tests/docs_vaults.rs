@@ -252,7 +252,7 @@ async fn home_feed_shows_open_work_with_unread_state() {
 }
 
 #[tokio::test]
-async fn notifications_are_created_once_and_marked_read() {
+async fn notifications_are_created_once_until_resolved() {
     let store = Store::in_memory().await.unwrap();
     let task = block(&store, BlockKind::Task, "Ship").await;
     let notifications = store.notifications();
@@ -270,43 +270,11 @@ async fn notifications_are_created_once_and_marked_read() {
         .create_once(NewNotification {
             block_id: None,
             dedupe_key: "other",
-            data: Some(r#"{"url":"https://x"}"#),
             ..due
         })
         .await
-        .unwrap()
         .unwrap();
-    assert_eq!(
-        notifications
-            .get(other)
-            .await
-            .unwrap()
-            .unwrap()
-            .data
-            .as_deref(),
-        Some(r#"{"url":"https://x"}"#)
-    );
-    assert_eq!(notifications.unread_count().await.unwrap(), 2);
-
-    let recent = notifications.recent(10).await.unwrap();
-    notifications.mark_read(Some(recent[0].id)).await.unwrap();
-    assert_eq!(notifications.unread_count().await.unwrap(), 1);
-    notifications.mark_read(None).await.unwrap();
-    assert_eq!(notifications.unread_count().await.unwrap(), 0);
-
-    let now = orbit_core::OffsetDateTime::now_utc();
-    notifications
-        .snooze(other, now + time::Duration::minutes(5))
-        .await
-        .unwrap();
-    assert_eq!(notifications.recent(10).await.unwrap().len(), 1);
-    assert!(notifications.wake_snoozed(now).await.unwrap().is_empty());
-    let woken = notifications
-        .wake_snoozed(now + time::Duration::minutes(6))
-        .await
-        .unwrap();
-    assert_eq!(woken.len(), 1);
-    assert_eq!(notifications.unread_count().await.unwrap(), 1);
+    assert!(other.is_some());
 
     assert!(notifications.resolve("other").await.unwrap());
     assert!(notifications

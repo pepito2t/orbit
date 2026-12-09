@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createResource, createSignal, onCleanup, onMount } from "solid-js";
 import { type BadgeCounts, type BadgeStyle, commands } from "../bindings";
 import { agentVersion, panelOpen } from "./agents";
 import { dataVersion, ready } from "./blocks";
@@ -61,11 +61,9 @@ const isBadged = (module: ModuleId | undefined): module is BadgedModule =>
 
 export interface RailBadges {
   badge: (module: ModuleId) => Badge | null;
-  unread: () => number;
-  bellDot: () => boolean;
 }
 
-/** Badge counts for the rail, refreshed on changes and every minute; also the Dock and tray. */
+/** Badge counts for the rail, refreshed on changes and every minute. */
 export function useRailBadges(activeModule: () => ModuleId | undefined): RailBadges {
   const [tick, setTick] = createSignal(0);
   onMount(() => {
@@ -77,10 +75,6 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
     () => commands.badgeCounts(localDay(new Date())),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());
-  const bellStyle = () => {
-    const styles = ready(settings)?.badges;
-    return styles?.bell ?? "number";
-  };
   const [seen, setSeen] = createSignal<Partial<Record<BadgedModule, number>>>({});
 
   createEffect(() => {
@@ -97,15 +91,6 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
     });
   });
 
-  createEffect(
-    on([() => ready(counts)?.unread, () => ready(settings)], ([unread, current]) => {
-      if (unread === undefined || !current) return;
-      commands
-        .setAppBadge(current.dock_badge ? unread : null, current.tray_dot && unread > 0)
-        .catch((error: unknown) => console.warn("cannot set the app badge", error));
-    }),
-  );
-
   return {
     badge: (module) => {
       const current = ready(counts);
@@ -115,7 +100,5 @@ export function useRailBadges(activeModule: () => ModuleId | undefined): RailBad
       const style = styles?.[STYLE_KEYS[module]] ?? "number";
       return visibleBadge(waiting(current, module), seen()[module] ?? 0, viewing, style);
     },
-    unread: () => (bellStyle() === "none" ? 0 : (ready(counts)?.unread ?? 0)),
-    bellDot: () => bellStyle() === "dot",
   };
 }

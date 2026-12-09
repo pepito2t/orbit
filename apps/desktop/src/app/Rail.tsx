@@ -10,7 +10,6 @@ import { type Badge, useRailBadges } from "./badges";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { isNotes, RAIL_MODULES } from "./modules";
-import { NotificationBell } from "./Notifications";
 import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
 
 interface RailButtonProps {
@@ -103,7 +102,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         <RailButton title="Light / dark theme" onClick={toggleTheme}>
           {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
         </RailButton>
-        <NotificationBell unread={badges.unread()} dot={badges.bellDot()} />
         <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>

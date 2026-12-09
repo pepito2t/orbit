@@ -11,11 +11,11 @@ pub(crate) const SETTINGS_KEY: &str = "notifications";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum Delivery {
-    /// In the center and as a system notification.
+    /// A system banner, or a toast when Orbit is in front.
     #[default]
     System,
-    /// Only in Orbit's notification center.
-    InApp,
+    /// "in_app" is what the removed notification center stored.
+    #[serde(alias = "in_app")]
     Muted,
 }
 
@@ -127,8 +127,7 @@ impl NotificationKind {
 
     fn default_rule(self) -> KindRule {
         let delivery = match self {
-            K::MailOther => Delivery::Muted,
-            K::CalendarRsvp | K::ForgeMerged => Delivery::InApp,
+            K::MailOther | K::CalendarRsvp | K::ForgeMerged => Delivery::Muted,
             _ => Delivery::System,
         };
         // Sound for what needs the user now.
@@ -166,7 +165,6 @@ pub struct BadgeStyles {
     pub tasks: BadgeStyle,
     pub forges: BadgeStyle,
     pub agent: BadgeStyle,
-    pub bell: BadgeStyle,
 }
 
 /// No system banners during these hours, except what the user lets through.
@@ -225,7 +223,7 @@ impl QuietHours {
 pub struct NotificationSettings {
     /// One per kind, in `NotificationKind::ALL` order.
     pub rules: Vec<KindRule>,
-    /// No system notifications at all; the center still collects them.
+    /// No banners or toasts at all.
     pub do_not_disturb: bool,
     /// Mail accounts whose mail never notifies.
     pub muted_accounts: Vec<Uuid>,
@@ -234,10 +232,6 @@ pub struct NotificationSettings {
     /// Addresses whose mail never notifies.
     pub muted_senders: Vec<String>,
     pub badges: BadgeStyles,
-    /// The unread count on the Dock icon (macOS, Linux).
-    pub dock_badge: bool,
-    /// A dot on the menu bar icon while something is unread.
-    pub tray_dot: bool,
     /// The local hour of the morning summary of tasks due today.
     pub summary_hour: u8,
     pub quiet_hours: QuietHours,
@@ -257,8 +251,6 @@ impl Default for NotificationSettings {
                 agent: BadgeStyle::Dot,
                 ..BadgeStyles::default()
             },
-            dock_badge: false,
-            tray_dot: false,
             summary_hour: 9,
             quiet_hours: QuietHours::default(),
         }
@@ -347,8 +339,8 @@ mod tests {
         let settings = NotificationSettings::default();
         assert_eq!(settings.rules.len(), NotificationKind::ALL.len());
         assert_eq!(settings.rule(K::MailOther).delivery, Delivery::Muted);
-        assert_eq!(settings.rule(K::ForgeMerged).delivery, Delivery::InApp);
-        assert_eq!(settings.rule(K::CalendarRsvp).delivery, Delivery::InApp);
+        assert_eq!(settings.rule(K::ForgeMerged).delivery, Delivery::Muted);
+        assert_eq!(settings.rule(K::CalendarRsvp).delivery, Delivery::Muted);
         assert_eq!(settings.rule(K::AgentConfirm).delivery, Delivery::System);
         assert_eq!(K::ForgeCiFailed.app(), "forge");
         for kind in NotificationKind::ALL {
@@ -393,7 +385,7 @@ mod tests {
         });
         let settings = NotificationSettings::from_stored(old);
         assert!(settings.do_not_disturb);
-        assert_eq!(settings.rule(K::TaskOverdue).delivery, Delivery::InApp);
+        assert_eq!(settings.rule(K::TaskOverdue).delivery, Delivery::Muted);
         assert_eq!(settings.rule(K::MailDirect).delivery, Delivery::Muted);
         assert_eq!(settings.rule(K::MailOther).delivery, Delivery::Muted);
         assert_eq!(
@@ -408,13 +400,15 @@ mod tests {
         let stored = serde_json::json!({
             "rules": [
                 { "kind": "mail.direct", "delivery": "in_app", "sound": true },
+                { "kind": "mail.vip", "delivery": "carrier_pigeon", "sound": true },
                 { "kind": "fax.received", "delivery": "system", "sound": true }
             ],
             "vip": ["Camille@X.ch"]
         });
         let settings = NotificationSettings::from_stored(stored);
         assert_eq!(settings.rules.len(), NotificationKind::ALL.len());
-        assert_eq!(settings.rule(K::MailDirect).delivery, Delivery::InApp);
+        assert_eq!(settings.rule(K::MailDirect).delivery, Delivery::Muted);
+        assert_eq!(settings.rule(K::MailVip).delivery, Delivery::System);
         assert!(settings.rule(K::MailDirect).sound);
         assert_eq!(settings.rule(K::TaskDue).delivery, Delivery::System);
         assert_eq!(settings.vip, ["Camille@X.ch"]);

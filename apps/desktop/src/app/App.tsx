@@ -17,7 +17,6 @@ import {
   Switch,
 } from "solid-js";
 import { commands as ipc } from "../bindings";
-import { CommandLine } from "../command/CommandLine";
 import { Palette } from "../command/Palette";
 import { locale, t } from "../i18n";
 import { createKeymap, isOverlayOpen } from "../keymap/keymap";
@@ -47,7 +46,7 @@ import { EventDialog } from "./EventDialog";
 import { openGitAt } from "./git";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
-import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
+import { useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
 import { renderPendingDocs } from "./renderer";
@@ -282,8 +281,6 @@ export function App(): JSX.Element {
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
       <SettingsDialog commands={commands()} />
-      <NotificationsDialog />
-      <CommandLine />
       <CreateDialog />
       <MailCompose />
       <EventDialog />

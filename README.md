@@ -173,12 +173,12 @@ Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner, stay in Orbit's notification center, or be muted, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join, Done or Snooze. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-dark.webp">
-    <img alt="The notification center: an event reminder, a mail, a task due today, a review request and an agent answer" width="560" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-notifications-dialog-dark.webp">
+    <img alt="Settings › Notifications: a banner or off for each kind, quiet hours and badges" width="560" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-notifications-dialog-light.webp">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">

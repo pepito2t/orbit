@@ -1,10 +1,10 @@
-//! The counts behind the rail badges, the Dock badge and the menu bar dot.
+//! The counts behind the rail badges.
 
 use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, TaskStatus};
 use orbit_store::{workspace, Store};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::agent::AgentState;
 use crate::code::CodeState;
@@ -28,8 +28,6 @@ pub struct BadgeCounts {
     pub forges: u32,
     /// An agent (chat or coding session) waits for a confirmation.
     pub agent_waiting: bool,
-    /// Unread notifications in the center.
-    pub unread: u32,
 }
 
 fn millis(at: OffsetDateTime) -> i64 {
@@ -94,27 +92,5 @@ pub async fn badge_counts(
         tasks_today,
         forges: forge_count(&store).await?,
         agent_waiting: agent.waiting() || code.waiting(),
-        unread: store.notifications().unread_count().await?,
     })
-}
-
-/// The Dock badge (macOS, Linux; Windows has none) and the menu bar dot.
-#[tauri::command]
-#[specta::specta]
-pub async fn set_app_badge(
-    app: AppHandle,
-    count: Option<u32>,
-    dot: bool,
-) -> Result<(), CommandError> {
-    #[cfg(not(target_os = "windows"))]
-    if let Some(window) = tauri::Manager::get_window(&app, "main") {
-        let badge = count.filter(|count| *count > 0).map(i64::from);
-        if let Err(error) = window.set_badge_count(badge) {
-            tracing::warn!(%error, "cannot set the Dock badge");
-        }
-    }
-    #[cfg(target_os = "windows")]
-    let _ = count;
-    crate::tray::set_dot(&app, dot);
-    Ok(())
 }

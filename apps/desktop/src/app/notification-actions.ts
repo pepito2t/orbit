@@ -16,8 +16,6 @@ import {
 } from "./state";
 import { installUpdate } from "./updates";
 
-const SNOOZE_MINUTES = 5;
-
 /** Opens the agent panel on the chat or coding session a notification is about. */
 export function openAgent(data: NoticeData): void {
   if (data.chat) {
@@ -73,14 +71,9 @@ async function muteSender(sender: string): Promise<void> {
   });
 }
 
-/** What a notification offers besides opening it, in the center and in its toast. */
+/** What a notification's toast offers besides opening it. */
 export function notificationActions(notification: NotificationView): ToastAction[] {
-  // Acting on a notification also reads it.
-  const run = (work: () => Promise<unknown>, failure: string) =>
-    runAction(async () => {
-      await work();
-      await commands.markNotificationsRead(notification.id);
-    }, failure);
+  const run = runAction;
   const block = notification.block_id;
   const { url, sender, event } = notification.data;
   const app = notification.kind.split(".")[0];
@@ -113,14 +106,6 @@ export function notificationActions(notification: NotificationView): ToastAction
   });
   if (notification.kind === "calendar.reminder") {
     if (url) actions.push(join(url));
-    actions.push({
-      label: t("Snooze 5 min"),
-      run: () =>
-        void run(
-          () => commands.snoozeNotification(notification.id, SNOOZE_MINUTES),
-          t("Couldn't snooze."),
-        ),
-    });
   } else if (app === "calendar" && url) {
     actions.push(join(url));
   }

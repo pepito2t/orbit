@@ -123,12 +123,6 @@ export const commands = {
 	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
 	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
 	sendTestNotification: (options?: InvokeOptions) => __TAURI_INVOKE<null>("send_test_notification", undefined, options),
-	listNotifications: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationView_Serialize[]>("list_notifications", undefined, options),
-	unreadNotificationCount: (options?: InvokeOptions) => __TAURI_INVOKE<number>("unread_notification_count", undefined, options),
-	/**  Marks one notification read, or all of them without an id. */
-	markNotificationsRead: (id: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_notifications_read", { id }, options),
-	/**  Hides a notification and delivers it again in `minutes`. */
-	snoozeNotification: (id: string, minutes: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_notification", { id, minutes }, options),
 	/**  The window's UTC offset and zone, kept for the workers (and the next launch, before the window). */
 	setUtcOffset: (minutes: number, timeZone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_utc_offset", { minutes, timeZone }, options),
 	/**  The morning summary: the tasks due today, in one notification per day. */
@@ -137,8 +131,6 @@ export const commands = {
 	notifyTaskReminder: (id: string, at: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_reminder", { id, at }, options),
 	postNotification: (notice: PostedNotice_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("post_notification", { notice }, options),
 	badgeCounts: (today: string, options?: InvokeOptions) => __TAURI_INVOKE<BadgeCounts>("badge_counts", { today }, options),
-	/**  The Dock badge (macOS, Linux; Windows has none) and the menu bar dot. */
-	setAppBadge: (count: number | null, dot: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_badge", { count, dot }, options),
 	mailAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize[]>("mail_accounts", undefined, options),
 	/**  Checks IMAP and SMTP with these settings before saving anything. */
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
@@ -434,8 +426,6 @@ export type BadgeCounts = {
 	forges: number,
 	/**  An agent (chat or coding session) waits for a confirmation. */
 	agent_waiting: boolean,
-	/**  Unread notifications in the center. */
-	unread: number,
 };
 
 export type BadgeStyle = "number" | "dot" | "none";
@@ -450,7 +440,6 @@ export type BadgeStyles_Deserialize = {
 	tasks?: BadgeStyle,
 	forges?: BadgeStyle,
 	agent?: BadgeStyle,
-	bell?: BadgeStyle,
 };
 
 /**  How each rail icon shows what waits there. */
@@ -460,7 +449,6 @@ export type BadgeStyles_Serialize = {
 	tasks: BadgeStyle,
 	forges: BadgeStyle,
 	agent: BadgeStyle,
-	bell: BadgeStyle,
 };
 
 export type BlameLineView = {
@@ -784,11 +772,21 @@ export type Contributor_Serialize = {
 	profile_url: string,
 };
 
-export type Delivery = 
-/**  In the center and as a system notification. */
+export type Delivery = Delivery_Serialize | Delivery_Deserialize;
+
+export type Delivery_Deserialize = 
+/**  A system banner, or a toast when Orbit is in front. */
 "system" | 
-/**  Only in Orbit's notification center. */
-"in_app" | "muted";
+/**  "in_app" is what the removed notification center stored. */
+"muted" | 
+/**  "in_app" is what the removed notification center stored. */
+"in_app";
+
+export type Delivery_Serialize = 
+/**  A system banner, or a toast when Orbit is in front. */
+"system" | 
+/**  "in_app" is what the removed notification center stored. */
+"muted";
 
 export type DeviceCodeView = {
 	user_code: string,
@@ -1370,9 +1368,17 @@ export type Item_Serialize =
 /**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
 { type: "error"; text: string; detail: string | null };
 
-export type KindRule = {
+export type KindRule = KindRule_Serialize | KindRule_Deserialize;
+
+export type KindRule_Deserialize = {
 	kind: NotificationKind,
-	delivery: Delivery,
+	delivery: Delivery_Deserialize,
+	sound: boolean,
+};
+
+export type KindRule_Serialize = {
+	kind: NotificationKind,
+	delivery: Delivery_Serialize,
 	sound: boolean,
 };
 
@@ -1706,8 +1712,8 @@ export type NotificationSettings = NotificationSettings_Serialize | Notification
 
 export type NotificationSettings_Deserialize = {
 	/**  One per kind, in `NotificationKind::ALL` order. */
-	rules?: KindRule[],
-	/**  No system notifications at all; the center still collects them. */
+	rules?: KindRule_Deserialize[],
+	/**  No banners or toasts at all. */
 	do_not_disturb?: boolean,
 	/**  Mail accounts whose mail never notifies. */
 	muted_accounts?: string[],
@@ -1716,10 +1722,6 @@ export type NotificationSettings_Deserialize = {
 	/**  Addresses whose mail never notifies. */
 	muted_senders?: string[],
 	badges?: BadgeStyles_Deserialize,
-	/**  The unread count on the Dock icon (macOS, Linux). */
-	dock_badge?: boolean,
-	/**  A dot on the menu bar icon while something is unread. */
-	tray_dot?: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour?: number,
 	quiet_hours?: QuietHours_Deserialize,
@@ -1727,8 +1729,8 @@ export type NotificationSettings_Deserialize = {
 
 export type NotificationSettings_Serialize = {
 	/**  One per kind, in `NotificationKind::ALL` order. */
-	rules: KindRule[],
-	/**  No system notifications at all; the center still collects them. */
+	rules: KindRule_Serialize[],
+	/**  No banners or toasts at all. */
 	do_not_disturb: boolean,
 	/**  Mail accounts whose mail never notifies. */
 	muted_accounts: string[],
@@ -1737,10 +1739,6 @@ export type NotificationSettings_Serialize = {
 	/**  Addresses whose mail never notifies. */
 	muted_senders: string[],
 	badges: BadgeStyles_Serialize,
-	/**  The unread count on the Dock icon (macOS, Linux). */
-	dock_badge: boolean,
-	/**  A dot on the menu bar icon while something is unread. */
-	tray_dot: boolean,
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour: number,
 	quiet_hours: QuietHours_Serialize,
@@ -1749,27 +1747,21 @@ export type NotificationSettings_Serialize = {
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
 
 export type NotificationView_Deserialize = {
-	id: string,
-	/**  A `NotificationKind` code; older notifications may carry another text. */
+	/**  A `NotificationKind` code. */
 	kind: string,
 	block_id?: string | null,
 	title: string,
 	body: string,
 	data: NoticeData_Deserialize,
-	created_at: string,
-	unread: boolean,
 };
 
 export type NotificationView_Serialize = {
-	id: string,
-	/**  A `NotificationKind` code; older notifications may carry another text. */
+	/**  A `NotificationKind` code. */
 	kind: string,
 	block_id: string | null,
 	title: string,
 	body: string,
 	data: NoticeData_Serialize,
-	created_at: string,
-	unread: boolean,
 };
 
 /**  What the window learns about new notifications. */
@@ -1777,19 +1769,13 @@ export type NotificationsEvent = NotificationsEvent_Serialize | NotificationsEve
 
 /**  What the window learns about new notifications. */
 export type NotificationsEvent_Deserialize = {
-	/**
-	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
-	 *  when Orbit is in front.
-	 */
+	/**  The new notifications, to show as toasts when Orbit is in front. */
 	shown: NotificationView_Deserialize[],
 };
 
 /**  What the window learns about new notifications. */
 export type NotificationsEvent_Serialize = {
-	/**
-	 *  The new notifications that go beyond the center (delivery "system"), to show as toasts
-	 *  when Orbit is in front.
-	 */
+	/**  The new notifications, to show as toasts when Orbit is in front. */
 	shown: NotificationView_Serialize[],
 };
 
