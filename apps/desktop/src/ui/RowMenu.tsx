@@ -33,11 +33,11 @@ export function RowMenu(props: {
     }
     setGroups(next);
   };
-  // The list keeps the keys after the menu, unless an action moved the focus elsewhere.
+  // The list (or the week grid) keeps the keys after the menu, unless an action moved the focus.
   const afterMenu = (event: Event) => {
     event.preventDefault();
     if (document.activeElement !== null && document.activeElement !== document.body) return;
-    trigger?.querySelector<HTMLElement>("[role='listbox']")?.focus();
+    trigger?.querySelector<HTMLElement>("[tabindex='0']")?.focus();
   };
 
   return (
@@ -46,7 +46,12 @@ export function RowMenu(props: {
         {props.children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content class={menuContent} onCloseAutoFocus={afterMenu}>
+        {/* Keys typed in the portalled menu still bubble to the view's handlers through Solid's tree. */}
+        <ContextMenu.Content
+          class={menuContent}
+          onCloseAutoFocus={afterMenu}
+          onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+        >
           <For each={groups()}>
             {(group, index) => (
               <>
