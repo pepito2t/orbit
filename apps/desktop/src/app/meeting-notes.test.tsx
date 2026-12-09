@@ -86,7 +86,7 @@ describe("meeting note template", () => {
         start_date: "2026-12-10",
       }),
     );
-    expect(draft.title).toBe("(untitled) — 2026-12-10");
+    expect(draft.title).toBe("Busy — 2026-12-10");
     expect(draft.markdown.split("\n")[0]).toBe("- When: 2026-12-10 · All day");
     expect(draft.markdown).not.toContain("Attendees");
     expect(draft.markdown).not.toContain("Call");

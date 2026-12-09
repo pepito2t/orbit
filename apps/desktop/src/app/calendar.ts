@@ -34,6 +34,9 @@ export const EVENT_COLORS: Record<string, { name: string; hex: string }> = {
   "11": { name: "Tomato", hex: "#d50000" },
 };
 
+/** Google sends no title for an event shared as free/busy only: the usual untitled event. */
+export const eventTitle = (event: EventView): string => event.title.trim() || t("Busy");
+
 /** An event's own color, else its calendar's. */
 export function eventColor(event: EventView): string {
   return (event.color_id && EVENT_COLORS[event.color_id]?.hex) || event.color || "var(--accent)";

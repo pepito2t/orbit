@@ -1,11 +1,14 @@
 // Builds the demo app (screenshots/index.html, mocked IPC), shoots every README view in light and
 // dark, frames each shot and writes WebP for the README plus a few PNGs for the portfolio.
 // Usage: pnpm screenshots [output dir]   (or ORBIT_SCREENS_DIR; default /tmp/orbit-screens)
+// ORBIT_SCREENS_ONLY=home,home-drag shoots just those; ORBIT_SCREENS_BROWSER=webkit shoots in
+// WebKit, the engine of the macOS app.
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium, type Locator, type Page } from "playwright";
+import { type Browser, chromium, type Locator, type Page, webkit } from "playwright";
 import { build, preview } from "vite";
+import { COLUMNS, GAP, ROW_HEIGHT } from "../src/app/home-layout.ts";
 
 type Theme = "light" | "dark";
 interface Rect {
@@ -38,6 +41,8 @@ interface Shot {
   crops?: Crop[];
   /** Also exported as a 1600px PNG (light only) for the portfolio. */
   portfolio?: string;
+  /** A check rather than a README picture: shot only when named in ORBIT_SCREENS_ONLY. */
+  onDemand?: boolean;
 }
 
 const VIEWPORT = { width: 1440, height: 900 };
@@ -78,6 +83,43 @@ const openSettings = async (page: Page, section: string) => {
   await page.getByRole("tab", { name: section }).click();
 };
 
+const homeCard = (page: Page, id: string) => page.locator(`[data-home-card="${id}"]`);
+const homeReady = (page: Page) =>
+  visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
+/** Presses on `handle` and moves the mouse in small steps, as a hand would; releases unless told. */
+async function dragBy(page: Page, handle: Locator, dx: number, dy: number, release = true) {
+  const box = await handle.boundingBox();
+  if (!box) throw new Error("nothing to drag");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 16 });
+  if (release) await page.mouse.up();
+}
+/** One grid column and one row, gap included, in CSS pixels. */
+async function gridPitch(page: Page): Promise<{ column: number; row: number }> {
+  const box = await page.locator("[data-home-grid]").boundingBox();
+  if (!box) throw new Error("no Home grid");
+  return { column: (box.width + GAP) / COLUMNS, row: ROW_HEIGHT + GAP };
+}
+/** Fails the shot unless the card sits in `cells` ("x,y,w,h" on the grid). */
+async function expectCells(page: Page, id: string, cells: string) {
+  const actual = await homeCard(page, id).getAttribute("data-cells");
+  if (actual !== cells) throw new Error(`${id} is at ${actual}, expected ${cells}`);
+}
+/** A pointer drag must neither select text nor start the browser's own drag and drop. */
+async function watchForNativeDrag(page: Page) {
+  await page.evaluate(() => {
+    document.addEventListener("dragstart", () => document.body.setAttribute("data-dragstart", ""));
+  });
+}
+async function expectCleanDrag(page: Page) {
+  const selection = await page.evaluate(() => String(getSelection()));
+  if (selection) throw new Error(`the drag selected "${selection}"`);
+  if (await page.locator("body[data-dragstart]").count()) throw new Error("a native drag started");
+}
+
 // What the system blur would show through a glass window: a soft, out-of-focus wallpaper.
 const BLURRED_WALLPAPER = `html[data-glass] {
   background:
@@ -99,7 +141,7 @@ const SHOTS: Shot[] = [
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
-    // Home in a narrow pane: the cards reflow to the columns the pane has room for.
+    // Home in a narrow pane: the cards stack in one column, in reading order.
     name: "home-narrow",
     route: { type: "module", module: "home" },
     split: { type: "module", module: "tasks" },
@@ -115,6 +157,45 @@ const SHOTS: Shot[] = [
         margin: 0,
       },
     ],
+  },
+  {
+    // Mid-drag: the card follows the pointer, its landing cells are outlined, the others make room.
+    name: "home-drag",
+    route: { type: "module", module: "home" },
+    onDemand: true,
+    full: false,
+    prepare: async (page) => {
+      await homeReady(page);
+      const { row } = await gridPitch(page);
+      await dragBy(page, homeCard(page, "drive").locator("header"), 40, -9 * row, false);
+      await visible(page.locator("[data-home-placeholder]"));
+    },
+    crops: [{ name: "grid", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
+    // Activity made narrower by its corner, then Drive dropped into the room that left under Tasks.
+    name: "home-resize",
+    route: { type: "module", module: "home" },
+    onDemand: true,
+    full: false,
+    prepare: async (page) => {
+      await homeReady(page);
+      await watchForNativeDrag(page);
+      const { column, row } = await gridPitch(page);
+      const scroller = page.locator("[data-home-grid]").locator("xpath=../../..");
+      // Activity's corner sits below the fold.
+      await scroller.evaluate((element) => element.scrollTo(0, 320));
+      const corner = homeCard(page, "activity").locator("[data-resize-handle]");
+      await dragBy(page, corner, -2 * column, 0);
+      await expectCells(page, "activity", "2,4,2,9");
+      await dragBy(page, homeCard(page, "drive").locator("header"), 4 * column, -5 * row);
+      await expectCells(page, "drive", "4,4,2,4");
+      await expectCleanDrag(page);
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await scroller.evaluate((element) => element.scrollTo(0, 0));
+      await page.mouse.move(0, 0);
+    },
+    crops: [{ name: "grid", target: (page) => page.locator("main"), margin: 0 }],
   },
   {
     name: "doc",
@@ -658,16 +739,20 @@ async function main(): Promise<void> {
   await mkdir(readmeDir, { recursive: true });
   await mkdir(portfolioDir, { recursive: true });
 
+  // The framing stays in Chromium, which encodes WebP.
   const browser = await chromium.launch();
+  const shooter = process.env.ORBIT_SCREENS_BROWSER === "webkit" ? await webkit.launch() : browser;
   try {
     const framer = await browser.newPage();
-    for (const shot of SHOTS.filter((entry) => !only || only.includes(entry.name))) {
+    const wanted = (shot: Shot) => (only ? only.includes(shot.name) : !shot.onDemand);
+    for (const shot of SHOTS.filter(wanted)) {
       for (const theme of ["light", "dark"] as const) {
         console.log(`${shot.name} (${theme})`);
-        await shoot(browser, url, shot, theme, framer);
+        await shoot(shooter, url, shot, theme, framer);
       }
     }
   } finally {
+    if (shooter !== browser) await shooter.close();
     await browser.close();
     await new Promise<void>((resolve) => server.httpServer.close(() => resolve()));
   }

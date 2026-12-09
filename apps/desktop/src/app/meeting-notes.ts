@@ -1,7 +1,7 @@
 import { commands, type EventView } from "../bindings";
 import { t } from "../i18n";
 import { notifyDataChanged } from "./blocks";
-import { eventDay, timeRange } from "./calendar";
+import { eventDay, eventTitle, timeRange } from "./calendar";
 import { showBeside } from "./layout";
 import { updateLayout } from "./state";
 
@@ -26,7 +26,7 @@ export function meetingNoteDraft(event: EventView): MeetingNoteDraft {
     ...(event.meet ? [`- ${t("Call")}: <${event.meet}>`] : []),
   ];
   return {
-    title: `${event.title.trim() || t("(untitled)")} — ${day}`,
+    title: `${eventTitle(event)} — ${day}`,
     markdown: [...header, "", `## ${t("Notes")}`, "", `## ${t("Action items")}`, "", "- [ ] "].join(
       "\n",
     ),

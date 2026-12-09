@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize, TaskStatus } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
@@ -62,6 +63,37 @@ describe("HomeView", () => {
       expect(screen.getByRole("listbox", { name: "Home" }).textContent).toContain("Livrer"),
     );
     expect(calls).toEqual(["done", "in_progress"]);
+  });
+
+  it("archives from a row's right-click menu", async () => {
+    const archived: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "home_feed") {
+        return [
+          {
+            summary: {
+              block: block("d1", "doc", "Notes"),
+              status: null,
+              priority: null,
+              due: null,
+              remind_at: null,
+              tags: [],
+              in_vault: false,
+            },
+            unread: false,
+          },
+        ];
+      }
+      if (command === "set_archived") archived.push(args);
+      return null;
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Home" });
+    await waitFor(() => expect(list.textContent).toContain("Notes"));
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: screen.getByText("Notes") });
+    await user.click(await screen.findByRole("menuitem", { name: /Archive/ }));
+    await waitFor(() => expect(archived).toEqual([{ id: "d1", archived: true }]));
   });
 
   it("opens a preview pane with a resizable edge", async () => {

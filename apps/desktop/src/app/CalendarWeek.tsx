@@ -1,7 +1,7 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 import type { EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { eventColor, localDay, localTime } from "./calendar";
+import { eventColor, eventTitle, localDay, localTime } from "./calendar";
 
 const HOUR = 44;
 const dayName = (day: Date) =>
@@ -105,12 +105,12 @@ export function CalendarWeek(props: {
         props.onSelect(event);
       }}
       onDblClick={() => props.onOpen(event)}
-      title={event.title}
+      title={eventTitle(event)}
       style={{ ...style, "border-color": eventColor(event) }}
       class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
       classList={{ "opacity-50 line-through": event.declined }}
     >
-      <span class="font-medium">{event.title || t("(untitled)")}</span>
+      <span class="font-medium">{eventTitle(event)}</span>
       <Show when={!compact && event.start}>
         {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
       </Show>

@@ -1,6 +1,7 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import GripHorizontal from "lucide-solid/icons/grip-horizontal";
 import Plus from "lucide-solid/icons/plus";
 import Video from "lucide-solid/icons/video";
 import {
@@ -33,6 +34,7 @@ import {
   agendaOrder,
   eventColor,
   eventDay,
+  eventTitle,
   localDay,
   localTime,
   parseDay,
@@ -43,14 +45,22 @@ import { CiBadge } from "./ForgeView";
 import {
   type CardId,
   type CardLayout,
-  type CardWidth,
+  COLUMNS,
+  cardHeight,
+  compact,
   DEFAULT_LAYOUT,
-  dropCard,
-  isAfter,
+  GAP,
+  hideCard,
   loadLayout,
+  mergeCards,
   moveCard,
+  pack,
+  ROW_HEIGHT,
+  readingOrder,
+  resizeCard,
   saveLayout,
-  updateCard,
+  showCard,
+  WIDE_MIN,
 } from "./home-layout";
 import { focusPane, type ModuleId, navigate } from "./layout";
 import { setMailPlace, unreadIn } from "./mail";
@@ -60,13 +70,14 @@ import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } fro
 import { formatDue, PriorityIcon, StatusIcon } from "./tasks";
 import { clock, relativeTime } from "./time-groups";
 
-const MAX_EVENTS = 5;
+// Enough to fill a card the user made tall; a shorter card scrolls.
+const MAX_EVENTS = 12;
 const MAX_ALL_DAY_CHIPS = 2;
-const MAX_TASKS = 5;
-const MAX_PULLS = 3;
-const MAX_MAILS = 3;
-const MAX_FILES = 3;
-const MAX_NOTES = 4;
+const MAX_TASKS = 12;
+const MAX_PULLS = 6;
+const MAX_MAILS = 8;
+const MAX_FILES = 8;
+const MAX_NOTES = 8;
 const DRAG_THRESHOLD = 6;
 
 const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
@@ -170,8 +181,6 @@ export function taskGlance(
   return { due, laterThisWeek };
 }
 
-const eventTitle = (event: EventView): string => event.title.trim() || t("(No title)");
-
 function greeting(now: Date): string {
   const hour = now.getHours();
   if (hour >= 5 && hour < 12) return t("Good morning");
@@ -206,33 +215,40 @@ function cardTitle(id: CardId): string {
   return moduleMeta(CARD_MODULE[id]).label;
 }
 
-/** Spans clamp to the columns the pane has room for: a wide card never overflows the grid. */
-const SPAN: Record<CardWidth, string> = {
-  1: "",
-  2: "@2xl:col-span-2",
-  3: "@2xl:col-span-2 @5xl:col-span-3",
-};
-
-const WIDTHS: { value: CardWidth; label: () => string }[] = [
-  { value: 1, label: () => t("1 column") },
-  { value: 2, label: () => t("2 columns") },
-  { value: 3, label: () => t("3 columns") },
-];
-
 const row =
   "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-sm hover:bg-elev-2";
 const subheading = "px-2 pt-2 pb-1 text-[0.6875rem] font-medium text-muted";
 
+/** Grid placement applies only once the grid is WIDE_MIN wide; narrower, the cards stack. */
+const gridCells = "@min-[720px]:[grid-column:var(--col)] @min-[720px]:[grid-row:var(--row)]";
+
+function cells(card: CardLayout): JSX.CSSProperties {
+  return {
+    "--col": `${card.x + 1} / span ${card.w}`,
+    "--row": `${card.y + 1} / span ${card.h}`,
+    height: `${cardHeight(card.h)}px`,
+  };
+}
+
+type DragMode = "move" | "resize";
+
+interface Drag {
+  id: CardId;
+  mode: DragMode;
+  /** The card's cells when the drag began: a moved card stays there, offset by the pointer. */
+  start: CardLayout;
+  dx: number;
+  dy: number;
+}
+
 interface Board {
-  card: (id: CardId) => CardLayout;
-  canMove: (id: CardId, direction: -1 | 1) => boolean;
-  move: (id: CardId, direction: -1 | 1) => void;
-  setWidth: (id: CardId, width: CardWidth) => void;
+  /** The cells a card shows in, the drag's preview included. */
+  place: (id: CardId) => CardLayout;
+  drag: () => Drag | null;
   hide: (id: CardId) => void;
-  dragged: () => CardId | null;
   /** True right after a drop, so the click that ends a drag doesn't also open the card. */
   justDropped: () => boolean;
-  press: (id: CardId, event: PointerEvent) => void;
+  press: (id: CardId, mode: DragMode, event: PointerEvent) => void;
 }
 
 const BoardContext = createContext<Board>();
@@ -250,15 +266,19 @@ interface CardProps {
   quiet?: string | false;
   /** Opens the card's app from its title. */
   onTitle?: () => void;
-  /** A fixed, taller height for a body that scrolls itself (the feed). */
-  tall?: boolean;
+  /** The body scrolls itself (the feed), so the card doesn't. */
+  scrollsItself?: boolean;
   children?: JSX.Element;
 }
 
 function Card(props: CardProps): JSX.Element {
   const board = useBoard();
   const meta = () => moduleMeta(CARD_MODULE[props.id]);
-  const width = () => board.card(props.id).width;
+  const place = () => board.place(props.id);
+  const moving = () => {
+    const drag = board.drag();
+    return drag?.id === props.id && drag.mode === "move" ? drag : null;
+  };
   const titleClass = "flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-sm font-medium";
   const heading = () => (
     <>
@@ -270,20 +290,23 @@ function Card(props: CardProps): JSX.Element {
     <section
       aria-label={cardTitle(props.id)}
       data-home-card={props.id}
-      data-width={width()}
-      class={`flex min-w-0 flex-col rounded-xl border bg-elev-1 shadow-xs ${SPAN[width()]}`}
-      classList={{
-        "h-[34rem]": props.tall,
-        "max-h-96": !props.tall,
-        "border-border": board.dragged() !== props.id,
-        "border-dashed border-accent bg-accent/5 shadow-none": board.dragged() === props.id,
+      data-cells={`${place().x},${place().y},${place().w},${place().h}`}
+      class={`group/card relative flex min-w-0 flex-col rounded-xl border border-border bg-elev-1 ${gridCells}`}
+      classList={{ "z-20 shadow-xl": Boolean(moving()), "shadow-xs": !moving() }}
+      style={{
+        ...cells(place()),
+        translate: moving() ? `${moving()?.dx}px ${moving()?.dy}px` : undefined,
       }}
     >
       <header
-        onPointerDown={(event) => board.press(props.id, event)}
-        class="flex h-11 shrink-0 cursor-grab touch-none items-center gap-2 pr-2 pl-2.5 select-none active:cursor-grabbing"
-        classList={{ invisible: board.dragged() === props.id }}
+        onPointerDown={(event) => board.press(props.id, "move", event)}
+        class="relative flex h-11 shrink-0 touch-none items-center gap-2 pr-2 pl-2.5 select-none @min-[720px]:cursor-grab @min-[720px]:active:cursor-grabbing"
       >
+        <GripHorizontal
+          aria-hidden="true"
+          size={14}
+          class="pointer-events-none absolute top-0.5 left-1/2 hidden -translate-x-1/2 text-muted opacity-0 group-hover/card:opacity-70 @min-[720px]:block"
+        />
         <Show when={props.onTitle} fallback={<h2 class={titleClass}>{heading()}</h2>}>
           {(onTitle) => (
             <h2 class="min-w-0">
@@ -312,10 +335,7 @@ function Card(props: CardProps): JSX.Element {
       </header>
       <div
         class="flex min-h-0 flex-1 flex-col"
-        classList={{
-          invisible: board.dragged() === props.id,
-          "overflow-y-auto px-1.5 pb-2": !props.tall,
-        }}
+        classList={{ "overflow-y-auto px-1.5 pb-2": !props.scrollsItself }}
       >
         <Show when={props.quiet} fallback={props.children}>
           {(quiet) => (
@@ -325,6 +345,14 @@ function Card(props: CardProps): JSX.Element {
           )}
         </Show>
       </div>
+      <span
+        aria-hidden="true"
+        data-resize-handle
+        onPointerDown={(event) => board.press(props.id, "resize", event)}
+        class="absolute right-0 bottom-0 hidden size-5 cursor-nwse-resize touch-none @min-[720px]:block"
+      >
+        <span class="absolute right-1.5 bottom-1.5 size-2 rounded-br-[3px] border-r-2 border-b-2 border-muted opacity-0 group-hover/card:opacity-100" />
+      </span>
     </section>
   );
 }
@@ -342,48 +370,6 @@ function CardMenu(props: { id: CardId }): JSX.Element {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class={menuContent}>
-          <DropdownMenu.Group>
-            <DropdownMenu.GroupLabel class="px-2 pt-1 pb-0.5 text-xs text-muted">
-              {t("Width")}
-            </DropdownMenu.GroupLabel>
-            <DropdownMenu.RadioGroup
-              value={String(board.card(props.id).width)}
-              onChange={(value) => board.setWidth(props.id, Number(value) as CardWidth)}
-            >
-              <For each={WIDTHS}>
-                {(width) => (
-                  <DropdownMenu.RadioItem
-                    value={String(width.value)}
-                    class={menuItem}
-                    closeOnSelect
-                  >
-                    <span class="flex w-3 justify-center">
-                      <DropdownMenu.ItemIndicator>
-                        <span class="block size-1.5 rounded-full bg-accent" />
-                      </DropdownMenu.ItemIndicator>
-                    </span>
-                    {width.label()}
-                  </DropdownMenu.RadioItem>
-                )}
-              </For>
-            </DropdownMenu.RadioGroup>
-          </DropdownMenu.Group>
-          <DropdownMenu.Separator class="my-1 border-border" />
-          <DropdownMenu.Item
-            class={`${menuItem} data-[disabled]:opacity-40`}
-            disabled={!board.canMove(props.id, -1)}
-            onSelect={() => board.move(props.id, -1)}
-          >
-            {t("Move up")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            class={`${menuItem} data-[disabled]:opacity-40`}
-            disabled={!board.canMove(props.id, 1)}
-            onSelect={() => board.move(props.id, 1)}
-          >
-            {t("Move down")}
-          </DropdownMenu.Item>
-          <DropdownMenu.Separator class="my-1 border-border" />
           <DropdownMenu.Item class={menuItem} onSelect={() => board.hide(props.id)}>
             {t("Hide")}
           </DropdownMenu.Item>
@@ -401,7 +387,8 @@ interface HomeDashboardProps {
 
 /** Home: cards the user arranges; each loads on its own and hides when its app is off. */
 export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
-  const [layout, setLayout] = createSignal<CardLayout[]>(loadLayout());
+  const [saved, setSaved] = createSignal(loadLayout());
+  const layout = () => saved() ?? DEFAULT_LAYOUT;
   const today = createMemo(() => localDay(clock()));
   const hidden = (id: CardId) => layout().find((card) => card.id === id)?.hidden ?? false;
   // A hidden card asks for nothing.
@@ -485,7 +472,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
       </Show>
     ),
     activity: () => (
-      <Card id="activity" tall>
+      <Card id="activity" scrollsItself>
         {props.activity}
       </Card>
     ),
@@ -591,31 +578,53 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   };
   const shown = (id: CardId) => !hidden(id) && rendered[id]();
 
-  const commit = (next: CardLayout[]) => {
-    setLayout(next);
+  const commit = (next: CardLayout[] | null) => {
+    setSaved(next);
     saveLayout(next);
   };
 
-  const [dragged, setDragged] = createSignal<{ id: CardId; x: number; y: number } | null>(null);
+  /** The cards on screen, packed upward: a hidden or unconnected card leaves no hole. */
+  const placed = createMemo(() => {
+    const cards = layout().filter((card) => shown(card.id));
+    return saved() ? compact(cards) : pack(cards);
+  });
+  /** The layout with the cards on screen where they show, the base of every change. */
+  const current = () => mergeCards(layout(), placed());
+
+  const [drag, setDrag] = createSignal<Drag | null>(null);
+  /** Where every card would go if the pointer were released now. */
+  const [preview, setPreview] = createSignal<CardLayout[] | null>(null);
   const [justDropped, setJustDropped] = createSignal(false);
-  /** The layout before the drag, restored if it's cancelled. */
-  let before: CardLayout[] = [];
-  let pressed: { id: CardId; x: number; y: number } | null = null;
+  let grid: HTMLDivElement | undefined;
+  let pressed: {
+    id: CardId;
+    mode: DragMode;
+    /** The press point in the grid's own coordinates, so scrolling mid-drag doesn't throw it off. */
+    x: number;
+    y: number;
+    /** The cards as they were on press: every preview starts over from them. */
+    start: CardLayout[];
+    columnWidth: number;
+  } | null = null;
 
   const onPointerMove = (event: PointerEvent) => {
-    if (!pressed) return;
-    const distance = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
-    if (!dragged() && distance < DRAG_THRESHOLD) return;
+    if (!pressed || !grid) return;
+    const box = grid.getBoundingClientRect();
+    const dx = event.clientX - box.left - pressed.x;
+    const dy = event.clientY - box.top - pressed.y;
+    if (!drag() && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     event.preventDefault();
-    setDragged({ id: pressed.id, x: event.clientX, y: event.clientY });
-    const over = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-home-card]");
-    const target = over?.dataset.homeCard as CardId | undefined;
-    if (over && target && target !== pressed.id) {
-      const after = isAfter(over.getBoundingClientRect(), event.clientX, event.clientY);
-      setLayout(dropCard(layout(), pressed.id, target, after));
-    }
+    const { id, mode, start, columnWidth } = pressed;
+    const card = start.find((entry) => entry.id === id);
+    if (!card) return;
+    const columns = Math.round(dx / columnWidth);
+    const rows = Math.round(dy / (ROW_HEIGHT + GAP));
+    setPreview(
+      mode === "move"
+        ? moveCard(start, id, card.x + columns, card.y + rows)
+        : resizeCard(start, id, card.w + columns, card.h + rows),
+    );
+    setDrag({ id, mode, start: card, dx, dy });
   };
   const stopListening = () => {
     window.removeEventListener("pointermove", onPointerMove);
@@ -626,41 +635,53 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const endDrag = (drop: boolean) => {
     stopListening();
     pressed = null;
-    if (!dragged()) return;
-    setDragged(null);
-    if (drop) commit(layout());
-    else setLayout(before);
+    const next = preview();
+    setPreview(null);
+    if (!drag()) return;
+    setDrag(null);
+    if (drop && next) commit(mergeCards(current(), next));
     setJustDropped(true);
     setTimeout(() => setJustDropped(false));
   };
   const onPointerUp = () => endDrag(true);
   const onPointerCancel = () => endDrag(false);
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !dragged()) return;
+    if (event.key !== "Escape" || !drag()) return;
     event.preventDefault();
     event.stopPropagation();
     endDrag(false);
   };
   onCleanup(stopListening);
 
+  const placeOf = (cards: readonly CardLayout[], id: CardId) =>
+    cards.find((card) => card.id === id) ??
+    (DEFAULT_LAYOUT.find((card) => card.id === id) as CardLayout);
+
   const board: Board = {
-    card: (id) =>
-      layout().find((card) => card.id === id) ??
-      (DEFAULT_LAYOUT.find((card) => card.id === id) as CardLayout),
-    canMove: (id, direction) =>
-      moveCard(layout(), id, direction, shown).some(
-        (card, index) => card.id !== layout()[index]?.id,
-      ),
-    move: (id, direction) => commit(moveCard(layout(), id, direction, shown)),
-    setWidth: (id, width) => commit(updateCard(layout(), id, { width })),
-    hide: (id) => commit(updateCard(layout(), id, { hidden: true })),
-    dragged: () => dragged()?.id ?? null,
+    place: (id) => {
+      const active = drag();
+      if (active?.id === id && active.mode === "move") return active.start;
+      return placeOf(preview() ?? placed(), id);
+    },
+    drag,
+    hide: (id) => commit(hideCard(current(), id)),
     justDropped,
-    press: (id, event) => {
-      if (event.button !== 0) return;
+    press: (id, mode, event) => {
+      if (event.button !== 0 || !grid) return;
       if (event.target instanceof Element && event.target.closest("[data-card-menu]")) return;
-      pressed = { id, x: event.clientX, y: event.clientY };
-      before = layout();
+      const box = grid.getBoundingClientRect();
+      // One column: the cards stack in their saved order and stay put.
+      if (box.width < WIDE_MIN) return;
+      // No text selection and no native drag image while the card follows the pointer.
+      event.preventDefault();
+      pressed = {
+        id,
+        mode,
+        x: event.clientX - box.left,
+        y: event.clientY - box.top,
+        start: placed(),
+        columnWidth: (box.width + GAP) / COLUMNS,
+      };
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onPointerCancel);
@@ -669,14 +690,14 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   };
 
   const hiddenCards = () => layout().filter((card) => card.hidden);
-  const visibleIds = createMemo(
-    () =>
-      layout()
-        .filter((card) => !card.hidden)
-        .map((card) => card.id),
-    undefined,
-    { equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]) },
-  );
+  // DOM order only changes on drop, never mid-drag, so the pressed header stays in place.
+  const visibleIds = createMemo(() => readingOrder(placed()).map((card) => card.id), undefined, {
+    equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
+  });
+  const placeholder = () => {
+    const current = drag();
+    return current?.mode === "move" ? placeOf(preview() ?? placed(), current.id) : null;
+  };
 
   return (
     <BoardContext.Provider value={board}>
@@ -695,9 +716,30 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
               </button>
             </Show>
           </header>
-          <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @5xl:grid-cols-3">
-            {/* Keyed by id: a card keeps its state and focus when it moves or resizes. */}
-            <For each={visibleIds()}>{(id) => CARDS[id]()}</For>
+          <div class="@container">
+            <div
+              ref={grid}
+              data-home-grid
+              class="relative flex flex-col @min-[720px]:grid"
+              style={{
+                gap: `${GAP}px`,
+                "grid-template-columns": `repeat(${COLUMNS}, minmax(0, 1fr))`,
+                "grid-auto-rows": `${ROW_HEIGHT}px`,
+              }}
+            >
+              {/* Keyed by id: a card keeps its state and focus when it moves or resizes. */}
+              <For each={visibleIds()}>{(id) => CARDS[id]()}</For>
+              <Show when={placeholder()}>
+                {(spot) => (
+                  <div
+                    aria-hidden="true"
+                    data-home-placeholder
+                    class={`rounded-xl border-2 border-dashed border-accent bg-accent/10 ${gridCells}`}
+                    style={cells(spot())}
+                  />
+                )}
+              </Show>
+            </div>
           </div>
           <div class="flex justify-center">
             <DropdownMenu>
@@ -716,7 +758,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     {(card) => (
                       <DropdownMenu.Item
                         class={menuItem}
-                        onSelect={() => commit(updateCard(layout(), card.id, { hidden: false }))}
+                        onSelect={() => commit(showCard(current(), card.id))}
                       >
                         <Dynamic
                           component={moduleMeta(CARD_MODULE[card.id]).icon}
@@ -728,7 +770,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     )}
                   </For>
                   <DropdownMenu.Separator class="my-1 border-border" />
-                  <DropdownMenu.Item class={menuItem} onSelect={() => commit([...DEFAULT_LAYOUT])}>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
                     {t("Reset layout")}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
@@ -737,22 +779,6 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
           </div>
         </div>
       </div>
-      <Show when={dragged()}>
-        {(drag) => (
-          <div
-            aria-hidden="true"
-            class="pointer-events-none fixed z-50 flex w-56 -rotate-2 items-center gap-2 rounded-xl border border-accent bg-elev-1 px-3 py-2.5 text-sm font-medium shadow-xl"
-            style={{ left: `${drag().x - 24}px`, top: `${drag().y - 18}px` }}
-          >
-            <Dynamic
-              component={moduleMeta(CARD_MODULE[drag().id]).icon}
-              size={15}
-              class="shrink-0 text-muted"
-            />
-            <span class="truncate">{cardTitle(drag().id)}</span>
-          </div>
-        )}
-      </Show>
     </BoardContext.Provider>
   );
 }
