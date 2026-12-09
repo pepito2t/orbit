@@ -152,11 +152,13 @@ fn media_label(locale: Locale, kind: MediaKind) -> &'static str {
         MediaKind::Photo => "Photo",
         MediaKind::Video => "Video",
         MediaKind::Audio => "Audio",
+        MediaKind::Voice => "Voice message",
         MediaKind::Sticker => "Sticker",
         MediaKind::File => "File",
         MediaKind::Location => "Location",
         MediaKind::Contact => "Contact",
         MediaKind::Poll => "Poll",
+        MediaKind::Service => "Service message",
         MediaKind::Other => "Message",
     };
     match (locale, english) {

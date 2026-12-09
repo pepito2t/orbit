@@ -25,12 +25,15 @@ pub enum MediaKind {
     Photo,
     Video,
     Audio,
+    Voice,
     Sticker,
     File,
     Location,
     Contact,
     Poll,
-    /// A service message (someone joined…) or anything else Orbit does not show.
+    /// A service message: someone joined, a message was pinned…
+    Service,
+    /// Any other kind of message Orbit does not show.
     Other,
 }
 

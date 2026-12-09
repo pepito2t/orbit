@@ -1,3 +1,4 @@
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import SendHorizontal from "lucide-solid/icons/send-horizontal";
 import {
   createEffect,
@@ -14,55 +15,32 @@ import {
 import { commands, type TelegramChat, type TelegramMessage } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
-import { List } from "../ui/List";
+import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
-import { loadState, ready } from "./blocks";
+import { ready } from "./blocks";
 import { errorMessage } from "./errors";
-import { focusPaneIfIdle, showError } from "./state";
+import { focusPaneIfIdle, setSidebarOpen, showError, sidebarOpen } from "./state";
 import {
+  at,
   mediaLabel,
-  messagePreview,
-  setTelegramChat,
   telegramChat,
   telegramMessagesVersion,
-  telegramVersion,
+  useTelegramChats,
 } from "./telegram";
-import { relativeTime } from "./time-groups";
 
-const at = (seconds: number | null) => new Date((seconds ?? 0) * 1000);
-
-function ChatRow(props: { chat: TelegramChat }): JSX.Element {
+function ShowSidebarButton(): JSX.Element {
   return (
-    <div class="flex w-full min-w-0 items-center gap-2.5">
-      <Avatar name={props.chat.name} size={32} />
-      <div class="flex min-w-0 flex-1 flex-col">
-        <div class="flex items-center gap-2">
-          <span class="truncate font-medium">{props.chat.name}</span>
-          <Show when={props.chat.last}>
-            {(last) => (
-              <span class="ml-auto shrink-0 text-xs text-muted">{relativeTime(at(last().at))}</span>
-            )}
-          </Show>
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="truncate text-xs text-muted">
-            {props.chat.last ? messagePreview(props.chat.last) : ""}
-          </span>
-          <Show when={props.chat.unread > 0}>
-            <span
-              class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
-              classList={{
-                "bg-accent text-accent-contrast": !props.chat.muted,
-                "bg-elev-2 text-muted": props.chat.muted,
-              }}
-            >
-              {props.chat.unread > 99 ? "99+" : props.chat.unread}
-            </span>
-          </Show>
-        </div>
-      </div>
-    </div>
+    <Show when={!sidebarOpen()}>
+      <button
+        type="button"
+        aria-label={t("Show the sidebar")}
+        title={t("Show the sidebar")}
+        onClick={() => setSidebarOpen(true)}
+        class={`${iconButton} size-6`}
+      >
+        <PanelLeftOpen size={13} />
+      </button>
+    </Show>
   );
 }
 
@@ -184,8 +162,9 @@ function ChatPane(props: { chat: TelegramChat }): JSX.Element {
   });
 
   return (
-    <section aria-label={props.chat.name} class="flex min-w-0 flex-1 flex-col">
+    <section aria-label={props.chat.name} class="flex h-full min-w-0 flex-col">
       <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+        <ShowSidebarButton />
         <Avatar name={props.chat.name} size={26} />
         <h2 class="truncate font-medium">{props.chat.name}</h2>
       </header>
@@ -204,20 +183,10 @@ function ChatPane(props: { chat: TelegramChat }): JSX.Element {
   );
 }
 
-/** The Telegram module: the chat list, and the open chat beside it. */
+/** The Telegram module: the open chat; the chat list lives in the sidebar. */
 export function TelegramView(props: { paneIndex: number; focused: boolean }): JSX.Element {
-  const [status] = createResource(telegramVersion, () => commands.telegramStatus());
-  const signedIn = () => ready(status)?.signed_in === true;
-  const [chats, { refetch }] = createResource(
-    () => signedIn() && telegramVersion() + 1,
-    () => commands.telegramChats(),
-  );
-  const items = () => ready(chats) ?? [];
-  const selected = createMemo(() => {
-    const index = items().findIndex((chat) => chat.id === telegramChat());
-    return index === -1 ? 0 : index;
-  });
-  const open = () => items().find((chat) => chat.id === telegramChat());
+  const { status, signedIn, chats } = useTelegramChats();
+  const open = () => (ready(chats) ?? []).find((chat) => chat.id === telegramChat());
 
   createEffect(() => {
     if (chats.state === "ready" && props.focused) {
@@ -239,35 +208,19 @@ export function TelegramView(props: { paneIndex: number; focused: boolean }): JS
         </Show>
       }
     >
-      <div class="flex h-full min-h-0">
-        <section aria-label="Telegram" class="flex w-80 shrink-0 flex-col border-r border-border">
-          <List
-            items={items()}
-            {...loadState(chats, refetch)}
-            label={t("Chats")}
-            rowHeight={56}
-            selectedIndex={selected()}
-            onSelect={(index) => setTelegramChat(items()[index]?.id ?? null)}
-            onOpen={(index) => setTelegramChat(items()[index]?.id ?? null)}
-            renderRow={(chat) => <ChatRow chat={chat} />}
-            empty={
-              <Show when={chats.state === "ready"}>
-                <p class="p-6 text-center text-muted">{t("No chats yet.")}</p>
-              </Show>
-            }
-          />
-        </section>
-        <Show
-          when={open()}
-          fallback={
-            <div class="flex flex-1 items-center justify-center p-6 text-muted">
-              {t("Pick a chat to read it.")}
+      <Show
+        when={open()}
+        fallback={
+          <div class="flex h-full flex-col">
+            <div class="flex h-12 shrink-0 items-center px-4">
+              <ShowSidebarButton />
             </div>
-          }
-        >
-          {(chat) => <ChatPane chat={chat()} />}
-        </Show>
-      </div>
+            <p class="m-auto p-6 text-muted">{t("Pick a chat to read it.")}</p>
+          </div>
+        }
+      >
+        {(chat) => <ChatPane chat={chat()} />}
+      </Show>
     </Show>
   );
 }

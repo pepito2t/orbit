@@ -17,6 +17,7 @@ import { isNotes, moduleMeta } from "./modules";
 import { NotesFolderNotice } from "./NotesFolderNotice";
 import { openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
 import type { BlockSummary } from "./summaries";
+import { TelegramSidebar } from "./TelegramSidebar";
 import { RowIcon } from "./tasks";
 import { VaultList } from "./VaultList";
 
@@ -92,6 +93,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "mail"}>
         <MailSidebar />
+      </Show>
+
+      <Show when={props.module === "telegram"}>
+        <TelegramSidebar />
       </Show>
 
       <Show when={props.module === "drive"}>
