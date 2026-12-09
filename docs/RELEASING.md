@@ -36,15 +36,13 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R pepito2t/orbit   # paste the chosen password
    ```
 
-2. Public key: replace `REPLACE_WITH_THE_UPDATER_PUBLIC_KEY` in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) with the contents of `~/.tauri/orbit.key.pub`, then commit, before the first tag. As long as the placeholder remains, the app looks for no updates (and the build signature may fail).
-
-3. Token for the Homebrew tap: on GitHub, Settings → Developer settings → Fine-grained tokens → Generate new token, `pepito2t/homebrew-tap` repository only, permission *Contents: Read and write*. Then:
+2. Token for the Homebrew tap: on GitHub, Settings → Developer settings → Fine-grained tokens → Generate new token, `pepito2t/homebrew-tap` repository only, permission *Contents: Read and write*. Then:
 
    ```bash
    gh secret set HOMEBREW_TAP_TOKEN -R pepito2t/orbit   # paste the token
    ```
 
-4. "Sign in with GitHub": create an OAuth App at <https://github.com/settings/applications/new> (name `Orbit`, homepage and callback `https://github.com/pepito2t/orbit`), then tick **Enable Device Flow**. Only the client ID is needed, no client secret:
+3. "Sign in with GitHub": create an OAuth App at <https://github.com/settings/applications/new> (name `Orbit`, homepage and callback `https://github.com/pepito2t/orbit`), then tick **Enable Device Flow**. Only the client ID is needed, no client secret:
 
    ```bash
    gh secret set ORBIT_GITHUB_CLIENT_ID -R pepito2t/orbit   # paste the client ID
@@ -52,7 +50,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`.
 
-5. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
+4. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
 
    | Field | Value |
    |---|---|
@@ -61,7 +59,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    | Confidential | unchecked (Orbit ships no secret; a confidential application refuses the device flow without one) |
    | Scopes | `api` only (comments and reviews need write access; `read_api` cannot write) |
 
-   If the form offers a **Device authorization grant** option, tick it. Save, then copy the **Application ID**:
+   Tick **Device authorization grant**: it is off by default on a new application, and without it the one-click sign-in fails. Save, then copy the **Application ID**:
 
    ```bash
    gh secret set ORBIT_GITLAB_CLIENT_ID -R pepito2t/orbit   # paste the Application ID
@@ -69,7 +67,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Optional: without it, the release still builds and GitLab accounts connect with a personal access token, as in dev builds.
 
-6. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
+5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 
