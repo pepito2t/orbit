@@ -50,7 +50,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
    gh secret set ORBIT_GITHUB_CLIENT_ID -R pepito2t/orbit   # paste the client ID
    ```
 
-   Without it, release builds ask each user for a client ID on the welcome screen. Google's client is set up in `docs/GOOGLE.md`.
+   Required: the release workflow checks its shape and stops before building when it is missing or malformed. Google's client is set up in `docs/GOOGLE.md`.
 
 5. "+ GitLab account" in one click: on gitlab.com, avatar → **Edit profile** → **Access** → **Applications** → **Add new application**:
 

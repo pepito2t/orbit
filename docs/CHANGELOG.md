@@ -20,6 +20,13 @@
 - The iCloud form fills in only an Apple address, never the Orbit account's other address.
 - The CalDAV form knows yahoo.fr, ymail.com, etik.com and ikmail.com, points Google and iCloud addresses to their buttons and waits for a complete domain before opening Advanced.
 
+## Fixes: forge sign-in
+
+- Cancelling a GitHub or GitLab sign-in always stops the wait, even mid-request; closing the panel cancels it too, so reopening no longer leaves a second sign-in running.
+- A dropped connection or a server error while waiting for approval no longer ends the sign-in: Orbit keeps asking until the code expires.
+- "Reconnect" appears only for a github.com or gitlab.com sign-in that lapsed, not for a pasted token, a self-managed instance, or an unreachable forge. An account signed in through Orbit whose token is refused now says to reconnect instead of to replace a token it never had.
+- A renewed GitLab token whose keychain save fails is retried once and still used for the current pass.
+
 ## Forges: merge, close, re-run CI and draft / ready
 
 Try it: open a pull request's page (Enter on it in the inbox). `⇧M` merges: a dialog offers the methods the repository allows (GitHub merge, squash or rebase; GitLab merge or squash, as the project allows), the repository's default first, and "Delete the branch after merging" set as the repository has it; `Enter` confirms. When the forge would refuse, the Merge button is disabled with its reason in one line: conflicts, branch protection, draft, a pipeline that must pass or is still running, missing approvals, open threads… `⇧X` closes or reopens (issues too), `⇧D` switches between draft and ready for review, and `⇧B` re-runs the failed CI of the head (GitHub Actions' failed jobs, GitLab's latest pipeline). After each action the page and the inbox show the new state right away. A token not allowed to do it (a fine-grained GitHub token without Actions write, say) gets the forge's own reason. All four are in the ⌘K palette and the help screen.

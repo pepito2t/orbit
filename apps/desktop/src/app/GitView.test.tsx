@@ -43,6 +43,7 @@ const ACCOUNT = {
   avatar: null,
   last_sync_at: null,
   last_error: null,
+  reconnect: false,
 };
 
 const commit = (id: string, subject: string): CommitView => ({

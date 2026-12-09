@@ -15,6 +15,7 @@ const camille: ForgeAccountView_Serialize = {
   avatar: null,
   last_sync_at: null,
   last_error: null,
+  reconnect: false,
 };
 
 describe("ForgeAccounts", () => {
@@ -194,7 +195,8 @@ describe("ForgeAccounts", () => {
       ...camille,
       kind: "gitlab",
       host: "gitlab.com",
-      last_error: 'GitLab sign-in expired: click "Reconnect".',
+      last_error: 'Sign-in expired: click "Reconnect".',
+      reconnect: true,
     };
     const started: string[] = [];
     mockIPC((command) => {
@@ -211,5 +213,54 @@ describe("ForgeAccounts", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reconnect" }));
     expect((await screen.findByLabelText("GitLab code")).textContent).toBe("0A44L90H");
     expect(started).toEqual(["start_forge_gitlab_sign_in"]);
+  });
+
+  it("offers Reconnect only when Orbit flags a lapsed sign-in", async () => {
+    const failing: ForgeAccountView_Serialize[] = [
+      {
+        ...camille,
+        id: "pat",
+        login: "pasted",
+        last_error: "Token refused: replace it in Settings.",
+      },
+      { ...camille, id: "down", login: "offline", last_error: "Forge unreachable." },
+      {
+        ...camille,
+        id: "ghe",
+        login: "enterprise",
+        host: "ghe.boite.ch",
+        last_error: "Token refused: replace it in Settings.",
+      },
+    ];
+    mockIPC((command) => {
+      if (command === "forge_accounts") return failing;
+      if (command === "github_client_configured") return true;
+      return null;
+    });
+    render(() => <ForgeAccounts only="github" />);
+    expect(await screen.findByText("enterprise")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
+  });
+
+  it("cancels a pending sign-in when the panel closes", async () => {
+    const calls: string[] = [];
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "forge_accounts") return [];
+      if (command === "github_client_configured") return true;
+      if (command === "start_forge_github_sign_in") {
+        return { user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device" };
+      }
+      if (command === "finish_forge_github_sign_in") return new Promise(() => {});
+      return null;
+    });
+    const { unmount } = render(() => <ForgeAccounts only="github" />);
+    await screen.findByText(/full access to your repositories/);
+    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    await screen.findByLabelText("GitHub code");
+    expect(calls).not.toContain("cancel_forge_github_sign_in");
+    unmount();
+    await waitFor(() => expect(calls).toContain("cancel_forge_github_sign_in"));
+    expect(calls).not.toContain("cancel_forge_gitlab_sign_in");
   });
 });

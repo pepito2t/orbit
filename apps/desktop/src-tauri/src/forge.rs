@@ -16,12 +16,12 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
-use crate::account::{self, DeviceCodeView, GitHubState};
+use crate::account::{self, DeviceCodeView, DeviceSignIn};
 use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
 use crate::git::{diff_view, DiffView};
-use crate::github::{self, Endpoints, GitHubError};
+use crate::github::{self, Endpoints};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
@@ -37,33 +37,47 @@ pub fn kick() {
 }
 
 /// Either client, behind one face.
-pub(crate) enum Client {
+pub(crate) struct Client {
+    pub(crate) forge: Forge,
+    signed_in: bool,
+}
+
+pub(crate) enum Forge {
     GitHub(GitHub),
     GitLab(GitLab),
 }
 
 impl Client {
     pub(crate) fn new(kind: &str, api: &str, credential: &Credential) -> Result<Self, ForgeError> {
-        Ok(match (kind, credential) {
+        let forge = match (kind, credential) {
             ("gitlab", Credential::OAuth(tokens)) => {
-                Client::GitLab(GitLab::oauth(api, &tokens.access_token)?)
+                Forge::GitLab(GitLab::oauth(api, &tokens.access_token)?)
             }
-            ("gitlab", Credential::Token(token)) => Client::GitLab(GitLab::new(api, token)?),
-            _ => Client::GitHub(GitHub::new(api, credential.access())?),
+            ("gitlab", Credential::Token(token)) => Forge::GitLab(GitLab::new(api, token)?),
+            _ => Forge::GitHub(GitHub::new(api, credential.access())?),
+        };
+        Ok(Client {
+            forge,
+            signed_in: credential.signed_in(),
         })
     }
 
+    pub(crate) fn failure(&self, action: &str, error: &ForgeError) -> CommandError {
+        tracing::warn!(%error, action, "forge call failed");
+        CommandError::invalid(explain(self.signed_in, error))
+    }
+
     pub(crate) fn host(&self) -> String {
-        match self {
-            Client::GitHub(client) => client.host(),
-            Client::GitLab(client) => client.host(),
+        match &self.forge {
+            Forge::GitHub(client) => client.host(),
+            Forge::GitLab(client) => client.host(),
         }
     }
 
     async fn inbox(&self, login: &str) -> Result<Inbox, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.inbox(login).await,
-            Client::GitLab(client) => client.inbox(login).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.inbox(login).await,
+            Forge::GitLab(client) => client.inbox(login).await,
         }
     }
 
@@ -73,16 +87,16 @@ impl Client {
         repo: &str,
         number: i64,
     ) -> Result<ForgeItem, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.refresh(kind, repo, number).await,
-            Client::GitLab(client) => client.refresh(kind, repo, number).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.refresh(kind, repo, number).await,
+            Forge::GitLab(client) => client.refresh(kind, repo, number).await,
         }
     }
 
     async fn review(&self, repo: &str, number: i64) -> Result<PullReview, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.review(repo, number).await,
-            Client::GitLab(client) => client.review(repo, number).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.review(repo, number).await,
+            Forge::GitLab(client) => client.review(repo, number).await,
         }
     }
 
@@ -92,9 +106,9 @@ impl Client {
         number: i64,
         review: &Review,
     ) -> Result<Submitted, ForgeError> {
-        match self {
-            Client::GitHub(client) => client.submit(repo, number, review).await,
-            Client::GitLab(client) => client.submit(repo, number, review).await,
+        match &self.forge {
+            Forge::GitHub(client) => client.submit(repo, number, review).await,
+            Forge::GitLab(client) => client.submit(repo, number, review).await,
         }
     }
 
@@ -107,20 +121,20 @@ impl Client {
         thread: &str,
         body: &str,
     ) -> Result<(), CommandError> {
-        let result = match self {
-            Client::GitHub(client) => {
+        let result = match &self.forge {
+            Forge::GitHub(client) => {
                 let comment = thread
                     .parse::<u64>()
                     .map_err(|_| CommandError::invalid("Unknown thread."))?;
                 client.reply(repo, number, comment, body).await
             }
-            Client::GitLab(client) => {
+            Forge::GitLab(client) => {
                 client
                     .reply(repo, number, discussion_id(thread)?, body)
                     .await
             }
         };
-        result.map_err(|error| forge_failure("reply", &error))
+        result.map_err(|error| self.failure("reply", &error))
     }
 
     async fn resolve(
@@ -130,16 +144,16 @@ impl Client {
         thread: &str,
         resolved: bool,
     ) -> Result<(), CommandError> {
-        let result = match self {
+        let result = match &self.forge {
             // A GraphQL node id, sent as a variable.
-            Client::GitHub(client) => client.resolve(thread, resolved).await,
-            Client::GitLab(client) => {
+            Forge::GitHub(client) => client.resolve(thread, resolved).await,
+            Forge::GitLab(client) => {
                 client
                     .resolve(repo, number, discussion_id(thread)?, resolved)
                     .await
             }
         };
-        result.map_err(|error| forge_failure("resolve", &error))
+        result.map_err(|error| self.failure("resolve", &error))
     }
 }
 
@@ -149,11 +163,6 @@ fn discussion_id(thread: &str) -> Result<&str, CommandError> {
     } else {
         Err(CommandError::invalid("Unknown thread."))
     }
-}
-
-pub(crate) fn forge_failure(action: &str, error: &ForgeError) -> CommandError {
-    tracing::warn!(%error, action, "forge review call failed");
-    CommandError::invalid(describe(error))
 }
 
 fn kind_name(kind: ItemKind) -> &'static str {
@@ -197,6 +206,14 @@ pub(crate) fn describe(error: &ForgeError) -> String {
         ForgeError::Network(_) => "Forge unreachable.".into(),
         ForgeError::Protocol(_) => "Unexpected response from the forge.".into(),
         ForgeError::Rejected(reason) => format!("The forge refused: {reason}"),
+    }
+}
+
+/// `describe`, but an account signed in through Orbit has no token to replace: it reconnects.
+fn explain(signed_in: bool, error: &ForgeError) -> String {
+    match error {
+        ForgeError::Unauthorized if signed_in => TokenError::Reconnect.to_string(),
+        other => describe(other),
     }
 }
 
@@ -417,17 +434,21 @@ async fn sync_once(
     let credential = forge_token::current(secrets, account, false)
         .await
         .map_err(PassError::Token)?;
-    match sync_account(store, account, &credential).await {
+    let result = match sync_account(store, account, &credential).await {
         Err(ForgeError::Unauthorized) if credential.is_oauth() => {
             let fresh = forge_token::current(secrets, account, true)
                 .await
                 .map_err(PassError::Token)?;
-            sync_account(store, account, &fresh)
-                .await
-                .map_err(PassError::Forge)
+            sync_account(store, account, &fresh).await
         }
-        other => other.map_err(PassError::Forge),
-    }
+        other => other,
+    };
+    result.map_err(|error| match error {
+        ForgeError::Unauthorized if credential.signed_in() => {
+            PassError::Token(TokenError::Reconnect)
+        }
+        error => PassError::Forge(error),
+    })
 }
 
 pub fn start(app: &AppHandle) {
@@ -500,6 +521,15 @@ pub enum ForgeKind {
     Gitlab,
 }
 
+impl ForgeKind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            ForgeKind::Github => "GitHub",
+            ForgeKind::Gitlab => "GitLab",
+        }
+    }
+}
+
 #[derive(Debug, Serialize, specta::Type)]
 pub struct ForgeAccountView {
     pub id: Uuid,
@@ -510,6 +540,13 @@ pub struct ForgeAccountView {
     pub avatar: Option<String>,
     pub last_sync_at: Option<String>,
     pub last_error: Option<String>,
+    /// The one-click sign-in fixes the error: a github.com / gitlab.com sign-in that lapsed.
+    pub reconnect: bool,
+}
+
+fn needs_reconnect(host: &str, error: Option<&str>) -> bool {
+    matches!(host, "github.com" | "gitlab.com")
+        && error.is_some_and(|error| error == TokenError::Reconnect.to_string())
 }
 
 fn rfc3339(at: OffsetDateTime) -> String {
@@ -520,6 +557,7 @@ fn rfc3339(at: OffsetDateTime) -> String {
 impl From<ForgeAccount> for ForgeAccountView {
     fn from(account: ForgeAccount) -> Self {
         ForgeAccountView {
+            reconnect: needs_reconnect(&account.host, account.last_error.as_deref()),
             id: account.id,
             kind: if account.kind == "gitlab" {
                 ForgeKind::Gitlab
@@ -648,9 +686,9 @@ async fn save_account(
     };
     let client = Client::new(kind, &api, &credential)
         .map_err(|error| CommandError::invalid(describe(&error)))?;
-    let user = match &client {
-        Client::GitHub(github) => github.user().await,
-        Client::GitLab(gitlab) => gitlab.user().await,
+    let user = match &client.forge {
+        Forge::GitHub(github) => github.user().await,
+        Forge::GitLab(gitlab) => gitlab.user().await,
     }
     .map_err(|error| CommandError::invalid(describe(&error)))?;
     let avatar = match &user.avatar_url {
@@ -690,7 +728,7 @@ async fn save_account(
 /// The github.com sign-in for work accounts, apart from the Orbit account's so neither
 /// clobbers the other.
 #[derive(Default)]
-pub struct ForgeSignIn(GitHubState);
+pub struct ForgeSignIn(DeviceSignIn);
 
 /// Asks GitHub for a code with the "repo" scope, opens github.com/login/device, and
 /// returns the code to show.
@@ -704,17 +742,16 @@ pub async fn start_forge_github_sign_in(
     let client_id = account::client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
-    let code = sign_in
+    sign_in
         .0
-        .request(
+        .start(
+            &app,
+            ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
             github::REPO_SCOPES,
-            account::describe,
         )
-        .await?;
-    account::open_verification_page(&app, &code);
-    Ok(code)
+        .await
 }
 
 #[tauri::command]
@@ -727,34 +764,33 @@ pub async fn finish_forge_github_sign_in(
     let client_id = account::client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
-    finish_github_sign_in(
+    finish_sign_in(
         &store,
         secrets.0.as_ref(),
         &sign_in.0,
+        ForgeKind::Github,
         &Endpoints::github(),
         &client_id,
     )
     .await
 }
 
-async fn finish_github_sign_in(
+/// Waits for approval, then saves the work account. GitHub's token never expires; GitLab's
+/// comes with a refresh token, kept as a pair.
+async fn finish_sign_in(
     store: &Store,
     secrets: &dyn Secrets,
-    sign_in: &GitHubState,
+    sign_in: &DeviceSignIn,
+    forge: ForgeKind,
     endpoints: &Endpoints,
     client_id: &str,
 ) -> Result<ForgeAccountView, CommandError> {
-    let granted = sign_in
-        .wait_token(endpoints, client_id, account::describe)
-        .await?;
-    save_account(
-        store,
-        secrets,
-        ForgeKind::Github,
-        endpoints.api.clone(),
-        Credential::Token(granted.access_token),
-    )
-    .await
+    let granted = sign_in.wait_token(forge, endpoints, client_id).await?;
+    let credential = match forge {
+        ForgeKind::Github => Credential::Token(granted.access_token),
+        ForgeKind::Gitlab => Credential::OAuth(OAuthTokens::granted(granted, client_id)),
+    };
+    save_account(store, secrets, forge, endpoints.api.clone(), credential).await
 }
 
 #[tauri::command]
@@ -768,7 +804,7 @@ pub async fn cancel_forge_github_sign_in(
 
 /// The gitlab.com sign-in for work accounts. Self-managed instances keep the token form.
 #[derive(Default)]
-pub struct GitLabSignIn(GitHubState);
+pub struct GitLabSignIn(DeviceSignIn);
 
 fn gitlab_client_id() -> Option<&'static str> {
     option_env!("ORBIT_GITLAB_CLIENT_ID")
@@ -783,22 +819,6 @@ pub async fn gitlab_client_configured() -> Result<bool, CommandError> {
     Ok(gitlab_client_id().is_some())
 }
 
-fn describe_gitlab(error: GitHubError) -> CommandError {
-    match error {
-        GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
-        GitHubError::Expired => CommandError::invalid("The code expired: start again."),
-        GitHubError::Denied => CommandError::invalid("Access denied on GitLab."),
-        GitHubError::Network(_) => {
-            CommandError::invalid("GitLab unreachable: check your internet connection.")
-        }
-        // The code stays in English: it is what GitLab's docs and support search for.
-        GitHubError::Refused(code) => {
-            CommandError::invalid(format!("GitLab refused the sign-in. ({code})"))
-        }
-        other => CommandError::internal(other),
-    }
-}
-
 /// Asks gitlab.com for a code with the "api" scope, opens its device page, and returns the
 /// code to show.
 #[tauri::command]
@@ -809,17 +829,16 @@ pub async fn start_forge_gitlab_sign_in(
 ) -> Result<DeviceCodeView, CommandError> {
     let client_id = gitlab_client_id()
         .ok_or_else(|| CommandError::invalid("This build has no GitLab application."))?;
-    let code = sign_in
+    sign_in
         .0
-        .request(
+        .start(
+            &app,
+            ForgeKind::Gitlab,
             &Endpoints::gitlab(),
             client_id,
             github::GITLAB_SCOPES,
-            describe_gitlab,
         )
-        .await?;
-    account::open_verification_page(&app, &code);
-    Ok(code)
+        .await
 }
 
 #[tauri::command]
@@ -831,32 +850,13 @@ pub async fn finish_forge_gitlab_sign_in(
 ) -> Result<ForgeAccountView, CommandError> {
     let client_id = gitlab_client_id()
         .ok_or_else(|| CommandError::invalid("This build has no GitLab application."))?;
-    finish_gitlab_sign_in(
+    finish_sign_in(
         &store,
         secrets.0.as_ref(),
         &sign_in.0,
+        ForgeKind::Gitlab,
         &Endpoints::gitlab(),
         client_id,
-    )
-    .await
-}
-
-async fn finish_gitlab_sign_in(
-    store: &Store,
-    secrets: &dyn Secrets,
-    sign_in: &GitHubState,
-    endpoints: &Endpoints,
-    client_id: &str,
-) -> Result<ForgeAccountView, CommandError> {
-    let granted = sign_in
-        .wait_token(endpoints, client_id, describe_gitlab)
-        .await?;
-    save_account(
-        store,
-        secrets,
-        ForgeKind::Gitlab,
-        endpoints.api.clone(),
-        Credential::OAuth(OAuthTokens::granted(granted, client_id)),
     )
     .await
 }
@@ -934,11 +934,13 @@ pub async fn comment_on_forge_item(
     if account.kind != "github" {
         return Err(CommandError::invalid("GitLab comments are coming soon."));
     }
+    let failure =
+        |error: ForgeError| CommandError::invalid(explain(credential.signed_in(), &error));
     GitHub::new(&account.api, credential.access())
-        .map_err(|error| CommandError::invalid(describe(&error)))?
+        .map_err(failure)?
         .comment(&known.item.repo, known.item.number, text.trim())
         .await
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
+        .map_err(failure)?;
     kick();
     Ok(())
 }
@@ -1088,7 +1090,7 @@ pub async fn forge_review(
     let review = client
         .review(&known.item.repo, known.item.number)
         .await
-        .map_err(|error| forge_failure("review", &error))?;
+        .map_err(|error| client.failure("review", &error))?;
     Ok(PullReviewView {
         refs: ReviewRefs {
             base: review.refs.base,
@@ -1257,7 +1259,7 @@ pub async fn forge_review_submit(
     let submitted = client
         .submit(&known.item.repo, known.item.number, &review)
         .await
-        .map_err(|error| forge_failure("submit review", &error))?;
+        .map_err(|error| client.failure("submit review", &error))?;
     if let Some(error) = &submitted.error {
         tracing::warn!(%error, sent = submitted.sent, "review partly sent");
     }
@@ -1721,30 +1723,62 @@ mod tests {
     async fn a_github_sign_in_adds_a_work_account_with_the_repo_scope() {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
-        let sign_in = GitHubState::default();
+        let sign_in = DeviceSignIn::default();
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let endpoints = fake_device_github(bodies.clone()).await;
 
         let code = sign_in
             .request(
+                ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
                 github::REPO_SCOPES,
-                account::describe,
             )
             .await
             .unwrap();
         assert_eq!(code.user_code, "WDJB-MJHT");
         assert!(bodies.lock().unwrap()[0].contains("scope=repo"));
 
-        let account = finish_github_sign_in(&store, &secrets, &sign_in, &endpoints, "Iv1.test")
-            .await
-            .unwrap();
+        let account = finish_sign_in(
+            &store,
+            &secrets,
+            &sign_in,
+            ForgeKind::Github,
+            &endpoints,
+            "Iv1.test",
+        )
+        .await
+        .unwrap();
         assert_eq!(account.login, "camille");
         assert_eq!(store.forge().accounts().await.unwrap().len(), 1);
         assert_eq!(
             secrets.get(&token_key(account.id)).unwrap().as_deref(),
             Some("gho_repo")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancel_before_the_wait_drops_the_code() {
+        let endpoints = fake_device_github(Arc::default()).await;
+        let sign_in = DeviceSignIn::default();
+        sign_in
+            .request(
+                ForgeKind::Github,
+                &endpoints,
+                "Iv1.test",
+                github::REPO_SCOPES,
+            )
+            .await
+            .unwrap();
+        sign_in.cancel();
+        let error = sign_in
+            .wait_token(ForgeKind::Github, &endpoints, "Iv1.test")
+            .await
+            .err()
+            .unwrap();
+        assert!(
+            matches!(&error, CommandError::Invalid { message } if message == "No sign-in in progress."),
+            "{error:?}"
         );
     }
 
@@ -1755,8 +1789,8 @@ mod tests {
             device_code: endpoints.device_code.replace("/device", "/refused/device"),
             ..endpoints
         };
-        let error = GitHubState::default()
-            .request(&refused, "Iv1.test", github::REPO_SCOPES, account::describe)
+        let error = DeviceSignIn::default()
+            .request(ForgeKind::Github, &refused, "Iv1.test", github::REPO_SCOPES)
             .await
             .err()
             .unwrap();
@@ -1764,6 +1798,28 @@ mod tests {
             matches!(&error, CommandError::Invalid { message } if message.ends_with("(device_flow_disabled)")),
             "{error:?}"
         );
+    }
+
+    #[test]
+    fn sign_in_failures_keep_their_translated_wording_on_both_forges() {
+        let message = |forge, error| match account::describe(forge, error) {
+            CommandError::Invalid { message } => message,
+            other => panic!("{other:?}"),
+        };
+        for (forge, name) in [(ForgeKind::Github, "GitHub"), (ForgeKind::Gitlab, "GitLab")] {
+            assert_eq!(
+                message(forge, github::DeviceFlowError::Denied),
+                format!("Access denied on {name}.")
+            );
+            assert_eq!(
+                message(forge, github::DeviceFlowError::Network("x".into())),
+                format!("{name} unreachable: check your internet connection.")
+            );
+            assert_eq!(
+                message(forge, github::DeviceFlowError::Expired),
+                "The code expired: start again."
+            );
+        }
     }
 
     fn form(body: &str) -> std::collections::HashMap<String, String> {
@@ -1923,21 +1979,28 @@ mod tests {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
         let gitlab = fake_oauth_gitlab().await;
-        let sign_in = GitHubState::default();
+        let sign_in = DeviceSignIn::default();
 
         let code = sign_in
             .request(
+                ForgeKind::Gitlab,
                 &gitlab.endpoints,
                 "app",
                 github::GITLAB_SCOPES,
-                describe_gitlab,
             )
             .await
             .unwrap();
         assert_eq!(code.user_code, "0A44L90H");
-        let account = finish_gitlab_sign_in(&store, &secrets, &sign_in, &gitlab.endpoints, "app")
-            .await
-            .unwrap();
+        let account = finish_sign_in(
+            &store,
+            &secrets,
+            &sign_in,
+            ForgeKind::Gitlab,
+            &gitlab.endpoints,
+            "app",
+        )
+        .await
+        .unwrap();
 
         assert_eq!(account.login, "thomas");
         assert_eq!(account.kind, ForgeKind::Gitlab);
@@ -1979,6 +2042,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_calls_on_an_expiring_gitlab_pair_refresh_it_once() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let gitlab = fake_oauth_gitlab().await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 60).await;
+
+        let (first, second) = tokio::join!(
+            forge_token::current(&secrets, &account, false),
+            forge_token::current(&secrets, &account, false),
+        );
+
+        assert_eq!(first.unwrap().access(), "a2");
+        assert_eq!(second.unwrap().access(), "a2");
+        assert_eq!(*gitlab.refreshes.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
     async fn a_gitlab_token_refused_before_its_expiry_is_refreshed_once() {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
@@ -2010,8 +2090,58 @@ mod tests {
         assert_eq!(stored_pair(&secrets, account.id).refresh_token, None);
         assert_eq!(
             TokenError::Reconnect.to_string(),
-            "GitLab sign-in expired: click \"Reconnect\"."
+            "Sign-in expired: click \"Reconnect\"."
         );
+    }
+
+    #[tokio::test]
+    async fn a_refused_sign_in_asks_to_reconnect_and_a_refused_token_to_replace_it() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let refusing = serve(Router::new().fallback(|| async {
+            (
+                axum::http::StatusCode::UNAUTHORIZED,
+                Json(json!({ "message": "Bad credentials" })),
+            )
+        }))
+        .await;
+        for (token, reconnect) in [("gho_signed_in", true), ("ghp_pasted", false)] {
+            let github = account(&store, "github", refusing.clone(), token).await;
+            secrets.set(&token_key(github.id), token).unwrap();
+            let error = sync_once(&store, &secrets, &github).await.unwrap_err();
+            assert_eq!(
+                matches!(&error, PassError::Token(TokenError::Reconnect)),
+                reconnect,
+                "{token}: {error:?}"
+            );
+        }
+
+        let gitlab = fake_oauth_gitlab().await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 3600).await;
+        *gitlab.valid.lock().unwrap() = "revoked".into();
+        let error = sync_once(&store, &secrets, &account).await.unwrap_err();
+        assert!(
+            matches!(&error, PassError::Token(TokenError::Reconnect)),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn only_a_lapsed_sign_in_on_github_com_or_gitlab_com_offers_reconnect() {
+        let lapsed = TokenError::Reconnect.to_string();
+        let missing = TokenError::Missing.to_string();
+        let replace = describe(&ForgeError::Unauthorized);
+        let unreachable = describe(&ForgeError::Network("down".into()));
+        assert!(needs_reconnect("github.com", Some(&lapsed)));
+        assert!(needs_reconnect("gitlab.com", Some(&lapsed)));
+        assert!(!needs_reconnect("ghe.boite.ch", Some(&lapsed)));
+        assert!(
+            !needs_reconnect("gitlab.com", Some(&missing)),
+            "may be a pasted token"
+        );
+        assert!(!needs_reconnect("github.com", Some(&replace)));
+        assert!(!needs_reconnect("gitlab.com", Some(&unreachable)));
+        assert!(!needs_reconnect("github.com", None));
     }
 
     #[tokio::test]
@@ -2060,8 +2190,8 @@ mod tests {
             device_code: gitlab.endpoints.device_code.replace("/oauth/", "/refused/"),
             ..gitlab.endpoints
         };
-        let error = GitHubState::default()
-            .request(&refused, "app", github::GITLAB_SCOPES, describe_gitlab)
+        let error = DeviceSignIn::default()
+            .request(ForgeKind::Gitlab, &refused, "app", github::GITLAB_SCOPES)
             .await
             .err()
             .unwrap();

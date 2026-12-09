@@ -7,7 +7,7 @@ use orbit_core::{OffsetDateTime, Uuid};
 use orbit_store::forge::ForgeAccount;
 use serde::{Deserialize, Serialize};
 
-use crate::github::{self, GitHubError, Granted};
+use crate::github::{self, DeviceFlowError, Granted};
 use crate::mail::secrets::{SecretError, Secrets};
 
 /// Refreshed this long before it expires, so a sync pass never starts with a dying token.
@@ -82,6 +82,15 @@ impl Credential {
     pub fn is_oauth(&self) -> bool {
         matches!(self, Credential::OAuth(_))
     }
+
+    /// Granted by a sign-in through Orbit rather than pasted: GitHub prefixes its OAuth app
+    /// tokens with `gho_`, and only a gitlab.com sign-in stores a pair.
+    pub fn signed_in(&self) -> bool {
+        match self {
+            Credential::Token(token) => token.starts_with("gho_"),
+            Credential::OAuth(_) => true,
+        }
+    }
 }
 
 /// Shown as the account's error, so each one says what to do.
@@ -93,7 +102,7 @@ pub(crate) enum TokenError {
     Keychain(#[from] SecretError),
     #[error("Keychain unavailable.")]
     Encode(#[from] serde_json::Error),
-    #[error("GitLab sign-in expired: click \"Reconnect\".")]
+    #[error("Sign-in expired: click \"Reconnect\".")]
     Reconnect,
     #[error("Forge unreachable.")]
     Unreachable,
@@ -106,9 +115,15 @@ fn read(secrets: &dyn Secrets, account: Uuid) -> Result<Credential, TokenError> 
         .ok_or(TokenError::Missing)
 }
 
+/// Tried twice: a rotated pair lost here leaves only a burnt refresh token in the keychain.
 fn save(secrets: &dyn Secrets, account: Uuid, tokens: OAuthTokens) -> Result<(), TokenError> {
     let encoded = Credential::OAuth(tokens).encode()?;
-    Ok(secrets.set(&token_key(account), &encoded)?)
+    let key = token_key(account);
+    secrets.set(&key, &encoded).or_else(|error| {
+        tracing::warn!(%error, %account, "keychain write failed, trying again");
+        secrets.set(&key, &encoded)
+    })?;
+    Ok(())
 }
 
 /// `https://gitlab.com/api/v4` → `https://gitlab.com/oauth/token`.
@@ -149,11 +164,18 @@ pub(crate) async fn current(
     match github::refresh_token(&token_url(&account.api), &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
-            save(secrets, account.id, fresh.clone())?;
-            tracing::info!(account = %account.id, "GitLab token refreshed");
+            // The fresh pair still serves this pass; the next one will ask for a reconnect.
+            match save(secrets, account.id, fresh.clone()) {
+                Ok(()) => tracing::info!(account = %account.id, "GitLab token refreshed"),
+                Err(error) => tracing::error!(
+                    %error,
+                    account = %account.id,
+                    "GitLab token refreshed but not saved"
+                ),
+            }
             Ok(Credential::OAuth(fresh))
         }
-        Err(GitHubError::Refused(code)) => {
+        Err(DeviceFlowError::Refused(code)) => {
             tracing::warn!(%code, account = %account.id, "GitLab refused the refresh token");
             // Forgotten so later passes ask for a reconnect without asking GitLab again.
             save(

@@ -1248,6 +1248,7 @@ const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
     avatar: null,
     last_sync_at: ago(4),
     last_error: null,
+    reconnect: false,
   },
 ];
 
