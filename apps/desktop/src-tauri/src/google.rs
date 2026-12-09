@@ -15,6 +15,8 @@ use tokio::sync::Notify;
 pub const SCOPES: &str =
     "https://mail.google.com/ https://www.googleapis.com/auth/calendar openid email profile";
 pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
+/// Asked only when the user turns Drive on: someone who only wants mail never sees it.
+pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
@@ -116,6 +118,21 @@ pub struct SignedIn {
     pub picture: Option<String>,
 }
 
+/// Whether a space-separated list of granted permissions holds `scope`.
+pub fn granted(scopes: &str, scope: &str) -> bool {
+    scopes.split_whitespace().any(|granted| granted == scope)
+}
+
+/// What to ask for. Desktop apps get no incremental authorization from Google: an account with
+/// Drive asks for it again on every reconnect, or the new token would leave it out.
+pub fn scopes_to_ask(drive: bool) -> String {
+    if drive {
+        format!("{SCOPES} {DRIVE_SCOPE}")
+    } else {
+        SCOPES.to_owned()
+    }
+}
+
 fn random_token(bytes: usize) -> Result<String, GoogleError> {
     let mut buffer = vec![0u8; bytes];
     aws_lc_rs::rand::fill(&mut buffer)
@@ -196,6 +213,7 @@ pub fn authorize_url(
     redirect: &str,
     state: &str,
     code_challenge: &str,
+    scopes: &str,
     login_hint: Option<&str>,
 ) -> Result<String, GoogleError> {
     let mut url = reqwest::Url::parse_with_params(
@@ -204,7 +222,7 @@ pub fn authorize_url(
             ("client_id", client_id),
             ("redirect_uri", redirect),
             ("response_type", "code"),
-            ("scope", SCOPES),
+            ("scope", scopes),
             ("state", state),
             ("code_challenge", code_challenge),
             ("code_challenge_method", "S256"),
@@ -323,11 +341,12 @@ pub(crate) async fn picture_data(url: &str) -> Option<String> {
         .then(|| format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
 }
 
-/// Runs the whole sign-in: opens the consent page with `open`, waits for the redirect (up to
+/// Runs the whole sign-in for `scopes`: opens the consent page with `open`, waits for the redirect (up to
 /// 5 minutes, or until `cancel` fires), then trades the code for tokens and reads the profile.
 pub async fn sign_in(
     endpoints: &Endpoints,
     client: &Client,
+    scopes: &str,
     login_hint: Option<&str>,
     open: impl FnOnce(&str) -> Result<(), String>,
     cancel: &Notify,
@@ -342,6 +361,7 @@ pub async fn sign_in(
         &redirect,
         &state,
         &challenge(&verifier),
+        scopes,
         login_hint,
     )?;
     open(&url)
@@ -506,6 +526,7 @@ mod tests {
         let signed = sign_in(
             &endpoints(&base),
             &client(),
+            SCOPES,
             None,
             |url| browser(url, true),
             &Notify::new(),
@@ -532,6 +553,7 @@ mod tests {
         let denied = sign_in(
             &endpoints(&base),
             &client(),
+            SCOPES,
             None,
             |url| browser(url, false),
             &Notify::new(),
@@ -541,7 +563,15 @@ mod tests {
 
         let cancel = Notify::new();
         cancel.notify_one();
-        let cancelled = sign_in(&endpoints(&base), &client(), None, |_| Ok(()), &cancel).await;
+        let cancelled = sign_in(
+            &endpoints(&base),
+            &client(),
+            SCOPES,
+            None,
+            |_| Ok(()),
+            &cancel,
+        )
+        .await;
         assert!(matches!(cancelled, Err(GoogleError::Cancelled)));
 
         let revoked = refresh(&endpoints(&base), &client(), "1//old").await;
@@ -556,6 +586,7 @@ mod tests {
             "http://127.0.0.1:1",
             "st",
             "ch",
+            SCOPES,
             Some("me@gmail.com"),
         )
         .unwrap();
@@ -579,6 +610,7 @@ mod tests {
             "http://127.0.0.1:4567",
             "st",
             "ch",
+            SCOPES,
             None,
         )
         .unwrap();
@@ -597,6 +629,24 @@ mod tests {
         let scope = get("scope").unwrap();
         assert!(scope.split(' ').any(|s| s == "https://mail.google.com/"));
         assert!(scope.split(' ').any(|s| s == CALENDAR_SCOPE));
+        assert!(
+            !granted(&scope, DRIVE_SCOPE),
+            "Drive is asked only when turned on"
+        );
+    }
+
+    #[test]
+    fn turning_drive_on_asks_again_for_everything_already_granted() {
+        let scopes = scopes_to_ask(true);
+        for scope in SCOPES.split(' ') {
+            assert!(granted(&scopes, scope), "{scope} kept");
+        }
+        assert!(granted(&scopes, DRIVE_SCOPE));
+        assert!(!granted(&scopes_to_ask(false), DRIVE_SCOPE));
+        assert!(!granted(
+            "https://www.googleapis.com/auth/drive.readonly.extra",
+            DRIVE_SCOPE
+        ));
     }
 
     #[test]

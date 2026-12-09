@@ -193,6 +193,17 @@ export const commands = {
 	 *  to Google in place: its conversations stay.
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
+	/**  Signs the account in again with Drive added to what it already allows. */
+	turnOnDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_on_drive", { accountId }, options),
+	driveAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<DriveAccountView_Serialize[]>("drive_accounts", undefined, options),
+	/**  `account`: one account, or every account with Drive. */
+	driveFiles: (account: string | null, section: DriveSection, query: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DriveListing_Serialize>("drive_files", { account, section, query }, options),
+	drivePreview: (account: string, fileId: string, options?: InvokeOptions) => __TAURI_INVOKE<DrivePreview_Serialize>("drive_preview", { account, fileId }, options),
+	/**
+	 *  Orbit stops reading Drive for this account. Google keeps the permission until the user
+	 *  revokes it in their Google account: a token cannot drop one permission on its own.
+	 */
+	turnOffDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_off_drive", { accountId }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 	/**  Server settings for an address: known providers first, then Mozilla's database. */
 	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView_Serialize | null>("detect_mail_servers", { email }, options),
@@ -981,6 +992,99 @@ export type Draft_Serialize = {
 	/**  The server draft this message was written from: it goes to the trash once sent. */
 	from_draft: string | null,
 };
+
+export type DriveAccountView = DriveAccountView_Serialize | DriveAccountView_Deserialize;
+
+export type DriveAccountView_Deserialize = {
+	account_id: string,
+	name: string,
+	email: string,
+	avatar?: string | null,
+	/**  The Drive permission is granted. */
+	enabled: boolean,
+};
+
+export type DriveAccountView_Serialize = {
+	account_id: string,
+	name: string,
+	email: string,
+	avatar: string | null,
+	/**  The Drive permission is granted. */
+	enabled: boolean,
+};
+
+export type DriveFileView = DriveFileView_Serialize | DriveFileView_Deserialize;
+
+export type DriveFileView_Deserialize = {
+	account_id: string,
+	id: string,
+	name: string,
+	mime_type: string,
+	/**  RFC 3339. */
+	modified_at?: string | null,
+	owner?: string | null,
+	web_link?: string | null,
+	/**  Bytes, as Google gives it (a decimal string). */
+	size?: string | null,
+	starred: boolean,
+};
+
+export type DriveFileView_Serialize = {
+	account_id: string,
+	id: string,
+	name: string,
+	mime_type: string,
+	/**  RFC 3339. */
+	modified_at: string | null,
+	owner: string | null,
+	web_link: string | null,
+	/**  Bytes, as Google gives it (a decimal string). */
+	size: string | null,
+	starred: boolean,
+};
+
+export type DriveListing = DriveListing_Serialize | DriveListing_Deserialize;
+
+export type DriveListing_Deserialize = {
+	files: DriveFileView_Deserialize[],
+	problems: DriveProblem[],
+};
+
+export type DriveListing_Serialize = {
+	files: DriveFileView_Serialize[],
+	problems: DriveProblem[],
+};
+
+export type DrivePreview = DrivePreview_Serialize | DrivePreview_Deserialize;
+
+export type DrivePreview_Deserialize = {
+	/**  Docs and Slides as plain text, Sheets as CSV (first sheet), text files as they are. */
+	text?: string | null,
+	truncated: boolean,
+	/**  A `data:` URL: the window only loads local images. */
+	thumbnail?: string | null,
+};
+
+export type DrivePreview_Serialize = {
+	/**  Docs and Slides as plain text, Sheets as CSV (first sheet), text files as they are. */
+	text: string | null,
+	truncated: boolean,
+	/**  A `data:` URL: the window only loads local images. */
+	thumbnail: string | null,
+};
+
+/**  One account could not answer; the others' files are still shown. */
+export type DriveProblem = {
+	account_id: string,
+	email: string,
+	message: string,
+};
+
+export type DriveSection = "recent" | "starred" | 
+/**  `query` is the text searched. */
+"search" | 
+/**  `query` is the folder's id. */
+"folder";
 
 /**
  *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the

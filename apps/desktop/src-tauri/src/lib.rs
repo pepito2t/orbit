@@ -9,6 +9,7 @@ mod commands;
 mod device_flow;
 mod doc_files;
 mod docs;
+mod drive;
 mod drop;
 mod error;
 mod event_notices;
@@ -145,6 +146,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::credentials::google_client_settings,
             mail::credentials::set_google_client,
             mail::credentials::connect_google,
+            mail::credentials::turn_on_drive,
+            drive::drive_accounts,
+            drive::drive_files,
+            drive::drive_preview,
+            drive::turn_off_drive,
             mail::credentials::cancel_google_sign_in,
             providers::detect_mail_servers,
             providers::connect_icloud,

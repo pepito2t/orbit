@@ -40,7 +40,7 @@ impl GoogleState {
             .cloned()
     }
 
-    fn remember(&self, account: Uuid, token: AccessToken) {
+    pub(crate) fn remember(&self, account: Uuid, token: AccessToken) {
         if let Ok(mut tokens) = self.tokens.lock() {
             tokens.insert(account, token);
         }
@@ -214,7 +214,65 @@ pub async fn connect_google(
     google_state: State<'_, GoogleState>,
     login_hint: Option<String>,
 ) -> Result<MailAccountView, CommandError> {
-    let client = google_client(&store, secrets.0.as_ref())
+    // Reconnecting an account that reads Drive must not quietly drop it.
+    let drive = match &login_hint {
+        Some(email) => store
+            .mail()
+            .account_by_email(&email.to_lowercase())
+            .await?
+            .is_some_and(|account| google::granted(&account.scopes, google::DRIVE_SCOPE)),
+        None => false,
+    };
+    let account = sign_in_google(
+        &app,
+        &store,
+        secrets.0.as_ref(),
+        &google_state,
+        login_hint.as_deref(),
+        drive,
+    )
+    .await?;
+    Ok(account.into())
+}
+
+/// Signs the account in again with Drive added to what it already allows.
+#[tauri::command]
+#[specta::specta]
+pub async fn turn_on_drive(
+    app: AppHandle,
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
+    account_id: Uuid,
+) -> Result<(), CommandError> {
+    let account = store.mail().account(account_id).await?;
+    let signed = sign_in_google(
+        &app,
+        &store,
+        secrets.0.as_ref(),
+        &google_state,
+        Some(&account.email),
+        true,
+    )
+    .await?;
+    // The consent page lets the user untick Drive: the rest is saved, Drive stays off.
+    if !google::granted(&signed.scopes, google::DRIVE_SCOPE) {
+        return Err(CommandError::invalid(
+            "Drive wasn't allowed: tick Google Drive on Google's page.",
+        ));
+    }
+    Ok(())
+}
+
+async fn sign_in_google(
+    app: &AppHandle,
+    store: &Store,
+    secrets: &dyn Secrets,
+    google_state: &GoogleState,
+    login_hint: Option<&str>,
+    drive: bool,
+) -> Result<MailAccount, CommandError> {
+    let client = google_client(store, secrets)
         .await?
         .ok_or_else(|| {
             CommandError::invalid("Google sign-in isn't available in this build: use your own Google Cloud client (Advanced).")
@@ -227,7 +285,8 @@ pub async fn connect_google(
     let signed = google::sign_in(
         &Endpoints::google(),
         &client,
-        login_hint.as_deref(),
+        &google::scopes_to_ask(drive),
+        login_hint,
         open,
         &google_state.cancel,
     )
@@ -242,13 +301,12 @@ pub async fn connect_google(
             other => CommandError::internal(other),
         })?;
 
-    let account = match crate::providers::existing_for_google(&store, &signed.email).await? {
+    let account = match crate::providers::existing_for_google(store, &signed.email).await? {
         Some(existing) => {
             // Google replaces a CalDAV link on this address, and brings the mail too.
             if existing.caldav.is_some() {
                 store.mail().set_caldav(existing.id, None).await?;
                 secrets
-                    .0
                     .delete(&crate::providers::caldav_key(existing.id))
                     .map_err(CommandError::internal)?;
             }
@@ -290,7 +348,6 @@ pub async fn connect_google(
         }
     };
     secrets
-        .0
         .set(&account.id.to_string(), &signed.refresh_token)
         .map_err(CommandError::internal)?;
     store
@@ -303,10 +360,10 @@ pub async fn connect_google(
         )
         .await?;
     google_state.remember(account.id, signed.access);
-    mark_seen(&store).await;
+    mark_seen(store).await;
     kick();
     crate::calendar::kick();
-    Ok(store.mail().account(account.id).await?.into())
+    Ok(store.mail().account(account.id).await?)
 }
 
 #[tauri::command]

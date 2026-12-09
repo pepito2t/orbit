@@ -17,6 +17,7 @@ tauri-build.workspace = true
 anyhow.workspace = true
 orbit-ai = { path = "../../../crates/orbit-ai" }
 orbit-calendar = { path = "../../../crates/orbit-calendar" }
+orbit-drive = { path = "../../../crates/orbit-drive" }
 orbit-code = { path = "../../../crates/orbit-code", features = ["specta"] }
 orbit-core = { workspace = true, features = ["specta"] }
 orbit-forge = { path = "../../../crates/orbit-forge" }
@@ -47,6 +48,7 @@ tracing-subscriber.workspace = true
 keyring = "=4.2.0"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "form", "json"] }
 base64 = "0.22"
+futures = "0.3"
 tauri-plugin-opener = "=2.7.3"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 
