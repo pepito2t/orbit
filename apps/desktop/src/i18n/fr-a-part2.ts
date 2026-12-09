@@ -64,9 +64,6 @@ export const PART2: Readonly<Record<string, string>> = {
   "What are we working on?": "Sur quoi travaille-t-on ?",
   "The agent couldn't start.": "L'agent n'a pas pu démarrer.",
   Agents: "Agents",
-  "Open conversation": "Conversation ouverte",
-  "Say what you want to do. The agent searches your workspace.":
-    "Dis ce que tu veux faire. L'agent cherche dans ton espace de travail.",
   "Couldn't close the window.": "Impossible de fermer la fenêtre.",
   "This provider doesn't list any models: type the name in.":
     "Ce fournisseur ne liste aucun modèle : saisis le nom à la main.",
