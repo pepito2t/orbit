@@ -9,7 +9,6 @@ use tauri::{AppHandle, State};
 use crate::agent::AgentState;
 use crate::code::CodeState;
 use crate::error::CommandError;
-use crate::web_apps::{WebAppState, WebAppUnread};
 
 /// An event this close to its start puts a dot on the Calendar icon.
 const SOON: time::Duration = time::Duration::minutes(15);
@@ -31,8 +30,6 @@ pub struct BadgeCounts {
     pub agent_waiting: bool,
     /// Unread notifications in the center.
     pub unread: u32,
-    /// Web apps whose page title shows something unread.
-    pub web_apps: Vec<WebAppUnread>,
 }
 
 fn millis(at: OffsetDateTime) -> i64 {
@@ -81,7 +78,6 @@ pub async fn badge_counts(
     store: State<'_, Store>,
     agent: State<'_, AgentState>,
     code: State<'_, CodeState>,
-    web_apps: State<'_, WebAppState>,
     today: String,
 ) -> Result<BadgeCounts, CommandError> {
     let now = OffsetDateTime::now_utc();
@@ -99,7 +95,6 @@ pub async fn badge_counts(
         forges: forge_count(&store).await?,
         agent_waiting: agent.waiting() || code.waiting(),
         unread: store.notifications().unread_count().await?,
-        web_apps: web_apps.unread(),
     })
 }
 

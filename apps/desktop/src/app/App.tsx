@@ -69,15 +69,6 @@ import {
 } from "./state";
 import { Titlebar } from "./Titlebar";
 import { scheduleUpdateCheck } from "./updates";
-import {
-  bumpWebAppsUnread,
-  loadWebApps,
-  WEB_APPS_CHANGED_EVENT,
-  WEB_APPS_UNREAD_EVENT,
-} from "./web-apps";
-
-/** macOS menu shortcuts, active while a web app has the keyboard, run app commands by id. */
-const MENU_COMMAND_EVENT = "menu-command";
 
 /** Holds a subscription until the component goes away; one that can't start is logged. */
 function keepListening(what: string, started: Promise<() => void>): void {
@@ -97,7 +88,6 @@ export function App(): JSX.Element {
   useAgentNotices();
   useNativeAppearance();
   onMount(() => onCleanup(scheduleUpdateCheck()));
-  onMount(() => void loadWebApps());
 
   createEffect(() => {
     ipc
@@ -134,7 +124,7 @@ export function App(): JSX.Element {
 
   const routeKey = () => {
     const route = activeRoute();
-    if (route?.type === "block" || route?.type === "web") return `${route.type}:${route.id}`;
+    if (route?.type === "block") return `block:${route.id}`;
     return `module:${route?.module ?? ""}`;
   };
 
@@ -179,25 +169,11 @@ export function App(): JSX.Element {
       OPEN_GIT_EVENT,
       listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)),
     );
-    keepListening(
-      MENU_COMMAND_EVENT,
-      listen<string>(MENU_COMMAND_EVENT, (event) =>
-        commands()
-          .find((command) => command.id === event.payload)
-          ?.run(),
-      ),
-    );
-    keepListening(WEB_APPS_UNREAD_EVENT, listen(WEB_APPS_UNREAD_EVENT, bumpWebAppsUnread));
-    keepListening(
-      WEB_APPS_CHANGED_EVENT,
-      listen(WEB_APPS_CHANGED_EVENT, () => void loadWebApps()),
-    );
   });
 
   const activeModule = () => {
     const route = activeRoute();
     if (route?.type === "module") return route.module;
-    if (route?.type === "web") return undefined;
     const block = ready(activeBlock);
     return block ? moduleForKind(block.kind) : "home";
   };
@@ -208,16 +184,11 @@ export function App(): JSX.Element {
     return route?.type === "module" && route.module === "home";
   };
 
-  const activeWebApp = () => {
-    const route = activeRoute();
-    return route?.type === "web" ? route.id : undefined;
-  };
-
   return (
     <div class="flex h-full flex-col bg-bg glass:bg-transparent">
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
-        <Rail activeModule={activeModule()} activeWebApp={activeWebApp()} />
+        <Rail activeModule={activeModule()} />
         <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
           <Show when={sidebarOpen() && !onHome() && activeModule()}>
             {(module) => <Sidebar module={module()} />}
