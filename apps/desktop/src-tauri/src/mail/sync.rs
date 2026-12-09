@@ -1242,6 +1242,17 @@ mod fake_server_tests {
             .flags("INBOX", stranger)
             .contains(&"\\Flagged".to_owned()));
         assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+        use orbit_core::ports::BlockRepository;
+        assert!(
+            store
+                .blocks()
+                .get(thread)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_archived(),
+            "not on the new server: out of the inbox"
+        );
     }
 
     #[tokio::test]
@@ -1308,9 +1319,20 @@ mod fake_server_tests {
             .unwrap()
             .folders
             .retain(|folder| folder.name != "Archive");
+        server.deliver("INBOX", &mail("n@x", "camille@x.ch", "Next"), &[], &[]);
         server.clear_commands();
         sync_account(&store, &account, &secret()).await.unwrap();
         assert!(server.commands().iter().all(|c| !c.starts_with("CREATE")));
+        let next = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        assert!(
+            store.mail().set_thread_archived(next, true).await.is_err(),
+            "no archive folder left to archive into"
+        );
     }
 
     #[tokio::test]
