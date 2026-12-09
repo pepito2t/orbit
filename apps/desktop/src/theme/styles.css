@@ -30,6 +30,7 @@
   --color-accent-contrast: var(--accent-contrast);
   --color-on-color: var(--on-color);
   --color-danger: var(--danger);
+  --color-diff-added: var(--diff-added);
   --color-transparent: transparent;
   --shadow-pane: var(--pane-shadow);
   --color-kind-doc: var(--kind-doc);

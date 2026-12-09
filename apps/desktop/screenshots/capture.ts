@@ -64,11 +64,14 @@ const portfolioDir = path.join(outRoot, "portfolio");
 
 const visible = (locator: Locator) =>
   locator.first().waitFor({ state: "visible", timeout: 15_000 });
-// Forges opens on its inbox; `g r` switches to the repo, as a user would.
+// Forges opens on the repo's graph; `1` switches to its changes, as a user would.
 const openRepo = async (page: Page) => {
-  await visible(page.getByRole("listbox", { name: "Pull requests & issues" }));
-  await page.keyboard.press("g");
-  await page.keyboard.press("r");
+  const forges = page.getByRole("region", { name: "Forges" });
+  await visible(forges);
+  await forges.press("1");
+};
+const openInbox = async (page: Page) => {
+  await page.getByRole("tablist", { name: "Repos" }).getByRole("tab", { name: "Inbox" }).click();
 };
 const openSettings = async (page: Page, section: string) => {
   await page.keyboard.press("Meta+Comma");
@@ -189,6 +192,7 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
     prepare: async (page) => {
+      await openInbox(page);
       await visible(
         page
           .getByRole("listbox", { name: "Pull requests & issues" })
@@ -204,12 +208,13 @@ const SHOTS: Shot[] = [
     storage: { "orbit.git.repo": REPO },
     // Keys only, as a reviewer would: the shot fails if focus gets lost on the way.
     prepare: async (page) => {
+      await openInbox(page);
       const inbox = page.getByRole("listbox", { name: "Pull requests & issues" });
       await inbox.getByText("Retry queued writes with jittered backoff").click();
       await page.keyboard.press("r");
       await visible(page.getByText("Should a non-retryable error still reset the timer?"));
       await page.keyboard.press("Enter");
-      for (let line = 0; line < 8; line += 1) await page.keyboard.press("j");
+      for (let line = 0; line < 9; line += 1) await page.keyboard.press("j");
       await page.keyboard.press("c");
       await page.keyboard.type("Resetting after a success: good, keeps the next failure short.");
       await page.keyboard.press("Meta+Enter");

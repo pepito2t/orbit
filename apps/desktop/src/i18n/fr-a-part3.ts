@@ -319,6 +319,8 @@ export const PART3: Readonly<Record<string, string>> = {
   Actions: "Actions",
   "Pick a file.": "Choisis un fichier.",
   "Binary file.": "Fichier binaire.",
+  "Stage hunk": "Indexer le bloc",
+  "Unstage hunk": "Retirer le bloc de l'index",
   "CI passed": "CI réussie",
   "CI failed": "CI en échec",
   "CI running": "CI en cours",

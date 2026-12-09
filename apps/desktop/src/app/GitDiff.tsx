@@ -1,6 +1,7 @@
-import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import type { DiffView, LineView } from "../bindings";
 import { t } from "../i18n";
+import { pairedSegments } from "./word-diff";
 
 /** One line of the diff, addressed by hunk and index within the hunk. */
 export interface LineRef {
@@ -8,14 +9,16 @@ export interface LineRef {
   line: number;
 }
 
-const tone: Record<string, string> = {
-  added: "bg-[#3fb27f]/15 text-text",
-  removed: "bg-danger/15 text-text",
-  context: "text-muted",
-  no_newline: "text-muted italic",
-};
+const rowTint: Record<string, string> = { added: "bg-diff-added/10", removed: "bg-danger/10" };
+// Over the row's own tint, so the gutter reads a shade stronger.
+const gutterTint: Record<string, string> = { added: "bg-diff-added/10", removed: "bg-danger/10" };
+const wordTint: Record<string, string> = { added: "bg-diff-added/30", removed: "bg-danger/30" };
+const textTone: Record<string, string> = { no_newline: "italic text-muted" };
+const sign: Record<string, string> = { added: "+", removed: "−", context: "", no_newline: "" };
+const gutter = "w-10 shrink-0 select-none pr-2 text-right";
 
-const sign: Record<string, string> = { added: "+", removed: "-", context: " ", no_newline: "" };
+const countChanges = (diff: DiffView, kind: string) =>
+  diff.hunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.kind === kind).length, 0);
 
 const key = (ref: LineRef) => `${ref.hunk}:${ref.line}`;
 
@@ -31,7 +34,7 @@ export function GitDiff(props: {
   onApply?: (hunk: number, lines: number[], stage: boolean) => void;
   onLeave?: () => void;
   label: string;
-  /** Line numbers in a gutter. */
+  /** Old and new line numbers in a gutter; on unless `false`. */
   numbers?: boolean;
   /** What to show under a line (comments on it). */
   below?: (line: LineView) => JSX.Element;
@@ -48,6 +51,9 @@ export function GitDiff(props: {
     setSelected(new Set<string>());
     setAnchor(null);
   });
+  const segments = createMemo(() =>
+    (props.diff?.hunks ?? []).map((hunk) => pairedSegments(hunk.lines)),
+  );
   const lineAt = (ref: LineRef | null) =>
     ref ? (props.diff?.hunks[ref.hunk]?.lines[ref.line] ?? null) : null;
   createEffect(
@@ -134,6 +140,15 @@ export function GitDiff(props: {
     }
   };
 
+  // A click on a line puts the cursor there, as `j`/`k` would.
+  const onClick = (event: MouseEvent) => {
+    const line = (event.target as HTMLElement).closest<HTMLElement>("[data-line]")?.dataset.line;
+    if (!line) return;
+    const [hunk = 0, index = 0] = line.split(":").map(Number);
+    goTo({ hunk, line: index });
+    if (!root?.contains(document.activeElement)) root?.focus();
+  };
+
   return (
     <section
       ref={root}
@@ -141,7 +156,8 @@ export function GitDiff(props: {
       tabIndex={-1}
       data-git-diff
       onKeyDown={onKeyDown}
-      class="h-full overflow-auto font-mono text-xs outline-none focus-visible:ring-1 focus-visible:ring-border"
+      onClick={onClick}
+      class="group h-full overflow-auto font-mono text-xs leading-5 text-text outline-none"
     >
       <Show
         when={props.diff}
@@ -152,39 +168,85 @@ export function GitDiff(props: {
             when={!diff().binary}
             fallback={<p class="p-6 font-sans text-sm text-muted">{t("Binary file.")}</p>}
           >
+            <header class="flex items-center gap-3 bg-elev-1 px-3 py-1.5">
+              <span class="min-w-0 truncate font-sans font-medium text-text">
+                <Show when={diff().old_path}>{(old) => `${old()} → `}</Show>
+                {diff().path}
+              </span>
+              <span class="shrink-0 text-diff-added">+{countChanges(diff(), "added")}</span>
+              <span class="-ml-1.5 shrink-0 text-danger">−{countChanges(diff(), "removed")}</span>
+            </header>
             <For each={diff().hunks}>
               {(hunk, h) => (
-                <section class="border-b border-border">
-                  <header class="sticky top-0 z-[1] bg-elev-1 px-3 py-1 text-muted">
-                    @@ {hunk.range} @@ {hunk.section}
+                <section>
+                  <header class="sticky top-0 z-[1] flex items-center gap-2 border-y border-border bg-elev-1 px-3 text-muted">
+                    <span class="py-1">@@ {hunk.range} @@</span>
+                    <span class="min-w-0 flex-1 truncate py-1 text-text">{hunk.section}</span>
+                    <Show when={props.onApply}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCursor({ hunk: h(), line: 0 });
+                          apply(!props.staged);
+                        }}
+                        class="shrink-0 rounded px-1.5 font-sans text-[11px] hover:bg-elev-2 hover:text-text"
+                      >
+                        {props.staged ? t("Unstage hunk") : t("Stage hunk")}
+                      </button>
+                    </Show>
                   </header>
                   <For each={hunk.lines}>
                     {(line, l) => {
                       const ref = () => ({ hunk: h(), line: l() });
+                      const picked = () => selected().has(key(ref())) || inRange(ref());
                       return (
                         <>
                           <div
                             data-line={key(ref())}
-                            class={`flex whitespace-pre px-3 ${tone[line.kind] ?? ""}`}
+                            class={`flex ${picked() ? "bg-accent/20" : (rowTint[line.kind] ?? "")}`}
                             classList={{
-                              "outline outline-1 outline-accent": key(cursor()) === key(ref()),
-                              "bg-accent/25": selected().has(key(ref())) || inRange(ref()),
+                              "group-focus-within:shadow-[inset_2px_0_0_var(--accent)]":
+                                key(cursor()) === key(ref()),
                             }}
                           >
-                            <Show when={props.numbers}>
-                              <span class="w-9 shrink-0 select-none pr-2 text-right text-muted">
+                            <Show when={props.numbers !== false}>
+                              <span class={`${gutter} ${gutterTint[line.kind] ?? ""} text-muted`}>
                                 {line.kind === "added" || line.kind === "no_newline"
                                   ? ""
                                   : line.old_line}
                               </span>
-                              <span class="w-9 shrink-0 select-none pr-2 text-right text-muted">
+                              <span class={`${gutter} ${gutterTint[line.kind] ?? ""} text-muted`}>
                                 {line.kind === "removed" || line.kind === "no_newline"
                                   ? ""
                                   : line.new_line}
                               </span>
                             </Show>
-                            <span class="w-4 shrink-0 select-none">{sign[line.kind]}</span>
-                            <span>{line.text}</span>
+                            <span
+                              class={`w-6 shrink-0 select-none text-center ${line.kind === "added" ? "text-diff-added" : "text-danger"}`}
+                            >
+                              {sign[line.kind]}
+                            </span>
+                            <span
+                              class={`min-w-0 flex-1 whitespace-pre-wrap pr-3 wrap-anywhere ${textTone[line.kind] ?? ""}`}
+                            >
+                              <Show when={segments()[h()]?.get(l())} fallback={line.text}>
+                                {(parts) => (
+                                  <For each={parts()}>
+                                    {(part) =>
+                                      part.changed ? (
+                                        <mark
+                                          class={`rounded-sm text-inherit ${wordTint[line.kind] ?? ""}`}
+                                        >
+                                          {part.text}
+                                        </mark>
+                                      ) : (
+                                        part.text
+                                      )
+                                    }
+                                  </For>
+                                )}
+                              </Show>
+                            </span>
                           </div>
                           {props.below?.(line)}
                         </>

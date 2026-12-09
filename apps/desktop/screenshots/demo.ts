@@ -986,7 +986,8 @@ const QUEUE_DIFF: DiffView_Serialize = {
       signature: "demo-1",
       lines: numbered(18, 18, [
         { kind: "context", text: "  async flush(): Promise<void> {" },
-        { kind: "context", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
+        { kind: "removed", text: "    const batch = await this.store.pending(BATCH_SIZE);" },
+        { kind: "added", text: "    const batch = await this.store.pending(this.batchSize);" },
         { kind: "context", text: "    if (batch.length === 0) return;" },
         { kind: "removed", text: "    await this.client.push(batch);" },
         { kind: "removed", text: "    await this.store.markSent(batch);" },
@@ -1443,8 +1444,8 @@ const PULL_REVIEW: PullReviewView_Serialize = {
       path: QUEUE_DIFF.path,
       old_path: null,
       status: "modified",
-      additions: 15,
-      deletions: 3,
+      additions: 17,
+      deletions: 4,
       diff: QUEUE_DIFF,
     },
     {

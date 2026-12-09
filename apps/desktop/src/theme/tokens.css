@@ -11,6 +11,7 @@
   --accent-contrast: #0b0b0d;
   --on-color: #ffffff;
   --danger: #f2555a;
+  --diff-added: #3fb27f;
   --kind-doc: #6ea8fe;
   --kind-task: #4cc38a;
   --kind-mail: #f5a524;
@@ -33,6 +34,7 @@
   --accent-contrast: #ffffff;
   --on-color: #ffffff;
   --danger: #c3282e;
+  --diff-added: #1a7f37;
   --kind-doc: #2459d6;
   --kind-task: #157a43;
   --kind-mail: #a35207;
