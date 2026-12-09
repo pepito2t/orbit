@@ -10,4 +10,8 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Not spam": "Pas indésirable",
   "Move sender to Important": "Classer l'expéditeur dans Important",
   "Move sender to Other": "Classer l'expéditeur dans Autres",
+  "Discard this message?": "Abandonner ce message ?",
+  "What you wrote will be lost.": "Ce que vous avez écrit sera perdu.",
+  "Keep editing": "Continuer l'écriture",
+  "Discard message": "Abandonner le message",
 };
