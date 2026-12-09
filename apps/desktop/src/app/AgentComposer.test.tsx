@@ -61,6 +61,67 @@ describe("AgentComposer", () => {
     );
     expect(field.value).toBe("");
   });
+
+  it("references a Drive file from any account with @, sent only as its reference", async () => {
+    const drive = (accountId: string, id: string, name: string) => ({
+      account_id: accountId,
+      id,
+      name,
+      mime_type: "application/vnd.google-apps.document",
+      modified_at: null,
+      owner: null,
+      web_link: null,
+      size: null,
+      starred: false,
+    });
+    const asked: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "agent_skills" || command === "search_blocks") return [];
+      if (command === "drive_files") {
+        const { account, query } = args as { account: string | null; query: string };
+        asked.push(`${account}:${query}`);
+        return {
+          files: [drive("work", "doc1", "Q4 plan"), drive("home", "doc9", "Q4 trip")],
+          problems: [],
+        };
+      }
+      return null;
+    });
+    const sent: AgentMessage[] = [];
+    render(() => (
+      <AgentComposer
+        placeholder="…"
+        onSend={async (message) => {
+          sent.push(message);
+          return true;
+        }}
+      />
+    ));
+    const field = screen.getByRole("textbox", {
+      name: "Message to the agent",
+    }) as HTMLTextAreaElement;
+    field.value = "Résume @Q4";
+    field.setSelectionRange(field.value.length, field.value.length);
+    fireEvent.input(field);
+    await screen.findByRole("option", { name: /Q4 trip/ });
+    expect(asked).toEqual(["null:Q4"]);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.getByRole("button", { name: "Remove Q4 trip" })).toBeTruthy();
+
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(sent).toEqual([
+        {
+          text: "Résume",
+          context: ["drive:home:doc9"],
+          files: [],
+          skill: null,
+          providerId: null,
+        },
+      ]),
+    );
+  });
 });
 
 const CLAUDE_CODE = {

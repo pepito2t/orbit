@@ -5,6 +5,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import {
   type Block_Serialize,
   commands,
+  type DriveFileView,
   type ProviderConfig_Deserialize,
   type Skill,
 } from "../bindings";
@@ -15,6 +16,8 @@ import { openApps } from "./AppsSettings";
 import { agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
 import { lookOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
+import { DriveIcon } from "./DriveView";
+import { createDebounced, driveKey, driveReference } from "./drive";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
 import { RowIcon } from "./tasks";
@@ -35,6 +38,9 @@ interface Picker {
 }
 
 const CLAUDE_CODE_MODELS = ["", "sonnet", "opus", "haiku", "fable"];
+const DRIVE_OPTIONS = 5;
+const DRIVE_MIN_CHARS = 2;
+const DRIVE_DELAY_MS = 300;
 
 const chip =
   "flex h-6 items-center gap-1 rounded-full border border-border px-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text";
@@ -57,6 +63,7 @@ export function AgentComposer(props: {
   let field: HTMLTextAreaElement | undefined;
   const [text, setText] = createSignal("");
   const [context, setContext] = createSignal<Block_Serialize[]>(props.initialContext ?? []);
+  const [driveContext, setDriveContext] = createSignal<DriveFileView[]>([]);
   const [skill, setSkill] = createSignal<string | null>(null);
   const [picker, setPicker] = createSignal<Picker | null>(null);
   const [providers, { refetch }] = createResource(() =>
@@ -94,15 +101,37 @@ export function AgentComposer(props: {
       picker()?.kind === "block" && (picker()?.query.length ?? 0) > 0 ? picker()?.query : false,
     (query) => commands.searchBlocks(query as string, 8),
   );
-  const options = (): { id: string; label: string; block?: Block_Serialize }[] => {
+  // Drive is searched live, across every account with Drive, once the user pauses.
+  const driveQuery = createDebounced(() => {
+    const open = picker();
+    return open?.kind === "block" && open.query.length >= DRIVE_MIN_CHARS ? open.query : "";
+  }, DRIVE_DELAY_MS);
+  const [driveFound] = createResource(
+    () => driveQuery() || false,
+    (query) => commands.driveFiles(null, "search", query as string),
+  );
+  const options = (): {
+    id: string;
+    label: string;
+    block?: Block_Serialize;
+    drive?: DriveFileView;
+  }[] => {
     const open = picker();
     if (!open) return [];
     if (open.kind === "block") {
-      return (ready(found) ?? []).map((block) => ({
-        id: block.id,
-        label: displayTitle(block),
-        block,
-      }));
+      const drive = driveQuery() ? (ready(driveFound)?.files ?? []) : [];
+      return [
+        ...(ready(found) ?? []).map((block) => ({
+          id: block.id,
+          label: displayTitle(block),
+          block,
+        })),
+        ...drive.slice(0, DRIVE_OPTIONS).map((file) => ({
+          id: driveKey(file),
+          label: file.name,
+          drive: file,
+        })),
+      ];
     }
     const query = open.query.toLowerCase();
     return (ready(skills) ?? [])
@@ -136,6 +165,11 @@ export function AgentComposer(props: {
       setContext((current) =>
         current.some((entry) => entry.id === block.id) ? current : [...current, block],
       );
+    } else if (option.drive) {
+      const file = option.drive;
+      setDriveContext((current) =>
+        current.some((entry) => driveKey(entry) === option.id) ? current : [...current, file],
+      );
     } else setSkill(option.id);
     setPicker(null);
   };
@@ -150,7 +184,7 @@ export function AgentComposer(props: {
     }
     const sent = await props.onSend({
       text: message,
-      context: context().map((block) => block.id),
+      context: [...context().map((block) => block.id), ...driveContext().map(driveReference)],
       files: props.acceptFiles ? agentFiles().map((file) => file.path) : [],
       skill: skill(),
       providerId: chosen,
@@ -158,6 +192,7 @@ export function AgentComposer(props: {
     if (sent) {
       setText("");
       setContext([]);
+      setDriveContext([]);
       setSkill(null);
       if (props.acceptFiles) setAgentFiles([]);
     }
@@ -283,7 +318,7 @@ export function AgentComposer(props: {
           </For>
         </ul>
       </Show>
-      <Show when={context().length > 0 || skill()}>
+      <Show when={context().length > 0 || driveContext().length > 0 || skill()}>
         <div class="flex flex-wrap gap-1.5">
           <Show when={skill()}>
             {(name) => (
@@ -309,6 +344,25 @@ export function AgentComposer(props: {
                   aria-label={t("Remove {title}", { title: displayTitle(block) })}
                   onClick={() =>
                     setContext((current) => current.filter((entry) => entry.id !== block.id))
+                  }
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            )}
+          </For>
+          <For each={driveContext()}>
+            {(file) => (
+              <span class={chip}>
+                <DriveIcon mimeType={file.mime_type} size={11} />
+                <span class="max-w-40 truncate">{file.name}</span>
+                <button
+                  type="button"
+                  aria-label={t("Remove {title}", { title: file.name })}
+                  onClick={() =>
+                    setDriveContext((current) =>
+                      current.filter((entry) => driveKey(entry) !== driveKey(file)),
+                    )
                   }
                 >
                   <X size={11} />
@@ -352,7 +406,14 @@ export function AgentComposer(props: {
                   }}
                   class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
                 >
-                  <Show when={option.block} fallback={<span class="text-muted">/</span>}>
+                  <Show
+                    when={option.block}
+                    fallback={
+                      <Show when={option.drive} fallback={<span class="text-muted">/</span>}>
+                        {(file) => <DriveIcon mimeType={file().mime_type} size={12} />}
+                      </Show>
+                    }
+                  >
                     {(block) => <RowIcon id={block().id} kind={block().kind} size={12} />}
                   </Show>
                   <span class="truncate">{option.label}</span>
@@ -363,8 +424,8 @@ export function AgentComposer(props: {
         </Show>
       </div>
       <p class="text-xs text-muted">
-        <kbd>@</kbd> {t("references a block")} · <kbd>/</kbd> {t("adds a skill")} · <kbd>⇧↵</kbd>{" "}
-        {t("new line")}
+        <kbd>@</kbd> {t("references a block or a Drive file")} · <kbd>/</kbd> {t("adds a skill")} ·{" "}
+        <kbd>⇧↵</kbd> {t("new line")}
       </p>
     </div>
   );

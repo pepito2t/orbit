@@ -44,7 +44,7 @@ export const PART2: Readonly<Record<string, string>> = {
   "Message to the agent": "Message à l'agent",
   Blocks: "Blocs",
   Skills: "Compétences",
-  "references a block": "référence un bloc",
+  "references a block or a Drive file": "référence un bloc ou un fichier Drive",
   "adds a skill": "ajoute une compétence",
   "new line": "nouvelle ligne",
   "New conversation": "Nouvelle conversation",
