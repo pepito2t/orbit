@@ -210,6 +210,21 @@ struct WireToken {
     scopes: Vec<String>,
 }
 
+/// GitLab answers 401 both to an action the user may not take (`{"message": "401
+/// Unauthorized"}`) and to a dead token (a `WWW-Authenticate` challenge, `"invalid_token"`).
+async fn refused_or_signed_out(response: reqwest::Response, refusal: &str) -> ForgeError {
+    let challenged = response
+        .headers()
+        .contains_key(reqwest::header::WWW_AUTHENTICATE);
+    let body: serde_json::Value = response.json().await.unwrap_or_default();
+    if challenged || body.get("error").and_then(serde_json::Value::as_str) == Some("invalid_token")
+    {
+        ForgeError::Unauthorized
+    } else {
+        ForgeError::Rejected(refusal.to_owned())
+    }
+}
+
 /// `https://gitlab.com/group/project/-/merge_requests/5` → `group/project`.
 fn repo_of(web_url: &str) -> String {
     let path = web_url.split("://").nth(1).unwrap_or(web_url);
@@ -527,11 +542,15 @@ impl GitLab {
                     .json(&json!({ "sha": review.refs.head }))
                     .send()
                     .await?;
-                // GitLab answers 401 to an approval it does not allow (already given, own MR).
+                // Already given, or the user's own merge request.
                 if response.status().as_u16() == 401 {
-                    return Err(ForgeError::Rejected(
-                        "GitLab does not let you approve this merge request".into(),
-                    ));
+                    return Err(
+                        refused_or_signed_out(
+                            response,
+                            "GitLab does not let you approve this merge request",
+                        )
+                        .await,
+                    );
                 }
                 check_write(response, "api").await.map(drop)
             }
@@ -722,11 +741,11 @@ impl GitLab {
             }))
             .send()
             .await?;
-        // GitLab answers 401 to a merge the user may not make, as to an approval.
         if response.status().as_u16() == 401 {
-            return Err(ForgeError::Rejected(
-                "GitLab does not let you merge this merge request".into(),
-            ));
+            return Err(
+                refused_or_signed_out(response, "GitLab does not let you merge this merge request")
+                    .await,
+            );
         }
         check_action(response, "api").await?;
         Ok(Merged { branch_error: None })

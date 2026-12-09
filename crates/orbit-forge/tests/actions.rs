@@ -332,6 +332,34 @@ async fn gitlab_merges_the_head_read_and_keeps_the_refusal_reason() {
 }
 
 #[tokio::test]
+async fn gitlab_tells_a_dead_token_from_a_refused_merge() {
+    let challenged = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::UNAUTHORIZED,
+            [("www-authenticate", r#"Bearer realm="", error="invalid_token""#)],
+            Json(json!({ "error": "invalid_token", "error_description": "Token is expired." })),
+        )
+    }))
+    .await;
+    let bare = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "invalid_token" })),
+        )
+    }))
+    .await;
+    for api in [challenged, bare] {
+        let gitlab = GitLab::oauth(&api, "t").unwrap();
+        assert!(matches!(
+            gitlab
+                .merge("ops/infra", 5, MergeMethod::Merge, "h1", false)
+                .await,
+            Err(ForgeError::Unauthorized)
+        ));
+    }
+}
+
+#[tokio::test]
 async fn gitlab_closes_issues_drops_the_draft_prefix_and_retries_the_fork_pipeline() {
     let seen = Seen::default();
     let gitlab = gitlab_at(&seen, Mood::default()).await;

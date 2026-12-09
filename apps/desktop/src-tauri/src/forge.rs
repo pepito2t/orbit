@@ -64,6 +64,10 @@ impl Client {
 
     pub(crate) fn failure(&self, action: &str, error: &ForgeError) -> CommandError {
         tracing::warn!(%error, action, "forge call failed");
+        // The sync pass refreshes or flags the token now, so Reconnect shows without waiting.
+        if matches!(error, ForgeError::Unauthorized) {
+            kick();
+        }
         CommandError::invalid(explain(self.signed_in, error))
     }
 
@@ -931,16 +935,15 @@ pub async fn comment_on_forge_item(
         return Err(CommandError::invalid("The comment is empty."));
     }
     let (known, account, credential) = item_account(&store, &secrets, id).await?;
-    if account.kind != "github" {
+    let client = Client::new(&account.kind, &account.api, &credential)
+        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    let Forge::GitHub(github) = &client.forge else {
         return Err(CommandError::invalid("GitLab comments are coming soon."));
-    }
-    let failure =
-        |error: ForgeError| CommandError::invalid(explain(credential.signed_in(), &error));
-    GitHub::new(&account.api, credential.access())
-        .map_err(failure)?
+    };
+    github
         .comment(&known.item.repo, known.item.number, text.trim())
         .await
-        .map_err(failure)?;
+        .map_err(|error| client.failure("comment", &error))?;
     kick();
     Ok(())
 }
