@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { languageChoice, locale, setLanguage } from "../i18n";
 import type { Command } from "../keymap/keymap";
-import { keysFor, resetAllShortcuts, withOverrides } from "../keymap/overrides";
+import { keysFor, resetAllShortcuts, setShortcut, withOverrides } from "../keymap/overrides";
 import { SettingsDialog } from "./Settings";
 import { setSettingsOpen, setSettingsSection } from "./state";
 
@@ -72,6 +72,21 @@ describe("Settings", () => {
     fireEvent.click(editButtons()[1] as HTMLElement);
     fireEvent.keyDown(window, { key: "c", code: "KeyC" });
     await screen.findByText(/already used by Create/);
+    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+  });
+
+  it("refuses a key that starts another command's sequence, or a sequence it starts", async () => {
+    await openShortcuts();
+    fireEvent.click(editButtons()[1] as HTMLElement);
+    fireEvent.keyDown(window, { key: "c", code: "KeyC" });
+    fireEvent.keyDown(window, { key: "x", code: "KeyX" });
+    await screen.findByText(/“c x” is already used by Create/);
+    expect(keysFor(commands[1] as Command)).toEqual(["?"]);
+
+    setShortcut("create", ["g h"]);
+    fireEvent.click(editButtons()[1] as HTMLElement);
+    fireEvent.keyDown(window, { key: "g", code: "KeyG" });
+    await screen.findByText(/“g” is already used by Create/, undefined, { timeout: 2000 });
     expect(keysFor(commands[1] as Command)).toEqual(["?"]);
   });
 

@@ -118,6 +118,10 @@ const RESERVED = new Set(
   [...LIST_KEYS, ...BOARD_KEYS].flatMap((entry) => entry.keys).filter((keys) => keys !== "enter"),
 );
 
+/** Same keys, or one starts the other's sequence: "g" alone would always win over "g h". */
+const clashes = (a: string, b: string): boolean =>
+  a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `);
+
 function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element {
   const [recording, setRecording] = createSignal<string | null>(null);
   const [message, setMessage] = createSignal<string | null>(null);
@@ -128,7 +132,8 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
   const conflictWith = (id: string, binding: string) => {
     if (RESERVED.has(binding)) return t("list navigation");
     return props.commands.find(
-      (command) => command.id !== id && (keysFor(command) ?? []).includes(binding),
+      (command) =>
+        command.id !== id && (keysFor(command) ?? []).some((keys) => clashes(keys, binding)),
     )?.title;
   };
 
