@@ -233,10 +233,18 @@ async fn refused_or_signed_out(response: reqwest::Response, refusal: &str) -> Fo
     }
 }
 
-/// `https://gitlab.com/group/project/-/merge_requests/5` → `group/project`.
-fn repo_of(web_url: &str) -> String {
-    let path = web_url.split("://").nth(1).unwrap_or(web_url);
-    let path = path.split_once('/').map_or("", |(_, rest)| rest);
+/// `https://gitlab.com/group/project/-/merge_requests/5` → `group/project`. `api` is the
+/// API address: a GitLab served under a sub-path (`https://corp/gitlab`) keeps it out of the repo.
+fn repo_of(web_url: &str, api: &str) -> String {
+    let web_root = api.trim_end_matches('/').trim_end_matches("/api/v4");
+    let path = match web_url.strip_prefix(web_root) {
+        Some(rest) if rest.starts_with('/') => rest,
+        _ => {
+            let without_scheme = web_url.split("://").nth(1).unwrap_or(web_url);
+            without_scheme.split_once('/').map_or("", |(_, rest)| rest)
+        }
+    };
+    let path = path.trim_matches('/');
     path.split("/-/").next().unwrap_or(path).to_owned()
 }
 
@@ -369,7 +377,7 @@ impl GitLab {
                 items.push((
                     ForgeItem {
                         kind,
-                        repo: repo_of(&wire.web_url),
+                        repo: repo_of(&wire.web_url, &self.api),
                         number: wire.iid,
                         title: wire.title,
                         state,
@@ -804,11 +812,21 @@ mod tests {
     #[test]
     fn repo_comes_from_the_web_address() {
         assert_eq!(
-            repo_of("https://gitlab.com/team/sub/app/-/merge_requests/5"),
+            repo_of(
+                "https://gitlab.com/team/sub/app/-/merge_requests/5",
+                "https://gitlab.com/api/v4"
+            ),
             "team/sub/app"
         );
         assert_eq!(
-            repo_of("https://git.example.ch/ops/infra/-/issues/9"),
+            repo_of("https://git.example.ch/ops/infra/-/issues/9", "http://127.0.0.1:9/api/v4"),
+            "ops/infra"
+        );
+        assert_eq!(
+            repo_of(
+                "https://corp.example/gitlab/ops/infra/-/merge_requests/5",
+                "https://corp.example/gitlab/api/v4"
+            ),
             "ops/infra"
         );
     }
