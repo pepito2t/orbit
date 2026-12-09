@@ -60,7 +60,9 @@ jobs:
             exit 1
           fi
           # Optional: without it, GitLab accounts connect with a token. GitLab IDs have no fixed shape.
-          if [[ "$ORBIT_GITLAB_CLIENT_ID" =~ [[:space:]] ]]; then
+          if [[ -z "$ORBIT_GITLAB_CLIENT_ID" ]]; then
+            echo "::warning::ORBIT_GITLAB_CLIENT_ID is not set: this release has no one-click GitLab sign-in (docs/RELEASING.md)"
+          elif [[ "$ORBIT_GITLAB_CLIENT_ID" =~ [[:space:]] ]]; then
             echo "::error::ORBIT_GITLAB_CLIENT_ID contains whitespace: paste the Application ID alone (docs/RELEASING.md)"
             exit 1
           fi
