@@ -142,14 +142,6 @@ export const APPS: AppEntry[] = [
     soon: true,
   },
   {
-    id: "microsoft",
-    name: "Outlook and Teams",
-    tagline: "Microsoft mail, calendar and meetings",
-    color: "#0078d4",
-    category: "Communication",
-    soon: true,
-  },
-  {
     id: "telegram",
     name: "Telegram",
     tagline: "Chats and channels",
