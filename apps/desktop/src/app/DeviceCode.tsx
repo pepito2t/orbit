@@ -1,5 +1,5 @@
 import Copy from "lucide-solid/icons/copy";
-import { type Accessor, createSignal, type JSX, Show } from "solid-js";
+import { type Accessor, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import type { DeviceCodeView } from "../bindings";
 import { t } from "../i18n";
 import { errorMessage } from "./errors";
@@ -33,6 +33,7 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
   const [error, setError] = createSignal<string | null>(null);
   const [starting, setStarting] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
+  let disposed = false;
 
   const copy = async (text: string) => {
     try {
@@ -50,6 +51,7 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
     setStarting(true);
     try {
       const device = await steps.start();
+      if (disposed) return;
       setCode(device);
       setStarting(false);
       void copy(device.user_code);
@@ -69,6 +71,12 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
       () => undefined,
       (failure: unknown) => console.error("cancel failed", failure),
     );
+
+  // Closing the panel must stop the backend poll, or reopening leaves a second one running.
+  onCleanup(() => {
+    disposed = true;
+    if (code()) void cancel();
+  });
 
   return { code, copied, starting, error, setError, run, cancel, copy };
 }

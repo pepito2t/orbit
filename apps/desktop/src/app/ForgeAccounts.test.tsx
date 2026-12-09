@@ -241,4 +241,26 @@ describe("ForgeAccounts", () => {
     expect(await screen.findByText("enterprise")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
+
+  it("cancels a pending sign-in when the panel closes", async () => {
+    const calls: string[] = [];
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "forge_accounts") return [];
+      if (command === "github_client_configured") return true;
+      if (command === "start_forge_github_sign_in") {
+        return { user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device" };
+      }
+      if (command === "finish_forge_github_sign_in") return new Promise(() => {});
+      return null;
+    });
+    const { unmount } = render(() => <ForgeAccounts only="github" />);
+    await screen.findByText(/full access to your repositories/);
+    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    await screen.findByLabelText("GitHub code");
+    expect(calls).not.toContain("cancel_forge_github_sign_in");
+    unmount();
+    await waitFor(() => expect(calls).toContain("cancel_forge_github_sign_in"));
+    expect(calls).not.toContain("cancel_forge_gitlab_sign_in");
+  });
 });
