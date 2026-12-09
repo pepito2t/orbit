@@ -1,10 +1,11 @@
 import { listen } from "@tauri-apps/api/event";
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { commands, type NotificationsEvent, type NotificationView } from "../bindings";
+import { openAgent } from "./agents";
 import { dataVersion } from "./blocks";
 import { localDay } from "./calendar";
 import { type ModuleId, navigate } from "./layout";
-import { notificationActions, openAgent } from "./notification-actions";
+import { notificationActions } from "./notification-actions";
 import { dueReminders } from "./reminders";
 import { bumpNotifications, dismissToast, openBlock, showToast, updateLayout } from "./state";
 import { openTelegramChat, telegramChat } from "./telegram";

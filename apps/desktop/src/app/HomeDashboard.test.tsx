@@ -9,6 +9,7 @@ import type {
   ForgeItemView_Serialize,
   ThreadView,
 } from "../bindings";
+import { panelChat, panelOpen, setPanelOpen } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
 import { activeRoute } from "./state";
@@ -252,6 +253,13 @@ describe("Home dashboard", () => {
     await within(agents).findByText("Plan the week");
     expect(within(agents).getByText("New conversation")).toBeTruthy();
     expect(screen.queryByText("Connect mail and calendar…")).toBeNull();
+
+    fireEvent.click(within(agents).getByText("Plan the week"));
+    expect(panelOpen()).toBe(true);
+    expect(panelChat()).toBe("c1");
+    fireEvent.click(within(agents).getByText("New conversation"));
+    expect(panelChat()).toBeNull();
+    setPanelOpen(false);
   });
 
   it("says so in one quiet line when a connected app has nothing", async () => {

@@ -8,7 +8,6 @@ export const MODULE_IDS = [
   "drive",
   "tasks",
   "forges",
-  "agents",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -186,6 +185,20 @@ export function closeFocused(layout: Layout): Layout {
   return { panes, focused: Math.min(layout.focused, panes.length - 1), maximized: false, tree };
 }
 
+/** Takes a pane's current route out of its history: back where it was, else Home or closed. */
+export function dropCurrentRoute(layout: Layout, paneIndex: number): Layout {
+  const from = focusPane(layout, paneIndex);
+  const pane = focusedPane(from);
+  if (!pane) return from;
+  const history = pane.history.filter((_, index) => index !== pane.index);
+  if (history.length === 0 && from.panes.length > 1) return closeFocused(from);
+  return updateFocused(from, () => ({
+    ...pane,
+    history: history.length > 0 ? history : [HOME],
+    index: Math.max(0, pane.index - 1),
+  }));
+}
+
 interface Rect {
   x: number;
   y: number;
@@ -305,8 +318,8 @@ export function toggleMaximize(layout: Layout): Layout {
   return layout.panes.length > 1 ? { ...layout, maximized: !layout.maximized } : layout;
 }
 
-/** Repos became part of Forges: a layout saved before still opens there. */
-const RENAMED_MODULES: Record<string, ModuleId> = { repos: "forges" };
+/** Repos became part of Forges, and Agents the agent panel: a layout saved before still opens. */
+const RENAMED_MODULES: Record<string, ModuleId> = { repos: "forges", agents: "home" };
 
 function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;

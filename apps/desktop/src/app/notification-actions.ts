@@ -1,8 +1,7 @@
-import { commands, type NoticeData, type NotificationView } from "../bindings";
+import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
-import { setPanelChat, setPanelOpen } from "./agents";
+import { openAgent } from "./agents";
 import { addDays, localDay } from "./calendar";
-import { setPanelCode, setPanelMode } from "./code";
 import { replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
 import { inMinutes, tomorrowAt } from "./reminders";
@@ -15,18 +14,6 @@ import {
   type ToastAction,
 } from "./state";
 import { installUpdate } from "./updates";
-
-/** Opens the agent panel on the chat or coding session a notification is about. */
-export function openAgent(data: NoticeData): void {
-  if (data.chat) {
-    setPanelMode("chat");
-    setPanelChat(data.chat);
-  } else if (data.session) {
-    setPanelMode("code");
-    setPanelCode(data.session);
-  }
-  setPanelOpen(true);
-}
 
 export function tomorrow(now = new Date()): string {
   return addDays(localDay(now), 1);

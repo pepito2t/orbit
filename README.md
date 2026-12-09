@@ -163,7 +163,7 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
 
 ### AI agent, with confirmations
 
-If Claude Code is installed and signed in, the agent just works through it, with your Claude account and no key; a running Ollama or LM Studio is one click in Settings › AI. Otherwise, talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider. Drop text or code files on the panel to hand their contents to the agent with your message.
+If Claude Code is installed and signed in, the agent just works through it, with your Claude account and no key; a running Ollama or LM Studio is one click in Settings › AI. Otherwise, talk to Anthropic models or any OpenAI-compatible server (OpenAI, OpenCode Zen…) with your own key. The agent sits beside what you are looking at and gets it as context; `@` adds more blocks and `/` a saved skill. It can search and read your workspace, but anything that writes (create a task or a doc, update a task, add to a doc, draft an email) waits for you to accept (`y`) or decline (`n`). Mail and calendar events reach a provider only if you allowed it for that provider. Drop text or code files on the panel to hand their contents to the agent with your message. Click the panel's title for every past conversation, grouped by date; right-click one to rename it. Chats found in search or on Home open there too.
 
 <p align="center">
   <picture>
@@ -184,7 +184,7 @@ Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
 
 <p align="center">
   <picture>

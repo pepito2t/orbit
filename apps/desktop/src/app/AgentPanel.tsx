@@ -1,5 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import AppWindow from "lucide-solid/icons/app-window";
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import Eye from "lucide-solid/icons/eye";
 import PanelRightClose from "lucide-solid/icons/panel-right-close";
 import Plus from "lucide-solid/icons/plus";
@@ -10,10 +11,10 @@ import { t } from "../i18n";
 import { iconButton } from "../ui/inputs";
 import { OrbitMark } from "../ui/OrbitMark";
 import { AgentChat } from "./AgentChat";
-import { AgentComposer } from "./AgentComposer";
-import { startChat } from "./AgentsView";
-import { addAgentFiles, agentVersion, onScreen, panelChat, setPanelChat } from "./agents";
-import { dataVersion, displayTitle, ready } from "./blocks";
+import { AgentComposer, type AgentMessage } from "./AgentComposer";
+import { AgentHistory } from "./AgentHistory";
+import { addAgentFiles, agentVersion, clock, onScreen, panelChat, setPanelChat } from "./agents";
+import { dataVersion, ready } from "./blocks";
 import { CodeComposer } from "./CodeComposer";
 import { CodeSession } from "./CodeSession";
 import {
@@ -34,6 +35,30 @@ import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { openGitAt } from "./git";
 import { showToast } from "./state";
+
+const HISTORY_LIMIT = 1000;
+
+/** Starts a chat and returns its id, or null (the toast says why). */
+async function startChat(
+  message: AgentMessage,
+  orchestrator: "ask" | "auto" | null = null,
+): Promise<string | null> {
+  if (!message.providerId) return null;
+  try {
+    return await commands.startAgentChat(
+      message.providerId,
+      message.text,
+      message.context,
+      message.skill,
+      clock(),
+      orchestrator,
+      message.files,
+    );
+  } catch (failure) {
+    showToast(errorMessage(failure, t("The agent couldn't start.")), "error");
+    return null;
+  }
+}
 
 const segment =
   "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-elev-2 aria-pressed:text-text hover:text-text";
@@ -74,15 +99,15 @@ export function AgentPanel(props: {
   onDetach?: () => void;
   onDock?: () => void;
 }): JSX.Element {
-  const [chats] = createResource(
+  const [chats, { refetch: refetchChats }] = createResource(
     () => ({ data: dataVersion(), agents: agentVersion() }),
-    () => commands.listBlocks("agent_chat", 20),
+    () => commands.listBlocks("agent_chat", HISTORY_LIMIT),
   );
-  const [sessions] = createResource(
+  const [sessions, { refetch: refetchSessions }] = createResource(
     () => (panelMode() === "code" ? { data: dataVersion(), code: codeVersion() } : false),
-    () => commands.listBlocks("code_session", 20),
+    () => commands.listBlocks("code_session", HISTORY_LIMIT),
   );
-  const [picking, setPicking] = createSignal(false);
+  const [browsing, setBrowsing] = createSignal(false);
   /** The on-screen block the user removed from the context, until something else shows. */
   const [dismissed, setDismissed] = createSignal<string | null>(null);
   /** The chat a new conversation continues ("Continue with another model"). */
@@ -99,16 +124,33 @@ export function AgentPanel(props: {
     const current = shown();
     return current ? [current.id] : [];
   };
-  /** What the header picker lists and selects, per mode. */
+  const listsSessions = () => coding() && !orchestrating();
+  /** What the history lists and opens, per mode. */
   const place = () =>
     !coding()
-      ? { list: ready(chats), current: panelChat(), select: setPanelChat }
+      ? { entries: chats, refetch: refetchChats, current: panelChat(), select: setPanelChat }
       : orchestrating()
-        ? { list: ready(chats), current: panelOrchestrator(), select: setPanelOrchestrator }
-        : { list: ready(sessions), current: panelCode(), select: setPanelCode };
+        ? {
+            entries: chats,
+            refetch: refetchChats,
+            current: panelOrchestrator(),
+            select: setPanelOrchestrator,
+          }
+        : {
+            entries: sessions,
+            refetch: refetchSessions,
+            current: panelCode(),
+            select: setPanelCode,
+          };
+  const newLabel = () => (listsSessions() ? t("New code session") : t("New conversation"));
   const title = () =>
-    (place().list ?? []).find((entry) => entry.id === place().current)?.title ??
-    (coding() && !orchestrating() ? t("New code session") : t("New conversation"));
+    (ready(place().entries) ?? []).find((entry) => entry.id === place().current)?.title ||
+    newLabel();
+  const open = (id: string | null) => {
+    setContinueFrom(null);
+    place().select(id);
+    setBrowsing(false);
+  };
   const review = (folder: string) => {
     if (props.floating) void emit(OPEN_GIT_EVENT, folder).catch(() => {});
     else openGitAt(folder);
@@ -151,59 +193,26 @@ export function AgentPanel(props: {
         data-tauri-drag-region={props.floating ? "" : undefined}
       >
         <OrbitMark size={16} class="mx-1 text-text" />
-        <div class="relative min-w-0 flex-1">
-          <button
-            type="button"
-            aria-haspopup="listbox"
-            aria-expanded={picking()}
-            onClick={() => setPicking(!picking())}
-            class="max-w-full truncate rounded-md px-1.5 py-1 text-left text-sm font-medium hover:bg-elev-2"
-          >
-            {title()}
-          </button>
-          <Show when={picking()}>
-            <div
-              role="listbox"
-              aria-label={coding() && !orchestrating() ? t("Code sessions") : t("Conversations")}
-              class="absolute top-full left-0 z-30 mt-1 max-h-72 w-72 overflow-y-auto rounded-md border border-border bg-elev-1 py-1 shadow-lg"
-            >
-              <For
-                each={place().list}
-                fallback={<p class="px-3 py-2 text-xs text-muted">{t("No conversations.")}</p>}
-              >
-                {(entry) => (
-                  <div
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={entry.id === place().current}
-                    onClick={() => {
-                      place().select(entry.id);
-                      setPicking(false);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        place().select(entry.id);
-                        setPicking(false);
-                      }
-                    }}
-                    class="cursor-default truncate px-3 py-1.5 text-sm aria-selected:bg-elev-2"
-                  >
-                    {displayTitle(entry)}
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </div>
+        <button
+          type="button"
+          aria-expanded={browsing()}
+          title={t("History")}
+          onClick={() => setBrowsing(!browsing())}
+          class="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-medium hover:bg-elev-2"
+        >
+          <span class="truncate">{title()}</span>
+          <ChevronDown
+            size={14}
+            class="shrink-0 text-muted transition-transform"
+            classList={{ "rotate-180": browsing() }}
+          />
+        </button>
         <button
           type="button"
           aria-label={t("New conversation")}
           title={t("New conversation")}
           class={`${iconButton} size-7`}
-          onClick={() => {
-            setContinueFrom(null);
-            place().select(null);
-          }}
+          onClick={() => open(null)}
         >
           <Plus size={15} />
         </button>
@@ -282,7 +291,17 @@ export function AgentPanel(props: {
         )}
       </Show>
       <div class="min-h-0 flex-1 overflow-y-auto p-3">
-        <Show when={!coding()}>
+        <Show when={browsing()}>
+          <AgentHistory
+            label={listsSessions() ? t("Code sessions") : t("Conversations")}
+            newLabel={newLabel()}
+            entries={place().entries}
+            onRetry={place().refetch}
+            current={place().current}
+            onOpen={open}
+          />
+        </Show>
+        <Show when={!browsing() && !coding()}>
           <Show
             when={panelChat()}
             keyed
@@ -311,6 +330,15 @@ export function AgentPanel(props: {
                       chooseProvider
                       autofocus
                       acceptFiles
+                      suggestions={
+                        from === true
+                          ? [
+                              t("Summarize my unread mail"),
+                              t("Plan my day"),
+                              t("What's due this week?"),
+                            ]
+                          : undefined
+                      }
                       initialContext={from === true ? [] : [from]}
                       onSend={async (message) => {
                         const id = await startChat({
@@ -342,7 +370,7 @@ export function AgentPanel(props: {
             )}
           </Show>
         </Show>
-        <Show when={coding() && !orchestrating()}>
+        <Show when={!browsing() && coding() && !orchestrating()}>
           <Show
             when={panelCode()}
             keyed
@@ -360,7 +388,7 @@ export function AgentPanel(props: {
             {(id) => <CodeSession id={id} onReview={review} onDeleted={() => setPanelCode(null)} />}
           </Show>
         </Show>
-        <Show when={orchestrating()}>
+        <Show when={!browsing() && orchestrating()}>
           <Show
             when={panelOrchestrator()}
             keyed

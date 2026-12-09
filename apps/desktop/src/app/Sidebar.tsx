@@ -6,7 +6,6 @@ import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
-import { AgentsSidebar } from "./AgentsSidebar";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
@@ -100,10 +99,6 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "calendar"}>
         <CalendarSidebar />
-      </Show>
-
-      <Show when={props.module === "agents"}>
-        <AgentsSidebar />
       </Show>
 
       <Show when={hasRecents(props.module)}>

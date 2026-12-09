@@ -3,6 +3,7 @@ import {
   back,
   closeFocused,
   currentRoute,
+  dropCurrentRoute,
   focusDirection,
   focusPane,
   forward,
@@ -53,6 +54,21 @@ describe("layout history", () => {
   it("does not stack the same route twice", () => {
     const layout = navigate(navigate(initialLayout(), docs), docs);
     expect(layout.panes[0]?.history).toHaveLength(2);
+  });
+
+  it("drops a route from a pane's history: back where it was, else Home or the pane closes", () => {
+    const layout = navigate(navigate(initialLayout(), docs), block("chat"));
+    const dropped = dropCurrentRoute(layout, 0);
+    expect(routeOf(dropped)).toEqual(docs);
+    expect(forward(dropped)).toEqual(dropped);
+
+    const alone = parseLayout({ panes: [{ id: "p1", history: [block("chat")], index: 0 }] });
+    expect(dropCurrentRoute(alone, 0).panes[0]?.history).toEqual([
+      { type: "module", module: "home" },
+    ]);
+
+    const beside = openInNewPane(initialLayout(), block("chat"));
+    expect(dropCurrentRoute(beside, 1).panes).toHaveLength(1);
   });
 
   it("stops at both ends of the history", () => {
@@ -134,12 +150,16 @@ describe("parseLayout", () => {
     expect(parsed.maximized).toBe(false);
   });
 
-  it("opens a pane saved on Repos in Forges", () => {
+  it("opens a pane saved on Repos in Forges, and one saved on Agents on Home", () => {
     const parsed = parseLayout({
-      panes: [{ id: "p1", history: [{ type: "module", module: "repos" }], index: 0 }],
+      panes: [
+        { id: "p1", history: [{ type: "module", module: "repos" }], index: 0 },
+        { id: "p2", history: [{ type: "module", module: "agents" }], index: 0 },
+      ],
       focused: 0,
     });
     expect(parsed.panes[0]?.history).toEqual([{ type: "module", module: "forges" }]);
+    expect(parsed.panes[1]?.history).toEqual([{ type: "module", module: "home" }]);
   });
 
   it("keeps panes saved on Docs or Tasks on that part of Notes", () => {

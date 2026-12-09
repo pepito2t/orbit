@@ -77,7 +77,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "No tasks yet.": "Aucune tâche pour l'instant.",
   "Nothing waiting for you.": "Rien qui t'attende.",
   Repos: "Dépôts",
-  "Write what you want to do.": "Écris ce que tu veux faire.",
   Filters: "Filtres",
   Unread: "Non lu",
   Read: "Lu",

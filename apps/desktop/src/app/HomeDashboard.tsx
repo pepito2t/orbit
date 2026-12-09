@@ -1,4 +1,5 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Bot from "lucide-solid/icons/bot";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import GripHorizontal from "lucide-solid/icons/grip-horizontal";
@@ -27,7 +28,7 @@ import {
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { iconButton, menuContent, menuItem, smallButton } from "../ui/inputs";
-import { agentVersion, newAgentsChat } from "./agents";
+import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle } from "./blocks";
 import {
   addDays,
@@ -196,18 +197,21 @@ function longDate(now: Date): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-const CARD_MODULE: Record<CardId, ModuleId> = {
+/** The app a card opens from its title; the agent card opens the agent panel instead. */
+const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   today: "calendar",
   mail: "mail",
   tasks: "tasks",
   forges: "forges",
   activity: "home",
   drive: "drive",
-  agents: "agents",
   notes: "docs",
 };
 
+const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE[id]).icon);
+
 function cardTitle(id: CardId): string {
+  if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
   if (id === "mail") return t("Important");
   if (id === "activity") return t("Activity");
@@ -273,7 +277,6 @@ interface CardProps {
 
 function Card(props: CardProps): JSX.Element {
   const board = useBoard();
-  const meta = () => moduleMeta(CARD_MODULE[props.id]);
   const place = () => board.place(props.id);
   const moving = () => {
     const drag = board.drag();
@@ -282,7 +285,7 @@ function Card(props: CardProps): JSX.Element {
   const titleClass = "flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-sm font-medium";
   const heading = () => (
     <>
-      <Dynamic component={meta().icon} size={15} class="shrink-0 text-muted" />
+      <Dynamic component={cardIcon(props.id)} size={15} class="shrink-0 text-muted" />
       <span class="truncate">{cardTitle(props.id)}</span>
     </>
   );
@@ -513,10 +516,10 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     agents: () => (
       <Show when={chats()}>
         {(list) => (
-          <Card id="agents" onTitle={() => go("agents")}>
+          <Card id="agents" onTitle={() => setPanelOpen(true)}>
             <For each={list()}>
               {(chat) => (
-                <button type="button" class={row} onClick={(event) => open(chat.id, event)}>
+                <button type="button" class={row} onClick={() => openAgent({ chat: chat.id })}>
                   <BlockIcon kind="agent_chat" size={14} />
                   <span class="min-w-0 flex-1 truncate">{displayTitle(chat)}</span>
                   <span class="shrink-0 text-xs text-muted">
@@ -528,10 +531,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
             <button
               type="button"
               class={`${row} text-muted hover:text-text`}
-              onClick={() => {
-                go("agents");
-                newAgentsChat();
-              }}
+              onClick={() => openAgent({})}
             >
               <Plus size={14} class="shrink-0" />
               <span class="truncate">{t("New conversation")}</span>
@@ -760,11 +760,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                         class={menuItem}
                         onSelect={() => commit(showCard(current(), card.id))}
                       >
-                        <Dynamic
-                          component={moduleMeta(CARD_MODULE[card.id]).icon}
-                          size={14}
-                          class="text-muted"
-                        />
+                        <Dynamic component={cardIcon(card.id)} size={14} class="text-muted" />
                         {cardTitle(card.id)}
                       </DropdownMenu.Item>
                     )}

@@ -11,14 +11,14 @@ const REFRESH_MS = 60_000;
 
 export type Badge = { value: number | null; danger: boolean };
 
-/** The rail modules that carry a badge, and their settings key. */
+/** What carries a badge (the rail modules, and the title bar's Agent button), and its settings key. */
 const STYLE_KEYS = {
   mail: "mail",
   calendar: "calendar",
   tasks: "tasks",
   forges: "forges",
   agents: "agent",
-} as const satisfies Partial<Record<ModuleId, string>>;
+} as const satisfies Partial<Record<ModuleId | "agents", string>>;
 
 type BadgedModule = keyof typeof STYLE_KEYS;
 
@@ -56,11 +56,11 @@ export function visibleBadge(
   return style === "dot" ? { ...badge, value: null } : badge;
 }
 
-const isBadged = (module: ModuleId | undefined): module is BadgedModule =>
+const isBadged = (module: ModuleId | "agents" | undefined): module is BadgedModule =>
   module !== undefined && module in STYLE_KEYS;
 
 export interface RailBadges {
-  badge: (module: ModuleId) => Badge | null;
+  badge: (module: ModuleId | "agents") => Badge | null;
 }
 
 /** Badge counts for the rail, refreshed on changes and every minute. */

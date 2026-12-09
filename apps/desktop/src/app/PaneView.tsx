@@ -1,6 +1,5 @@
 import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
-import { AgentsView } from "./AgentsView";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
 import { DriveView } from "./DriveView";
@@ -69,9 +68,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "forges"}>
         <GitView paneIndex={props.index} focused={focused()} />
       </Show>
-      <Show when={moduleId() === "agents"}>
-        <AgentsView />
-      </Show>
       <Show
         when={
           moduleId() !== "home" &&
@@ -82,7 +78,6 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "calendar" &&
           moduleId() !== "forges" &&
           moduleId() !== "drive" &&
-          moduleId() !== "agents" &&
           moduleId()
         }
         keyed

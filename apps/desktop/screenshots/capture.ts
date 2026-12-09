@@ -362,6 +362,17 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "agent-history",
+    route: { type: "block", id: PLAN },
+    storage: { "orbit.agent.panel": "open", "orbit.agent.panelChat": LAUNCH_CHAT },
+    onDemand: true,
+    prepare: async (page) => {
+      const panel = page.getByRole("complementary", { name: "Agent" });
+      await panel.getByRole("button", { name: "Plan the launch week", expanded: false }).click();
+      await visible(panel.getByRole("listbox", { name: "Conversations" }).getByText("Release notes"));
+    },
+  },
+  {
     name: "code-session",
     route: { type: "module", module: "forges" },
     storage: {

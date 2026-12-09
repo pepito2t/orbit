@@ -2,8 +2,9 @@ import { listen } from "@tauri-apps/api/event";
 import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { AgentEvent, ClientClock, HandedFile } from "../bindings";
 import { t } from "../i18n";
+import { setCodeKind, setPanelCode, setPanelMode } from "./code";
 import { setComposing } from "./mail";
-import { focusPaneElement, showToast } from "./state";
+import { showToast } from "./state";
 
 /** Text the model is writing right now, per chat (cleared once the turn is saved). */
 const [streams, setStreams] = createSignal<Record<string, string>>({});
@@ -131,13 +132,17 @@ export function setPanelChat(id: string | null): void {
   else localStorage.removeItem(PANEL_CHAT_KEY);
 }
 
-/** The chat open on the Agents page; `null` is a new chat. */
-export const [agentsChat, setAgentsChat] = createSignal<string | null>(null);
-
-/** Shows a new chat and puts the cursor in its composer. */
-export function newAgentsChat(): void {
-  setAgentsChat(null);
-  queueMicrotask(() => focusPaneElement());
+/** Opens the panel on a chat or a coding session; with neither, on a new conversation. */
+export function openAgent(target: { chat?: string | null; session?: string | null }): void {
+  if (target.session) {
+    setPanelMode("code");
+    setCodeKind("agent");
+    setPanelCode(target.session);
+  } else {
+    setPanelMode("chat");
+    setPanelChat(target.chat ?? null);
+  }
+  setPanelOpen(true);
 }
 
 /** The block the user is looking at in Orbit, offered to the agent as context. */

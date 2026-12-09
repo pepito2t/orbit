@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
 import { OrbitMark } from "../ui/OrbitMark";
 import { panelOpen, toggleAgentPanel } from "./agents";
+import { useRailBadges } from "./badges";
 import { type Block, displayTitle } from "./blocks";
 import { back, focusedPane, forward } from "./layout";
 import { moduleForKind, moduleMeta } from "./modules";
@@ -17,6 +18,8 @@ const navButton =
   "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function Titlebar(props: { block?: Block | null }): JSX.Element {
+  const badges = useRailBadges(() => undefined);
+  const agentWaiting = () => badges.badge("agents") !== null;
   const pane = () => focusedPane(layout);
   const canGoBack = () => (pane()?.index ?? 0) > 0;
   const canGoForward = () => {
@@ -83,7 +86,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       </button>
       <button
         type="button"
-        aria-label={t("Agent")}
+        aria-label={t("Agent") + (agentWaiting() ? `, ${t("something new")}` : "")}
         aria-pressed={panelOpen()}
         title={t("Agent")}
         onClick={toggleAgentPanel}
@@ -91,6 +94,9 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       >
         <OrbitMark size={14} tone="mono" />
         <span class="text-xs">{t("Agent")}</span>
+        <Show when={agentWaiting()}>
+          <span class="size-2 rounded-full bg-accent" />
+        </Show>
       </button>
     </header>
   );
