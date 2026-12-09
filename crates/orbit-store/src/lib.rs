@@ -36,27 +36,54 @@ pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
 pub use vaults::SqliteVaults;
 
-/// Before a new version changes the schema of an existing workspace, keep a consistent copy
-/// next to it (`orbit.db.before-v14.db`): a failed or faulty migration never costs the data.
-async fn backup_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), StoreError> {
-    let latest = sqlx::migrate!()
+fn latest_known(migrator: &sqlx::migrate::Migrator) -> i64 {
+    migrator
         .iter()
         .map(|migration| migration.version)
         .max()
-        .unwrap_or(0);
-    let (has_table,): (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
-    )
-    .fetch_one(pool)
-    .await?;
-    if has_table == 0 {
-        return Ok(()); // A new workspace: nothing to protect.
+        .unwrap_or(0)
+}
+
+async fn has_table(pool: &SqlitePool, name: &str) -> Result<bool, StoreError> {
+    let (count,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?")
+            .bind(name)
+            .fetch_one(pool)
+            .await?;
+    Ok(count > 0)
+}
+
+async fn applied_version(pool: &SqlitePool) -> Result<i64, StoreError> {
+    if !has_table(pool, "_sqlx_migrations").await? {
+        return Ok(0);
     }
-    let (current,): (Option<i64>,) =
+    let (version,): (Option<i64>,) =
         sqlx::query_as("SELECT max(version) FROM _sqlx_migrations WHERE success = 1")
             .fetch_one(pool)
             .await?;
-    if current.unwrap_or(0) >= latest {
+    Ok(version.unwrap_or(0))
+}
+
+/// A workspace migrated before the floor existed has no table: only an Orbit that knows every
+/// applied migration may open it.
+async fn schema_floor(pool: &SqlitePool) -> Result<i64, StoreError> {
+    if !has_table(pool, "schema_floor").await? {
+        return applied_version(pool).await;
+    }
+    let (floor,): (Option<i64>,) = sqlx::query_as("SELECT max(version) FROM schema_floor")
+        .fetch_one(pool)
+        .await?;
+    Ok(floor.unwrap_or(0))
+}
+
+/// Before a new version changes the schema of an existing workspace, keep a consistent copy
+/// next to it (`orbit.db.before-v14.db`): a failed or faulty migration never costs the data.
+async fn backup_before_migrating(pool: &SqlitePool, path: &Path) -> Result<(), StoreError> {
+    let latest = latest_known(&sqlx::migrate!());
+    if !has_table(pool, "_sqlx_migrations").await? {
+        return Ok(()); // A new workspace: nothing to protect.
+    }
+    if applied_version(pool).await? >= latest {
         return Ok(());
     }
     let mut name = path.as_os_str().to_owned();
@@ -153,7 +180,17 @@ impl Store {
     }
 
     async fn migrate(pool: SqlitePool) -> Result<Self, StoreError> {
-        sqlx::migrate!().run(&pool).await?;
+        let mut migrator = sqlx::migrate!();
+        let knows = latest_known(&migrator);
+        if applied_version(&pool).await? > knows {
+            let needs = schema_floor(&pool).await?;
+            if needs > knows {
+                return Err(StoreError::NewerWorkspace { needs, knows });
+            }
+            // A newer Orbit added only what older code can ignore: open it as it is.
+            migrator.set_ignore_missing(true);
+        }
+        migrator.run(&pool).await?;
         blocks::backfill_search_titles(&pool).await?;
         Ok(Self { pool })
     }

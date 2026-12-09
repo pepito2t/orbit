@@ -474,3 +474,52 @@ async fn mail_positions_become_memberships_without_losing_anything() {
     }
     std::fs::remove_dir_all(path.parent().unwrap()).ok();
 }
+
+/// What a newer Orbit leaves behind: one more migration applied, and maybe a raised floor.
+async fn migrated_by_a_newer_orbit(path: &Path, floor: Option<i64>) {
+    drop(Store::open(path).await.unwrap());
+    let pool = raw(path).await;
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+         VALUES (9999, 'from the future', 1, x'00', 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    if let Some(floor) = floor {
+        sqlx::query("UPDATE schema_floor SET version = ?")
+            .bind(floor)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    pool.close().await;
+}
+
+#[tokio::test]
+async fn an_older_orbit_opens_a_workspace_a_newer_one_only_added_to() {
+    let path = temp_db();
+    migrated_by_a_newer_orbit(&path, None).await;
+
+    let store = Store::open(&path).await.unwrap();
+
+    assert!(store
+        .blocks()
+        .recent_without_mail(10)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[tokio::test]
+async fn an_older_orbit_refuses_a_workspace_it_would_misread() {
+    let path = temp_db();
+    migrated_by_a_newer_orbit(&path, Some(9999)).await;
+
+    let error = Store::open(&path).await.err().unwrap();
+
+    assert!(matches!(
+        error,
+        orbit_store::StoreError::NewerWorkspace { needs: 9999, .. }
+    ));
+}

@@ -15,4 +15,6 @@ pub enum StoreError {
     NotFound(String),
     #[error("corrupt stored value: {0}")]
     Corrupt(String),
+    #[error("this workspace needs a newer Orbit (schema {needs}, this version knows {knows}): update Orbit")]
+    NewerWorkspace { needs: i64, knows: i64 },
 }

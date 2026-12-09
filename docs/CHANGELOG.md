@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Going back to an older Orbit keeps working** (ADR 0040): a workspace opened by a newer build that only added to it opens as it is, instead of refusing with "migration … was previously applied but is missing". When an older version really cannot read it, it says to update Orbit.
 - **The keychain is read once per launch.** Orbit kept asking macOS for the same password, every few minutes and once per sync starting together; each item is now read once and remembered until you quit. Releases can also be signed with a stable certificate, so "Always Allow" survives updates (docs/RELEASING.md).
 - **Sync:** a vault note that cannot be written (drive unplugged, no permission) no longer stops everything else from arriving: it is skipped and fetched again later, and an unplugged vault's folder is never recreated empty.
 - **Sync:** an edit made right after a push no longer reverts what another device changed meanwhile.
