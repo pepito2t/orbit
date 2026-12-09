@@ -1,5 +1,15 @@
 # Changelog
 
+## AI assistant fixes (Claude Code)
+
+- A "Yes" given after Claude Code stopped waiting (15 minutes) no longer runs the change: the confirmation disappears instead.
+- An approved change followed by a refused one keeps its real result in the chat instead of showing "Refused".
+- Claude Code stops after 12 tool calls for one message, like the API providers ("too many steps").
+- When Claude Code quits before reading a long message (not signed in), the chat shows its own reason, such as "Please run /login", instead of "Broken pipe".
+- Removing every provider no longer brings Claude Code back once you have saved one yourself.
+- Quoted mail or files can no longer close the conversation quote sent to Claude Code, and files attached earlier in a long chat are shortened there so the conversation itself fits.
+- Claude Code installed through npm on Windows (`claude.cmd`) starts again: its instructions no longer contain line breaks.
+
 ## Forges: merge, close, re-run CI and draft / ready
 
 Try it: open a pull request's page (Enter on it in the inbox). `⇧M` merges: a dialog offers the methods the repository allows (GitHub merge, squash or rebase; GitLab merge or squash, as the project allows), the repository's default first, and "Delete the branch after merging" set as the repository has it; `Enter` confirms. When the forge would refuse, the Merge button is disabled with its reason in one line: conflicts, branch protection, draft, a pipeline that must pass or is still running, missing approvals, open threads… `⇧X` closes or reopens (issues too), `⇧D` switches between draft and ready for review, and `⇧B` re-runs the failed CI of the head (GitHub Actions' failed jobs, GitLab's latest pipeline). After each action the page and the inbox show the new state right away. A token not allowed to do it (a fine-grained GitHub token without Actions write, say) gets the forge's own reason. All four are in the ⌘K palette and the help screen.
