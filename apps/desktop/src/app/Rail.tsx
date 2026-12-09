@@ -87,8 +87,10 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
 }
 
 export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }): JSX.Element {
-  const activeModule = () => props.activeModule;
-  const badges = useRailBadges(activeModule, () => props.activeWebApp);
+  const badges = useRailBadges(
+    () => props.activeModule,
+    () => props.activeWebApp,
+  );
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
@@ -112,7 +114,7 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
           <RailButton
             title={module.label}
             keys={shortcutFor(`go.${module.id}`, module.goKeys)}
-            active={activeModule() === module.id}
+            active={props.activeModule === module.id}
             badge={badges.badge(module.id)}
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))

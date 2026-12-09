@@ -35,13 +35,14 @@ export const canReopen = (item: ForgeItemView): boolean => item.state === "close
 /** The pull request whose merge dialog is open. */
 export const [mergeAsked, setMergeAsked] = createSignal<string | null>(null);
 
-const [busy, setBusy] = createSignal(false);
-export const forgeBusy = busy;
+const [forgeBusy, setBusy] = createSignal(false);
+
+export { forgeBusy };
 
 /** One write at a time. The item is read again everywhere after it, refused or not: a refusal
  * often means the item changed (a push, a merge elsewhere). */
 async function act(run: () => Promise<void>, failure: string): Promise<void> {
-  if (busy()) return;
+  if (forgeBusy()) return;
   setBusy(true);
   try {
     await run();

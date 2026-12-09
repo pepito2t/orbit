@@ -25,11 +25,12 @@ export function systemLocale(
   return first.startsWith("fr") ? "fr" : "en";
 }
 
-const [choice, setChoiceSignal] = createSignal<LanguageChoice>(readChoice());
-export const languageChoice = choice;
+const [languageChoice, setChoiceSignal] = createSignal<LanguageChoice>(readChoice());
+
+export { languageChoice };
 
 export const locale = (): Locale => {
-  const picked = choice();
+  const picked = languageChoice();
   return picked === "system" ? systemLocale() : picked;
 };
 
