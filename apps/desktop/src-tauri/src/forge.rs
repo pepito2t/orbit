@@ -18,10 +18,10 @@ use tokio::sync::Notify;
 
 use crate::account::{self, DeviceCodeView, DeviceSignIn};
 use crate::changes::mark_seen;
+use crate::device_flow::{self, Endpoints};
 use crate::error::CommandError;
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
 use crate::git::{diff_view, DiffView};
-use crate::github::{self, Endpoints};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
@@ -761,7 +761,7 @@ pub async fn start_forge_github_sign_in(
             ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
-            github::REPO_SCOPES,
+            device_flow::REPO_SCOPES,
         )
         .await
 }
@@ -848,7 +848,7 @@ pub async fn start_forge_gitlab_sign_in(
             ForgeKind::Gitlab,
             &Endpoints::gitlab(),
             client_id,
-            github::GITLAB_SCOPES,
+            device_flow::GITLAB_SCOPES,
         )
         .await
 }
@@ -1791,7 +1791,7 @@ mod tests {
                 ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
-                github::REPO_SCOPES,
+                device_flow::REPO_SCOPES,
             )
             .await
             .unwrap();
@@ -1825,7 +1825,7 @@ mod tests {
                 ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
-                github::REPO_SCOPES,
+                device_flow::REPO_SCOPES,
             )
             .await
             .unwrap();
@@ -1849,7 +1849,12 @@ mod tests {
             ..endpoints
         };
         let error = DeviceSignIn::default()
-            .request(ForgeKind::Github, &refused, "Iv1.test", github::REPO_SCOPES)
+            .request(
+                ForgeKind::Github,
+                &refused,
+                "Iv1.test",
+                device_flow::REPO_SCOPES,
+            )
             .await
             .err()
             .unwrap();
@@ -1867,15 +1872,15 @@ mod tests {
         };
         for (forge, name) in [(ForgeKind::Github, "GitHub"), (ForgeKind::Gitlab, "GitLab")] {
             assert_eq!(
-                message(forge, github::DeviceFlowError::Denied),
+                message(forge, device_flow::DeviceFlowError::Denied),
                 format!("Access denied on {name}.")
             );
             assert_eq!(
-                message(forge, github::DeviceFlowError::Network("x".into())),
+                message(forge, device_flow::DeviceFlowError::Network("x".into())),
                 format!("{name} unreachable: check your internet connection.")
             );
             assert_eq!(
-                message(forge, github::DeviceFlowError::Expired),
+                message(forge, device_flow::DeviceFlowError::Expired),
                 "The code expired: start again."
             );
         }
@@ -2045,7 +2050,7 @@ mod tests {
                 ForgeKind::Gitlab,
                 &gitlab.endpoints,
                 "app",
-                github::GITLAB_SCOPES,
+                device_flow::GITLAB_SCOPES,
             )
             .await
             .unwrap();
@@ -2250,7 +2255,12 @@ mod tests {
             ..gitlab.endpoints
         };
         let error = DeviceSignIn::default()
-            .request(ForgeKind::Gitlab, &refused, "app", github::GITLAB_SCOPES)
+            .request(
+                ForgeKind::Gitlab,
+                &refused,
+                "app",
+                device_flow::GITLAB_SCOPES,
+            )
             .await
             .err()
             .unwrap();

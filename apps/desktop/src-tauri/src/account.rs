@@ -10,9 +10,9 @@ use tauri::{AppHandle, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
+use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::error::CommandError;
 use crate::forge::ForgeKind;
-use crate::github::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -72,7 +72,7 @@ impl DeviceSignIn {
         client_id: &str,
         scopes: &str,
     ) -> Result<DeviceCode, CommandError> {
-        let code = github::request_code(endpoints, client_id, scopes)
+        let code = device_flow::request_code(endpoints, client_id, scopes)
             .await
             .map_err(|error| describe(forge, error))?;
         *self
@@ -95,7 +95,7 @@ impl DeviceSignIn {
             .map_err(|_| CommandError::internal("sign-in state poisoned"))?
             .take()
             .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
-        github::poll_token(endpoints, client_id, &code, &self.cancel)
+        device_flow::poll_token(endpoints, client_id, &code, &self.cancel)
             .await
             .map_err(|error| describe(forge, error))
     }
@@ -195,7 +195,7 @@ pub async fn start_github_sign_in(
             ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
-            github::ACCOUNT_SCOPES,
+            device_flow::ACCOUNT_SCOPES,
         )
         .await
 }
@@ -216,7 +216,7 @@ pub async fn finish_github_sign_in(
         .wait_token(ForgeKind::Github, &endpoints, &client_id)
         .await?
         .access_token;
-    let profile = github::fetch_user(&endpoints, &token)
+    let profile = device_flow::fetch_user(&endpoints, &token)
         .await
         .map_err(|error| describe(ForgeKind::Github, error))?;
     let avatar = match &profile.avatar_url {
