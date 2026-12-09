@@ -460,7 +460,10 @@ mod tests {
         fn request_code<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
         }
-        fn sign_in<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<SignInStep, TelegramError>> {
+        fn sign_in<'a>(
+            &'a self,
+            code: &'a str,
+        ) -> BoxFuture<'a, Result<SignInStep, TelegramError>> {
             Box::pin(async move {
                 match (code, self.password) {
                     ("12345", None) => Ok(SignInStep::Done),
@@ -534,7 +537,10 @@ mod tests {
         assert_eq!(step, SignInStep::Done);
         assert!(generation.is_some());
         assert!(*lock(&state.signed_in));
-        assert_eq!(secrets.get(SESSION_KEY).unwrap().as_deref(), Some("saved-session"));
+        assert_eq!(
+            secrets.get(SESSION_KEY).unwrap().as_deref(),
+            Some("saved-session")
+        );
     }
 
     #[tokio::test]

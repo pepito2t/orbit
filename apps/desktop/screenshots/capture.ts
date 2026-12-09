@@ -408,6 +408,7 @@ const SHOTS: Shot[] = [
   {
     name: "telegram",
     route: { type: "module", module: "telegram" },
+    full: false,
     prepare: async (page) => {
       await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
       await visible(

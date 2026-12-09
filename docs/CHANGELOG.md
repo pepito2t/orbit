@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Telegram**, for your personal account (ADR 0038). Sign in from Settings › Apps › Telegram with your phone number, the code Telegram sends you, and your password if the account has two-step verification. Telegram then joins the rail: your chats with their last message and unread count, a chat's recent messages (photos, stickers and files show as a word, never downloaded), replies, and chats marked read when you open them. New messages arrive live, notify (Settings › Notifications › Telegram, chats muted in Telegram stay quiet) and open their chat when clicked; the rail badge counts unread messages. The sign-in is kept in the system keychain; messages stay in memory, out of search, sync and the agent. Sign out from the same place.
 - **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.
 - **Removed the notification center**: the bell, its list, its unread count, `g n`, snooze, and the Dock badge and menu bar dot that counted its unread items. Banners, toasts, reminders, rail badges and quiet hours stay.
 - **Notification delivery is "Banner" or "Off"** (sound as before). A kind that was "In Orbit" (center only) becomes Off; Merged pull requests and Answers to your events are off by default.
@@ -9,7 +10,7 @@
 
 - **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.
 - **Meetings open in your browser**: Join sends the link to your default browser, then opens the event's meeting note beside it. The "Create meeting notes when I join" option moved to Settings › Apps › Calendar.
-- **Settings › Apps** only lists what Orbit can link today, plus WhatsApp and Telegram as "Soon". Slack, Linear, Figma, Jira, Notion and pi entries are removed.
+- **Settings › Apps** only lists what Orbit can link today, plus WhatsApp as "Soon". Slack, Linear, Figma, Jira, Notion and pi entries are removed.
 
 ## Google Drive, read-only
 

@@ -80,7 +80,9 @@ pub struct Incoming {
 pub enum SignInStep {
     Done,
     /// The account has a cloud password (two-step verification).
-    Password { hint: Option<String> },
+    Password {
+        hint: Option<String>,
+    },
 }
 
 /// Each message says what to do; none carries the phone number, the code or the password.
@@ -117,15 +119,18 @@ pub trait TelegramApi: Send + Sync {
     /// Sends a login code to the account's Telegram apps (or by SMS).
     fn request_code<'a>(&'a self, phone: &'a str) -> BoxFuture<'a, Result<(), TelegramError>>;
     fn sign_in<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<SignInStep, TelegramError>>;
-    fn check_password<'a>(&'a self, password: &'a str)
-        -> BoxFuture<'a, Result<(), TelegramError>>;
+    fn check_password<'a>(&'a self, password: &'a str) -> BoxFuture<'a, Result<(), TelegramError>>;
     /// The session to keep in the keychain, once signed in.
     fn session(&self) -> Result<String, TelegramError>;
     /// The user's chats, most recent first.
     fn chats(&self) -> BoxFuture<'_, Result<Vec<Chat>, TelegramError>>;
     /// The latest messages of a chat, oldest first.
     fn messages(&self, chat: i64) -> BoxFuture<'_, Result<Vec<Message>, TelegramError>>;
-    fn send<'a>(&'a self, chat: i64, text: &'a str) -> BoxFuture<'a, Result<Message, TelegramError>>;
+    fn send<'a>(
+        &'a self,
+        chat: i64,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     fn mark_read(&self, chat: i64) -> BoxFuture<'_, Result<(), TelegramError>>;
     /// Waits for the next new message, received or sent from another device.
     fn next_message(&self) -> BoxFuture<'_, Result<Incoming, TelegramError>>;

@@ -87,7 +87,9 @@ impl Drop for LiveTelegram {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn invocation(error: InvocationError) -> TelegramError {
@@ -125,7 +127,9 @@ fn sign_in_error(error: SignInError, password: &Mutex<Option<PasswordToken>>) ->
 fn now_seconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+        })
 }
 
 pub(crate) fn peer_name(peer: &Peer) -> String {
@@ -228,10 +232,7 @@ impl TelegramApi for LiveTelegram {
         })
     }
 
-    fn check_password<'a>(
-        &'a self,
-        password: &'a str,
-    ) -> BoxFuture<'a, Result<(), TelegramError>> {
+    fn check_password<'a>(&'a self, password: &'a str) -> BoxFuture<'a, Result<(), TelegramError>> {
         Box::pin(async move {
             let token = lock(&self.password).take().ok_or(TelegramError::NoSignIn)?;
             self.client
@@ -324,12 +325,6 @@ impl TelegramApi for LiveTelegram {
     }
 
     fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>> {
-        Box::pin(async move {
-            self.client
-                .sign_out()
-                .await
-                .map(|_| ())
-                .map_err(invocation)
-        })
+        Box::pin(async move { self.client.sign_out().await.map(|_| ()).map_err(invocation) })
     }
 }

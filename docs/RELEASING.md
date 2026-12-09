@@ -67,7 +67,16 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Optional: without it, the release still builds and GitLab accounts connect with a personal access token, as in dev builds.
 
-5. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
+5. Telegram: sign in at <https://my.telegram.org> with the Telegram account that will own the application, open **API development tools** and create an application (title `Orbit`, short name `orbit`, platform **Desktop**). Copy its **api_id** and **api_hash**:
+
+   ```bash
+   gh secret set ORBIT_TELEGRAM_API_ID -R pepito2t/orbit     # paste the api_id (a number)
+   gh secret set ORBIT_TELEGRAM_API_HASH -R pepito2t/orbit   # paste the api_hash
+   ```
+
+   Optional: without them, the release still builds and Settings › Apps › Telegram says Telegram isn't available in this build.
+
+6. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 
@@ -80,7 +89,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
-- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks.
+- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_TELEGRAM_API_ID`, `ORBIT_TELEGRAM_API_HASH`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks, and Telegram is unavailable.
 - **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash

@@ -30,6 +30,7 @@ When you use it:
 - **Sync**: your docs, tasks and tags go to the sync server you choose, signed in with your GitHub account. Mail stays on each device.
 - **AI agent**: what you send to the agent, including any mail or event you ask it to read, goes to the AI provider you pick (or stays on your computer with a local model). A Drive file goes there only when you reference it with `@` in a message: its text is read from Google when you send that message.
 - **GitHub and GitLab**: Orbit reads your pull requests and issues with the account you link.
+- **Telegram**: when you sign in, Orbit talks to Telegram's servers directly from your computer, as your account: it reads your chats and their recent messages, sends what you write, and marks chats read. Messages stay in memory and are never indexed, synced or sent to the AI agent; a notification's text is kept in Orbit's local database. The sign-in is kept in your operating system's keychain; signing out deletes it.
 - **Mail setup**: for an address whose provider Orbit doesn't know, Orbit asks Thunderbird's provider database (`autoconfig.thunderbird.net`) for its servers. Only the domain name is sent.
 - **About**: Settings › About lists the project's contributors from GitHub.
 
