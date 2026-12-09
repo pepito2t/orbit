@@ -8,6 +8,7 @@ import { For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
+import { shortcutFor } from "../keymap/overrides";
 import { theme, toggleTheme } from "../theme/theme";
 import { type Badge, useRailBadges } from "./badges";
 import { creatableKind } from "./commands";
@@ -91,10 +92,18 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
-      <RailButton title="Create" keys="c" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
+      <RailButton
+        title="Create"
+        keys={shortcutFor("create", "c")}
+        onClick={() => setCreateKind(creatableKind() ?? "doc")}
+      >
         <Plus size={18} />
       </RailButton>
-      <RailButton title="Command palette" keys="mod+k" onClick={() => setPaletteOpen(true)}>
+      <RailButton
+        title="Command palette"
+        keys={shortcutFor("palette.toggle", "mod+k")}
+        onClick={() => setPaletteOpen(true)}
+      >
         <Command size={17} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
@@ -102,7 +111,7 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
         {(module) => (
           <RailButton
             title={module.label}
-            keys={module.goKeys}
+            keys={shortcutFor(`go.${module.id}`, module.goKeys)}
             active={activeModule() === module.id}
             badge={badges.badge(module.id)}
             onClick={() =>
@@ -132,11 +141,19 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
         <RailButton title="Light / dark theme" onClick={toggleTheme}>
           {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
         </RailButton>
-        <RailButton title="Shortcuts" keys="?" onClick={() => setHelpOpen(true)}>
+        <RailButton
+          title="Shortcuts"
+          keys={shortcutFor("help.open", "?")}
+          onClick={() => setHelpOpen(true)}
+        >
           <Keyboard size={17} />
         </RailButton>
         <NotificationBell unread={badges.unread()} dot={badges.bellDot()} />
-        <RailButton title="Settings" keys="mod+," onClick={() => setSettingsOpen(true)}>
+        <RailButton
+          title="Settings"
+          keys={shortcutFor("settings.open", "mod+,")}
+          onClick={() => setSettingsOpen(true)}
+        >
           <Settings size={17} />
         </RailButton>
       </div>
