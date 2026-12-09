@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type {
   Block_Serialize,
@@ -12,7 +13,10 @@ import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
 import { activeRoute } from "./state";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  localStorage.clear();
+});
 
 const now = Date.now();
 const at = (minutes: number) => new Date(now + minutes * 60_000).toISOString();
@@ -176,10 +180,25 @@ function mockWorld(world: World) {
   });
 }
 
-const overview = () => screen.findByRole("region", { name: "At a glance" });
-const card = async (name: string) => within(await overview()).findByRole("region", { name });
+const card = (name: string) => screen.findByRole("region", { name });
+const cardNames = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-home-card]")].map(
+    (element) => element.getAttribute("aria-label") ?? "",
+  );
 
-describe("Home overview", () => {
+async function pick(user: ReturnType<typeof userEvent.setup>, cardName: string, item: string) {
+  await user.click(await screen.findByRole("button", { name: `${cardName} options` }));
+  await user.click(
+    await screen.findByRole(
+      item === "2 columns" || item === "3 columns" || item === "1 column"
+        ? "menuitemradio"
+        : "menuitem",
+      { name: item },
+    ),
+  );
+}
+
+describe("Home dashboard", () => {
   it("fills each card from what the apps hold", async () => {
     mockWorld({
       connected: true,
@@ -234,22 +253,20 @@ describe("Home overview", () => {
   it("says so in one quiet line when a connected app has nothing", async () => {
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    const region = await overview();
-    await within(region).findByText("Nothing else today");
-    await within(region).findByText("Inbox zero");
-    await within(region).findByText("Nothing due today");
-    await within(region).findByText("Nothing waiting for you.");
-    await within(region).findByText("No files yet.");
+    await within(await card("Today")).findByText("Nothing else today");
+    await within(await card("Important")).findByText("Inbox zero");
+    await within(await card("Tasks")).findByText("Nothing due today");
+    await within(await card("Forges")).findByText("Nothing waiting for you.");
+    await within(await card("Drive")).findByText("No files yet.");
   });
 
   it("hides apps that aren't connected and offers one link to connect", async () => {
     mockWorld({ connected: false });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
-    const region = await overview();
-    await within(region).findByRole("region", { name: "Tasks" });
+    await card("Tasks");
     for (const name of ["Today", "Important", "Forges", "Drive"]) {
-      expect(within(region).queryByRole("region", { name })).toBeNull();
+      expect(screen.queryByRole("region", { name })).toBeNull();
     }
   });
 
@@ -271,12 +288,14 @@ describe("Home overview", () => {
     );
   });
 
-  it("leaves j/k to the feed and folds away with o, remembered", async () => {
+  it("leaves j/k/e/f to the feed, which has focus by default", async () => {
     mockWorld({ connected: true, tasks: [task("t2", "Due today", today)] });
     render(() => <HomeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Home" });
     await within(list).findByText("Second in feed");
-    await within(await card("Tasks")).findByText("Due today");
+    expect(list.hasAttribute("data-autofocus")).toBe(true);
+    expect(document.querySelectorAll("[data-autofocus]")).toHaveLength(1);
+    expect(within(await card("Activity")).getByRole("listbox", { name: "Home" })).toBe(list);
 
     fireEvent.keyDown(list, { key: "j" });
     await waitFor(() =>
@@ -284,14 +303,105 @@ describe("Home overview", () => {
         "Second in feed",
       ),
     );
+    list.focus();
+    fireEvent.keyDown(list, { key: "f" });
+    expect(document.activeElement?.textContent).toBe("All");
+  });
 
-    fireEvent.keyDown(list, { key: "o" });
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Tasks" })).toBeNull());
-    expect(localStorage.getItem("orbit.home.overview")).toBe("hidden");
-    expect(screen.getByRole("button", { name: "Show overview" })).toBeTruthy();
+  it("shows untitled events as (No title), and folds all-day events into one line", async () => {
+    const allDay = (id: string, title: string): EventView_Serialize => ({
+      ...event(id, title, 0, 0),
+      all_day: true,
+      start: null,
+      end: null,
+      start_date: today,
+      end_date: addDays(today, 1),
+    });
+    mockWorld({
+      connected: true,
+      events: [
+        allDay("a1", "Offsite"),
+        allDay("a2", ""),
+        allDay("a3", "Holiday"),
+        event("e1", "", 30, 60),
+        event("e2", "  ", 90, 120),
+      ],
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const agenda = await card("Today");
+    await waitFor(() => expect(within(agenda).getAllByText("(No title)")).toHaveLength(3));
+    const line = within(agenda).getByText("All day").closest("button") as HTMLElement;
+    expect(line.textContent).toContain("Offsite");
+    expect(line.textContent).toContain("+1");
+    expect(line.title).toBe("Offsite, (No title), Holiday");
+  });
 
-    fireEvent.keyDown(list, { key: "o" });
+  it("moves, resizes and hides cards from their menu, and remembers it", async () => {
+    const user = userEvent.setup();
+    mockWorld({ connected: true });
+    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    await waitFor(() =>
+      expect(cardNames()).toEqual([
+        "Today",
+        "Important",
+        "Tasks",
+        "Forges",
+        "Activity",
+        "Drive",
+        "Agents",
+        "Recent docs",
+      ]),
+    );
+
+    await pick(user, "Important", "Move up");
+    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Important", "Today"]));
+    await pick(user, "Today", "Move down");
+    expect(cardNames().slice(0, 4)).toEqual(["Important", "Tasks", "Today", "Forges"]);
+
+    await pick(user, "Tasks", "3 columns");
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Tasks" }).dataset.width).toBe("3"),
+    );
+
+    await pick(user, "Forges", "Hide");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Forges" })).toBeNull());
+
+    unmount();
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    await waitFor(() =>
+      expect(cardNames()).toEqual([
+        "Important",
+        "Tasks",
+        "Today",
+        "Activity",
+        "Drive",
+        "Agents",
+        "Recent docs",
+      ]),
+    );
+    expect((await card("Tasks")).dataset.width).toBe("3");
+
+    await user.click(screen.getByRole("button", { name: "Add card" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Forges" }));
+    await card("Forges");
+    expect(cardNames()).toContain("Forges");
+
+    await user.click(screen.getByRole("button", { name: "Add card" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
+    await waitFor(() => expect(cardNames().slice(0, 3)).toEqual(["Today", "Important", "Tasks"]));
+    expect((await card("Tasks")).dataset.width).toBe("1");
+    expect(JSON.parse(localStorage.getItem("orbit.home.layout") ?? "{}").version).toBe(1);
+  });
+
+  it("skips cards whose app isn't connected when moving", async () => {
+    const user = userEvent.setup();
+    mockWorld({ connected: false });
+    render(() => <HomeView paneIndex={0} focused={false} />);
     await card("Tasks");
-    expect(localStorage.getItem("orbit.home.overview")).toBe("shown");
+    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Tasks", "Activity"]));
+    await pick(user, "Activity", "Move up");
+    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Activity", "Tasks"]));
   });
 });

@@ -828,6 +828,17 @@ const EVENTS: EventView_Serialize[] = [
   event("climbing", "Climbing with Sam", 4, [12, 30], [13, 30], { personal: true, google: false }),
   event("demo", "Sprint demo", 4, [11, 0], [12, 0], { team: true }),
   event("retro", "Team retro", 4, [16, 0], [17, 0], { team: true }),
+  ...[
+    ["launch-week", "Launch week"],
+    ["priya-ooo", "Daniel OOO"],
+  ].map(([id, title]) => ({
+    ...event(id ?? "", title ?? "", 1, [0, 0], [0, 0], { team: true }),
+    all_day: true,
+    start: null,
+    end: null,
+    start_date: localDay(dayAt(mondayOffset() + 1, 12)),
+    end_date: localDay(dayAt(mondayOffset() + 2, 12)),
+  })),
   {
     ...event("freeze", "Release freeze", 3, [0, 0], [0, 0], { team: true }),
     all_day: true,
