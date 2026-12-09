@@ -203,13 +203,6 @@ describe("MailAccounts", () => {
     expect(screen.getByText(notice)).toBeTruthy();
   });
 
-  it("does not promise a connection for Outlook.com addresses", async () => {
-    const form = await openImapForm(() => servers("outlook.com"));
-    form.type("me@Hotmail.com");
-    expect(await screen.findByText(/no longer accept passwords/)).toBeTruthy();
-    expect(form.looked).toEqual([]);
-  });
-
   it("connects iCloud with an app-specific password and links to Apple's page", async () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {

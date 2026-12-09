@@ -6,7 +6,6 @@ import {
   type MailAccountView,
   type MailSecurity,
   type MailServersView,
-  MICROSOFT_DOMAINS,
   type NewMailAccount,
 } from "../bindings";
 import { t } from "../i18n";
@@ -51,8 +50,6 @@ const message = errorMessage;
 
 const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
 const isApple = (email: string) => ICLOUD_DOMAINS.some((domain) => domain === domainOf(email));
-const isMicrosoft = (email: string) =>
-  MICROSOFT_DOMAINS.some((domain) => domain === domainOf(email));
 
 /** The Apple Account address: an iCloud account already connected, else an Apple address. */
 async function guessAppleAddress(): Promise<string> {
@@ -513,9 +510,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
   const [form, setForm] = createSignal<NewMailAccount>(emptyForm());
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
-  const [detected, setDetected] = createSignal<
-    "idle" | "looking" | "found" | "unknown" | "microsoft"
-  >("idle");
+  const [detected, setDetected] = createSignal<"idle" | "looking" | "found" | "unknown">("idle");
   const [fromIspdb, setFromIspdb] = createSignal(false);
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
   const edited = new Set<DetectedField>();
@@ -545,13 +540,6 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
     const email = form().email.trim().toLowerCase();
     if (!email.includes("@") || email === lookedUp) return lookup;
     lookedUp = email;
-    if (isMicrosoft(email)) {
-      apply(null);
-      setFromIspdb(false);
-      setDetected("microsoft");
-      lookup = Promise.resolve();
-      return lookup;
-    }
     setDetected("looking");
     lookup = commands
       .detectMailServers(email)
@@ -663,13 +651,6 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
       <Show when={detected() === "unknown"}>
         <p class="text-xs text-muted">
           {t("Unknown provider: enter the servers from its help page.")}
-        </p>
-      </Show>
-      <Show when={detected() === "microsoft"}>
-        <p class="text-xs text-muted">
-          {t(
-            "Outlook.com, Hotmail and Live no longer accept passwords in other apps: Orbit can't connect them yet.",
-          )}
         </p>
       </Show>
       <Show when={detected() === "looking" || fromIspdb()}>

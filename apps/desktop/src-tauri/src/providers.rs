@@ -117,16 +117,12 @@ async fn ispdb(email: &str) -> Option<Servers> {
     autoconfig::parse_ispdb(&response.text().await.ok()?, email)
 }
 
-/// Server settings for an address: known providers first, then Mozilla's database. Personal
-/// Microsoft addresses are never looked up: their servers refuse passwords.
+/// Server settings for an address: known providers first, then Mozilla's database.
 #[tauri::command]
 #[specta::specta]
 pub async fn detect_mail_servers(email: String) -> Result<Option<MailServersView>, CommandError> {
     if let Some(servers) = autoconfig::known(&email) {
         return Ok(Some(MailServersView::new(servers, false)));
-    }
-    if autoconfig::is_microsoft(&email) {
-        return Ok(None);
     }
     Ok(ispdb(&email)
         .await

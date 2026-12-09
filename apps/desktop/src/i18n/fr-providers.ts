@@ -67,8 +67,6 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   'Google address: use "Sign in with Google" above.':
     "Adresse Google : utilise « Se connecter avec Google » ci-dessus.",
   "iCloud address: use + iCloud above.": "Adresse iCloud : utilise + iCloud ci-dessus.",
-  "Outlook.com, Hotmail and Live no longer accept passwords in other apps: Orbit can't connect them yet.":
-    "Outlook.com, Hotmail et Live n'acceptent plus de mot de passe dans les autres apps : Orbit ne peut pas encore les connecter.",
   "Looks up the servers in Thunderbird's public database":
     "Cherche les serveurs dans la base publique de Thunderbird",
   "Your calendars appear in a few seconds. g c to see them.":

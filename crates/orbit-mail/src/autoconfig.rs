@@ -56,24 +56,8 @@ pub fn domain(email: &str) -> Option<String> {
 
 pub const ICLOUD_DOMAINS: [&str; 3] = ["icloud.com", "me.com", "mac.com"];
 
-/// Personal Microsoft addresses: Outlook.com only takes OAuth over IMAP, never a password.
-pub const MICROSOFT_DOMAINS: [&str; 8] = [
-    "outlook.com",
-    "outlook.fr",
-    "hotmail.com",
-    "hotmail.fr",
-    "live.com",
-    "live.fr",
-    "msn.com",
-    "passport.com",
-];
-
 pub fn is_icloud(email: &str) -> bool {
     domain(email).is_some_and(|domain| ICLOUD_DOMAINS.contains(&domain.as_str()))
-}
-
-pub fn is_microsoft(email: &str) -> bool {
-    domain(email).is_some_and(|domain| MICROSOFT_DOMAINS.contains(&domain.as_str()))
 }
 
 /// The ISPDB address for this address's domain; `None` when the domain is not a plain
@@ -256,13 +240,6 @@ mod tests {
         assert_eq!(known("Me@iCloud.com"), Some(icloud()));
         assert_eq!(known("a@me.com").unwrap().smtp.port, 587);
         assert_eq!(known("a@gmx.de").unwrap().smtp.security, Security::StartTls);
-        assert_eq!(
-            known("a@Outlook.com"),
-            None,
-            "Outlook.com refuses passwords"
-        );
-        assert!(is_microsoft("a@Hotmail.fr"));
-        assert!(!is_microsoft("a@office365.example"));
         assert_eq!(known("a@unknown.example"), None);
         assert_eq!(known("not an address"), None);
         assert!(is_icloud("x@mac.com"));
