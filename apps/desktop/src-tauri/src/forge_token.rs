@@ -106,9 +106,15 @@ fn read(secrets: &dyn Secrets, account: Uuid) -> Result<Credential, TokenError> 
         .ok_or(TokenError::Missing)
 }
 
+/// Tried twice: a rotated pair lost here leaves only a burnt refresh token in the keychain.
 fn save(secrets: &dyn Secrets, account: Uuid, tokens: OAuthTokens) -> Result<(), TokenError> {
     let encoded = Credential::OAuth(tokens).encode()?;
-    Ok(secrets.set(&token_key(account), &encoded)?)
+    let key = token_key(account);
+    secrets.set(&key, &encoded).or_else(|error| {
+        tracing::warn!(%error, %account, "keychain write failed, trying again");
+        secrets.set(&key, &encoded)
+    })?;
+    Ok(())
 }
 
 /// `https://gitlab.com/api/v4` → `https://gitlab.com/oauth/token`.
@@ -149,8 +155,15 @@ pub(crate) async fn current(
     match github::refresh_token(&token_url(&account.api), &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
-            save(secrets, account.id, fresh.clone())?;
-            tracing::info!(account = %account.id, "GitLab token refreshed");
+            // The fresh pair still serves this pass; the next one will ask for a reconnect.
+            match save(secrets, account.id, fresh.clone()) {
+                Ok(()) => tracing::info!(account = %account.id, "GitLab token refreshed"),
+                Err(error) => tracing::error!(
+                    %error,
+                    account = %account.id,
+                    "GitLab token refreshed but not saved"
+                ),
+            }
             Ok(Credential::OAuth(fresh))
         }
         Err(GitHubError::Refused(code)) => {
