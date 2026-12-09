@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
+import { driveRequest } from "../app/drive";
 import type { Block_Serialize } from "../bindings";
 import { Palette } from "./Palette";
 
@@ -41,5 +42,55 @@ describe("Palette", () => {
 
     expect(screen.queryByText("Résultat périmé")).toBeNull();
     expect(screen.getByText("Plan de lancement")).toBeTruthy();
+  });
+
+  it("asks Drive live after a pause and opens the file in the Drive view", async () => {
+    const asked: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "list_blocks" || command === "search_blocks") return [];
+      if (command === "drive_files") {
+        asked.push(String((args as { query: string }).query));
+        return {
+          files: [
+            {
+              account_id: "work",
+              id: "doc1",
+              name: "Roadmap 2027",
+              mime_type: "application/vnd.google-apps.document",
+              modified_at: null,
+              owner: "Camille",
+              web_link: null,
+              size: null,
+              starred: false,
+            },
+          ],
+          problems: [],
+        };
+      }
+      return null;
+    });
+    let closed = false;
+    render(() => (
+      <Palette
+        open
+        onOpenChange={(open) => {
+          closed = !open;
+        }}
+        commands={() => []}
+        onOpenBlock={() => {}}
+      />
+    ));
+    const input = await screen.findByRole("combobox");
+    fireEvent.input(input, { target: { value: "r" } });
+    fireEvent.input(input, { target: { value: "ro" } });
+    fireEvent.input(input, { target: { value: "road" } });
+    expect(await screen.findByText("Google Drive")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Roadmap 2027/ })).toBeTruthy();
+    expect(asked).toEqual(["road"]);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(closed).toBe(true);
+    await delay(10);
+    expect(driveRequest()).toEqual({ query: "road", key: "work:doc1" });
   });
 });
