@@ -1,5 +1,14 @@
 # Changelog
 
+## Review pass: fixes across the app
+
+- **Notes:** each Markdown file carries an `orbit-version` line, so a note synced both by iCloud Drive and by Orbit is no longer doubled on the other Mac, and a scan can no longer undo recent typing (ADR 0026).
+- **Mail:** reconnecting an address to another server forgets the old server's folders, so a queued action can never reach the wrong message; sending a draft trashes only that draft; "Sign in with Google" refuses an address already connected by password; servers that only accept Microsoft or OAuth sign-in, and IMAP STARTTLS, are no longer offered; two CalDAV logins with the same user name stay separate; a silent server no longer hangs the connect form.
+- **Forges:** `⌘Z` undoes close / reopen and draft / ready; a dead GitLab token says "Reconnect"; a freshly pushed pull request re-checks whether it can merge; repository admins can merge past branch protection; the GitLab sign-in page opens with the code filled in; a stash action refuses when the list changed meanwhile.
+- **AI assistant:** Claude Code gets the same 12-turn limit as the API providers (`--max-turns`), loads Orbit's tools up front, and always runs with `--restricted` (Claude Code 2.1.248 or later); quoted mail can't break out of its frame; provider errors mid-answer are shown; a stuck local server no longer hides Settings › AI.
+- **App:** notifications become system banners while a web app is on screen; avatar and tile letters use a contrast colour; missing French translations added and dead ones removed; adding a web app no longer waits for its icon; a rebound shortcut can't shadow a key sequence.
+- **Project:** the privacy policy lists what goes out without opt-in; releases check the Google client; CI builds macOS on the release runner; Rust pinned to 1.99.1; Biome covers the site's script.
+
 ## AI assistant fixes (Claude Code)
 
 - Orbit's chats no longer pass through your own Claude Code hooks, plugins, skills and CLAUDE.md, on Claude Code versions that offer `--restricted` and `--disable-slash-commands` (ADR 0031).
