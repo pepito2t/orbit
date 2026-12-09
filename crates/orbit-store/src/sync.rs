@@ -885,6 +885,14 @@ impl SqliteSync {
         let remote = STANDARD
             .decode(text(fields, "snapshot").unwrap_or_default())
             .map_err(|_| StoreError::Corrupt(format!("doc {id} snapshot")))?;
+        if loro::LoroDoc::new().import(&remote).is_err() {
+            // Taken all the same (base recorded): this device's copy, if newer, is sent over it.
+            tracing::warn!(
+                doc = id,
+                "doc from the server cannot be read: kept as it is here"
+            );
+            return Ok(true);
+        }
         let remote_markdown = text(fields, "markdown").unwrap_or_default();
         let local: Option<(Option<Vec<u8>>, String)> =
             sqlx::query_as("SELECT snapshot, markdown FROM doc_contents WHERE block_id = ?")
@@ -894,18 +902,20 @@ impl SqliteSync {
         let (snapshot, markdown) = match local {
             // Our own push coming back: nothing new, the Markdown stays as rendered here.
             Some((Some(local), _)) if local == remote => return Ok(true),
-            // Changed on both sides: keep every edit. The Markdown copy stays ours until the
-            // app renders the merged doc again.
-            Some((Some(local), markdown)) if pending => {
-                (merge_snapshots(&local, &remote)?, markdown)
-            }
-            // Merged, not replaced: an edit saved here meanwhile is never lost.
-            Some((Some(local), _)) => {
+            // Merged, not replaced: an edit saved here meanwhile is never lost. Changed on both
+            // sides, the Markdown copy stays ours until the app renders the merged doc again.
+            Some((Some(local), markdown)) => {
+                // The remote reads (checked above): only this device's copy can fail here.
                 let merged = merge_snapshots(&local, &remote).unwrap_or_else(|error| {
                     tracing::warn!(%error, doc = id, "doc not merged: the synced version wins");
                     remote.clone()
                 });
-                (merged, remote_markdown.to_owned())
+                let markdown = if pending {
+                    markdown
+                } else {
+                    remote_markdown.to_owned()
+                };
+                (merged, markdown)
             }
             // Written as Markdown only (Claude through MCP) and not sent yet: never replace it.
             // Opening it rebuilds the CRDT, and the next push is merged with this version.
