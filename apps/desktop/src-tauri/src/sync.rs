@@ -16,7 +16,6 @@ use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
 
 const SETTING: &str = "sync";
-const GITHUB_TOKEN_KEY: &str = "github:token";
 const EVERY: Duration = Duration::from_secs(30);
 /// Changes made in a burst (typing) go out together.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -137,7 +136,7 @@ async fn session(
         Some(session) => session,
         None => {
             let github = secrets
-                .get(GITHUB_TOKEN_KEY)
+                .get(crate::account::TOKEN_KEY)
                 .map_err(keychain)?
                 .ok_or(SyncError::SignedOut)?;
             client.sign_in(&github).await?

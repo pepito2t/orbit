@@ -11,12 +11,14 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::Notify;
 
 use crate::error::CommandError;
+use crate::forge::ForgeKind;
 use crate::github::{self, DeviceCode, Endpoints, GitHubError, Granted};
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
 const CLIENT_SETTING: &str = "github_client";
-const TOKEN_KEY: &str = "github:token";
+/// The Orbit account's GitHub token in the keychain.
+pub(crate) const TOKEN_KEY: &str = "github:token";
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct OrbitUser {
@@ -43,18 +45,33 @@ pub struct GitHubState {
 }
 
 impl GitHubState {
-    /// Asks the forge for a code and keeps it until `wait_token`. `describe` words the
-    /// failures for that forge.
-    pub(crate) async fn request(
+    /// Asks the forge for a code, keeps it until `wait_token`, and opens the page to enter it.
+    pub(crate) async fn start(
         &self,
+        app: &AppHandle,
+        forge: ForgeKind,
         endpoints: &Endpoints,
         client_id: &str,
         scopes: &str,
-        describe: fn(GitHubError) -> CommandError,
+    ) -> Result<DeviceCodeView, CommandError> {
+        let view = self.request(forge, endpoints, client_id, scopes).await?;
+        // The code and link stay on screen when the browser can't open: the user opens it by hand.
+        if let Err(error) = app.opener().open_url(&view.verification_uri, None::<&str>) {
+            tracing::warn!(%error, "cannot open the browser");
+        }
+        Ok(view)
+    }
+
+    pub(crate) async fn request(
+        &self,
+        forge: ForgeKind,
+        endpoints: &Endpoints,
+        client_id: &str,
+        scopes: &str,
     ) -> Result<DeviceCodeView, CommandError> {
         let code = github::request_code(endpoints, client_id, scopes)
             .await
-            .map_err(describe)?;
+            .map_err(|error| describe(forge, error))?;
         let view = DeviceCodeView {
             user_code: code.user_code.clone(),
             verification_uri: code.verification_uri.clone(),
@@ -69,9 +86,9 @@ impl GitHubState {
     /// Waits for approval on the forge and returns the tokens.
     pub(crate) async fn wait_token(
         &self,
+        forge: ForgeKind,
         endpoints: &Endpoints,
         client_id: &str,
-        describe: fn(GitHubError) -> CommandError,
     ) -> Result<Granted, CommandError> {
         let code = self
             .pending
@@ -81,18 +98,11 @@ impl GitHubState {
             .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
         github::poll_token(endpoints, client_id, &code, &self.cancel)
             .await
-            .map_err(describe)
+            .map_err(|error| describe(forge, error))
     }
 
     pub(crate) fn cancel(&self) {
         self.cancel.notify_waiters();
-    }
-}
-
-/// The code and link stay on screen when the browser can't open: the user opens it by hand.
-pub(crate) fn open_verification_page(app: &AppHandle, code: &DeviceCodeView) {
-    if let Err(error) = app.opener().open_url(&code.verification_uri, None::<&str>) {
-        tracing::warn!(%error, "cannot open the browser");
     }
 }
 
@@ -145,18 +155,22 @@ pub struct DeviceCodeView {
     pub verification_uri: String,
 }
 
-pub(crate) fn describe(error: GitHubError) -> CommandError {
+pub(crate) fn describe(forge: ForgeKind, error: GitHubError) -> CommandError {
+    let name = forge.name();
     match error {
         GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
         GitHubError::Expired => CommandError::invalid("The code expired: start again."),
-        GitHubError::Denied => CommandError::invalid("Access denied on GitHub."),
-        GitHubError::Network(_) => {
-            CommandError::invalid("GitHub unreachable: check your internet connection.")
-        }
-        // The code stays in English: it is what GitHub's docs and support search for.
-        GitHubError::Refused(code) => CommandError::invalid(format!(
+        GitHubError::Denied => CommandError::invalid(format!("Access denied on {name}.")),
+        GitHubError::Network(_) => CommandError::invalid(format!(
+            "{name} unreachable: check your internet connection."
+        )),
+        // The code stays in English: it is what the forge's docs and support search for.
+        GitHubError::Refused(code) if forge == ForgeKind::Github => CommandError::invalid(format!(
             "GitHub refused the sign-in: check the Client ID and that Device Flow is enabled in the OAuth App. ({code})"
         )),
+        GitHubError::Refused(code) => {
+            CommandError::invalid(format!("{name} refused the sign-in. ({code})"))
+        }
         other => CommandError::internal(other),
     }
 }
@@ -172,16 +186,15 @@ pub async fn start_github_sign_in(
     let client_id = client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
-    let view = github_state
-        .request(
+    github_state
+        .start(
+            &app,
+            ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
             github::ACCOUNT_SCOPES,
-            describe,
         )
-        .await?;
-    open_verification_page(&app, &view);
-    Ok(view)
+        .await
 }
 
 /// Waits for approval on github.com, then stores the token (keychain) and the user.
@@ -197,12 +210,12 @@ pub async fn finish_github_sign_in(
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let endpoints = Endpoints::github();
     let token = github_state
-        .wait_token(&endpoints, &client_id, describe)
+        .wait_token(ForgeKind::Github, &endpoints, &client_id)
         .await?
         .access_token;
     let profile = github::fetch_user(&endpoints, &token)
         .await
-        .map_err(describe)?;
+        .map_err(|error| describe(ForgeKind::Github, error))?;
     let avatar = match &profile.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,

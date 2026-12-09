@@ -21,7 +21,7 @@ use crate::changes::mark_seen;
 use crate::error::CommandError;
 use crate::forge_token::{self, token_key, Credential, OAuthTokens, TokenError};
 use crate::git::{diff_view, DiffView};
-use crate::github::{self, Endpoints, GitHubError};
+use crate::github::{self, Endpoints};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
@@ -521,6 +521,15 @@ pub enum ForgeKind {
     Gitlab,
 }
 
+impl ForgeKind {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            ForgeKind::Github => "GitHub",
+            ForgeKind::Gitlab => "GitLab",
+        }
+    }
+}
+
 #[derive(Debug, Serialize, specta::Type)]
 pub struct ForgeAccountView {
     pub id: Uuid,
@@ -735,17 +744,16 @@ pub async fn start_forge_github_sign_in(
     let client_id = account::client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("Enter the GitHub Client ID first."))?;
-    let code = sign_in
+    sign_in
         .0
-        .request(
+        .start(
+            &app,
+            ForgeKind::Github,
             &Endpoints::github(),
             &client_id,
             github::REPO_SCOPES,
-            account::describe,
         )
-        .await?;
-    account::open_verification_page(&app, &code);
-    Ok(code)
+        .await
 }
 
 #[tauri::command]
@@ -758,34 +766,33 @@ pub async fn finish_forge_github_sign_in(
     let client_id = account::client_id(&store)
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
-    finish_github_sign_in(
+    finish_sign_in(
         &store,
         secrets.0.as_ref(),
         &sign_in.0,
+        ForgeKind::Github,
         &Endpoints::github(),
         &client_id,
     )
     .await
 }
 
-async fn finish_github_sign_in(
+/// Waits for approval, then saves the work account. GitHub's token never expires; GitLab's
+/// comes with a refresh token, kept as a pair.
+async fn finish_sign_in(
     store: &Store,
     secrets: &dyn Secrets,
     sign_in: &GitHubState,
+    forge: ForgeKind,
     endpoints: &Endpoints,
     client_id: &str,
 ) -> Result<ForgeAccountView, CommandError> {
-    let granted = sign_in
-        .wait_token(endpoints, client_id, account::describe)
-        .await?;
-    save_account(
-        store,
-        secrets,
-        ForgeKind::Github,
-        endpoints.api.clone(),
-        Credential::Token(granted.access_token),
-    )
-    .await
+    let granted = sign_in.wait_token(forge, endpoints, client_id).await?;
+    let credential = match forge {
+        ForgeKind::Github => Credential::Token(granted.access_token),
+        ForgeKind::Gitlab => Credential::OAuth(OAuthTokens::granted(granted, client_id)),
+    };
+    save_account(store, secrets, forge, endpoints.api.clone(), credential).await
 }
 
 #[tauri::command]
@@ -814,22 +821,6 @@ pub async fn gitlab_client_configured() -> Result<bool, CommandError> {
     Ok(gitlab_client_id().is_some())
 }
 
-fn describe_gitlab(error: GitHubError) -> CommandError {
-    match error {
-        GitHubError::Cancelled => CommandError::invalid("Sign-in cancelled."),
-        GitHubError::Expired => CommandError::invalid("The code expired: start again."),
-        GitHubError::Denied => CommandError::invalid("Access denied on GitLab."),
-        GitHubError::Network(_) => {
-            CommandError::invalid("GitLab unreachable: check your internet connection.")
-        }
-        // The code stays in English: it is what GitLab's docs and support search for.
-        GitHubError::Refused(code) => {
-            CommandError::invalid(format!("GitLab refused the sign-in. ({code})"))
-        }
-        other => CommandError::internal(other),
-    }
-}
-
 /// Asks gitlab.com for a code with the "api" scope, opens its device page, and returns the
 /// code to show.
 #[tauri::command]
@@ -840,17 +831,16 @@ pub async fn start_forge_gitlab_sign_in(
 ) -> Result<DeviceCodeView, CommandError> {
     let client_id = gitlab_client_id()
         .ok_or_else(|| CommandError::invalid("This build has no GitLab application."))?;
-    let code = sign_in
+    sign_in
         .0
-        .request(
+        .start(
+            &app,
+            ForgeKind::Gitlab,
             &Endpoints::gitlab(),
             client_id,
             github::GITLAB_SCOPES,
-            describe_gitlab,
         )
-        .await?;
-    account::open_verification_page(&app, &code);
-    Ok(code)
+        .await
 }
 
 #[tauri::command]
@@ -862,32 +852,13 @@ pub async fn finish_forge_gitlab_sign_in(
 ) -> Result<ForgeAccountView, CommandError> {
     let client_id = gitlab_client_id()
         .ok_or_else(|| CommandError::invalid("This build has no GitLab application."))?;
-    finish_gitlab_sign_in(
+    finish_sign_in(
         &store,
         secrets.0.as_ref(),
         &sign_in.0,
+        ForgeKind::Gitlab,
         &Endpoints::gitlab(),
         client_id,
-    )
-    .await
-}
-
-async fn finish_gitlab_sign_in(
-    store: &Store,
-    secrets: &dyn Secrets,
-    sign_in: &GitHubState,
-    endpoints: &Endpoints,
-    client_id: &str,
-) -> Result<ForgeAccountView, CommandError> {
-    let granted = sign_in
-        .wait_token(endpoints, client_id, describe_gitlab)
-        .await?;
-    save_account(
-        store,
-        secrets,
-        ForgeKind::Gitlab,
-        endpoints.api.clone(),
-        Credential::OAuth(OAuthTokens::granted(granted, client_id)),
     )
     .await
 }
@@ -1760,19 +1731,26 @@ mod tests {
 
         let code = sign_in
             .request(
+                ForgeKind::Github,
                 &endpoints,
                 "Iv1.test",
                 github::REPO_SCOPES,
-                account::describe,
             )
             .await
             .unwrap();
         assert_eq!(code.user_code, "WDJB-MJHT");
         assert!(bodies.lock().unwrap()[0].contains("scope=repo"));
 
-        let account = finish_github_sign_in(&store, &secrets, &sign_in, &endpoints, "Iv1.test")
-            .await
-            .unwrap();
+        let account = finish_sign_in(
+            &store,
+            &secrets,
+            &sign_in,
+            ForgeKind::Github,
+            &endpoints,
+            "Iv1.test",
+        )
+        .await
+        .unwrap();
         assert_eq!(account.login, "camille");
         assert_eq!(store.forge().accounts().await.unwrap().len(), 1);
         assert_eq!(
@@ -1789,7 +1767,7 @@ mod tests {
             ..endpoints
         };
         let error = GitHubState::default()
-            .request(&refused, "Iv1.test", github::REPO_SCOPES, account::describe)
+            .request(ForgeKind::Github, &refused, "Iv1.test", github::REPO_SCOPES)
             .await
             .err()
             .unwrap();
@@ -1797,6 +1775,28 @@ mod tests {
             matches!(&error, CommandError::Invalid { message } if message.ends_with("(device_flow_disabled)")),
             "{error:?}"
         );
+    }
+
+    #[test]
+    fn sign_in_failures_keep_their_translated_wording_on_both_forges() {
+        let message = |forge, error| match account::describe(forge, error) {
+            CommandError::Invalid { message } => message,
+            other => panic!("{other:?}"),
+        };
+        for (forge, name) in [(ForgeKind::Github, "GitHub"), (ForgeKind::Gitlab, "GitLab")] {
+            assert_eq!(
+                message(forge, github::GitHubError::Denied),
+                format!("Access denied on {name}.")
+            );
+            assert_eq!(
+                message(forge, github::GitHubError::Network("x".into())),
+                format!("{name} unreachable: check your internet connection.")
+            );
+            assert_eq!(
+                message(forge, github::GitHubError::Expired),
+                "The code expired: start again."
+            );
+        }
     }
 
     fn form(body: &str) -> std::collections::HashMap<String, String> {
@@ -1960,17 +1960,24 @@ mod tests {
 
         let code = sign_in
             .request(
+                ForgeKind::Gitlab,
                 &gitlab.endpoints,
                 "app",
                 github::GITLAB_SCOPES,
-                describe_gitlab,
             )
             .await
             .unwrap();
         assert_eq!(code.user_code, "0A44L90H");
-        let account = finish_gitlab_sign_in(&store, &secrets, &sign_in, &gitlab.endpoints, "app")
-            .await
-            .unwrap();
+        let account = finish_sign_in(
+            &store,
+            &secrets,
+            &sign_in,
+            ForgeKind::Gitlab,
+            &gitlab.endpoints,
+            "app",
+        )
+        .await
+        .unwrap();
 
         assert_eq!(account.login, "thomas");
         assert_eq!(account.kind, ForgeKind::Gitlab);
@@ -2158,7 +2165,7 @@ mod tests {
             ..gitlab.endpoints
         };
         let error = GitHubState::default()
-            .request(&refused, "app", github::GITLAB_SCOPES, describe_gitlab)
+            .request(ForgeKind::Gitlab, &refused, "app", github::GITLAB_SCOPES)
             .await
             .err()
             .unwrap();
