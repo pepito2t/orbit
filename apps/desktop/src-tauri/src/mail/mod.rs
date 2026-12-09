@@ -218,7 +218,7 @@ pub enum MailSecurity {
 }
 
 impl MailSecurity {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             MailSecurity::Tls => "tls",
             MailSecurity::Starttls => "starttls",

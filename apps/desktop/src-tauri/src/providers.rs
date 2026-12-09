@@ -64,11 +64,11 @@ fn security_of(security: Security) -> MailSecurity {
     }
 }
 
-fn security_text(security: Security) -> &'static str {
-    match security {
-        Security::Tls => "tls",
-        Security::StartTls => "starttls",
-        Security::Plain => "plain",
+fn endpoint(server: &autoconfig::Server) -> Endpoint {
+    Endpoint {
+        host: server.host.clone(),
+        port: server.port,
+        security: security_of(server.security).as_str().into(),
     }
 }
 
@@ -158,11 +158,6 @@ async fn check_mail(
     password: &str,
 ) -> Result<String, String> {
     let credential = Credential::Password(password.to_owned());
-    let endpoint = |server: &autoconfig::Server| Endpoint {
-        host: server.host.clone(),
-        port: server.port,
-        security: security_text(server.security).into(),
-    };
     let mut refused = None;
     for login in logins {
         let config = crate::mail::sync::server_config(&endpoint(&servers.imap), login, &credential);
@@ -186,11 +181,6 @@ async fn check_mail(
 }
 
 fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) -> MailAccount {
-    let endpoint = |server: &autoconfig::Server| Endpoint {
-        host: server.host.clone(),
-        port: server.port,
-        security: security_text(server.security).into(),
-    };
     MailAccount {
         id: Uuid::now_v7(),
         name: email.to_owned(),
