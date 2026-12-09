@@ -604,7 +604,9 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         class={field}
       >
         <option value="tls">SSL/TLS</option>
-        <option value="starttls">STARTTLS</option>
+        <Show when={kind === "smtp"}>
+          <option value="starttls">STARTTLS</option>
+        </Show>
         <Show when={isLocal(form()[`${kind}_host`])}>
           <option value="plain">{t("None (local)")}</option>
         </Show>

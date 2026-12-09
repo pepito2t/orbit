@@ -130,6 +130,8 @@ struct Entry {
     port: String,
     socket: String,
     username: String,
+    /// Signs in with a password (some servers take only OAuth2).
+    password: bool,
 }
 
 /// Fills ISPDB's `%EMAILADDRESS%`, `%EMAILLOCALPART%` and `%EMAILDOMAIN%` placeholders.
@@ -197,6 +199,7 @@ pub fn parse_ispdb(xml: &str, email: &str) -> Option<Servers> {
                         "port" => entry.port = value,
                         "socketType" => entry.socket = value,
                         "username" => entry.username = value,
+                        "authentication" => entry.password |= value.trim().starts_with("password-"),
                         _ => {}
                     }
                 }
@@ -215,7 +218,9 @@ pub fn parse_ispdb(xml: &str, email: &str) -> Option<Servers> {
     let pick = |kind: &str| {
         entries
             .iter()
-            .filter(|entry| entry.kind == kind)
+            .filter(|entry| entry.kind == kind && entry.password)
+            // IMAP is opened with implicit TLS only (see `imap::connect`).
+            .filter(|entry| kind != "imap" || entry.socket.eq_ignore_ascii_case("SSL"))
             .find_map(|entry| Some((entry.server(email)?, entry)))
     };
     let (imap, imap_entry) = pick("imap")?;
@@ -251,10 +256,10 @@ mod tests {
         let xml = r#"<?xml version="1.0"?>
 <clientConfig version="1.1"><emailProvider id="example.org">
   <domain>example.org</domain>
-  <incomingServer type="pop3"><hostname>pop.example.org</hostname><port>995</port><socketType>SSL</socketType></incomingServer>
-  <incomingServer type="imap"><hostname>plain.example.org</hostname><port>143</port><socketType>plain</socketType></incomingServer>
-  <incomingServer type="imap"><hostname>IMAP.example.org</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username></incomingServer>
-  <outgoingServer type="smtp"><hostname>smtp.example.org</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer>
+  <incomingServer type="pop3"><hostname>pop.example.org</hostname><port>995</port><socketType>SSL</socketType><authentication>password-cleartext</authentication></incomingServer>
+  <incomingServer type="imap"><hostname>plain.example.org</hostname><port>143</port><socketType>plain</socketType><authentication>password-cleartext</authentication></incomingServer>
+  <incomingServer type="imap"><hostname>IMAP.example.org</hostname><port>993</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></incomingServer>
+  <outgoingServer type="smtp"><hostname>smtp.example.org</hostname><port>587</port><socketType>STARTTLS</socketType><authentication>password-cleartext</authentication></outgoingServer>
 </emailProvider></clientConfig>"#;
         let found = parse_ispdb(xml, "me@example.org").unwrap();
         assert_eq!(
@@ -277,9 +282,9 @@ mod tests {
     fn ispdb(imap_host: &str, username: &str) -> String {
         format!(
             r#"<clientConfig><emailProvider id="x">
-  <incomingServer type="pop3"><hostname>pop.x</hostname><port>995</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username></incomingServer>
-  <incomingServer type="imap"><hostname>{imap_host}</hostname><port>993</port><socketType>SSL</socketType><username>{username}</username></incomingServer>
-  <outgoingServer type="smtp"><hostname>smtp.%EMAILDOMAIN%</hostname><port>465</port><socketType>SSL</socketType></outgoingServer>
+  <incomingServer type="pop3"><hostname>pop.x</hostname><port>995</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>%EMAILADDRESS%</username></incomingServer>
+  <incomingServer type="imap"><hostname>{imap_host}</hostname><port>993</port><socketType>SSL</socketType><authentication>password-cleartext</authentication><username>{username}</username></incomingServer>
+  <outgoingServer type="smtp"><hostname>smtp.%EMAILDOMAIN%</hostname><port>465</port><socketType>SSL</socketType><authentication>password-cleartext</authentication></outgoingServer>
 </emailProvider></clientConfig>"#
         )
     }
@@ -317,6 +322,37 @@ mod tests {
             ),
             None
         );
+    }
+
+    fn ispdb_server(imap: &str, smtp_auth: &str) -> String {
+        format!(
+            r#"<clientConfig><emailProvider id="x">{imap}
+  <outgoingServer type="smtp"><hostname>smtp.x</hostname><port>587</port><socketType>STARTTLS</socketType>{smtp_auth}</outgoingServer>
+</emailProvider></clientConfig>"#
+        )
+    }
+
+    #[test]
+    fn ispdb_offers_only_password_servers_with_implicit_tls_for_imap() {
+        let oauth_only = ispdb_server(
+            r#"<incomingServer type="imap"><hostname>outlook.x</hostname><port>993</port><socketType>SSL</socketType><authentication>OAuth2</authentication></incomingServer>"#,
+            "<authentication>OAuth2</authentication>",
+        );
+        assert_eq!(parse_ispdb(&oauth_only, "me@x.example"), None);
+
+        let starttls_imap = ispdb_server(
+            r#"<incomingServer type="imap"><hostname>imap.x</hostname><port>143</port><socketType>STARTTLS</socketType><authentication>password-cleartext</authentication></incomingServer>"#,
+            "<authentication>password-cleartext</authentication>",
+        );
+        assert_eq!(parse_ispdb(&starttls_imap, "me@x.example"), None);
+
+        let either = ispdb_server(
+            r#"<incomingServer type="imap"><hostname>imap.x</hostname><port>993</port><socketType>SSL</socketType><authentication>OAuth2</authentication><authentication>password-cleartext</authentication></incomingServer>"#,
+            "<authentication>password-encrypted</authentication><authentication>OAuth2</authentication>",
+        );
+        let found = parse_ispdb(&either, "me@x.example").unwrap();
+        assert_eq!(found.imap.host, "imap.x");
+        assert_eq!(found.smtp.security, Security::StartTls);
     }
 
     #[test]
