@@ -165,6 +165,29 @@ async fn a_failing_cli_tells_why() {
 }
 
 #[tokio::test]
+async fn a_cli_that_quits_before_reading_a_long_prompt_still_tells_why() {
+    let dir = temp();
+    let program = script(
+        &dir,
+        "claude",
+        "echo 'Invalid API key · Please run /login' >&2\nexit 1\n",
+    );
+    // Far beyond a pipe's buffer: the write fails once the CLI is gone.
+    let prompt = "budget ".repeat(40_000);
+    let (result, _, _) = collect(
+        &launch(Agent::Claude, program, &dir, Mode::Auto),
+        &prompt,
+        true,
+    )
+    .await;
+    let error = result.unwrap_err();
+    assert!(
+        error.detail().unwrap().contains("Please run /login"),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
 async fn stop_sends_sigint_then_kills_what_ignores_it() {
     let dir = temp();
     let program = script(
