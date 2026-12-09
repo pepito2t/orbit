@@ -783,7 +783,7 @@ function EventDetails(props: {
                   joinMeeting({
                     url: meet(),
                     eventId: props.event.id,
-                    title: props.event.title,
+                    title: eventTitle(props.event),
                   }).catch((failure: unknown) => showError(failure, t("Couldn't open the link.")))
                 }
                 class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"

@@ -138,7 +138,7 @@ const SHOTS: Shot[] = [
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
-    // Home in a narrow pane: the cards reflow to the columns the pane has room for.
+    // Home in a narrow pane: the cards stack in one column, in reading order.
     name: "home-narrow",
     route: { type: "module", module: "home" },
     split: { type: "module", module: "tasks" },

@@ -16,5 +16,6 @@ export const FR_HOME: Readonly<Record<string, string>> = {
   "{card} options": "Options de {card}",
   "Add card": "Ajouter une carte",
   "Every card is shown.": "Toutes les cartes sont affichées.",
+  "Mark as done": "Marquer comme fait",
   "Reset layout": "Réinitialiser la disposition",
 };

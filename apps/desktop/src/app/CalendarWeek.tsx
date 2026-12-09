@@ -105,7 +105,7 @@ export function CalendarWeek(props: {
         props.onSelect(event);
       }}
       onDblClick={() => props.onOpen(event)}
-      title={event.title}
+      title={eventTitle(event)}
       style={{ ...style, "border-color": eventColor(event) }}
       class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
       classList={{ "opacity-50 line-through": event.declined }}

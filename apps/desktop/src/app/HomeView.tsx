@@ -10,8 +10,9 @@ import {
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
-import { KeyHints, KeyPill } from "../ui/KeyHints";
+import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { reportSelection } from "./agents";
 import {
   BlockIcon,
@@ -27,22 +28,6 @@ import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
 import { StatusIcon } from "./tasks";
 import { relativeTime, timeGroup } from "./time-groups";
-
-/** Keys the Home feed handles itself; listed in the help screen. */
-export const HOME_KEYS = [
-  {
-    keys: ["e"],
-    get title() {
-      return t("Done (task) or archive (everything else)");
-    },
-  },
-  {
-    keys: ["f"],
-    get title() {
-      return t("Filters");
-    },
-  },
-];
 
 const READ_STATES: { value: ReadState; label: string }[] = [
   {
@@ -179,6 +164,29 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     }
   };
 
+  const rowMenu = (id: string): RowMenuItem[][] => {
+    const item = items().find((entry) => entry.summary.block.id === id);
+    if (!item) return [];
+    setSelectedId(id);
+    return [
+      [
+        { label: t("Preview"), keys: "enter", run: () => setShown(true) },
+        {
+          label: t("Open in a new split"),
+          keys: "shift+enter",
+          run: () => openBlock(id, true, props.paneIndex),
+        },
+      ],
+      [
+        {
+          label: item.summary.block.kind === "task" ? t("Mark as done") : t("Archive"),
+          keys: "e",
+          run: () => void complete(item),
+        },
+      ],
+    ];
+  };
+
   const toggleKind = (kind: BlockKind) =>
     setKinds(kinds().includes(kind) ? kinds().filter((k) => k !== kind) : [...kinds(), kind]);
 
@@ -229,7 +237,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 )}
               </For>
             </div>
-            <div class="min-h-0 flex-1">
+            <RowMenu class="min-h-0 flex-1" itemsFor={rowMenu}>
               <List
                 items={items()}
                 {...loadState(feed, refetchFeed)}
@@ -256,7 +264,10 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                   </Show>
                 }
                 renderRow={(item) => (
-                  <div class="flex w-full min-w-0 items-center gap-2.5">
+                  <div
+                    data-row-key={item.summary.block.id}
+                    class="flex w-full min-w-0 items-center gap-2.5"
+                  >
                     <Show
                       when={item.unread}
                       fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}
@@ -282,17 +293,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                   </div>
                 )}
               />
-            </div>
-            <Show when={items().length > 0}>
-              <KeyHints
-                hints={[
-                  { keys: ["enter"], label: t("preview") },
-                  { keys: ["e"], label: t("done") },
-                  { keys: ["f"], label: t("filters") },
-                  { keys: ["mod+z"], label: t("undo") },
-                ]}
-              />
-            </Show>
+            </RowMenu>
           </section>
         }
       />
