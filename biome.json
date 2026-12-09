@@ -10,7 +10,8 @@
       "*.json",
       "apps/desktop/*.json",
       "!**/bindings.ts",
-      "!**/assets"
+      "!**/assets",
+      "!!.claude"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },
