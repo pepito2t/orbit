@@ -68,5 +68,11 @@ describe("SearchView", () => {
     await screen.findByText("Corps complet");
     fireEvent.keyDown(list, { key: "h" });
     await waitFor(() => expect(screen.queryByText("Corps complet")).toBeNull());
+
+    // The same with the mouse: a click previews, Close hides it.
+    fireEvent.click(screen.getByText("Réunion équipe"));
+    await screen.findByText("Corps complet");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByText("Corps complet")).toBeNull());
   });
 });

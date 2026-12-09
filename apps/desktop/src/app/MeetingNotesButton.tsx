@@ -1,7 +1,8 @@
+import NotebookPen from "lucide-solid/icons/notebook-pen";
 import { createResource, type JSX } from "solid-js";
 import { commands, type EventView } from "../bindings";
 import { t } from "../i18n";
-import { KeyPill } from "../ui/KeyHints";
+import { smallButton } from "../ui/inputs";
 import { dataVersion, ready } from "./blocks";
 import { openMeetingNote } from "./meeting-notes";
 import { showError } from "./state";
@@ -20,16 +21,15 @@ export function MeetingNotesButton(props: { event: EventView }): JSX.Element {
     () => ({ id: props.event.id, version: dataVersion() }),
     ({ id }) => commands.meetingNote(id),
   );
+  const label = () => (ready(note) ? t("Meeting notes") : t("Add notes"));
   return (
     <button
       type="button"
+      title={`${label()} (${MEETING_NOTES_KEY})`}
       onClick={() => openEventNotes(props.event)}
-      class="flex items-center hover:text-text"
+      class={smallButton}
     >
-      <KeyPill
-        keys={[MEETING_NOTES_KEY]}
-        label={ready(note) ? t("Meeting notes") : t("Add notes")}
-      />
+      <NotebookPen size={12} /> {label()}
     </button>
   );
 }

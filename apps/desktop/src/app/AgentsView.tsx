@@ -7,13 +7,6 @@ import { agentsChat, clock, setAgentsChat } from "./agents";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
 
-/** Keys of the Agents module; listed in the help screen. */
-export const AGENT_KEYS = [
-  { keys: ["@"], title: "Reference a block in the message" },
-  { keys: ["/"], title: "Add a skill (at the start of the message)" },
-  { keys: ["y", "n"], title: "Accept / decline the proposed action" },
-];
-
 /** Starts a chat and returns its id, or null (the toast says why). */
 export async function startChat(
   message: AgentMessage,

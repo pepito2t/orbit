@@ -177,6 +177,25 @@ describe("PullReview", () => {
     expect(left).toBe(true);
   });
 
+  it("comments and replies with the mouse", async () => {
+    mockIPC((command) => {
+      if (command === "forge_review") return structuredClone(review);
+      if (command === "forge_accounts") return [];
+      return null;
+    });
+    render(() => <PullReview id="b14" onLeave={() => {}} />);
+    await screen.findByRole("listbox", { name: "Files in the pull request" });
+
+    fireEvent.click(await screen.findByText("one"));
+    fireEvent.click(screen.getByText("three"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    expect(await screen.findByRole("textbox", { name: "Comment on line 1–3" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(await screen.findByRole("textbox", { name: "Reply" })).toBeTruthy();
+  });
+
   it("keeps the summary for a retry only when it did not go out", async () => {
     mockIPC((command) => {
       if (command === "forge_review") return structuredClone(review);

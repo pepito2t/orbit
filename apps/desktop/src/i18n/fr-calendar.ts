@@ -1,9 +1,5 @@
 /** French texts for the Calendar sidebar (mini month, calendars by account). */
 export const FR_CALENDAR: Readonly<Record<string, string>> = {
-  "Calendars in the sidebar (Space: show / hide, s: only this one, a: show all)":
-    "Calendriers dans la barre latérale (Espace : afficher / masquer, s : celui-ci seulement, a : tout afficher)",
-  "Go to a date in the mini month (arrows or hjkl, PgUp / PgDn, t: today, Enter)":
-    "Aller à une date dans le mini-mois (flèches ou hjkl, PgUp / PgDn, t : aujourd'hui, Entrée)",
   "Calendar view": "Vue du calendrier",
   "Show the whole agenda": "Afficher tout l'agenda",
   "Show every account": "Afficher tous les comptes",

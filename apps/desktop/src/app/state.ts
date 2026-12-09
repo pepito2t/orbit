@@ -135,7 +135,6 @@ export async function undoLast(): Promise<void> {
     showToast(t("Couldn't undo."), "error");
   }
 }
-export const [helpOpen, setHelpOpen] = createSignal(false);
 export const [settingsOpen, setSettingsOpen] = createSignal(false);
 /** The Settings section shown, and the app open inside Settings › Apps. */
 export const [settingsSection, setSettingsSection] = createSignal("appearance");

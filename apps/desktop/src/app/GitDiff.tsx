@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
 import type { DiffView, LineView } from "../bindings";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 
 /** One line of the diff, addressed by hunk and index within the hunk. */
 export interface LineRef {
@@ -20,9 +21,9 @@ const sign: Record<string, string> = { added: "+", removed: "-", context: " ", n
 const key = (ref: LineRef) => `${ref.hunk}:${ref.line}`;
 
 /**
- * A diff to read from the keyboard: `j`/`k` move, `J`/`K` jump between hunks, `Esc` goes back.
- * With `onApply`, `v` selects lines, `s` stages them (or the hunk) and `u` unstages; without,
- * `v` starts a range of lines, reported with the cursor through `onCursor`.
+ * A diff to read: a click or `j`/`k` moves the cursor, `J`/`K` jump between hunks, `Esc` goes back.
+ * With `onApply`, a click or `v` selects lines and each hunk's button (or `s` / `u`) stages them,
+ * or the whole hunk; without, shift-click or `v` opens a range of lines, reported through `onCursor`.
  */
 export function GitDiff(props: {
   diff: DiffView | null;
@@ -86,8 +87,7 @@ export function GitDiff(props: {
     const kind = lineAt(ref)?.kind;
     return kind === "added" || kind === "removed";
   };
-  const apply = (stage: boolean) => {
-    const hunk = cursor().hunk;
+  const apply = (stage: boolean, hunk = cursor().hunk) => {
     const chosen = [...selected()]
       .map((entry) => entry.split(":").map(Number))
       .filter(([h]) => h === hunk)
@@ -107,6 +107,17 @@ export function GitDiff(props: {
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSelected(next);
+  };
+
+  const onLineClick = (ref: LineRef, extend: boolean) => {
+    if (props.onApply) {
+      setCursor(ref);
+      toggleLine();
+    } else {
+      setAnchor(extend && cursor().hunk === ref.hunk ? cursor() : null);
+      setCursor(ref);
+    }
+    root?.focus({ preventScroll: true });
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -155,20 +166,39 @@ export function GitDiff(props: {
             <For each={diff().hunks}>
               {(hunk, h) => (
                 <section class="border-b border-border">
-                  <header class="sticky top-0 z-[1] bg-elev-1 px-3 py-1 text-muted">
-                    @@ {hunk.range} @@ {hunk.section}
+                  <header class="sticky top-0 z-[1] flex items-center gap-2 bg-elev-1 px-3 py-1 text-muted">
+                    <span class="truncate">
+                      @@ {hunk.range} @@ {hunk.section}
+                    </span>
+                    <Show when={props.onApply}>
+                      <button
+                        type="button"
+                        title={
+                          props.staged
+                            ? t("Unstage the selected lines, or the whole hunk (u)")
+                            : t("Stage the selected lines, or the whole hunk (s)")
+                        }
+                        onClick={() => apply(!props.staged, h())}
+                        class={`${smallButton} ml-auto h-5 font-sans`}
+                      >
+                        {props.staged ? t("Unstage") : t("Stage")}
+                      </button>
+                    </Show>
                   </header>
                   <For each={hunk.lines}>
                     {(line, l) => {
                       const ref = () => ({ hunk: h(), line: l() });
+                      // The pick's tint replaces the line's own: both are backgrounds.
+                      const picked = () => selected().has(key(ref())) || inRange(ref());
                       return (
                         <>
+                          {/* biome-ignore lint/a11y: the diff region owns the keys; a click moves its cursor */}
                           <div
                             data-line={key(ref())}
-                            class={`flex whitespace-pre px-3 ${tone[line.kind] ?? ""}`}
+                            onClick={(event) => onLineClick(ref(), event.shiftKey)}
+                            class={`flex whitespace-pre px-3 ${picked() ? "bg-accent/25 text-text" : (tone[line.kind] ?? "")}`}
                             classList={{
                               "outline outline-1 outline-accent": key(cursor()) === key(ref()),
-                              "bg-accent/25": selected().has(key(ref())) || inRange(ref()),
                             }}
                           >
                             <Show when={props.numbers}>
