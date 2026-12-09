@@ -24,6 +24,19 @@ export function CalendarAccounts(): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [toRemove, setToRemove] = createSignal<CalendarAccountView | null>(null);
   const [adding, setAdding] = createSignal<"icloud" | "caldav" | null>(null);
+  const [meetings, { mutate: setMeetings }] = createResource(() => commands.meetingSettings());
+
+  const chooseNotes = async (enabled: boolean) => {
+    const before = meetings();
+    if (!before) return;
+    setMeetings({ ...before, notes: enabled });
+    try {
+      await commands.setMeetingNotes(enabled);
+    } catch (failure) {
+      setMeetings(before);
+      setError(errorMessage(failure, t("Couldn't save these settings.")));
+    }
+  };
 
   const remove = async (account: CalendarAccountView) => {
     setToRemove(null);
@@ -115,6 +128,19 @@ export function CalendarAccounts(): JSX.Element {
           </button>
         </div>
       </div>
+      <Show when={ready(meetings)}>
+        {(current) => (
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={current().notes}
+              onChange={(event) => void chooseNotes(event.currentTarget.checked)}
+              class="accent-[var(--accent)]"
+            />
+            {t("Create meeting notes when I join")}
+          </label>
+        )}
+      </Show>
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
           {error()}

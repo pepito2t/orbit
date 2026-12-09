@@ -1,6 +1,6 @@
 # 0027 — Web apps: sites in the rail, each in its own webview
 
-- Status: accepted
+- Status: superseded by [0036](0036-remove-web-apps-and-placeholder-apps.md)
 - Date: 2026-12-08
 
 ## Context

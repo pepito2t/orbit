@@ -14,9 +14,9 @@ describe("BrandIcon", () => {
   });
 
   it("falls back to the letter tile without an icon", () => {
-    const { container } = render(() => <BrandIcon name="Slack" color="#4a154b" />);
+    const { container } = render(() => <BrandIcon name="Acme" color="#4a154b" />);
     expect(container.querySelector("svg")).toBeNull();
-    expect(container.textContent).toBe("S");
+    expect(container.textContent).toBe("A");
   });
 
   it("draws the generic symbol in the tile when there is one", () => {

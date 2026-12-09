@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: web apps and placeholder apps removed
+
+- **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.
+- **Meetings open in your browser**: Join sends the link to your default browser, then opens the event's meeting note beside it. The "Create meeting notes when I join" option moved to Settings › Apps › Calendar.
+- **Settings › Apps** only lists what Orbit can link today, plus WhatsApp and Telegram as "Soon". Slack, Linear, Figma, Jira, Notion and pi entries are removed.
+
 ## Google Drive, read-only
 
 - **Turn Drive on per Google account** in Settings › Apps › Google Drive. Only then does Google ask for Drive (`drive.readonly`), on the same account, with the permissions Orbit already had: someone who only reads mail is never asked. "Turn off" stops Orbit from reading Drive at once (ADR 0033).

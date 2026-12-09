@@ -459,20 +459,4 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
-  "web-apps": {
-    title: "Add a web app",
-    minutes: 1,
-    steps: [
-      {
-        title: "Pick Slack, Discord or any site",
-        body: "Add a preset, or type the address of any site. It gets its own icon in the rail.",
-        scene: { kind: "key", label: "app.slack.com" },
-      },
-      {
-        title: "Sign in once",
-        body: "Open it from the rail and sign in: Orbit remembers it, apart from your other sites. Unread counts show on its icon.",
-        scene: { kind: "done", label: "Web app" },
-      },
-    ],
-  },
 };
