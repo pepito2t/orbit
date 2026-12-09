@@ -126,6 +126,25 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust-targets: ${{ matrix.rust-targets }}
+      # A stable certificate (self-signed is enough) keeps the same code signature across
+      # updates, so a keychain "Always Allow" survives them; ad-hoc signing changes every build.
+      - name: macOS signing certificate
+        if: matrix.platform == 'macos'
+        shell: bash
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -z "$CERTIFICATE" ] || [ -z "$SIGNING_IDENTITY" ]; then
+            echo "::warning::APPLE_CERTIFICATE is not set: this macOS build is ad-hoc signed, and the keychain asks again after each update (docs/RELEASING.md)"
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$SIGNING_IDENTITY"
+          } >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}

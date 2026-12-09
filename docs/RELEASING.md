@@ -99,3 +99,20 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 ## macOS without notarization
 
 No Apple Developer account: the app is ad-hoc signed (`signingIdentity: "-"`). The cask removes the quarantine attribute after installation. With a `.dmg` downloaded by hand, macOS refuses to open the app; `xattr -dr com.apple.quarantine /Applications/Orbit.app` unblocks it.
+
+### Keeping keychain access across updates
+
+An ad-hoc signature changes with every build, so after each update macOS asks for the login password once per Orbit keychain item, and "Always Allow" only lasts until the next update. A certificate gives every build the same signature. A self-signed one is enough (it changes nothing for Gatekeeper):
+
+1. On a Mac, open Keychain Access › Certificate Assistant › Create a Certificate: name `Orbit Code Signing`, identity type **Self Signed Root**, certificate type **Code Signing**, validity 3650 days ("Let me override defaults").
+2. Export it with its private key as `orbit-signing.p12` and a password, then:
+
+   ```bash
+   base64 -i orbit-signing.p12 | gh secret set APPLE_CERTIFICATE -R pepito2t/orbit
+   gh secret set APPLE_CERTIFICATE_PASSWORD -R pepito2t/orbit   # the export password
+   gh secret set APPLE_SIGNING_IDENTITY -R pepito2t/orbit -b "Orbit Code Signing"
+   ```
+
+3. Keep the `.p12` in a password manager: a new certificate means one more round of prompts for every user.
+
+Without these secrets the release stays ad-hoc signed and logs a warning. The first update signed with the certificate still asks once per item; click "Always Allow" and later updates stop asking.
