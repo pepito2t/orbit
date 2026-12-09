@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Sync:** a vault note that cannot be written (drive unplugged, no permission) no longer stops everything else from arriving: it is skipped and fetched again later, and an unplugged vault's folder is never recreated empty.
+- **Sync:** an edit made right after a push no longer reverts what another device changed meanwhile.
+- **Sync:** a record deleted here before it was sent stays deleted when an edit from another device arrives first.
+- **Server:** `orbit-server` refuses to start without `ORBIT_ALLOWED_GITHUB_IDS`; set it to `*` to let any GitHub account sign up.
+- **Server:** sign-in requests are capped at 8 KiB, a sign-in must be renewed through GitHub after 60 days however often it is refreshed, and expired refresh tokens are deleted.
 - **The agent lives only in its panel** (ADR 0039): the Agents rail entry and page are gone. Click the panel's title to see every conversation grouped by date, open one, start a new one, or right-click to rename it. In Code mode the same list shows your coding sessions. Chats and sessions opened from search, links, Home or a notification open in the panel. The "agent waiting" dot moved to the title bar's Agent button.
 - **Telegram**, for your personal account (ADR 0038). Sign in from Settings › Apps › Telegram with your phone number, the code Telegram sends you, and your password if the account has two-step verification. Telegram then joins the rail: your chats with their last message and unread count, a chat's recent messages (photos, stickers and files show as a word, never downloaded), replies, and chats marked read when you open them. New messages arrive live, notify (Settings › Notifications › Telegram, chats muted in Telegram stay quiet) and open their chat when clicked; the rail badge counts unread messages. The sign-in is kept in the system keychain; messages are not stored (only a notification's text, locally) and stay out of search, sync and the agent. A chat read on your phone clears here too. Sign out from the same place.
 - **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.
