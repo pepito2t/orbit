@@ -4,7 +4,7 @@ import { intlLocale, t } from "../i18n";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Ticks every minute so "just now" and the feed sections age while the app stays open. */
-const clock = createRoot(() => {
+export const clock = createRoot(() => {
   const [now, setNow] = createSignal(new Date());
   if (typeof window !== "undefined") setInterval(() => setNow(new Date()), 60_000);
   return now;
