@@ -7,6 +7,8 @@ import { showError, updateLayout } from "./state";
 
 /** Rust says a web app's page title changed what its badge shows. */
 export const WEB_APPS_UNREAD_EVENT = "web-apps-unread";
+/** Rust saved a change to a web app, like its icon arriving after it was added. */
+export const WEB_APPS_CHANGED_EVENT = "web-apps-changed";
 
 export interface WebAppPreset {
   name: string;

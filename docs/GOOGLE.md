@@ -32,6 +32,6 @@ gh secret set ORBIT_GOOGLE_CLIENT_ID -R pepito2t/orbit
 gh secret set ORBIT_GOOGLE_CLIENT_SECRET -R pepito2t/orbit
 ```
 
-Each command prompts for the value. `.github/workflows/release.yml` passes them to the build step only (never to CI on pull requests), and `option_env!` compiles them into the app. Google considers a desktop client's secret public; it is not a credential for user data.
+Each command prompts for the value. `.github/workflows/release.yml` passes them to the build step only (never to CI on pull requests), and `option_env!` compiles them into the app. Required: the release stops before building when either is empty. Google considers a desktop client's secret public; it is not a credential for user data.
 
 Check: a release build shows "Sign in with Google" with the Advanced section closed. For a local build with the client: `ORBIT_GOOGLE_CLIENT_ID=… ORBIT_GOOGLE_CLIENT_SECRET=… pnpm dev`.

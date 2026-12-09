@@ -6,6 +6,7 @@
       "apps/desktop/src/**",
       "apps/desktop/*.ts",
       "apps/desktop/screenshots/**",
+      "site/**/*.js",
       "*.json",
       "apps/desktop/*.json",
       "!**/bindings.ts",

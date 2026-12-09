@@ -33,7 +33,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
     "Quelqu'un a déplacé ou annulé un événement auquel tu es invité.",
   "Answers to your events": "Réponses à tes événements",
   "A guest accepted or declined.": "Un invité a accepté ou refusé.",
-  "At 09:00 on the due date.": "À 09:00 le jour de l'échéance.",
   "Overdue tasks": "Tâches en retard",
   "Once, when the due date has passed.": "Une fois, quand l'échéance est passée.",
   "Task reminders": "Rappels de tâches",

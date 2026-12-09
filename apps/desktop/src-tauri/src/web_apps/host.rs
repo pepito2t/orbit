@@ -57,6 +57,11 @@ impl WebAppState {
         before != unread
     }
 
+    /// Whether a web app covers part of the main window, hiding the page's toasts.
+    pub(crate) fn any_visible(&self) -> bool {
+        !lock(&self.visible).is_empty()
+    }
+
     /// Marks a web app shown or hidden; returns whether any web app is on screen.
     fn set_visible(&self, id: &str, visible: bool) -> bool {
         let mut shown = lock(&self.visible);
@@ -328,6 +333,8 @@ mod tests {
         assert!(state.set_visible("a", true));
         assert!(state.set_visible("b", true));
         assert!(state.set_visible("a", false));
+        assert!(state.any_visible());
         assert!(!state.set_visible("b", false));
+        assert!(!state.any_visible());
     }
 }

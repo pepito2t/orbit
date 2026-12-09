@@ -77,7 +77,7 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
           </span>
           <MousePointer2
             size={22}
-            class="guide-cursor absolute top-3 left-1/2 fill-white text-black drop-shadow"
+            class="guide-cursor absolute top-3 left-1/2 fill-text text-bg drop-shadow"
           />
         </div>
       </div>
@@ -167,7 +167,7 @@ function Folder(props: { files: string[] }): JSX.Element {
 function Terminal(props: { command: string }): JSX.Element {
   return (
     <div class="guide-float w-80 overflow-hidden rounded-xl border border-border bg-[#0b0b0f] shadow-2xl">
-      <div class="flex gap-1.5 border-b border-white/10 px-3 py-2">
+      <div class="flex gap-1.5 border-b border-on-color/10 px-3 py-2">
         <span class="size-2 rounded-full bg-[#ff5f57]" />
         <span class="size-2 rounded-full bg-[#febc2e]" />
         <span class="size-2 rounded-full bg-[#28c840]" />
@@ -191,7 +191,7 @@ function Toggle(props: { label: string }): JSX.Element {
   return (
     <div class={`guide-float flex items-center gap-4 px-5 py-4 ${surface}`}>
       <span class="guide-switch relative block h-6 w-11 rounded-full border border-border">
-        <span class="guide-knob absolute top-0.5 left-0.5 block size-[18px] rounded-full bg-white shadow" />
+        <span class="guide-knob absolute top-0.5 left-0.5 block size-[18px] rounded-full bg-on-color shadow" />
       </span>
       <span class="text-sm">{t(props.label)}</span>
     </div>

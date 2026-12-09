@@ -85,15 +85,11 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Credentials not found: reconnect the account.":
     "Identifiants introuvables : reconnecte le compte.",
   "Google settings unreadable.": "Réglages Google illisibles.",
-  "Google Cloud credentials missing in Settings.":
-    "Identifiants Google Cloud manquants dans les Réglages.",
   'Google sign-in expired: click "Reconnect".':
     "Connexion Google expirée : clique « Reconnecter ».",
   "Google unreachable, will retry on the next sync.":
     "Google injoignable, nouvel essai à la prochaine synchro.",
   "The client secret is empty.": "Le code secret client est vide.",
-  "Enter the Google Cloud client ID and secret first.":
-    "Renseigne d'abord l'identifiant et le secret client Google Cloud.",
   "Timed out: try again.": "Délai dépassé : réessaie.",
   "Access denied in Google.": "Accès refusé dans Google.",
   "Google didn't grant lasting access: remove Orbit from your Google account, then try again.":
@@ -106,15 +102,9 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "IMAP server error.": "Erreur du serveur IMAP.",
   "Local error during sync.": "Erreur locale pendant la synchronisation.",
   "Sync took too long, will retry later.": "Synchronisation trop longue, réessai plus tard.",
-  "Already in the server's trash: restore it from Gmail.":
-    "Déjà dans la corbeille du serveur : restaure-le depuis Gmail.",
   "Invalid address.": "Adresse invalide.",
   "Add at least one recipient.": "Ajoute au moins un destinataire.",
   "This block isn't a conversation.": "Ce block n'est pas une conversation.",
-  "No Trash folder on the server: deleted in Orbit only.":
-    "Pas de Corbeille sur le serveur : supprimé d'Orbit seulement.",
-  "No Archive folder on the server: archived in Orbit only.":
-    "Pas de dossier Archive sur le serveur : archivé dans Orbit seulement.",
   "Due today": "Échéance aujourd'hui",
   Overdue: "Échéance dépassée",
   "System notifications are working.": "Les notifications système fonctionnent.",
@@ -157,4 +147,13 @@ export const FR_RUST: Readonly<Record<string, string>> = {
     "Cet emplacement est dans un coffre, ou en contient un. Choisis un autre dossier.",
   "Pick a folder on the same disk as the notes folder.":
     "Choisis un dossier sur le même disque que le dossier de notes.",
+  "Invalid reminder time.": "Heure de rappel invalide.",
+  "The file date is missing.": "La date du fichier manque.",
+  "This account has no such folder.": "Ce compte n'a pas ce dossier.",
+  "Unknown language.": "Langue inconnue.",
+  "This notification comes from Orbit itself.": "Cette notification vient d'Orbit lui-même.",
+  "Unknown menu bar icon.": "Icône de barre des menus inconnue.",
+  "Couldn't change the menu bar icon.": "Impossible de changer l'icône de la barre des menus.",
+  "A vault with this folder name exists: rename the folder first.":
+    "Un coffre porte déjà ce nom de dossier : renomme d'abord le dossier.",
 };

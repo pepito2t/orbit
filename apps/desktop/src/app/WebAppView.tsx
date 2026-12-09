@@ -3,7 +3,7 @@ import { commands, type WebApp } from "../bindings";
 import { t } from "../i18n";
 import { isOverlayOpen } from "../keymap/keymap";
 import { BrandIcon } from "../ui/BrandIcon";
-import { showError } from "./state";
+import { showError, toast } from "./state";
 import { presetOf, webAppById } from "./web-apps";
 
 export function WebAppIcon(props: { app: WebApp; size: number }): JSX.Element {
@@ -35,14 +35,15 @@ export function WebAppIcon(props: { app: WebApp; size: number }): JSX.Element {
 
 /**
  * Holds the place of a web app's native webview, which Rust lays over this element. The webview
- * hides while a dialog is open: native views draw above the page, they would cover it.
+ * hides while a dialog or an error toast is up: native views draw above the page, they would
+ * cover it. Other toasts are passing confirmations; notifications go to system banners instead.
  */
 export function WebAppView(props: { id: string; focused: boolean }): JSX.Element {
   let host: HTMLDivElement | undefined;
   const app = () => webAppById(props.id);
   const [overlay, setOverlay] = createSignal(isOverlayOpen());
   const [size, setSize] = createSignal(0);
-  const visible = () => app() !== undefined && !overlay();
+  const visible = () => app() !== undefined && !overlay() && toast()?.tone !== "error";
 
   const place = (focus: boolean) => {
     const box = host?.getBoundingClientRect();

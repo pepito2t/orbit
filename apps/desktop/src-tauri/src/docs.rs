@@ -248,7 +248,7 @@ pub(crate) async fn write_doc(
             // Never overwrite an edit made outside Orbit since this editor loaded the note.
             // The editor's own copy of the time matters: the watcher refreshes the stored one.
             let expected = expected_modified_ms
-                .ok_or_else(|| CommandError::invalid("date du fichier manquante"))?;
+                .ok_or_else(|| CommandError::invalid("The file date is missing."))?;
             if modified_ms(&location.path)? as f64 != expected {
                 return Err(CommandError::Conflict);
             }

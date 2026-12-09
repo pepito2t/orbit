@@ -31,8 +31,6 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
   "Conflicts with the target branch.": "Conflits avec la branche cible.",
   "Blocked by branch protection: required reviews or checks.":
     "Bloquée par la protection de branche : relectures ou vérifications requises.",
-  "The branch is out of date with its base: update it first.":
-    "La branche est en retard sur sa base : mets-la d'abord à jour.",
   "The pipeline must pass first.": "Le pipeline doit d'abord réussir.",
   "The pipeline is still running.": "Le pipeline tourne encore.",
   "Missing approvals.": "Approbations manquantes.",

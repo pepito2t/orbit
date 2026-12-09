@@ -1,7 +1,9 @@
 const ASSETS = "https://github.com/pepito2t/orbit/releases/download/readme-assets/";
 const SEQUENCE_TIMEOUT_MS = 1500;
 const ECHO_VISIBLE_MS = 1600;
-const isMac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform ?? navigator.platform ?? "");
+const isMac = /mac|iphone|ipad/i.test(
+  navigator.userAgentData?.platform ?? navigator.platform ?? "",
+);
 const modLabel = isMac ? "⌘" : "Ctrl";
 
 if (!isMac) {
@@ -154,7 +156,10 @@ function setUpDemo() {
   }
 
   function isTyping(target) {
-    return target instanceof Element && target.closest("input, textarea, select, [contenteditable]") !== null;
+    return (
+      target instanceof Element &&
+      target.closest("input, textarea, select, [contenteditable]") !== null
+    );
   }
 
   document.addEventListener("keydown", (event) => {

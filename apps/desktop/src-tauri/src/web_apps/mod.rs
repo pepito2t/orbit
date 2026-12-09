@@ -11,7 +11,7 @@ use std::time::Duration;
 use base64::Engine;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State, Url};
+use tauri::{AppHandle, Emitter, Manager, State, Url};
 use tauri_plugin_opener::OpenerExt;
 
 pub(crate) use host::{is_web_app, WebAppState};
@@ -27,13 +27,17 @@ const NOTES_OFF_SETTING: &str = "meeting_notes_off";
 const MEETINGS_SUPPORTED: bool = cfg!(any(target_os = "macos", target_os = "windows"));
 const ICON_TIMEOUT: Duration = Duration::from_secs(8);
 const ICON_MAX_BYTES: usize = 256 * 1024;
+/// The icon link sits in the page's `<head>`: the start of the page is enough.
+const PAGE_MAX_BYTES: usize = 512 * 1024;
+/// Tells the main window a web app changed (its icon arrived).
+const CHANGED_EVENT: &str = "web-apps-changed";
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct WebApp {
     pub id: String,
     pub name: String,
     pub url: String,
-    /// The site's own icon as a `data:` URL, fetched once when added.
+    /// The site's own icon as a `data:` URL, fetched once in the background after adding.
     pub icon: Option<String>,
 }
 
@@ -75,16 +79,23 @@ pub async fn web_apps(store: State<'_, Store>) -> Result<Vec<WebApp>, CommandErr
 #[tauri::command]
 #[specta::specta]
 pub async fn add_web_app(
+    app: AppHandle,
     store: State<'_, Store>,
     name: String,
     url: String,
 ) -> Result<WebApp, CommandError> {
     let site = rules::parse_site_url(&url)
         .ok_or_else(|| CommandError::invalid("Enter a web address, like app.slack.com."))?;
-    add(&store, name.trim(), site).await
+    add(&app, &store, name.trim(), site).await
 }
 
-async fn add(store: &Store, name: &str, site: Url) -> Result<WebApp, CommandError> {
+/// Saves the web app at once; its icon follows when the site answers.
+async fn add(
+    app: &AppHandle,
+    store: &Store,
+    name: &str,
+    site: Url,
+) -> Result<WebApp, CommandError> {
     let name = match name {
         "" => site.host_str().unwrap_or_default().to_owned(),
         name => name.to_owned(),
@@ -92,13 +103,35 @@ async fn add(store: &Store, name: &str, site: Url) -> Result<WebApp, CommandErro
     let web_app = WebApp {
         id: uuid::Uuid::now_v7().to_string(),
         name,
-        icon: fetch_icon(&site).await,
-        url: site.into(),
+        icon: None,
+        url: site.as_str().to_owned(),
     };
     let mut apps = load(store).await?;
     apps.push(web_app.clone());
     store.set_setting(SETTING, &apps).await?;
+    let (app, id) = (app.clone(), web_app.id.clone());
+    tauri::async_runtime::spawn(async move {
+        let Some(icon) = fetch_icon(&site).await else {
+            return;
+        };
+        let store = app.state::<Store>().inner().clone();
+        if let Err(error) = save_icon(&store, &id, icon).await {
+            tracing::warn!(?error, "cannot save the web app's icon");
+        } else if let Err(error) = app.emit_to("main", CHANGED_EVENT, ()) {
+            tracing::warn!(%error, "cannot announce the web app's icon");
+        }
+    });
     Ok(web_app)
+}
+
+async fn save_icon(store: &Store, id: &str, icon: String) -> Result<(), CommandError> {
+    let mut apps = load(store).await?;
+    let Some(web_app) = apps.iter_mut().find(|web_app| web_app.id == id) else {
+        return Ok(());
+    };
+    web_app.icon = Some(icon);
+    store.set_setting(SETTING, &apps).await?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -159,7 +192,7 @@ pub async fn join_meeting(
         None => {
             let home = Url::parse(&format!("https://{}/", rules::MEET_HOST))
                 .map_err(CommandError::internal)?;
-            add(&store, "Google Meet", home).await?
+            add(&app, &store, "Google Meet", home).await?
         }
     };
     host::go_to(&app, &meet.id, meeting)?;
@@ -246,7 +279,9 @@ async fn try_fetch_icon(site: &Url) -> Result<Option<String>, reqwest::Error> {
     let client = reqwest::Client::builder().timeout(ICON_TIMEOUT).build()?;
     let page = client.get(site.clone()).send().await?;
     let base = page.url().clone();
-    let linked = rules::icon_href(&page.text().await?).and_then(|href| base.join(&href).ok());
+    let head = read_at_most(page, PAGE_MAX_BYTES).await?;
+    let linked =
+        rules::icon_href(&String::from_utf8_lossy(&head)).and_then(|href| base.join(&href).ok());
     let candidates = linked.into_iter().chain(base.join("/favicon.ico").ok());
     for icon_url in candidates {
         let response = client.get(icon_url).send().await?;
@@ -260,13 +295,29 @@ async fn try_fetch_icon(site: &Url) -> Result<Option<String>, reqwest::Error> {
         let Some(mime) = mime.filter(|_| response.status().is_success()) else {
             continue;
         };
-        let bytes = response.bytes().await?;
+        let bytes = read_at_most(response, ICON_MAX_BYTES + 1).await?;
         if !bytes.is_empty() && bytes.len() <= ICON_MAX_BYTES {
             let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
             return Ok(Some(format!("data:{mime};base64,{data}")));
         }
     }
     Ok(None)
+}
+
+/// The body's first `limit` bytes: a huge or endless response is cut short, not held whole.
+async fn read_at_most(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<Vec<u8>, reqwest::Error> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        let room = limit - body.len();
+        body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+        if body.len() == limit {
+            break;
+        }
+    }
+    Ok(body)
 }
 
 fn image_mime(mime: &str) -> bool {
@@ -288,5 +339,14 @@ mod tests {
         assert!(!super::image_mime("text/html"));
         assert!(!super::image_mime("image/"));
         assert!(!super::image_mime("image/png\"><script>"));
+    }
+
+    #[tokio::test]
+    async fn bodies_are_read_up_to_the_limit() {
+        let response = || reqwest::Response::from(tauri::http::Response::new("abcdef"));
+        let cut = super::read_at_most(response(), 4).await.unwrap();
+        assert_eq!(cut, b"abcd");
+        let whole = super::read_at_most(response(), 10).await.unwrap();
+        assert_eq!(whole, b"abcdef");
     }
 }

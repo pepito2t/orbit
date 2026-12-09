@@ -193,9 +193,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Your message": "Ton message",
   Send: "Envoyer",
   "Sending…": "Envoi…",
-  "Gmail (app password)": "Gmail (mot de passe d'application)",
-  "Google Account → Security → App passwords.":
-    "Compte Google → Sécurité → Mots de passe des applications.",
   "Couldn't remove this account.": "Impossible de retirer ce compte.",
   "No accounts connected.": "Aucun compte connecté.",
   "Synced {time}": "Synchronisé {time}",
@@ -211,16 +208,12 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Google sign-in failed.": "La connexion Google a échoué.",
   "Waiting for Google in your browser…": "En attente de Google dans ton navigateur…",
   "Couldn't save.": "Impossible d'enregistrer.",
-  "One-time setup: create an OAuth client of type “Desktop app” in Google Cloud (Google Auth Platform → Clients) with the scope https://mail.google.com/, then publish the app so sign-in doesn’t stop working after 7 days.":
-    "Une fois : crée un client OAuth de type « Application de bureau » dans Google Cloud (Google Auth Platform → Clients), avec le scope https://mail.google.com/, puis publie l'application pour que la connexion ne s'arrête pas après 7 jours.",
   "Google client ID": "ID client Google",
   "Client ID (…apps.googleusercontent.com)": "ID client (…apps.googleusercontent.com)",
   "Google client secret": "Code secret client Google",
   "Client secret (unchanged)": "Code secret client (inchangé)",
   "Client secret": "Code secret client",
   Save: "Enregistrer",
-  "Continue with Google": "Continuer avec Google",
-  "Google Cloud credentials": "Identifiants Google Cloud",
   "Couldn't connect.": "Connexion impossible.",
   "Incoming (IMAP)": "Réception (IMAP)",
   "Outgoing (SMTP)": "Envoi (SMTP)",
@@ -230,11 +223,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Security {kind}": "Sécurité {kind}",
   "None (local)": "Aucune (local)",
   "Add an account": "Ajouter un compte",
-  "Connect a {label} account": "Connecter un compte {label}",
   Address: "Adresse",
   "Email address": "Adresse e-mail",
-  "Display name": "Nom affiché",
-  "Display name (optional)": "Nom affiché (optionnel)",
   Password: "Mot de passe",
   Username: "Identifiant",
   "Username (if different from the address)": "Identifiant (si différent de l'adresse)",
@@ -356,20 +346,11 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Database (SQLite)": "Base de données (SQLite)",
   "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.":
     "La base reste sur cet appareil ; pour une sauvegarde, copie ce fichier app fermée. La synchronisation (Réglages › Compte) n'envoie ni le mail ni les conversations d'agent.",
-  "OS notification and Orbit notification center": "Notification de l'OS et centre Orbit",
   "In Orbit": "Dans Orbit",
-  "Notification center only": "Seulement le centre de notifications",
   Muted: "Muet",
   Nothing: "Rien",
-  "Task due dates": "Échéances des tâches",
-  "On the due date at 09:00, and right away for an overdue task.":
-    "Le jour de l'échéance à 9 h, et tout de suite pour une échéance dépassée.",
   "New mail": "Nouveaux mails",
-  "Unread Important mail only; “Other” never notifies.":
-    "Seulement les mails importants non lus ; « Autres » ne notifie jamais.",
   "Calendar events": "Événements du calendrier",
-  "10 minutes before the start; never for a declined or cancelled event.":
-    "10 minutes avant le début ; jamais pour un événement refusé ou annulé.",
   "Couldn't save these settings.": "Impossible d'enregistrer ces réglages.",
   "Do not disturb: no system notifications (the notification center still receives them)":
     "Ne pas déranger : aucune notification système (le centre continue de les recevoir)",
@@ -492,4 +473,11 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Token name": "Nom du jeton",
   Command: "Commande",
   "Base URL": "URL de base",
+  "Not found: it may have been deleted in the meantime.":
+    "Introuvable : il a peut-être été supprimé entre-temps.",
+  "Changed elsewhere in the meantime: reload and try again.":
+    "Modifié ailleurs entre-temps : recharge et réessaie.",
+  "Internal error: try again, or restart Orbit if it keeps happening.":
+    "Erreur interne : réessaie, ou redémarre Orbit si ça persiste.",
+  "Couldn't detach the agent.": "Impossible de détacher l'agent.",
 };

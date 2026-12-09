@@ -154,6 +154,7 @@ describe("createKeymap", () => {
     const keymap = createKeymap(() => [command("home", "g h")], { timeoutMs: 1000 });
     keymap.handleKeyDown(press({ key: "g", code: "KeyG" }));
     vi.advanceTimersByTime(1500);
+    expect(keymap.pending()).toBeNull();
     keymap.handleKeyDown(press({ key: "h", code: "KeyH" }));
     expect(ran).toEqual([]);
   });

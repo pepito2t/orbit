@@ -41,12 +41,10 @@ jobs:
         with:
           tool: cargo-nextest
       - run: cargo nextest run --workspace
-      - if: runner.os == 'Linux'
-        run: pnpm test
+      - run: pnpm test
       # Updater artifacts need the release signing key, which only release.yml gets.
       - run: pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
       - name: Smoke launch (app must still be running after 10 s)
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           code=0
@@ -64,7 +62,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Intel, like the release build: arm64 runners often lack capacity.
+        os: [macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

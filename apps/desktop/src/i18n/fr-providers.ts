@@ -7,7 +7,6 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Other (CalDAV)": "Autre (CalDAV)",
   "Add a calendar": "Ajouter un calendrier",
   "No calendars connected.": "Aucun calendrier connecté.",
-  "Calendar accounts": "Comptes de calendrier",
   "Connect a calendar to see your agenda.": "Connecte un calendrier pour voir ton agenda.",
   "Open Calendar in Apps": "Ouvrir Calendrier dans Apps",
   "No editable calendar: connect one in Settings › Apps.":
@@ -23,13 +22,9 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Advanced: use your own Google Cloud client": "Avancé : utiliser ton propre client Google Cloud",
   "Orbit signs in with its own Google client. Use yours only if your organization requires it; accounts then reconnect once.":
     "Orbit se connecte avec son propre client Google. N'utilise le tien que si ton organisation l'exige ; les comptes se reconnectent alors une fois.",
-  "This build has no Orbit Google client. Create an OAuth client of type “Desktop app” in Google Cloud with the scopes https://mail.google.com/ and Google Calendar, then publish the app.":
-    "Cette version n'a pas de client Google Orbit. Crée un client OAuth de type « Application de bureau » dans Google Cloud avec les scopes https://mail.google.com/ et Google Agenda, puis publie l'application.",
   "Use Orbit's client": "Utiliser le client d'Orbit",
   Saved: "Enregistré",
   "Connect iCloud": "Connecter iCloud",
-  "iCloud needs an app-specific password: create one for Orbit on your Apple Account page, then paste it here. It covers mail and calendars.":
-    "iCloud demande un mot de passe pour app : crée-en un pour Orbit sur la page de ton compte Apple, puis colle-le ici. Il couvre le mail et les calendriers.",
   "Create an app-specific password": "Créer un mot de passe pour app",
   "Apple Account address": "Adresse du compte Apple",
   "you@icloud.com": "toi@icloud.com",
@@ -40,9 +35,6 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Unknown provider: enter the servers from its help page.":
     "Fournisseur inconnu : indique les serveurs donnés par son aide.",
   "Connect a CalDAV calendar": "Connecter un calendrier CalDAV",
-  "The server address is in your provider's help (Fastmail, Nextcloud, Infomaniak…). Orbit finds the calendars itself.":
-    "L'adresse du serveur est dans l'aide de ton fournisseur (Fastmail, Nextcloud, Infomaniak…). Orbit trouve les calendriers tout seul.",
-  "Username or email address": "Identifiant ou adresse e-mail",
   "Password or app password": "Mot de passe ou mot de passe d'app",
   "Your own Google Cloud client": "Ton propre client Google Cloud",
   "Connect your mail": "Connecter ton mail",
