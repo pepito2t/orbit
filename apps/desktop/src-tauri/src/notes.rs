@@ -209,7 +209,7 @@ pub async fn write_all(store: &Store, files_root: Option<&Path>) -> Result<usize
         return Ok(0);
     };
     let mut changed = 0;
-    for (id, _, _) in store.docs().docs_without_file().await? {
+    for id in store.docs().docs_without_file().await? {
         match write_doc_file(store, id, files_root).await {
             Ok(()) => changed += 1,
             Err(error) => tracing::warn!(doc = %id, ?error, "doc not written as a file yet"),

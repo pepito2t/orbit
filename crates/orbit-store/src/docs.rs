@@ -75,11 +75,11 @@ impl SqliteDocs {
     }
 
     /// Doc blocks that are not a file yet, oldest id first (the same order on every device, so
-    /// two devices give the same doc the same file name), with their Markdown copy. Left out:
-    /// archived docs, and docs whose Markdown was not rendered here (until the app renders it).
-    pub async fn docs_without_file(&self) -> Result<Vec<(Uuid, String, String)>, StoreError> {
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
-            "SELECT b.id, b.title, coalesce(d.markdown, '') FROM blocks b
+    /// two devices give the same doc the same file name). Left out: archived docs, and docs
+    /// whose Markdown was not rendered here (until the app renders it).
+    pub async fn docs_without_file(&self) -> Result<Vec<Uuid>, StoreError> {
+        let rows: Vec<(String,)> = sqlx::query_as(
+            "SELECT b.id FROM blocks b
              LEFT JOIN doc_contents d ON d.block_id = b.id
              WHERE b.kind = 'doc' AND b.archived_at IS NULL
                AND coalesce(d.markdown_stale, 0) = 0
@@ -88,9 +88,7 @@ impl SqliteDocs {
         )
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter()
-            .map(|(id, title, markdown)| Ok((parse_uuid(&id)?, title, markdown)))
-            .collect()
+        rows.iter().map(|(id,)| parse_uuid(id)).collect()
     }
 
     /// Docs the app must render (ADR 0026), among docs of the notes folder and docs not yet a

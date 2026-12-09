@@ -299,11 +299,7 @@ async fn a_doc_edited_on_both_devices_keeps_both_edits() {
         .await
         .unwrap();
     assert!(b.sync().changes(500).await.unwrap().is_empty());
-    let ready = b.docs().docs_without_file().await.unwrap();
-    assert_eq!(
-        ready,
-        vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
-    );
+    assert_eq!(b.docs().docs_without_file().await.unwrap(), vec![doc.id]);
 }
 
 #[tokio::test]
