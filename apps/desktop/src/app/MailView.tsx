@@ -21,9 +21,11 @@ import {
 import { t } from "../i18n";
 import { formatBinding, isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
+import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
@@ -76,6 +78,24 @@ export const MAIL_KEYS = [
     },
   },
   {
+    keys: ["j", "k"],
+    get title() {
+      return t("Next / previous thread (list and reader)");
+    },
+  },
+  {
+    keys: ["r", "shift+r"],
+    get title() {
+      return t("Reply / reply all");
+    },
+  },
+  {
+    keys: ["t"],
+    get title() {
+      return t("Create task");
+    },
+  },
+  {
     keys: ["v"],
     get title() {
       return t("Move to a folder…");
@@ -125,8 +145,13 @@ export const MAIL_KEYS = [
   },
 ];
 
-/** Matches the @3xl container breakpoint: below it the reading pane is not shown. */
-const READER_MIN_WIDTH = 768;
+const LIST_MIN_REM = 18;
+
+/** Same rem as the list's `min-w-72`, so the check follows the text size like the layout does. */
+const readerFits = (paneWidth: number): boolean => {
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return paneWidth >= LIST_MIN_REM * rem + DETAIL_WIDTH.min;
+};
 
 const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
 
@@ -215,6 +240,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   const current = () => items()[selected()];
   /** The thread shown in full in the reading pane; selecting another one only previews it. */
   const [openedId, setOpenedId] = createSignal<string | null>(null);
+  const [readerWidth, setReaderWidth] = createColumnWidth("detail-mail", DETAIL_WIDTH);
   const opened = () => items().find((entry) => entry.id === openedId());
   reportSelection(
     () => props.focused,
@@ -252,7 +278,7 @@ export function MailView(props: MailViewProps): JSX.Element {
   const read = async (thread: ThreadView, inNewPane: boolean) => {
     if (box() === "drafts" && !inNewPane && (await editDraft(thread))) return;
     // A narrow pane hides the reading pane: open the thread's page instead.
-    if (inNewPane || !root || root.clientWidth < READER_MIN_WIDTH) {
+    if (inNewPane || !root || !readerFits(root.clientWidth)) {
       openBlock(thread.id, inNewPane, props.paneIndex);
       return;
     }
@@ -586,7 +612,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         aria-label={t("Mail")}
         onKeyDown={onKeyDown}
         class="group/hints relative flex min-w-0 flex-1 flex-col"
-        classList={{ "border-r border-border @3xl:max-w-lg": openedId() !== null }}
+        classList={{ "border-r border-border": openedId() !== null }}
       >
         <div class="flex h-10 items-center gap-2 border-b border-border px-3">
           <Show when={!sidebarOpen()}>
@@ -741,8 +767,15 @@ export function MailView(props: MailViewProps): JSX.Element {
           <aside
             aria-label={t("Reading")}
             onKeyDown={onKeyDown}
-            class="hidden min-w-0 flex-1 @3xl:flex"
+            style={{ width: `${readerWidth()}px` }}
+            class="relative flex max-w-[calc(100%-18rem)] shrink-0"
           >
+            <ResizeHandle
+              side="right"
+              width={readerWidth()}
+              onChange={setReaderWidth}
+              {...DETAIL_WIDTH}
+            />
             <article
               ref={reader}
               tabIndex={-1}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,9 +11,15 @@ import { composing, setComposing, setMailPlace } from "./mail";
 import { updateLayout } from "./state";
 
 // jsdom has no layout: pretend the pane is wide enough for the reading pane.
-Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
+let paneWidth = 1200;
+Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+  configurable: true,
+  get: () => paneWidth,
+});
 
 afterEach(() => {
+  paneWidth = 1200;
+  document.documentElement.style.fontSize = "";
   clearMocks();
   setMailPlace({ account: null, mailbox: "signal" });
   setComposing(null);
@@ -209,6 +215,20 @@ describe("Mail keys", () => {
     await waitFor(() => expect(document.activeElement).toBe(next));
     await user.keyboard("k");
     await screen.findByRole("article", { name: "Budget Q1" });
+  });
+
+  it("the reader opens only where it fits, at the current text size", async () => {
+    paneWidth = 700;
+    const first = await setup();
+    await first.user.click(within(first.list).getByText("Promo"));
+    await screen.findByRole("article", { name: "Promo" });
+    cleanup();
+    clearMocks();
+
+    document.documentElement.style.fontSize = "24px";
+    const second = await setup();
+    await second.user.click(within(second.list).getByText("Promo"));
+    expect(screen.queryByRole("article")).toBeNull();
   });
 
   it("v opens the folder picker and c a new message, from the list and the reader", async () => {

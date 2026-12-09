@@ -1,6 +1,8 @@
 /** French texts of the Mail sidebar. */
 export const FR_MAIL: Readonly<Record<string, string>> = {
   "Important / Other / Archived, every account": "Important / Autres / Archivées, tous les comptes",
+  "Next / previous thread (list and reader)": "Fil suivant / précédent (liste et lecteur)",
+  "Reply / reply all": "Répondre / répondre à tous",
   "Next / previous mailbox": "Boîte suivante / précédente",
   mailboxes: "boîtes",
   "All inboxes": "Toutes les boîtes de réception",
