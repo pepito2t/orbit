@@ -237,7 +237,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 
 ## Build from source
 
-Requirements: Rust stable (≥ 1.95), Node 22, pnpm 12. On Linux also `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev`. Optional: `cargo install cargo-nextest`.
+Requirements: rustup (it installs the Rust version pinned in `rust-toolchain.toml`), Node 22, pnpm 12. On Linux also `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev`. Optional: `cargo install cargo-nextest`.
 
 ```bash
 pnpm install
