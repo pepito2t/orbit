@@ -415,9 +415,7 @@ fn a_stash_renumbered_since_it_was_listed_is_left_alone() {
     git.stash_push("Second").unwrap();
 
     assert!(git.stash_drop(listed.index, &listed.commit).is_err());
-    assert!(git
-        .stash_apply(listed.index, &listed.commit, true)
-        .is_err());
+    assert!(git.stash_apply(listed.index, &listed.commit, true).is_err());
     assert_eq!(git.stashes().unwrap().len(), 2, "both stashes kept");
     let moved = &git.stashes().unwrap()[1];
     assert_eq!(moved.commit, listed.commit);

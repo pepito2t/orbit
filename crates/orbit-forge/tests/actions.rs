@@ -397,7 +397,10 @@ async fn gitlab_tells_a_dead_token_from_a_refused_merge() {
     let challenged = serve(Router::new().fallback(|| async {
         (
             StatusCode::UNAUTHORIZED,
-            [("www-authenticate", r#"Bearer realm="", error="invalid_token""#)],
+            [(
+                "www-authenticate",
+                r#"Bearer realm="", error="invalid_token""#,
+            )],
             Json(json!({ "error": "invalid_token", "error_description": "Token is expired." })),
         )
     }))
