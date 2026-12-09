@@ -1,7 +1,13 @@
 import FileText from "lucide-solid/icons/file-text";
+import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { type Block_Serialize, commands, type Skill } from "../bindings";
+import {
+  type Block_Serialize,
+  commands,
+  type ProviderConfig_Deserialize,
+  type Skill,
+} from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
@@ -9,6 +15,8 @@ import { openApps } from "./AppsSettings";
 import { agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
 import { lookOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
+import { errorMessage } from "./errors";
+import { showToast } from "./state";
 import { RowIcon } from "./tasks";
 
 export interface AgentMessage {
@@ -25,6 +33,8 @@ interface Picker {
   query: string;
   index: number;
 }
+
+const CLAUDE_CODE_MODELS = ["", "sonnet", "opus", "haiku", "fable"];
 
 const chip =
   "flex h-6 items-center gap-1 rounded-full border border-border px-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text";
@@ -49,11 +59,34 @@ export function AgentComposer(props: {
   const [context, setContext] = createSignal<Block_Serialize[]>(props.initialContext ?? []);
   const [skill, setSkill] = createSignal<string | null>(null);
   const [picker, setPicker] = createSignal<Picker | null>(null);
-  const [providers] = createResource(() => (props.chooseProvider ? commands.aiProviders() : []));
+  const [providers, { refetch }] = createResource(() =>
+    props.chooseProvider ? commands.aiProviders() : [],
+  );
+  const [listed, setListed] = createSignal<string[]>([]);
   const [providerId, setProviderId] = createSignal<string | null>(lastProvider());
   const provider = () => {
     const known = ready(providers) ?? [];
     return known.find((entry) => entry.config.id === providerId()) ?? known[0];
+  };
+  const modelChoices = (config: ProviderConfig_Deserialize): string[] => {
+    const base = config.kind === "claude_code" ? CLAUDE_CODE_MODELS : listed();
+    return base.includes(config.model) ? base : [config.model, ...base];
+  };
+  const loadModels = async (config: ProviderConfig_Deserialize) => {
+    if (config.kind === "claude_code") return;
+    try {
+      setListed(await commands.aiModels(config, null));
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't load the model list.")), "error");
+    }
+  };
+  const changeModel = async (config: ProviderConfig_Deserialize, model: string) => {
+    try {
+      await commands.saveAiProvider({ ...config, model }, null);
+      await refetch();
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't save.")), "error");
+    }
   };
   const [skills] = createResource(() => commands.agentSkills());
   const [found] = createResource(
@@ -195,10 +228,37 @@ export function AgentComposer(props: {
                     color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
                     size={14}
                   />
-                  {entry.config.label}
+                  {entry.config.model
+                    ? `${entry.config.label} · ${entry.config.model}`
+                    : entry.config.label}
                 </button>
               )}
             </For>
+            <Show when={provider()}>
+              {(selected) => (
+                <select
+                  aria-label={t("Model")}
+                  class={`${chip} bg-transparent`}
+                  value={selected().config.model}
+                  onFocus={() => void loadModels(selected().config)}
+                  onChange={(event) =>
+                    void changeModel(selected().config, event.currentTarget.value)
+                  }
+                >
+                  <For each={modelChoices(selected().config)}>
+                    {(model) => <option value={model}>{model || t("Default")}</option>}
+                  </For>
+                </select>
+              )}
+            </Show>
+            <button
+              type="button"
+              aria-label={t("Add an AI provider")}
+              onClick={() => openApps("ai")}
+              class={chip}
+            >
+              <Plus size={12} />
+            </button>
           </fieldset>
         </Show>
       </Show>

@@ -80,7 +80,7 @@ describe("CodeChildren", () => {
     setPanelMode("code");
     setCodeKind("orchestrator");
     render(() => <AgentPanel onClose={() => {}} />);
-    await screen.findByRole("button", { name: "Claude" });
+    await screen.findByRole("button", { name: "Claude · m" });
     fireEvent.click(
       screen.getByRole("checkbox", { name: "Automatic: start and steer sessions without asking" }),
     );

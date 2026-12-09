@@ -79,7 +79,7 @@ describe("AgentPanel", () => {
     render(() => <AgentPanel onClose={() => {}} />);
     expect(await screen.findByText("Plan de lancement")).toBeTruthy();
 
-    await screen.findByRole("button", { name: "Claude" });
+    await screen.findByRole("button", { name: "Claude · m" });
     const field = await screen.findByRole("textbox", { name: "Message to the agent" });
     fireEvent.input(field, { target: { value: "Résume ce doc" } });
     fireEvent.keyDown(field, { key: "Enter" });
@@ -166,7 +166,7 @@ describe("AgentPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove lib.rs" }));
     await waitFor(() => expect(screen.queryByText("lib.rs")).toBeNull());
 
-    await screen.findByRole("button", { name: "Claude" });
+    await screen.findByRole("button", { name: "Claude · m" });
     const field = await screen.findByRole("textbox", { name: "Message to the agent" });
     fireEvent.input(field, { target: { value: "Explique ce fichier" } });
     fireEvent.keyDown(field, { key: "Enter" });

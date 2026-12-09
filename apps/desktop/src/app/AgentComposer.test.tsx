@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
+import { setSettingsOpen, settingsOpen } from "./state";
 
 afterEach(() => clearMocks());
 
@@ -59,5 +60,49 @@ describe("AgentComposer", () => {
       ]),
     );
     expect(field.value).toBe("");
+  });
+});
+
+const CLAUDE_CODE = {
+  config: {
+    id: "cc",
+    label: "Claude Code",
+    kind: "claude_code",
+    base_url: "",
+    model: "",
+    reads_mail: false,
+    reads_calendar: false,
+  },
+  has_key: false,
+};
+
+describe("AgentComposer provider row", () => {
+  afterEach(() => setSettingsOpen(false));
+
+  it("saves the chosen model on the provider's config", async () => {
+    const saved: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "ai_providers") return [CLAUDE_CODE];
+      if (command === "agent_skills") return [];
+      if (command === "save_ai_provider") {
+        saved.push(args);
+        return CLAUDE_CODE.config;
+      }
+      return null;
+    });
+    render(() => <AgentComposer placeholder="Ask" chooseProvider onSend={async () => true} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "Model" }), {
+      target: { value: "opus" },
+    });
+    await waitFor(() =>
+      expect(saved).toEqual([{ config: { ...CLAUDE_CODE.config, model: "opus" }, key: null }]),
+    );
+  });
+
+  it("opens the AI settings from the + chip", async () => {
+    mockIPC((command) => (command === "ai_providers" ? [CLAUDE_CODE] : []));
+    render(() => <AgentComposer placeholder="Ask" chooseProvider onSend={async () => true} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add an AI provider" }));
+    expect(settingsOpen()).toBe(true);
   });
 });
