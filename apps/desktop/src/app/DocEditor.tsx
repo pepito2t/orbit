@@ -17,6 +17,7 @@ import { collectMentions } from "../editor/mention";
 import { isLossy } from "../editor/render";
 import { SlashCommands } from "../editor/slash";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 import { notifyDataChanged } from "./blocks";
 import { type DropPoint, dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -24,8 +25,6 @@ import { mentionSuggestion, renderPill } from "./mention-suggestion";
 import { focusPaneElement, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
-const smallButton =
-  "inline-flex h-7 items-center rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 type SaveState = "saved" | "saving" | "error" | "reloaded";
 

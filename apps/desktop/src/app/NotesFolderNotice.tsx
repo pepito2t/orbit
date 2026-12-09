@@ -1,11 +1,9 @@
 import { createResource, createSignal, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
-
-const smallButton =
-  "inline-flex h-6 items-center rounded-md border border-border px-2 text-xs text-muted hover:text-text";
 
 /** Shown while the notes folder can't be reached: docs stay safe, nothing is archived. */
 export function NotesFolderNotice(): JSX.Element {

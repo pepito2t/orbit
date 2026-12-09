@@ -4,7 +4,7 @@ import { createEffect, createResource, createSignal, type JSX, onCleanup, Show }
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
@@ -74,9 +74,6 @@ export function AccountSettings(): JSX.Element {
     </section>
   );
 }
-
-const smallButton =
-  "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-muted hover:text-text";
 
 /** Where to sync. Without a server, Orbit keeps everything on this device. */
 function SyncSettings(): JSX.Element {

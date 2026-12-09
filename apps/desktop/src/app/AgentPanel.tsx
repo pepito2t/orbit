@@ -7,6 +7,7 @@ import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
+import { iconButton } from "../ui/inputs";
 import { OrbitMark } from "../ui/OrbitMark";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer } from "./AgentComposer";
@@ -34,8 +35,6 @@ import { errorMessage } from "./errors";
 import { openGitAt } from "./git";
 import { showToast } from "./state";
 
-const iconButton =
-  "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text";
 const segment =
   "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-elev-2 aria-pressed:text-text hover:text-text";
 
@@ -200,7 +199,7 @@ export function AgentPanel(props: {
           type="button"
           aria-label={t("New conversation")}
           title={t("New conversation")}
-          class={iconButton}
+          class={`${iconButton} size-7`}
           onClick={() => {
             setContinueFrom(null);
             place().select(null);
@@ -215,7 +214,7 @@ export function AgentPanel(props: {
               type="button"
               aria-label={t("Detach into a floating window")}
               title={t("Detach into a floating window")}
-              class={iconButton}
+              class={`${iconButton} size-7`}
               onClick={() => props.onDetach?.()}
             >
               <AppWindow size={15} />
@@ -226,7 +225,7 @@ export function AgentPanel(props: {
             type="button"
             aria-label={t("Dock back in Orbit")}
             title={t("Dock back in Orbit")}
-            class={iconButton}
+            class={`${iconButton} size-7`}
             onClick={() => props.onDock?.()}
           >
             <PanelRightClose size={15} />
@@ -236,7 +235,7 @@ export function AgentPanel(props: {
           type="button"
           aria-label={t("Close agent")}
           title={t("Close (⌘J)")}
-          class={iconButton}
+          class={`${iconButton} size-7`}
           onClick={() => props.onClose()}
         >
           <X size={15} />

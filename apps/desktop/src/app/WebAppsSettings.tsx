@@ -6,7 +6,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type WebApp } from "../bindings";
 import { t } from "../i18n";
 import { Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
 import { Choice } from "./AppearanceSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
@@ -19,11 +19,6 @@ import {
   type WebAppPreset,
   webApps,
 } from "./web-apps";
-
-const field =
-  "h-8 min-w-0 flex-1 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none";
-const iconButton =
-  "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40";
 
 /** Settings › Apps › Web apps: sites shown in the rail, each signed in on its own. */
 export function WebAppsSettings(): JSX.Element {
@@ -106,7 +101,7 @@ export function WebAppsSettings(): JSX.Element {
                   aria-label={t("Move {name} up", { name: app.name })}
                   disabled={index() === 0}
                   onClick={() => void moveWebApp(app.id, -1)}
-                  class={iconButton}
+                  class={`${iconButton} size-7`}
                 >
                   <ArrowUp size={14} />
                 </button>
@@ -115,7 +110,7 @@ export function WebAppsSettings(): JSX.Element {
                   aria-label={t("Move {name} down", { name: app.name })}
                   disabled={index() === webApps().length - 1}
                   onClick={() => void moveWebApp(app.id, 1)}
-                  class={iconButton}
+                  class={`${iconButton} size-7`}
                 >
                   <ArrowDown size={14} />
                 </button>
@@ -123,7 +118,7 @@ export function WebAppsSettings(): JSX.Element {
                   type="button"
                   aria-label={t("Remove {name} and its sign-in", { name: app.name })}
                   onClick={() => void remove(app)}
-                  class={iconButton}
+                  class={`${iconButton} size-7`}
                 >
                   <X size={14} />
                 </button>
@@ -166,7 +161,7 @@ export function WebAppsSettings(): JSX.Element {
             placeholder={t("Name (optional)")}
             value={name()}
             onInput={(event) => setName(event.currentTarget.value)}
-            class={field}
+            class={`${field} min-w-0 flex-1`}
           />
           <input
             {...NO_TEXT_ASSIST}
@@ -174,7 +169,7 @@ export function WebAppsSettings(): JSX.Element {
             placeholder="app.example.com"
             value={url()}
             onInput={(event) => setUrl(event.currentTarget.value)}
-            class={field}
+            class={`${field} min-w-0 flex-1`}
           />
           <button
             type="submit"
