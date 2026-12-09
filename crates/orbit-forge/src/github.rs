@@ -789,16 +789,32 @@ impl GitHub {
     }
 
     async fn delete_branch(&self, repo: &str, branch: &str) -> Result<(), ForgeError> {
-        let mut url = self.url(&format!("/repos/{repo}/git/refs/heads"))?;
+        let url = self.branch_url(&format!("/repos/{repo}/git/refs/heads"), branch)?;
+        let response = self.send(reqwest::Method::DELETE, url).send().await?;
+        let status = response.status().as_u16();
+        let deleted = check_action(response, "repo").await.map(drop);
+        // 422 also answers a branch already gone (the repository deletes merged branches).
+        if status == 422 && self.branch_missing(repo, branch).await {
+            return Ok(());
+        }
+        deleted
+    }
+
+    async fn branch_missing(&self, repo: &str, branch: &str) -> bool {
+        let Ok(url) = self.branch_url(&format!("/repos/{repo}/branches"), branch) else {
+            return false;
+        };
+        let response = self.send(reqwest::Method::GET, url).send().await;
+        response.is_ok_and(|response| response.status() == reqwest::StatusCode::NOT_FOUND)
+    }
+
+    /// `path/feat/x%20y`: each part of the branch name encoded as a path segment.
+    fn branch_url(&self, path: &str, branch: &str) -> Result<reqwest::Url, ForgeError> {
+        let mut url = self.url(path)?;
         url.path_segments_mut()
             .map_err(|()| ForgeError::Protocol("bad API address".into()))?
             .extend(branch.split('/'));
-        let response = self.send(reqwest::Method::DELETE, url).send().await?;
-        // The repository deletes merged branches itself: already gone.
-        if response.status().as_u16() == 422 {
-            return Ok(());
-        }
-        check_action(response, "repo").await.map(drop)
+        Ok(url)
     }
 
     /// Closes or reopens an issue or a pull request.
