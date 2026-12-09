@@ -819,7 +819,10 @@ mod tests {
             "team/sub/app"
         );
         assert_eq!(
-            repo_of("https://git.example.ch/ops/infra/-/issues/9", "http://127.0.0.1:9/api/v4"),
+            repo_of(
+                "https://git.example.ch/ops/infra/-/issues/9",
+                "http://127.0.0.1:9/api/v4"
+            ),
             "ops/infra"
         );
         assert_eq!(

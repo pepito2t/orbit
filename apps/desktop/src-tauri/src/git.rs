@@ -32,7 +32,8 @@ pub(crate) async fn registered(store: &Store, path: &str) -> Result<PathBuf, Com
 /// A path relative to the repository that stays inside it (`--no-index` would read anything).
 fn is_inside(file: &str) -> bool {
     let path = std::path::Path::new(file);
-    path.components().any(|part| matches!(part, std::path::Component::Normal(_)))
+    path.components()
+        .any(|part| matches!(part, std::path::Component::Normal(_)))
         && path.components().all(|part| {
             matches!(
                 part,

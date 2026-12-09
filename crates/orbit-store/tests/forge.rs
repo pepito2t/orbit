@@ -144,18 +144,34 @@ async fn an_item_in_one_inbox_keeps_its_account_when_another_account_sees_it() {
     let mut seen_by_work = pr(12, "Shared", "open", None);
     seen_by_work.involvement = "mentioned".into();
 
-    store.forge().record(personal, &[shared.clone()], true).await.unwrap();
-    store.forge().record(work.id, &[seen_by_work.clone()], true).await.unwrap();
+    store
+        .forge()
+        .record(personal, std::slice::from_ref(&shared), true)
+        .await
+        .unwrap();
+    store
+        .forge()
+        .record(work.id, std::slice::from_ref(&seen_by_work), true)
+        .await
+        .unwrap();
     let kept = store.forge().item(shared.block_id).await.unwrap().unwrap();
     assert_eq!(kept.account_id, personal);
     assert_eq!(kept.item.involvement, "review_requested");
 
-    store.forge().record(personal, &[shared.clone()], true).await.unwrap();
+    store
+        .forge()
+        .record(personal, std::slice::from_ref(&shared), true)
+        .await
+        .unwrap();
     let again = store.forge().item(shared.block_id).await.unwrap().unwrap();
     assert_eq!(again.account_id, personal);
 
     store.forge().record(personal, &[], true).await.unwrap();
-    store.forge().record(work.id, &[seen_by_work], true).await.unwrap();
+    store
+        .forge()
+        .record(work.id, std::slice::from_ref(&seen_by_work), true)
+        .await
+        .unwrap();
     let handed_over = store.forge().item(shared.block_id).await.unwrap().unwrap();
     assert_eq!(handed_over.account_id, work.id);
     assert_eq!(handed_over.item.involvement, "mentioned");
