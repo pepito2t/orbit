@@ -55,7 +55,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 Every action has a button, a click or a right-click menu; shortcuts show in tooltips and menus for when your hands stay on the keys.
 
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -71,7 +71,6 @@ Every action has a button, a click or a right-click menu; shortcuts show in tool
 |---|---|
 | `⌘K` | Command palette and block search |
 | `/` | Full-text search (`l` preview, `h` close) |
-| `g n` | Notifications |
 | `j` / `k`, `gg` / `G`, `Ctrl-d` / `Ctrl-u` | Next / previous, top / bottom, half page |
 | `Enter` / `⇧Enter` | Open / open in a new split |
 | `c` | Create (a doc or a task, depending on the module) |
@@ -205,12 +204,12 @@ Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner, stay in Orbit's notification center, or be muted, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join, Done or Snooze. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-dark.webp">
-    <img alt="The notification center: an event reminder, a mail, a task due today, a review request and an agent answer" width="560" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/notifications-center-light.webp">
+    <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-notifications-dialog-dark.webp">
+    <img alt="Settings › Notifications: a banner or off for each kind, quiet hours and badges" width="560" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-notifications-dialog-light.webp">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">

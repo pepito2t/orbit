@@ -463,7 +463,6 @@ const SHOTS: Shot[] = [
     full: false,
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByRole("button", { name: "Notifications (3 unread)" }));
     },
     crops: [
       {
@@ -475,15 +474,14 @@ const SHOTS: Shot[] = [
     ],
   },
   {
-    name: "notifications",
+    name: "settings-notifications",
     route: { type: "module", module: "home" },
-    full: false,
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
-      await page.getByRole("button", { name: "Notifications (3 unread)" }).click();
-      await visible(page.getByRole("dialog").getByText("Finalize pricing tiers"));
+      await openSettings(page, "Notifications");
+      await visible(page.getByText("Quiet hours").first());
     },
-    crops: [{ name: "center", target: (page) => page.getByRole("dialog"), margin: 0 }],
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
     name: "update",

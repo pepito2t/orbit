@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.
+- **Removed the notification center**: the bell, its list, its unread count, `g n`, snooze, and the Dock badge and menu bar dot that counted its unread items. Banners, toasts, reminders, rail badges and quiet hours stay.
+- **Notification delivery is "Banner" or "Off"** (sound as before). A kind that was "In Orbit" (center only) becomes Off; Merged pull requests and Answers to your events are off by default.
+
 ## Google Drive, read-only
 
 - **Turn Drive on per Google account** in Settings › Apps › Google Drive. Only then does Google ask for Drive (`drive.readonly`), on the same account, with the permissions Orbit already had: someone who only reads mail is never asked. "Turn off" stops Orbit from reading Drive at once (ADR 0033).

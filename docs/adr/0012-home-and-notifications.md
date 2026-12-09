@@ -1,6 +1,6 @@
 # 0012 — Actionable Home and notifications
 
-- Status: accepted
+- Status: partly superseded by ADR 0037 (notification center, In Orbit delivery, bell, Dock badge, menu bar dot)
 - Date: 2026-12-07
 
 ## Home

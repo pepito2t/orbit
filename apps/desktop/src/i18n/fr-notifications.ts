@@ -3,17 +3,11 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Remove {address}": "Retirer {address}",
   Add: "Ajouter",
   Sound: "Son",
-  "System: a banner when Orbit is in the background, a toast when it's in front. In Orbit: the notification center only.":
-    "Système : une bannière quand Orbit est en arrière-plan, un toast quand il est au premier plan. Dans Orbit : le centre de notifications seulement.",
   Accounts: "Comptes",
   Badges: "Pastilles",
   "A badge hides while you're in its app and comes back when something new arrives.":
     "Une pastille disparaît quand tu es dans son app et revient quand il y a du nouveau.",
   "{app} badge": "Pastille {app}",
-  "Unread count on the Dock icon (macOS, Linux)":
-    "Nombre de non-lus sur l'icône du Dock (macOS, Linux)",
-  "A dot on the menu bar icon while something is unread":
-    "Un point sur l'icône de la barre des menus tant qu'il reste du non-lu",
   "Mail to you": "Mails qui te sont adressés",
   "Important mail addressed to you.": "Mail important envoyé directement à toi.",
   "Important mail": "Mails importants",
@@ -21,8 +15,13 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
     "Mail important où tu es en copie ou sur une liste.",
   "VIP mail": "Mails VIP",
   "Mail from your VIP list, wherever it is sorted.": "Mail de ta liste VIP, où qu'il soit trié.",
-  "Mail sorted in Other. Muted, it only counts.":
-    "Mail trié dans Autres. En silencieux, il est seulement compté.",
+  "Mail sorted in Other. Off, it only counts.":
+    "Mail trié dans Autres. Désactivé, il est seulement compté.",
+  Banner: "Bannière",
+  "A banner when Orbit is in the background, a toast when it's in front.":
+    "Une bannière quand Orbit est en arrière-plan, un toast quand il est au premier plan.",
+  "No banners or toasts at these times.": "Pas de bannières ni de toasts à ces heures.",
+  "Do not disturb: no banners or toasts": "Ne pas déranger : ni bannières ni toasts",
   "Event reminders": "Rappels d'événements",
   "At the event's reminder times, else 10 minutes before.":
     "Aux rappels de l'événement, sinon 10 minutes avant.",
@@ -65,8 +64,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Couldn't open the conversation.": "Impossible d'ouvrir la conversation.",
   "Mute sender": "Rendre l'expéditeur silencieux",
   Join: "Rejoindre",
-  "Snooze 5 min": "Reporter de 5 min",
-  "Couldn't snooze.": "Impossible de reporter.",
   "Couldn't update the task.": "Impossible de modifier la tâche.",
   "Open the agent": "Ouvrir l'agent",
   "Mail in Other": "Mails dans Autres",
@@ -93,8 +90,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "It asks before acting.": "Il demande avant d'agir.",
   "A coding session has finished": "Une session de code est terminée",
   "Quiet hours": "Heures calmes",
-  "No banners at these times; the notification center still receives everything.":
-    "Pas de bannières à ces heures ; le centre de notifications reçoit quand même tout.",
   "Quiet from": "Calme à partir de",
   "Quiet until": "Calme jusqu'à",
   "All weekend": "Tout le week-end",

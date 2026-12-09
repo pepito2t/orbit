@@ -143,9 +143,7 @@ export function setOpenedApp(app: string | null): void {
   setOpenedAppSignal(app);
   setSettingsSection("apps");
 }
-export const [exOpen, setExOpen] = createSignal(false);
-export const [notificationsOpen, setNotificationsOpen] = createSignal(false);
-/** Bumped when notifications change, so the bell and the panel reload (not the whole UI). */
+/** Bumped when notifications or their settings change, so the badges reload (not the whole UI). */
 const [notificationsVersion, setNotificationsVersion] = createSignal(0);
 
 export { notificationsVersion };

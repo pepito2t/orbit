@@ -1,4 +1,4 @@
-//! Notification center: stored notifications, delivery rules, and system notifications.
+//! Notifications: delivery rules, system banners and toasts.
 
 pub(crate) mod badges;
 pub(crate) mod settings;
@@ -9,7 +9,7 @@ use std::sync::{LazyLock, Mutex, RwLock};
 
 use orbit_core::ports::BlockRepository;
 use orbit_core::{OffsetDateTime, Uuid};
-use orbit_store::{NewNotification, Notification, Store};
+use orbit_store::{NewNotification, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
@@ -18,14 +18,13 @@ use crate::error::CommandError;
 use crate::web_apps::WebAppState;
 pub(crate) use settings::{Delivery, NotificationKind, NotificationSettings};
 
-const LIST_LIMIT: u32 = 200;
 const LOCALE_KEY: &str = "locale";
 /// Beyond this many notifications of one kind within a minute, one summary banner replaces them.
 const MAX_BANNERS: usize = 3;
 
-/// New notifications, for the center and the in-app toast.
+/// New notifications, to show as toasts when Orbit is in front.
 pub const NOTIFICATIONS_EVENT: &str = "orbit://notifications";
-/// A system banner was clicked: its notification id, or null for a summary banner.
+/// A system banner was clicked: its notification, or null for a summary banner.
 pub const OPEN_EVENT: &str = "orbit://notification-open";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,36 +193,24 @@ pub(crate) struct Notice {
     pub data: NoticeData,
 }
 
-#[derive(Debug, Clone, Serialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct NotificationView {
-    pub id: Uuid,
-    /// A `NotificationKind` code; older notifications may carry another text.
+    /// A `NotificationKind` code.
     pub kind: String,
     pub block_id: Option<Uuid>,
     pub title: String,
     pub body: String,
     pub data: NoticeData,
-    pub created_at: String,
-    pub unread: bool,
 }
 
-impl From<Notification> for NotificationView {
-    fn from(notification: Notification) -> Self {
+impl From<&Notice> for NotificationView {
+    fn from(notice: &Notice) -> Self {
         NotificationView {
-            id: notification.id,
-            kind: notification.source,
-            block_id: notification.block_id,
-            title: notification.title,
-            body: notification.body,
-            data: notification
-                .data
-                .and_then(|data| serde_json::from_str(&data).ok())
-                .unwrap_or_default(),
-            created_at: notification
-                .created_at
-                .format(&time::format_description::well_known::Rfc3339)
-                .unwrap_or_default(),
-            unread: notification.read_at.is_none(),
+            kind: notice.kind.code().to_owned(),
+            block_id: notice.block_id,
+            title: notice.title.clone(),
+            body: notice.body.clone(),
+            data: notice.data.clone(),
         }
     }
 }
@@ -231,15 +218,14 @@ impl From<Notification> for NotificationView {
 /// What the window learns about new notifications.
 #[derive(Debug, Clone, Serialize, specta::Type)]
 pub struct NotificationsEvent {
-    /// The new notifications that go beyond the center (delivery "system"), to show as toasts
-    /// when Orbit is in front.
+    /// The new notifications, to show as toasts when Orbit is in front.
     pub shown: Vec<NotificationView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Banner {
-    /// Absent for a summary banner: a click opens the center.
-    id: Option<Uuid>,
+    /// Absent for a summary banner: a click only brings Orbit to the front.
+    notice: Option<NotificationView>,
     title: String,
     body: String,
     sound: bool,
@@ -289,13 +275,13 @@ static BURSTS: LazyLock<Mutex<HashMap<NotificationKind, Burst>>> = LazyLock::new
 /// The banners for what was just created: one each, until more than `MAX_BANNERS` of a kind
 /// arrive within a minute; then one summary banner, and silence for the rest of the burst.
 fn banners(
-    created: &[(Uuid, Notice, bool)],
+    created: &[(Notice, bool)],
     locale: Locale,
     bursts: &mut HashMap<NotificationKind, Burst>,
     now_ms: i64,
 ) -> Vec<Banner> {
     let mut kinds: Vec<NotificationKind> = Vec::new();
-    for (_, notice, _) in created {
+    for (notice, _) in created {
         if !kinds.contains(&notice.kind) {
             kinds.push(notice.kind);
         }
@@ -305,23 +291,23 @@ fn banners(
         .flat_map(|kind| {
             let group: Vec<_> = created
                 .iter()
-                .filter(|(_, notice, _)| notice.kind == kind)
+                .filter(|(notice, _)| notice.kind == kind)
                 .collect();
             match bursts.entry(kind).or_default().plan(now_ms, group.len()) {
                 BurstPlan::Summary(count) => {
                     let (title, body) = burst_summary(locale, kind, count);
                     vec![Banner {
-                        id: None,
+                        notice: None,
                         title,
                         body,
-                        sound: group.iter().any(|(_, _, sound)| *sound),
+                        sound: group.iter().any(|(_, sound)| *sound),
                     }]
                 }
                 BurstPlan::Silent => Vec::new(),
                 BurstPlan::Individual => group
                     .into_iter()
-                    .map(|(id, notice, sound)| Banner {
-                        id: Some(*id),
+                    .map(|(notice, sound)| Banner {
+                        notice: Some(notice.into()),
                         title: notice.title.clone(),
                         body: notice.body.clone(),
                         sound: *sound,
@@ -340,8 +326,8 @@ fn main_window_in_front(app: &AppHandle) -> bool {
         })
 }
 
-/// Stores the notices not made before and delivers them as the user's rules say: a toast when
-/// Orbit is in front, a system banner otherwise. Returns how many are new.
+/// Remembers the notices not made before and delivers them as the user's rules say: a toast
+/// when Orbit is in front, a system banner otherwise. Returns how many are new.
 pub(crate) async fn notify(app: &AppHandle, store: &Store, notices: Vec<Notice>) -> usize {
     let settings = match settings::load(store).await {
         Ok(settings) => settings,
@@ -351,16 +337,12 @@ pub(crate) async fn notify(app: &AppHandle, store: &Store, notices: Vec<Notice>)
         }
     };
     let mut created = Vec::new();
-    let mut fresh = 0;
     for notice in notices {
         let rule = settings.rule(notice.kind);
         if rule.delivery == Delivery::Muted {
             continue;
         }
-        let data = (notice.data != NoticeData::default())
-            .then(|| serde_json::to_string(&notice.data).ok())
-            .flatten();
-        let stored = store
+        let remembered = store
             .notifications()
             .create_once(NewNotification {
                 source: notice.kind.code(),
@@ -368,24 +350,19 @@ pub(crate) async fn notify(app: &AppHandle, store: &Store, notices: Vec<Notice>)
                 dedupe_key: &notice.dedupe_key,
                 title: &notice.title,
                 body: &notice.body,
-                data: data.as_deref(),
+                data: None,
             })
             .await;
-        match stored {
-            Ok(Some(id)) => {
-                fresh += 1;
-                if rule.delivery == Delivery::System {
-                    created.push((id, notice, rule.sound));
-                }
-            }
+        match remembered {
+            Ok(Some(_)) => created.push((notice, rule.sound)),
             Ok(None) => {}
             Err(error) => tracing::warn!(%error, "cannot store the notification"),
         }
     }
-    if fresh == 0 {
-        return 0;
+    let fresh = created.len();
+    if fresh > 0 {
+        deliver(app, store, &settings, created).await;
     }
-    deliver(app, store, &settings, created).await;
     fresh
 }
 
@@ -393,30 +370,21 @@ async fn deliver(
     app: &AppHandle,
     store: &Store,
     settings: &NotificationSettings,
-    created: Vec<(Uuid, Notice, bool)>,
+    created: Vec<(Notice, bool)>,
 ) {
     let now = OffsetDateTime::now_utc();
     let local = now.to_offset(local_offset());
-    // Do not disturb and quiet hours hold back toasts and banners alike; the center keeps all.
     let created: Vec<_> = created
         .into_iter()
-        .filter(|(_, notice, _)| {
+        .filter(|(notice, _)| {
             !settings.do_not_disturb && !settings.quiet_hours.silences(notice.kind, local)
         })
         .collect();
-    let in_front = main_window_in_front(app);
-    let mut shown = Vec::new();
-    if in_front {
-        for (id, _, _) in &created {
-            if let Ok(Some(notification)) = store.notifications().get(*id).await {
-                shown.push(notification.into());
-            }
+    if main_window_in_front(app) {
+        let shown = created.iter().map(|(notice, _)| notice.into()).collect();
+        if let Err(error) = app.emit(NOTIFICATIONS_EVENT, NotificationsEvent { shown }) {
+            tracing::warn!(%error, "cannot tell the window about new notifications");
         }
-    }
-    if let Err(error) = app.emit(NOTIFICATIONS_EVENT, NotificationsEvent { shown }) {
-        tracing::warn!(%error, "cannot tell the window about new notifications");
-    }
-    if in_front {
         return;
     }
     let locale = locale(store).await;
@@ -451,8 +419,12 @@ fn show_banner(app: &AppHandle, banner: &Banner) {
         .builder()
         .title(&banner.title)
         .body(&banner.body);
-    if let Some(id) = banner.id {
-        builder = builder.extra("id", id.to_string());
+    if let Some(value) = banner
+        .notice
+        .as_ref()
+        .and_then(|notice| serde_json::to_value(notice).ok())
+    {
+        builder = builder.extra("notice", value);
     }
     if banner.sound {
         builder = builder.sound(if cfg!(target_os = "linux") {
@@ -466,12 +438,12 @@ fn show_banner(app: &AppHandle, banner: &Banner) {
     }
 }
 
-/// Shows a system notification outside the center (the test one).
+/// Shows a system notification that is not one of the user's kinds (the test one).
 pub(crate) fn show_system(app: &AppHandle, title: &str, body: &str) {
     show_banner(
         app,
         &Banner {
-            id: None,
+            notice: None,
             title: title.to_owned(),
             body: body.to_owned(),
             sound: false,
@@ -484,13 +456,12 @@ pub(crate) fn show_system(app: &AppHandle, title: &str, body: &str) {
 pub(crate) fn listen_for_clicks(app: &AppHandle) {
     let handle = app.clone();
     let registered = app.notification().on_action(move |action| {
-        let id = action
+        let notice = action
             .notification()
-            .and_then(|notification| notification.extra().get("id"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
+            .and_then(|notification| notification.extra().get("notice"))
+            .cloned();
         crate::tray::show_main(&handle);
-        if let Err(error) = handle.emit(OPEN_EVENT, id) {
+        if let Err(error) = handle.emit(OPEN_EVENT, notice) {
             tracing::warn!(%error, "cannot open the clicked notification");
         }
     });
@@ -499,7 +470,7 @@ pub(crate) fn listen_for_clicks(app: &AppHandle) {
     }
 }
 
-/// Every 30 s: snoozed notifications whose time has come are delivered again.
+/// Loads the time zone the window last reported, before the window reports it again.
 pub(crate) fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -514,53 +485,7 @@ pub(crate) fn start(app: &AppHandle) {
             }
             Err(error) => tracing::warn!(%error, "cannot read the time zone"),
         }
-        loop {
-            match store
-                .notifications()
-                .wake_snoozed(OffsetDateTime::now_utc())
-                .await
-            {
-                Ok(woken) if !woken.is_empty() => redeliver(&app, &store, woken).await,
-                Ok(_) => {}
-                Err(error) => tracing::warn!(%error, "cannot wake snoozed notifications"),
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
-        }
     });
-}
-
-async fn redeliver(app: &AppHandle, store: &Store, woken: Vec<Notification>) {
-    let settings = match settings::load(store).await {
-        Ok(settings) => settings,
-        Err(error) => {
-            tracing::warn!(%error, "cannot read notification settings");
-            return;
-        }
-    };
-    let created = woken
-        .into_iter()
-        .filter_map(|notification| {
-            let view = NotificationView::from(notification);
-            let kind: NotificationKind =
-                serde_json::from_value(serde_json::Value::String(view.kind.clone())).ok()?;
-            let rule = settings.rule(kind);
-            (rule.delivery == Delivery::System).then(|| {
-                (
-                    view.id,
-                    Notice {
-                        kind,
-                        block_id: view.block_id,
-                        dedupe_key: String::new(),
-                        title: view.title,
-                        body: view.body,
-                        data: view.data,
-                    },
-                    rule.sound,
-                )
-            })
-        })
-        .collect();
-    deliver(app, store, &settings, created).await;
 }
 
 #[tauri::command]
@@ -574,15 +499,10 @@ pub async fn notification_settings(
 #[tauri::command]
 #[specta::specta]
 pub async fn set_notification_settings(
-    app: AppHandle,
     store: State<'_, Store>,
     settings: NotificationSettings,
 ) -> Result<(), CommandError> {
-    store.set_setting(settings::SETTINGS_KEY, &settings).await?;
-    if !settings.tray_dot {
-        crate::tray::set_dot(&app, false);
-    }
-    Ok(())
+    Ok(store.set_setting(settings::SETTINGS_KEY, &settings).await?)
 }
 
 /// Announces an overdue task once per due date. Returns whether a new notification was made.
@@ -766,19 +686,9 @@ pub(crate) async fn account_status(
     let reconnect_key = format!("reconnect:{source}:{account}");
     let failing_key = format!("sync_error:{source}:{account}");
     let Some(message) = error else {
-        let mut resolved = false;
         for key in [&reconnect_key, &failing_key] {
-            match store.notifications().resolve(key).await {
-                Ok(done) => resolved |= done,
-                Err(error) => tracing::warn!(%error, "cannot clear an account notification"),
-            }
-        }
-        if resolved {
-            if let Err(error) = app.emit(
-                NOTIFICATIONS_EVENT,
-                NotificationsEvent { shown: Vec::new() },
-            ) {
-                tracing::warn!(%error, "cannot tell the window about notifications");
+            if let Err(error) = store.notifications().resolve(key).await {
+                tracing::warn!(%error, "cannot clear an account notification");
             }
         }
         return;
@@ -829,48 +739,6 @@ pub async fn send_test_notification(
     Ok(())
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn list_notifications(
-    store: State<'_, Store>,
-) -> Result<Vec<NotificationView>, CommandError> {
-    Ok(store
-        .notifications()
-        .recent(LIST_LIMIT)
-        .await?
-        .into_iter()
-        .map(Into::into)
-        .collect())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn unread_notification_count(store: State<'_, Store>) -> Result<u32, CommandError> {
-    Ok(store.notifications().unread_count().await?)
-}
-
-/// Marks one notification read, or all of them without an id.
-#[tauri::command]
-#[specta::specta]
-pub async fn mark_notifications_read(
-    store: State<'_, Store>,
-    id: Option<Uuid>,
-) -> Result<(), CommandError> {
-    Ok(store.notifications().mark_read(id).await?)
-}
-
-/// Hides a notification and delivers it again in `minutes`.
-#[tauri::command]
-#[specta::specta]
-pub async fn snooze_notification(
-    store: State<'_, Store>,
-    id: Uuid,
-    minutes: u32,
-) -> Result<(), CommandError> {
-    let until = OffsetDateTime::now_utc() + time::Duration::minutes(i64::from(minutes.max(1)));
-    Ok(store.notifications().snooze(id, until).await?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -888,9 +756,8 @@ mod tests {
         );
     }
 
-    fn notice(kind: NotificationKind, title: &str) -> (Uuid, Notice, bool) {
+    fn notice(kind: NotificationKind, title: &str) -> (Notice, bool) {
         (
-            Uuid::now_v7(),
             Notice {
                 kind,
                 block_id: None,
@@ -935,8 +802,12 @@ mod tests {
         let shown = banners(&mails, Locale::En, &mut HashMap::new(), 0);
         assert_eq!(shown.len(), 1);
         assert_eq!(
-            (shown[0].id, shown[0].title.as_str(), shown[0].body.as_str()),
-            (None, "Mail", "5 new messages")
+            (
+                shown[0].notice.is_none(),
+                shown[0].title.as_str(),
+                shown[0].body.as_str()
+            ),
+            (true, "Mail", "5 new messages")
         );
         let fr = banners(&mails, Locale::Fr, &mut HashMap::new(), 0);
         assert_eq!(fr[0].body, "5 nouveaux messages");
@@ -945,7 +816,7 @@ mod tests {
         mixed.push(notice(NotificationKind::ForgeCiFailed, "CI"));
         let shown = banners(&mixed, Locale::En, &mut HashMap::new(), 0);
         assert_eq!(shown.len(), 4);
-        assert!(shown.iter().all(|banner| banner.id.is_some()));
+        assert!(shown.iter().all(|banner| banner.notice.is_some()));
         assert!(banners(&[], Locale::En, &mut HashMap::new(), 0).is_empty());
 
         // One at a time: three banners, then the summary, then silence until the burst ends.
@@ -953,12 +824,12 @@ mod tests {
         let one = |index: usize| vec![mails[index].clone()];
         for at in 0..3 {
             let shown = banners(&one(at), Locale::En, &mut bursts, at as i64 * 1000);
-            assert!(shown[0].id.is_some());
+            assert!(shown[0].notice.is_some());
         }
         let summary = banners(&one(3), Locale::En, &mut bursts, 3000);
         assert_eq!(summary[0].body, "4 new messages");
         assert!(banners(&one(4), Locale::En, &mut bursts, 4000).is_empty());
         let later = banners(&one(4), Locale::En, &mut bursts, 4000 + BURST_WINDOW_MS);
-        assert!(later[0].id.is_some());
+        assert!(later[0].notice.is_some());
     }
 }

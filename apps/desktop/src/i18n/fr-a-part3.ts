@@ -412,7 +412,6 @@ export const PART3: Readonly<Record<string, string>> = {
   Docs: "Docs",
   Development: "Développement",
   "Command palette": "Palette de commandes",
-  "Command line (vim)": "Ligne de commande (vim)",
   "First item in the list": "Premier élément de la liste",
   "Undo last action": "Annuler la dernière action",
   Notifications: "Notifications",
