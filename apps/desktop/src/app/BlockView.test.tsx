@@ -29,10 +29,12 @@ const summary = (id: string, kind: string) => ({
 describe("BlockView", () => {
   it("opens a chat in the agent panel and leaves the pane where it was", async () => {
     mockIPC((command) => (command === "block_summaries" ? [summary("c1", "agent_chat")] : null));
-    updateLayout((current) => navigate(navigate(current, { type: "module", module: "docs" }), {
-      type: "block",
-      id: "c1",
-    }));
+    updateLayout((current) =>
+      navigate(navigate(current, { type: "module", module: "docs" }), {
+        type: "block",
+        id: "c1",
+      }),
+    );
     render(() => <BlockView id="c1" paneIndex={0} focused={false} />);
     await waitFor(() => expect(panelChat()).toBe("c1"));
     expect(panelOpen()).toBe(true);

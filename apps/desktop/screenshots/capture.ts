@@ -369,7 +369,9 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       const panel = page.getByRole("complementary", { name: "Agent" });
       await panel.getByRole("button", { name: "Plan the launch week", expanded: false }).click();
-      await visible(panel.getByRole("listbox", { name: "Conversations" }).getByText("Release notes"));
+      await visible(
+        panel.getByRole("listbox", { name: "Conversations" }).getByText("Release notes"),
+      );
     },
   },
   {
