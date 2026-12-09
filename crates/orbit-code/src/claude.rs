@@ -3,8 +3,9 @@
 //! Orbit itself serves (see [`crate::approval`]).
 
 use std::collections::HashMap;
-use std::path::Path;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -280,6 +281,68 @@ pub fn assistant_argv(
         args.push(format!("--model={model}"));
     }
     args
+}
+
+/// Flags that keep the user's own Claude Code setup out of Orbit's turns: `--restricted` skips
+/// their settings files (hooks, plugins), `--disable-slash-commands` their skills. Not
+/// `--safe-mode`: it also drops the `--mcp-config` servers, Orbit's tools included.
+const ISOLATION_FLAGS: [&str; 2] = ["--restricted", "--disable-slash-commands"];
+const HELP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The [`ISOLATION_FLAGS`] this Claude Code lists in its `--help`, so an older one still starts.
+/// Asked once per executable; a `--help` that fails is asked again next time.
+pub async fn isolation_flags(program: &Path, env: &[(String, String)]) -> Vec<String> {
+    static KNOWN: OnceLock<Mutex<HashMap<PathBuf, Vec<String>>>> = OnceLock::new();
+    let known = KNOWN.get_or_init(Mutex::default);
+    if let Some(flags) = known
+        .lock()
+        .ok()
+        .and_then(|known| known.get(program).cloned())
+    {
+        return flags;
+    }
+    let Some(help) = help_text(program, env).await else {
+        return Vec::new();
+    };
+    let listed: Vec<&str> = help
+        .split_whitespace()
+        .map(|word| word.trim_end_matches(','))
+        .collect();
+    let flags: Vec<String> = ISOLATION_FLAGS
+        .iter()
+        .filter(|flag| listed.contains(flag))
+        .map(|flag| (*flag).to_owned())
+        .collect();
+    if let Ok(mut known) = known.lock() {
+        known.insert(program.to_owned(), flags.clone());
+    }
+    flags
+}
+
+async fn help_text(program: &Path, env: &[(String, String)]) -> Option<String> {
+    let mut command = tokio::process::Command::new(program);
+    command
+        .arg("--help")
+        .env_clear()
+        .envs(env.iter().cloned())
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let output = match tokio::time::timeout(HELP_TIMEOUT, command.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "Claude Code's --help did not run");
+            return None;
+        }
+        Err(_) => {
+            tracing::warn!("Claude Code's --help timed out");
+            return None;
+        }
+    };
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// One assistant turn: Claude Code with [`assistant_argv`], `prompt` on stdin.

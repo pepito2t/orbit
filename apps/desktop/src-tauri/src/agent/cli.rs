@@ -58,6 +58,8 @@ pub(super) async fn locate<R: Runtime>(app: &AppHandle<R>) -> Result<Cli, String
     // A write waits for the user: Claude must not give up on the tool call before Orbit does.
     let wait = orbit_code::approval::ANSWER_TIMEOUT + Duration::from_secs(30);
     env.push(("MCP_TOOL_TIMEOUT".into(), wait.as_millis().to_string()));
+    // The user's CLAUDE.md stays out of Orbit's chats; a CLI that doesn't know it ignores it.
+    env.push(("CLAUDE_CODE_DISABLE_CLAUDE_MDS".into(), "1".into()));
     Ok(Cli {
         program: PathBuf::from(program),
         dir: app
@@ -87,7 +89,8 @@ pub(super) async fn run<R: Runtime>(
         .iter()
         .map(|spec| tools::full_name(&spec.name))
         .collect();
-    let args = orbit_code::assistant_argv(relay.config(), &names, system, Some(model));
+    let mut args = orbit_code::assistant_argv(relay.config(), &names, system, Some(model));
+    args.extend(orbit_code::isolation_flags(&cli.program, &cli.env).await);
     let launch = Launch {
         agent: Agent::Claude,
         program: cli.program.clone(),
@@ -462,12 +465,13 @@ mod tests {
     }
 
     /// A fake Claude Code: records its argv and stdin, then prints `out`. Never the real one.
+    /// Its `--help` prints the `help` file, when there is one.
     fn fake_claude(dir: &Path, body: &str) -> PathBuf {
         let path = dir.join("claude");
         std::fs::write(
             &path,
             format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{dir}/argv'\nIFS= read -r line\nprintf '%s\\n' \"$line\" > '{dir}/stdin'\n{body}",
+                "#!/bin/sh\nif [ \"$1\" = --help ]; then cat '{dir}/help' 2>/dev/null; exit 0; fi\nprintf '%s\\n' \"$@\" > '{dir}/argv'\nIFS= read -r line\nprintf '%s\\n' \"$line\" > '{dir}/stdin'\n{body}",
                 dir = dir.display()
             ),
         )
@@ -537,6 +541,11 @@ JSON
         let (app, store, chat) = setup(false).await;
         let tools = app_tools(&app, &store, chat, false, Arc::new(Notify::new()));
         let cli = cli(&dir, fake_claude(&dir, STREAM));
+        std::fs::write(
+            dir.join("help"),
+            "  --restricted                          Restricted mode\n  --disable-slash-commands              Disable all skills\n  --safe-mode   Start with all customizations disabled\n",
+        )
+        .unwrap();
         let mut history = vec![
             json!({ "role": "user", "content": "Hello" }),
             json!({ "role": "assistant", "content": [{ "type": "text", "text": "Hi, how can I help?" }] }),
@@ -581,6 +590,14 @@ JSON
             "mail stays out without the user's yes"
         );
         assert!(args.contains(&"--model=sonnet"));
+        assert!(
+            args.contains(&"--restricted") && args.contains(&"--disable-slash-commands"),
+            "the user's settings, hooks, plugins and skills stay out"
+        );
+        assert!(
+            !args.contains(&"--safe-mode"),
+            "safe mode would drop Orbit's tools"
+        );
         assert!(!argv.contains("budget"), "the prompt never reaches argv");
 
         let stdin: Value =
@@ -699,9 +716,12 @@ JSON
             .await
             .unwrap_err();
         assert!(error.contains("Please run /login"), "{error}");
-        assert!(!std::fs::read_to_string(dir.join("argv"))
-            .unwrap()
-            .contains("--model"));
+        let argv = std::fs::read_to_string(dir.join("argv")).unwrap();
+        assert!(!argv.contains("--model"));
+        assert!(
+            !argv.contains("--restricted") && !argv.contains("--disable-slash-commands"),
+            "a CLI whose --help doesn't list them never gets them"
+        );
 
         let missing = cli(&dir, dir.join("not-installed"));
         let error = run(&tools, &missing, "s", "", &mut history, &Notify::new())

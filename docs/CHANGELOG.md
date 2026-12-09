@@ -2,6 +2,7 @@
 
 ## AI assistant fixes (Claude Code)
 
+- Orbit's chats no longer pass through your own Claude Code hooks, plugins, skills and CLAUDE.md, on Claude Code versions that offer `--restricted` and `--disable-slash-commands` (ADR 0031).
 - A "Yes" given after Claude Code stopped waiting (15 minutes) no longer runs the change: the confirmation disappears instead.
 - An approved change followed by a refused one keeps its real result in the chat instead of showing "Refused".
 - Claude Code stops after 12 tool calls for one message, like the API providers ("too many steps").
