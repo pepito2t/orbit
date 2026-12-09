@@ -1243,6 +1243,43 @@ mod fake_server_tests {
     }
 
     #[tokio::test]
+    async fn sending_a_draft_trashes_that_draft_only() {
+        let server = dovecot().await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        for id in ["d1@x", "d2@x"] {
+            let draft = [&b"In-Reply-To: <a@x>\r\n"[..], &mail(id, ME, "Re: Budget")].concat();
+            server.deliver("Drafts", &draft, &["\\Seen", "\\Draft"], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert_eq!(messages.iter().filter(|m| m.draft).count(), 2);
+        let sent = messages
+            .iter()
+            .find(|m| m.message_id.as_deref() == Some("d1@x"))
+            .unwrap()
+            .id;
+
+        crate::mail::after_sending(&store, None, Some(sent))
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Trash", "d1@x").len(), 1);
+        assert_eq!(
+            server.find("Drafts", "d2@x").len(),
+            1,
+            "the other draft stays"
+        );
+        assert_eq!(server.find("INBOX", "a@x").len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_server_without_an_archive_folder_gets_one() {
         let server = FakeServer::start(&["MOVE"]).await;
         server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);

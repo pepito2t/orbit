@@ -1041,14 +1041,9 @@ async fn after_sending(
         store.mail().mark_answered(message).await?;
     }
     if let Some(draft) = from_draft {
-        let thread = store.mail().message(draft).await?.thread_id;
         store
             .mail()
-            .move_thread(
-                thread,
-                Some(Place::Role(ROLE_DRAFTS)),
-                Place::Role(ROLE_TRASH),
-            )
+            .move_message(draft, Place::Role(ROLE_DRAFTS), Place::Role(ROLE_TRASH))
             .await?;
     }
     kick();

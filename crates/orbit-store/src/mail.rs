@@ -2065,6 +2065,45 @@ impl SqliteMail {
         Ok(moved)
     }
 
+    /// Moves one message of a conversation, if it is in `from`; the rest stay where they are.
+    pub async fn move_message(
+        &self,
+        message: Uuid,
+        from: Place<'_>,
+        to: Place<'_>,
+    ) -> Result<(), StoreError> {
+        let message = message.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let found: Option<(String, String)> =
+            sqlx::query_as("SELECT account_id, thread_id FROM mail_messages WHERE id = ?")
+                .bind(&message)
+                .fetch_optional(&mut *transaction)
+                .await?;
+        let Some((account, thread)) = found else {
+            return Err(StoreError::NotFound(format!("mail message {message}")));
+        };
+        let Some(target) = resolve_place(&mut transaction, &account, to).await? else {
+            return Err(StoreError::NotFound(format!("mail folder {to:?}")));
+        };
+        let Some(source) = resolve_place(&mut transaction, &account, from).await? else {
+            return Ok(());
+        };
+        let (there,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM mail_places WHERE message_id = ? AND folder = ?)",
+        )
+        .bind(&message)
+        .bind(&source)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if there {
+            let now = to_millis(OffsetDateTime::now_utc());
+            queue_move(&mut transaction, &message, &source, &target, now).await?;
+            refresh_placement(&mut transaction, &thread).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Archives the conversation (out of the inbox) or brings it back from the archive.
     pub async fn set_thread_archived(
         &self,
