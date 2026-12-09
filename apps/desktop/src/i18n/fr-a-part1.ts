@@ -111,6 +111,8 @@ export const PART1: Readonly<Record<string, string>> = {
   Repeat: "Répétition",
   Reminders: "Rappels",
   Default: "Par défaut",
+  "More options": "Plus d'options",
+  "No reminder": "Aucun rappel",
   Availability: "Disponibilité",
   Busy: "Occupé",
   Free: "Disponible",
