@@ -74,7 +74,7 @@ impl DeviceSignIn {
     ) -> Result<DeviceCode, CommandError> {
         let code = device_flow::request_code(endpoints, client_id, scopes)
             .await
-            .map_err(|error| describe(forge, error))?;
+            .map_err(|error| sign_in_error(forge, error))?;
         *self
             .pending
             .lock()
@@ -97,7 +97,7 @@ impl DeviceSignIn {
             .ok_or_else(|| CommandError::invalid("No sign-in in progress."))?;
         device_flow::poll_token(endpoints, client_id, &code, &self.cancel)
             .await
-            .map_err(|error| describe(forge, error))
+            .map_err(|error| sign_in_error(forge, error))
     }
 
     /// Also drops a code not yet polled, so a cancel sent before `wait_token` still counts.
@@ -158,7 +158,7 @@ pub struct DeviceCodeView {
     pub verification_uri: String,
 }
 
-pub(crate) fn describe(forge: ForgeKind, error: DeviceFlowError) -> CommandError {
+pub(crate) fn sign_in_error(forge: ForgeKind, error: DeviceFlowError) -> CommandError {
     let name = forge.name();
     match error {
         DeviceFlowError::Cancelled => CommandError::invalid("Sign-in cancelled."),
@@ -218,7 +218,7 @@ pub async fn finish_github_sign_in(
         .access_token;
     let profile = device_flow::fetch_user(&endpoints, &token)
         .await
-        .map_err(|error| describe(ForgeKind::Github, error))?;
+        .map_err(|error| sign_in_error(ForgeKind::Github, error))?;
     let avatar = match &profile.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,

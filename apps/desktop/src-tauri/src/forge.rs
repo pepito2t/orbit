@@ -39,7 +39,7 @@ pub fn kick() {
 /// Either client, behind one face.
 pub(crate) struct Client {
     pub(crate) forge: Forge,
-    signed_in: bool,
+    pub(crate) signed_in: bool,
 }
 
 pub(crate) enum Forge {
@@ -207,8 +207,11 @@ pub(crate) fn record(host: &str, item: ForgeItem) -> ItemRecord {
     }
 }
 
-pub(crate) fn describe(error: &ForgeError) -> String {
+/// The one wording of a forge error. An account signed in through Orbit has no token to
+/// replace: it reconnects.
+pub(crate) fn explain(signed_in: bool, error: &ForgeError) -> String {
     match error {
+        ForgeError::Unauthorized if signed_in => TokenError::Reconnect.to_string(),
         ForgeError::Unauthorized => "Token refused: replace it in Settings.".into(),
         ForgeError::MissingScopes(scopes) => {
             format!("The token lacks the \"{scopes}\" permission.")
@@ -218,14 +221,6 @@ pub(crate) fn describe(error: &ForgeError) -> String {
         ForgeError::Network(_) => "Forge unreachable.".into(),
         ForgeError::Protocol(_) => "Unexpected response from the forge.".into(),
         ForgeError::Rejected(reason) => format!("The forge refused: {reason}"),
-    }
-}
-
-/// `describe`, but an account signed in through Orbit has no token to replace: it reconnects.
-fn explain(signed_in: bool, error: &ForgeError) -> String {
-    match error {
-        ForgeError::Unauthorized if signed_in => TokenError::Reconnect.to_string(),
-        other => describe(other),
     }
 }
 
@@ -487,11 +482,12 @@ pub fn start(app: &AppHandle) {
                             }
                             Err(PassError::Forge(ForgeError::RateLimited(until))) => {
                                 paused.insert(account.id, until);
-                                Some(describe(&ForgeError::RateLimited(until)))
+                                Some(explain(false, &ForgeError::RateLimited(until)))
                             }
                             Err(PassError::Forge(error)) => {
                                 tracing::warn!(%error, account = %account.id, "forge sync failed");
-                                Some(describe(&error))
+                                // A refused sign-in was already turned into `PassError::Token`.
+                                Some(explain(false, &error))
                             }
                             Err(PassError::Token(error)) => {
                                 tracing::warn!(%error, account = %account.id, "no usable forge token");
@@ -696,13 +692,14 @@ async fn save_account(
         ForgeKind::Github => "github",
         ForgeKind::Gitlab => "gitlab",
     };
-    let client = Client::new(kind, &api, &credential)
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    let wording =
+        |error: ForgeError| CommandError::invalid(explain(credential.signed_in(), &error));
+    let client = Client::new(kind, &api, &credential).map_err(wording)?;
     let user = match &client.forge {
         Forge::GitHub(github) => github.user().await,
         Forge::GitLab(gitlab) => gitlab.user().await,
     }
-    .map_err(|error| CommandError::invalid(describe(&error)))?;
+    .map_err(wording)?;
     let avatar = match &user.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,
@@ -942,9 +939,7 @@ pub async fn comment_on_forge_item(
     if text.trim().is_empty() {
         return Err(CommandError::invalid("The comment is empty."));
     }
-    let (known, account, credential) = item_account(&store, &secrets, id).await?;
-    let client = Client::new(&account.kind, &account.api, &credential)
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    let (client, known) = item_client(&store, &secrets, id).await?;
     let Forge::GitHub(github) = &client.forge else {
         return Err(CommandError::invalid("GitLab comments are coming soon."));
     };
@@ -957,7 +952,7 @@ pub async fn comment_on_forge_item(
 }
 
 /// The item, its account and the account's credential.
-pub(crate) async fn item_account(
+async fn item_account(
     store: &Store,
     secrets: &MailSecrets,
     id: Uuid,
@@ -974,18 +969,28 @@ pub(crate) async fn item_account(
     Ok((known, account, credential))
 }
 
+/// The client of the item's account.
+pub(crate) async fn item_client(
+    store: &Store,
+    secrets: &MailSecrets,
+    id: Uuid,
+) -> Result<(Client, StoredItem), CommandError> {
+    let (known, account, credential) = item_account(store, secrets, id).await?;
+    let client = Client::new(&account.kind, &account.api, &credential)
+        .map_err(|error| CommandError::invalid(explain(credential.signed_in(), &error)))?;
+    Ok((client, known))
+}
+
 /// The pull request's client, once the block is known to be one.
 pub(crate) async fn pull_client(
     store: &Store,
     secrets: &MailSecrets,
     id: Uuid,
 ) -> Result<(Client, StoredItem), CommandError> {
-    let (known, account, credential) = item_account(store, secrets, id).await?;
+    let (client, known) = item_client(store, secrets, id).await?;
     if known.item.kind != "pull_request" {
         return Err(CommandError::invalid("Only pull requests are reviewed."));
     }
-    let client = Client::new(&account.kind, &account.api, &credential)
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
     Ok((client, known))
 }
 
@@ -1866,7 +1871,7 @@ mod tests {
 
     #[test]
     fn sign_in_failures_keep_their_translated_wording_on_both_forges() {
-        let message = |forge, error| match account::describe(forge, error) {
+        let message = |forge, error| match account::sign_in_error(forge, error) {
             CommandError::Invalid { message } => message,
             other => panic!("{other:?}"),
         };
@@ -2191,11 +2196,27 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_token_reads_reconnect_only_for_a_sign_in() {
+        assert_eq!(
+            explain(true, &ForgeError::Unauthorized),
+            TokenError::Reconnect.to_string()
+        );
+        assert_eq!(
+            explain(false, &ForgeError::Unauthorized),
+            "Token refused: replace it in Settings."
+        );
+        assert_eq!(
+            explain(true, &ForgeError::Network("down".into())),
+            "Forge unreachable."
+        );
+    }
+
+    #[test]
     fn only_a_lapsed_sign_in_on_github_com_or_gitlab_com_offers_reconnect() {
         let lapsed = TokenError::Reconnect.to_string();
         let missing = TokenError::Missing.to_string();
-        let replace = describe(&ForgeError::Unauthorized);
-        let unreachable = describe(&ForgeError::Network("down".into()));
+        let replace = explain(false, &ForgeError::Unauthorized);
+        let unreachable = explain(false, &ForgeError::Network("down".into()));
         assert!(needs_reconnect("github.com", Some(&lapsed)));
         assert!(needs_reconnect("gitlab.com", Some(&lapsed)));
         assert!(!needs_reconnect("ghe.boite.ch", Some(&lapsed)));

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::error::CommandError;
-use crate::forge::{describe, item_account, item_kind, kick, pull_client, record, Client, Forge};
+use crate::forge::{explain, item_client, item_kind, kick, pull_client, record, Client, Forge};
 use crate::mail::MailSecrets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -203,11 +203,12 @@ pub async fn forge_merge(
         )
         .await
         .map_err(|error| client.failure("merge", &error))?;
-    refresh_later(&store, client, known);
-    Ok(merged.branch_error.map(|error| {
+    let branch_error = merged.branch_error.map(|error| {
         tracing::warn!(%error, "merged, the branch was not deleted");
-        describe(&error)
-    }))
+        explain(client.signed_in, &error)
+    });
+    refresh_later(&store, client, known);
+    Ok(branch_error)
 }
 
 /// Closes (`open` false) or reopens an issue or a pull request.
@@ -219,9 +220,7 @@ pub async fn forge_set_open(
     id: Uuid,
     open: bool,
 ) -> Result<(), CommandError> {
-    let (known, account, credential) = item_account(&store, &secrets, id).await?;
-    let client = Client::new(&account.kind, &account.api, &credential)
-        .map_err(|error| CommandError::invalid(describe(&error)))?;
+    let (client, known) = item_client(&store, &secrets, id).await?;
     client
         .set_open(
             item_kind(&known.item.kind),
