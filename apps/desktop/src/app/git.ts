@@ -46,7 +46,8 @@ const REPO_KEY = "orbit.git.repo";
 
 const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
 export const gitRepo = repo;
-export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "inbox" });
+/** A repo opens on its graph. */
+export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "history" });
 /** With no repo open, only the inbox is left to show. */
 export const shownPlace = (): GitPlace =>
   repo() || gitPlace().kind === "review" ? gitPlace() : { kind: "inbox" };
@@ -76,13 +77,13 @@ export function setGitRepo(path: string | null): void {
   const place = gitPlace();
   // The whole inbox and a review stay; anything else belonged to the previous repo.
   const stays = place.kind === "review" || (place.kind === "inbox" && !place.repos);
-  if (!stays) setGitPlace({ kind: "changes" });
+  if (!stays) setGitPlace({ kind: "history" });
 }
 
-/** The repo's changes rather than the inbox. */
+/** The repo's graph rather than the inbox. */
 export function showRepo(path: string | null): void {
   setGitRepo(path);
-  if (gitPlace().kind === "inbox") setGitPlace({ kind: "changes" });
+  if (gitPlace().kind === "inbox") setGitPlace({ kind: "history" });
 }
 
 /** Opens Forges on the review of a pull request (its block id). */
@@ -93,7 +94,8 @@ export function openReview(id: string): void {
 
 /** Opens Forges on a repository folder (a code session's, for instance), at its changes. */
 export function openGitAt(path: string | null): void {
-  showRepo(path);
+  setGitRepo(path);
+  setGitPlace({ kind: "changes" });
   updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
 
