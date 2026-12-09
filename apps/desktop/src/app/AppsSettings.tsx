@@ -1,4 +1,8 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
+import Calendar from "lucide-solid/icons/calendar";
+import Globe from "lucide-solid/icons/globe";
+import Hash from "lucide-solid/icons/hash";
+import Mail from "lucide-solid/icons/mail";
 import {
   type SimpleIcon,
   siFigma,
@@ -8,11 +12,14 @@ import {
   siGoogledrive,
   siJira,
   siLinear,
+  siMarkdown,
+  siModelcontextprotocol,
   siNotion,
+  siPi,
   siTelegram,
   siWhatsapp,
 } from "simple-icons";
-import { createResource, For, type JSX, Show } from "solid-js";
+import { type Component, createResource, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
@@ -35,6 +42,8 @@ export interface AppEntry {
   /** Letter tile colour, used when the brand has no icon. */
   color: string;
   icon?: SimpleIcon;
+  /** A generic symbol, for what is no single brand (Mail, Calendar…). */
+  glyph?: Component<{ size?: number }>;
   category: "Communication" | "Development" | "AI" | "Notes and files";
   /** Not built yet: shown greyed with "Soon". */
   soon?: boolean;
@@ -51,6 +60,7 @@ export const APPS: AppEntry[] = [
     name: "Mail",
     tagline: "Gmail, iCloud or any IMAP server",
     color: "#2563eb",
+    glyph: Mail,
     category: "Communication",
   },
   {
@@ -58,6 +68,7 @@ export const APPS: AppEntry[] = [
     name: "Calendar",
     tagline: "Google, iCloud or any CalDAV server",
     color: "#e8710a",
+    glyph: Calendar,
     category: "Communication",
   },
   {
@@ -65,6 +76,7 @@ export const APPS: AppEntry[] = [
     name: "Web apps",
     tagline: "Slack, Discord or any site, in the rail",
     color: "var(--accent)",
+    glyph: Globe,
     category: "Communication",
   },
   {
@@ -107,6 +119,7 @@ export const APPS: AppEntry[] = [
     name: "pi",
     tagline: "The pi coding agent, plugged into Orbit",
     color: "#0f766e",
+    icon: siPi,
     category: "AI",
     soon: true,
   },
@@ -115,6 +128,7 @@ export const APPS: AppEntry[] = [
     name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
     color: "#8b5cf6",
+    icon: siModelcontextprotocol,
     category: "AI",
   },
   {
@@ -122,6 +136,7 @@ export const APPS: AppEntry[] = [
     name: "Markdown vaults",
     tagline: "Obsidian and note folders",
     color: "#7c3aed",
+    icon: siMarkdown,
     category: "Notes and files",
   },
   {
@@ -138,6 +153,7 @@ export const APPS: AppEntry[] = [
     name: "Slack",
     tagline: "Channels and direct messages",
     color: "#4a154b",
+    glyph: Hash,
     category: "Communication",
     soon: true,
   },
@@ -210,6 +226,7 @@ function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
   return (
     <BrandIcon
       icon={props.app.icon}
+      glyph={props.app.glyph}
       name={props.app.name}
       color={props.app.color}
       size={props.size}

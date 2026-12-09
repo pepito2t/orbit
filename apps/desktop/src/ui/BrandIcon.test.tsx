@@ -1,4 +1,5 @@
 import { render } from "@solidjs/testing-library";
+import Mail from "lucide-solid/icons/mail";
 import { siGithub, siTelegram } from "simple-icons";
 import { describe, expect, it } from "vitest";
 import { BrandIcon, brandFill } from "./BrandIcon";
@@ -16,6 +17,12 @@ describe("BrandIcon", () => {
     const { container } = render(() => <BrandIcon name="Slack" color="#4a154b" />);
     expect(container.querySelector("svg")).toBeNull();
     expect(container.textContent).toBe("S");
+  });
+
+  it("draws the generic symbol in the tile when there is one", () => {
+    const { container } = render(() => <BrandIcon name="Mail" color="#2563eb" glyph={Mail} />);
+    expect(container.querySelector("svg")).not.toBeNull();
+    expect(container.textContent).toBe("");
   });
 
   it("lets near-black logos follow the theme", () => {
