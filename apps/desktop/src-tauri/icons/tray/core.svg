@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44">
-  <g transform="translate(22 22) scale(0.095) translate(-512 -512)" fill="#fff">
+  <g transform="translate(22 22) scale(0.085) translate(-512 -512)" fill="#fff">
     <circle cx="512" cy="512" r="175" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-dasharray="913.6 186" stroke-dashoffset="44.4"/>
     <circle cx="635.7" cy="388.3" r="38"/>
     <circle cx="512" cy="512" r="80"/>
