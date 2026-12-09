@@ -1543,6 +1543,8 @@ export type MergeOptionsView_Deserialize = {
 	checking: boolean,
 	/**  Why it cannot merge, in one sentence. */
 	blocked?: string | null,
+	/**  Why the forge may refuse the merge, which stays offered (an admin may bypass it). */
+	warning?: string | null,
 };
 
 export type MergeOptionsView_Serialize = {
@@ -1556,6 +1558,8 @@ export type MergeOptionsView_Serialize = {
 	checking: boolean,
 	/**  Why it cannot merge, in one sentence. */
 	blocked: string | null,
+	/**  Why the forge may refuse the merge, which stays offered (an admin may bypass it). */
+	warning: string | null,
 };
 
 /**  How much the agent may do without asking, chosen per session. */
@@ -2020,10 +2024,12 @@ export type Skill = {
 
 export type StashAction = 
 /**  Every change, untracked files included. */
-{ kind: "push"; message: string } | { kind: "apply"; index: number } | { kind: "pop"; index: number } | { kind: "drop"; index: number };
+{ kind: "push"; message: string } | { kind: "apply"; index: number; commit: string } | { kind: "pop"; index: number; commit: string } | { kind: "drop"; index: number; commit: string };
 
 export type StashView = {
 	index: number,
+	/**  Sent back with an action: the index alone may point to another stash by then. */
+	commit: string,
 	message: string,
 	at: number | null,
 };
