@@ -643,17 +643,15 @@ impl GitHub {
 
     /// Posts a comment (only ever on an explicit user action).
     pub async fn comment(&self, repo: &str, number: i64, body: &str) -> Result<(), ForgeError> {
-        check(
-            self.http
-                .post(format!(
-                    "{}/repos/{repo}/issues/{number}/comments",
-                    self.api
-                ))
-                .bearer_auth(&self.token)
-                .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-                .json(&serde_json::json!({ "body": body }))
-                .send()
-                .await?,
+        check_write(
+            self.post(format!(
+                "{}/repos/{repo}/issues/{number}/comments",
+                self.api
+            ))
+            .json(&json!({ "body": body }))
+            .send()
+            .await?,
+            "repo",
         )
         .await?;
         Ok(())
