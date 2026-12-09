@@ -36,6 +36,7 @@ import {
   dayLabel,
   eventColor,
   eventDay,
+  eventTitle,
   invitationsOnly,
   listDay,
   localDay,
@@ -730,7 +731,7 @@ function EventRow(props: { event: EventView; onClick: () => void }): JSX.Element
       <span class="w-24 shrink-0 text-xs text-muted tabular-nums">{timeRange(props.event)}</span>
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate" classList={{ "line-through": props.event.declined }}>
-          {props.event.title || t("(untitled)")}
+          {eventTitle(props.event)}
         </span>
         <Show when={props.event.location}>
           <span class="truncate text-xs text-muted">{props.event.location}</span>
@@ -783,7 +784,7 @@ function EventDetails(props: {
               .join(" · ")}
           </p>
         </Show>
-        <h2 class="text-xl font-semibold tracking-tight">{props.event.title || t("(untitled)")}</h2>
+        <h2 class="text-xl font-semibold tracking-tight">{eventTitle(props.event)}</h2>
         <p class="text-sm">
           {dayLabel(eventDay(props.event), new Date())} · {timeRange(props.event)}
         </p>
