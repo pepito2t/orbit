@@ -78,6 +78,30 @@ describe("CalendarAccounts", () => {
     );
   });
 
+  it("opens Advanced only for an unknown domain and points Google and iCloud to their buttons", async () => {
+    mockIPC((command) => {
+      if (command === "calendar_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      return null;
+    });
+    render(() => <CalendarAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ Other (CalDAV)" }));
+    const email = await screen.findByLabelText("Address");
+    const advanced = () => (screen.getByText("Advanced").parentElement as HTMLDetailsElement).open;
+    for (const value of ["me@", "me@corp", "me@fastmail.co"]) {
+      fireEvent.input(email, { target: { value } });
+      expect(advanced(), value).toBe(false);
+    }
+    fireEvent.input(email, { target: { value: "me@gmail.com" } });
+    expect(screen.getByText('Google address: use "Sign in with Google" above.')).toBeTruthy();
+    expect(advanced()).toBe(false);
+    fireEvent.input(email, { target: { value: "me@icloud.com" } });
+    expect(screen.getByText("iCloud address: use + iCloud above.")).toBeTruthy();
+    expect(advanced()).toBe(false);
+    fireEvent.input(email, { target: { value: "me@corp.example" } });
+    expect(advanced()).toBe(true);
+  });
+
   it("offers to reconnect a Google account without the calendar permission", async () => {
     mockIPC((command) => {
       if (command === "calendar_accounts")

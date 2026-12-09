@@ -20,6 +20,8 @@ pub struct Server {
 pub struct Servers {
     pub imap: Server,
     pub smtp: Server,
+    /// The IMAP login when it is not the full address.
+    pub username: Option<String>,
 }
 
 /// iCloud Mail: Apple's documented settings (IMAP user: the name part, SMTP user: the address).
@@ -42,6 +44,7 @@ fn servers(imap: (&str, u16, Security), smtp: (&str, u16, Security)) -> Servers 
             port: smtp.1,
             security: smtp.2,
         },
+        username: None,
     }
 }
 
@@ -51,11 +54,23 @@ pub fn domain(email: &str) -> Option<String> {
     (!domain.is_empty() && domain.contains('.')).then(|| domain.to_lowercase())
 }
 
+pub const ICLOUD_DOMAINS: [&str; 3] = ["icloud.com", "me.com", "mac.com"];
+
 pub fn is_icloud(email: &str) -> bool {
-    matches!(
-        domain(email).as_deref(),
-        Some("icloud.com" | "me.com" | "mac.com")
-    )
+    domain(email).is_some_and(|domain| ICLOUD_DOMAINS.contains(&domain.as_str()))
+}
+
+/// The ISPDB address for this address's domain; `None` when the domain is not a plain
+/// hostname (only `a-z`, `0-9`, `-`, non-empty labels), so nothing odd reaches the URL.
+pub fn ispdb_url(email: &str) -> Option<String> {
+    let domain = domain(email)?;
+    let plain = domain.split('.').all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    });
+    plain.then(|| format!("{ISPDB}{domain}"))
 }
 
 /// Settings of well-known providers that accept a password (or an app password) over IMAP.
@@ -73,10 +88,6 @@ pub fn known(email: &str) -> Option<Servers> {
         "yahoo.com" | "yahoo.fr" | "ymail.com" => servers(
             ("imap.mail.yahoo.com", 993, Tls),
             ("smtp.mail.yahoo.com", 465, Tls),
-        ),
-        "outlook.com" | "hotmail.com" | "live.com" | "office365.com" => servers(
-            ("outlook.office365.com", 993, Tls),
-            ("smtp-mail.outlook.com", 587, StartTls),
         ),
         "aol.com" => servers(("imap.aol.com", 993, Tls), ("smtp.aol.com", 465, Tls)),
         "zoho.com" | "zohomail.com" => {
@@ -118,27 +129,44 @@ struct Entry {
     host: String,
     port: String,
     socket: String,
+    username: String,
+}
+
+/// Fills ISPDB's `%EMAILADDRESS%`, `%EMAILLOCALPART%` and `%EMAILDOMAIN%` placeholders.
+fn expand(template: &str, email: &str) -> String {
+    let email = email.trim().to_lowercase();
+    let (local, domain) = email.rsplit_once('@').unwrap_or((&email, ""));
+    template
+        .trim()
+        .replace("%EMAILADDRESS%", &email)
+        .replace("%EMAILLOCALPART%", local)
+        .replace("%EMAILDOMAIN%", domain)
 }
 
 impl Entry {
-    /// Only encrypted servers: plain text is never offered for a remote host.
-    fn server(&self) -> Option<Server> {
+    /// Only encrypted servers: plain text is never offered for a remote host. A host with a
+    /// placeholder left after expansion is skipped rather than guessed.
+    fn server(&self, email: &str) -> Option<Server> {
         let security = match self.socket.to_ascii_uppercase().as_str() {
             "SSL" => Security::Tls,
             "STARTTLS" => Security::StartTls,
             _ => return None,
         };
+        let host = expand(&self.host, email).to_lowercase();
+        if host.is_empty() || host.contains('%') {
+            return None;
+        }
         Some(Server {
-            host: self.host.trim().to_lowercase(),
+            host,
             port: self.port.trim().parse().ok()?,
             security,
         })
     }
 }
 
-/// The first IMAP and SMTP servers of an ISPDB `clientConfig` document that use encryption.
-// shortcut: usernames are taken to be the full address (ISPDB's %EMAILLOCALPART% is ignored); add a username hint if a provider needs it.
-pub fn parse_ispdb(xml: &str) -> Option<Servers> {
+/// The first IMAP and SMTP servers of an ISPDB `clientConfig` document that use encryption,
+/// for this address, with the IMAP login when it is only the name part.
+pub fn parse_ispdb(xml: &str, email: &str) -> Option<Servers> {
     let mut reader = Reader::from_str(xml);
     let mut entries: Vec<Entry> = Vec::new();
     let mut current: Option<Entry> = None;
@@ -168,6 +196,7 @@ pub fn parse_ispdb(xml: &str) -> Option<Servers> {
                         "hostname" => entry.host = value,
                         "port" => entry.port = value,
                         "socketType" => entry.socket = value,
+                        "username" => entry.username = value,
                         _ => {}
                     }
                 }
@@ -187,11 +216,16 @@ pub fn parse_ispdb(xml: &str) -> Option<Servers> {
         entries
             .iter()
             .filter(|entry| entry.kind == kind)
-            .find_map(Entry::server)
+            .find_map(|entry| Some((entry.server(email)?, entry)))
     };
+    let (imap, imap_entry) = pick("imap")?;
+    let (smtp, _) = pick("smtp")?;
+    let username = (imap_entry.username.trim() == "%EMAILLOCALPART%")
+        .then(|| expand(&imap_entry.username, email));
     Some(Servers {
-        imap: pick("imap")?,
-        smtp: pick("smtp")?,
+        imap,
+        smtp,
+        username,
     })
 }
 
@@ -206,9 +240,6 @@ mod tests {
         assert_eq!(known("Me@iCloud.com"), Some(icloud()));
         assert_eq!(known("a@me.com").unwrap().smtp.port, 587);
         assert_eq!(known("a@gmx.de").unwrap().smtp.security, Security::StartTls);
-        let outlook = known("a@Outlook.com").unwrap();
-        assert_eq!(outlook.imap.host, "outlook.office365.com");
-        assert_eq!(outlook.smtp.security, Security::StartTls);
         assert_eq!(known("a@unknown.example"), None);
         assert_eq!(known("not an address"), None);
         assert!(is_icloud("x@mac.com"));
@@ -225,7 +256,7 @@ mod tests {
   <incomingServer type="imap"><hostname>IMAP.example.org</hostname><port>993</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username></incomingServer>
   <outgoingServer type="smtp"><hostname>smtp.example.org</hostname><port>587</port><socketType>STARTTLS</socketType></outgoingServer>
 </emailProvider></clientConfig>"#;
-        let found = parse_ispdb(xml).unwrap();
+        let found = parse_ispdb(xml, "me@example.org").unwrap();
         assert_eq!(
             found.imap,
             Server {
@@ -235,7 +266,76 @@ mod tests {
             }
         );
         assert_eq!(found.smtp.security, Security::StartTls);
-        assert_eq!(parse_ispdb("<clientConfig/>"), None);
-        assert_eq!(parse_ispdb("not xml <"), None);
+        assert_eq!(
+            found.username, None,
+            "the full address is the default login"
+        );
+        assert_eq!(parse_ispdb("<clientConfig/>", "me@example.org"), None);
+        assert_eq!(parse_ispdb("not xml <", "me@example.org"), None);
+    }
+
+    fn ispdb(imap_host: &str, username: &str) -> String {
+        format!(
+            r#"<clientConfig><emailProvider id="x">
+  <incomingServer type="pop3"><hostname>pop.x</hostname><port>995</port><socketType>SSL</socketType><username>%EMAILADDRESS%</username></incomingServer>
+  <incomingServer type="imap"><hostname>{imap_host}</hostname><port>993</port><socketType>SSL</socketType><username>{username}</username></incomingServer>
+  <outgoingServer type="smtp"><hostname>smtp.%EMAILDOMAIN%</hostname><port>465</port><socketType>SSL</socketType></outgoingServer>
+</emailProvider></clientConfig>"#
+        )
+    }
+
+    #[test]
+    fn ispdb_placeholders_are_filled_from_the_address() {
+        let found = parse_ispdb(
+            &ispdb("imap.%EMAILDOMAIN%", "%EMAILADDRESS%"),
+            "Me@Corp.Example",
+        )
+        .unwrap();
+        assert_eq!(found.imap.host, "imap.corp.example");
+        assert_eq!(found.smtp.host, "smtp.corp.example");
+        assert_eq!(found.username, None);
+
+        let found = parse_ispdb(
+            &ispdb("%EMAILLOCALPART%.mail.example", "%EMAILLOCALPART%"),
+            "me@corp.example",
+        )
+        .unwrap();
+        assert_eq!(found.imap.host, "me.mail.example");
+        assert_eq!(
+            found.username.as_deref(),
+            Some("me"),
+            "the IMAP entry's login, not POP's"
+        );
+    }
+
+    #[test]
+    fn ispdb_hosts_with_unknown_placeholders_are_not_guessed() {
+        assert_eq!(
+            parse_ispdb(
+                &ispdb("%SERVER%.example", "%EMAILADDRESS%"),
+                "me@corp.example"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn only_plain_domains_reach_the_ispdb_url() {
+        assert_eq!(
+            ispdb_url("Me@Corp-1.Example").as_deref(),
+            Some("https://autoconfig.thunderbird.net/v1.1/corp-1.example")
+        );
+        for odd in [
+            "a@x..y",
+            "a@x.com/../y",
+            "a@x.com?q",
+            "a@x.com#f",
+            "a@é.com",
+            "a@.x.com",
+            "a@x.com.",
+        ] {
+            assert_eq!(ispdb_url(odd), None, "{odd}");
+        }
+        assert_eq!(ispdb_url("no-domain@"), None);
     }
 }

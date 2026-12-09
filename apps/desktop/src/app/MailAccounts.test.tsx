@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MailAccountView, NewMailAccount } from "../bindings";
+import type { MailAccountView, MailServersView, NewMailAccount } from "../bindings";
 import { MailAccounts } from "./MailAccounts";
 import { toast } from "./state";
 
@@ -20,6 +20,45 @@ const connected: MailAccountView = {
 };
 
 const BUILTIN = { client_id: "", has_secret: false, builtin: true };
+
+const servers = (host: string, fromIspdb = false): MailServersView => ({
+  imap_host: `imap.${host}`,
+  imap_port: 993,
+  imap_security: "tls",
+  smtp_host: `smtp.${host}`,
+  smtp_port: 465,
+  smtp_security: "tls",
+  username: null,
+  from_ispdb: fromIspdb,
+});
+
+/** The "Other (IMAP)" form, with detection answered by `detect` and connections recorded. */
+async function openImapForm(detect: (email: string) => unknown) {
+  const looked: string[] = [];
+  const sent: NewMailAccount[] = [];
+  mockIPC((command, args) => {
+    if (command === "mail_accounts") return [];
+    if (command === "google_client_settings") return BUILTIN;
+    if (command === "detect_mail_servers") {
+      const { email } = args as { email: string };
+      looked.push(email);
+      return detect(email);
+    }
+    if (command === "add_mail_account") {
+      sent.push((args as { input: NewMailAccount }).input);
+      return connected;
+    }
+    return null;
+  });
+  render(() => <MailAccounts />);
+  fireEvent.click(await screen.findByRole("button", { name: "+ Other (IMAP)" }));
+  const email = await screen.findByRole("textbox", { name: "Address" });
+  const type = (value: string) => {
+    fireEvent.input(email, { target: { value } });
+    fireEvent.blur(email);
+  };
+  return { looked, sent, email, type };
+}
 
 describe("MailAccounts", () => {
   it("finds the servers from the address and connects with just a password", async () => {
@@ -93,6 +132,77 @@ describe("MailAccounts", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Credentials refused");
   });
 
+  it("clears the servers of an unknown address and looks up an address changed before Connect", async () => {
+    const form = await openImapForm((email) =>
+      email.endsWith("@gmail.com") ? servers("gmail.com") : null,
+    );
+    form.type("me@gmail.com");
+    await screen.findByText(/imap\.gmail\.com/);
+    fireEvent.input(form.email, { target: { value: "me@corp.example" } });
+    fireEvent.submit(form.email.closest("form") as HTMLFormElement);
+    await waitFor(() => expect(form.sent).toHaveLength(1));
+    expect(form.looked).toEqual(["me@gmail.com", "me@corp.example"]);
+    expect(form.sent[0]).toMatchObject({ email: "me@corp.example", imap_host: "", smtp_host: "" });
+  });
+
+  it("looks up an address once, however often the fields are left", async () => {
+    const form = await openImapForm(() => servers("fastmail.com"));
+    form.type("me@fastmail.com");
+    await screen.findByText(/imap\.fastmail\.com/);
+    fireEvent.blur(form.email);
+    fireEvent.focus(screen.getByLabelText("Password"));
+    form.type(" Me@Fastmail.com ");
+    expect(form.looked).toEqual(["me@fastmail.com"]);
+  });
+
+  it("ignores the answer for an address that was changed meanwhile", async () => {
+    const answers: Record<string, (found: MailServersView) => void> = {};
+    const form = await openImapForm(
+      (email) =>
+        new Promise((resolve) => {
+          answers[email] = resolve;
+        }),
+    );
+    form.type("me@old.example");
+    form.type("me@new.example");
+    await waitFor(() => expect(Object.keys(answers)).toHaveLength(2));
+    answers["me@new.example"]?.(servers("new.example"));
+    await screen.findByText(/imap\.new\.example/);
+    answers["me@old.example"]?.(servers("old.example"));
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(form.sent).toHaveLength(1));
+    expect(form.sent[0]).toMatchObject({ imap_host: "imap.new.example" });
+  });
+
+  it("never overwrites a server typed by hand, and uses the provider's username hint", async () => {
+    const form = await openImapForm(() => ({ ...servers("corp.example"), username: "me" }));
+    fireEvent.input(screen.getByLabelText("Server IMAP"), {
+      target: { value: "mail.mine.example" },
+    });
+    form.type("me@corp.example");
+    await screen.findByText(/smtp\.corp\.example/);
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(form.sent).toHaveLength(1));
+    expect(form.sent[0]).toMatchObject({
+      imap_host: "mail.mine.example",
+      smtp_host: "smtp.corp.example",
+      username: "me",
+    });
+  });
+
+  it("says when Thunderbird's database is used, and only then", async () => {
+    const form = await openImapForm((email) =>
+      email.endsWith("@fastmail.com") ? servers("fastmail.com") : servers("corp.example", true),
+    );
+    const notice = "Looks up the servers in Thunderbird's public database";
+    form.type("me@fastmail.com");
+    await screen.findByText(/imap\.fastmail\.com/);
+    expect(screen.queryByText(notice)).toBeNull();
+    form.type("me@corp.example");
+    await screen.findByText(/imap\.corp\.example/);
+    expect(screen.getByText(notice)).toBeTruthy();
+  });
+
   it("connects iCloud with an app-specific password and links to Apple's page", async () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {
@@ -142,6 +252,26 @@ describe("MailAccounts", () => {
     await waitFor(() =>
       expect(calls).toContainEqual({ email: "me@icloud.com", password: "abcd-efgh-ijkl-mnop" }),
     );
+  });
+
+  it("never prefills the Apple address with a non-Apple Orbit account", async () => {
+    let asked = false;
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [];
+      if (command === "google_client_settings") return BUILTIN;
+      if (command === "current_user") {
+        asked = true;
+        return { github_id: 7, login: "me", name: null, email: "me@github.example", avatar: null };
+      }
+      return null;
+    });
+    render(() => <MailAccounts />);
+    fireEvent.click(await screen.findByRole("button", { name: "+ iCloud" }));
+    const address = (await screen.findByLabelText("Apple Account address")) as HTMLInputElement;
+    await waitFor(() => expect(asked).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByLabelText("Apple Account address")).toBe(address);
+    expect(address.value).toBe("");
   });
 
   it("shows the Google button first, before iCloud and IMAP", async () => {

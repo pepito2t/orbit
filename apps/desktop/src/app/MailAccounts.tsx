@@ -2,6 +2,7 @@ import Trash from "lucide-solid/icons/trash";
 import { createEffect, createResource, createSignal, For, type JSX, Show, untrack } from "solid-js";
 import {
   commands,
+  ICLOUD_DOMAINS,
   type MailAccountView,
   type MailSecurity,
   type MailServersView,
@@ -47,16 +48,19 @@ function emptyForm(): NewMailAccount {
 
 const message = errorMessage;
 
-const ICLOUD_DOMAINS = ["icloud.com", "me.com", "mac.com"];
+const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
+const isApple = (email: string) => ICLOUD_DOMAINS.some((domain) => domain === domainOf(email));
 
-/** The Apple Account address: an iCloud address already connected, else the Orbit account's. */
+/** The Apple Account address: an iCloud account already connected, else an Apple address. */
 async function guessAppleAddress(): Promise<string> {
   try {
     const accounts = await commands.mailAccounts();
-    const apple = accounts.find((account) =>
-      ICLOUD_DOMAINS.includes(account.email.split("@")[1]?.toLowerCase() ?? ""),
+    const apple = accounts.find(
+      (account) => account.provider === "icloud" || isApple(account.email),
     );
-    return apple?.email ?? (await commands.currentUser())?.email ?? "";
+    if (apple) return apple.email;
+    const orbit = (await commands.currentUser())?.email ?? "";
+    return isApple(orbit) ? orbit : "";
   } catch (failure) {
     console.error("guess apple address failed", failure);
     return "";
@@ -489,31 +493,67 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
   );
 }
 
+/** What detection may fill in; a field the user typed in is never overwritten. */
+const DETECTED_FIELDS = [
+  "username",
+  "imap_host",
+  "imap_port",
+  "imap_security",
+  "smtp_host",
+  "smtp_port",
+  "smtp_security",
+] as const;
+type DetectedField = (typeof DETECTED_FIELDS)[number];
+
 /** Any IMAP server: the address and password; servers are found from the address. */
 function OtherMailForm(props: { onClose: () => void }): JSX.Element {
   const [form, setForm] = createSignal<NewMailAccount>(emptyForm());
   const [error, setError] = createSignal<string | null>(null);
   const [checking, setChecking] = createSignal(false);
   const [detected, setDetected] = createSignal<"idle" | "looking" | "found" | "unknown">("idle");
+  const [fromIspdb, setFromIspdb] = createSignal(false);
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
+  const edited = new Set<DetectedField>();
+  const edit = (field: DetectedField, value: string | number) => {
+    if (value === "") edited.delete(field);
+    else edited.add(field);
+    update({ [field]: value });
+  };
+  let lookedUp = "";
+  let lookup: Promise<void> = Promise.resolve();
   focusSoon("#mail-account-email");
 
-  const detect = async () => {
-    const email = form().email.trim();
-    if (!email.includes("@") || detected() === "looking") return;
-    setDetected("looking");
-    try {
-      const servers: MailServersView | null = await commands.detectMailServers(email);
-      if (servers) {
-        update(servers);
-        setDetected("found");
-      } else {
-        setDetected("unknown");
-      }
-    } catch (failure) {
-      console.error("detect_mail_servers failed", failure);
-      setDetected("unknown");
+  /** Detection resets what it filled before: an unknown address leaves no stale server. */
+  const apply = (servers: MailServersView | null) => {
+    const found: Pick<NewMailAccount, DetectedField> = servers
+      ? { ...servers, username: servers.username ?? "" }
+      : emptyForm();
+    const patch: Partial<NewMailAccount> = {};
+    for (const field of DETECTED_FIELDS) {
+      if (!edited.has(field)) Object.assign(patch, { [field]: found[field] });
     }
+    update(patch);
+  };
+
+  /** Looks up the servers once per address; only the latest address's answer is kept. */
+  const detect = (): Promise<void> => {
+    const email = form().email.trim().toLowerCase();
+    if (!email.includes("@") || email === lookedUp) return lookup;
+    lookedUp = email;
+    setDetected("looking");
+    lookup = commands
+      .detectMailServers(email)
+      .catch((failure: unknown) => {
+        console.error("detect_mail_servers failed", failure);
+        return null;
+      })
+      .then((servers) => {
+        if (email !== lookedUp) return;
+        apply(servers);
+        setFromIspdb(servers?.from_ispdb ?? true);
+        setDetected(servers ? "found" : "unknown");
+      });
+    return lookup;
   };
 
   const submit = async (event: SubmitEvent) => {
@@ -522,7 +562,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
     setChecking(true);
     setError(null);
     try {
-      if (!form().imap_host) await detect();
+      await detect();
       await commands.addMailAccount(form());
       // Do not keep the password in memory longer than needed.
       setForm(emptyForm());
@@ -547,22 +587,20 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         aria-label={t("Server {kind}", { kind: kind.toUpperCase() })}
         placeholder={t("server")}
         value={form()[`${kind}_host`]}
-        onInput={(event) => update({ [`${kind}_host`]: event.currentTarget.value })}
+        onInput={(event) => edit(`${kind}_host`, event.currentTarget.value)}
         class={field}
       />
       <input
         type="number"
         aria-label={t("Port {kind}", { kind: kind.toUpperCase() })}
         value={form()[`${kind}_port`]}
-        onInput={(event) => update({ [`${kind}_port`]: Number(event.currentTarget.value) })}
+        onInput={(event) => edit(`${kind}_port`, Number(event.currentTarget.value))}
         class={field}
       />
       <select
         aria-label={t("Security {kind}", { kind: kind.toUpperCase() })}
         value={form()[`${kind}_security`]}
-        onChange={(event) =>
-          update({ [`${kind}_security`]: event.currentTarget.value as MailSecurity })
-        }
+        onChange={(event) => edit(`${kind}_security`, event.currentTarget.value as MailSecurity)}
         class={field}
       >
         <option value="tls">SSL/TLS</option>
@@ -615,6 +653,11 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
           {t("Unknown provider: enter the servers from its help page.")}
         </p>
       </Show>
+      <Show when={detected() === "looking" || fromIspdb()}>
+        <p class="text-xs text-muted">
+          {t("Looks up the servers in Thunderbird's public database")}
+        </p>
+      </Show>
       <details open={detected() === "unknown"} class="text-sm">
         <summary class="cursor-pointer text-xs text-muted">{t("Advanced")}</summary>
         <div class="mt-3 flex flex-col gap-3">
@@ -623,7 +666,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
             aria-label={t("Username")}
             placeholder={t("Username (if different from the address)")}
             value={form().username}
-            onInput={(event) => update({ username: event.currentTarget.value })}
+            onInput={(event) => edit("username", event.currentTarget.value)}
             class={field}
           />
           {server("imap")}

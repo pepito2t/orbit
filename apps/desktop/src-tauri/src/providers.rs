@@ -81,10 +81,14 @@ pub struct MailServersView {
     pub smtp_host: String,
     pub smtp_port: u16,
     pub smtp_security: MailSecurity,
+    /// The IMAP login when it is not the full address.
+    pub username: Option<String>,
+    /// Found in Thunderbird's public database rather than Orbit's own table.
+    pub from_ispdb: bool,
 }
 
-impl From<Servers> for MailServersView {
-    fn from(servers: Servers) -> Self {
+impl MailServersView {
+    fn new(servers: Servers, from_ispdb: bool) -> Self {
         MailServersView {
             imap_host: servers.imap.host,
             imap_port: servers.imap.port,
@@ -92,26 +96,25 @@ impl From<Servers> for MailServersView {
             smtp_host: servers.smtp.host,
             smtp_port: servers.smtp.port,
             smtp_security: security_of(servers.smtp.security),
+            username: servers.username,
+            from_ispdb,
         }
     }
 }
 
-/// Mozilla's ISPDB entry for the domain: one HTTPS GET, short timeout, no redirects.
-async fn ispdb(domain: &str) -> Option<Servers> {
+/// Mozilla's ISPDB entry for the address's domain: one HTTPS GET, short timeout, no redirects.
+async fn ispdb(email: &str) -> Option<Servers> {
+    let url = autoconfig::ispdb_url(email)?;
     let http = reqwest::Client::builder()
         .timeout(DETECT_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .ok()?;
-    let response = http
-        .get(format!("{}{domain}", autoconfig::ISPDB))
-        .send()
-        .await
-        .ok()?;
+    let response = http.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    autoconfig::parse_ispdb(&response.text().await.ok()?)
+    autoconfig::parse_ispdb(&response.text().await.ok()?, email)
 }
 
 /// Server settings for an address: known providers first, then Mozilla's database.
@@ -119,12 +122,11 @@ async fn ispdb(domain: &str) -> Option<Servers> {
 #[specta::specta]
 pub async fn detect_mail_servers(email: String) -> Result<Option<MailServersView>, CommandError> {
     if let Some(servers) = autoconfig::known(&email) {
-        return Ok(Some(servers.into()));
+        return Ok(Some(MailServersView::new(servers, false)));
     }
-    let Some(domain) = autoconfig::domain(&email) else {
-        return Ok(None);
-    };
-    Ok(ispdb(&domain).await.map(Into::into))
+    Ok(ispdb(&email)
+        .await
+        .map(|servers| MailServersView::new(servers, true)))
 }
 
 fn describe_calendar(error: &CalendarError) -> String {
@@ -208,22 +210,34 @@ fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) 
     }
 }
 
-/// Creates the account, or adds what was found to the one with this address. Secrets first:
-/// an account never exists without its password.
-async fn save(
+/// The account with this address, refused when it signs in with Google: its keychain entry is
+/// a Google token, and its calendars come from Google.
+pub(crate) async fn existing_without_google(
+    store: &Store,
+    email: &str,
+) -> Result<Option<MailAccount>, CommandError> {
+    let existing = store.mail().account_by_email(email).await?;
+    if existing
+        .as_ref()
+        .is_some_and(|account| account.auth == crate::mail::credentials::AUTH_GOOGLE)
+    {
+        return Err(CommandError::invalid(
+            "This address is already connected with Google.",
+        ));
+    }
+    Ok(existing)
+}
+
+/// Creates the account, or adds what was found to the one with this address (new servers,
+/// same id and conversations). Secrets first: an account never exists without its password.
+pub(crate) async fn save(
     store: &Store,
     secrets: &dyn Secrets,
     mut account: MailAccount,
     password: &str,
 ) -> Result<MailAccountView, CommandError> {
-    let existing = store.mail().account_by_email(&account.email).await?;
+    let existing = existing_without_google(store, &account.email).await?;
     if let Some(existing) = &existing {
-        if existing.auth == crate::mail::credentials::AUTH_GOOGLE {
-            // Its keychain entry is a Google token, and its calendars come from Google.
-            return Err(CommandError::invalid(
-                "This address is already connected with Google.",
-            ));
-        }
         account.id = existing.id;
     }
     if account.has_mail {
@@ -245,7 +259,16 @@ async fn save(
                 store.mail().set_caldav(account.id, Some(link)).await?;
             }
         }
-        None => store.mail().add_account(&account).await?,
+        None => {
+            if let Err(error) = store.mail().add_account(&account).await {
+                for key in [account.id.to_string(), caldav_key(account.id)] {
+                    if let Err(cleanup) = secrets.delete(&key) {
+                        tracing::warn!(%cleanup, "cannot remove the password of a failed account");
+                    }
+                }
+                return Err(error.into());
+            }
+        }
     }
     kick_mail();
     crate::calendar::kick();
@@ -928,6 +951,78 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
             "the Google token is untouched"
         );
         assert_eq!(store.mail().account(google.id).await.unwrap().caldav, None);
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_takes_the_new_servers_and_keeps_the_account() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let old = mail_account(
+            "me@corp.example",
+            "me@corp.example",
+            &autoconfig::icloud(),
+            IMAP,
+        );
+        store.mail().add_account(&old).await.unwrap();
+        secrets.set(&old.id.to_string(), "old-pw").unwrap();
+
+        let mut servers = autoconfig::icloud();
+        servers.imap.host = "imap.corp.example".into();
+        servers.imap.port = 1993;
+        servers.smtp.host = "smtp.corp.example".into();
+        let fixed = mail_account("me@corp.example", "me", &servers, IMAP);
+        let saved = save(&store, &secrets, fixed, "new-pw").await.unwrap();
+
+        assert_eq!(saved.id, old.id, "same account, same conversations");
+        assert_eq!(store.mail().accounts().await.unwrap().len(), 1);
+        let stored = store.mail().account(old.id).await.unwrap();
+        assert_eq!(stored.imap.host, "imap.corp.example");
+        assert_eq!(stored.imap.port, 1993);
+        assert_eq!(stored.smtp.host, "smtp.corp.example");
+        assert_eq!(stored.username, "me");
+        assert_eq!(
+            secrets.get(&old.id.to_string()).unwrap().as_deref(),
+            Some("new-pw")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_password_never_replaces_a_google_sign_in() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let mut google = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::icloud(),
+            GOOGLE,
+        );
+        google.auth = crate::mail::credentials::AUTH_GOOGLE.into();
+        store.mail().add_account(&google).await.unwrap();
+        secrets
+            .set(&google.id.to_string(), "refresh-token")
+            .unwrap();
+
+        let imap = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::known("me@gmail.com").unwrap(),
+            IMAP,
+        );
+        assert!(existing_without_google(&store, "Me@Gmail.com")
+            .await
+            .is_err());
+        let refused = save(&store, &secrets, imap, "app-pw").await.unwrap_err();
+        assert!(
+            matches!(&refused, CommandError::Invalid { message } if message.contains("already connected with Google"))
+        );
+        assert_eq!(
+            secrets.get(&google.id.to_string()).unwrap().as_deref(),
+            Some("refresh-token")
+        );
+        let stored = store.mail().account(google.id).await.unwrap();
+        assert_eq!(stored.auth, crate::mail::credentials::AUTH_GOOGLE);
+        assert_eq!(stored.provider, GOOGLE);
+        assert_eq!(stored.imap.host, google.imap.host);
     }
 
     #[test]

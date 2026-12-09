@@ -195,7 +195,7 @@ export const commands = {
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 	/**  Server settings for an address: known providers first, then Mozilla's database. */
-	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView | null>("detect_mail_servers", { email }, options),
+	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView_Serialize | null>("detect_mail_servers", { email }, options),
 	/**
 	 *  iCloud: one app-specific password gives mail (for @icloud.com, @me.com, @mac.com
 	 *  addresses) and calendars. Each is checked before anything is saved; either is enough.
@@ -346,6 +346,9 @@ export const commands = {
 	setMeetingsInOrbit: (inOrbit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meetings_in_orbit", { inOrbit }, options),
 	setMeetingNotes: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meeting_notes", { enabled }, options),
 };
+
+/* Constants */
+export const ICLOUD_DOMAINS = ["icloud.com","me.com","mac.com"] as const;
 
 /* Types */
 export type AddressView = AddressView_Serialize | AddressView_Deserialize;
@@ -1402,13 +1405,34 @@ export type MailFolderView_Serialize = {
 export type MailSecurity = "tls" | "starttls" | "plain";
 
 /**  Incoming and outgoing servers found for an address. */
-export type MailServersView = {
+export type MailServersView = MailServersView_Serialize | MailServersView_Deserialize;
+
+/**  Incoming and outgoing servers found for an address. */
+export type MailServersView_Deserialize = {
 	imap_host: string,
 	imap_port: number,
 	imap_security: MailSecurity,
 	smtp_host: string,
 	smtp_port: number,
 	smtp_security: MailSecurity,
+	/**  The IMAP login when it is not the full address. */
+	username?: string | null,
+	/**  Found in Thunderbird's public database rather than Orbit's own table. */
+	from_ispdb: boolean,
+};
+
+/**  Incoming and outgoing servers found for an address. */
+export type MailServersView_Serialize = {
+	imap_host: string,
+	imap_port: number,
+	imap_security: MailSecurity,
+	smtp_host: string,
+	smtp_port: number,
+	smtp_security: MailSecurity,
+	/**  The IMAP login when it is not the full address. */
+	username: string | null,
+	/**  Found in Thunderbird's public database rather than Orbit's own table. */
+	from_ispdb: boolean,
 };
 
 /**  Where a conversation moves from or to: a special folder of its account, or a folder by name. */

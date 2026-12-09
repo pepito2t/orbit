@@ -231,7 +231,7 @@ export const GUIDES: Record<string, Guide> = {
       ICLOUD_STEP,
       {
         title: "Any CalDAV server",
-        body: "Fastmail, Nextcloud, Infomaniak…: the server address from your provider's help, your login and password. Orbit finds the calendars.",
+        body: "Your address and password: Orbit finds the server of Fastmail, Yahoo, Infomaniak, mailbox.org and Posteo. For any other (Nextcloud…), its address goes under Advanced. Orbit finds the calendars.",
         scene: { kind: "key", label: "https://caldav…" },
       },
       {

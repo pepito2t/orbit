@@ -6,6 +6,7 @@ import {
   agendaOrder,
   busyDays,
   caldavServerFor,
+  calendarProviderOf,
   dayLabel,
   eventDay,
   formFor,
@@ -198,5 +199,22 @@ describe("caldavServerFor", () => {
     expect(caldavServerFor("Me@Fastmail.com")).toBe("https://caldav.fastmail.com");
     expect(caldavServerFor("me@small.example")).toBeNull();
     expect(caldavServerFor("not an address")).toBeNull();
+    expect(caldavServerFor("me@yahoo.fr")).toBe("https://caldav.calendar.yahoo.com");
+    expect(caldavServerFor("me@etik.com")).toBe("https://sync.infomaniak.com");
+  });
+});
+
+describe("calendarProviderOf", () => {
+  it("sends Google and iCloud addresses to their own buttons", () => {
+    expect(calendarProviderOf("Me@Gmail.com")).toBe("google");
+    expect(calendarProviderOf("me@me.com")).toBe("icloud");
+    expect(calendarProviderOf("me@ikmail.com")).toBe("caldav");
+  });
+
+  it("decides unknown only once the domain can no longer become a known one", () => {
+    for (const typing of ["me", "me@", "me@corp", "me@fastmail.co", "me@gmail."]) {
+      expect(calendarProviderOf(typing), typing).toBe("typing");
+    }
+    expect(calendarProviderOf("me@corp.example")).toBe("unknown");
   });
 });

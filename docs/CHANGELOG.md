@@ -11,6 +11,15 @@
 - Quoted mail or files can no longer close the conversation quote sent to Claude Code, and files attached earlier in a long chat are shortened there so the conversation itself fits.
 - Claude Code installed through npm on Windows (`claude.cmd`) starts again: its instructions no longer contain line breaks.
 
+## Mail and calendar connection fixes
+
+- Reconnecting an address through "+ Other (IMAP)" now saves the corrected servers and username, not just the password; an address connected with Google is refused there instead of losing its Google sign-in.
+- The server lookup no longer overwrites servers typed by hand, clears the servers of an address it doesn't know, looks up each address once and ignores answers for an address changed meanwhile. Connect always uses the servers of the address shown.
+- Servers from Thunderbird's database fill in the address placeholders and the name-only username; an entry Orbit can't fill is reported as an unknown provider. Only plain domain names are sent there, and a line says when that lookup happens.
+- Removed the Outlook presets.
+- The iCloud form fills in only an Apple address, never the Orbit account's other address.
+- The CalDAV form knows yahoo.fr, ymail.com, etik.com and ikmail.com, points Google and iCloud addresses to their buttons and waits for a complete domain before opening Advanced.
+
 ## Forges: merge, close, re-run CI and draft / ready
 
 Try it: open a pull request's page (Enter on it in the inbox). `⇧M` merges: a dialog offers the methods the repository allows (GitHub merge, squash or rebase; GitLab merge or squash, as the project allows), the repository's default first, and "Delete the branch after merging" set as the repository has it; `Enter` confirms. When the forge would refuse, the Merge button is disabled with its reason in one line: conflicts, branch protection, draft, a pipeline that must pass or is still running, missing approvals, open threads… `⇧X` closes or reopens (issues too), `⇧D` switches between draft and ready for review, and `⇧B` re-runs the failed CI of the head (GitHub Actions' failed jobs, GitLab's latest pipeline). After each action the page and the inbox show the new state right away. A token not allowed to do it (a fine-grained GitHub token without Actions write, say) gets the forge's own reason. All four are in the ⌘K palette and the help screen.
