@@ -7,7 +7,7 @@
 - **Several accounts**: "All accounts" merges every account with Drive, each row marked with its account; the switcher and `[` / `]` show one. An account that needs reconnecting gets its own notice with "Reconnect", and the others stay listed.
 - **⌘K** lists matching Drive files in their own group, asked live as you pause typing; Enter opens it in the Drive view.
 - **Agent**: `@` in the composer also finds Drive files. The file's text goes to the AI only with the message that references it.
-- Nothing from Drive is stored, synced or indexed. Your own Google Cloud client needs the Drive API and the new scope (docs/GOOGLE.md, the in-app guide).
+- Drive is never synced or indexed, and lists and previews are not stored; only a file handed to the agent stays quoted in that conversation, on this computer. Your own Google Cloud client needs the Drive API and the new scope (docs/GOOGLE.md, the in-app guide).
 
 ## Review pass: fixes across the app
 

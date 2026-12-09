@@ -111,11 +111,15 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  // j held down walks the list; only the row it stops on is previewed.
+  const shown = createDebounced(current, PREVIEW_DELAY_MS);
 
   createEffect(() => {
     const request = driveRequest();
     if (!request) return;
     setFolders([]);
+    // The file may be in any account: a filter on another one would hide it.
+    setAccount(null);
     setSearch(request.query);
     setSelectedKey(request.key);
     setDriveRequest(null);
@@ -332,7 +336,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         </Show>
       </section>
       <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()} keyed>
+        <Show when={shown()} keyed>
           {(file) => <DrivePreview file={file} onOpenFolder={() => open(file)} />}
         </Show>
       </aside>
@@ -382,12 +386,9 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
 
 function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }): JSX.Element {
   const kind = () => driveKind(props.file.mime_type);
-  const target = createDebounced(
-    () => (kind() === "folder" ? null : { account: props.file.account_id, id: props.file.id }),
-    PREVIEW_DELAY_MS,
-  );
-  const [preview, { refetch }] = createResource(target, ({ account, id }) =>
-    commands.drivePreview(account, id),
+  const [preview, { refetch }] = createResource(
+    () => kind() !== "folder" && { account: props.file.account_id, id: props.file.id },
+    ({ account, id }) => commands.drivePreview(account, id),
   );
   const rows = () => {
     const text = ready(preview)?.text;

@@ -202,7 +202,7 @@ fn query(listing: Listing) -> Result<(String, Option<&'static str>), DriveError>
         ),
         Listing::Search(text) => {
             let text = literal(text.trim());
-            // No orderBy: Drive returns fullText matches by relevance and refuses to sort them.
+            // No sort is requested: content matches come in Drive's own relevance order.
             (
                 format!("trashed = false and (name contains {text} or fullText contains {text})"),
                 None,

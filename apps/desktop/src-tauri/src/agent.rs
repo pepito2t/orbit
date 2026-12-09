@@ -1230,9 +1230,12 @@ impl<R: Runtime> AppTools<R> {
     /// The `@` blocks and Drive files of a message, quoted as data.
     async fn quote_context(&self, ids: &[String]) -> String {
         let mut quoted = String::new();
+        let mut drive_budget = crate::drive::MAX_AGENT_TOTAL_CHARS;
         for id in ids.iter().take(10) {
             if crate::drive::is_reference(id) {
-                quoted.push_str(&crate::drive::quote(&self.app, id).await);
+                let file = crate::drive::quote(&self.app, id, drive_budget).await;
+                drive_budget = drive_budget.saturating_sub(file.chars().count());
+                quoted.push_str(&file);
                 continue;
             }
             let Ok(id) = Uuid::parse_str(id) else {

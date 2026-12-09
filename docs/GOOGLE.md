@@ -24,7 +24,7 @@ Clients › Create client (<https://console.cloud.google.com/auth/clients/create
 
 Audience › **Publish app** (status "In production"). In "Testing", Google cuts every sign-in after 7 days.
 
-Until Google verifies the app, users see **"Google hasn't verified this app"** and must click Advanced › Go to Orbit, and the app is capped at **100 users**. `https://mail.google.com/` and `https://www.googleapis.com/auth/drive.readonly` are restricted scopes: lifting the warning and the cap needs Google's verification (and a security assessment), with a justification and a demo video for each. Start it from Verification Center when needed.
+Until Google verifies the app, users see **"Google hasn't verified this app"** and must click Advanced › Go to Orbit, and the app is capped at **100 users**. `https://mail.google.com/` and `https://www.googleapis.com/auth/drive.readonly` are restricted scopes: lifting the warning and the cap needs Google's verification (and a security assessment). Start it from Verification Center when needed.
 
 ## 5. The repository secrets
 

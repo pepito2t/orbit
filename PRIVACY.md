@@ -14,7 +14,7 @@ Only if you turn Drive on for an account (Settings › Apps › Google Drive):
 
 - **Google Drive, read-only** (`https://www.googleapis.com/auth/drive.readonly`): to list your recent and starred files and your folders, search them by name or content, and show a preview (the text of a Doc, Slides or text file, the first sheet of a Sheet as a table, or the thumbnail Google makes). Orbit never changes, moves, shares or deletes a file.
 
-Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Drive files are not stored at all: each list and preview is asked from Google when you open it and stays in the window. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail or Drive files.
+Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Drive files are not stored: each list and preview is asked from Google when you open it and stays in the window. The one exception is the text of a file you hand to the AI agent with `@`, which stays in that conversation, on this computer only. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail or Drive files.
 
 Orbit's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 

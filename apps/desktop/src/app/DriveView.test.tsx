@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DriveAccountView, DriveFileView } from "../bindings";
 import { DriveView } from "./DriveView";
+import { setDriveRequest } from "./drive";
 
 afterEach(() => {
   clearMocks();
@@ -49,6 +50,7 @@ interface Asked {
 function mockDrive() {
   const asked: Asked[] = [];
   const opened: string[] = [];
+  const previewed: string[] = [];
   mockIPC((command, args) => {
     if (command === "drive_accounts")
       return [
@@ -62,7 +64,13 @@ function mockDrive() {
       if (request.section === "folder")
         return { files: [file("work", "inner", "Inside", DOC)], problems: [] };
       if (request.section === "search")
-        return { files: [file("home", "found", "Found it", DOC)], problems: [] };
+        return {
+          files: [
+            file("work", "w-found", "Found at work", DOC),
+            file("home", "found", "Found it", DOC),
+          ],
+          problems: [],
+        };
       const work = [
         file("work", "doc1", "Roadmap", DOC),
         file("work", "sheet1", "Budget", SHEET),
@@ -85,6 +93,7 @@ function mockDrive() {
     }
     if (command === "drive_preview") {
       const { fileId } = args as { fileId: string };
+      previewed.push(fileId);
       if (fileId === "sheet1")
         return { text: 'Item,Cost\n"Desk, oak",300\n', truncated: false, thumbnail: null };
       return { text: "Ship Drive this week.", truncated: false, thumbnail: null };
@@ -94,7 +103,7 @@ function mockDrive() {
     if (command === "open_external") opened.push((args as { url: string }).url);
     return null;
   });
-  return { asked, opened };
+  return { asked, opened, previewed };
 }
 
 describe("DriveView", () => {
@@ -165,6 +174,33 @@ describe("DriveView", () => {
     fireEvent.keyDown(list, { key: "]" });
     await waitFor(() => expect(asked.at(-1)).toMatchObject({ account: "work", section: "recent" }));
     await waitFor(() => expect(list.textContent).not.toContain("Holidays"));
+  });
+
+  it("previews only the row the selection stops on", async () => {
+    const { previewed } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await screen.findByText("Ship Drive this week.");
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "j" });
+    await waitFor(() => expect(previewed).toContain("h1"));
+    expect(previewed).toEqual(["doc1", "h1"]);
+  });
+
+  it("shows a file picked in ⌘K, whichever account the view was filtered on", async () => {
+    localStorage.setItem("orbit.drive.account", "work");
+    const { asked } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    expect(list.textContent).not.toContain("Holidays");
+
+    setDriveRequest({ query: "found", key: "home:found" });
+    await waitFor(() => expect(list.textContent).toContain("Found it"));
+    expect(asked.at(-1)).toMatchObject({ account: null, section: "search", query: "found" });
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    await waitFor(() => expect(within(preview).getByRole("heading").textContent).toBe("Found it"));
   });
 
   it("invites to turn Drive on when no account has it", async () => {
