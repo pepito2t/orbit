@@ -111,6 +111,7 @@ export const APPS: AppEntry[] = [
       tagline: preset.needsKey ? "Models via API key" : "Models on this computer, no key",
       color: preset.color,
       icon: preset.icon,
+      glyph: preset.glyph,
       category: "AI",
       guide: "ai",
     }),
