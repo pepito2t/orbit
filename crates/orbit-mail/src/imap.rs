@@ -71,28 +71,39 @@ pub async fn connect(config: &ServerConfig) -> Result<ImapSession, MailError> {
     if config.security == Security::StartTls {
         return Err(MailError::Tls("IMAP needs implicit TLS (port 993)".into()));
     }
-    let mut client = async_imap::Client::new(open_stream(config).await?);
-    client
-        .read_response()
+    // The whole handshake is bounded: a server that accepts the connection then stays silent
+    // must not hold the sync forever.
+    let session = async {
+        let mut client = async_imap::Client::new(open_stream(config).await?);
+        client
+            .read_response()
+            .await
+            .map_err(|error| MailError::Login(format!("no greeting: {error}")))?
+            .ok_or_else(|| MailError::Login("connection closed before the greeting".into()))?;
+        match &config.credential {
+            Credential::Password(password) => client
+                .login(&config.username, password)
+                .await
+                .map_err(|(error, _client)| MailError::Login(error.to_string())),
+            Credential::OAuth2(token) => client
+                .authenticate(
+                    "XOAUTH2",
+                    XOAuth2 {
+                        payload: xoauth2_payload(&config.username, token),
+                        sent: false,
+                    },
+                )
+                .await
+                .map_err(|(error, _client)| MailError::Login(error.to_string())),
+        }
+    };
+    tokio::time::timeout(CONNECT_TIMEOUT, session)
         .await
-        .map_err(|error| MailError::Login(format!("no greeting: {error}")))?
-        .ok_or_else(|| MailError::Login("connection closed before the greeting".into()))?;
-    match &config.credential {
-        Credential::Password(password) => client
-            .login(&config.username, password)
-            .await
-            .map_err(|(error, _client)| MailError::Login(error.to_string())),
-        Credential::OAuth2(token) => client
-            .authenticate(
-                "XOAUTH2",
-                XOAuth2 {
-                    payload: xoauth2_payload(&config.username, token),
-                    sent: false,
-                },
-            )
-            .await
-            .map_err(|(error, _client)| MailError::Login(error.to_string())),
-    }
+        .map_err(|_| MailError::Connect {
+            host: config.host.clone(),
+            port: config.port,
+            source: std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout"),
+        })?
 }
 
 /// The SASL XOAUTH2 initial response, as Gmail documents it.
@@ -947,6 +958,19 @@ mod tests {
             username: "me@gmail.com".into(),
             credential: Credential::OAuth2(token.into()),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_server_times_out() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let _accepted = tokio::spawn(async move { listener.accept().await });
+        let failed = connect(&google(port, "ya29.good")).await.unwrap_err();
+        assert!(
+            matches!(&failed, MailError::Connect { source, .. } if source.kind() == std::io::ErrorKind::TimedOut),
+            "{failed:?}"
+        );
+        assert!(!failed.is_refused());
     }
 
     #[tokio::test]
