@@ -34,6 +34,15 @@ export function timeGroup(at: Date, now: Date = clock()): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** Chat-history section, as in chat apps: Today, Yesterday, Previous 7 days, Older. */
+export function chatGroup(at: Date, now: Date = clock()): string {
+  const day = (offset: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset).getTime();
+  if (at.getTime() >= day(0)) return t("Today");
+  if (at.getTime() >= day(1)) return t("Yesterday");
+  return at.getTime() >= day(7) ? t("Previous 7 days") : t("Older");
+}
+
 const relativeFormat = () => new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
 
 export function relativeTime(at: Date, now: Date = clock()): string {

@@ -1,5 +1,7 @@
+import ArrowUp from "lucide-solid/icons/arrow-up";
 import FileText from "lucide-solid/icons/file-text";
 import Plus from "lucide-solid/icons/plus";
+import Square from "lucide-solid/icons/square";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import {
@@ -41,6 +43,7 @@ const CLAUDE_CODE_MODELS = ["", "sonnet", "opus", "haiku", "fable"];
 const DRIVE_OPTIONS = 5;
 const DRIVE_MIN_CHARS = 2;
 const DRIVE_DELAY_MS = 300;
+const MAX_FIELD_HEIGHT = 240;
 
 const chip =
   "flex h-6 items-center gap-1 rounded-full border border-border px-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text";
@@ -53,7 +56,12 @@ export function AgentComposer(props: {
   placeholder: string;
   chooseProvider?: boolean;
   busy?: boolean;
+  /** While `busy`, the send button becomes a stop button that calls this. */
+  onStop?: () => void;
+  /** Also makes the field the pane's focus target. */
   autofocus?: boolean;
+  /** Prompts shown under an empty composer; a click puts one in the field. */
+  suggestions?: string[];
   /** Shows and sends the files dropped on the agent panel (Chat mode). */
   acceptFiles?: boolean;
   /** Blocks already referenced when the composer opens. */
@@ -139,6 +147,17 @@ export function AgentComposer(props: {
       .map((entry) => ({ id: entry.name, label: entry.name }));
   };
 
+  const grow = () => {
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(field.scrollHeight, MAX_FIELD_HEIGHT)}px`;
+  };
+  const write = (value: string) => {
+    setText(value);
+    if (field) field.value = value;
+    grow();
+  };
+
   const detect = () => {
     if (!field) return;
     const before = field.value.slice(0, field.selectionStart);
@@ -156,9 +175,7 @@ export function AgentComposer(props: {
     const caret = field.selectionStart;
     const trigger = open.kind === "block" ? "@" : "/";
     const start = field.value.lastIndexOf(trigger + open.query, caret);
-    const next = field.value.slice(0, start) + field.value.slice(caret);
-    setText(next);
-    field.value = next;
+    write(field.value.slice(0, start) + field.value.slice(caret));
     field.setSelectionRange(start, start);
     if (option.block) {
       const block = option.block;
@@ -190,7 +207,7 @@ export function AgentComposer(props: {
       providerId: chosen,
     });
     if (sent) {
-      setText("");
+      write("");
       setContext([]);
       setDriveContext([]);
       setSkill(null);
@@ -220,213 +237,278 @@ export function AgentComposer(props: {
       setPicker(null);
       return;
     }
+    // Leaves the field so the app's single keys (g a, c, y/n) work again.
+    if (event.key === "Escape") {
+      field?.blur();
+      return;
+    }
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       void send();
     }
   };
 
-  return (
-    <div class="flex flex-col gap-2">
-      <Show when={props.chooseProvider}>
-        <Show
-          when={(ready(providers) ?? []).length > 0}
-          fallback={
-            <Show when={providers.state === "ready"}>
+  const providerBar = (): JSX.Element => (
+    <Show
+      when={(ready(providers) ?? []).length > 0}
+      fallback={
+        <Show when={providers.state === "ready"}>
+          <button
+            type="button"
+            onClick={() => openApps("ai")}
+            class="max-w-full truncate px-1 text-xs text-accent hover:underline"
+          >
+            {t("Add an AI provider in Settings to get started.")}
+          </button>
+        </Show>
+      }
+    >
+      <fieldset class="flex min-w-0 items-center gap-1">
+        <legend class="sr-only">{t("Provider")}</legend>
+        <For each={ready(providers)}>
+          {(entry) => {
+            const chosen = () => provider()?.config.id === entry.config.id;
+            return (
               <button
                 type="button"
-                onClick={() => openApps("ai")}
-                class="self-start text-xs text-accent hover:underline"
+                aria-pressed={chosen()}
+                title={entry.config.label}
+                onClick={() => {
+                  setProviderId(entry.config.id);
+                  setListed([]);
+                  rememberProvider(entry.config.id);
+                }}
+                class={`${chip} shrink-0`}
+                classList={{ "px-1.5": !chosen() }}
               >
-                {t("Add an AI provider in Settings to get started.")}
+                <BrandIcon
+                  icon={lookOf(entry.config)?.icon}
+                  glyph={lookOf(entry.config)?.glyph}
+                  name={entry.config.label}
+                  color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
+                  size={14}
+                />
+                <span classList={{ "sr-only": !chosen() }}>{entry.config.label}</span>
               </button>
-            </Show>
-          }
+            );
+          }}
+        </For>
+        <Show when={provider()}>
+          {(selected) => (
+            <select
+              aria-label={t("Model")}
+              class={`${chip} min-w-0 max-w-40 bg-transparent`}
+              value={selected().config.model}
+              onFocus={() => void loadModels(selected().config)}
+              onChange={(event) => void changeModel(selected().config, event.currentTarget.value)}
+            >
+              <For each={modelChoices(selected().config)}>
+                {(model) => <option value={model}>{model || t("Default")}</option>}
+              </For>
+            </select>
+          )}
+        </Show>
+        <button
+          type="button"
+          aria-label={t("Add an AI provider")}
+          title={t("Add an AI provider")}
+          onClick={() => openApps("ai")}
+          class="flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-elev-2 hover:text-text"
         >
-          <fieldset class="flex flex-wrap items-center gap-1.5">
-            <legend class="sr-only">{t("Provider")}</legend>
-            <For each={ready(providers)}>
-              {(entry) => (
-                <button
-                  type="button"
-                  aria-pressed={provider()?.config.id === entry.config.id}
-                  title={entry.config.model}
-                  onClick={() => {
-                    setProviderId(entry.config.id);
-                    setListed([]);
-                    rememberProvider(entry.config.id);
-                  }}
-                  class={chip}
-                >
-                  <BrandIcon
-                    icon={lookOf(entry.config)?.icon}
-                    glyph={lookOf(entry.config)?.glyph}
-                    name={entry.config.label}
-                    color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
-                    size={14}
-                  />
-                  {entry.config.label}
-                </button>
+          <Plus size={13} />
+        </button>
+      </fieldset>
+    </Show>
+  );
+
+  return (
+    <div class="relative flex flex-col gap-2">
+      <div class="flex flex-col rounded-2xl border border-border bg-elev-1 shadow-sm focus-within:border-accent">
+        <Show when={props.acceptFiles && agentFiles().length > 0}>
+          <ul aria-label={t("Files for the agent")} class="flex flex-wrap gap-1.5 px-3 pt-2.5">
+            <For each={agentFiles()}>
+              {(file) => (
+                <li class={chip}>
+                  <FileText size={11} />
+                  <span class="max-w-40 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    aria-label={t("Remove {title}", { title: file.name })}
+                    onClick={() =>
+                      setAgentFiles((current) =>
+                        current.filter((entry) => entry.path !== file.path),
+                      )
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </li>
               )}
             </For>
-            <Show when={provider()}>
-              {(selected) => (
-                <select
-                  aria-label={t("Model")}
-                  class={`${chip} bg-transparent`}
-                  value={selected().config.model}
-                  onFocus={() => void loadModels(selected().config)}
-                  onChange={(event) =>
-                    void changeModel(selected().config, event.currentTarget.value)
-                  }
-                >
-                  <For each={modelChoices(selected().config)}>
-                    {(model) => <option value={model}>{model || t("Default")}</option>}
-                  </For>
-                </select>
+          </ul>
+        </Show>
+        <Show when={context().length > 0 || driveContext().length > 0 || skill()}>
+          <div class="flex flex-wrap gap-1.5 px-3 pt-2.5">
+            <Show when={skill()}>
+              {(name) => (
+                <span class={`${chip} border-accent text-text`}>
+                  /{name()}
+                  <button
+                    type="button"
+                    aria-label={t("Remove skill {name}", { name: name() })}
+                    onClick={() => setSkill(null)}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
               )}
             </Show>
-            <button
-              type="button"
-              aria-label={t("Add an AI provider")}
-              onClick={() => openApps("ai")}
-              class={chip}
-            >
-              <Plus size={12} />
-            </button>
-          </fieldset>
+            <For each={context()}>
+              {(block) => (
+                <span class={chip}>
+                  <RowIcon id={block.id} kind={block.kind} size={11} />
+                  <span class="max-w-40 truncate">{displayTitle(block)}</span>
+                  <button
+                    type="button"
+                    aria-label={t("Remove {title}", { title: displayTitle(block) })}
+                    onClick={() =>
+                      setContext((current) => current.filter((entry) => entry.id !== block.id))
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              )}
+            </For>
+            <For each={driveContext()}>
+              {(file) => (
+                <span class={chip}>
+                  <DriveIcon mimeType={file.mime_type} size={11} />
+                  <span class="max-w-40 truncate">{file.name}</span>
+                  <button
+                    type="button"
+                    aria-label={t("Remove {title}", { title: file.name })}
+                    onClick={() =>
+                      setDriveContext((current) =>
+                        current.filter((entry) => driveKey(entry) !== driveKey(file)),
+                      )
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              )}
+            </For>
+          </div>
         </Show>
-      </Show>
-      <Show when={props.acceptFiles && agentFiles().length > 0}>
-        <ul aria-label={t("Files for the agent")} class="flex flex-wrap gap-1.5">
-          <For each={agentFiles()}>
-            {(file) => (
-              <li class={chip}>
-                <FileText size={11} />
-                <span class="max-w-40 truncate">{file.name}</span>
-                <button
-                  type="button"
-                  aria-label={t("Remove {title}", { title: file.name })}
-                  onClick={() =>
-                    setAgentFiles((current) => current.filter((entry) => entry.path !== file.path))
-                  }
-                >
-                  <X size={11} />
-                </button>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-      <Show when={context().length > 0 || driveContext().length > 0 || skill()}>
-        <div class="flex flex-wrap gap-1.5">
-          <Show when={skill()}>
-            {(name) => (
-              <span class={`${chip} border-accent text-text`}>
-                /{name()}
-                <button
-                  type="button"
-                  aria-label={t("Remove skill {name}", { name: name() })}
-                  onClick={() => setSkill(null)}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            )}
-          </Show>
-          <For each={context()}>
-            {(block) => (
-              <span class={chip}>
-                <RowIcon id={block.id} kind={block.kind} size={11} />
-                <span class="max-w-40 truncate">{displayTitle(block)}</span>
-                <button
-                  type="button"
-                  aria-label={t("Remove {title}", { title: displayTitle(block) })}
-                  onClick={() =>
-                    setContext((current) => current.filter((entry) => entry.id !== block.id))
-                  }
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            )}
-          </For>
-          <For each={driveContext()}>
-            {(file) => (
-              <span class={chip}>
-                <DriveIcon mimeType={file.mime_type} size={11} />
-                <span class="max-w-40 truncate">{file.name}</span>
-                <button
-                  type="button"
-                  aria-label={t("Remove {title}", { title: file.name })}
-                  onClick={() =>
-                    setDriveContext((current) =>
-                      current.filter((entry) => driveKey(entry) !== driveKey(file)),
-                    )
-                  }
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            )}
-          </For>
-        </div>
-      </Show>
-      <div class="relative">
         <textarea
           ref={field}
           {...NO_TEXT_ASSIST}
           aria-label={t("Message to the agent")}
           placeholder={props.placeholder}
-          rows={2}
+          rows={1}
           autofocus={props.autofocus}
+          data-autofocus={props.autofocus ? "" : undefined}
           value={text()}
           onInput={(event) => {
             setText(event.currentTarget.value);
+            grow();
             detect();
           }}
           onKeyDown={onKeyDown}
-          class="w-full resize-y rounded-md border border-border bg-bg p-2.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          class="block w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-sm leading-relaxed text-text placeholder:text-muted focus:outline-none"
         />
-        <Show when={options().length > 0}>
-          <div
-            role="listbox"
-            aria-label={picker()?.kind === "block" ? t("Blocks") : t("Skills")}
-            class="absolute bottom-full left-0 z-20 mb-1 w-80 overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
-          >
-            <For each={options()}>
-              {(option, index) => (
-                <div
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={index() === picker()?.index}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    pick(index());
-                  }}
-                  class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
-                >
-                  <Show
-                    when={option.block}
-                    fallback={
-                      <Show when={option.drive} fallback={<span class="text-muted">/</span>}>
-                        {(file) => <DriveIcon mimeType={file().mime_type} size={12} />}
-                      </Show>
-                    }
-                  >
-                    {(block) => <RowIcon id={block().id} kind={block().kind} size={12} />}
-                  </Show>
-                  <span class="truncate">{option.label}</span>
-                </div>
-              )}
-            </For>
+        <div class="flex items-end gap-2 px-2 pb-2">
+          <div class="min-w-0 flex-1">
+            <Show when={props.chooseProvider}>{providerBar()}</Show>
           </div>
-        </Show>
+          <Show
+            when={props.busy && props.onStop}
+            fallback={
+              <button
+                type="button"
+                aria-label={t("Send")}
+                title={t("Send")}
+                disabled={!text().trim() || props.busy}
+                onClick={() => void send()}
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast disabled:bg-elev-2 disabled:text-muted"
+              >
+                <ArrowUp size={15} />
+              </button>
+            }
+          >
+            <button
+              type="button"
+              aria-label={t("Stop")}
+              title={t("Stop")}
+              onClick={() => props.onStop?.()}
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-text text-bg"
+            >
+              <Square size={10} fill="currentColor" />
+            </button>
+          </Show>
+        </div>
       </div>
-      <p class="text-xs text-muted">
-        <kbd>@</kbd> {t("references a block or a Drive file")} · <kbd>/</kbd> {t("adds a skill")} ·{" "}
-        <kbd>⇧↵</kbd> {t("new line")}
-      </p>
+      <Show when={options().length > 0}>
+        <div
+          role="listbox"
+          aria-label={picker()?.kind === "block" ? t("Blocks") : t("Skills")}
+          class="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-full overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
+        >
+          <For each={options()}>
+            {(option, index) => (
+              <div
+                role="option"
+                tabIndex={-1}
+                aria-selected={index() === picker()?.index}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  pick(index());
+                }}
+                class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
+              >
+                <Show
+                  when={option.block}
+                  fallback={
+                    <Show when={option.drive} fallback={<span class="text-muted">/</span>}>
+                      {(file) => <DriveIcon mimeType={file().mime_type} size={12} />}
+                    </Show>
+                  }
+                >
+                  {(block) => <RowIcon id={block().id} kind={block().kind} size={12} />}
+                </Show>
+                <span class="truncate">{option.label}</span>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show
+        when={props.suggestions && !text()}
+        fallback={
+          <p class="truncate text-center text-[11px] text-muted">
+            <kbd>@</kbd> {t("references a block or a Drive file")} · <kbd>/</kbd>{" "}
+            {t("adds a skill")} · <kbd>⇧↵</kbd> {t("new line")}
+          </p>
+        }
+      >
+        <div class="flex flex-wrap justify-center gap-2 pt-2">
+          <For each={props.suggestions}>
+            {(suggestion) => (
+              <button
+                type="button"
+                onClick={() => {
+                  write(suggestion);
+                  field?.focus();
+                }}
+                class="rounded-full border border-border px-3 py-1.5 text-xs text-muted hover:bg-elev-2 hover:text-text"
+              >
+                {suggestion}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { t } from "../i18n";
 import { type Command, isEditable, isOverlayOpen } from "../keymap/keymap";
 import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
-import { toggleAgentPanel } from "./agents";
+import { newAgentsChat, toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
 import { forgeCommands } from "./forge-actions";
 import { gitRepo, openGitAt } from "./git";
@@ -70,6 +70,12 @@ function thenRefocus(action: () => void): () => void {
 export function creatableKind() {
   const route = activeRoute();
   return route?.type === "module" ? moduleMeta(route.module).creates : "doc";
+}
+
+/** On the Agents page, `c` starts a new chat. */
+function onAgentsPage(): boolean {
+  const route = activeRoute();
+  return route?.type === "module" && route.module === "agents";
 }
 
 export function appCommands(): Command[] {
@@ -164,9 +170,9 @@ export function appCommands(): Command[] {
       keys: ["c"],
       // In Mail's reading pane, "c" belongs to the mail keys (new message).
       when: () =>
-        creatableKind() !== null &&
+        (creatableKind() !== null || onAgentsPage()) &&
         !document.activeElement?.closest(`[aria-label="${t("Reading")}"]`),
-      run: () => setCreateKind(creatableKind()),
+      run: () => (onAgentsPage() ? newAgentsChat() : setCreateKind(creatableKind())),
     },
     {
       id: "create.doc",

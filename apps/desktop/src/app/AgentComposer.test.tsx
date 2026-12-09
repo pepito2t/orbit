@@ -7,6 +7,15 @@ import { setSettingsOpen, settingsOpen } from "./state";
 afterEach(() => clearMocks());
 
 describe("AgentComposer", () => {
+  it("leaves the field on Escape so single-key shortcuts work again", () => {
+    mockIPC(() => []);
+    render(() => <AgentComposer placeholder="…" onSend={async () => true} />);
+    const field = screen.getByRole("textbox", { name: "Message to the agent" });
+    field.focus();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(document.activeElement).not.toBe(field);
+  });
+
   it("references a block with @, attaches a skill with / and sends both", async () => {
     mockIPC((command) => {
       if (command === "agent_skills") return [{ name: "hebdo", instructions: "Format court." }];

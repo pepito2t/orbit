@@ -13,4 +13,10 @@ export const FR_AI_AGENTS: Readonly<Record<string, string>> = {
     "Claude Code n'est plus installé sur cet ordinateur : choisis un autre assistant dans Réglages › IA.",
   "Claude Code couldn't start: check that it is still installed.":
     "Claude Code n'a pas pu démarrer : vérifie qu'il est toujours installé.",
+  "Previous 7 days": "7 jours précédents",
+  Older: "Plus ancien",
+  "Ask anything…": "Demande ce que tu veux…",
+  "Summarize my unread mail": "Résume mes mails non lus",
+  "Plan my day": "Planifie ma journée",
+  "What's due this week?": "Qu'est-ce qui est à rendre cette semaine ?",
 };

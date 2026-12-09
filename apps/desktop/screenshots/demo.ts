@@ -199,6 +199,9 @@ addBlock(34, "mail_thread", "Contract renewal for Q1", 60 * 27);
 
 const LAUNCH_CHAT = addBlock(40, "agent_chat", "Plan the launch week", 8, { unread: true });
 addBlock(41, "agent_chat", "Summarize beta feedback", 60 * 6);
+addBlock(43, "agent_chat", "Draft the Fernway follow-up", 60 * 22);
+addBlock(44, "agent_chat", "Compare pricing tiers", 60 * 24 * 3);
+addBlock(45, "agent_chat", "Release notes for 1.9", 60 * 24 * 12);
 
 const PRIYA = addBlock(50, "person", "Priya Shah", 60 * 30);
 addBlock(51, "person", "Daniel Okafor", 60 * 80);

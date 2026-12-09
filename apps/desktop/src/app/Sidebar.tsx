@@ -7,6 +7,7 @@ import { formatBinding } from "../keymap/keymap";
 import { shortcutFor } from "../keymap/overrides";
 import { KeyPill } from "../ui/KeyHints";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
+import { AgentsSidebar } from "./AgentsSidebar";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
@@ -28,10 +29,13 @@ interface RecentItem {
   title: string;
 }
 
-/** Home lists everything already, Mail has its mailboxes; modules without blocks have nothing to recall. */
+/** Home lists everything already, Mail and Agents have their own lists; modules without blocks have nothing to recall. */
 const hasRecents = (module: ModuleId): boolean =>
   module === "search" ||
-  (module !== "home" && module !== "mail" && moduleMeta(module).kind !== null);
+  (module !== "home" &&
+    module !== "mail" &&
+    module !== "agents" &&
+    moduleMeta(module).kind !== null);
 
 function loadRecents(module: ModuleId): Promise<RecentItem[]> {
   return commands.listBlocks(moduleMeta(module).kind, RECENT_LIMIT);
@@ -101,6 +105,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "calendar"}>
         <CalendarSidebar />
+      </Show>
+
+      <Show when={props.module === "agents"}>
+        <AgentsSidebar />
       </Show>
 
       <Show when={hasRecents(props.module)}>

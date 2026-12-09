@@ -71,7 +71,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
         <GitView paneIndex={props.index} focused={focused()} />
       </Show>
       <Show when={moduleId() === "agents"}>
-        <AgentsView paneIndex={props.index} />
+        <AgentsView />
       </Show>
       <Show
         when={
