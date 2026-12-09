@@ -70,7 +70,12 @@ import {
 } from "./state";
 import { Titlebar } from "./Titlebar";
 import { scheduleUpdateCheck } from "./updates";
-import { bumpWebAppsUnread, loadWebApps, WEB_APPS_UNREAD_EVENT } from "./web-apps";
+import {
+  bumpWebAppsUnread,
+  loadWebApps,
+  WEB_APPS_CHANGED_EVENT,
+  WEB_APPS_UNREAD_EVENT,
+} from "./web-apps";
 
 /** macOS menu shortcuts, active while a web app has the keyboard, run app commands by id. */
 const MENU_COMMAND_EVENT = "menu-command";
@@ -180,9 +185,13 @@ export function App(): JSX.Element {
         ?.run(),
     ).catch(() => () => {});
     const stopWebApps = listen(WEB_APPS_UNREAD_EVENT, bumpWebAppsUnread).catch(() => () => {});
+    const stopWebAppChanges = listen(WEB_APPS_CHANGED_EVENT, () => void loadWebApps()).catch(
+      () => () => {},
+    );
     onCleanup(() => {
       void stopRequests.then((stop) => stop());
       void stopWebApps.then((stop) => stop());
+      void stopWebAppChanges.then((stop) => stop());
       void stopDock.then((stop) => stop());
       void stopOpenGit.then((stop) => stop());
       void stopMenu.then((stop) => stop());
