@@ -22,10 +22,12 @@ import {
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
+import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, ready } from "./blocks";
@@ -187,6 +189,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     </button>
   );
 
+  const [paneWidth, setPaneWidth] = createColumnWidth("detail-drive", DETAIL_WIDTH);
   const showAccount = () => activeAccount() === null && enabled().length > 1;
 
   return (
@@ -194,8 +197,8 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       <section
         aria-label={t("Google Drive")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col"
-        classList={{ "border-r border-border @3xl:max-w-lg": previewOpen() }}
+        class="group/hints relative flex min-w-72 flex-1 flex-col"
+        classList={{ "border-r border-border": previewOpen() }}
       >
         <div class="flex flex-col gap-2 border-b border-border px-3 py-2">
           <div class="flex items-center gap-2">
@@ -345,7 +348,17 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         </Show>
       </section>
       <Show when={previewOpen()}>
-        <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
+        <aside
+          aria-label={t("Preview")}
+          style={{ width: `${paneWidth()}px` }}
+          class="relative hidden max-w-[calc(100%-18rem)] shrink-0 @3xl:flex"
+        >
+          <ResizeHandle
+            side="right"
+            width={paneWidth()}
+            onChange={setPaneWidth}
+            {...DETAIL_WIDTH}
+          />
           <Show when={shown()} keyed>
             {(file) => <DrivePreview file={file} onOpenFolder={() => open(file)} />}
           </Show>

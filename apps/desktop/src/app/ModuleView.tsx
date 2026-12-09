@@ -68,8 +68,8 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
     >
       <section
         aria-label={meta().label}
-        class="flex min-w-0 flex-1 flex-col"
-        classList={{ "border-r border-border @3xl:max-w-md": shown() }}
+        class="flex min-w-72 flex-1 flex-col"
+        classList={{ "border-r border-border": shown() }}
       >
         <List
           items={items()}
@@ -111,6 +111,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
       <Show when={shown() && selectedBlock()}>
         {(block) => (
           <DetailPane
+            widthKey="detail-module"
             label={t("Preview")}
             title={t(KIND_META[block().kind].label)}
             onClose={() => setShown(false)}

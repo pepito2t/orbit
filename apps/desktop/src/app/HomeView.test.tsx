@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize, TaskStatus } from "../bindings";
+import { expectResizable } from "../ui/expect-resizable";
 import { HomeView } from "./HomeView";
 import { toast, undoLast } from "./state";
 
@@ -61,6 +62,32 @@ describe("HomeView", () => {
       expect(screen.getByRole("listbox", { name: "Home" }).textContent).toContain("Livrer"),
     );
     expect(calls).toEqual(["done", "in_progress"]);
+  });
+
+  it("opens a preview pane with a resizable edge", async () => {
+    mockIPC((command) =>
+      command === "home_feed"
+        ? [
+            {
+              summary: {
+                block: block("d1", "doc", "Notes"),
+                status: null,
+                priority: null,
+                due: null,
+                remind_at: null,
+                tags: [],
+                in_vault: false,
+              },
+              unread: true,
+            },
+          ]
+        : null,
+    );
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Home" });
+    await waitFor(() => expect(list.textContent).toContain("Notes"));
+    fireEvent.keyDown(list, { key: "Enter" });
+    expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
   });
 
   it("filters by read state", async () => {

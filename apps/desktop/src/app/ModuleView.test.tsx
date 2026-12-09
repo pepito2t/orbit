@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
+import { expectResizable } from "../ui/expect-resizable";
 import { notifyDataChanged } from "./blocks";
 import { BlockPreview, ModuleView, previewLines } from "./ModuleView";
 
@@ -46,7 +47,7 @@ describe("ModuleView", () => {
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
 
     fireEvent.keyDown(list, { key: "Enter" });
-    await screen.findByRole("complementary", { name: "Preview" });
+    expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
     expect(opened).toEqual([]);
 
     fireEvent.keyDown(list, { key: "Escape" });
