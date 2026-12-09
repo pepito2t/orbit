@@ -63,6 +63,8 @@ pub(super) async fn locate<R: Runtime>(app: &AppHandle<R>) -> Result<Cli, String
     env.push(("MCP_TOOL_TIMEOUT".into(), wait.as_millis().to_string()));
     // The user's CLAUDE.md stays out of Orbit's chats; a CLI that doesn't know it ignores it.
     env.push(("CLAUDE_CODE_DISABLE_CLAUDE_MDS".into(), "1".into()));
+    // Orbit's few tools load up front: no ToolSearch round trip before the first real call.
+    env.push(("ENABLE_TOOL_SEARCH".into(), "false".into()));
     Ok(Cli {
         program: PathBuf::from(program),
         dir: app
