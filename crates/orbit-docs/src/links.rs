@@ -49,7 +49,13 @@ pub fn extract_links(markdown: &str) -> Vec<MarkdownLink> {
 fn wiki_targets(line: &str) -> impl Iterator<Item = LinkTarget> + '_ {
     line.split("[[").skip(1).filter_map(|rest| {
         let inner = &rest[..rest.find("]]")?];
-        let name = inner.split(['|', '#']).next()?.trim();
+        // `\|` is how a wikilink with an alias is escaped inside a table.
+        let name = inner
+            .split(['|', '#'])
+            .next()?
+            .trim_end_matches('\\')
+            .trim();
+        let name = name.strip_suffix(".md").unwrap_or(name);
         (!name.is_empty()).then(|| LinkTarget::Wiki(name.to_owned()))
     })
 }
@@ -107,6 +113,18 @@ mod tests {
                 LinkTarget::Wiki("Plan".into()),
                 LinkTarget::Wiki("Roadmap".into()),
                 LinkTarget::Wiki("Notes".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn reads_wikilinks_with_a_path_an_extension_or_a_table_escape() {
+        assert_eq!(
+            targets("[[Projets/Plan]] [[Plan.md]]\n| [[Plan\\|the plan]] |"),
+            vec![
+                LinkTarget::Wiki("Projets/Plan".into()),
+                LinkTarget::Wiki("Plan".into()),
+                LinkTarget::Wiki("Plan".into()),
             ]
         );
     }

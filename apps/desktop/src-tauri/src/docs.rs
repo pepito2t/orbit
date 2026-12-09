@@ -97,13 +97,16 @@ pub(crate) async fn vault_location(
 
 pub(crate) type StemIndex = HashMap<String, Uuid>;
 
-/// Case-insensitive file-name → block index of one vault, as Obsidian resolves `[[links]]`.
+/// Case-insensitive file-name (and path, for `[[Folder/Name]]`) → block index of one vault,
+/// as Obsidian resolves `[[links]]`.
 pub(crate) fn stems_of(files: &[VaultFile]) -> StemIndex {
-    let mut stems = StemIndex::with_capacity(files.len());
+    let mut stems = StemIndex::with_capacity(files.len() * 2);
     for file in files {
         stems
             .entry(file.stem().to_lowercase())
             .or_insert(file.block_id);
+        let path = file.rel_path.strip_suffix(".md").unwrap_or(&file.rel_path);
+        stems.entry(path.to_lowercase()).or_insert(file.block_id);
     }
     stems
 }
@@ -601,6 +604,25 @@ mod tests {
             links.iter().map(|l| l.target).collect::<Vec<_>>(),
             vec![plan]
         );
+    }
+
+    #[test]
+    fn wikilinks_resolve_by_path_extension_or_table_escape() {
+        let plan = Uuid::now_v7();
+        let stems = stems_of(&[VaultFile {
+            block_id: plan,
+            vault_id: Uuid::now_v7(),
+            rel_path: "Projets/Plan.md".into(),
+            modified_ms: 0,
+        }]);
+        for markdown in ["[[projets/Plan]]", "[[Plan.md]]", "| [[Plan\\|alias]] |"] {
+            let links = resolve_links(Uuid::now_v7(), markdown, &stems, OffsetDateTime::now_utc());
+            assert_eq!(
+                links.iter().map(|l| l.target).collect::<Vec<_>>(),
+                vec![plan],
+                "{markdown}"
+            );
+        }
     }
 
     async fn store_with_doc() -> (Store, Uuid) {
