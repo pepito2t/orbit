@@ -58,6 +58,37 @@ const WINDOWS_ZONES: &[(&str, &str)] = &[
     ("AUS Eastern Standard Time", "Australia/Sydney"),
 ];
 
+/// Exchange display names, without their "(UTC±hh:mm)" prefix, for the zones in `WINDOWS_ZONES`.
+const EXCHANGE_LABELS: &[(&str, &str)] = &[
+    ("Coordinated Universal Time", "UTC"),
+    ("Dublin, Edinburgh, Lisbon, London", "Europe/London"),
+    (
+        "Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna",
+        "Europe/Berlin",
+    ),
+    ("Brussels, Copenhagen, Madrid, Paris", "Europe/Paris"),
+    (
+        "Belgrade, Bratislava, Budapest, Ljubljana, Prague",
+        "Europe/Budapest",
+    ),
+    ("Sarajevo, Skopje, Warsaw, Zagreb", "Europe/Warsaw"),
+    ("Chisinau", "Europe/Chisinau"),
+    (
+        "Helsinki, Kyiv, Riga, Sofia, Tallinn, Vilnius",
+        "Europe/Kiev",
+    ),
+    ("Athens, Bucharest", "Europe/Bucharest"),
+    ("Moscow, St. Petersburg", "Europe/Moscow"),
+    ("Eastern Time (US & Canada)", "America/New_York"),
+    ("Central Time (US & Canada)", "America/Chicago"),
+    ("Mountain Time (US & Canada)", "America/Denver"),
+    ("Pacific Time (US & Canada)", "America/Los_Angeles"),
+    ("Chennai, Kolkata, Mumbai, New Delhi", "Asia/Kolkata"),
+    ("Beijing, Chongqing, Hong Kong, Urumqi", "Asia/Shanghai"),
+    ("Osaka, Sapporo, Tokyo", "Asia/Tokyo"),
+    ("Canberra, Melbourne, Sydney", "Australia/Sydney"),
+];
+
 /// An IANA zone from a TZID: as is, a Windows name, or the tail of Mozilla-style ids
 /// ("/mozilla.org/20050126_1/Europe/Zurich").
 pub(crate) fn zone(tzid: &str) -> Option<chrono_tz::Tz> {
@@ -68,12 +99,18 @@ pub(crate) fn zone(tzid: &str) -> Option<chrono_tz::Tz> {
     if let Some((_, iana)) = WINDOWS_ZONES.iter().find(|(name, _)| *name == tzid) {
         return chrono_tz::Tz::from_str(iana).ok();
     }
-    // Exchange's display names, "(UTC+01:00) Amsterdam, Berlin…", read at their standard offset.
-    // shortcut: no DST and whole hours only; map the names to IANA zones if summer times matter.
-    if let Some((offset, _)) = tzid
+    // Exchange display names, "(UTC+01:00) Amsterdam, Berlin…": a known label keeps summer time.
+    if let Some((offset, label)) = tzid
         .strip_prefix("(UTC")
         .and_then(|rest| rest.split_once(')'))
     {
+        if let Some((_, iana)) = EXCHANGE_LABELS
+            .iter()
+            .find(|(known, _)| *known == label.trim())
+        {
+            return chrono_tz::Tz::from_str(iana).ok();
+        }
+        // shortcut: unknown labels use their standard offset: no DST, whole hours only.
         let hours: i32 = match offset.split_once(':') {
             Some((hours, "00")) => hours.parse().ok()?,
             None if offset.is_empty() => 0,
@@ -1185,19 +1222,23 @@ mod tests {
     const EXCHANGE_ZONE: &str = "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna";
 
     #[test]
-    fn exchange_display_names_read_at_their_standard_offset() {
-        assert_eq!(zone(EXCHANGE_ZONE), Some(chrono_tz::Etc::GMTMinus1));
+    fn exchange_display_names_resolve_to_their_zone() {
+        assert_eq!(zone(EXCHANGE_ZONE), Some(chrono_tz::Europe::Berlin));
         assert_eq!(
             zone("(UTC-05:00) Eastern Time (US & Canada)"),
-            Some(chrono_tz::Etc::GMTPlus5)
+            Some(chrono_tz::America::New_York)
         );
         assert_eq!(
             zone("(UTC) Dublin, Edinburgh, Lisbon, London"),
-            Some(chrono_tz::Etc::GMTPlus0)
+            Some(chrono_tz::Europe::London)
+        );
+        assert_eq!(
+            zone("(UTC+00:00) Dublin, Edinburgh, Lisbon, London"),
+            Some(chrono_tz::Europe::London)
         );
         assert_eq!(
             zone("(UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi"),
-            None
+            Some(chrono_tz::Asia::Kolkata)
         );
 
         let series = format!(
@@ -1238,6 +1279,26 @@ SUMMARY:Sync (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
         let (_, occurrence) = split_id(&moved.id);
         let removed = remove_occurrence(&series, occurrence.unwrap()).unwrap();
         assert!(!removed.contains("Sync (moved)"), "{removed}");
+    }
+
+    #[test]
+    fn exchange_display_names_keep_summer_time() {
+        let july_morning = NaiveDate::from_ymd_opt(2026, 7, 6)
+            .and_then(|day| day.and_hms_opt(9, 0, 0))
+            .unwrap();
+        assert_eq!(
+            in_zone(july_morning, EXCHANGE_ZONE).unwrap(),
+            datetime!(2026-07-06 07:00 UTC)
+        );
+    }
+
+    #[test]
+    fn unknown_exchange_labels_read_at_their_standard_offset() {
+        assert_eq!(
+            zone("(UTC+04:00) Abu Dhabi, Muscat"),
+            Some(chrono_tz::Etc::GMTMinus4)
+        );
+        assert_eq!(zone("(UTC+05:45) Kathmandu"), None);
     }
 
     #[test]
