@@ -85,6 +85,10 @@ impl OpenAiCompatible {
                 let Ok(data) = serde_json::from_str::<Value>(&event.data) else {
                     continue;
                 };
+                // A failure after the stream started comes as a chunk with a top-level error.
+                if let Some(message) = data["error"]["message"].as_str() {
+                    return Err(AiError::Api(message.to_owned()));
+                }
                 let choice = &data["choices"][0];
                 if let Some(piece) = choice["delta"]["content"].as_str() {
                     text.push_str(piece);

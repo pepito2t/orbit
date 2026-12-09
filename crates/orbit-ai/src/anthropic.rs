@@ -135,7 +135,7 @@ impl Anthropic {
                             match data["delta"]["stop_reason"].as_str().unwrap_or_default() {
                                 "end_turn" | "stop_sequence" => Stop::EndTurn,
                                 "tool_use" => Stop::ToolUse,
-                                "max_tokens" => Stop::MaxTokens,
+                                "max_tokens" | "model_context_window_exceeded" => Stop::MaxTokens,
                                 "refusal" => Stop::Refusal,
                                 other => Stop::Other(other.to_owned()),
                             },

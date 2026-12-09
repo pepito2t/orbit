@@ -357,6 +357,55 @@ async fn openai_compatible_streams_tool_arguments_and_reports_broken_ones() {
 }
 
 #[tokio::test]
+async fn a_provider_error_mid_stream_is_an_error_not_an_empty_answer() {
+    let failed = json!({ "error": { "code": 502, "message": "Provider disconnected unexpectedly" },
+        "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] });
+    let script = Script::default();
+    *script.turns.lock().unwrap() = vec![format!("data: {failed}\n\ndata: [DONE]\n\n")];
+    let base = serve(script, "/v1/chat/completions").await;
+    let provider =
+        Provider::OpenAi(OpenAiCompatible::new(&format!("{base}/v1"), None, "llama").unwrap());
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Bonjour");
+    let result = run_agent(
+        &provider,
+        &Host::new(true),
+        "system",
+        &mut history,
+        &Notify::new(),
+    )
+    .await;
+    assert!(
+        matches!(&result, Err(orbit_ai::AiError::Api(message)) if message == "Provider disconnected unexpectedly"),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_reply_cut_by_the_context_window_says_so() {
+    let script = Script::default();
+    let full = anthropic_turn(None, "Here is the start", &[]);
+    *script.turns.lock().unwrap() =
+        vec![full.replace("\"end_turn\"", "\"model_context_window_exceeded\"")];
+    let provider = anthropic(&script).await;
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Summarize everything");
+    let outcome = run_agent(
+        &provider,
+        &Host::new(true),
+        "system",
+        &mut history,
+        &Notify::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        outcome,
+        Outcome::Stopped("Reply cut off (length limit).".into())
+    );
+}
+
+#[tokio::test]
 async fn a_stream_cut_before_its_end_runs_nothing() {
     let script = Script::default();
     let whole = anthropic_turn(None, "", &[("t1", "create_task", json!({ "title": "x" }))]);
