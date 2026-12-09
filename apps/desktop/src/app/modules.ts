@@ -102,35 +102,33 @@ export const MODULES: ModuleMeta[] = [
       return t("No tasks yet.");
     },
   },
+  {
+    id: "forges",
+    get label() {
+      return t("Forges");
+    },
+    icon: GitPullRequest,
+    goKeys: "g f",
+    kind: null,
+    creates: null,
+    get emptyHint() {
+      return t("Nothing waiting for you.");
+    },
+  },
+  {
+    id: "agents",
+    get label() {
+      return t("Agents");
+    },
+    icon: Bot,
+    goKeys: "g a",
+    kind: "agent_chat",
+    creates: null,
+    get emptyHint() {
+      return t("Write what you want to do.");
+    },
+  },
 ];
-
-MODULES.push({
-  id: "forges",
-  get label() {
-    return t("Forges");
-  },
-  icon: GitPullRequest,
-  goKeys: "g f",
-  kind: null,
-  creates: null,
-  get emptyHint() {
-    return t("Nothing waiting for you.");
-  },
-});
-
-MODULES.push({
-  id: "agents",
-  get label() {
-    return t("Agents");
-  },
-  icon: Bot,
-  goKeys: "g a",
-  kind: "agent_chat",
-  creates: null,
-  get emptyHint() {
-    return t("Write what you want to do.");
-  },
-});
 
 export function moduleMeta(id: ModuleId): ModuleMeta {
   return MODULES.find((module) => module.id === id) ?? (MODULES[0] as ModuleMeta);
