@@ -600,6 +600,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         <Show when={items().length > 0}>
           <KeyHints
             hints={[
+              { keys: ["enter"], label: t("open") },
               { keys: ["e"], label: t("archive") },
               { keys: ["s"], label: t("star") },
               { keys: ["#"], label: t("trash") },

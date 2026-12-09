@@ -172,6 +172,7 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Inbox zero. Nothing to process.": "Boîte vide. Rien à traiter.",
   "Nothing here.": "Rien ici.",
   archive: "archiver",
+  open: "ouvrir",
   star: "étoile",
   trash: "corbeille",
   move: "reclasser",
