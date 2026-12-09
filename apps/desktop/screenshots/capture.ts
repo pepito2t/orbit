@@ -432,6 +432,22 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "telegram-code",
+    route: { type: "module", module: "home" },
+    storage: { "orbit.demo.telegram": "signed-out" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Telegram/ }).click();
+      await page.getByLabel("Your phone number").fill("+41 79 555 01 01");
+      await page.getByRole("button", { name: "Send code" }).click();
+      await visible(page.getByLabel(/code Telegram just sent/));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "telegram-password",
     route: { type: "module", module: "home" },
     storage: { "orbit.demo.telegram": "signed-out" },

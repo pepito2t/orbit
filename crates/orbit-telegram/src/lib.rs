@@ -73,6 +73,17 @@ pub struct Incoming {
     pub message: Message,
 }
 
+/// What the live connection reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TelegramEvent {
+    Message(Incoming),
+    /// A chat read elsewhere (on the phone): what is still unread in it.
+    Read {
+        chat: i64,
+        unread: u32,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "TelegramSignInStep")]
@@ -132,7 +143,7 @@ pub trait TelegramApi: Send + Sync {
         text: &'a str,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     fn mark_read(&self, chat: i64) -> BoxFuture<'_, Result<(), TelegramError>>;
-    /// Waits for the next new message, received or sent from another device.
-    fn next_message(&self) -> BoxFuture<'_, Result<Incoming, TelegramError>>;
+    /// Waits for the next new message (received or sent from another device) or read chat.
+    fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>>;
     fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>>;
 }

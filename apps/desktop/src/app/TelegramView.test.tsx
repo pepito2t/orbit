@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TelegramChat, TelegramMessage } from "../bindings";
 import { TelegramView } from "./TelegramView";
-import { setTelegramChat, telegramBadge } from "./telegram";
+import { bumpTelegram, setTelegramChat, telegramBadge } from "./telegram";
 
 afterEach(() => {
   clearMocks();
@@ -42,13 +42,20 @@ const CHATS: TelegramChat[] = [
 
 function mockTelegram(signedIn = true) {
   const calls: [string, unknown][] = [];
+  const read = new Set<number>();
   mockIPC((command, args) => {
     calls.push([command, args]);
     switch (command) {
       case "telegram_status":
         return { available: true, signed_in: signedIn, unread: 2 };
       case "telegram_chats":
-        return CHATS;
+        // New objects each time, as from the backend.
+        return structuredClone(CHATS).map((chat) =>
+          read.has(chat.id ?? 0) ? { ...chat, unread: 0 } : chat,
+        );
+      case "telegram_mark_read":
+        read.add((args as { chat: number }).chat);
+        return null;
       case "telegram_messages":
         return [
           message(7, 1, { text: "Hi!", outgoing: true }),
@@ -90,6 +97,20 @@ describe("TelegramView", () => {
     fireEvent.input(field, { target: { value: "Yes" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes" }]));
+  });
+
+  it("loads a chat once and marks it read once, however often the list reloads", async () => {
+    const calls = mockTelegram();
+    render(() => <TelegramView paneIndex={0} focused={false} />);
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    await screen.findByText("Hi!");
+    for (let round = 0; round < 3; round += 1) {
+      bumpTelegram();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const count = (name: string) => calls.filter(([command]) => command === name).length;
+    expect(count("telegram_messages")).toBe(1);
+    expect(count("telegram_mark_read")).toBe(1);
   });
 
   it("offers to connect Telegram when signed out", async () => {

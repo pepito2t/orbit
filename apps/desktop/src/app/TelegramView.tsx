@@ -7,6 +7,8 @@ import {
   For,
   type JSX,
   on,
+  onCleanup,
+  onMount,
   Show,
 } from "solid-js";
 import { commands, type TelegramChat, type TelegramMessage } from "../bindings";
@@ -140,27 +142,46 @@ function Composer(props: { chat: number }): JSX.Element {
 
 function ChatPane(props: { chat: TelegramChat }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
-  const id = () => props.chat.id ?? 0;
+  // A memo: the chat list reloads with new objects, and only a new id should reload messages.
+  const id = createMemo(() => props.chat.id ?? 0);
   const [messages] = createResource(
     () => ({ chat: id(), version: telegramMessagesVersion() }),
     ({ chat }) => commands.telegramMessages(chat),
   );
   const group = () => id() < 0;
+  // Read only while the user can see it: Telegram tells the sender.
+  const [windowFocused, setWindowFocused] = createSignal(document.hasFocus());
+  onMount(() => {
+    const focus = () => setWindowFocused(true);
+    const blur = () => setWindowFocused(false);
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", blur);
+    onCleanup(() => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", blur);
+    });
+  });
 
   createEffect(
     on(
       () => ready(messages),
       (loaded) => {
-        if (!loaded) return;
-        queueMicrotask(() => {
-          if (scroller) scroller.scrollTop = scroller.scrollHeight;
-        });
-        commands
-          .telegramMarkRead(id())
-          .catch((error: unknown) => console.warn("cannot mark the chat read", error));
+        if (loaded) {
+          queueMicrotask(() => {
+            if (scroller) scroller.scrollTop = scroller.scrollHeight;
+          });
+        }
       },
     ),
   );
+
+  createEffect(() => {
+    if (props.chat.unread > 0 && windowFocused()) {
+      commands
+        .telegramMarkRead(id())
+        .catch((error: unknown) => console.warn("cannot mark the chat read", error));
+    }
+  });
 
   return (
     <section aria-label={props.chat.name} class="flex min-w-0 flex-1 flex-col">

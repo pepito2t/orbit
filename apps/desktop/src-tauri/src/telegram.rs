@@ -9,7 +9,9 @@ use std::time::Duration;
 use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
-use orbit_telegram::{Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError};
+use orbit_telegram::{
+    Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError, TelegramEvent,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -217,7 +219,7 @@ fn listen(app: &AppHandle, generation: u64) {
         while current() {
             let next = match state.chats().await {
                 Ok(_) => match state.signed_in_client() {
-                    Ok(client) => client.next_message().await,
+                    Ok(client) => client.next_event().await,
                     Err(error) => Err(error),
                 },
                 Err(error) => Err(error),
@@ -226,7 +228,14 @@ fn listen(app: &AppHandle, generation: u64) {
                 return;
             }
             match next {
-                Ok(incoming) => {
+                Ok(TelegramEvent::Read { chat, unread }) => {
+                    retry = RETRY_MIN;
+                    if let Some(inbox) = lock(&state.inbox).as_mut() {
+                        inbox.set_unread(chat, unread);
+                    }
+                    changed(&app, None);
+                }
+                Ok(TelegramEvent::Message(incoming)) => {
                     retry = RETRY_MIN;
                     let notify = state.record(&incoming);
                     changed(&app, Some(incoming.message.chat));
@@ -436,7 +445,7 @@ pub async fn telegram_mark_read(
 ) -> Result<(), CommandError> {
     let chat = chat_id(chat);
     if let Some(inbox) = lock(&state.inbox).as_mut() {
-        inbox.read(chat);
+        inbox.set_unread(chat, 0);
     }
     changed(&app, None);
     let client = state.signed_in_client().map_err(failed)?;
@@ -501,7 +510,7 @@ mod tests {
         fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
         }
-        fn next_message(&self) -> BoxFuture<'_, Result<Incoming, TelegramError>> {
+        fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>> {
             Box::pin(std::future::pending())
         }
         fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>> {

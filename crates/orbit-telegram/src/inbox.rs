@@ -44,9 +44,10 @@ impl Inbox {
         notify
     }
 
-    pub fn read(&mut self, chat: i64) {
+    /// After the chat was read, here or elsewhere: what is still unread in it.
+    pub fn set_unread(&mut self, chat: i64, unread: u32) {
         if let Some(chat) = self.chats.iter_mut().find(|entry| entry.id == chat) {
-            chat.unread = 0;
+            chat.unread = unread;
         }
     }
 
@@ -155,7 +156,7 @@ mod tests {
     fn reading_a_chat_clears_its_count() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 5, false), chat(2, 20, 2, false)]);
-        inbox.read(1);
+        inbox.set_unread(1, 0);
         assert_eq!(inbox.unread(), 2);
     }
 }

@@ -7,7 +7,7 @@ import { type ModuleId, navigate } from "./layout";
 import { notificationActions, openAgent } from "./notification-actions";
 import { dueReminders } from "./reminders";
 import { bumpNotifications, dismissToast, openBlock, showToast, updateLayout } from "./state";
-import { openTelegramChat } from "./telegram";
+import { openTelegramChat, telegramChat } from "./telegram";
 
 const CHECK_EVERY_MS = 60_000;
 const TOAST_MS = 8000;
@@ -97,8 +97,10 @@ export function useNotificationEvents(): void {
       bumpNotifications();
       const shown = event.payload.shown;
       const last = shown[shown.length - 1];
-      // The update offer has its own toast.
-      if (last && last.kind !== "system.update") toast(last);
+      // The update offer has its own toast; the Telegram chat on screen shows its messages.
+      const onScreen =
+        last?.kind === "telegram.message" && last.data.chat === String(telegramChat());
+      if (last && last.kind !== "system.update" && !onScreen) toast(last);
     }).catch((error: unknown) => {
       console.warn("cannot listen to notifications", error);
       return () => {};

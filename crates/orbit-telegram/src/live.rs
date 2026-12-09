@@ -11,13 +11,14 @@ use grammers_client::sender::UpdatesConfiguration;
 use grammers_client::update::Update;
 use grammers_client::{tl, Client, InvocationError, SenderPool, SignInError};
 use grammers_session::storages::MemorySession;
-use grammers_session::types::{PeerId, PeerInfo, PeerRef};
+use grammers_session::types::{PeerId, PeerRef, UpdateState, UpdatesState};
 use grammers_session::updates::UpdatesLike;
 use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
     session, BoxFuture, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError,
+    TelegramEvent,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -29,7 +30,7 @@ pub struct LiveTelegram {
     api_hash: String,
     login: Mutex<Option<LoginToken>>,
     password: Mutex<Option<PasswordToken>>,
-    /// Taken by the first `next_message`, once signed in.
+    /// Taken by the first `next_event`, once signed in.
     updates: Mutex<Option<mpsc::Receiver<UpdatesLike>>>,
     stream: tokio::sync::Mutex<Option<UpdateStream>>,
 }
@@ -60,11 +61,27 @@ impl LiveTelegram {
         })
     }
 
-    /// Checks a restored session and remembers who the user is: the update stream needs it.
+    /// Checks a restored session: Telegram refuses a revoked one.
     pub async fn resume(&self) -> Result<(), TelegramError> {
-        let me = self.client.get_me().await.map_err(invocation)?;
+        self.client.get_me().await.map(|_| ()).map_err(invocation)
+    }
+
+    /// Live updates start from Telegram's current state. grammers asks for it only when the
+    /// session can look up the user itself, which the in-memory session cannot.
+    async fn start_from_now(&self) -> Result<(), TelegramError> {
+        let tl::enums::updates::State::State(state) = self
+            .client
+            .invoke(&tl::functions::updates::GetState {})
+            .await
+            .map_err(invocation)?;
         self.session
-            .cache_peer(PeerInfo::from(&me))
+            .set_update_state(UpdateState::All(UpdatesState {
+                pts: state.pts,
+                qts: state.qts,
+                date: state.date,
+                seq: state.seq,
+                channels: Vec::new(),
+            }))
             .await
             .map_err(|_| TelegramError::Session)
     }
@@ -176,6 +193,23 @@ fn message(raw: &RawMessage) -> Message {
         media,
         at: raw.date().as_second(),
     }
+}
+
+/// A chat read on another device; a forum topic's count is not the chat's, so it is left out.
+fn read_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
+    let (peer, unread) = match update {
+        tl::enums::Update::ReadHistoryInbox(read) if read.top_msg_id.is_none() => {
+            (PeerId::from(&read.peer), read.still_unread_count)
+        }
+        tl::enums::Update::ReadChannelInbox(read) => {
+            (PeerId::channel(read.channel_id)?, read.still_unread_count)
+        }
+        _ => return None,
+    };
+    Some(TelegramEvent::Read {
+        chat: peer.bot_api_dialog_id_unchecked(),
+        unread: u32::try_from(unread).unwrap_or(0),
+    })
 }
 
 fn chat(dialog: &Dialog, now: i64) -> Chat {
@@ -298,14 +332,15 @@ impl TelegramApi for LiveTelegram {
         })
     }
 
-    fn next_message(&self) -> BoxFuture<'_, Result<Incoming, TelegramError>> {
+    fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>> {
         Box::pin(async move {
             let mut stream = self.stream.lock().await;
             if stream.is_none() {
+                self.start_from_now().await?;
                 let updates = lock(&self.updates).take().ok_or(TelegramError::NoSignIn)?;
                 let started = self
                     .client
-                    .stream_updates(updates, UpdatesConfiguration { catch_up: false })
+                    .stream_updates(updates, UpdatesConfiguration { catch_up: true })
                     .await
                     .map_err(|_| TelegramError::Unreachable)?;
                 *stream = Some(started);
@@ -314,17 +349,103 @@ impl TelegramApi for LiveTelegram {
                 return Err(TelegramError::NoSignIn);
             };
             loop {
-                if let Update::NewMessage(raw) = stream.next().await.map_err(invocation)? {
-                    return Ok(Incoming {
-                        chat_name: raw.peer().map(peer_name).unwrap_or_default(),
-                        message: message(&raw),
-                    });
+                match stream.next().await.map_err(invocation)? {
+                    Update::NewMessage(raw) => {
+                        return Ok(TelegramEvent::Message(Incoming {
+                            chat_name: raw.peer().map(peer_name).unwrap_or_default(),
+                            message: message(&raw),
+                        }))
+                    }
+                    Update::Raw(raw) => {
+                        if let Some(read) = read_event(&raw.raw) {
+                            return Ok(read);
+                        }
+                    }
+                    _ => {}
                 }
             }
         })
     }
 
     fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>> {
-        Box::pin(async move { self.client.sign_out().await.map(|_| ()).map_err(invocation) })
+        Box::pin(async move {
+            let signed_out = self.client.sign_out().await.map(|_| ()).map_err(invocation);
+            // Ends the connection now, not when the last holder lets go of it.
+            self.client.disconnect();
+            signed_out
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use grammers_client::sender::RpcError;
+
+    use super::*;
+
+    fn rpc(code: i32, message: &str) -> InvocationError {
+        InvocationError::Rpc(RpcError::from(tl::types::RpcError {
+            error_code: code,
+            error_message: message.into(),
+        }))
+    }
+
+    #[test]
+    fn telegram_errors_become_sentences_without_the_users_input() {
+        assert!(matches!(
+            invocation(rpc(401, "AUTH_KEY_UNREGISTERED")),
+            TelegramError::SignedOut
+        ));
+        assert!(matches!(
+            invocation(rpc(420, "FLOOD_WAIT_150")),
+            TelegramError::Flood { minutes: 3 }
+        ));
+        assert!(matches!(
+            invocation(rpc(400, "PHONE_NUMBER_INVALID")),
+            TelegramError::BadPhone
+        ));
+        assert!(matches!(
+            invocation(rpc(400, "PHONE_CODE_EXPIRED")),
+            TelegramError::CodeExpired
+        ));
+        assert!(matches!(
+            invocation(rpc(400, "PHONE_CODE_INVALID")),
+            TelegramError::BadCode
+        ));
+    }
+
+    #[test]
+    fn a_chat_read_on_the_phone_reports_what_is_still_unread() {
+        let channel = tl::enums::Update::ReadChannelInbox(tl::types::UpdateReadChannelInbox {
+            folder_id: None,
+            channel_id: 1234,
+            max_id: 90,
+            still_unread_count: 2,
+            pts: 1,
+        });
+        assert_eq!(
+            read_event(&channel),
+            Some(TelegramEvent::Read {
+                chat: -1_000_000_001_234,
+                unread: 2
+            })
+        );
+
+        let user = tl::enums::Update::ReadHistoryInbox(tl::types::UpdateReadHistoryInbox {
+            folder_id: None,
+            peer: tl::enums::Peer::User(tl::types::PeerUser { user_id: 42 }),
+            top_msg_id: None,
+            max_id: 10,
+            still_unread_count: 0,
+            pts: 1,
+            pts_count: 1,
+        });
+        assert_eq!(
+            read_event(&user),
+            Some(TelegramEvent::Read {
+                chat: 42,
+                unread: 0
+            })
+        );
     }
 }
