@@ -1278,7 +1278,10 @@ pub async fn forge_review_submit(
     Ok(SubmittedView {
         sent: u32::try_from(submitted.sent).unwrap_or(u32::MAX),
         summary_sent: submitted.summary_sent,
-        error: submitted.error.as_ref().map(describe),
+        error: submitted
+            .error
+            .as_ref()
+            .map(|error| explain(client.signed_in, error)),
     })
 }
 
