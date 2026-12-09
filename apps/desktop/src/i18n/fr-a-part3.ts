@@ -29,9 +29,10 @@ export const PART3: Readonly<Record<string, string>> = {
   "Create a project": "Créer un projet",
   "New project": "Nouveau projet",
   Create: "Créer",
-  "Enable Google Calendar": "Active Google Agenda",
-  'Open "Google Calendar API" and click Enable. Mail doesn\'t need it: it goes through IMAP.':
-    "Ouvre « Google Calendar API » et clique Activer. Le mail n'en a pas besoin : il passe par IMAP.",
+  "Enable Calendar and Drive": "Active Agenda et Drive",
+  'Open "Google Calendar API", then "Google Drive API", and click Enable on each. Mail doesn\'t need it: it goes through IMAP.':
+    "Ouvre « Google Calendar API », puis « Google Drive API », et clique Activer sur chacune. Le mail n'en a pas besoin : il passe par IMAP.",
+  "Google Drive API": "Google Drive API",
   "Google Calendar API": "Google Calendar API",
   "APIs & Services": "API et services",
   Enable: "Activer",
@@ -42,8 +43,8 @@ export const PART3: Readonly<Record<string, string>> = {
   Overview: "Présentation",
   "Get started": "Commencer",
   "Add the permissions": "Ajoute les autorisations",
-  "Data Access › Add or remove scopes: paste these two addresses, one for mail, one for calendar.":
-    "Accès aux données › Ajouter des champs d'application : colle ces deux adresses, une pour le mail, une pour l'agenda.",
+  "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (read only).":
+    "Accès aux données › Ajouter des champs d'application : colle ces adresses, pour le mail, l'agenda et Drive (lecture seule).",
   "Data Access": "Accès aux données",
   Scopes: "Champs d'application",
   "Add or remove scopes": "Ajouter",

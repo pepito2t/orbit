@@ -28,6 +28,7 @@ import { AI_PRESETS, lookOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
+import { DriveAccounts } from "./DriveAccounts";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { MailAccounts } from "./MailAccounts";
@@ -196,11 +197,10 @@ export const APPS: AppEntry[] = [
   {
     id: "drive",
     name: "Google Drive",
-    tagline: "Files as blocks",
+    tagline: "Recent files, search and previews",
     color: "#0f9d58",
     icon: siGoogledrive,
     category: "Notes and files",
-    soon: true,
   },
   {
     id: "figma",
@@ -241,6 +241,8 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <MailAccounts />;
     case "calendar":
       return <CalendarAccounts />;
+    case "drive":
+      return <DriveAccounts />;
     case "github":
       return <ForgeAccounts only="github" />;
     case "gitlab":
@@ -268,9 +270,10 @@ function AppPanel(props: { id: string }): JSX.Element {
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
-    const [mail, calendars, forges, providers, vaults, webApps] = await Promise.all([
+    const [mail, calendars, drives, forges, providers, vaults, webApps] = await Promise.all([
       commands.mailAccounts(),
       commands.calendarAccounts(),
+      commands.driveAccounts(),
       commands.forgeAccounts(),
       commands.aiProviders(),
       commands.listVaults(),
@@ -279,6 +282,7 @@ export function AppsSettings(): JSX.Element {
     return {
       mail: mail.length,
       calendar: calendars.filter((account) => account.enabled).length,
+      drive: drives.filter((account) => account.enabled).length,
       github: forges.filter((account) => account.kind === "github").length,
       gitlab: forges.filter((account) => account.kind === "gitlab").length,
       ...Object.fromEntries(

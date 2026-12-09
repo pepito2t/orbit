@@ -22,7 +22,8 @@ export interface Guide {
   steps: GuideStep[];
 }
 
-const GOOGLE_SCOPES = "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar";
+const GOOGLE_SCOPES =
+  "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive.readonly";
 
 const ICLOUD_STEP: GuideStep = {
   title: "iCloud: an app-specific password",
@@ -100,8 +101,8 @@ export const GUIDES: Record<string, Guide> = {
         ],
       },
       {
-        title: "Enable Google Calendar",
-        body: 'Open "Google Calendar API" and click Enable. Mail doesn\'t need it: it goes through IMAP.',
+        title: "Enable Calendar and Drive",
+        body: 'Open "Google Calendar API", then "Google Drive API", and click Enable on each. Mail doesn\'t need it: it goes through IMAP.',
         scene: {
           kind: "browser",
           url: "console.cloud.google.com/apis",
@@ -112,6 +113,10 @@ export const GUIDES: Record<string, Guide> = {
           {
             label: "Google Calendar API",
             url: "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com",
+          },
+          {
+            label: "Google Drive API",
+            url: "https://console.cloud.google.com/apis/library/drive.googleapis.com",
           },
         ],
       },
@@ -131,7 +136,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Add the permissions",
-        body: "Data Access › Add or remove scopes: paste these two addresses, one for mail, one for calendar.",
+        body: "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (read only).",
         scene: {
           kind: "browser",
           url: "console.cloud.google.com/auth/scopes",
@@ -238,6 +243,27 @@ export const GUIDES: Record<string, Guide> = {
         title: "You're connected",
         body: "Your calendars appear in a few seconds. g c to see them.",
         scene: { kind: "done", label: "Calendar" },
+      },
+    ],
+  },
+  drive: {
+    title: "Read your Google Drive",
+    minutes: 1,
+    steps: [
+      {
+        title: "Turn Drive on",
+        body: '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive in read only. Each account has its own switch.',
+        scene: {
+          kind: "browser",
+          url: "accounts.google.com",
+          crumbs: ["Choose an account", "Orbit"],
+          button: "Allow",
+        },
+      },
+      {
+        title: "Your files are here",
+        body: "g v opens Drive: recent and starred files, search, previews. ⌘K finds Drive files too, and @ hands one to the agent.",
+        scene: { kind: "done", label: "Drive" },
       },
     ],
   },

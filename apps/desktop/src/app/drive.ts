@@ -1,0 +1,97 @@
+import File from "lucide-solid/icons/file";
+import FileImage from "lucide-solid/icons/file-image";
+import FileSpreadsheet from "lucide-solid/icons/file-spreadsheet";
+import FileText from "lucide-solid/icons/file-text";
+import FileType from "lucide-solid/icons/file-type";
+import Folder from "lucide-solid/icons/folder";
+import Presentation from "lucide-solid/icons/presentation";
+import { createEffect, createSignal, type JSX, on, onCleanup } from "solid-js";
+import type { DriveFileView } from "../bindings";
+
+export type DriveKind = "doc" | "sheet" | "slides" | "pdf" | "image" | "folder" | "other";
+
+const GOOGLE = "application/vnd.google-apps.";
+
+export function driveKind(mimeType: string): DriveKind {
+  if (mimeType === `${GOOGLE}folder`) return "folder";
+  if (mimeType === `${GOOGLE}spreadsheet` || mimeType === "text/csv") return "sheet";
+  if (mimeType === `${GOOGLE}document` || mimeType.startsWith("text/")) return "doc";
+  if (mimeType === `${GOOGLE}presentation`) return "slides";
+  if (mimeType === "application/pdf") return "pdf";
+  if (mimeType.startsWith("image/")) return "image";
+  return "other";
+}
+
+type Icon = (props: { size?: number; class?: string }) => JSX.Element;
+
+export const DRIVE_KINDS: Record<DriveKind, { icon: Icon; color: string; label: string }> = {
+  doc: { icon: FileText, color: "text-kind-doc", label: "Document" },
+  sheet: { icon: FileSpreadsheet, color: "text-kind-task", label: "Spreadsheet" },
+  slides: { icon: Presentation, color: "text-kind-mail", label: "Presentation" },
+  pdf: { icon: FileType, color: "text-danger", label: "PDF" },
+  image: { icon: FileImage, color: "text-kind-person", label: "Image" },
+  folder: { icon: Folder, color: "text-muted", label: "Folder" },
+  other: { icon: File, color: "text-kind-file", label: "File" },
+};
+
+/** A file is the same file only in the same account: two accounts can see one document. */
+export const driveKey = (file: Pick<DriveFileView, "account_id" | "id">): string =>
+  `${file.account_id}:${file.id}`;
+
+/** How the agent composer names a Drive file in a message's context. */
+export const driveReference = (file: Pick<DriveFileView, "account_id" | "id">): string =>
+  `drive:${driveKey(file)}`;
+
+/** Rows of a CSV text (RFC 4180: quoted fields hold commas, quotes and line breaks). */
+export function parseCsv(text: string, maxRows = Number.POSITIVE_INFINITY): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let at = 0; at < text.length && rows.length < maxRows; at++) {
+    const char = text[at];
+    if (quoted) {
+      if (char === '"' && text[at + 1] === '"') {
+        field += '"';
+        at++;
+      } else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[at + 1] === "\n") at++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += char;
+  }
+  if ((field !== "" || row.length > 0) && rows.length < maxRows) rows.push([...row, field]);
+  return rows;
+}
+
+/** `source`, once it has stopped changing for `ms`: Drive is asked as the user pauses, not per key. */
+export function createDebounced<T>(source: () => T, ms: number): () => T {
+  const [value, setValue] = createSignal(source());
+  createEffect(
+    on(
+      source,
+      (next) => {
+        const timer = setTimeout(() => setValue(() => next), ms);
+        onCleanup(() => clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
+  return value;
+}
+
+/** A Drive search asked from elsewhere (⌘K): the Drive view shows it and selects the file. */
+export interface DriveRequest {
+  query: string;
+  key: string | null;
+}
+
+export const [driveRequest, setDriveRequest] = createSignal<DriveRequest | null>(null);

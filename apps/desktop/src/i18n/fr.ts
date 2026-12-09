@@ -4,6 +4,7 @@ import { FR_B } from "./fr-b";
 import { FR_CALENDAR } from "./fr-calendar";
 import { FR_CODE } from "./fr-code";
 import { FR_CONNECTIONS } from "./fr-connections";
+import { FR_DRIVE } from "./fr-drive";
 import { FR_FORGE_ACTIONS } from "./fr-forge-actions";
 import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
 import { FR_MAIL } from "./fr-mail";
@@ -20,6 +21,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_RUST,
   ...FR_AI_AGENTS,
   ...FR_CALENDAR,
+  ...FR_DRIVE,
   ...FR_REVIEW,
   ...FR_FORGE_ACTIONS,
   ...FR_WEB_APPS,

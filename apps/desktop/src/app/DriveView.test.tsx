@@ -1,0 +1,177 @@
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
+import type { DriveAccountView, DriveFileView } from "../bindings";
+import { DriveView } from "./DriveView";
+
+afterEach(() => {
+  clearMocks();
+  localStorage.clear();
+});
+
+const account = (id: string, email: string, enabled = true): DriveAccountView => ({
+  account_id: id,
+  name: email.split("@")[0] ?? email,
+  email,
+  avatar: null,
+  enabled,
+});
+
+const file = (
+  accountId: string,
+  id: string,
+  name: string,
+  mimeType: string,
+  extra: Partial<DriveFileView> = {},
+): DriveFileView => ({
+  account_id: accountId,
+  id,
+  name,
+  mime_type: mimeType,
+  modified_at: new Date().toISOString(),
+  owner: "Thomas",
+  web_link: `https://drive.google.com/${id}`,
+  size: null,
+  starred: false,
+  ...extra,
+});
+
+const DOC = "application/vnd.google-apps.document";
+const SHEET = "application/vnd.google-apps.spreadsheet";
+const FOLDER = "application/vnd.google-apps.folder";
+
+interface Asked {
+  account: string | null;
+  section: string;
+  query: string | null;
+}
+
+function mockDrive() {
+  const asked: Asked[] = [];
+  const opened: string[] = [];
+  mockIPC((command, args) => {
+    if (command === "drive_accounts")
+      return [
+        account("work", "work@gmail.com"),
+        account("home", "home@gmail.com"),
+        account("mail", "mail@gmail.com", false),
+      ];
+    if (command === "drive_files") {
+      const request = args as unknown as Asked;
+      asked.push(request);
+      if (request.section === "folder")
+        return { files: [file("work", "inner", "Inside", DOC)], problems: [] };
+      if (request.section === "search")
+        return { files: [file("home", "found", "Found it", DOC)], problems: [] };
+      const work = [
+        file("work", "doc1", "Roadmap", DOC),
+        file("work", "sheet1", "Budget", SHEET),
+        file("work", "dir", "Projects", FOLDER),
+      ];
+      const home = [file("home", "h1", "Holidays", DOC)];
+      if (request.account === "home") return { files: home, problems: [] };
+      return {
+        files: request.account === "work" ? work : [...work, ...home],
+        problems: request.account
+          ? []
+          : [
+              {
+                account_id: "old",
+                email: "old@gmail.com",
+                message: "Google sign-in expired: reconnect Drive.",
+              },
+            ],
+      };
+    }
+    if (command === "drive_preview") {
+      const { fileId } = args as { fileId: string };
+      if (fileId === "sheet1")
+        return { text: 'Item,Cost\n"Desk, oak",300\n', truncated: false, thumbnail: null };
+      return { text: "Ship Drive this week.", truncated: false, thumbnail: null };
+    }
+    if (command === "google_client_settings")
+      return { client_id: "", has_secret: false, builtin: true };
+    if (command === "open_external") opened.push((args as { url: string }).url);
+    return null;
+  });
+  return { asked, opened };
+}
+
+describe("DriveView", () => {
+  it("merges every Drive account, marks rows with their account and keeps the others when one fails", async () => {
+    mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Holidays"));
+    expect(list.textContent).toContain("Roadmap");
+    // In "All accounts", each row carries its account's avatar, the address on hover.
+    expect(within(list).getAllByTitle("home@gmail.com").length).toBe(1);
+    const notice = screen.getByRole("alert");
+    expect(notice.textContent).toContain("old@gmail.com");
+    expect(within(notice).getByRole("button", { name: "Reconnect" })).toBeTruthy();
+    // The account without Drive is not offered in the switcher.
+    expect(screen.queryByRole("button", { name: "mail@gmail.com" })).toBeNull();
+  });
+
+  it("previews a doc as text and a sheet as a table, and opens in Drive with o", async () => {
+    const { opened } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    expect(await screen.findByText("Ship Drive this week.")).toBeTruthy();
+
+    fireEvent.keyDown(list, { key: "j" });
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Item" })).toBeTruthy();
+    expect(within(table).getByRole("cell", { name: "Desk, oak" })).toBeTruthy();
+
+    fireEvent.keyDown(list, { key: "o" });
+    await waitFor(() => expect(opened).toEqual(["https://drive.google.com/sheet1"]));
+  });
+
+  it("opens a folder with Enter, shows the path and goes back with Backspace", async () => {
+    const { asked } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Projects"));
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "j" });
+    fireEvent.keyDown(list, { key: "Enter" });
+    await waitFor(() => expect(list.textContent).toContain("Inside"));
+    expect(asked.at(-1)).toMatchObject({ account: "work", section: "folder", query: "dir" });
+    const path = screen.getByRole("navigation", { name: "Folder path" });
+    expect(path.textContent).toContain("Projects");
+
+    fireEvent.keyDown(list, { key: "Backspace" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    expect(screen.queryByRole("navigation", { name: "Folder path" })).toBeNull();
+  });
+
+  it("searches from / and switches account with ]", async () => {
+    const { asked } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+
+    fireEvent.keyDown(list, { key: "/" });
+    const field = screen.getByRole("searchbox", { name: "Search Drive" });
+    expect(document.activeElement).toBe(field);
+    fireEvent.input(field, { target: { value: "found" } });
+    await waitFor(() => expect(list.textContent).toContain("Found it"));
+    expect(asked.at(-1)).toMatchObject({ account: null, section: "search", query: "found" });
+
+    fireEvent.keyDown(field, { key: "Escape" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    fireEvent.keyDown(list, { key: "]" });
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ account: "work", section: "recent" }));
+    await waitFor(() => expect(list.textContent).not.toContain("Holidays"));
+  });
+
+  it("invites to turn Drive on when no account has it", async () => {
+    mockIPC((command) =>
+      command === "drive_accounts" ? [account("mail", "mail@gmail.com", false)] : null,
+    );
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    expect(await screen.findByRole("button", { name: "Turn on Drive in Apps" })).toBeTruthy();
+  });
+});

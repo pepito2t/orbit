@@ -4,6 +4,7 @@ export const MODULE_IDS = [
   "mail",
   "calendar",
   "docs",
+  "drive",
   "tasks",
   "forges",
   "agents",

@@ -209,6 +209,8 @@ export function GoogleButton(props: {
   small?: boolean;
   /** Reconnecting this address: Google preselects it. */
   email?: string;
+  /** This account's id: signs it in again with Drive added. */
+  driveFor?: string;
 }): JSX.Element {
   const [waiting, setWaiting] = createSignal(false);
   const [client] = createResource(dataVersion, () => commands.googleClientSettings());
@@ -221,9 +223,10 @@ export function GoogleButton(props: {
     setWaiting(true);
     props.onError(null);
     try {
-      await commands.connectGoogle(props.email ?? null);
+      if (props.driveFor) await commands.turnOnDrive(props.driveFor);
+      else await commands.connectGoogle(props.email ?? null);
       notifyDataChanged();
-      showSuccess(t("Account connected"));
+      showSuccess(props.driveFor ? t("Drive turned on") : t("Account connected"));
     } catch (failure) {
       console.error("connect_google failed", failure);
       props.onError(errorMessage(failure, t("Google sign-in failed.")));
