@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orbit_ai::{run_call, Outcome, ToolCall, ToolHost, MAX_ITERATIONS};
-use orbit_code::tools::{self, ToolInfo, ToolReply, ToolRequest};
+use orbit_code::tools::{self, ToolReply, ToolRequest};
 use orbit_code::{Agent, CodeError, Event, Item, Launch, Mode};
 use orbit_core::Uuid;
 use orbit_store::Store;
@@ -162,17 +162,8 @@ fn failed(error: CodeError) -> String {
 async fn answer<R: Runtime>(tools: &AppTools<R>, request: ToolRequest, reply: &mut Reply) -> bool {
     match request {
         ToolRequest::List(sender) => {
-            let listed = tools
-                .specs()
-                .into_iter()
-                .map(|spec| ToolInfo {
-                    name: spec.name,
-                    description: spec.description,
-                    schema: spec.schema,
-                })
-                .collect();
             // The relay gave up waiting: nobody is left to tell.
-            let _ = sender.send(listed);
+            let _ = sender.send(tools.specs());
             false
         }
         ToolRequest::Call {

@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
+use orbit_ai::ToolSpec;
+
 use crate::approval::ANSWER_TIMEOUT;
 use crate::channel::{exchange, Endpoint, Helper};
 use crate::CodeError;
@@ -37,14 +39,6 @@ pub fn short_name(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ToolInfo {
-    pub name: String,
-    pub description: String,
-    /// JSON Schema of the input object.
-    pub schema: Value,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolReply {
     pub text: String,
@@ -54,7 +48,7 @@ pub struct ToolReply {
 /// What the app is asked; a dropped reply sender means "unavailable".
 #[derive(Debug)]
 pub enum ToolRequest {
-    List(oneshot::Sender<Vec<ToolInfo>>),
+    List(oneshot::Sender<Vec<ToolSpec>>),
     Call {
         name: String,
         input: Value,
@@ -158,14 +152,14 @@ async fn answer(line: &str, token: &str, requests: &mpsc::UnboundedSender<ToolRe
 }
 
 /// The MCP side: the app's tools, none when it can't be reached.
-pub async fn list(address: &str, token: &str) -> Vec<ToolInfo> {
+pub async fn list(address: &str, token: &str) -> Vec<ToolSpec> {
     let question = Question {
         token: token.to_owned(),
         call: None,
     };
     #[derive(Deserialize)]
     struct Listed {
-        tools: Vec<ToolInfo>,
+        tools: Vec<ToolSpec>,
     }
     match ask(address, &question).await {
         Some(reply) => serde_json::from_str::<Listed>(&reply)

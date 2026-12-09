@@ -585,7 +585,8 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
 
 #[tokio::test]
 async fn the_assistant_tools_are_the_apps_and_need_the_token() {
-    use orbit_code::tools::{self, ToolInfo, ToolReply, ToolRequest};
+    use orbit_ai::ToolSpec;
+    use orbit_code::tools::{self, ToolReply, ToolRequest};
 
     let dir = temp();
     let (sender, mut receiver) = mpsc::unbounded_channel();
@@ -612,7 +613,7 @@ async fn the_assistant_tools_are_the_apps_and_need_the_token() {
         while let Some(request) = receiver.recv().await {
             match request {
                 ToolRequest::List(reply) => {
-                    let _ = reply.send(vec![ToolInfo {
+                    let _ = reply.send(vec![ToolSpec {
                         name: "create_task".into(),
                         description: "Create a task.".into(),
                         schema: json!({ "type": "object", "properties": { "title": { "type": "string" } } }),
