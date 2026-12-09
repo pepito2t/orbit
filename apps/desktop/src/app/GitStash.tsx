@@ -1,7 +1,6 @@
 import { createResource, For, type JSX } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { KeyHints } from "../ui/KeyHints";
 import { DiffFiles } from "./GitHistory";
 import { gitVersion, showActions, stashActions } from "./git";
 
@@ -56,7 +55,6 @@ export function GitStash(props: {
       <div class="min-h-0 flex-1 overflow-auto">
         <DiffFiles files={files} label={t("Stash")} />
       </div>
-      <KeyHints hints={[{ keys: ["a"], label: t("actions") }]} />
     </section>
   );
 }

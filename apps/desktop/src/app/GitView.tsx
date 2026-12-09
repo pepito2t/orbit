@@ -36,21 +36,6 @@ import {
 import { PullReview } from "./PullReview";
 import { focusPaneIfIdle, setSidebarOpen, showToast, sidebarOpen } from "./state";
 
-/** Keys of the Git client in Forges; listed in the help screen. */
-export const GIT_KEYS = [
-  { keys: ["[", "]"], title: "Previous / next repo" },
-  { keys: ["1", "2"], title: "Changes / History" },
-  { keys: ["b"], title: "Branches, tags and stashes (Enter: what to do)" },
-  { keys: ["a"], title: "What to do with the selection" },
-  { keys: ["space"], title: "Stage / unstage the file" },
-  { keys: ["d"], title: "Discard the file's changes" },
-  { keys: ["enter"], title: "Enter the diff (j/k to move, v selects, s stages, u unstages)" },
-  { keys: ["c"], title: "Write the commit message (⌘↵ commits)" },
-  { keys: ["m"], title: "Mark a commit, then pick another to compare" },
-  { keys: ["mod+f"], title: "Search commits" },
-  { keys: ["f", "p", "shift+p"], title: "Fetch / Pull / Push" },
-];
-
 const OPERATION: Record<string, string> = {
   merge: "Merge in progress",
   rebase: "Rebase in progress",

@@ -1,7 +1,9 @@
 import { ContextMenu } from "@kobalte/core/context-menu";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import SquarePen from "lucide-solid/icons/square-pen";
 import Star from "lucide-solid/icons/star";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createMemo,
@@ -23,7 +25,6 @@ import { formatBinding, isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { iconButton, menuContent, menuItem } from "../ui/inputs";
-import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { Shortcut } from "../ui/Shortcut";
@@ -56,94 +57,6 @@ import {
   sidebarOpen,
 } from "./state";
 import { relativeTime, timeGroup } from "./time-groups";
-
-/** Keys of the mail list; listed in the help screen. */
-export const MAIL_KEYS = [
-  {
-    keys: ["1", "2", "3"],
-    get title() {
-      return t("Important / Other / Archived, every account");
-    },
-  },
-  {
-    keys: ["b"],
-    get title() {
-      return t("Mailboxes and folders (← / → fold)");
-    },
-  },
-  {
-    keys: ["e"],
-    get title() {
-      return t("Archive (back to the inbox from Spam and Trash)");
-    },
-  },
-  {
-    keys: ["j", "k"],
-    get title() {
-      return t("Next / previous thread (list and reader)");
-    },
-  },
-  {
-    keys: ["r", "shift+r"],
-    get title() {
-      return t("Reply / reply all");
-    },
-  },
-  {
-    keys: ["t"],
-    get title() {
-      return t("Create task");
-    },
-  },
-  {
-    keys: ["v"],
-    get title() {
-      return t("Move to a folder…");
-    },
-  },
-  {
-    keys: ["!"],
-    get title() {
-      return t("Spam / not spam");
-    },
-  },
-  {
-    keys: ["u"],
-    get title() {
-      return t("Mark read / unread");
-    },
-  },
-  {
-    keys: ["s"],
-    get title() {
-      return t("Star");
-    },
-  },
-  {
-    keys: ["#"],
-    get title() {
-      return t("Trash (or ⌫)");
-    },
-  },
-  {
-    keys: ["m"],
-    get title() {
-      return t("Move sender to the other tab");
-    },
-  },
-  {
-    keys: ["c"],
-    get title() {
-      return t("New message");
-    },
-  },
-  {
-    keys: ["]", "["],
-    get title() {
-      return t("Next / previous mailbox");
-    },
-  },
-];
 
 const LIST_MIN_REM = 18;
 
@@ -525,6 +438,15 @@ export function MailView(props: MailViewProps): JSX.Element {
     ];
   };
 
+  const compose = () =>
+    setComposing({
+      accountId: activeAccount() ?? undefined,
+      to: "",
+      cc: "",
+      subject: "",
+      replyTo: null,
+    });
+
   /** Keys of the list and of the reader: they act on the selected thread, or the opened one. */
   const onKeyDown = (event: KeyboardEvent) => {
     // The reader's own keys (reply, archive…) already ran.
@@ -564,13 +486,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     } else if (event.key === "b") {
       focusSidebar();
     } else if (event.key === "c") {
-      setComposing({
-        accountId: activeAccount() ?? undefined,
-        to: "",
-        cc: "",
-        subject: "",
-        replyTo: null,
-      });
+      compose();
     } else if (event.key === "]" || event.key === "[") {
       cycleMailbox(event.key === "]" ? 1 : -1);
     } else {
@@ -638,6 +554,15 @@ export function MailView(props: MailViewProps): JSX.Element {
             class={`ml-auto shrink-0 ${iconButton} size-6`}
           >
             <RefreshCw size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label={t("New message")}
+            title={`${t("New message")} (c)`}
+            onClick={compose}
+            class={`shrink-0 ${iconButton} size-6`}
+          >
+            <SquarePen size={13} />
           </button>
         </div>
         <For each={errors()}>
@@ -745,22 +670,6 @@ export function MailView(props: MailViewProps): JSX.Element {
             </ContextMenu.Content>
           </ContextMenu.Portal>
         </ContextMenu>
-        <Show when={items().length > 0}>
-          <KeyHints
-            hints={[
-              { keys: ["enter"], label: t("open") },
-              { keys: ["e"], label: t("archive") },
-              { keys: ["s"], label: t("star") },
-              { keys: ["#"], label: t("trash") },
-              { keys: ["v"], label: t("move to") },
-              { keys: ["!"], label: box() === "spam" ? t("not spam") : t("spam") },
-              { keys: ["u"], label: t("read / unread") },
-              { keys: ["m"], label: t("move") },
-              { keys: ["c"], label: t("compose") },
-              { keys: ["b"], label: t("mailboxes") },
-            ]}
-          />
-        </Show>
       </section>
       <Show when={opened()}>
         {(thread) => (
@@ -782,7 +691,23 @@ export function MailView(props: MailViewProps): JSX.Element {
               aria-label={thread().subject}
               class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
             >
-              <h2 class="text-xl font-semibold tracking-tight">{thread().subject}</h2>
+              <div class="flex items-start gap-2">
+                <h2 class="min-w-0 flex-1 text-xl font-semibold tracking-tight">
+                  {thread().subject}
+                </h2>
+                <button
+                  type="button"
+                  aria-label={t("Back to list")}
+                  title={`${t("Back to list")} (Esc)`}
+                  onClick={() => {
+                    setOpenedId(null);
+                    focusList();
+                  }}
+                  class={`${iconButton} size-7 shrink-0`}
+                >
+                  <X size={15} />
+                </button>
+              </div>
               <MailThread
                 id={thread().id}
                 archived={["archive", "spam", "trash"].includes(box())}
@@ -792,9 +717,6 @@ export function MailView(props: MailViewProps): JSX.Element {
                 }}
                 onTrash={() => void trash(thread())}
               />
-              <p class="flex items-center gap-1.5 text-xs text-muted">
-                <KeyPill keys={["escape"]} label={t("Back to list")} />
-              </p>
             </article>
           </aside>
         )}

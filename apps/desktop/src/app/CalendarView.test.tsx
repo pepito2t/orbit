@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
@@ -46,41 +47,47 @@ const event = (id: string, title: string, editable: boolean): EventView => ({
   can_respond: true,
 });
 
+/** One account, one calendar, an own event and an invitation; returns the calls that change them. */
+function mockCalendar(): unknown[] {
+  const changed: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "calendar_accounts") {
+      return [
+        {
+          account_id: "a1",
+          name: "Thomas",
+          email: "me@gmail.com",
+          avatar: null,
+          enabled: true,
+          error: null,
+        },
+      ];
+    }
+    if (command === "calendars") {
+      return [
+        {
+          id: "cal",
+          account_id: "a1",
+          name: "Thomas",
+          color: "#4285f4",
+          primary: true,
+          writable: true,
+          selected: true,
+        },
+      ];
+    }
+    if (command === "events")
+      return [event("e1", "Point budget", true), event("e2", "Hebdo", false)];
+    if (command === "delete_event") changed.push(args);
+    if (command === "respond_event") changed.push(["respond", args]);
+    return null;
+  });
+  return changed;
+}
+
 describe("CalendarView", () => {
   it("lists today's events, edits own ones and asks before deleting", async () => {
-    const deleted: unknown[] = [];
-    mockIPC((command, args) => {
-      if (command === "calendar_accounts") {
-        return [
-          {
-            account_id: "a1",
-            name: "Thomas",
-            email: "me@gmail.com",
-            avatar: null,
-            enabled: true,
-            error: null,
-          },
-        ];
-      }
-      if (command === "calendars") {
-        return [
-          {
-            id: "cal",
-            account_id: "a1",
-            name: "Thomas",
-            color: "#4285f4",
-            primary: true,
-            writable: true,
-            selected: true,
-          },
-        ];
-      }
-      if (command === "events")
-        return [event("e1", "Point budget", true), event("e2", "Hebdo", false)];
-      if (command === "delete_event") deleted.push(args);
-      if (command === "respond_event") deleted.push(["respond", args]);
-      return null;
-    });
+    const deleted = mockCalendar();
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Agenda" });
     await waitFor(() => expect(list.textContent).toContain("Point budget"));
@@ -107,6 +114,40 @@ describe("CalendarView", () => {
         { calendar: "cal", id: "e2", response: "accepted", scope: "occurrence" },
       ]),
     );
+  });
+
+  it("right-click on an event offers what the keys do: edit and delete own events, answer invitations", async () => {
+    const changed = mockCalendar();
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(list.textContent).toContain("Hebdo"));
+
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Point budget") });
+    let menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /Yes/ })).toBeNull();
+    await user.click(within(menu).getByRole("menuitem", { name: /Edit/ }));
+    expect(editingEvent()?.event?.id).toBe("e1");
+    setEditingEvent(null);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Hebdo") });
+    menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: /Edit|Delete/ })).toBeNull();
+    await user.click(within(menu).getByRole("menuitem", { name: /Maybe/ }));
+    await waitFor(() =>
+      expect(changed.at(-1)).toEqual([
+        "respond",
+        { calendar: "cal", id: "e2", response: "tentative", scope: "occurrence" },
+      ]),
+    );
+  });
+
+  it("New event in the toolbar opens the editor", async () => {
+    mockCalendar();
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "New event" }));
+    expect(editingEvent()).not.toBeNull();
   });
 
   it("opens the details on Enter or a click and closes them on Escape", async () => {

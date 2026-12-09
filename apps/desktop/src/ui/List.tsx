@@ -22,6 +22,8 @@ interface ListProps<T> {
   onOpen?: (index: number, inNewPane: boolean) => void;
   /** A pointer click on a row, once selected; keyboard moves never call it. */
   onRowClick?: (index: number) => void;
+  /** A right-click on a row, once selected; the browser's own menu stays closed. */
+  onRowMenu?: (index: number) => void;
   renderRow: (item: T, index: number) => JSX.Element;
   sectionOf?: (item: T) => string;
   empty?: JSX.Element;
@@ -241,6 +243,12 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           else props.onRowClick?.(index);
         }}
         onDblClick={() => props.onOpen?.(index, false)}
+        onContextMenu={(event) => {
+          if (!props.onRowMenu) return;
+          event.preventDefault();
+          select(index);
+          props.onRowMenu(index);
+        }}
         class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/50 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:ring-1 group-focus:data-[selected]:ring-border"
         style={style()}
       >

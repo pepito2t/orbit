@@ -1,8 +1,9 @@
+import X from "lucide-solid/icons/x";
 import { createResource, For, type JSX, onMount, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { KeyPill } from "../ui/KeyHints";
+import { iconButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { relativeTime } from "./time-groups";
@@ -36,9 +37,15 @@ export function GitBlame(props: {
     >
       <header class="flex items-center gap-2 border-b border-border bg-elev-2 px-3 py-1 text-xs">
         <span class="truncate font-medium">{t("Blame of {path}", { path: props.file })}</span>
-        <span class="ml-auto flex shrink-0 items-center gap-1 text-muted">
-          <KeyPill keys={["escape"]} label={t("close")} />
-        </span>
+        <button
+          type="button"
+          aria-label={t("Close")}
+          title={`${t("Close")} (Esc)`}
+          onClick={() => props.onLeave()}
+          class={`${iconButton} ml-auto size-6 shrink-0`}
+        >
+          <X size={13} />
+        </button>
       </header>
       <div class="min-h-0 flex-1 overflow-auto font-mono text-xs">
         <Show when={lines.state === "pending"}>

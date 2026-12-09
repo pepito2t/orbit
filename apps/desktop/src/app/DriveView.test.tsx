@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DriveAccountView, DriveFileView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
@@ -151,6 +152,20 @@ describe("DriveView", () => {
     expect(within(table).getByRole("cell", { name: "Desk, oak" })).toBeTruthy();
 
     fireEvent.keyDown(list, { key: "o" });
+    await waitFor(() => expect(opened).toEqual(["https://drive.google.com/sheet1"]));
+  });
+
+  it("right-click on a row offers Open in Drive, with its shortcut", async () => {
+    const { opened } = mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Budget"));
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: within(list).getByText("Budget") });
+    const menu = await screen.findByRole("menu");
+    const item = within(menu).getByRole("menuitem", { name: /Open in Drive/ });
+    expect(item.textContent).toContain("O");
+    await user.click(item);
     await waitFor(() => expect(opened).toEqual(["https://drive.google.com/sheet1"]));
   });
 

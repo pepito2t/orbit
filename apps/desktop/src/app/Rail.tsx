@@ -1,4 +1,3 @@
-import Keyboard from "lucide-solid/icons/keyboard";
 import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
 import Settings from "lucide-solid/icons/settings";
@@ -14,7 +13,7 @@ import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
-import { setCreateKind, setHelpOpen, setSettingsOpen, updateLayout } from "./state";
+import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
 import { WebAppIcon } from "./WebAppView";
 import { openWebApp, webApps } from "./web-apps";
 
@@ -134,13 +133,6 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
       <div class="mt-auto flex flex-col gap-1">
         <RailButton title="Light / dark theme" onClick={toggleTheme}>
           {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
-        </RailButton>
-        <RailButton
-          title="Shortcuts"
-          keys={shortcutFor("help.open", "?")}
-          onClick={() => setHelpOpen(true)}
-        >
-          <Keyboard size={17} />
         </RailButton>
         <NotificationBell unread={badges.unread()} dot={badges.bellDot()} />
         <RailButton

@@ -25,7 +25,7 @@ import {
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { KeyHints, KeyPill } from "../ui/KeyHints";
+import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { ready } from "./blocks";
@@ -49,18 +49,6 @@ import {
 } from "./review";
 import { showToast } from "./state";
 import { relativeTime } from "./time-groups";
-
-/** Keys of a pull request review; listed in the help screen. */
-export const REVIEW_KEYS = [
-  { keys: ["n", "p"], title: "Next / previous file" },
-  { keys: ["shift+j", "shift+k"], title: "Next / previous hunk" },
-  { keys: ["c"], title: "Comment on the line (v selects a range)" },
-  { keys: ["r"], title: "Reply to the thread on the line" },
-  { keys: ["shift+r"], title: "Resolve / reopen the thread on the line" },
-  { keys: ["x"], title: "Mark the file as viewed" },
-  { keys: ["s"], title: "Submit the review" },
-  { keys: ["escape"], title: "Back to the inbox" },
-];
 
 const FILES_LABEL = "Files in the pull request";
 const LETTER: Record<string, string> = { added: "A", removed: "D", modified: "M", renamed: "R" };
@@ -291,7 +279,13 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
       <Show when={here().length > 0 || mine().length > 0 || composing()}>
         <div class="flex flex-col gap-2 border-y border-border bg-elev-1 px-3 py-2 font-sans text-sm whitespace-normal">
           <For each={here()}>
-            {(thread) => <ThreadBox thread={thread} onResolve={() => void resolve(thread)} />}
+            {(thread) => (
+              <ThreadBox
+                thread={thread}
+                onResolve={() => void resolve(thread)}
+                onReply={() => setComposer({ kind: "reply", thread })}
+              />
+            )}
           </For>
           <For each={mine()}>
             {(draft) => <DraftBox draft={draft} onDelete={() => removeDraft(props.id, draft.id)} />}
@@ -389,20 +383,32 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
           </span>
           <span class="truncate font-mono text-xs text-muted">{file()?.path}</span>
           <span class="ml-auto flex items-center gap-1.5">
+            <Show when={file()?.diff && cursorLine()}>
+              <button
+                type="button"
+                title={`${t("Comment on the line picked in the diff; shift-click a second line for a range")} (c)`}
+                onClick={comment}
+                class={button}
+              >
+                <MessageSquare size={12} /> {t("Comment")}
+              </button>
+            </Show>
             <Show when={file()}>
               {(current) => (
                 <button
                   type="button"
                   aria-pressed={viewed().includes(current().path)}
+                  title={`${t("Viewed")} (x)`}
                   onClick={() => toggleViewed(props.id, head(), current().path)}
                   class={button}
                 >
-                  <Check size={12} /> {t("Viewed")} <KeyPill keys={["x"]} />
+                  <Check size={12} /> {t("Viewed")}
                 </button>
               )}
             </Show>
             <button
               type="button"
+              title={`${t("Submit review")} (s)`}
               onClick={() => setSubmitOpen(true)}
               class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
             >
@@ -410,7 +416,6 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
               <Show when={drafts().length > 0}>
                 <span class="rounded-full bg-bg/30 px-1.5">{drafts().length}</span>
               </Show>
-              <KeyPill keys={["s"]} />
             </button>
           </span>
         </header>
@@ -513,15 +518,6 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
           onSubmit={() => void submit()}
         />
       </Dialog>
-      <KeyHints
-        hints={[
-          { keys: ["n", "p"], label: t("file") },
-          { keys: ["shift+j", "shift+k"], label: t("hunk") },
-          { keys: ["c"], label: t("comment") },
-          { keys: ["x"], label: t("viewed") },
-          { keys: ["s"], label: t("submit") },
-        ]}
-      />
     </div>
   );
 }
@@ -561,7 +557,12 @@ function FileRow(props: { file: ReviewFileView; viewed: boolean; comments: numbe
   );
 }
 
-function ThreadBox(props: { thread: ReviewThreadView; onResolve: () => void }): JSX.Element {
+/** `onReply` only for threads on a line of the diff: the reply box opens under that line. */
+function ThreadBox(props: {
+  thread: ReviewThreadView;
+  onResolve: () => void;
+  onReply?: () => void;
+}): JSX.Element {
   return (
     <article
       aria-label={t("Review thread")}
@@ -584,14 +585,27 @@ function ThreadBox(props: { thread: ReviewThreadView; onResolve: () => void }): 
           <span>{t("Resolved")}</span>
         </Show>
         <Show when={props.thread.can_resolve}>
-          <button type="button" onClick={() => props.onResolve()} class="hover:text-text">
+          <button
+            type="button"
+            title={`${props.thread.resolved ? t("Reopen") : t("Resolve")} (⇧R)`}
+            onClick={() => props.onResolve()}
+            class="hover:text-text"
+          >
             {props.thread.resolved ? t("Reopen") : t("Resolve")}
           </button>
-          <KeyPill keys={["shift+r"]} />
         </Show>
-        <span class="ml-auto">
-          <KeyPill keys={["r"]} label={t("reply")} />
-        </span>
+        <Show when={props.onReply}>
+          {(reply) => (
+            <button
+              type="button"
+              title={`${t("Reply")} (r)`}
+              onClick={() => reply()()}
+              class="ml-auto hover:text-text"
+            >
+              {t("Reply")}
+            </button>
+          )}
+        </Show>
       </div>
     </article>
   );

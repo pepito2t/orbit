@@ -16,8 +16,8 @@ import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
-import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
@@ -34,14 +34,6 @@ import {
 import { openReview } from "./git";
 import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
 import { relativeTime } from "./time-groups";
-
-/** Keys of the forge inbox; listed in the help screen. */
-export const FORGE_KEYS = [
-  { keys: ["o"], title: "Open in browser" },
-  { keys: ["r"], title: "Review the pull request" },
-  { keys: ["t"], title: "Turn into a task" },
-  { keys: ["]", "["], title: "Next / previous account" },
-];
 
 const ACCOUNT_KEY = "orbit.forge.account";
 
@@ -158,6 +150,22 @@ export function ForgeView(props: {
     event.preventDefault();
   };
 
+  const itemMenu = (id: string): RowMenuItem[][] => {
+    const item = items().find((entry) => entry.block_id === id);
+    if (!item) return [];
+    setSelectedId(id);
+    return [
+      [{ label: t("Preview"), keys: "enter", run: () => setShown(true) }],
+      [
+        ...(item.kind === "pull_request"
+          ? [{ label: t("Review"), keys: "r", run: () => openReview(id) }]
+          : []),
+        { label: t("Open in browser"), keys: "o", run: () => openExternal(item.url) },
+        { label: t("Create task"), keys: "t", run: () => void itemToTask(id) },
+      ],
+    ];
+  };
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the list and the pane
     <div
@@ -200,7 +208,7 @@ export function ForgeView(props: {
             </p>
           )}
         </For>
-        <div class="min-h-0 flex-1">
+        <RowMenu class="min-h-0 flex-1" itemsFor={itemMenu}>
           <List
             items={items()}
             {...loadState(inbox, refetchInbox)}
@@ -258,17 +266,7 @@ export function ForgeView(props: {
             }
             renderRow={(item) => <ForgeRow item={item} gitlab={isGitlab(item.account_id)} />}
           />
-        </div>
-        <Show when={items().length > 0}>
-          <KeyHints
-            hints={[
-              { keys: ["enter"], label: t("preview") },
-              { keys: ["o"], label: t("browser") },
-              { keys: ["r"], label: t("review") },
-              { keys: ["t"], label: t("task") },
-            ]}
-          />
-        </Show>
+        </RowMenu>
       </section>
       <Show when={shown() && current()}>
         {(item) => (
@@ -290,7 +288,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
   const Icon = () =>
     props.item.kind === "pull_request" ? <GitPullRequest size={15} /> : <CircleDot size={15} />;
   return (
-    <div class="flex w-full min-w-0 items-center gap-2.5 py-1">
+    <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-center gap-2.5 py-1">
       <span class="shrink-0 text-kind-forge">
         <Icon />
       </span>

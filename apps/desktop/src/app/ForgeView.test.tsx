@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
@@ -71,6 +72,40 @@ describe("ForgeView", () => {
     await waitFor(() => expect(calls).toContainEqual(["open", item.url]));
     fireEvent.keyDown(list, { key: "t" });
     await waitFor(() => expect(calls).toContain("task"));
+  });
+
+  it("right-click offers the row's actions; keys in the menu stay in the menu", async () => {
+    const opened: string[] = [];
+    mockIPC((command, args) => {
+      if (command === "forge_accounts") return [];
+      if (command === "forge_inbox") return [item];
+      if (command === "open_external") opened.push((args as { url: string }).url);
+      return null;
+    });
+    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(list.textContent).toContain("Sync des coffres"));
+    const user = userEvent.setup();
+    await user.click(within(list).getByText("Sync des coffres"));
+    await screen.findByRole("complementary", { name: "Preview" });
+
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: within(list).getByText("Sync des coffres"),
+    });
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: /Review/ })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(menu.isConnected).toBe(false));
+    // Esc closed the menu only, not the preview behind it.
+    expect(screen.getByRole("complementary", { name: "Preview", hidden: true })).toBeTruthy();
+
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: within(list).getByText("Sync des coffres"),
+    });
+    await user.click(await screen.findByRole("menuitem", { name: /Open in browser/ }));
+    await waitFor(() => expect(opened).toEqual([item.url]));
   });
 
   it("opens no pane until Enter, and Esc closes it back to the list", async () => {

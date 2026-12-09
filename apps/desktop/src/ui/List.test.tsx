@@ -22,6 +22,25 @@ function renderList(onOpen = vi.fn()) {
 }
 
 describe("List", () => {
+  it("a right-click selects the row and hands it to onRowMenu", () => {
+    const [selected, setSelected] = createSignal(0);
+    const onRowMenu = vi.fn();
+    render(() => (
+      <List
+        items={ITEMS}
+        label="Items"
+        selectedIndex={selected()}
+        onSelect={setSelected}
+        onRowMenu={onRowMenu}
+        renderRow={(item) => <span>{item}</span>}
+      />
+    ));
+    const notPrevented = fireEvent.contextMenu(screen.getByText("Item 2"));
+    expect(selected()).toBe(2);
+    expect(onRowMenu).toHaveBeenCalledWith(2);
+    expect(notPrevented).toBe(false);
+  });
+
   it("renders only a window of a 10k item list", () => {
     renderList();
     const rendered = screen.queryAllByRole("option").length;

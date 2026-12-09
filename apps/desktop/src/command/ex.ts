@@ -6,7 +6,6 @@ import {
   openBlock,
   pushUndo,
   setCreateKind,
-  setHelpOpen,
   setNotificationsOpen,
   setSettingsOpen,
   setSidebarOpen,
@@ -295,19 +294,6 @@ export const EX_COMMANDS: ExCommand[] = [
     },
     run: () => {
       setNotificationsOpen(true);
-      return {};
-    },
-  },
-  {
-    names: ["help", "h"],
-    get usage() {
-      return t(":help");
-    },
-    get description() {
-      return t("All shortcuts");
-    },
-    run: () => {
-      setHelpOpen(true);
       return {};
     },
   },
