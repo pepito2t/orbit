@@ -55,7 +55,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 Every action has a button, a click or a right-click menu; shortcuts show in tooltips and menus for when your hands stay on the keys.
 
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g t` / `g d` Notes on its Tasks or Docs part, `g v` Drive, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -99,6 +99,8 @@ One feed of everything that changed, grouped by time, with unread dots, filters 
 </p>
 
 ### Docs and backlinks
+
+Docs and tasks share one module, Notes: its sidebar lists Tasks, with the open count and recent tasks, then Docs, with recent docs and the Markdown vaults.
 
 A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
@@ -213,15 +215,13 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">
-    <img alt="The rail with badges on Mail, Calendar, Tasks and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
+    <img alt="The rail with badges on Mail, Calendar, Notes and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
   </picture>
 </p>
 
 ### Apps
 
 Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
-
-**Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser. Google Meet links open in a Meet web app inside Orbit (macOS, Windows), or in your browser if you prefer.
 
 <p align="center">
   <picture>
@@ -234,7 +234,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), the web apps you add (and their icon, fetched once), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source

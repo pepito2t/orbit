@@ -10,7 +10,6 @@ const counts: BadgeCounts = {
   tasks_today: 2,
   forges: 0,
   agent_waiting: true,
-  web_apps: [],
 };
 
 describe("rail badges", () => {

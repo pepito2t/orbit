@@ -126,11 +126,7 @@ describe("joining a meeting", () => {
     notesOn = true;
     updateLayout(() => initialLayout());
     mockIPC((command, args) => {
-      if (command === "join_meeting")
-        return { id: "meet", name: "Google Meet", url: "", icon: null };
-      if (command === "web_apps") return [{ id: "meet", name: "Google Meet", url: "", icon: null }];
-      if (command === "meeting_settings")
-        return { in_orbit: true, supported: true, notes: notesOn };
+      if (command === "meeting_settings") return { notes: notesOn };
       if (command === "calendar_event") return event();
       if (command === "create_meeting_note") {
         created.push((args as { eventId: string }).eventId);
@@ -143,19 +139,19 @@ describe("joining a meeting", () => {
 
   const routes = () => layout.panes.map((pane) => currentRoute(pane));
 
-  it("opens Meet, then the event's notes beside it, once", async () => {
+  it("joins in the browser, then opens the event's notes beside it, once", async () => {
     const meeting = { url: "https://meet.google.com/abc-defg-hij", eventId: event().id };
     await joinMeeting(meeting);
     expect(created).toEqual(["standup_20261209T090000Z"]);
     expect(routes()).toEqual([
-      { type: "web", id: "meet" },
+      { type: "module", module: "home" },
       { type: "block", id: "note-1" },
     ]);
     expect(layout.focused).toBe(1);
 
     await joinMeeting(meeting);
     expect(routes()).toEqual([
-      { type: "web", id: "meet" },
+      { type: "module", module: "home" },
       { type: "block", id: "note-1" },
     ]);
     expect(layout.focused).toBe(1);
@@ -165,6 +161,6 @@ describe("joining a meeting", () => {
     notesOn = false;
     await joinMeeting({ url: "https://meet.google.com/abc-defg-hij", eventId: event().id });
     expect(created).toEqual([]);
-    expect(routes()).toEqual([{ type: "web", id: "meet" }]);
+    expect(routes()).toEqual([{ type: "module", module: "home" }]);
   });
 });

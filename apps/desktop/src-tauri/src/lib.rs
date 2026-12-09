@@ -22,6 +22,7 @@ mod indexer;
 mod links;
 mod mail;
 mod meeting_notes;
+mod meetings;
 mod notes;
 mod notifications;
 mod orchestrator;
@@ -29,7 +30,6 @@ mod providers;
 mod sync;
 mod tray;
 mod vaults;
-mod web_apps;
 mod windows;
 
 use anyhow::Context;
@@ -221,16 +221,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_blame,
             git::git_operation,
             git::git_remote,
-            web_apps::web_apps,
-            web_apps::add_web_app,
-            web_apps::remove_web_app,
-            web_apps::set_web_app_order,
-            web_apps::show_web_app,
-            web_apps::hide_web_app,
-            web_apps::join_meeting,
-            web_apps::meeting_settings,
-            web_apps::set_meetings_in_orbit,
-            web_apps::set_meeting_notes,
+            meetings::join_meeting,
+            meetings::meeting_settings,
+            meetings::set_meeting_notes,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
@@ -350,10 +343,6 @@ pub fn run() -> anyhow::Result<()> {
 
     let builder = specta_builder();
     let app = tauri::Builder::default();
-    #[cfg(target_os = "macos")]
-    let app = app
-        .menu(web_apps::menu::app_menu)
-        .on_menu_event(|app, event| web_apps::menu::on_menu_event(app, &event));
     app.plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -372,13 +361,10 @@ pub fn run() -> anyhow::Result<()> {
             mail::secrets::from_env(),
         )))
         .manage(drop::DroppedPaths::default())
-        .manage(web_apps::WebAppState::default())
-        // With `unstable` (web apps), every webview is a window child: drops come as webview events.
+        // With `unstable`, every webview is a window child: drops come as webview events.
         .on_webview_event(|webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                if !web_apps::is_web_app(webview.label()) {
-                    webview.state::<drop::DroppedPaths>().remember(paths);
-                }
+                webview.state::<drop::DroppedPaths>().remember(paths);
             }
         })
         .invoke_handler(builder.invoke_handler())

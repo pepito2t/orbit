@@ -6,7 +6,6 @@ import { localDay } from "./calendar";
 import { codeVersion } from "./code";
 import type { ModuleId } from "./layout";
 import { notificationsVersion } from "./state";
-import { webAppsUnreadVersion } from "./web-apps";
 
 const REFRESH_MS = 60_000;
 
@@ -62,28 +61,17 @@ const isBadged = (module: ModuleId | undefined): module is BadgedModule =>
 
 export interface RailBadges {
   badge: (module: ModuleId) => Badge | null;
-  webAppBadge: (id: string) => Badge | null;
 }
 
 /** Badge counts for the rail, refreshed on changes and every minute. */
-export function useRailBadges(
-  activeModule: () => ModuleId | undefined,
-  activeWebApp: () => string | undefined = () => undefined,
-): RailBadges {
+export function useRailBadges(activeModule: () => ModuleId | undefined): RailBadges {
   const [tick, setTick] = createSignal(0);
   onMount(() => {
     const timer = setInterval(() => setTick((value) => value + 1), REFRESH_MS);
     onCleanup(() => clearInterval(timer));
   });
   const [counts] = createResource(
-    () => [
-      notificationsVersion(),
-      dataVersion(),
-      agentVersion(),
-      codeVersion(),
-      webAppsUnreadVersion(),
-      tick(),
-    ],
+    () => [notificationsVersion(), dataVersion(), agentVersion(), codeVersion(), tick()],
     () => commands.badgeCounts(localDay(new Date())),
   );
   const [settings] = createResource(notificationsVersion, () => commands.notificationSettings());
@@ -111,12 +99,6 @@ export function useRailBadges(
       const styles = ready(settings)?.badges;
       const style = styles?.[STYLE_KEYS[module]] ?? "number";
       return visibleBadge(waiting(current, module), seen()[module] ?? 0, viewing, style);
-    },
-    // The site's title already clears once read there, so no "seen" count is kept.
-    webAppBadge: (id) => {
-      const unread = ready(counts)?.web_apps?.find((entry) => entry.id === id);
-      if (!unread || activeWebApp() === id) return null;
-      return { value: unread.count, danger: false };
     },
   };
 }

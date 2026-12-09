@@ -3,8 +3,9 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Block_Serialize } from "../bindings";
+import { initialLayout, navigate } from "./layout";
 import { Sidebar } from "./Sidebar";
-import { setSidebarOpen, sidebarOpen } from "./state";
+import { activeRoute, setSidebarOpen, sidebarOpen, updateLayout } from "./state";
 
 afterEach(() => {
   clearMocks();
@@ -26,7 +27,7 @@ function mockData(listed: unknown[]) {
     if (command === "list_blocks") {
       const { kind } = args as { kind: string | null };
       listed.push(kind);
-      return [block("t1", "task", "Livrer"), block("d1", "doc", "Notes")].filter(
+      return [block("t1", "task", "Livrer"), block("d1", "doc", "Roadmap")].filter(
         (entry) => kind === null || entry.kind === kind,
       );
     }
@@ -42,7 +43,7 @@ function mockData(listed: unknown[]) {
         { account_id: "a2", folder: "INBOX", role: "inbox", category: "noise", unread: 1 },
       ];
     }
-    if (command === "block_summaries") {
+    if (command === "block_summaries" || command === "list_task_summaries") {
       return [
         {
           block: block("t1", "task", "Livrer"),
@@ -60,14 +61,39 @@ function mockData(listed: unknown[]) {
 }
 
 describe("Sidebar", () => {
-  it("lists recent tasks with their status, not a done-looking icon", async () => {
+  it("groups Tasks, with its open count and recent tasks, and Docs under Notes", async () => {
     const listed: unknown[] = [];
     mockData(listed);
     render(() => <Sidebar module="tasks" />);
     await screen.findByText("Livrer");
-    expect(screen.queryByText("Notes")).toBeNull();
-    expect(listed).toEqual(["task"]);
+    await screen.findByText("Roadmap");
+    expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
+    expect(listed.sort()).toEqual(["doc", "task"]);
+    const tasks = screen.getByRole("button", { name: /^Tasks/ });
+    expect(tasks.getAttribute("aria-current")).toBe("page");
+    await waitFor(() => expect(tasks.textContent).toBe("Tasks1"));
+    expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New doc" })).toBeTruthy();
     await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
+  });
+
+  it("marks Docs as current on the Docs part, under the same Notes sidebar", async () => {
+    mockData([]);
+    render(() => <Sidebar module="docs" />);
+    expect(screen.getByRole("complementary", { name: "Sidebar Notes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: /^Tasks/ }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("switches the content between Tasks and Docs from its entries", () => {
+    mockData([]);
+    updateLayout(() => navigate(initialLayout(), { type: "module", module: "tasks" }));
+    render(() => <Sidebar module="tasks" />);
+    fireEvent.click(screen.getByRole("button", { name: "Docs" }));
+    expect(activeRoute()).toEqual({ type: "module", module: "docs" });
+    fireEvent.click(screen.getByRole("button", { name: /^Tasks/ }));
+    expect(activeRoute()).toEqual({ type: "module", module: "tasks" });
   });
 
   it("shows the mailboxes, not recents, under Mail", async () => {

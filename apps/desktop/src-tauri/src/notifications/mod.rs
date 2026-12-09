@@ -15,7 +15,6 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 
 use crate::error::CommandError;
-use crate::web_apps::WebAppState;
 pub(crate) use settings::{Delivery, NotificationKind, NotificationSettings};
 
 const LOCALE_KEY: &str = "locale";
@@ -318,12 +317,10 @@ fn banners(
         .collect()
 }
 
-/// A web app's native view draws above the page and would cover the toast: send a banner then.
 fn main_window_in_front(app: &AppHandle) -> bool {
-    !app.state::<WebAppState>().any_visible()
-        && app.get_window("main").is_some_and(|window| {
-            window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
-        })
+    app.get_window("main").is_some_and(|window| {
+        window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false)
+    })
 }
 
 /// Remembers the notices not made before and delivers them as the user's rules say: a toast
