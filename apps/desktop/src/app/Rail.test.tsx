@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetAllShortcuts, setShortcut } from "../keymap/overrides";
-import { initialLayout } from "./layout";
+import { initialLayout, type ModuleId } from "./layout";
 import { Rail } from "./Rail";
 import { activeRoute, updateLayout } from "./state";
 
@@ -66,9 +67,12 @@ describe("Rail", () => {
       },
       { shouldMockEvents: true },
     );
-    render(() => <Rail activeModule="home" />);
+    const [active, setActive] = createSignal<ModuleId>("home");
+    render(() => <Rail activeModule={active()} />);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Notes \(G T\), 3 waiting$/ })).toBeTruthy(),
     );
+    setActive("docs");
+    expect(screen.getByRole("button", { name: /^Notes \(G T\)$/ })).toBeTruthy();
   });
 });

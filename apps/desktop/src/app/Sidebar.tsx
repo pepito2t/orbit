@@ -43,6 +43,7 @@ const isOpen = (task: BlockSummary) => task.status !== "done" && task.status !==
 
 export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const meta = () => moduleMeta(props.module);
+  const title = () => (isNotes(props.module) ? t("Notes") : meta().label);
   const [width, setWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
   const [recent] = createResource(
     () => hasRecents(props.module) && { module: props.module, version: dataVersion() },
@@ -52,12 +53,12 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
   return (
     <aside
       data-sidebar
-      aria-label={t("Sidebar {module}", { module: meta().label })}
+      aria-label={t("Sidebar {module}", { module: title() })}
       style={{ width: `${width()}px` }}
       class="relative flex shrink-0 flex-col gap-3 border-r border-border px-2 py-3 airy:border-r-0"
     >
       <div class="flex items-center justify-between px-2">
-        <h2 class="text-sm font-semibold">{isNotes(props.module) ? t("Notes") : meta().label}</h2>
+        <h2 class="text-sm font-semibold">{title()}</h2>
         <span class="flex items-center gap-1">
           <KeyPill keys={[shortcutFor(`go.${props.module}`, meta().goKeys)]} class="opacity-60" />
           <button

@@ -9,7 +9,7 @@ Docs and Tasks were two rail entries with two thin sidebars: Tasks showed recent
 
 ## Decision
 
-- The rail shows one Notes entry in place of Docs and Tasks. It opens on Tasks, is current on either part, and carries the tasks badge.
+- The rail shows one Notes entry in place of Docs and Tasks. It opens on Tasks, is current on either part, and carries the tasks badge, hidden while either part is on screen like any module's own badge. The palette also offers Go to Notes.
 - The Notes sidebar lists Tasks (open count, recent tasks), then Docs (recent docs, the Markdown vaults), with New task and New doc buttons. Its entries switch the content.
 - `tasks` and `docs` stay the route ids: which part a pane shows lives in its route, so each pane and its back/forward history keep their part, and saved layouts, `g t` / `g d`, rebinds of `go.tasks` / `go.docs` and Home card links work unchanged.
 - UI only: tasks and docs stay distinct block kinds, with no data or storage change.

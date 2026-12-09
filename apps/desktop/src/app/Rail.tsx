@@ -85,8 +85,9 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
 }
 
 export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }): JSX.Element {
+  // Notes carries the tasks badge, so either of its parts counts as seeing it.
   const badges = useRailBadges(
-    () => props.activeModule,
+    () => (isNotes(props.activeModule) ? "tasks" : props.activeModule),
     () => props.activeWebApp,
   );
 

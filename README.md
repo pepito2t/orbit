@@ -101,7 +101,9 @@ One feed of everything that changed, grouped by time, with unread dots, filters 
 
 ### Docs and backlinks
 
-Docs and tasks share one module, Notes: its sidebar lists Tasks, with the open count and recent tasks, then Docs, with recent docs and the Markdown vaults. A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
+Docs and tasks share one module, Notes: its sidebar lists Tasks, with the open count and recent tasks, then Docs, with recent docs and the Markdown vaults.
+
+A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
 <p align="center">
   <picture>

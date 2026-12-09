@@ -193,6 +193,14 @@ export function appCommands(): Command[] {
       },
     },
     ...goCommands,
+    {
+      id: "go.notes",
+      title: t("Go to {label}", { label: t("Notes") }),
+      group: "Navigation",
+      run: thenRefocus(() =>
+        updateLayout((current) => navigate(current, { type: "module", module: "tasks" })),
+      ),
+    },
     ...webAppCommands,
     ...forgeCommands(),
     {

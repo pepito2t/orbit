@@ -78,6 +78,14 @@ describe("Sidebar", () => {
     await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
   });
 
+  it("marks Docs as current on the Docs part, under the same Notes sidebar", async () => {
+    mockData([]);
+    render(() => <Sidebar module="docs" />);
+    expect(screen.getByRole("complementary", { name: "Sidebar Notes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Docs" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("button", { name: /^Tasks/ }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("switches the content between Tasks and Docs from its entries", () => {
     mockData([]);
     updateLayout(() => navigate(initialLayout(), { type: "module", module: "tasks" }));
