@@ -10,6 +10,7 @@ import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { Spinner } from "../ui/Feedback";
+import { iconButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -56,9 +57,6 @@ const OPERATION: Record<string, string> = {
   cherry_pick: "Cherry-pick in progress",
   revert: "Revert in progress",
 };
-
-const iconButton =
-  "flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text";
 
 /** The Forges module: the forge inbox and the Git client, one tab per repo. */
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
@@ -187,7 +185,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             aria-label={t("Show the sidebar")}
             title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
             onClick={focusSidebar}
-            class={iconButton}
+            class={`${iconButton} size-6`}
           >
             <PanelLeftOpen size={13} />
           </button>
@@ -244,7 +242,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           aria-label={t("Add a repo")}
           title={t("Add a repo")}
           onClick={() => void addRepo()}
-          class={iconButton}
+          class={`${iconButton} size-6`}
         >
           <Plus size={13} />
         </button>
@@ -267,7 +265,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 aria-label={t("Fetch")}
                 title={`${t("Fetch")} (f)`}
                 onClick={() => remote("fetch", t("Fetch"))}
-                class={iconButton}
+                class={`${iconButton} size-6`}
               >
                 <RefreshCw size={13} />
               </button>
@@ -276,7 +274,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 aria-label={t("Pull")}
                 title={`${t("Pull")} (p)`}
                 onClick={() => remote("pull", t("Pull"))}
-                class={iconButton}
+                class={`${iconButton} size-6`}
               >
                 <ArrowDown size={13} />
               </button>
@@ -285,7 +283,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                 aria-label={t("Push")}
                 title={`${t("Push")} (⇧P)`}
                 onClick={() => remote("push", t("Push"))}
-                class={iconButton}
+                class={`${iconButton} size-6`}
               >
                 <ArrowUp size={13} />
               </button>

@@ -20,6 +20,7 @@ import {
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
+import { iconButton } from "../ui/inputs";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { openApps } from "./AppsSettings";
@@ -123,9 +124,6 @@ export const MAIL_KEYS = [
 ];
 
 const NUMBER_KEYS: Record<string, Mailbox> = { "1": "signal", "2": "noise", "3": "archive" };
-
-const iconButton =
-  "flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text";
 
 interface MailViewProps {
   paneIndex: number;
@@ -504,7 +502,7 @@ export function MailView(props: MailViewProps): JSX.Element {
               aria-label={t("Show the sidebar")}
               title={`${t("Show the sidebar")} (${formatBinding("mod+b")[0]?.join("")})`}
               onClick={focusSidebar}
-              class={iconButton}
+              class={`${iconButton} size-6`}
             >
               <PanelLeftOpen size={13} />
             </button>
@@ -518,7 +516,7 @@ export function MailView(props: MailViewProps): JSX.Element {
             aria-label={t("Sync now")}
             title={t("Sync now")}
             onClick={() => void syncNow()}
-            class={`ml-auto shrink-0 ${iconButton}`}
+            class={`ml-auto shrink-0 ${iconButton} size-6`}
           >
             <RefreshCw size={13} />
           </button>
