@@ -515,7 +515,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
   const edited = new Set<DetectedField>();
   const edit = (field: DetectedField, value: string | number) => {
-    if (value === "") edited.delete(field);
+    if (value === "" || value === 0) edited.delete(field);
     else edited.add(field);
     update({ [field]: value });
   };

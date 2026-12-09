@@ -190,6 +190,26 @@ describe("MailAccounts", () => {
     });
   });
 
+  it("lets detection fill a port field that was typed in then cleared", async () => {
+    const form = await openImapForm(() => servers("corp.example"));
+    const port = screen.getByLabelText("Port IMAP");
+    fireEvent.input(port, { target: { value: "1993" } });
+    fireEvent.input(port, { target: { value: "" } });
+    form.type("me@corp.example");
+    await screen.findByText(/imap\.corp\.example/);
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await waitFor(() => expect(form.sent).toHaveLength(1));
+    expect(form.sent[0]).toMatchObject({ imap_port: 993 });
+  });
+
+  it("offers STARTTLS for outgoing mail only", async () => {
+    await openImapForm(() => null);
+    const options = (label: string) =>
+      Array.from((screen.getByLabelText(label) as HTMLSelectElement).options, (o) => o.value);
+    expect(options("Security IMAP")).not.toContain("starttls");
+    expect(options("Security SMTP")).toContain("starttls");
+  });
+
   it("says when Thunderbird's database is used, and only then", async () => {
     const form = await openImapForm((email) =>
       email.endsWith("@fastmail.com") ? servers("fastmail.com") : servers("corp.example", true),
