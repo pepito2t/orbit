@@ -89,13 +89,20 @@ pub(crate) fn zone(tzid: &str) -> Option<chrono_tz::Tz> {
     }
 }
 
+/// A wall-clock time in a zone, the earliest reading when a DST change repeats it. A time a DST
+/// change skips is moved forward by the gap, as RFC 5545 says (02:30 on a spring-forward night
+/// is 03:30).
+fn local_time<Tz: TimeZone>(tz: &Tz, local: NaiveDateTime) -> Option<chrono::DateTime<Tz>> {
+    tz.from_local_datetime(&local).earliest().or_else(|| {
+        tz.from_local_datetime(&(local + chrono::TimeDelta::hours(1)))
+            .earliest()
+    })
+}
+
 /// A local time in a zone as a UTC instant. Unknown zones are read as UTC.
 fn in_zone(local: NaiveDateTime, tzid: &str) -> Result<OffsetDateTime, CalendarError> {
     let seconds = match zone(tzid) {
-        // A time skipped by a DST change does not exist: take the earliest valid reading.
-        Some(tz) => tz
-            .from_local_datetime(&local)
-            .earliest()
+        Some(tz) => local_time(&tz, local)
             .map(|at| at.timestamp())
             .unwrap_or_else(|| local.and_utc().timestamp()),
         None => local.and_utc().timestamp(),
@@ -114,9 +121,7 @@ fn when(value: &DatePerhapsTime) -> Result<When, CalendarError> {
         }
         // Floating: the same wall-clock time wherever the user is.
         DatePerhapsTime::DateTime(CalendarDateTime::Floating(local)) => When::At(to_instant(
-            chrono::Local
-                .from_local_datetime(local)
-                .earliest()
+            local_time(&chrono::Local, *local)
                 .map(|at| at.timestamp())
                 .unwrap_or_else(|| local.and_utc().timestamp()),
         )?),
@@ -992,9 +997,7 @@ fn local_in(value: &str, tzid: Option<&str>, frame: chrono_tz::Tz) -> Option<Nai
             .and_hms_opt(0, 0, 0);
     }
     let local = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
-    let at = written_in(value, tzid, frame)
-        .from_local_datetime(&local)
-        .earliest()?;
+    let at = local_time(&written_in(value, tzid, frame), local)?;
     Some(at.with_timezone(&frame).naive_local())
 }
 
@@ -1038,11 +1041,7 @@ impl Shift {
             return Some(moved.format("%Y%m%d").to_string());
         }
         let own = written_in(value, tzid, self.to);
-        let at = self
-            .to
-            .from_local_datetime(&moved)
-            .earliest()?
-            .with_timezone(&own);
+        let at = local_time(&self.to, moved)?.with_timezone(&own);
         let utc = if value.ends_with('Z') { "Z" } else { "" };
         Some(format!("{}{utc}", at.format("%Y%m%dT%H%M%S")))
     }
@@ -1171,6 +1170,16 @@ mod tests {
             Some(chrono_tz::Europe::Berlin)
         );
         assert_eq!(zone("Mars Standard Time"), None);
+    }
+
+    #[test]
+    fn a_time_skipped_by_dst_moves_forward_by_the_gap() {
+        let skipped = NaiveDateTime::parse_from_str("20270328T023000", "%Y%m%dT%H%M%S").unwrap();
+        assert_eq!(
+            in_zone(skipped, "Europe/Zurich").unwrap(),
+            datetime!(2027-03-28 01:30 UTC),
+            "03:30 CEST"
+        );
     }
 
     const EXCHANGE_ZONE: &str = "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna";
