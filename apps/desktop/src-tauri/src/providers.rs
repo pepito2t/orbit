@@ -81,10 +81,14 @@ pub struct MailServersView {
     pub smtp_host: String,
     pub smtp_port: u16,
     pub smtp_security: MailSecurity,
+    /// The IMAP login when it is not the full address.
+    pub username: Option<String>,
+    /// Found in Thunderbird's public database rather than Orbit's own table.
+    pub from_ispdb: bool,
 }
 
-impl From<Servers> for MailServersView {
-    fn from(servers: Servers) -> Self {
+impl MailServersView {
+    fn new(servers: Servers, from_ispdb: bool) -> Self {
         MailServersView {
             imap_host: servers.imap.host,
             imap_port: servers.imap.port,
@@ -92,39 +96,41 @@ impl From<Servers> for MailServersView {
             smtp_host: servers.smtp.host,
             smtp_port: servers.smtp.port,
             smtp_security: security_of(servers.smtp.security),
+            username: servers.username,
+            from_ispdb,
         }
     }
 }
 
-/// Mozilla's ISPDB entry for the domain: one HTTPS GET, short timeout, no redirects.
-async fn ispdb(domain: &str) -> Option<Servers> {
+/// Mozilla's ISPDB entry for the address's domain: one HTTPS GET, short timeout, no redirects.
+async fn ispdb(email: &str) -> Option<Servers> {
+    let url = autoconfig::ispdb_url(email)?;
     let http = reqwest::Client::builder()
         .timeout(DETECT_TIMEOUT)
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .ok()?;
-    let response = http
-        .get(format!("{}{domain}", autoconfig::ISPDB))
-        .send()
-        .await
-        .ok()?;
+    let response = http.get(url).send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
-    autoconfig::parse_ispdb(&response.text().await.ok()?)
+    autoconfig::parse_ispdb(&response.text().await.ok()?, email)
 }
 
-/// Server settings for an address: known providers first, then Mozilla's database.
+/// Server settings for an address: known providers first, then Mozilla's database. Personal
+/// Microsoft addresses are never looked up: their servers refuse passwords.
 #[tauri::command]
 #[specta::specta]
 pub async fn detect_mail_servers(email: String) -> Result<Option<MailServersView>, CommandError> {
     if let Some(servers) = autoconfig::known(&email) {
-        return Ok(Some(servers.into()));
+        return Ok(Some(MailServersView::new(servers, false)));
     }
-    let Some(domain) = autoconfig::domain(&email) else {
+    if autoconfig::is_microsoft(&email) {
         return Ok(None);
-    };
-    Ok(ispdb(&domain).await.map(Into::into))
+    }
+    Ok(ispdb(&email)
+        .await
+        .map(|servers| MailServersView::new(servers, true)))
 }
 
 fn describe_calendar(error: &CalendarError) -> String {

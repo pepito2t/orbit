@@ -234,6 +234,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
         .typ::<notifications::NotificationsEvent>()
+        .constant("ICLOUD_DOMAINS", orbit_mail::autoconfig::ICLOUD_DOMAINS)
+        .constant(
+            "MICROSOFT_DOMAINS",
+            orbit_mail::autoconfig::MICROSOFT_DOMAINS,
+        )
 }
 
 /// Opening SQLite and running migrations takes a few ms; the window waits for it.
