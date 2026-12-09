@@ -59,10 +59,6 @@ async function createDemoBlocks(): Promise<void> {
   notifyDataChanged();
 }
 
-function reportFailure(what: string) {
-  return (error: unknown) => showError(error, what);
-}
-
 /** Commands that move around must also bring focus back when nothing actually changed. */
 function thenRefocus(action: () => void): () => void {
   return () => {
@@ -307,7 +303,7 @@ export function appCommands(): Command[] {
               updateLayout((current) => navigate(current, { type: "module", module: "docs" }));
             }
           })
-          .catch(reportFailure(t("Couldn't add the vault.")));
+          .catch((error: unknown) => showError(error, t("Couldn't add the vault.")));
       },
     },
     {
@@ -323,7 +319,7 @@ export function appCommands(): Command[] {
               openBlock(block.id, false);
             }
           })
-          .catch(reportFailure(t("Couldn't import Markdown.")));
+          .catch((error: unknown) => showError(error, t("Couldn't import Markdown.")));
       },
     },
     {
@@ -334,7 +330,9 @@ export function appCommands(): Command[] {
       run: () => {
         const route = activeRoute();
         if (route?.type === "block")
-          ipc.exportMarkdown(route.id).catch(reportFailure(t("Couldn't export Markdown.")));
+          ipc
+            .exportMarkdown(route.id)
+            .catch((error: unknown) => showError(error, t("Couldn't export Markdown.")));
       },
     },
     {
