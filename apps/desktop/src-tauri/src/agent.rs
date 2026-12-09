@@ -325,6 +325,8 @@ pub async fn save_ai_provider(
         None => configs.push(config.clone()),
     }
     store.set_setting(PROVIDERS_SETTING, &configs).await?;
+    // The user chose: removing every provider later must not bring Claude Code back.
+    store.set_setting(DEFAULT_PICKED_SETTING, &true).await?;
     Ok(config)
 }
 
@@ -1976,6 +1978,54 @@ exit 0
             .set_setting(PROVIDERS_SETTING, &Vec::<ProviderConfig>::new())
             .await
             .unwrap();
+        assert!(providers_or_default(&store, &code)
+            .await
+            .unwrap()
+            .is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_provider_the_user_saved_then_removed_is_not_replaced_by_claude_code() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("orbit-default-{}", orbit_code::secret()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Only detected, never run.
+        let claude = dir.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let store = Store::in_memory().await.unwrap();
+        store
+            .set_setting(
+                "code_agent_paths",
+                &HashMap::from([("claude".to_owned(), claude.to_string_lossy().into_owned())]),
+            )
+            .await
+            .unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(store.clone())
+            .manage(MailSecrets(Arc::new(
+                crate::mail::secrets::MemorySecrets::default(),
+            )))
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap();
+        let used = ProviderConfig {
+            id: String::new(),
+            label: "Claude Code".into(),
+            kind: ProviderKind::ClaudeCode,
+            base_url: String::new(),
+            model: String::new(),
+            reads_mail: false,
+            reads_calendar: false,
+        };
+        let saved = save_ai_provider(app.state(), app.state(), used, None)
+            .await
+            .unwrap();
+        remove_ai_provider(app.state(), app.state(), saved.id)
+            .await
+            .unwrap();
+        let code = crate::code::CodeState::with_path("/usr/bin:/bin");
         assert!(providers_or_default(&store, &code)
             .await
             .unwrap()
