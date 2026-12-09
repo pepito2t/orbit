@@ -523,7 +523,23 @@ impl SqliteSync {
             .bind(change.version)
             .execute(&mut *transaction)
             .await?;
-        set_base(&mut transaction, record).await?;
+        // The server's answer may already hold other devices' edits this device has not
+        // pulled yet: the base only takes what was sent, so the pull still applies theirs.
+        let agreed = match (&change.fields, &record.data) {
+            (Some(fields), Some(_)) if change.entity != DOC => {
+                let mut data = base_of(&mut transaction, &change.entity, &change.key)
+                    .await?
+                    .and_then(|(data, _)| data)
+                    .unwrap_or_default();
+                data.extend(fields.clone());
+                RemoteRecord {
+                    data: Some(data),
+                    ..record.clone()
+                }
+            }
+            _ => record.clone(),
+        };
+        set_base(&mut transaction, &agreed).await?;
         transaction.commit().await?;
         Ok(())
     }
@@ -620,10 +636,15 @@ impl SqliteSync {
         let mut kept = Fields::new();
         if pending && record.entity != DOC {
             let base = base_of(transaction, &record.entity, &record.key).await?;
-            if let Local::Fields(current) =
-                read_local(transaction, &record.entity, &record.key).await?
-            {
-                kept = changed_fields(&current, base.as_ref().and_then(|(data, _)| data.as_ref()));
+            let base_data = base.as_ref().and_then(|(data, _)| data.as_ref());
+            match read_local(transaction, &record.entity, &record.key).await? {
+                Local::Fields(current) => kept = changed_fields(&current, base_data),
+                // Deleted here, not sent yet: the delete wins (ADR 0014), so the edit is
+                // neither written nor agreed, and the pending delete still goes out.
+                Local::Missing if base_data.is_some() && record.data.is_some() => {
+                    return Ok(());
+                }
+                _ => {}
             }
         }
         let merged = record.data.as_ref().map(|data| {
@@ -1102,6 +1123,16 @@ impl SqliteSync {
             },
         )
         .await
+    }
+
+    /// The vault's notes are fetched whole again on the next sync (one could not be written).
+    pub async fn forget_vault_pulled(&self, vault: &str) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM vault_sync_base WHERE vault = ? AND path = ?")
+            .bind(vault)
+            .bind(VAULT_PULLED)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn set_vault_base(

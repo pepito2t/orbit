@@ -381,3 +381,51 @@ async fn vaults_sharing_a_name_are_left_out_of_sync() {
         Some(Some("todo".into()))
     );
 }
+
+fn add_note(server: &Shared, vault: &str, path: &str, text: &str) {
+    let mut server = server.lock().unwrap();
+    let seq = server
+        .records
+        .last()
+        .map_or(0, |last| last["seq"].as_i64().unwrap())
+        + 1;
+    server.records.push(json!({
+        "entity": VAULT_NOTE, "key": key(vault, path), "data": { "markdown": text }, "seq": seq
+    }));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_vault_that_cannot_be_written_never_blocks_the_others() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (client, server) = start().await;
+    let store = Store::in_memory().await.unwrap();
+    let locked = vault("Locked");
+    let unplugged = vault("Unplugged");
+    let other = vault("Other");
+    let vaults = [locked.clone(), unplugged.clone(), other.clone()];
+    sync(&store, &client, &vaults).await;
+
+    std::fs::set_permissions(&locked.root, std::fs::Permissions::from_mode(0o500)).unwrap();
+    std::fs::remove_dir_all(&unplugged.root).unwrap();
+    add_note(&server, "Locked", "Plan.md", "locked");
+    add_note(&server, "Unplugged", "Plan.md", "unplugged");
+    add_note(&server, "Other", "Plan.md", "other");
+    sync(&store, &client, &vaults).await;
+    assert_eq!(
+        std::fs::read_to_string(other.root.join("Plan.md")).unwrap(),
+        "other"
+    );
+    assert!(!unplugged.root.exists(), "no empty vault folder recreated");
+
+    std::fs::set_permissions(&locked.root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::create_dir_all(&unplugged.root).unwrap();
+    sync(&store, &client, &vaults).await;
+    for (vault, text) in [(&locked, "locked"), (&unplugged, "unplugged")] {
+        assert_eq!(
+            std::fs::read_to_string(vault.root.join("Plan.md")).unwrap(),
+            text
+        );
+    }
+}

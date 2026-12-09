@@ -302,13 +302,16 @@ pub(crate) async fn push(
     Ok((pushed, refused))
 }
 
-/// Applies vault notes from the server to the mounted vaults (others are ignored).
+/// Applies vault notes from the server to the mounted vaults (others are ignored). A note that
+/// cannot be written (folder unplugged, no permission) never stops the sync: it is skipped,
+/// and its vault is fetched whole again on a later sync. Returns those vaults.
 pub(crate) async fn apply(
     store: &Store,
     vaults: &[VaultDir],
     records: &[RemoteRecord],
-) -> Result<(), SyncError> {
+) -> Result<HashSet<String>, SyncError> {
     let mut bases: HashMap<String, HashMap<String, VaultBase>> = HashMap::new();
+    let mut failed = HashSet::new();
     for record in records.iter().filter(|record| record.entity == VAULT_NOTE) {
         let Some((name, path)) = parse_key(&record.key) else {
             continue;
@@ -320,6 +323,13 @@ pub(crate) async fn apply(
             tracing::warn!(path = %path, "unsafe vault path from the server ignored");
             continue;
         };
+        // Unplugged drive: writing would recreate an empty folder in its place.
+        if !vault.root.is_dir() {
+            if failed.insert(name.clone()) {
+                tracing::warn!(vault = %name, "vault folder unavailable: notes fetched again later");
+            }
+            continue;
+        }
         if !bases.contains_key(&name) {
             bases.insert(name.clone(), store.sync().vault_bases(&name).await?);
         }
@@ -350,47 +360,51 @@ pub(crate) async fn apply(
             .and_then(Value::as_str);
         let agreed = match remote {
             None => {
-                if local.is_some() && !changed_here {
-                    move_to_trash(&vault.root, &rel)?;
-                }
                 // Changed here: kept, and sent again as a re-creation.
-                VaultBase {
+                let trashed = if local.is_some() && !changed_here {
+                    move_to_trash(&vault.root, &rel)
+                } else {
+                    Ok(())
+                };
+                trashed.map(|()| VaultBase {
                     hash: None,
                     modified_ms: 0,
                     seq: record.seq,
-                }
+                })
             }
             Some(text) => {
                 let remote_hash = hash(text);
-                if local_hash.as_deref() == Some(remote_hash.as_str()) {
-                    let modified_ms = orbit_docs::modified_ms(&full).unwrap_or(0);
-                    VaultBase {
-                        hash: Some(remote_hash),
-                        modified_ms,
-                        seq: record.seq,
-                    }
+                let modified_ms = if local_hash.as_deref() == Some(remote_hash.as_str()) {
+                    Ok(orbit_docs::modified_ms(&full).unwrap_or(0))
                 } else if !changed_here {
-                    let modified_ms = write(&full, text)?;
-                    VaultBase {
-                        hash: Some(remote_hash),
-                        modified_ms,
-                        seq: record.seq,
-                    }
+                    write(&full, text)
                 } else {
                     // Both changed: theirs goes next to ours; ours is sent on the next push.
-                    write(&conflict_path(&full), text)?;
-                    VaultBase {
-                        hash: Some(remote_hash),
-                        modified_ms: 0,
-                        seq: record.seq,
-                    }
-                }
+                    write(&conflict_path(&full), text).map(|_| 0)
+                };
+                modified_ms.map(|modified_ms| VaultBase {
+                    hash: Some(remote_hash),
+                    modified_ms,
+                    seq: record.seq,
+                })
+            }
+        };
+        let agreed = match agreed {
+            Ok(agreed) => agreed,
+            Err(error) => {
+                // No base recorded: the next full fetch of this vault applies it again.
+                tracing::warn!(%error, vault = %name, path = %path, "vault note not written");
+                failed.insert(name);
+                continue;
             }
         };
         store.sync().set_vault_base(&name, &path, &agreed).await?;
         bases.entry(name).or_default().insert(path, agreed);
     }
-    Ok(())
+    for name in &failed {
+        store.sync().forget_vault_pulled(name).await?;
+    }
+    Ok(failed)
 }
 
 /// A vault seen for the first time on this device: fetch all its notes from the server. Only
@@ -411,15 +425,16 @@ pub(crate) async fn first_pull(
         return Ok(());
     }
     let mut since = 0;
+    let mut failed = HashSet::new();
     loop {
         let (records, more) = client.pull_entity(access, since, Some(VAULT_NOTE)).await?;
-        apply(store, &new, &records).await?;
+        failed.extend(apply(store, &new, &records).await?);
         match records.last() {
             Some(last) if more => since = last.seq,
             _ => break,
         }
     }
-    for vault in &new {
+    for vault in new.iter().filter(|vault| !failed.contains(&vault.name)) {
         store.sync().set_vault_pulled(&vault.name).await?;
     }
     Ok(())

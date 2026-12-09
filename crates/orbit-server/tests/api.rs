@@ -250,6 +250,75 @@ async fn refresh_tokens_rotate_and_a_reused_one_ends_the_session() {
 
 #[tokio::test]
 #[ignore = "needs Postgres"]
+async fn sign_in_requests_stay_small() {
+    let (server, _, _) = start().await;
+    let (status, _) = server
+        .post(
+            "/auth/github",
+            None,
+            json!({ "access_token": "x".repeat(9 * 1024) }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_sign_in_ends_after_the_refresh_lifetime_and_is_then_cleaned_up() {
+    let (server, alice, _) = start().await;
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&database_url())
+        .await
+        .unwrap();
+    let first = server.sign_in(&alice).await;
+    let (status, second) = server
+        .post(
+            "/auth/refresh",
+            None,
+            json!({ "refresh_token": first["refresh_token"] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (family,): (uuid::Uuid,) = sqlx::query_as(
+        "UPDATE refresh_tokens SET created_at = now() - interval '2 hours'
+         WHERE token_hash = sha256(convert_to($1, 'UTF8')) RETURNING family",
+    )
+    .bind(first["refresh_token"].as_str().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, _) = server
+        .post(
+            "/auth/refresh",
+            None,
+            json!({ "refresh_token": second["refresh_token"] }),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "renewed past its lifetime"
+    );
+
+    sqlx::query(
+        "UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE family = $1",
+    )
+    .bind(family)
+    .execute(&pool)
+    .await
+    .unwrap();
+    server.sign_in(&alice).await;
+    let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM refresh_tokens WHERE family = $1")
+        .bind(family)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
 async fn fields_merge_docs_refuse_stale_pushes_and_users_never_see_each_other() {
     let (server, alice, bob) = start().await;
     let alice = server.sign_in(&alice).await["access_token"]

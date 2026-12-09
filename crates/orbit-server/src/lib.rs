@@ -24,6 +24,8 @@ pub use records::MAX_CHANGES;
 
 /// Biggest request: a batch of changes, docs included.
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+/// Sign-in bodies hold a code or a token, never more.
+const MAX_AUTH_BODY_BYTES: usize = 8 * 1024;
 
 /// No `Debug`: holds secrets.
 #[derive(Clone)]
@@ -105,7 +107,8 @@ pub fn router(state: AppState, rate_limit: bool) -> Router {
     let auth = Router::new()
         .route("/auth/github", post(auth::sign_in))
         .route("/auth/refresh", post(auth::refresh))
-        .route("/auth/logout", post(auth::logout));
+        .route("/auth/logout", post(auth::logout))
+        .layer(DefaultBodyLimit::max(MAX_AUTH_BODY_BYTES));
     let api = Router::new()
         .route("/me", get(auth::me))
         .route("/sync/push", post(records::push))
