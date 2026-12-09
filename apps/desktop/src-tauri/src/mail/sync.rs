@@ -5,11 +5,11 @@ use std::collections::HashSet;
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
-    batches, classify, connect, features, fetch_batch, find_by_message_id, find_folders,
-    gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject, parse_message,
-    set_flag, thread_key, transfer, uid_validity, Category, Credential, Features, FetchedMessage,
-    FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage, Removed, Security,
-    ServerConfig,
+    append_message, batches, classify, connect, features, fetch_batch, find_by_message_id,
+    find_folders, gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject,
+    parse_message, set_flag, thread_key, transfer, uid_validity, Category, Credential, Features,
+    FetchedMessage, FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage,
+    Removed, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
@@ -105,6 +105,9 @@ pub async fn sync_inbox(
     let features = features(&mut session).await?;
     let folders = discover(store, &mut session, account, &features).await?;
     let warning = send_pending(store, &mut session, account.id, &folders, &features).await?;
+    let warning = file_sent_copies(store, &mut session, account.id)
+        .await?
+        .or(warning);
     let mut fresh = Vec::new();
     if let Some(inbox) = folders
         .iter()
@@ -290,6 +293,30 @@ async fn send_pending(
             }
             Err(error) => return Err(error.into()),
         }
+    }
+    Ok(warning)
+}
+
+/// Appends to the Sent folder the copies of mail sent since the last pass. A network error
+/// stops the pass so they are tried again; a refused copy is dropped with a warning.
+async fn file_sent_copies(
+    store: &Store,
+    session: &mut ImapSession,
+    account: Uuid,
+) -> Result<Option<String>, SyncError> {
+    let mut warning = None;
+    let mut after = 0;
+    while let Some(copy) = store.mail().next_sent_copy(account, after).await? {
+        after = copy.id;
+        match append_message(session, &copy.folder, &copy.raw).await {
+            Ok(()) => {}
+            Err(error) if error.is_refused() => {
+                tracing::warn!(%error, "sent mail copy refused by the Sent folder");
+                warning = Some("A sent message could not be copied to the Sent folder.".into());
+            }
+            Err(error) => return Err(error.into()),
+        }
+        store.mail().forget_sent_copy(copy.id).await?;
     }
     Ok(warning)
 }
@@ -1555,5 +1582,43 @@ mod fake_server_tests {
             .id;
         let messages = store.mail().thread_messages(thread).await.unwrap();
         assert!(messages[0].sent_at <= OffsetDateTime::now_utc());
+    }
+
+    #[tokio::test]
+    async fn a_sent_copy_is_filed_by_the_next_pass_and_a_refused_one_is_reported() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        store
+            .mail()
+            .queue_sent_copy(account.id, "Sent", &mail("s@x", ME, "Sent from Orbit"))
+            .await
+            .unwrap();
+        store
+            .mail()
+            .queue_sent_copy(account.id, "Gone", &mail("g@x", ME, "Nowhere"))
+            .await
+            .unwrap();
+
+        let outcome = sync_account(&store, &account, &secret()).await.unwrap();
+        let filed = server.find("Sent", "s@x");
+        assert_eq!(filed.len(), 1);
+        assert!(server
+            .flags("Sent", filed[0])
+            .contains(&"\\Seen".to_owned()));
+        assert!(outcome.warning.is_some(), "the refused copy is reported");
+        assert!(store
+            .mail()
+            .next_sent_copy(account.id, 0)
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            titles(&store, Mailbox::Sent, None).await,
+            ["Sent from Orbit"]
+        );
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Sent", "s@x").len(), 1, "filed once");
     }
 }

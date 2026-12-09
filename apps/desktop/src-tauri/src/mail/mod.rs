@@ -11,8 +11,8 @@ use std::time::Duration;
 use orbit_core::ports::LinkRepository;
 use orbit_core::{Block, BlockKind, Link, OffsetDateTime, Uuid};
 use orbit_mail::{
-    append_message, build_message, check_smtp, connect, normalize_subject, parse_message, send,
-    thread_key, Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
+    build_message, check_smtp, connect, normalize_subject, parse_message, send, thread_key,
+    Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };
 use orbit_store::mail::{
     Endpoint, IncomingMail, MailAccount, MailAddress, MailFolder, Place, StoredMail, ROLE_ARCHIVE,
@@ -988,23 +988,22 @@ pub async fn send_mail(
         tracing::warn!(%error, "answered flag or draft cleanup not recorded");
     }
     mark_seen(&store).await;
-    if let Ok(Some(cursor)) = store.mail().folder(account.id, "sent").await {
-        if !server_keeps_sent_copy(&account.imap.host) {
-            let folder = cursor.name;
-            let imap = server_config(&account.imap, &account.username, &credential);
-            tauri::async_runtime::spawn(async move {
-                let filed = async {
-                    let mut session = connect(&imap).await?;
-                    append_message(&mut session, &folder, &raw).await?;
-                    session.logout().await.ok();
-                    Ok::<(), MailError>(())
-                };
-                if let Err(error) = filed.await {
-                    tracing::warn!(%error, "sent mail not filed in the Sent folder");
-                }
-                kick();
-            });
+    if !server_keeps_sent_copy(&account.imap.host) {
+        // Filed by the next pass, which retries until the server has it.
+        let queued = match store.mail().folder(account.id, ROLE_SENT).await {
+            Ok(Some(sent)) => {
+                store
+                    .mail()
+                    .queue_sent_copy(account.id, &sent.name, &raw)
+                    .await
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = queued {
+            tracing::error!(%error, "sent mail copy not queued for the Sent folder");
         }
+        kick();
     }
     Ok(thread)
 }
