@@ -545,10 +545,8 @@ pub struct ForgeAccountView {
 }
 
 fn needs_reconnect(host: &str, error: Option<&str>) -> bool {
-    let lapsed = |error: &str| {
-        error == TokenError::Reconnect.to_string() || error == TokenError::Missing.to_string()
-    };
-    matches!(host, "github.com" | "gitlab.com") && error.is_some_and(lapsed)
+    matches!(host, "github.com" | "gitlab.com")
+        && error.is_some_and(|error| error == TokenError::Reconnect.to_string())
 }
 
 fn rfc3339(at: OffsetDateTime) -> String {
@@ -1760,6 +1758,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_cancel_before_the_wait_drops_the_code() {
+        let endpoints = fake_device_github(Arc::default()).await;
+        let sign_in = DeviceSignIn::default();
+        sign_in
+            .request(
+                ForgeKind::Github,
+                &endpoints,
+                "Iv1.test",
+                github::REPO_SCOPES,
+            )
+            .await
+            .unwrap();
+        sign_in.cancel();
+        let error = sign_in
+            .wait_token(ForgeKind::Github, &endpoints, "Iv1.test")
+            .await
+            .err()
+            .unwrap();
+        assert!(
+            matches!(&error, CommandError::Invalid { message } if message == "No sign-in in progress."),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn a_refused_github_sign_in_says_why() {
         let endpoints = fake_device_github(Arc::default()).await;
         let refused = Endpoints {
@@ -2110,9 +2133,12 @@ mod tests {
         let replace = describe(&ForgeError::Unauthorized);
         let unreachable = describe(&ForgeError::Network("down".into()));
         assert!(needs_reconnect("github.com", Some(&lapsed)));
-        assert!(needs_reconnect("gitlab.com", Some(&missing)));
+        assert!(needs_reconnect("gitlab.com", Some(&lapsed)));
         assert!(!needs_reconnect("ghe.boite.ch", Some(&lapsed)));
-        assert!(!needs_reconnect("git.example.ch", Some(&missing)));
+        assert!(
+            !needs_reconnect("gitlab.com", Some(&missing)),
+            "may be a pasted token"
+        );
         assert!(!needs_reconnect("github.com", Some(&replace)));
         assert!(!needs_reconnect("gitlab.com", Some(&unreachable)));
         assert!(!needs_reconnect("github.com", None));
