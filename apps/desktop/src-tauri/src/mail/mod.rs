@@ -627,41 +627,8 @@ pub async fn add_mail_account(
     ))
     .await
     .map_err(|error| CommandError::invalid(describe(&error)))?;
-    // Same address already in Orbit: a reconnect with a new password, conversations kept.
-    if let Some(existing) = store.mail().account_by_email(&account.email).await? {
-        secrets
-            .0
-            .set(&existing.id.to_string(), &input.password)
-            .map_err(CommandError::internal)?;
-        store
-            .mail()
-            .set_account_auth(existing.id, AUTH_PASSWORD, None, None)
-            .await?;
-        if !existing.has_mail {
-            // A calendar-only account (CalDAV) gets its mail too.
-            store
-                .mail()
-                .set_mail(&MailAccount {
-                    id: existing.id,
-                    ..account
-                })
-                .await?;
-        }
-        kick();
-        return Ok(store.mail().account(existing.id).await?.into());
-    }
-    secrets
-        .0
-        .set(&account.id.to_string(), &input.password)
-        .map_err(CommandError::internal)?;
-    if let Err(error) = store.mail().add_account(&account).await {
-        if let Err(cleanup) = secrets.0.delete(&account.id.to_string()) {
-            tracing::warn!(%cleanup, "cannot remove the password of a failed account");
-        }
-        return Err(error.into());
-    }
-    kick();
-    Ok(account.into())
+    // Same address already in Orbit: a reconnect with these settings, conversations kept.
+    crate::providers::save(&store, secrets.0.as_ref(), account, &input.password).await
 }
 
 #[tauri::command]

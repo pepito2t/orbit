@@ -208,9 +208,9 @@ fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) 
     }
 }
 
-/// Creates the account, or adds what was found to the one with this address. Secrets first:
-/// an account never exists without its password.
-async fn save(
+/// Creates the account, or adds what was found to the one with this address (new servers,
+/// same id and conversations). Secrets first: an account never exists without its password.
+pub(crate) async fn save(
     store: &Store,
     secrets: &dyn Secrets,
     mut account: MailAccount,
@@ -245,7 +245,16 @@ async fn save(
                 store.mail().set_caldav(account.id, Some(link)).await?;
             }
         }
-        None => store.mail().add_account(&account).await?,
+        None => {
+            if let Err(error) = store.mail().add_account(&account).await {
+                for key in [account.id.to_string(), caldav_key(account.id)] {
+                    if let Err(cleanup) = secrets.delete(&key) {
+                        tracing::warn!(%cleanup, "cannot remove the password of a failed account");
+                    }
+                }
+                return Err(error.into());
+            }
+        }
     }
     kick_mail();
     crate::calendar::kick();
@@ -928,6 +937,75 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
             "the Google token is untouched"
         );
         assert_eq!(store.mail().account(google.id).await.unwrap().caldav, None);
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_takes_the_new_servers_and_keeps_the_account() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let old = mail_account(
+            "me@corp.example",
+            "me@corp.example",
+            &autoconfig::icloud(),
+            IMAP,
+        );
+        store.mail().add_account(&old).await.unwrap();
+        secrets.set(&old.id.to_string(), "old-pw").unwrap();
+
+        let mut servers = autoconfig::icloud();
+        servers.imap.host = "imap.corp.example".into();
+        servers.imap.port = 1993;
+        servers.smtp.host = "smtp.corp.example".into();
+        let fixed = mail_account("me@corp.example", "me", &servers, IMAP);
+        let saved = save(&store, &secrets, fixed, "new-pw").await.unwrap();
+
+        assert_eq!(saved.id, old.id, "same account, same conversations");
+        assert_eq!(store.mail().accounts().await.unwrap().len(), 1);
+        let stored = store.mail().account(old.id).await.unwrap();
+        assert_eq!(stored.imap.host, "imap.corp.example");
+        assert_eq!(stored.imap.port, 1993);
+        assert_eq!(stored.smtp.host, "smtp.corp.example");
+        assert_eq!(stored.username, "me");
+        assert_eq!(
+            secrets.get(&old.id.to_string()).unwrap().as_deref(),
+            Some("new-pw")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_password_never_replaces_a_google_sign_in() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        let mut google = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::icloud(),
+            GOOGLE,
+        );
+        google.auth = crate::mail::credentials::AUTH_GOOGLE.into();
+        store.mail().add_account(&google).await.unwrap();
+        secrets
+            .set(&google.id.to_string(), "refresh-token")
+            .unwrap();
+
+        let imap = mail_account(
+            "me@gmail.com",
+            "me@gmail.com",
+            &autoconfig::known("me@gmail.com").unwrap(),
+            IMAP,
+        );
+        let refused = save(&store, &secrets, imap, "app-pw").await.unwrap_err();
+        assert!(
+            matches!(&refused, CommandError::Invalid { message } if message.contains("already connected with Google"))
+        );
+        assert_eq!(
+            secrets.get(&google.id.to_string()).unwrap().as_deref(),
+            Some("refresh-token")
+        );
+        let stored = store.mail().account(google.id).await.unwrap();
+        assert_eq!(stored.auth, crate::mail::credentials::AUTH_GOOGLE);
+        assert_eq!(stored.provider, GOOGLE);
+        assert_eq!(stored.imap.host, google.imap.host);
     }
 
     #[test]
