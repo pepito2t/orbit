@@ -390,3 +390,17 @@ export function calendarProviderOf(
   const partial = KNOWN_DOMAINS.some((known) => known.startsWith(domain));
   return domain.includes(".") && !partial ? "unknown" : "typing";
 }
+
+/** Google sends descriptions as HTML: shown as plain text, its line breaks kept. */
+export function descriptionText(description: string): string {
+  if (!/<[a-z][^>]*>/i.test(description)) return description;
+  const breaks = description.replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>/gi, "\n");
+  // A parsed document is inert: no script runs and nothing loads.
+  const text = new DOMParser().parseFromString(breaks, "text/html").body.textContent ?? "";
+  return text
+    .split("\n")
+    .map((line) => line.replace(/ /g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

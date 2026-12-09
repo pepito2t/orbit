@@ -8,6 +8,7 @@ import {
   caldavServerFor,
   calendarProviderOf,
   dayLabel,
+  descriptionText,
   eventDay,
   formFor,
   listDay,
@@ -216,5 +217,20 @@ describe("calendarProviderOf", () => {
       expect(calendarProviderOf(typing), typing).toBe("typing");
     }
     expect(calendarProviderOf("me@corp.example")).toBe("unknown");
+  });
+});
+
+describe("descriptionText", () => {
+  it("turns Google's HTML into plain lines", () => {
+    expect(
+      descriptionText(
+        "<br><p>Il se peut que le contrôleur doive couper l&#39;électricité.</p><br><p> </p>",
+      ),
+    ).toBe("Il se peut que le contrôleur doive couper l'électricité.");
+    expect(descriptionText("<p>One</p><p>Two<br>Three</p>")).toBe("One\nTwo\nThree");
+  });
+
+  it("leaves plain text alone", () => {
+    expect(descriptionText("a < b\n\n  indented")).toBe("a < b\n\n  indented");
   });
 });

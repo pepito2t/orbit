@@ -1,7 +1,5 @@
 //! `cargo bench -p orbit-search`: search latency on 50 000 blocks against the 50 ms p95 budget.
 
-#![allow(clippy::expect_used)] // A benchmark should stop loudly on any failure.
-
 use std::time::{Duration, Instant};
 
 use orbit_core::{BlockKind, Uuid};
@@ -79,10 +77,19 @@ fn main() {
         })
         .collect();
 
-    let index = SearchIndex::in_memory().expect("index");
+    let index = match SearchIndex::in_memory() {
+        Ok(index) => index,
+        Err(error) => {
+            eprintln!("index: {error}");
+            std::process::exit(1);
+        }
+    };
     let started = Instant::now();
     for chunk in blocks.chunks(5_000) {
-        index.apply(chunk, &[]).expect("indexing");
+        if let Err(error) = index.apply(chunk, &[]) {
+            eprintln!("indexing: {error}");
+            std::process::exit(1);
+        }
     }
     println!("indexed {BLOCKS} blocks in {:?}", started.elapsed());
 
@@ -110,7 +117,10 @@ fn main() {
             limit: 20,
         };
         let started = Instant::now();
-        index.search(&query).expect("search");
+        if let Err(error) = index.search(&query) {
+            eprintln!("search: {error}");
+            std::process::exit(1);
+        }
         timings.push(started.elapsed());
     }
     timings.sort();

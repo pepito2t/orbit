@@ -34,6 +34,7 @@ import {
   agendaOrder,
   calendarAccount,
   dayLabel,
+  descriptionText,
   eventColor,
   eventDay,
   invitationsOnly,
@@ -869,7 +870,9 @@ function EventDetails(props: {
           </div>
         </Show>
         <Show when={props.event.description}>
-          <p class="whitespace-pre-wrap leading-relaxed">{props.event.description}</p>
+          <p class="whitespace-pre-wrap leading-relaxed">
+            {descriptionText(props.event.description ?? "")}
+          </p>
         </Show>
         <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
           <Show when={props.event.editable}>
