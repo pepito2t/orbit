@@ -28,6 +28,7 @@
   --color-muted: var(--text-muted);
   --color-accent: var(--accent);
   --color-accent-contrast: var(--accent-contrast);
+  --color-on-color: var(--on-color);
   --color-danger: var(--danger);
   --color-transparent: transparent;
   --shadow-pane: var(--pane-shadow);

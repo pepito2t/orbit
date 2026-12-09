@@ -23,7 +23,7 @@ export function BrandIcon(props: {
       fallback={
         <span
           aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-lg font-semibold text-white"
+          class="flex shrink-0 items-center justify-center rounded-lg font-semibold text-on-color"
           style={{ ...box(), background: props.color, "font-size": `${size() / 2.4}px` }}
         >
           {props.name.charAt(0)}

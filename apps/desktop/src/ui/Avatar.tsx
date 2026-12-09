@@ -30,7 +30,7 @@ export function Avatar(props: { name: string; src?: string | null; size?: number
       fallback={
         <span
           aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-full font-medium text-white"
+          class="flex shrink-0 items-center justify-center rounded-full font-medium text-on-color"
           style={{
             width: `${size()}px`,
             height: `${size()}px`,
