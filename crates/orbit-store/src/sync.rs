@@ -1104,6 +1104,16 @@ impl SqliteSync {
         .await
     }
 
+    /// The vault's notes are fetched whole again on the next sync (one could not be written).
+    pub async fn forget_vault_pulled(&self, vault: &str) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM vault_sync_base WHERE vault = ? AND path = ?")
+            .bind(vault)
+            .bind(VAULT_PULLED)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn set_vault_base(
         &self,
         vault: &str,
