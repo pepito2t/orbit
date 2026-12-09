@@ -19,6 +19,12 @@
 - **Sent mail always reaches the Sent folder**: if the copy cannot be filed right after sending (network drop), the next sync files it; a copy the server refuses is reported in the account's sync status.
 - **Mail dated in the future** (a sender with a wrong clock) is dated on arrival instead of staying at the top of the list.
 - **Faster mail sync on large mailboxes** without QRESYNC (Gmail, Exchange): unchanged messages no longer cost database work at every pass.
+- A vault whose folder suddenly looks empty (another git branch, iCloud files not downloaded, a sync reset) no longer loses its notes, tags and backlinks: nothing is deleted until the files are back.
+- A note edited in another app while Orbit was closed keeps that edit when Orbit renames its file after a title change.
+- `[[Folder/Name]]`, `[[Name.md]]` and `[[Name\|alias]]` inside a table now link to their note.
+- Vault folders on Linux are no longer rescanned over and over after each rescan.
+- A calendar event set at a time skipped by the spring DST change (02:30) now shows at 03:30 instead of two hours late.
+- Very long titles made of emoji or accented letters no longer fail to save as note files.
 
 - **The agent lives only in its panel** (ADR 0039): the Agents rail entry and page are gone. Click the panel's title to see every conversation grouped by date, open one, start a new one, or right-click to rename it. In Code mode the same list shows your coding sessions. Chats and sessions opened from search, links, Home or a notification open in the panel. The "agent waiting" dot moved to the title bar's Agent button.
 - **Telegram**, for your personal account (ADR 0038). Sign in from Settings › Apps › Telegram with your phone number, the code Telegram sends you, and your password if the account has two-step verification. Telegram then joins the rail: your chats with their last message and unread count, a chat's recent messages (photos, stickers and files show as a word, never downloaded), replies, and chats marked read when you open them. New messages arrive live, notify (Settings › Notifications › Telegram, chats muted in Telegram stay quiet) and open their chat when clicked; the rail badge counts unread messages. The sign-in is kept in the system keychain; messages are not stored (only a notification's text, locally) and stay out of search, sync and the agent. A chat read on your phone clears here too. Sign out from the same place.
@@ -26,12 +32,6 @@
 - **Removed the notification center**: the bell, its list, its unread count, `g n`, snooze, and the Dock badge and menu bar dot that counted its unread items. Banners, toasts, reminders, rail badges and quiet hours stay.
 - **Notification delivery is "Banner" or "Off"** (sound as before). A kind that was "In Orbit" (center only) becomes Off; Merged pull requests and Answers to your events are off by default.
 - **Keyboard shortcuts are no longer displayed** in the interface: no key pills in sidebars, buttons, menus, the palette or the title bar, no `(⌘B)` in tooltips, no hint rows. Shortcuts keep working and can still be viewed and rebound in Settings › Shortcuts.
-- A vault whose folder suddenly looks empty (another git branch, iCloud files not downloaded, a sync reset) no longer loses its notes, tags and backlinks: nothing is deleted until the files are back.
-- A note edited in another app while Orbit was closed keeps that edit when Orbit renames its file after a title change.
-- `[[Folder/Name]]`, `[[Name.md]]` and `[[Name\|alias]]` inside a table now link to their note.
-- Vault folders on Linux are no longer rescanned over and over after each rescan.
-- A calendar event set at a time skipped by the spring DST change (02:30) now shows at 03:30 instead of two hours late.
-- Very long titles made of emoji or accented letters no longer fail to save as note files.
 
 - **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.
 - **Meetings open in your browser**: Join sends the link to your default browser, then opens the event's meeting note beside it. The "Create meeting notes when I join" option moved to Settings › Apps › Calendar.
