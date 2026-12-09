@@ -1429,6 +1429,48 @@ async fn moving_to_a_folder_is_undone_or_redirected_before_the_sync() {
 }
 
 #[tokio::test]
+async fn new_gmail_mail_gets_its_labels_and_an_unchanged_listing_writes_nothing() {
+    let (store, account) = setup().await;
+    let gmail = [
+        folder("INBOX", Some("inbox")),
+        folder("[Gmail]/All Mail", Some("archive")),
+        folder("Clients", None),
+    ];
+    store.mail().set_folders(account, &gmail).await.unwrap();
+    let all_mail = "[Gmail]/All Mail";
+    let mut labelled = in_folder(all_mail, 5, "a@x", "a@x", 0);
+    labelled.labels = vec!["Clients".into()];
+    store.mail().ingest(account, &labelled).await.unwrap();
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Clients"))
+            .await
+            .len(),
+        1,
+        "a new message is filed under its labels without waiting for a reconcile"
+    );
+
+    let unchanged = ServerState {
+        uid: 5,
+        seen: false,
+        flagged: false,
+        labels: Some(vec!["Clients".into()]),
+    };
+    let before = store.change_version().await.unwrap();
+    store
+        .mail()
+        .reconcile(account, all_mail, &[unchanged], EVERY_UID)
+        .await
+        .unwrap();
+    assert_eq!(store.change_version().await.unwrap(), before);
+    assert_eq!(
+        listing(&store, Mailbox::Folder, Some("Clients"))
+            .await
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
 async fn drafts_are_not_sent_mail() {
     let (store, account) = setup().await;
     let mut news = mail(1, "n@x", "n@x", "news@x.com", 0);

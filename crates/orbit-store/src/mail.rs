@@ -213,6 +213,14 @@ pub struct PendingAction {
     pub message_id: Option<String>,
 }
 
+/// A sent message whose copy the Sent folder has not taken yet.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct UnfiledSent {
+    pub id: i64,
+    pub folder: String,
+    pub raw: Vec<u8>,
+}
+
 /// How sending a pending action went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -793,6 +801,40 @@ async fn set_labels(
         changed |= added.rows_affected() > 0;
     }
     Ok(changed)
+}
+
+/// A draft edited elsewhere comes back under the same Message-ID: its text replaces ours.
+async fn update_draft(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    thread: &str,
+    mail: &IncomingMail,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE mail_messages SET subject = ?, to_json = ?, cc_json = ?, references_json = ?,
+             reply_to_json = ?, sent_at = ?, body = ?, attachments_json = ?, truncated = ?
+         WHERE id = ?",
+    )
+    .bind(&mail.subject)
+    .bind(serde_json::to_string(&mail.to)?)
+    .bind(serde_json::to_string(&mail.cc)?)
+    .bind(serde_json::to_string(&mail.references)?)
+    .bind(serde_json::to_string(&mail.reply_to)?)
+    .bind(to_millis(mail.sent_at))
+    .bind(&mail.body)
+    .bind(serde_json::to_string(&mail.attachments)?)
+    .bind(mail.truncated)
+    .bind(message)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO index_queue (block_id) SELECT ?1
+         WHERE NOT EXISTS (SELECT 1 FROM index_queue WHERE block_id = ?1)",
+    )
+    .bind(thread)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 /// Labels only exist on a message that is somewhere: once its last real copy is gone, they go.
@@ -1384,14 +1426,18 @@ impl SqliteMail {
         let mut transaction = self.pool.begin().await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
-            let existing: Option<(String, String)> = sqlx::query_as(
-                "SELECT id, thread_id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+            let existing: Option<(String, String, bool)> = sqlx::query_as(
+                "SELECT id, thread_id, draft FROM mail_messages
+                 WHERE account_id = ? AND message_id = ?",
             )
             .bind(&account_text)
             .bind(message_id)
             .fetch_optional(&mut *transaction)
             .await?;
-            if let Some((id, thread)) = existing {
+            if let Some((id, thread, was_draft)) = existing {
+                if was_draft && mail.draft {
+                    update_draft(&mut transaction, &id, &thread, mail).await?;
+                }
                 if let Some(folder) = &mail.folder {
                     if place(&mut transaction, &account_text, &id, folder, mail.uid).await? {
                         refresh_placement(&mut transaction, &thread).await?;
@@ -1515,6 +1561,17 @@ impl SqliteMail {
             )
             .await?;
         }
+        if !mail.labels.is_empty() {
+            let folders = LabelFolders::load(&mut transaction, &account_text).await?;
+            set_labels(
+                &mut transaction,
+                &account_text,
+                &message_text,
+                &mail.labels,
+                &folders,
+            )
+            .await?;
+        }
 
         if !new_thread {
             // Writing in a thread makes it Signal; otherwise the newest inbox mail decides.
@@ -1595,9 +1652,12 @@ impl SqliteMail {
                 }
                 continue;
             };
-            let speaks = flag_source(&mut transaction, &message)
-                .await?
-                .is_some_and(|(source, _)| source == folder);
+            // Most listed messages are unchanged: skip the per-message queries for them.
+            let flags_differ = (state.seen, state.flagged) != (seen, flagged);
+            let speaks = flags_differ
+                && flag_source(&mut transaction, &message)
+                    .await?
+                    .is_some_and(|(source, _)| source == folder);
             let (new_seen, new_flagged) = if speaks {
                 (state.seen, state.flagged)
             } else {
@@ -1607,7 +1667,8 @@ impl SqliteMail {
                 Some(labels) => serde_json::to_string(labels)?,
                 None => labels_json.clone(),
             };
-            if new_seen != seen || new_flagged != flagged || new_labels != labels_json {
+            let labels_differ = new_labels != labels_json;
+            if new_seen != seen || new_flagged != flagged || labels_differ {
                 sqlx::query(
                     "UPDATE mail_messages SET seen = ?, flagged = ?, labels_json = ? WHERE id = ?",
                 )
@@ -1619,7 +1680,7 @@ impl SqliteMail {
                 .await?;
                 touched.insert(thread.clone());
             }
-            if let Some(names) = &state.labels {
+            if let Some(names) = state.labels.as_ref().filter(|_| labels_differ) {
                 if set_labels(&mut transaction, &account_text, &message, names, &labels).await? {
                     touched.insert(thread);
                 }
@@ -2151,6 +2212,50 @@ impl SqliteMail {
         after: i64,
     ) -> Result<Option<PendingAction>, StoreError> {
         Ok(self.pending_after(account, after, 1).await?.pop())
+    }
+
+    /// Keeps a sent message until its copy is appended to `folder` on the server.
+    pub async fn queue_sent_copy(
+        &self,
+        account: Uuid,
+        folder: &str,
+        raw: &[u8],
+    ) -> Result<(), StoreError> {
+        sqlx::query(
+            "INSERT INTO mail_unfiled_sent (account_id, folder, raw, created_at)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(account.to_string())
+        .bind(folder)
+        .bind(raw)
+        .bind(to_millis(OffsetDateTime::now_utc()))
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The oldest sent copy still to file after id `after`, one at a time: they can be large.
+    pub async fn next_sent_copy(
+        &self,
+        account: Uuid,
+        after: i64,
+    ) -> Result<Option<UnfiledSent>, StoreError> {
+        Ok(sqlx::query_as(
+            "SELECT id, folder, raw FROM mail_unfiled_sent
+             WHERE account_id = ? AND id > ? ORDER BY id LIMIT 1",
+        )
+        .bind(account.to_string())
+        .bind(after)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    pub async fn forget_sent_copy(&self, id: i64) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM mail_unfiled_sent WHERE id = ?")
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// `limit` -1: all of them.

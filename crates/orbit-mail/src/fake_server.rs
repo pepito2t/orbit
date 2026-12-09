@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 use crate::{Credential, Security, ServerConfig};
@@ -358,6 +358,24 @@ async fn serve(stream: tokio::net::TcpStream, state: Arc<Mutex<Mailboxes>>) {
     let mut session = Session { selected: None };
     while let Ok(Some(line)) = lines.next_line().await {
         let (tag, command) = line.split_once(' ').unwrap_or((&line, ""));
+        if let Some(size) = append_literal(command) {
+            if writer.write_all(b"+ Ready\r\n").await.is_err() {
+                return;
+            }
+            let mut raw = vec![0; size];
+            if lines.get_mut().read_exact(&mut raw).await.is_err() {
+                return;
+            }
+            // The CRLF ending the command after the literal.
+            if lines.next_line().await.is_err() {
+                return;
+            }
+            let reply = append(&state, tag, command, raw);
+            if writer.write_all(&reply).await.is_err() {
+                return;
+            }
+            continue;
+        }
         let reply = answer(&state, &mut session, tag, command);
         if writer.write_all(&reply).await.is_err() {
             return;
@@ -366,6 +384,38 @@ async fn serve(stream: tokio::net::TcpStream, state: Arc<Mutex<Mailboxes>>) {
             return;
         }
     }
+}
+
+/// The literal's size of an `APPEND folder (flags) {size}` command.
+fn append_literal(command: &str) -> Option<usize> {
+    if !command.to_ascii_uppercase().starts_with("APPEND ") {
+        return None;
+    }
+    let open = command.rfind('{')?;
+    command[open + 1..].strip_suffix('}')?.parse().ok()
+}
+
+fn append(state: &Arc<Mutex<Mailboxes>>, tag: &str, command: &str, raw: Vec<u8>) -> Vec<u8> {
+    let mut state = state.lock().unwrap();
+    state.log.push(command.to_owned());
+    let words = tokens(command);
+    let folder = words.get(1).cloned().unwrap_or_default();
+    if state.folder(&folder).is_none() {
+        return format!("{tag} NO [TRYCREATE] no such folder\r\n").into_bytes();
+    }
+    let flags = words
+        .get(2)
+        .filter(|group| group.starts_with('('))
+        .map(|group| {
+            group
+                .trim_matches(|c| c == '(' || c == ')')
+                .split_whitespace()
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    state.add(&folder, raw, flags, Vec::new());
+    format!("{tag} OK APPEND completed\r\n").into_bytes()
 }
 
 fn answer(

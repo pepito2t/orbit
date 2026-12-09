@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { handleDrop } from "./drop";
 import { MailCompose } from "./MailCompose";
-import { setComposing } from "./mail";
+import { composing, setComposing } from "./mail";
 
 afterEach(() => {
   setComposing(null);
@@ -87,5 +87,34 @@ describe("MailCompose", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ from_draft: "d1", reply_to: null });
+  });
+
+  it("asks before closing over unsent text, and closes at once when nothing changed", async () => {
+    mockIPC(() => []);
+    render(() => <MailCompose />);
+    setComposing({ to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    const message = await screen.findByRole("textbox", { name: "Message" });
+    const user = userEvent.setup();
+    await user.type(message, "Hello");
+    await user.keyboard("{Escape}");
+    await screen.findByText("Discard this message?");
+    expect(composing()).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(screen.queryByText("Discard this message?")).toBeNull());
+    expect(composing()).not.toBeNull();
+    expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(
+      "Hello",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard message" }));
+    await waitFor(() => expect(composing()).toBeNull());
+
+    setComposing({ to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    await screen.findByRole("textbox", { name: "Message" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(composing()).toBeNull());
+    expect(screen.queryByText("Discard this message?")).toBeNull();
   });
 });
