@@ -397,7 +397,13 @@ async fn sync_folder(
     let mut fresh = Vec::new();
     if !new.is_empty() {
         // Mail already stored from another folder is recorded here, not downloaded again.
-        let uids: Vec<u32> = new.iter().map(|message| message.uid).collect();
+        // Drafts are always downloaded: an edit made elsewhere keeps the Message-ID.
+        let is_drafts = role == Some(ROLE_DRAFTS);
+        let uids: Vec<u32> = new
+            .iter()
+            .filter(|message| !is_drafts && !is_gmail_draft(message))
+            .map(|message| message.uid)
+            .collect();
         let ids = message_ids(session, name, &uids).await?;
         let attached = store.mail().attach_uids(account.id, name, &ids).await?;
         if is_inbox && features.gmail {
@@ -506,6 +512,13 @@ async fn sync_folder(
     };
     store.mail().save_cursor(account.id, name, &saved).await?;
     Ok(fresh)
+}
+
+fn is_gmail_draft(message: &RemoteMessage) -> bool {
+    message
+        .labels
+        .as_ref()
+        .is_some_and(|labels| labels.iter().any(|label| label == "\\Draft"))
 }
 
 /// Gmail mail that All Mail listed before INBOX did: once in the inbox, Gmail's category
@@ -1430,5 +1443,50 @@ mod fake_server_tests {
             titles(&store, Mailbox::Inbox, None).await,
             ["Invoice", "Offer"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_draft_edited_elsewhere_replaces_the_stored_one() {
+        let server = dovecot().await;
+        let first = server.deliver(
+            "Drafts",
+            &mail("d@x", ME, "Plan"),
+            &["\\Seen", "\\Draft"],
+            &[],
+        );
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+
+        server.expunge("Drafts", first);
+        server.deliver(
+            "Drafts",
+            &mail("d@x", ME, "Plan v2"),
+            &["\\Seen", "\\Draft"],
+            &[],
+        );
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Drafts, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].subject, "Plan v2");
+        assert!(messages[0].body.contains("Plan v2"));
+
+        // Sending it trashes the version the server holds now, not the old UID.
+        store
+            .mail()
+            .move_message(
+                messages[0].id,
+                Place::Role(ROLE_DRAFTS),
+                Place::Role(ROLE_TRASH),
+            )
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(server.find("Drafts", "d@x").is_empty());
     }
 }

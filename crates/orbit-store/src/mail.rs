@@ -795,6 +795,40 @@ async fn set_labels(
     Ok(changed)
 }
 
+/// A draft edited elsewhere comes back under the same Message-ID: its text replaces ours.
+async fn update_draft(
+    transaction: &mut Transaction<'_, Sqlite>,
+    message: &str,
+    thread: &str,
+    mail: &IncomingMail,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE mail_messages SET subject = ?, to_json = ?, cc_json = ?, references_json = ?,
+             reply_to_json = ?, sent_at = ?, body = ?, attachments_json = ?, truncated = ?
+         WHERE id = ?",
+    )
+    .bind(&mail.subject)
+    .bind(serde_json::to_string(&mail.to)?)
+    .bind(serde_json::to_string(&mail.cc)?)
+    .bind(serde_json::to_string(&mail.references)?)
+    .bind(serde_json::to_string(&mail.reply_to)?)
+    .bind(to_millis(mail.sent_at))
+    .bind(&mail.body)
+    .bind(serde_json::to_string(&mail.attachments)?)
+    .bind(mail.truncated)
+    .bind(message)
+    .execute(&mut **transaction)
+    .await?;
+    sqlx::query(
+        "INSERT INTO index_queue (block_id) SELECT ?1
+         WHERE NOT EXISTS (SELECT 1 FROM index_queue WHERE block_id = ?1)",
+    )
+    .bind(thread)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
 /// Labels only exist on a message that is somewhere: once its last real copy is gone, they go.
 async fn drop_lone_labels(
     transaction: &mut Transaction<'_, Sqlite>,
@@ -1384,14 +1418,18 @@ impl SqliteMail {
         let mut transaction = self.pool.begin().await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
-            let existing: Option<(String, String)> = sqlx::query_as(
-                "SELECT id, thread_id FROM mail_messages WHERE account_id = ? AND message_id = ?",
+            let existing: Option<(String, String, bool)> = sqlx::query_as(
+                "SELECT id, thread_id, draft FROM mail_messages
+                 WHERE account_id = ? AND message_id = ?",
             )
             .bind(&account_text)
             .bind(message_id)
             .fetch_optional(&mut *transaction)
             .await?;
-            if let Some((id, thread)) = existing {
+            if let Some((id, thread, was_draft)) = existing {
+                if was_draft && mail.draft {
+                    update_draft(&mut transaction, &id, &thread, mail).await?;
+                }
                 if let Some(folder) = &mail.folder {
                     if place(&mut transaction, &account_text, &id, folder, mail.uid).await? {
                         refresh_placement(&mut transaction, &thread).await?;
