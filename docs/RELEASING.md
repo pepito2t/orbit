@@ -80,6 +80,7 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   brew upgrade --cask orbit   # the cask declares auto_updates: a plain `brew upgrade` skips it
   ```
 
+- **Dev with Orbit's clients**: `pnpm dev` reads them from `.env` at the repository root (ignored by Git), one `KEY=value` per line: `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITLAB_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`. A variable set in the shell wins. Without them, the app offers the token / own-client fallbacks.
 - **Local build**: `createUpdaterArtifacts` requires the private key. Without it:
 
   ```bash
