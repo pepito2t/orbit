@@ -635,10 +635,12 @@ async fn store_message(
         .as_str()
         .to_owned(),
     };
+    // A wrong clock on the sender's side must not pin the conversation on top for good.
+    let now = OffsetDateTime::now_utc();
     let sent_at = parsed
         .date
         .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
-        .unwrap_or_else(OffsetDateTime::now_utc);
+        .map_or(now, |date| date.min(now));
     let incoming = IncomingMail {
         folder: Some(folder.to_owned()),
         uid: Some(fetched.uid),
@@ -1534,5 +1536,24 @@ mod fake_server_tests {
         let plan = threads.iter().find(|thread| thread.id != budget).unwrap();
         let plan_messages = store.mail().thread_messages(plan.id).await.unwrap();
         assert!(!plan_messages[0].flagged);
+    }
+
+    #[tokio::test]
+    async fn mail_dated_in_the_future_is_dated_on_arrival() {
+        let server = dovecot().await;
+        let raw = String::from_utf8(mail("f@x", "camille@x.ch", "Later"))
+            .unwrap()
+            .replace("1 Dec 2026", "1 Dec 2099");
+        server.deliver("INBOX", raw.as_bytes(), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert!(messages[0].sent_at <= OffsetDateTime::now_utc());
     }
 }
