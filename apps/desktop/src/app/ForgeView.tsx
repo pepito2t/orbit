@@ -15,6 +15,7 @@ import {
 import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { Shortcut } from "../ui/Shortcut";
@@ -128,6 +129,7 @@ export function ForgeView(props: {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  const [shown, setShown] = createSignal(false);
   reportSelection(
     () => props.focused,
     () => {
@@ -157,11 +159,17 @@ export function ForgeView(props: {
   };
 
   return (
-    <div class="flex h-full min-h-0">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the list and the pane
+    <div
+      data-detail-root
+      class="flex h-full min-h-0"
+      onKeyDown={(event) => closeOnEscape(event, shown(), () => setShown(false))}
+    >
       <section
         aria-label={t(INBOX_LABEL)}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-lg"
+        class="group/hints relative flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border @3xl:max-w-lg": shown() }}
       >
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
           <AccountSwitcher
@@ -202,7 +210,9 @@ export function ForgeView(props: {
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
-              if (item) openBlock(item.block_id, inNewPane, props.paneIndex);
+              if (!item) return;
+              if (inNewPane || shown()) openBlock(item.block_id, inNewPane, props.paneIndex);
+              else setShown(true);
             }}
             sectionOf={(item) => t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")}
             empty={
@@ -251,7 +261,7 @@ export function ForgeView(props: {
         <Show when={items().length > 0}>
           <KeyHints
             hints={[
-              { keys: ["enter"], label: t("open") },
+              { keys: ["enter"], label: t("preview") },
               { keys: ["o"], label: t("browser") },
               { keys: ["r"], label: t("review") },
               { keys: ["t"], label: t("task") },
@@ -259,11 +269,17 @@ export function ForgeView(props: {
           />
         </Show>
       </section>
-      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={current()}>
-          {(item) => <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />}
-        </Show>
-      </aside>
+      <Show when={shown() && current()}>
+        {(item) => (
+          <DetailPane
+            label={t("Preview")}
+            title={t(item().kind === "pull_request" ? "Pull request" : "Issue")}
+            onClose={() => setShown(false)}
+          >
+            <ForgeDetails item={item()} gitlab={isGitlab(item().account_id)} />
+          </DetailPane>
+        )}
+      </Show>
     </div>
   );
 }

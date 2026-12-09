@@ -35,6 +35,29 @@ describe("ModuleView", () => {
     expect(selected()).toContain("Charlie");
   });
 
+  it("shows the preview only after Enter, then Enter opens and Esc closes", async () => {
+    const opened: string[] = [];
+    mockIPC((command) => (command === "list_blocks" ? [doc("a", "Alpha")] : null));
+    render(() => (
+      <ModuleView module="docs" paneIndex={0} focused onOpen={(b) => opened.push(b.id)} />
+    ));
+    const list = await screen.findByRole("listbox", { name: "Docs" });
+    await waitFor(() => expect(list.textContent).toContain("Alpha"));
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
+    expect(opened).toEqual([]);
+
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(opened).toEqual(["a"]);
+  });
+
   it("previews a doc's first lines as plain text", async () => {
     mockIPC((command) =>
       command === "get_doc"

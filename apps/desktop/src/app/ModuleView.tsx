@@ -9,18 +9,11 @@ import {
 } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
-import {
-  type Block,
-  BlockIcon,
-  dataVersion,
-  displayTitle,
-  KIND_META,
-  loadState,
-  ready,
-} from "./blocks";
+import { type Block, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import type { ModuleId } from "./layout";
 import { personName } from "./mail";
 import { moduleMeta } from "./modules";
@@ -51,6 +44,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const selectedBlock = () => items()[selected()];
+  const [shown, setShown] = createSignal(false);
   reportSelection(
     () => props.focused,
     () => {
@@ -66,10 +60,16 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
   });
 
   return (
-    <div class="flex h-full min-h-0">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the list and the pane
+    <div
+      data-detail-root
+      class="flex h-full min-h-0"
+      onKeyDown={(event) => closeOnEscape(event, shown(), () => setShown(false))}
+    >
       <section
         aria-label={meta().label}
-        class="flex min-w-0 flex-1 flex-col border-r border-border @3xl:max-w-md"
+        class="flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border @3xl:max-w-md": shown() }}
       >
         <List
           items={items()}
@@ -79,7 +79,9 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
           onOpen={(index, inNewPane) => {
             const block = items()[index];
-            if (block) props.onOpen(block, inNewPane);
+            if (!block) return;
+            if (inNewPane || shown()) props.onOpen(block, inNewPane);
+            else setShown(true);
           }}
           sectionOf={(block) => timeGroup(new Date(block.updated_at))}
           empty={
@@ -105,9 +107,17 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           )}
         />
       </section>
-      <aside aria-label={t("Preview")} class="hidden min-w-0 flex-1 @3xl:flex">
-        <Show when={selectedBlock()}>{(block) => <BlockPreview block={block()} />}</Show>
-      </aside>
+      <Show when={shown() && selectedBlock()}>
+        {(block) => (
+          <DetailPane
+            label={t("Preview")}
+            title={t(KIND_META[block().kind].label)}
+            onClose={() => setShown(false)}
+          >
+            <BlockPreview block={block()} />
+          </DetailPane>
+        )}
+      </Show>
     </div>
   );
 }
@@ -181,17 +191,12 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
 }
 
 export function BlockPreview(props: { block: Block }): JSX.Element {
-  const meta = () => KIND_META[props.block.kind];
   const [content] = createResource(
     () => ({ block: props.block, version: dataVersion() }),
     ({ block }) => loadPreview(block),
   );
   return (
     <div class="group/hints relative flex min-h-0 w-full flex-col gap-4 p-8">
-      <div class="flex items-center gap-2 text-xs text-muted">
-        <BlockIcon kind={props.block.kind} size={14} />
-        {t(meta().label)}
-      </div>
       <h2 class="text-xl font-semibold tracking-tight">{displayTitle(props.block)}</h2>
       <p class="text-xs text-muted">
         {t("Edited {time}", { time: relativeTime(new Date(props.block.updated_at)) })}

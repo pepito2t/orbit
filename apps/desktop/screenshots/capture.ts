@@ -91,6 +91,7 @@ const SHOTS: Shot[] = [
     portfolio: "home",
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await page.keyboard.press("Enter");
       await visible(page.getByRole("complementary", { name: "Preview" }).getByText("Milestones"));
     },
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
@@ -173,6 +174,8 @@ const SHOTS: Shot[] = [
           .getByRole("listbox", { name: "Pull requests & issues" })
           .getByText("Retry queued writes with jittered backoff"),
       );
+      await page.keyboard.press("Enter");
+      await visible(page.getByRole("complementary", { name: "Preview" }));
     },
   },
   {

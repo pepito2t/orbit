@@ -129,6 +129,8 @@ describe("App keyboard journey", () => {
     );
 
     press({ key: "Enter", code: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
+    press({ key: "Enter", code: "Enter" });
     const title = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
     await waitFor(() => expect(document.activeElement).toBe(title));
 
@@ -205,6 +207,8 @@ describe("App keyboard journey", () => {
     await waitFor(() => expect(document.activeElement).toBe(docs));
 
     // Clearing the title by accident must not rename the block.
+    press({ key: "Enter", code: "Enter" });
+    await screen.findByRole("complementary", { name: "Preview" });
     press({ key: "Enter", code: "Enter" });
     const heading = await screen.findByRole("heading", { level: 1 });
     heading.focus();
