@@ -367,8 +367,8 @@ fn prompt(history: &[Value]) -> String {
     let Some((last, earlier)) = history.split_last() else {
         return String::new();
     };
-    let words = said(last, false);
-    let past: String = earlier.iter().map(|message| said(message, true)).collect();
+    let words = latest_words(last);
+    let past: String = earlier.iter().map(quoted).collect();
     if past.trim().is_empty() {
         return words;
     }
@@ -383,34 +383,45 @@ fn prompt(history: &[Value]) -> String {
     )
 }
 
-/// A message as text; `labelled`: one line per part, with who said it.
-fn said(message: &Value, labelled: bool) -> String {
+fn parts(message: &Value) -> Vec<Value> {
+    match &message["content"] {
+        Value::String(text) => vec![json!({ "type": "text", "text": text })],
+        Value::Array(blocks) => blocks.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// The latest message: its words, whole.
+fn latest_words(message: &Value) -> String {
+    let parts = parts(message);
+    let words: Vec<&str> = parts
+        .iter()
+        .filter(|part| part["type"] == "text")
+        .map(|part| part["text"].as_str().unwrap_or_default())
+        .collect();
+    words.join("\n").trim_end().to_owned()
+}
+
+/// An earlier message: one line per part, with who said it.
+fn quoted(message: &Value) -> String {
     let speaker = if message["role"] == "user" {
         "User"
     } else {
         "Assistant"
     };
-    let parts: Vec<Value> = match &message["content"] {
-        Value::String(text) => vec![json!({ "type": "text", "text": text })],
-        Value::Array(blocks) => blocks.clone(),
-        _ => Vec::new(),
-    };
     let mut out = String::new();
-    for part in &parts {
+    for part in &parts(message) {
         let line = match part["type"].as_str() {
-            Some("text") if !labelled => part["text"].as_str().unwrap_or_default().to_owned(),
             Some("text") => format!(
                 "{speaker}: {}",
                 clipped_context(part["text"].as_str().unwrap_or_default())
             ),
-            Some("tool_use") if labelled => {
-                format!(
-                    "Assistant used {}: {}",
-                    part["name"].as_str().unwrap_or_default(),
-                    part["input"]
-                )
-            }
-            Some("tool_result") if labelled => format!(
+            Some("tool_use") => format!(
+                "Assistant used {}: {}",
+                part["name"].as_str().unwrap_or_default(),
+                part["input"]
+            ),
+            Some("tool_result") => format!(
                 "Result: {}",
                 orbit_code::clip(
                     part["content"].as_str().unwrap_or_default(),
@@ -422,11 +433,7 @@ fn said(message: &Value, labelled: bool) -> String {
         out.push_str(&line);
         out.push('\n');
     }
-    if labelled {
-        out
-    } else {
-        out.trim_end().to_owned()
-    }
+    out
 }
 
 /// An earlier message's words stay whole; the files and blocks sent with it are clipped like
