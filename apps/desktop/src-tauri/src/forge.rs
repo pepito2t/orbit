@@ -324,6 +324,11 @@ fn merged_notice(item: &ItemRecord, locale: Locale) -> Notice {
     )
 }
 
+/// Deleted, or out of the token's sight: nothing to look at again.
+fn no_longer_visible(error: &ForgeError) -> bool {
+    matches!(error, ForgeError::Protocol(code) if matches!(code.as_str(), "403" | "404" | "410"))
+}
+
 fn store_error(error: orbit_store::StoreError) -> ForgeError {
     ForgeError::Protocol(error.to_string())
 }
@@ -367,29 +372,35 @@ pub async fn sync_account(
         inbox_changes(&before, &inbox, locale)
     };
     // The user's open pull requests that left the inbox: merged, or closed. The inbox is
-    // recorded after them, so a pass that fails here looks at them again next time.
+    // recorded after them, so a pass that fails here looks at them again next time; one the
+    // forge could not answer for stays in the inbox until a pass can.
     let mut refreshed = Vec::new();
-    if !first_pass {
-        for gone in before.iter().filter(|item| {
-            item.kind == "pull_request"
+    let gone: Vec<ItemRecord> = before
+        .iter()
+        .filter(|item| {
+            !first_pass
+                && item.kind == "pull_request"
                 && item.involvement == "authored"
                 && item.state != "merged"
                 && !inbox.iter().any(|now| now.block_id == item.block_id)
-        }) {
-            match client
-                .refresh(ItemKind::PullRequest, &gone.repo, gone.number)
-                .await
-            {
-                Ok(item) => {
-                    let item = record(&host, item);
-                    if item.state == "merged" {
-                        notices.push(merged_notice(&item, locale));
-                    }
-                    refreshed.push(item);
+        })
+        .cloned()
+        .collect();
+    for gone in gone {
+        match client
+            .refresh(ItemKind::PullRequest, &gone.repo, gone.number)
+            .await
+        {
+            Ok(item) => {
+                let item = record(&host, item);
+                if item.state == "merged" {
+                    notices.push(merged_notice(&item, locale));
                 }
-                Err(ForgeError::Protocol(_)) => {}
-                Err(error) => return Err(error),
+                refreshed.push(item);
             }
+            Err(error) if no_longer_visible(&error) => {}
+            Err(ForgeError::Protocol(_)) => inbox.push(gone),
+            Err(error) => return Err(error),
         }
     }
     store
@@ -402,6 +413,8 @@ pub async fn sync_account(
         .mentioned_outside_inbox(account.id, MENTIONED_REFRESH)
         .await
         .map_err(store_error)?;
+    // The inbox is recorded by now: an error here must not lose what the pass found, so the
+    // remaining items wait for the next pass, which meets the same error on its inbox if it lasts.
     for known in stale {
         match client
             .refresh(
@@ -412,9 +425,12 @@ pub async fn sync_account(
             .await
         {
             Ok(item) => refreshed.push(record(&host, item)),
-            // Deleted or no longer visible: keep what is known.
+            // Deleted, hidden, or a server hiccup: keep what is known.
             Err(ForgeError::Protocol(_)) => {}
-            Err(error) => return Err(error),
+            Err(error) => {
+                tracing::warn!(%error, account = %account.id, "mentioned items left for the next pass");
+                break;
+            }
         }
     }
     store
@@ -1336,19 +1352,21 @@ mod tests {
         format!("http://{address}")
     }
 
+    type Script = Arc<Mutex<std::collections::VecDeque<u16>>>;
+
     /// A GitHub where PR #`number` of `repo` is open (in the inbox) until `merged` is set.
     async fn fake_github(repo: &'static str, number: i64, merged: Arc<Mutex<bool>>) -> String {
         fake_github_as("review-requested", repo, number, merged, Arc::default()).await
     }
 
-    /// The same, the PR found by the search containing `search`; reads of the PR answer 401
-    /// while `refusals` is above zero.
+    /// The same, the PR found by the search containing `search`; each read of the PR answers
+    /// the next status of `script` (200 or nothing: the PR).
     async fn fake_github_as(
         search: &'static str,
         repo: &'static str,
         number: i64,
         merged: Arc<Mutex<bool>>,
-        refusals: Arc<Mutex<u32>>,
+        script: Script,
     ) -> String {
         let issue = move |done: bool| {
             json!({ "number": number, "title": "Sync des coffres", "state": if done { "closed" } else { "open" },
@@ -1373,12 +1391,13 @@ mod tests {
         let single = {
             let merged = merged.clone();
             move |Path((_, _, _)): Path<(String, String, i64)>| {
-                let (merged, refusals) = (merged.clone(), refusals.clone());
+                let (merged, script) = (merged.clone(), script.clone());
                 async move {
-                    let mut refusals = refusals.lock().unwrap();
-                    if *refusals > 0 {
-                        *refusals -= 1;
-                        return axum::http::StatusCode::UNAUTHORIZED.into_response();
+                    let status = script.lock().unwrap().pop_front().unwrap_or(200);
+                    if status != 200 {
+                        return axum::http::StatusCode::from_u16(status)
+                            .unwrap()
+                            .into_response();
                     }
                     Json(issue(*merged.lock().unwrap())).into_response()
                 }
@@ -1545,31 +1564,65 @@ mod tests {
         );
     }
 
+    /// The user's PR is merged and leaves the inbox while the forge stumbles on reading it back:
+    /// 401 (the pass fails), 502 (it stays in the inbox), or 401 on the later read of the
+    /// mentioned items (the pass goes on). Either way it ends up merged, with its notice.
     #[tokio::test]
-    async fn a_pass_that_fails_on_a_pr_that_left_the_inbox_looks_at_it_again() {
-        let store = Store::in_memory().await.unwrap();
-        let (merged, refusals) = (Arc::new(Mutex::new(false)), Arc::new(Mutex::new(0)));
-        let api =
-            fake_github_as("author:", "orbit/app", 12, merged.clone(), refusals.clone()).await;
-        let work = account(&store, "github", api, "thomas").await;
-        let token = Credential::Token("token".into());
-        sync_account(&store, &work, &token).await.unwrap();
+    async fn a_pr_that_left_the_inbox_is_never_lost_to_an_error() {
+        let merged_notice = |notices: &[Notice]| {
+            notices
+                .iter()
+                .any(|notice| notice.kind == NotificationKind::ForgeMerged)
+        };
+        for (script, second_pass_fails, notified_on_second_pass) in [
+            (vec![401], true, false),
+            (vec![502], false, false),
+            (vec![200, 401], false, true),
+        ] {
+            let store = Store::in_memory().await.unwrap();
+            let merged = Arc::new(Mutex::new(false));
+            let replies = Script::default();
+            let api =
+                fake_github_as("author:", "orbit/app", 12, merged.clone(), replies.clone()).await;
+            let work = account(&store, "github", api, "thomas").await;
+            let token = Credential::Token("token".into());
+            sync_account(&store, &work, &token).await.unwrap();
+            let pr_id = item_id(&work.host, "orbit/app", ItemKind::PullRequest, 12);
+            let doc = Block::new(BlockKind::Doc, "Release", OffsetDateTime::now_utc());
+            store.blocks().insert(&doc).await.unwrap();
+            store
+                .links()
+                .upsert(&Link::new(doc.id, pr_id, "the PR", OffsetDateTime::now_utc()).unwrap())
+                .await
+                .unwrap();
 
-        *merged.lock().unwrap() = true;
-        *refusals.lock().unwrap() = 1;
-        assert!(matches!(
-            sync_account(&store, &work, &token).await,
-            Err(ForgeError::Unauthorized)
-        ));
-        let notices = sync_account(&store, &work, &token).await.unwrap();
-        let pr_id = item_id(&work.host, "orbit/app", ItemKind::PullRequest, 12);
-        assert_eq!(
-            store.forge().item(pr_id).await.unwrap().unwrap().item.state,
-            "merged"
-        );
-        assert!(notices
-            .iter()
-            .any(|notice| notice.kind == NotificationKind::ForgeMerged));
+            *merged.lock().unwrap() = true;
+            replies.lock().unwrap().extend(script.iter().copied());
+            let second = sync_account(&store, &work, &token).await;
+            assert_eq!(second.is_err(), second_pass_fails, "{script:?}");
+            let second = second.unwrap_or_default();
+            assert_eq!(
+                merged_notice(&second),
+                notified_on_second_pass,
+                "{script:?}"
+            );
+            if script == [502] {
+                let kept = store.forge().item(pr_id).await.unwrap().unwrap();
+                assert!(kept.in_inbox, "checked again next pass");
+            }
+
+            let third = sync_account(&store, &work, &token).await.unwrap();
+            assert_eq!(
+                merged_notice(&third),
+                !notified_on_second_pass,
+                "{script:?}"
+            );
+            assert_eq!(
+                store.forge().item(pr_id).await.unwrap().unwrap().item.state,
+                "merged",
+                "{script:?}"
+            );
+        }
     }
 
     fn item(number: i64, involvement: &str, ci: Option<&str>) -> ItemRecord {
