@@ -186,16 +186,20 @@ const cardNames = () =>
     (element) => element.getAttribute("aria-label") ?? "",
   );
 
-async function pick(user: ReturnType<typeof userEvent.setup>, cardName: string, item: string) {
-  await user.click(await screen.findByRole("button", { name: `${cardName} options` }));
-  await user.click(
-    await screen.findByRole(
-      item === "2 columns" || item === "3 columns" || item === "1 column"
-        ? "menuitemradio"
-        : "menuitem",
-      { name: item },
-    ),
-  );
+const cellsOf = (id: string) =>
+  document.querySelector(`[data-home-card="${id}"]`)?.getAttribute("data-cells");
+
+/** jsdom lays nothing out: give the grid a width where a column and its gap measure 200px. */
+function measureGrid() {
+  const grid = document.querySelector("[data-home-grid]") as HTMLElement;
+  grid.getBoundingClientRect = () => ({ width: 1184, height: 800, left: 0, top: 0 }) as DOMRect;
+}
+
+function dragFrom(element: Element, dx: number, dy: number) {
+  fireEvent.pointerDown(element, { button: 0, clientX: 500, clientY: 100, pointerId: 1 });
+  fireEvent.pointerMove(element, { clientX: 500 + dx / 2, clientY: 100 + dy / 2, pointerId: 1 });
+  fireEvent.pointerMove(element, { clientX: 500 + dx, clientY: 100 + dy, pointerId: 1 });
+  fireEvent.pointerUp(element, { pointerId: 1 });
 }
 
 describe("Home dashboard", () => {
@@ -308,7 +312,7 @@ describe("Home dashboard", () => {
     expect(document.activeElement?.textContent).toBe("All");
   });
 
-  it("shows untitled events as (No title), and folds all-day events into one line", async () => {
+  it("shows untitled (free/busy) events as Busy, and folds all-day events into one line", async () => {
     const allDay = (id: string, title: string): EventView_Serialize => ({
       ...event(id, title, 0, 0),
       all_day: true,
@@ -329,97 +333,79 @@ describe("Home dashboard", () => {
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
     const agenda = await card("Today");
-    await waitFor(() => expect(within(agenda).getAllByText("(No title)")).toHaveLength(3));
+    await waitFor(() => expect(within(agenda).getAllByText("Busy")).toHaveLength(3));
     const line = within(agenda).getByText("All day").closest("button") as HTMLElement;
     expect(line.textContent).toContain("Offsite");
     expect(line.textContent).toContain("+1");
-    expect(line.title).toBe("Offsite, (No title), Holiday");
+    expect(line.title).toBe("Offsite, Busy, Holiday");
   });
 
-  it("moves, resizes and hides cards from their menu, and remembers it", async () => {
-    const user = userEvent.setup();
+  it("moves a card by its header and resizes it by its corner, and remembers it", async () => {
     mockWorld({ connected: true });
     const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
     await card("Recent docs");
-    await waitFor(() =>
-      expect(cardNames()).toEqual([
-        "Today",
-        "Important",
-        "Tasks",
-        "Forges",
-        "Activity",
-        "Drive",
-        "Agents",
-        "Recent docs",
-      ]),
-    );
+    await waitFor(() => expect(cellsOf("tasks")).toBe("4,0,2,4"));
+    measureGrid();
 
-    await pick(user, "Important", "Move up");
-    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Important", "Today"]));
-    await pick(user, "Today", "Move down");
-    expect(cardNames().slice(0, 4)).toEqual(["Important", "Tasks", "Today", "Forges"]);
+    const tasks = await card("Tasks");
+    dragFrom(tasks.querySelector("header") as Element, -800, 0);
+    expect(cellsOf("tasks")).toBe("0,0,2,4");
+    expect(cellsOf("today")).toBe("0,4,2,4");
+    expect(cardNames().slice(0, 2)).toEqual(["Tasks", "Important"]);
 
-    await pick(user, "Tasks", "3 columns");
-    await waitFor(() =>
-      expect(screen.getByRole("region", { name: "Tasks" }).dataset.width).toBe("3"),
-    );
-
-    await pick(user, "Forges", "Hide");
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Forges" })).toBeNull());
+    const mail = await card("Important");
+    dragFrom(mail.querySelector("[data-resize-handle]") as Element, 200, 128);
+    expect(cellsOf("mail")).toBe("2,0,3,6");
+    expect(cellsOf("activity")).toBe("2,6,4,9");
 
     unmount();
     render(() => <HomeView paneIndex={0} focused={false} />);
     await card("Recent docs");
-    await waitFor(() =>
-      expect(cardNames()).toEqual([
-        "Important",
-        "Tasks",
-        "Today",
-        "Activity",
-        "Drive",
-        "Agents",
-        "Recent docs",
-      ]),
-    );
-    expect((await card("Tasks")).dataset.width).toBe("3");
+    await waitFor(() => expect(cellsOf("mail")).toBe("2,0,3,6"));
+    expect(cellsOf("tasks")).toBe("0,0,2,4");
+    expect(JSON.parse(localStorage.getItem("orbit.home.layout") ?? "{}").version).toBe(2);
+  });
+
+  it("puts a card back where it was when the drag is cancelled", async () => {
+    mockWorld({ connected: true });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    measureGrid();
+    const header = (await card("Tasks")).querySelector("header") as Element;
+    fireEvent.pointerDown(header, { button: 0, clientX: 500, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(header, { clientX: -300, clientY: 100, pointerId: 1 });
+    expect(document.querySelector("[data-home-placeholder]")).not.toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.querySelector("[data-home-placeholder]")).toBeNull();
+    expect(cellsOf("tasks")).toBe("4,0,2,4");
+    expect(localStorage.getItem("orbit.home.layout")).toBeNull();
+  });
+
+  it("hides, adds back and resets cards from the menus", async () => {
+    const user = userEvent.setup();
+    mockWorld({ connected: true });
+    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    await user.click(await screen.findByRole("button", { name: "Forges options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Hide" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Forges" })).toBeNull());
+    // The hole closes: Drive rises under Today.
+    expect(cellsOf("drive")).toBe("0,4,2,4");
+
+    unmount();
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    expect(screen.queryByRole("region", { name: "Forges" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Forges" }));
     await card("Forges");
-    expect(cardNames()).toContain("Forges");
+    expect(cardNames().at(-1)).toBe("Forges");
 
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
-    await waitFor(() => expect(cardNames().slice(0, 3)).toEqual(["Today", "Important", "Tasks"]));
-    expect((await card("Tasks")).dataset.width).toBe("1");
-    expect(JSON.parse(localStorage.getItem("orbit.home.layout") ?? "{}").version).toBe(1);
-  });
-
-  it("reorders from the keyboard and keeps focus on the moved card's menu", async () => {
-    const user = userEvent.setup();
-    mockWorld({ connected: true });
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Important");
-    const trigger = await screen.findByRole("button", { name: "Important options" });
-    trigger.focus();
-    await user.keyboard("{Enter}");
-    (await screen.findByRole("menuitem", { name: "Move up" })).focus();
-    await user.keyboard("{Enter}");
-    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Important", "Today"]));
     await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "Important options" }),
-      ),
+      expect(cardNames().slice(0, 4)).toEqual(["Today", "Important", "Tasks", "Forges"]),
     );
-  });
-
-  it("skips cards whose app isn't connected when moving", async () => {
-    const user = userEvent.setup();
-    mockWorld({ connected: false });
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Tasks");
-    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Tasks", "Activity"]));
-    await pick(user, "Activity", "Move up");
-    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Activity", "Tasks"]));
   });
 });
