@@ -208,6 +208,7 @@ export function ForgeView(props: {
             rowHeight={52}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
+            onRowClick={() => setShown(true)}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
               if (!item) return;

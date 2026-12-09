@@ -77,6 +77,7 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
           label={meta().label}
           selectedIndex={selected()}
           onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
+          onRowClick={() => setShown(true)}
           onOpen={(index, inNewPane) => {
             const block = items()[index];
             if (!block) return;

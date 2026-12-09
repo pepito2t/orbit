@@ -231,6 +231,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
             label={t("Home")}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
+            onRowClick={() => setShown(true)}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
               if (!item) return;
