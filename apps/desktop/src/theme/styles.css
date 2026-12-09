@@ -48,6 +48,20 @@
     height: 100%;
   }
 
+  /* The window never scrolls: views scroll inside. A fixed root leaves the document nothing to
+     scroll, so focus() or scrollIntoView can't shift the whole window, title bar included. */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  #root {
+    position: fixed;
+    inset: 0;
+    overflow: clip;
+  }
+
   /* Text size scales every rem: Tailwind's text, spacing and radii. */
   html {
     font-size: calc(16px * var(--text-scale, 1));
