@@ -1979,6 +1979,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn concurrent_calls_on_an_expiring_gitlab_pair_refresh_it_once() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let gitlab = fake_oauth_gitlab().await;
+        let account = oauth_account(&store, &secrets, &gitlab, Some("r1"), 60).await;
+
+        let (first, second) = tokio::join!(
+            forge_token::current(&secrets, &account, false),
+            forge_token::current(&secrets, &account, false),
+        );
+
+        assert_eq!(first.unwrap().access(), "a2");
+        assert_eq!(second.unwrap().access(), "a2");
+        assert_eq!(*gitlab.refreshes.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
     async fn a_gitlab_token_refused_before_its_expiry_is_refreshed_once() {
         let store = Store::in_memory().await.unwrap();
         let secrets = crate::mail::secrets::MemorySecrets::default();
