@@ -360,9 +360,7 @@ function MergeForm(props: {
           <p class="text-sm text-danger">{t("Can't merge: {reason}", { reason: reason() })}</p>
         )}
       </Show>
-      <Show when={props.warning}>
-        {(warning) => <p class="text-sm text-muted">{warning()}</p>}
-      </Show>
+      <Show when={props.warning}>{(warning) => <p class="text-sm text-muted">{warning()}</p>}</Show>
       <div class="flex justify-end gap-2">
         <button
           type="button"

@@ -113,7 +113,9 @@ describe("ForgePanel merge readiness", () => {
   it("keeps the merge offered when GitHub may refuse it, with the reason", async () => {
     mockForge({ ...ready, warning: "Branch protection may require reviews or checks first." });
     render(() => <ForgePanel id="b12" />);
-    expect(await screen.findByText("Branch protection may require reviews or checks first.")).toBeTruthy();
+    expect(
+      await screen.findByText("Branch protection may require reviews or checks first."),
+    ).toBeTruthy();
     const open = screen.getByRole("button", { name: /^Merge/ });
     await waitFor(() => expect(open.hasAttribute("disabled")).toBe(false));
   });
