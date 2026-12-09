@@ -214,6 +214,24 @@ fn mail_account(email: &str, username: &str, servers: &Servers, provider: &str) 
     }
 }
 
+/// The account with this address, refused when it signs in with Google: its keychain entry is
+/// a Google token, and its calendars come from Google.
+pub(crate) async fn existing_without_google(
+    store: &Store,
+    email: &str,
+) -> Result<Option<MailAccount>, CommandError> {
+    let existing = store.mail().account_by_email(email).await?;
+    if existing
+        .as_ref()
+        .is_some_and(|account| account.auth == crate::mail::credentials::AUTH_GOOGLE)
+    {
+        return Err(CommandError::invalid(
+            "This address is already connected with Google.",
+        ));
+    }
+    Ok(existing)
+}
+
 /// Creates the account, or adds what was found to the one with this address (new servers,
 /// same id and conversations). Secrets first: an account never exists without its password.
 pub(crate) async fn save(
@@ -222,14 +240,8 @@ pub(crate) async fn save(
     mut account: MailAccount,
     password: &str,
 ) -> Result<MailAccountView, CommandError> {
-    let existing = store.mail().account_by_email(&account.email).await?;
+    let existing = existing_without_google(store, &account.email).await?;
     if let Some(existing) = &existing {
-        if existing.auth == crate::mail::credentials::AUTH_GOOGLE {
-            // Its keychain entry is a Google token, and its calendars come from Google.
-            return Err(CommandError::invalid(
-                "This address is already connected with Google.",
-            ));
-        }
         account.id = existing.id;
     }
     if account.has_mail {
@@ -1000,6 +1012,9 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
             &autoconfig::known("me@gmail.com").unwrap(),
             IMAP,
         );
+        assert!(existing_without_google(&store, "Me@Gmail.com")
+            .await
+            .is_err());
         let refused = save(&store, &secrets, imap, "app-pw").await.unwrap_err();
         assert!(
             matches!(&refused, CommandError::Invalid { message } if message.contains("already connected with Google"))

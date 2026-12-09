@@ -612,6 +612,8 @@ pub async fn add_mail_account(
         has_mail: true,
         caldav: None,
     };
+    // Before any login: a password must never reach the server of a Google-connected address.
+    crate::providers::existing_without_google(&store, &account.email).await?;
     let credential = Credential::Password(input.password.clone());
     let imap = server_config(&account.imap, &account.username, &credential);
     let mut session = connect(&imap)
