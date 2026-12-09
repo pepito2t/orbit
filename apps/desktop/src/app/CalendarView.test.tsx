@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
+import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
 import { editingEvent, setEditingEvent } from "./calendar";
 
@@ -136,6 +137,7 @@ describe("CalendarView", () => {
     fireEvent.keyDown(list, { key: "Enter" });
     const pane = await screen.findByRole("complementary", { name: "Details" });
     expect(pane.textContent).toContain("Hebdo");
+    expectResizable(pane);
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();

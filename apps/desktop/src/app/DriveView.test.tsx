@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DriveAccountView, DriveFileView } from "../bindings";
+import { expectResizable } from "../ui/expect-resizable";
 import { DriveView } from "./DriveView";
 import {
   setDriveAccount,
@@ -159,7 +160,7 @@ describe("DriveView", () => {
     const list = await screen.findByRole("listbox", { name: "Drive files" });
     await waitFor(() => expect(list.textContent).toContain("Roadmap"));
     fireEvent.click(within(list).getByText("Budget"));
-    expect(await screen.findByRole("complementary", { name: "Preview" })).toBeTruthy();
+    expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
 
     fireEvent.keyDown(list, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();

@@ -18,10 +18,12 @@ import { commands, type EventScope, type EventView } from "../bindings";
 import { t } from "../i18n";
 import { formatBinding } from "../keymap/keymap";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
 import { iconButton } from "../ui/inputs";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
@@ -203,6 +205,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   });
   const showPane = () => detailOpen() && current() !== undefined;
   const [detailOpen, setDetailOpen] = createSignal(false);
+  const [paneWidth, setPaneWidth] = createColumnWidth("detail-calendar", DETAIL_WIDTH);
   // The agenda list always has a cursor; the week has none until an event is picked.
   const current = () =>
     selectedId() === null && view() === "week" ? undefined : items()[selected()];
@@ -601,8 +604,15 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           <aside
             aria-label={t("Details")}
             onKeyDown={(key) => key.key === "Escape" && closeDetail()}
-            class="hidden min-w-0 flex-1 flex-col @3xl:flex"
+            style={{ width: `${paneWidth()}px` }}
+            class="relative hidden max-w-[calc(100%-18rem)] shrink-0 flex-col @3xl:flex"
           >
+            <ResizeHandle
+              side="right"
+              width={paneWidth()}
+              onChange={setPaneWidth}
+              {...DETAIL_WIDTH}
+            />
             <EventDetails
               event={event()}
               onClose={closeDetail}

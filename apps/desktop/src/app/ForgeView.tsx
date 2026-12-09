@@ -168,8 +168,8 @@ export function ForgeView(props: {
       <section
         aria-label={t(INBOX_LABEL)}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col"
-        classList={{ "border-r border-border @3xl:max-w-lg": shown() }}
+        class="group/hints relative flex min-w-72 flex-1 flex-col"
+        classList={{ "border-r border-border": shown() }}
       >
         <div class="flex items-center gap-2 border-b border-border px-3 py-2">
           <AccountSwitcher
@@ -273,6 +273,7 @@ export function ForgeView(props: {
       <Show when={shown() && current()}>
         {(item) => (
           <DetailPane
+            widthKey="detail-forge"
             label={t("Preview")}
             title={t(item().kind === "pull_request" ? "Pull request" : "Issue")}
             onClose={() => setShown(false)}

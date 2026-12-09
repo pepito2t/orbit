@@ -189,8 +189,8 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       <section
         aria-label={t("Home")}
         onKeyDown={onKeyDown}
-        class="group/hints relative flex min-w-0 flex-1 flex-col"
-        classList={{ "border-r border-border @3xl:max-w-md": shown() }}
+        class="group/hints relative flex min-w-72 flex-1 flex-col"
+        classList={{ "border-r border-border": shown() }}
       >
         <div
           ref={filters}
@@ -292,6 +292,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       <Show when={shown() && current()}>
         {(item) => (
           <DetailPane
+            widthKey="detail-home"
             label={t("Preview")}
             title={t(KIND_META[item().summary.block.kind].label)}
             onClose={() => setShown(false)}

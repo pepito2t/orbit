@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
+import { expectResizable } from "../ui/expect-resizable";
 import { ForgeView } from "./ForgeView";
 
 afterEach(() => clearMocks());
@@ -86,6 +87,7 @@ describe("ForgeView", () => {
     fireEvent.keyDown(list, { key: "Enter" });
     const pane = await screen.findByRole("complementary", { name: "Preview" });
     expect(pane.textContent).toContain("Sync des coffres");
+    expectResizable(pane);
 
     fireEvent.keyDown(list, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
