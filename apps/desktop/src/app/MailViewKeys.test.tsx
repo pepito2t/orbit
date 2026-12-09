@@ -193,6 +193,19 @@ describe("Mail keys", () => {
     await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t1"));
   });
 
+  it("with the mouse: a click reads, the reader's close button goes back, compose starts a message", async () => {
+    const { user, list } = await setup();
+    await user.click(within(list).getByText("Promo"));
+    await screen.findByRole("article", { name: "Promo" });
+    await user.click(screen.getByRole("button", { name: "Back to list" }));
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(document.activeElement).toBe(list);
+
+    setComposing(null);
+    await user.click(screen.getByRole("button", { name: "New message" }));
+    expect(composing()).toMatchObject({ subject: "", replyTo: null });
+  });
+
   it("j and k move the selection, Enter opens it, Esc closes it", async () => {
     const { user, list } = await setup();
     await user.keyboard("j");

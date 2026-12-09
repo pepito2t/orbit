@@ -35,7 +35,7 @@ export function keysFor(command: Command): string[] | undefined {
   return overrides()[command.id] ?? command.keys;
 }
 
-/** The first shortcut in effect for a command, for hints drawn outside the palette and help. */
+/** The first shortcut in effect for a command, for hints drawn outside the palette. */
 export function shortcutFor(id: string, defaultKeys: string): string {
   return overrides()[id]?.[0] ?? defaultKeys;
 }
@@ -57,7 +57,7 @@ export function resetAllShortcuts(): void {
   save({});
 }
 
-/** Commands with the user's shortcuts applied; feed this to the keymap, palette and help. */
+/** Commands with the user's shortcuts applied; feed this to the keymap and the palette. */
 export function withOverrides(commands: readonly Command[]): Command[] {
   return commands.map((command) => ({ ...command, keys: keysFor(command) }));
 }

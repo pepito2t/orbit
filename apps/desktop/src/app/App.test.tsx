@@ -172,12 +172,6 @@ describe("App keyboard journey", () => {
     const opened = await screen.findByRole("heading", { level: 1, name: "Plan de lancement" });
     await waitFor(() => expect(document.activeElement).toBe(opened));
 
-    press({ key: "?", code: "Slash", shiftKey: true });
-    await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    press({ key: "Escape", code: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(opened));
-
     press({ key: "g", code: "KeyG" });
     press({ key: "d", code: "KeyD" });
     await screen.findByRole("listbox", { name: "Docs" });

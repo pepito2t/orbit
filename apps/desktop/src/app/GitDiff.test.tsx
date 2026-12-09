@@ -45,4 +45,40 @@ describe("GitDiff", () => {
     fireEvent.keyDown(region, { key: "u" });
     expect(applied).toHaveLength(2);
   });
+
+  it("stages with the mouse: a click picks lines, the hunk's button stages them", () => {
+    const applied: [number, number[], boolean][] = [];
+    render(() => (
+      <GitDiff
+        diff={diff}
+        staged={false}
+        label="Diff"
+        onApply={(hunk, lines, stage) => applied.push([hunk, lines, stage])}
+      />
+    ));
+    const stage = screen.getByRole("button", { name: "Stage" });
+    fireEvent.click(stage);
+    expect(applied.at(-1)).toEqual([0, [1, 2, 3], true]);
+
+    fireEvent.click(screen.getByText("trois"));
+    fireEvent.click(stage);
+    expect(applied.at(-1)).toEqual([0, [3], true]);
+  });
+
+  it("reports a line clicked, and a range with shift-click, when reviewing", () => {
+    const cursors: [string | undefined, string | undefined][] = [];
+    render(() => (
+      <GitDiff
+        diff={diff}
+        staged
+        label="Diff"
+        onCursor={(line, start) => cursors.push([line?.text, start?.text])}
+      />
+    ));
+    expect(screen.queryByRole("button", { name: /stage/i })).toBeNull();
+    fireEvent.click(screen.getByText("deux"));
+    expect(cursors.at(-1)).toEqual(["deux", undefined]);
+    fireEvent.click(screen.getByText("trois"), { shiftKey: true });
+    expect(cursors.at(-1)).toEqual(["trois", "deux"]);
+  });
 });

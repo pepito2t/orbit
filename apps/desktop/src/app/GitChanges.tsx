@@ -2,7 +2,6 @@ import { createMemo, createResource, createSignal, type JSX, type Resource, Show
 import { commands, type DiffView, type FileView, type StatusView } from "../bindings";
 import { t } from "../i18n";
 import { SkeletonText } from "../ui/Feedback";
-import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
@@ -164,6 +163,10 @@ export function GitChanges(props: {
                 {t("Nothing to commit.")}
               </p>
             }
+            onRowMenu={(index) => {
+              const row = rows()[index];
+              if (row) actions(row);
+            }}
             renderRow={(row) => (
               <div class="flex w-full min-w-0 items-center gap-2">
                 <span class="w-4 shrink-0 text-center font-mono text-xs text-muted">
@@ -263,16 +266,6 @@ export function GitChanges(props: {
           )}
         </Show>
       </section>
-      <KeyHints
-        hints={[
-          { keys: ["space"], label: t("stage") },
-          { keys: ["enter"], label: t("diff") },
-          { keys: ["d"], label: t("discard") },
-          { keys: ["a"], label: t("actions") },
-          { keys: ["b"], label: t("branches") },
-          { keys: ["c"], label: t("commit") },
-        ]}
-      />
     </div>
   );
 }

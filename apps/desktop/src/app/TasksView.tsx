@@ -1,5 +1,6 @@
 import Kanban from "lucide-solid/icons/kanban";
 import ListIcon from "lucide-solid/icons/list";
+import Plus from "lucide-solid/icons/plus";
 import {
   createEffect,
   createMemo,
@@ -14,11 +15,11 @@ import {
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
-import { KeyPill } from "../ui/KeyHints";
+import { smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
-import { focusPaneIfIdle, openBlock, setTaskView, taskView } from "./state";
+import { focusPaneIfIdle, openBlock, setCreateKind, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
 import { TagPill } from "./tags";
@@ -66,6 +67,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
         <button
           type="button"
           aria-pressed={taskView() === "list"}
+          title={`${t("List")} (v)`}
           onClick={() => setTaskView("list")}
           class={toggleButton}
         >
@@ -74,14 +76,12 @@ export function TasksView(props: TasksViewProps): JSX.Element {
         <button
           type="button"
           aria-pressed={taskView() === "board"}
+          title={`${t("Kanban")} (v)`}
           onClick={() => setTaskView("board")}
           class={toggleButton}
         >
           <Kanban size={14} /> {t("Kanban")}
         </button>
-        <span class="ml-auto flex items-center gap-1.5 text-xs text-muted">
-          <KeyPill keys={["v"]} label={t("change view")} />
-        </span>
       </header>
       <div class="min-h-0 flex-1">
         <Switch>
@@ -110,9 +110,14 @@ export function TasksView(props: TasksViewProps): JSX.Element {
                 <Show when={tasks.state === "ready"}>
                   <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
                     <p>{t("No tasks yet.")}</p>
-                    <p class="flex items-center gap-1">
-                      <KeyPill keys={["c"]} label={t("to create")} />
-                    </p>
+                    <button
+                      type="button"
+                      title={`${t("New task")} (c)`}
+                      onClick={() => setCreateKind("task")}
+                      class={smallButton}
+                    >
+                      <Plus size={12} /> {t("New task")}
+                    </button>
                   </div>
                 </Show>
               }

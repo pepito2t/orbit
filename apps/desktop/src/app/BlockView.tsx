@@ -11,9 +11,9 @@ import {
 } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
+import { formatBinding } from "../keymap/keymap";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { KeyPill } from "../ui/KeyHints";
+import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { AgentChat } from "./AgentChat";
 import {
   BlockIcon,
@@ -26,9 +26,10 @@ import {
 import { CodeSession } from "./CodeSession";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
+import { back } from "./layout";
 import { MailThread } from "./MailThread";
 import { References } from "./References";
-import { focusPaneIfIdle } from "./state";
+import { focusPaneIfIdle, updateLayout } from "./state";
 import { TaskFields } from "./TaskFields";
 import { TagPicker } from "./tags";
 import { relativeTime } from "./time-groups";
@@ -96,9 +97,14 @@ export function BlockView(props: BlockViewProps): JSX.Element {
           <p tabIndex={-1} data-autofocus class="outline-none">
             {t("This block no longer exists.")}
           </p>
-          <p class="flex items-center gap-1.5 text-xs">
-            <KeyPill keys={["alt+["]} label={t("to go back")} />
-          </p>
+          <button
+            type="button"
+            title={`${t("Go back")} (${formatBinding("alt+[")[0]?.join("")})`}
+            onClick={() => updateLayout(back)}
+            class={smallButton}
+          >
+            {t("Go back")}
+          </button>
         </div>
       </Show>
       <Show when={ready(summary)}>

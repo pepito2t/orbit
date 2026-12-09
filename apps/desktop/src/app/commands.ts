@@ -25,7 +25,6 @@ import {
   openBlock,
   setCreateKind,
   setExOpen,
-  setHelpOpen,
   setNotificationsOpen,
   setPaletteOpen,
   setSettingsOpen,
@@ -125,13 +124,6 @@ export function appCommands(): Command[] {
         document.activeElement?.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }),
         ),
-    },
-    {
-      id: "help.open",
-      title: "Shortcut help",
-      group: "General",
-      keys: ["?"],
-      run: () => setHelpOpen(true),
     },
     {
       id: "undo",

@@ -46,7 +46,6 @@ import { appCommands } from "./commands";
 import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
 import { openGitAt } from "./git";
-import { HelpDialog } from "./HelpDialog";
 import { MailCompose } from "./MailCompose";
 import { moduleForKind } from "./modules";
 import { NotificationsDialog, useNotificationEvents, useReminders } from "./Notifications";
@@ -90,7 +89,7 @@ function keepListening(what: string, started: Promise<() => void>): void {
 }
 
 export function App(): JSX.Element {
-  // User-chosen shortcuts apply everywhere: keymap, palette, help.
+  // User-chosen shortcuts apply everywhere: keymap, palette, tooltips.
   const commands = createMemo(() => withOverrides(appCommands()));
   const keymap = createKeymap(commands);
   useReminders();
@@ -324,7 +323,6 @@ export function App(): JSX.Element {
         commands={commands}
         onOpenBlock={(block, inNewPane) => openBlock(block.id, inNewPane)}
       />
-      <HelpDialog commands={commands()} />
       <SettingsDialog commands={commands()} />
       <NotificationsDialog />
       <CommandLine />

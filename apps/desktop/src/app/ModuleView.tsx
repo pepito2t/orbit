@@ -1,3 +1,4 @@
+import Plus from "lucide-solid/icons/plus";
 import {
   createEffect,
   createMemo,
@@ -10,14 +11,15 @@ import {
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
-import { KeyHints, KeyPill } from "../ui/KeyHints";
+import { smallButton } from "../ui/inputs";
+import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { reportSelection } from "./agents";
 import { type Block, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import type { ModuleId } from "./layout";
 import { personName } from "./mail";
 import { moduleMeta } from "./modules";
-import { focusPaneIfIdle } from "./state";
+import { focusPaneIfIdle, setCreateKind } from "./state";
 import { RowIcon } from "./tasks";
 import { relativeTime, timeGroup } from "./time-groups";
 
@@ -90,9 +92,16 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
               <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
                 <p>{meta().emptyHint}</p>
                 <Show when={meta().creates}>
-                  <p class="flex items-center gap-1">
-                    <KeyPill keys={["c"]} label={t("to create")} />
-                  </p>
+                  {(kind) => (
+                    <button
+                      type="button"
+                      title={`${t("New")} (c)`}
+                      onClick={() => setCreateKind(kind())}
+                      class={smallButton}
+                    >
+                      <Plus size={12} /> {t("New")}
+                    </button>
+                  )}
                 </Show>
               </div>
             </Show>
@@ -116,7 +125,10 @@ export function ModuleView(props: ModuleViewProps): JSX.Element {
             title={t(KIND_META[block().kind].label)}
             onClose={() => setShown(false)}
           >
-            <BlockPreview block={block()} />
+            <BlockPreview
+              block={block()}
+              onOpen={(inNewPane) => props.onOpen(block(), inNewPane)}
+            />
           </DetailPane>
         )}
       </Show>
@@ -192,7 +204,11 @@ async function loadPreview(block: Block): Promise<PreviewPart[]> {
   return [];
 }
 
-export function BlockPreview(props: { block: Block }): JSX.Element {
+/** With `onOpen`, Open buttons; without (Home), the shortcuts only. */
+export function BlockPreview(props: {
+  block: Block;
+  onOpen?: (inNewPane: boolean) => void;
+}): JSX.Element {
   const [content] = createResource(
     () => ({ block: props.block, version: dataVersion() }),
     ({ block }) => loadPreview(block),
@@ -215,12 +231,38 @@ export function BlockPreview(props: { block: Block }): JSX.Element {
           )}
         </For>
       </div>
-      <KeyHints
-        hints={[
-          { keys: ["enter"], label: t("Open") },
-          { keys: ["shift+enter"], label: t("In a new split") },
-        ]}
-      />
+      <Show
+        when={props.onOpen}
+        fallback={
+          <KeyHints
+            hints={[
+              { keys: ["enter"], label: t("Open") },
+              { keys: ["shift+enter"], label: t("In a new split") },
+            ]}
+          />
+        }
+      >
+        {(open) => (
+          <p class="flex items-center gap-2">
+            <button
+              type="button"
+              title={`${t("Open")} (↵)`}
+              onClick={() => open()(false)}
+              class={smallButton}
+            >
+              {t("Open")}
+            </button>
+            <button
+              type="button"
+              title={`${t("In a new split")} (⇧↵)`}
+              onClick={() => open()(true)}
+              class={smallButton}
+            >
+              {t("In a new split")}
+            </button>
+          </p>
+        )}
+      </Show>
     </div>
   );
 }

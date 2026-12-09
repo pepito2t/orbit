@@ -18,46 +18,6 @@ import { personName, replyTo, setComposing } from "./mail";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
 
-/** Keys of an open conversation; listed in the help screen. */
-export const THREAD_KEYS = [
-  {
-    keys: ["r"],
-    get title() {
-      return t("Reply");
-    },
-  },
-  {
-    keys: ["shift+r"],
-    get title() {
-      return t("Reply all");
-    },
-  },
-  {
-    keys: ["e"],
-    get title() {
-      return t("Archive thread");
-    },
-  },
-  {
-    keys: ["s"],
-    get title() {
-      return t("Star");
-    },
-  },
-  {
-    keys: ["#"],
-    get title() {
-      return t("Trash (or ⌫)");
-    },
-  },
-  {
-    keys: ["t"],
-    get title() {
-      return t("Turn into a task");
-    },
-  },
-];
-
 /** Replies to the thread's last received message, or its last one. */
 export async function replyToThread(id: string, all: boolean): Promise<void> {
   try {

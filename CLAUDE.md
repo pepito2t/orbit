@@ -1,6 +1,6 @@
 # Orbit
 
-Keyboard-first desktop workspace. Full spec: `docs/SPEC.md`. Decisions: `docs/adr/`.
+Desktop workspace, mouse first with keyboard shortcuts as a bonus (ADR 0034). Full spec: `docs/SPEC.md`. Decisions: `docs/adr/`.
 
 ## Project rules
 

@@ -14,7 +14,7 @@ export interface Command {
   when?: () => boolean;
   /** Still fires while a dialog or menu is open (e.g. toggling the palette). */
   allowInOverlay?: boolean;
-  /** Hidden from the palette (still listed in help). */
+  /** Hidden from the palette (the shortcut still works). */
   hideInPalette?: boolean;
 }
 

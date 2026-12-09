@@ -25,9 +25,9 @@ import { Avatar } from "../ui/Avatar";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
-import { KeyHints } from "../ui/KeyHints";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, ready } from "./blocks";
@@ -55,17 +55,6 @@ import { openExternal } from "./ForgeView";
 import { GoogleButton } from "./MailAccounts";
 import { focusPaneIfIdle, showToast } from "./state";
 import { relativeTime } from "./time-groups";
-
-/** Keys of the Drive view; listed in the help screen. */
-export const DRIVE_KEYS = [
-  { keys: ["/"], title: "Search Drive" },
-  { keys: ["enter"], title: "Preview a file, open a folder" },
-  { keys: ["esc"], title: "Close the preview" },
-  { keys: ["o"], title: "Open in Drive" },
-  { keys: ["s"], title: "Recent / starred files" },
-  { keys: ["backspace"], title: "Parent folder" },
-  { keys: ["]", "["], title: "Next / previous account" },
-];
 
 const SEARCH_DELAY_MS = 300;
 const PREVIEW_DELAY_MS = 150;
@@ -172,6 +161,19 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
     } else return;
     event.preventDefault();
+  };
+
+  const fileMenu = (key: string): RowMenuItem[][] => {
+    const file = items().find((entry) => driveKey(entry) === key);
+    if (!file) return [];
+    setSelectedKey(key);
+    const folder = driveKind(file.mime_type) === "folder";
+    return [
+      [
+        { label: folder ? t("Open folder") : t("Preview"), keys: "enter", run: () => open(file) },
+        { label: t("Open in Drive"), keys: "o", run: () => openInDrive(file) },
+      ],
+    ];
   };
 
   const tab = (value: "recent" | "starred", label: string) => (
@@ -285,7 +287,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
             </div>
           )}
         </For>
-        <div class="min-h-0 flex-1">
+        <RowMenu class="min-h-0 flex-1" itemsFor={fileMenu}>
           <List
             items={items()}
             {...loadState(listing, refetch)}
@@ -334,18 +336,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
               />
             )}
           />
-        </div>
-        <Show when={items().length > 0}>
-          <KeyHints
-            hints={[
-              { keys: ["enter"], label: t("open") },
-              ...(previewOpen() ? [{ keys: ["esc"], label: t("close") }] : []),
-              { keys: ["o"], label: t("Drive") },
-              { keys: ["/"], label: t("search") },
-              { keys: ["s"], label: t("starred") },
-            ]}
-          />
-        </Show>
+        </RowMenu>
       </section>
       <Show when={previewOpen()}>
         <aside
@@ -393,7 +384,11 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
-    <div class="flex w-full min-w-0 items-center gap-2.5 py-1" onClick={() => setPreviewOpen(true)}>
+    <div
+      data-row-key={driveKey(props.file)}
+      class="flex w-full min-w-0 items-center gap-2.5 py-1"
+      onClick={() => setPreviewOpen(true)}
+    >
       <DriveIcon mimeType={props.file.mime_type} />
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate">{props.file.name}</span>
