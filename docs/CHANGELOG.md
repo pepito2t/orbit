@@ -8,6 +8,12 @@
 - **Removed the notification center**: the bell, its list, its unread count, `g n`, snooze, and the Dock badge and menu bar dot that counted its unread items. Banners, toasts, reminders, rail badges and quiet hours stay.
 - **Notification delivery is "Banner" or "Off"** (sound as before). A kind that was "In Orbit" (center only) becomes Off; Merged pull requests and Answers to your events are off by default.
 - **Keyboard shortcuts are no longer displayed** in the interface: no key pills in sidebars, buttons, menus, the palette or the title bar, no `(⌘B)` in tooltips, no hint rows. Shortcuts keep working and can still be viewed and rebound in Settings › Shortcuts.
+- A vault whose folder suddenly looks empty (another git branch, iCloud files not downloaded, a sync reset) no longer loses its notes, tags and backlinks: nothing is deleted until the files are back.
+- A note edited in another app while Orbit was closed keeps that edit when Orbit renames its file after a title change.
+- `[[Folder/Name]]`, `[[Name.md]]` and `[[Name\|alias]]` inside a table now link to their note.
+- Vault folders on Linux are no longer rescanned over and over after each rescan.
+- A calendar event set at a time skipped by the spring DST change (02:30) now shows at 03:30 instead of two hours late.
+- Very long titles made of emoji or accented letters no longer fail to save as note files.
 
 - **Web apps are gone**: no more sites (Slack, Discord or others) in the rail, no embedded webview, no unread badges for them, no "Go to" commands (ADR 0036, which supersedes 0027). A layout saved with a web app open starts cleanly: the entry is dropped.
 - **Meetings open in your browser**: Join sends the link to your default browser, then opens the event's meeting note beside it. The "Create meeting notes when I join" option moved to Settings › Apps › Calendar.
