@@ -152,6 +152,18 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "drive",
+    route: { type: "module", module: "drive" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Drive files" }).getByText("Pricing model"));
+      await visible(
+        page
+          .getByRole("complementary", { name: "Preview" })
+          .getByText("Q1: offline sync", { exact: false }),
+      );
+    },
+  },
+  {
     name: "forges",
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
