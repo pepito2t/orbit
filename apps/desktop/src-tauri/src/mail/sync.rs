@@ -195,18 +195,20 @@ pub async fn sync_folders(
 }
 
 /// Lists the account's folders and records them. A server without an archive folder gets one
-/// named "Archive", as other mail apps do, so archiving can reach the server.
+/// named "Archive" at the first sync, as other mail apps do, so archiving can reach the server;
+/// one the user deletes later is not made again.
 async fn discover(
     store: &Store,
     session: &mut ImapSession,
     account: &MailAccount,
     features: &Features,
 ) -> Result<Vec<MailFolder>, SyncError> {
+    let first_sync = store.mail().folders(account.id).await?.is_empty();
     let mut remote = find_folders(session).await?;
     let has_archive = remote
         .iter()
         .any(|folder| folder.role == Some(FolderRole::Archive));
-    if !features.gmail && !has_archive {
+    if first_sync && !features.gmail && !has_archive {
         match session.create("Archive").await {
             Ok(()) => remote = find_folders(session).await?,
             Err(error) => tracing::warn!(%error, "no Archive folder, and none could be made"),
@@ -1298,6 +1300,17 @@ mod fake_server_tests {
             .unwrap();
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(server.find("Archive", "a@x").len(), 1);
+
+        // Deleted in webmail: it stays deleted.
+        server
+            .state
+            .lock()
+            .unwrap()
+            .folders
+            .retain(|folder| folder.name != "Archive");
+        server.clear_commands();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(server.commands().iter().all(|c| !c.starts_with("CREATE")));
     }
 
     #[tokio::test]
