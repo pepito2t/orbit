@@ -677,7 +677,25 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use orbit_mail::{build_message, list_messages, move_message, send, Address, Outgoing};
+    use orbit_mail::{
+        build_message, list_changes, move_message, send, Address, FolderState, Outgoing,
+        RemoteMessage,
+    };
+
+    async fn list_all(session: &mut ImapSession, folder: &str) -> Vec<RemoteMessage> {
+        list_changes(
+            session,
+            folder,
+            &FolderState::default(),
+            1,
+            &Features::default(),
+            u32::MAX,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .messages
+    }
 
     async fn archive_of(session: &mut ImapSession) -> String {
         find_folders(session)
@@ -839,9 +857,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, listed) = list_messages(&mut admin, &archive, uid, false)
-            .await
-            .unwrap();
+        let listed = list_all(&mut admin, &archive).await;
         assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
         admin.logout().await.ok();
     }
@@ -971,9 +987,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, listed) = list_messages(&mut admin, "INBOX", uid, false)
-            .await
-            .unwrap();
+        let listed = list_all(&mut admin, "INBOX").await;
         assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
 
         // Trashed in Orbit: moved to the server's Trash.

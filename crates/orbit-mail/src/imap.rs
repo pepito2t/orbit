@@ -447,32 +447,6 @@ async fn fetch_listing(
     Ok(messages)
 }
 
-/// Every message of `folder` with a UID of at least `from_uid`: flags and size only, so it is
-/// cheap enough to run on each sync to notice mail read, moved or deleted from another device.
-/// Also returns the folder's UIDVALIDITY: when it changes, earlier UIDs mean nothing anymore.
-pub async fn list_messages(
-    session: &mut ImapSession,
-    folder: &str,
-    from_uid: u32,
-    gmail: bool,
-) -> Result<(u32, Vec<RemoteMessage>), MailError> {
-    let mailbox = session.select(folder).await?;
-    let validity = mailbox.uid_validity.unwrap_or(0);
-    if mailbox.exists == 0 {
-        return Ok((validity, Vec::new()));
-    }
-    let mut messages = fetch_listing(
-        session,
-        format!("{}:*", from_uid.max(1)),
-        listing_items(gmail),
-        true,
-    )
-    .await?;
-    // "N:*" always includes the newest message, even when its UID is below N.
-    messages.retain(|message| message.uid >= from_uid);
-    Ok((validity, messages))
-}
-
 /// Where a folder stood at the last pass.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct FolderState {
@@ -986,10 +960,24 @@ mod tests {
         let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
         assert!(features(&mut session).await.unwrap().gmail);
-        let (validity, listed) = list_messages(&mut session, "INBOX", 1, true).await.unwrap();
-        assert_eq!(validity, 42);
+        let gmail = Features {
+            gmail: true,
+            ..Features::default()
+        };
+        let listing = list_changes(
+            &mut session,
+            "INBOX",
+            &FolderState::default(),
+            1,
+            &gmail,
+            u32::MAX,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(listing.state.uid_validity, 42);
         assert_eq!(
-            listed,
+            listing.messages,
             vec![RemoteMessage {
                 uid: 7,
                 seen: true,
