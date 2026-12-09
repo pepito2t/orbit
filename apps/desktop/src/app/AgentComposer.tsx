@@ -225,6 +225,7 @@ export function AgentComposer(props: {
                 >
                   <BrandIcon
                     icon={lookOf(entry.config)?.icon}
+                    glyph={lookOf(entry.config)?.glyph}
                     name={entry.config.label}
                     color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
                     size={14}

@@ -187,6 +187,7 @@ function Providers(props: { preset?: string }): JSX.Element {
               <div class="flex items-center gap-3 rounded-lg border border-border p-3">
                 <BrandIcon
                   icon={entry.preset.icon}
+                  glyph={entry.preset.glyph}
                   name={entry.preset.label}
                   color={entry.preset.color}
                 />
@@ -212,6 +213,7 @@ function Providers(props: { preset?: string }): JSX.Element {
           <div class="flex items-center gap-3 rounded-lg border border-border p-3">
             <BrandIcon
               icon={lookOf(entry.config)?.icon}
+              glyph={lookOf(entry.config)?.glyph}
               name={entry.config.label}
               color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
             />
@@ -258,6 +260,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                   <button type="button" class={smallButton} onClick={() => openForm(blank(preset))}>
                     <BrandIcon
                       icon={preset.icon}
+                      glyph={preset.glyph}
                       name={preset.label}
                       color={preset.color}
                       size={16}

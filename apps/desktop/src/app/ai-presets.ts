@@ -1,3 +1,7 @@
+import Atom from "lucide-solid/icons/atom";
+import Server from "lucide-solid/icons/server";
+import Sparkles from "lucide-solid/icons/sparkles";
+import Zap from "lucide-solid/icons/zap";
 import {
   type SimpleIcon,
   siClaude,
@@ -9,6 +13,7 @@ import {
   siOpencode,
   siOpenrouter,
 } from "simple-icons";
+import type { Component } from "solid-js";
 import type { ProviderConfig, ProviderKind } from "../bindings";
 
 export interface AiPreset {
@@ -24,6 +29,8 @@ export interface AiPreset {
   color: string;
   /** Real logo; absent when simple-icons doesn't carry the brand (OpenAI, Groq, xAI). */
   icon?: SimpleIcon;
+  /** A generic symbol in the tile when there is no logo. */
+  glyph?: Component<{ size?: number }>;
   /** What to do when the local server isn't running. */
   hint?: string;
 }
@@ -50,6 +57,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://platform.openai.com/api-keys",
     color: "#10a37f",
+    glyph: Sparkles,
   },
   {
     id: "gemini",
@@ -93,6 +101,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://console.groq.com/keys",
     color: "#f55036",
+    glyph: Zap,
   },
   {
     id: "deepseek",
@@ -114,6 +123,7 @@ export const AI_PRESETS: AiPreset[] = [
     needsKey: true,
     keyUrl: "https://console.x.ai",
     color: "#2b2b2b",
+    glyph: Atom,
   },
   {
     id: "opencode",
@@ -157,6 +167,7 @@ export const AI_PRESETS: AiPreset[] = [
     model: "",
     needsKey: true,
     color: "#6b7280",
+    glyph: Server,
   },
 ];
 
