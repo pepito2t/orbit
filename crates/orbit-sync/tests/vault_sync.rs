@@ -382,6 +382,7 @@ async fn vaults_sharing_a_name_are_left_out_of_sync() {
     );
 }
 
+#[cfg(unix)]
 fn add_note(server: &Shared, vault: &str, path: &str, text: &str) {
     let mut server = server.lock().unwrap();
     let seq = server
