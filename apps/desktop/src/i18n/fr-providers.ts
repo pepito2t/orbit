@@ -62,8 +62,15 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Your address and password: Orbit finds the servers by itself. If your provider requires it, use an app password.":
     "Ton adresse et ton mot de passe : Orbit trouve les serveurs tout seul. Si ton fournisseur l'exige, utilise un mot de passe d'app.",
   "Any CalDAV server": "N'importe quel serveur CalDAV",
-  "Fastmail, Nextcloud, Infomaniak…: the server address from your provider's help, your login and password. Orbit finds the calendars.":
-    "Fastmail, Nextcloud, Infomaniak… : l'adresse du serveur donnée par l'aide de ton fournisseur, ton identifiant et ton mot de passe. Orbit trouve les calendriers.",
+  "Your address and password: Orbit finds the server of Fastmail, Yahoo, Infomaniak, mailbox.org and Posteo. For any other (Nextcloud…), its address goes under Advanced. Orbit finds the calendars.":
+    "Ton adresse et ton mot de passe : Orbit trouve le serveur de Fastmail, Yahoo, Infomaniak, mailbox.org et Posteo. Pour tout autre (Nextcloud…), son adresse va sous Avancé. Orbit trouve les calendriers.",
+  'Google address: use "Sign in with Google" above.':
+    "Adresse Google : utilise « Se connecter avec Google » ci-dessus.",
+  "iCloud address: use + iCloud above.": "Adresse iCloud : utilise + iCloud ci-dessus.",
+  "Outlook.com, Hotmail and Live no longer accept passwords in other apps: Orbit can't connect them yet.":
+    "Outlook.com, Hotmail et Live n'acceptent plus de mot de passe dans les autres apps : Orbit ne peut pas encore les connecter.",
+  "Looks up the servers in Thunderbird's public database":
+    "Cherche les serveurs dans la base publique de Thunderbird",
   "Your calendars appear in a few seconds. g c to see them.":
     "Tes calendriers apparaissent en quelques secondes. g c pour les voir.",
 
@@ -80,6 +87,7 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
     "L'adresse de ton identifiant Apple et un mot de passe pour app sont requis.",
   "Apple refused this password: create an app-specific password and paste it here.":
     "Apple a refusé ce mot de passe : crée un mot de passe pour app et colle-le ici.",
+  "This address is already connected with Google.": "Cette adresse est déjà connectée avec Google.",
   "Server address, username and password are required.":
     "Adresse du serveur, identifiant et mot de passe sont requis.",
   "The calendar server refused the password.": "Le serveur de calendrier a refusé le mot de passe.",
