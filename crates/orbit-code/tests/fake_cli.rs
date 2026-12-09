@@ -711,6 +711,7 @@ fn the_assistant_runs_claude_with_orbits_tools_only() {
         .any(|tool| tool == "Bash"));
     assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
     assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
+    assert!(args.contains(&format!("--max-turns={}", orbit_ai::MAX_ITERATIONS)));
     assert!(
         args.iter().any(|arg| arg == "--restricted")
             && args.iter().any(|arg| arg == "--disable-slash-commands"),

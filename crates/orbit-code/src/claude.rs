@@ -71,6 +71,9 @@ pub fn user_line(text: &str) -> String {
     format!("{line}\n")
 }
 
+/// The error a turn ends with once `--max-turns` is reached (the assistant's limit).
+pub const TURN_LIMIT: &str = "The coding agent reached its turn limit.";
+
 const EDIT_TOOLS: [&str; 4] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
 
 /// Turns stream-json lines into items. Keeps the edits waiting for their result.
@@ -139,8 +142,13 @@ impl ClaudeParser {
                         })
                         .filter(|text| !text.is_empty())
                         .or_else(|| message["result"].as_str().map(str::to_owned));
+                    let text = if message["subtype"] == "error_max_turns" {
+                        TURN_LIMIT
+                    } else {
+                        "The coding agent reported an error."
+                    };
                     out.push(Parsed::Item(Item::Error {
-                        text: "The coding agent reported an error.".into(),
+                        text: text.into(),
                         detail,
                     }));
                 }
@@ -284,6 +292,8 @@ pub fn assistant_argv(
     if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
         args.push(format!("--model={model}"));
     }
+    // Model turns, as with an API provider: a turn may call several tools at once.
+    args.push(format!("--max-turns={}", orbit_ai::MAX_ITERATIONS));
     args
 }
 

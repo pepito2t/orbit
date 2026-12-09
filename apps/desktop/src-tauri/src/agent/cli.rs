@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orbit_ai::{run_call, Outcome, ToolCall, ToolHost, MAX_ITERATIONS};
+use orbit_ai::{run_call, Outcome, ToolCall, ToolHost};
 use orbit_code::tools::{self, ToolReply, ToolRequest};
 use orbit_code::{Agent, CodeError, Event, Item, Launch, Mode};
 use orbit_core::Uuid;
@@ -20,6 +20,9 @@ use super::{AgentState, AppTools};
 use crate::code::CodeState;
 
 const GRACE: Duration = Duration::from_secs(3);
+/// Tool calls per message, at most: a runaway guard, since `--max-turns` already bounds the
+/// model turns and one turn may call several tools.
+const MAX_TOOL_CALLS: usize = 50;
 /// Earlier turns quoted to the CLI, at most (the most recent ones).
 const MAX_HISTORY_CHARS: usize = 60_000;
 const MAX_QUOTED_RESULT_CHARS: usize = 2_000;
@@ -130,17 +133,18 @@ pub(super) async fn run<R: Runtime>(
     if cancelled {
         return Err("Stopped.".into());
     }
-    finished.map_err(failed)?;
-    if let Some(error) = reply.error {
-        return Err(error);
+    // Checked before the exit status: a CLI stopped by either may still exit with an error.
+    if reply.refused {
+        return Ok(Outcome::Refused);
     }
-    Ok(if reply.refused {
-        Outcome::Refused
-    } else if reply.capped {
-        Outcome::IterationCap
-    } else {
-        Outcome::Answered(reply.text)
-    })
+    if reply.capped {
+        return Ok(Outcome::IterationCap);
+    }
+    finished.map_err(failed)?;
+    match reply.error {
+        Some(error) => Err(error),
+        None => Ok(Outcome::Answered(reply.text)),
+    }
 }
 
 fn failed(error: CodeError) -> String {
@@ -177,7 +181,7 @@ async fn answer<R: Runtime>(tools: &AppTools<R>, request: ToolRequest, reply: &m
             reply.calls += 1;
             let skipped = if reply.refused {
                 Some("Not run: an earlier action was refused.")
-            } else if reply.calls > MAX_ITERATIONS {
+            } else if reply.calls > MAX_TOOL_CALLS {
                 reply.capped = true;
                 Some("Not run: too many steps for a single message.")
             } else {
@@ -302,6 +306,9 @@ impl Reply {
                 }
                 history.push(result(&id, &output, error));
                 tools.saved(history).await;
+            }
+            Event::Item(Item::Error { text, .. }) if text == orbit_code::TURN_LIMIT => {
+                self.capped = true;
             }
             Event::Item(Item::Error { text, detail }) => self.error = Some(detail.unwrap_or(text)),
             // No approval tool is given: a question could only come from elsewhere, and a
@@ -977,6 +984,26 @@ sleep 30
     }
 
     #[tokio::test]
+    async fn claude_codes_turn_limit_reads_as_too_many_steps() {
+        let dir = temp();
+        let (app, store, chat) = setup(false).await;
+        let tools = app_tools(&app, &store, chat, false, Arc::new(Notify::new()));
+        let capped = r#"cat <<'JSON'
+{"type":"assistant","message":{"content":[{"type":"text","text":"Still searching."}]}}
+{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":13,"errors":["Reached maximum number of turns (12)"]}
+JSON
+exit 1
+"#;
+        let cli = cli(&dir, fake_claude(&dir, capped));
+        let mut history = vec![json!({ "role": "user", "content": "Summarize each thread" })];
+        let outcome = run(&tools, &cli, "s", "", &mut history, &Notify::new()).await;
+        assert_eq!(outcome, Ok(Outcome::IterationCap));
+        let argv = std::fs::read_to_string(dir.join("argv")).unwrap();
+        assert!(argv.lines().any(|arg| arg == "--max-turns=12"), "{argv}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn too_many_steps_stop_the_turn() {
         let dir = temp();
         let (app, store, chat) = setup(false).await;
@@ -986,7 +1013,7 @@ sleep 30
             fake_claude(&dir, "echo $$ > \"$(dirname \"$0\")/pid\"\nsleep 30\n"),
         );
         let mut history = vec![json!({ "role": "user", "content": "Search forever" })];
-        let cap = MAX_ITERATIONS;
+        let cap = MAX_TOOL_CALLS;
         let never = Notify::new();
         let model = async {
             let (address, token) = relay_of(&dir).await;

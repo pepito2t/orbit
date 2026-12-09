@@ -25,7 +25,9 @@ use thiserror::Error;
 use tokio::sync::{mpsc, oneshot, Notify};
 
 pub use channel::Endpoint;
-pub use claude::{argv as claude_argv, assistant_argv, run_assistant, user_line, ClaudeParser};
+pub use claude::{
+    argv as claude_argv, assistant_argv, run_assistant, user_line, ClaudeParser, TURN_LIMIT,
+};
 pub use codex::CodexParser;
 pub use detect::{find_program, login_path, scrubbed_env};
 pub use opencode::{permission_rules, OpencodeParser};
