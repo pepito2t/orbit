@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import type { EventDraft, EventScope, EventView } from "../bindings";
+import { type EventDraft, type EventScope, type EventView, ICLOUD_DOMAINS } from "../bindings";
 import { intlLocale, t } from "../i18n";
 
 /** What the event window opens with; `null` keeps it closed. */
@@ -355,15 +355,38 @@ const CALDAV_SERVERS: Record<string, string> = {
   "fastmail.com": "https://caldav.fastmail.com",
   "fastmail.fm": "https://caldav.fastmail.com",
   "yahoo.com": "https://caldav.calendar.yahoo.com",
+  "yahoo.fr": "https://caldav.calendar.yahoo.com",
+  "ymail.com": "https://caldav.calendar.yahoo.com",
   "infomaniak.com": "https://sync.infomaniak.com",
   "ik.me": "https://sync.infomaniak.com",
+  "etik.com": "https://sync.infomaniak.com",
+  "ikmail.com": "https://sync.infomaniak.com",
   "mailbox.org": "https://dav.mailbox.org",
   "posteo.de": "https://posteo.de:8443",
   "posteo.net": "https://posteo.de:8443",
 };
 
+const GOOGLE_DOMAINS = ["gmail.com", "googlemail.com"];
+const KNOWN_DOMAINS = [...Object.keys(CALDAV_SERVERS), ...GOOGLE_DOMAINS, ...ICLOUD_DOMAINS];
+
+const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
+
 /** The CalDAV server of a well-known provider, from an email address; null when unknown. */
 export function caldavServerFor(email: string): string | null {
-  const domain = email.trim().split("@")[1]?.toLowerCase() ?? "";
-  return CALDAV_SERVERS[domain] ?? null;
+  return CALDAV_SERVERS[domainOf(email)] ?? null;
+}
+
+/**
+ * How an address's calendar connects: its own button (Google, iCloud), a known CalDAV server,
+ * or unknown. "typing" while the domain could still become a known one.
+ */
+export function calendarProviderOf(
+  email: string,
+): "google" | "icloud" | "caldav" | "unknown" | "typing" {
+  const domain = domainOf(email);
+  if (GOOGLE_DOMAINS.includes(domain)) return "google";
+  if (ICLOUD_DOMAINS.some((apple) => apple === domain)) return "icloud";
+  if (CALDAV_SERVERS[domain]) return "caldav";
+  const partial = KNOWN_DOMAINS.some((known) => known.startsWith(domain));
+  return domain.includes(".") && !partial ? "unknown" : "typing";
 }

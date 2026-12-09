@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
-import { caldavServerFor } from "./calendar";
+import { caldavServerFor, calendarProviderOf } from "./calendar";
 import { errorMessage } from "./errors";
 import {
   FormActions,
@@ -145,7 +145,8 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
   focusSoon("#caldav-email");
 
   const found = () => caldavServerFor(email());
-  const unknown = () => email().includes("@") && !found();
+  const provider = () => calendarProviderOf(email());
+  const unknown = () => provider() === "unknown";
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -194,6 +195,12 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
         onInput={(event) => setPassword(event.currentTarget.value)}
         class={field}
       />
+      <Show when={provider() === "google"}>
+        <p class="text-xs text-muted">{t('Google address: use "Sign in with Google" above.')}</p>
+      </Show>
+      <Show when={provider() === "icloud"}>
+        <p class="text-xs text-muted">{t("iCloud address: use + iCloud above.")}</p>
+      </Show>
       <Show when={unknown()}>
         <p class="text-xs text-muted">
           {t("Unknown provider: enter the server address from its help page.")}
