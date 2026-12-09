@@ -218,6 +218,7 @@ export function AgentComposer(props: {
                   title={entry.config.model}
                   onClick={() => {
                     setProviderId(entry.config.id);
+                    setListed([]);
                     rememberProvider(entry.config.id);
                   }}
                   class={chip}
@@ -228,9 +229,7 @@ export function AgentComposer(props: {
                     color={lookOf(entry.config)?.color ?? "var(--text-muted)"}
                     size={14}
                   />
-                  {entry.config.model
-                    ? `${entry.config.label} · ${entry.config.model}`
-                    : entry.config.label}
+                  {entry.config.label}
                 </button>
               )}
             </For>
