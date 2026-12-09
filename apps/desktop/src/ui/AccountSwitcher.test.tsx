@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { siGithub, siGitlab } from "simple-icons";
 import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 import { AccountSwitcher, cycleAccount } from "./AccountSwitcher";
@@ -25,6 +26,23 @@ describe("AccountSwitcher", () => {
     fireEvent.click(screen.getByRole("button", { name: "thomas@boite.ch" }));
     expect(selected()).toBe("b");
     expect(screen.getByText("3")).toBeTruthy();
+  });
+
+  it("marks each account with its service and names it on hover", () => {
+    render(() => (
+      <AccountSwitcher
+        accounts={[
+          { id: "h", name: "Thomas", detail: "GitHub · thomas", brand: siGithub },
+          { id: "l", name: "Thomas", detail: "GitLab · thomas", brand: siGitlab },
+        ]}
+        selected={null}
+        onSelect={() => {}}
+        label="Comptes"
+      />
+    ));
+    const gitlab = screen.getByRole("button", { name: "GitLab · thomas" });
+    expect(gitlab.getAttribute("title")).toBe("Thomas\nGitLab · thomas");
+    expect(gitlab.querySelector("[data-brand='gitlab']")).toBeTruthy();
   });
 
   it("is hidden with a single account", () => {

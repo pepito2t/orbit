@@ -717,7 +717,7 @@ async fn save_account(
     }
     .map_err(wording)?;
     let avatar = match &user.avatar_url {
-        Some(url) => crate::google::picture_data(url).await,
+        Some(url) => crate::google::picture_data(&small_avatar(kind, url)).await,
         None => None,
     };
     let account = match store.forge().account_by_login(&api, &user.login).await? {
@@ -748,6 +748,16 @@ async fn save_account(
         .await?;
     kick();
     Ok(store.forge().account(account.id).await?.into())
+}
+
+/// The avatar at display size: a full-size one can pass the profile photo size limit.
+fn small_avatar(kind: &str, url: &str) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(url) else {
+        return url.to_owned();
+    };
+    let size = if kind == "github" { "s" } else { "width" };
+    parsed.query_pairs_mut().append_pair(size, "128");
+    parsed.into()
 }
 
 /// The github.com sign-in for work accounts, apart from the Orbit account's so neither
@@ -1344,6 +1354,18 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
+
+    #[test]
+    fn avatars_are_asked_at_display_size() {
+        assert_eq!(
+            small_avatar("github", "https://avatars.githubusercontent.com/u/1?v=4"),
+            "https://avatars.githubusercontent.com/u/1?v=4&s=128"
+        );
+        assert_eq!(
+            small_avatar("gitlab", "https://gitlab.com/uploads/avatar.png"),
+            "https://gitlab.com/uploads/avatar.png?width=128"
+        );
+    }
 
     async fn serve(router: Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

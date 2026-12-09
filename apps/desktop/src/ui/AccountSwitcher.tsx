@@ -1,6 +1,8 @@
+import type { SimpleIcon } from "simple-icons";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { Avatar } from "./Avatar";
+import { brandFill } from "./BrandIcon";
 
 export interface SwitchableAccount {
   id: string;
@@ -10,6 +12,8 @@ export interface SwitchableAccount {
   avatar?: string | null;
   /** Small count on the avatar (unread…); hidden at 0. */
   badge?: number;
+  /** The service's logo in the avatar's corner, when accounts come from several. */
+  brand?: SimpleIcon;
 }
 
 /**
@@ -62,6 +66,24 @@ export function AccountSwitcher(props: {
                 <span class="absolute -right-1 -top-1 min-w-4 rounded-full bg-accent px-1 text-center text-[0.625rem] leading-4 text-accent-contrast">
                   {(account.badge ?? 0) > 99 ? "99+" : account.badge}
                 </span>
+              </Show>
+              <Show when={account.brand}>
+                {(icon) => (
+                  <span
+                    data-brand={icon().slug}
+                    class="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-elev-2 ring-2 ring-bg"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="9"
+                      height="9"
+                      fill={brandFill(icon().hex)}
+                    >
+                      <path d={icon().path} />
+                    </svg>
+                  </span>
+                )}
               </Show>
             </button>
           )}

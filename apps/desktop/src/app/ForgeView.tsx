@@ -2,6 +2,7 @@ import CircleDot from "lucide-solid/icons/circle-dot";
 import ExternalLink from "lucide-solid/icons/external-link";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import { siGithub, siGitlab } from "simple-icons";
 import {
   createEffect,
   createMemo,
@@ -79,6 +80,15 @@ export async function itemToTask(id: string): Promise<void> {
 }
 
 /** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. */
+/** "GitHub · login", plus the host for a self-managed GitLab. */
+function accountDetail(account: { kind: string; login: string; host: string }): string {
+  const service = account.kind === "github" ? "GitHub" : "GitLab";
+  const hosted = account.host === "github.com" || account.host === "gitlab.com";
+  return hosted
+    ? `${service} · ${account.login}`
+    : `${service} · ${account.login} · ${account.host}`;
+}
+
 export function ForgeView(props: {
   paneIndex: number;
   focused: boolean;
@@ -96,8 +106,9 @@ export function ForgeView(props: {
     (ready(accounts) ?? []).map((entry) => ({
       id: entry.id,
       name: entry.name ?? entry.login,
-      detail: `${entry.login} · ${entry.host}`,
+      detail: accountDetail(entry),
       avatar: entry.avatar,
+      brand: entry.kind === "github" ? siGithub : siGitlab,
     }));
   const activeAccount = () =>
     switchable().some((entry) => entry.id === account()) ? account() : null;
