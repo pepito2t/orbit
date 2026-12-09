@@ -523,7 +523,23 @@ impl SqliteSync {
             .bind(change.version)
             .execute(&mut *transaction)
             .await?;
-        set_base(&mut transaction, record).await?;
+        // The server's answer may already hold other devices' edits this device has not
+        // pulled yet: the base only takes what was sent, so the pull still applies theirs.
+        let agreed = match (&change.fields, &record.data) {
+            (Some(fields), Some(_)) if change.entity != DOC => {
+                let mut data = base_of(&mut transaction, &change.entity, &change.key)
+                    .await?
+                    .and_then(|(data, _)| data)
+                    .unwrap_or_default();
+                data.extend(fields.clone());
+                RemoteRecord {
+                    data: Some(data),
+                    ..record.clone()
+                }
+            }
+            _ => record.clone(),
+        };
+        set_base(&mut transaction, &agreed).await?;
         transaction.commit().await?;
         Ok(())
     }

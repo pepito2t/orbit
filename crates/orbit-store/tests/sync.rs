@@ -414,6 +414,43 @@ async fn a_delete_wins_over_an_edit_made_meanwhile() {
     assert!(b.blocks().get(task.id).await.unwrap().is_none());
 }
 
+async fn push_only(store: &Store, server: &mut FakeServer) {
+    for change in store.sync().changes(500).await.unwrap() {
+        let record = server.push(&change).unwrap();
+        store.sync().acknowledge(&change, &record).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_edit_after_a_push_never_reverts_what_another_device_changed_meanwhile() {
+    let (a, b, mut server) = devices().await;
+    let task = new_block(&a, BlockKind::Task, "Old").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
+    on_b.rename("New", now());
+    b.blocks().update(&on_b).await.unwrap();
+    sync(&b, &mut server).await;
+
+    let mut on_a = a.blocks().get(task.id).await.unwrap().unwrap();
+    on_a.mark_done(now());
+    a.blocks().update(&on_a).await.unwrap();
+    push_only(&a, &mut server).await;
+    let mut on_a = a.blocks().get(task.id).await.unwrap().unwrap();
+    on_a.archive(now());
+    a.blocks().update(&on_a).await.unwrap();
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    for store in [&a, &b] {
+        let block = store.blocks().get(task.id).await.unwrap().unwrap();
+        assert_eq!(block.title, "New");
+        assert!(block.is_done());
+        assert!(block.is_archived());
+    }
+}
+
 #[tokio::test]
 async fn text_claude_wrote_is_never_replaced_by_a_pull() {
     let (a, b, mut server) = devices().await;
