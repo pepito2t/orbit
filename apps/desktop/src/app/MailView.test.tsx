@@ -45,6 +45,14 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
   labels: [],
 });
 
+/** As in the app: the focused pane, whose list takes the focus back once it loads. */
+const renderInPane = () =>
+  render(() => (
+    <section data-pane-index="0" tabIndex={-1}>
+      <MailView paneIndex={0} focused />
+    </section>
+  ));
+
 describe("MailView", () => {
   it("archives with e at once, undo brings it back, and 2 shows Other", async () => {
     const archived = new Set<string>();
@@ -287,7 +295,7 @@ describe("MailView", () => {
       return null;
     });
     const before = JSON.stringify(layout);
-    render(() => <MailView paneIndex={0} focused={false} />);
+    renderInPane();
     const list = await screen.findByRole("listbox", { name: "Important" });
     await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
     expect(calls).not.toContain("mail_thread");

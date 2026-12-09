@@ -7,4 +7,10 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   Sent: "Envoyés",
   Expand: "Déplier",
   Collapse: "Replier",
+  "Mark as read": "Marquer comme lu",
+  "Mark as unread": "Marquer comme non lu",
+  "Mark as spam": "Marquer comme indésirable",
+  "Not spam": "Pas indésirable",
+  "Move sender to Important": "Classer l'expéditeur dans Important",
+  "Move sender to Other": "Classer l'expéditeur dans Autres",
 };
