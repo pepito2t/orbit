@@ -305,13 +305,12 @@ async fn apply(
     let Some(uid) = uid_of(session, action, folder, folders).await? else {
         return Ok(Outcome::Dropped);
     };
-    let flag = |flag, on| (flag, on);
     let (flag, on) = match action.action.as_str() {
-        ACTION_SEEN => flag(MailFlag::Seen, true),
-        ACTION_UNSEEN => flag(MailFlag::Seen, false),
-        ACTION_STAR => flag(MailFlag::Flagged, true),
-        ACTION_UNSTAR => flag(MailFlag::Flagged, false),
-        ACTION_ANSWERED => flag(MailFlag::Answered, true),
+        ACTION_SEEN => (MailFlag::Seen, true),
+        ACTION_UNSEEN => (MailFlag::Seen, false),
+        ACTION_STAR => (MailFlag::Flagged, true),
+        ACTION_UNSTAR => (MailFlag::Flagged, false),
+        ACTION_ANSWERED => (MailFlag::Answered, true),
         ACTION_MOVE => {
             let Some(target) = action.target.as_deref() else {
                 return Ok(Outcome::Dropped);
