@@ -289,7 +289,8 @@ pub(crate) fn watch(app: &AppHandle, vault: Vault) {
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
     // notify calls this closure on its own thread; the channel hands events to the async task.
     let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if event.is_ok() {
+        // Linux reports reads as Access events: the rescan's own reads would trigger another one.
+        if event.is_ok_and(|event| !matches!(event.kind, notify::EventKind::Access(_))) {
             let _ = sender.send(());
         }
     });
