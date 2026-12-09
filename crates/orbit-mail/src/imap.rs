@@ -71,28 +71,39 @@ pub async fn connect(config: &ServerConfig) -> Result<ImapSession, MailError> {
     if config.security == Security::StartTls {
         return Err(MailError::Tls("IMAP needs implicit TLS (port 993)".into()));
     }
-    let mut client = async_imap::Client::new(open_stream(config).await?);
-    client
-        .read_response()
+    // The whole handshake is bounded: a server that accepts the connection then stays silent
+    // must not hold the sync forever.
+    let session = async {
+        let mut client = async_imap::Client::new(open_stream(config).await?);
+        client
+            .read_response()
+            .await
+            .map_err(|error| MailError::Login(format!("no greeting: {error}")))?
+            .ok_or_else(|| MailError::Login("connection closed before the greeting".into()))?;
+        match &config.credential {
+            Credential::Password(password) => client
+                .login(&config.username, password)
+                .await
+                .map_err(|(error, _client)| MailError::Login(error.to_string())),
+            Credential::OAuth2(token) => client
+                .authenticate(
+                    "XOAUTH2",
+                    XOAuth2 {
+                        payload: xoauth2_payload(&config.username, token),
+                        sent: false,
+                    },
+                )
+                .await
+                .map_err(|(error, _client)| MailError::Login(error.to_string())),
+        }
+    };
+    tokio::time::timeout(CONNECT_TIMEOUT, session)
         .await
-        .map_err(|error| MailError::Login(format!("no greeting: {error}")))?
-        .ok_or_else(|| MailError::Login("connection closed before the greeting".into()))?;
-    match &config.credential {
-        Credential::Password(password) => client
-            .login(&config.username, password)
-            .await
-            .map_err(|(error, _client)| MailError::Login(error.to_string())),
-        Credential::OAuth2(token) => client
-            .authenticate(
-                "XOAUTH2",
-                XOAuth2 {
-                    payload: xoauth2_payload(&config.username, token),
-                    sent: false,
-                },
-            )
-            .await
-            .map_err(|(error, _client)| MailError::Login(error.to_string())),
-    }
+        .map_err(|_| MailError::Connect {
+            host: config.host.clone(),
+            port: config.port,
+            source: std::io::Error::new(std::io::ErrorKind::TimedOut, "timeout"),
+        })?
 }
 
 /// The SASL XOAUTH2 initial response, as Gmail documents it.
@@ -434,32 +445,6 @@ async fn fetch_listing(
     messages.sort_by_key(|message| message.uid);
     messages.dedup_by_key(|message| message.uid);
     Ok(messages)
-}
-
-/// Every message of `folder` with a UID of at least `from_uid`: flags and size only, so it is
-/// cheap enough to run on each sync to notice mail read, moved or deleted from another device.
-/// Also returns the folder's UIDVALIDITY: when it changes, earlier UIDs mean nothing anymore.
-pub async fn list_messages(
-    session: &mut ImapSession,
-    folder: &str,
-    from_uid: u32,
-    gmail: bool,
-) -> Result<(u32, Vec<RemoteMessage>), MailError> {
-    let mailbox = session.select(folder).await?;
-    let validity = mailbox.uid_validity.unwrap_or(0);
-    if mailbox.exists == 0 {
-        return Ok((validity, Vec::new()));
-    }
-    let mut messages = fetch_listing(
-        session,
-        format!("{}:*", from_uid.max(1)),
-        listing_items(gmail),
-        true,
-    )
-    .await?;
-    // "N:*" always includes the newest message, even when its UID is below N.
-    messages.retain(|message| message.uid >= from_uid);
-    Ok((validity, messages))
 }
 
 /// Where a folder stood at the last pass.
@@ -949,6 +934,19 @@ mod tests {
         }
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_silent_server_times_out() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let _accepted = tokio::spawn(async move { listener.accept().await });
+        let failed = connect(&google(port, "ya29.good")).await.unwrap_err();
+        assert!(
+            matches!(&failed, MailError::Connect { source, .. } if source.kind() == std::io::ErrorKind::TimedOut),
+            "{failed:?}"
+        );
+        assert!(!failed.is_refused());
+    }
+
     #[tokio::test]
     async fn signs_in_with_an_oauth_token() {
         let (port, _) = fake_gmail_on_port("ya29.good").await;
@@ -962,10 +960,24 @@ mod tests {
         let (port, _) = fake_gmail_on_port("ya29.good").await;
         let mut session = connect(&google(port, "ya29.good")).await.unwrap();
         assert!(features(&mut session).await.unwrap().gmail);
-        let (validity, listed) = list_messages(&mut session, "INBOX", 1, true).await.unwrap();
-        assert_eq!(validity, 42);
+        let gmail = Features {
+            gmail: true,
+            ..Features::default()
+        };
+        let listing = list_changes(
+            &mut session,
+            "INBOX",
+            &FolderState::default(),
+            1,
+            &gmail,
+            u32::MAX,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(listing.state.uid_validity, 42);
         assert_eq!(
-            listed,
+            listing.messages,
             vec![RemoteMessage {
                 uid: 7,
                 seen: true,

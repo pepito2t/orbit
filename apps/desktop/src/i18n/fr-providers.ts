@@ -78,6 +78,8 @@ export const FR_PROVIDERS: Readonly<Record<string, string>> = {
   "Apple refused this password: create an app-specific password and paste it here.":
     "Apple a refusé ce mot de passe : crée un mot de passe pour app et colle-le ici.",
   "This address is already connected with Google.": "Cette adresse est déjà connectée avec Google.",
+  "This address is already connected: remove it first.":
+    "Cette adresse est déjà connectée : supprime-la d'abord.",
   "Server address, username and password are required.":
     "Adresse du serveur, identifiant et mot de passe sont requis.",
   "The calendar server refused the password.": "Le serveur de calendrier a refusé le mot de passe.",

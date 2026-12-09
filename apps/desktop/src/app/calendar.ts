@@ -369,7 +369,7 @@ const CALDAV_SERVERS: Record<string, string> = {
 const GOOGLE_DOMAINS = ["gmail.com", "googlemail.com"];
 const KNOWN_DOMAINS = [...Object.keys(CALDAV_SERVERS), ...GOOGLE_DOMAINS, ...ICLOUD_DOMAINS];
 
-const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
+export const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
 
 /** The CalDAV server of a well-known provider, from an email address; null when unknown. */
 export function caldavServerFor(email: string): string | null {

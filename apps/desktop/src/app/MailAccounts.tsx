@@ -13,6 +13,7 @@ import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
 import { GuideLauncher } from "./Guide";
@@ -46,9 +47,6 @@ function emptyForm(): NewMailAccount {
   };
 }
 
-const message = errorMessage;
-
-const domainOf = (email: string) => email.trim().split("@")[1]?.toLowerCase() ?? "";
 const isApple = (email: string) => ICLOUD_DOMAINS.some((domain) => domain === domainOf(email));
 
 /** The Apple Account address: an iCloud account already connected, else an Apple address. */
@@ -228,7 +226,7 @@ export function GoogleButton(props: {
       showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("connect_google failed", failure);
-      props.onError(message(failure, t("Google sign-in failed.")));
+      props.onError(errorMessage(failure, t("Google sign-in failed.")));
     } finally {
       setWaiting(false);
     }
@@ -298,7 +296,7 @@ export function GoogleAdvanced(): JSX.Element {
       showSuccess(t("Saved"));
     } catch (failure) {
       console.error("set_google_client failed", failure);
-      setSaveError(message(failure, t("Couldn't save.")));
+      setSaveError(errorMessage(failure, t("Couldn't save.")));
     }
   };
 
@@ -310,7 +308,7 @@ export function GoogleAdvanced(): JSX.Element {
       notifyDataChanged();
     } catch (failure) {
       console.error("set_google_client failed", failure);
-      setSaveError(message(failure, t("Couldn't save.")));
+      setSaveError(errorMessage(failure, t("Couldn't save.")));
     }
   };
 
@@ -430,7 +428,7 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
       showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("connect_icloud failed", failure);
-      setError(message(failure, t("Couldn't connect.")));
+      setError(errorMessage(failure, t("Couldn't connect.")));
     } finally {
       setChecking(false);
     }
@@ -515,7 +513,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
   const update = (patch: Partial<NewMailAccount>) => setForm({ ...form(), ...patch });
   const edited = new Set<DetectedField>();
   const edit = (field: DetectedField, value: string | number) => {
-    if (value === "") edited.delete(field);
+    if (value === "" || value === 0) edited.delete(field);
     else edited.add(field);
     update({ [field]: value });
   };
@@ -571,7 +569,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
       showSuccess(t("Account connected"));
     } catch (failure) {
       console.error("add_mail_account failed", failure);
-      setError(message(failure, t("Couldn't connect.")));
+      setError(errorMessage(failure, t("Couldn't connect.")));
     } finally {
       setChecking(false);
     }
@@ -604,7 +602,9 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         class={field}
       >
         <option value="tls">SSL/TLS</option>
-        <option value="starttls">STARTTLS</option>
+        <Show when={kind === "smtp"}>
+          <option value="starttls">STARTTLS</option>
+        </Show>
         <Show when={isLocal(form()[`${kind}_host`])}>
           <option value="plain">{t("None (local)")}</option>
         </Show>

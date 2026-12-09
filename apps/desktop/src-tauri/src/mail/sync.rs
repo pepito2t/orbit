@@ -195,18 +195,20 @@ pub async fn sync_folders(
 }
 
 /// Lists the account's folders and records them. A server without an archive folder gets one
-/// named "Archive", as other mail apps do, so archiving can reach the server.
+/// named "Archive" at the first sync, as other mail apps do, so archiving can reach the server;
+/// one the user deletes later is not made again.
 async fn discover(
     store: &Store,
     session: &mut ImapSession,
     account: &MailAccount,
     features: &Features,
 ) -> Result<Vec<MailFolder>, SyncError> {
+    let first_sync = store.mail().folders(account.id).await?.is_empty();
     let mut remote = find_folders(session).await?;
     let has_archive = remote
         .iter()
         .any(|folder| folder.role == Some(FolderRole::Archive));
-    if !features.gmail && !has_archive {
+    if first_sync && !features.gmail && !has_archive {
         match session.create("Archive").await {
             Ok(()) => remote = find_folders(session).await?,
             Err(error) => tracing::warn!(%error, "no Archive folder, and none could be made"),
@@ -303,13 +305,12 @@ async fn apply(
     let Some(uid) = uid_of(session, action, folder, folders).await? else {
         return Ok(Outcome::Dropped);
     };
-    let flag = |flag, on| (flag, on);
     let (flag, on) = match action.action.as_str() {
-        ACTION_SEEN => flag(MailFlag::Seen, true),
-        ACTION_UNSEEN => flag(MailFlag::Seen, false),
-        ACTION_STAR => flag(MailFlag::Flagged, true),
-        ACTION_UNSTAR => flag(MailFlag::Flagged, false),
-        ACTION_ANSWERED => flag(MailFlag::Answered, true),
+        ACTION_SEEN => (MailFlag::Seen, true),
+        ACTION_UNSEEN => (MailFlag::Seen, false),
+        ACTION_STAR => (MailFlag::Flagged, true),
+        ACTION_UNSTAR => (MailFlag::Flagged, false),
+        ACTION_ANSWERED => (MailFlag::Answered, true),
         ACTION_MOVE => {
             let Some(target) = action.target.as_deref() else {
                 return Ok(Outcome::Dropped);
@@ -675,7 +676,25 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use orbit_mail::{build_message, list_messages, move_message, send, Address, Outgoing};
+    use orbit_mail::{
+        build_message, list_changes, move_message, send, Address, FolderState, Outgoing,
+        RemoteMessage,
+    };
+
+    async fn list_all(session: &mut ImapSession, folder: &str) -> Vec<RemoteMessage> {
+        list_changes(
+            session,
+            folder,
+            &FolderState::default(),
+            1,
+            &Features::default(),
+            u32::MAX,
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .messages
+    }
 
     async fn archive_of(session: &mut ImapSession) -> String {
         find_folders(session)
@@ -837,9 +856,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, listed) = list_messages(&mut admin, &archive, uid, false)
-            .await
-            .unwrap();
+        let listed = list_all(&mut admin, &archive).await;
         assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
         admin.logout().await.ok();
     }
@@ -969,9 +986,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (_, listed) = list_messages(&mut admin, "INBOX", uid, false)
-            .await
-            .unwrap();
+        let listed = list_all(&mut admin, "INBOX").await;
         assert!(listed.iter().any(|m| m.uid == uid && m.flagged));
 
         // Trashed in Orbit: moved to the server's Trash.
@@ -1212,6 +1227,85 @@ mod fake_server_tests {
     }
 
     #[tokio::test]
+    async fn a_new_server_never_receives_actions_aimed_at_the_old_ones_uids() {
+        let old = FakeServer::start(&["MOVE"]).await;
+        let new = FakeServer::start(&["MOVE"]).await;
+        old.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        let stranger = new.deliver("INBOX", &mail("b@x", "leo@x.ch", "Not yours"), &[], &[]);
+        let (store, mut account) = account_on(&old).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+
+        account.imap.port = new.port;
+        store.mail().set_mail(&account).await.unwrap();
+        assert_eq!(store.mail().pending(account.id).await.unwrap().len(), 1);
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(
+            new.commands().iter().all(|c| !c.contains("STORE")),
+            "same UIDVALIDITY and UID, another message: {:?}",
+            new.commands()
+        );
+        assert!(!new
+            .flags("INBOX", stranger)
+            .contains(&"\\Flagged".to_owned()));
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+        use orbit_core::ports::BlockRepository;
+        assert!(
+            store
+                .blocks()
+                .get(thread)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_archived(),
+            "not on the new server: out of the inbox"
+        );
+    }
+
+    #[tokio::test]
+    async fn sending_a_draft_trashes_that_draft_only() {
+        let server = dovecot().await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        for id in ["d1@x", "d2@x"] {
+            let draft = [&b"In-Reply-To: <a@x>\r\n"[..], &mail(id, ME, "Re: Budget")].concat();
+            server.deliver("Drafts", &draft, &["\\Seen", "\\Draft"], &[]);
+        }
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert_eq!(messages.iter().filter(|m| m.draft).count(), 2);
+        let sent = messages
+            .iter()
+            .find(|m| m.message_id.as_deref() == Some("d1@x"))
+            .unwrap()
+            .id;
+
+        crate::mail::after_sending(&store, None, Some(sent))
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Trash", "d1@x").len(), 1);
+        assert_eq!(
+            server.find("Drafts", "d2@x").len(),
+            1,
+            "the other draft stays"
+        );
+        assert_eq!(server.find("INBOX", "a@x").len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_server_without_an_archive_folder_gets_one() {
         let server = FakeServer::start(&["MOVE"]).await;
         server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
@@ -1230,6 +1324,28 @@ mod fake_server_tests {
             .unwrap();
         sync_account(&store, &account, &secret()).await.unwrap();
         assert_eq!(server.find("Archive", "a@x").len(), 1);
+
+        // Deleted in webmail: it stays deleted.
+        server
+            .state
+            .lock()
+            .unwrap()
+            .folders
+            .retain(|folder| folder.name != "Archive");
+        server.deliver("INBOX", &mail("n@x", "camille@x.ch", "Next"), &[], &[]);
+        server.clear_commands();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(server.commands().iter().all(|c| !c.starts_with("CREATE")));
+        let next = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        assert!(
+            store.mail().set_thread_archived(next, true).await.is_err(),
+            "no archive folder left to archive into"
+        );
     }
 
     #[tokio::test]

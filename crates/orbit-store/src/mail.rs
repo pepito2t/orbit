@@ -996,7 +996,33 @@ impl SqliteMail {
     }
 
     /// Turns mail on for an account that had only a calendar (or the reverse), with its servers.
+    /// On another IMAP server or login, the old server's folders and UIDs are forgotten (a UID
+    /// there may name another message here); messages and queued moves stay, found again by
+    /// Message-ID.
     pub async fn set_mail(&self, account: &MailAccount) -> Result<(), StoreError> {
+        let id = account.id.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let previous: Option<(String, i64, String)> =
+            sqlx::query_as("SELECT imap_host, imap_port, username FROM mail_accounts WHERE id = ?")
+                .bind(&id)
+                .fetch_optional(&mut *transaction)
+                .await?;
+        let server = (
+            account.imap.host.clone(),
+            i64::from(account.imap.port),
+            account.username.clone(),
+        );
+        if previous.is_some_and(|previous| previous != server) {
+            for statement in [
+                "DELETE FROM mail_memberships WHERE account_id = ?",
+                "DELETE FROM mail_folders WHERE account_id = ?",
+            ] {
+                sqlx::query(statement)
+                    .bind(&id)
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+        }
         sqlx::query(
             "UPDATE mail_accounts SET has_mail = ?, username = ?, imap_host = ?, imap_port = ?,
                  imap_security = ?, smtp_host = ?, smtp_port = ?, smtp_security = ?, provider = ?,
@@ -1012,9 +1038,10 @@ impl SqliteMail {
         .bind(account.smtp.port)
         .bind(&account.smtp.security)
         .bind(&account.provider)
-        .bind(account.id.to_string())
-        .execute(&self.pool)
+        .bind(&id)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
         Ok(())
     }
 
@@ -2036,6 +2063,45 @@ impl SqliteMail {
         refresh_placement(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
         Ok(moved)
+    }
+
+    /// Moves one message of a conversation, if it is in `from`; the rest stay where they are.
+    pub async fn move_message(
+        &self,
+        message: Uuid,
+        from: Place<'_>,
+        to: Place<'_>,
+    ) -> Result<(), StoreError> {
+        let message = message.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let found: Option<(String, String)> =
+            sqlx::query_as("SELECT account_id, thread_id FROM mail_messages WHERE id = ?")
+                .bind(&message)
+                .fetch_optional(&mut *transaction)
+                .await?;
+        let Some((account, thread)) = found else {
+            return Err(StoreError::NotFound(format!("mail message {message}")));
+        };
+        let Some(target) = resolve_place(&mut transaction, &account, to).await? else {
+            return Err(StoreError::NotFound(format!("mail folder {to:?}")));
+        };
+        let Some(source) = resolve_place(&mut transaction, &account, from).await? else {
+            return Ok(());
+        };
+        let (there,): (bool,) = sqlx::query_as(
+            "SELECT EXISTS (SELECT 1 FROM mail_places WHERE message_id = ? AND folder = ?)",
+        )
+        .bind(&message)
+        .bind(&source)
+        .fetch_one(&mut *transaction)
+        .await?;
+        if there {
+            let now = to_millis(OffsetDateTime::now_utc());
+            queue_move(&mut transaction, &message, &source, &target, now).await?;
+            refresh_placement(&mut transaction, &thread).await?;
+        }
+        transaction.commit().await?;
+        Ok(())
     }
 
     /// Archives the conversation (out of the inbox) or brings it back from the archive.

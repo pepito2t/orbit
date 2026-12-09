@@ -47,6 +47,7 @@ describe("CalendarAccounts", () => {
     await waitFor(() =>
       expect(calls).toContainEqual({
         server: "https://cloud.example.com",
+        email: "me@cloud.example.com",
         username: "me",
         password: "pw",
       }),
@@ -72,6 +73,7 @@ describe("CalendarAccounts", () => {
     await waitFor(() =>
       expect(calls).toContainEqual({
         server: "https://caldav.fastmail.com",
+        email: "me@fastmail.com",
         username: "me@fastmail.com",
         password: "pw",
       }),

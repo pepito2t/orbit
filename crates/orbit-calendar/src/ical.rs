@@ -68,6 +68,20 @@ pub(crate) fn zone(tzid: &str) -> Option<chrono_tz::Tz> {
     if let Some((_, iana)) = WINDOWS_ZONES.iter().find(|(name, _)| *name == tzid) {
         return chrono_tz::Tz::from_str(iana).ok();
     }
+    // Exchange's display names, "(UTC+01:00) Amsterdam, Berlin…", read at their standard offset.
+    // shortcut: no DST and whole hours only; map the names to IANA zones if summer times matter.
+    if let Some((offset, _)) = tzid
+        .strip_prefix("(UTC")
+        .and_then(|rest| rest.split_once(')'))
+    {
+        let hours: i32 = match offset.split_once(':') {
+            Some((hours, "00")) => hours.parse().ok()?,
+            None if offset.is_empty() => 0,
+            _ => return None,
+        };
+        // Etc/GMT zones count the other way round: Etc/GMT-1 is UTC+1.
+        return chrono_tz::Tz::from_str(&format!("Etc/GMT{:+}", -hours)).ok();
+    }
     let parts: Vec<&str> = tzid.trim_matches('/').rsplitn(3, '/').collect();
     match parts.as_slice() {
         [city, region, ..] => chrono_tz::Tz::from_str(&format!("{region}/{city}")).ok(),
@@ -1157,6 +1171,64 @@ mod tests {
             Some(chrono_tz::Europe::Berlin)
         );
         assert_eq!(zone("Mars Standard Time"), None);
+    }
+
+    const EXCHANGE_ZONE: &str = "(UTC+01:00) Amsterdam, Berlin, Bern, Rome, Stockholm, Vienna";
+
+    #[test]
+    fn exchange_display_names_read_at_their_standard_offset() {
+        assert_eq!(zone(EXCHANGE_ZONE), Some(chrono_tz::Etc::GMTMinus1));
+        assert_eq!(
+            zone("(UTC-05:00) Eastern Time (US & Canada)"),
+            Some(chrono_tz::Etc::GMTPlus5)
+        );
+        assert_eq!(
+            zone("(UTC) Dublin, Edinburgh, Lisbon, London"),
+            Some(chrono_tz::Etc::GMTPlus0)
+        );
+        assert_eq!(
+            zone("(UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi"),
+            None
+        );
+
+        let series = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n\
+BEGIN:VTIMEZONE\r\nTZID:{EXCHANGE_ZONE}\r\nBEGIN:STANDARD\r\nDTSTART:16010101T030000\r\n\
+TZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n\
+BEGIN:VEVENT\r\nUID:sync\r\nDTSTAMP:20261201T100000Z\r\n\
+DTSTART;TZID=\"{EXCHANGE_ZONE}\":20261207T090000\r\n\
+DTEND;TZID=\"{EXCHANGE_ZONE}\":20261207T093000\r\n\
+RRULE:FREQ=DAILY;COUNT=3\r\nSUMMARY:Sync\r\nEND:VEVENT\r\n\
+BEGIN:VEVENT\r\nUID:sync\r\nRECURRENCE-ID;TZID=\"{EXCHANGE_ZONE}\":20261208T090000\r\n\
+DTSTART;TZID=\"{EXCHANGE_ZONE}\":20261208T110000\r\n\
+DTEND;TZID=\"{EXCHANGE_ZONE}\":20261208T113000\r\n\
+SUMMARY:Sync (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        let mut events = events_in(
+            &series,
+            "/cal/sync.ics",
+            &[],
+            datetime!(2026-12-07 00:00 UTC),
+            datetime!(2026-12-10 00:00 UTC),
+        )
+        .unwrap();
+        events.sort_by_key(|event| instant_of(event.start));
+        let starts: Vec<When> = events.iter().map(|event| event.start).collect();
+        assert_eq!(
+            starts,
+            [
+                When::At(datetime!(2026-12-07 08:00 UTC)),
+                When::At(datetime!(2026-12-08 10:00 UTC)),
+                When::At(datetime!(2026-12-09 08:00 UTC)),
+            ]
+        );
+
+        // The id the calendar shows names the same override an edit looks for.
+        let moved = &events[1];
+        assert_eq!(moved.title, "Sync (moved)");
+        let (_, occurrence) = split_id(&moved.id);
+        let removed = remove_occurrence(&series, occurrence.unwrap()).unwrap();
+        assert!(!removed.contains("Sync (moved)"), "{removed}");
     }
 
     #[test]

@@ -242,7 +242,7 @@ pub async fn connect_google(
             other => CommandError::internal(other),
         })?;
 
-    let account = match store.mail().account_by_email(&signed.email).await? {
+    let account = match crate::providers::existing_for_google(&store, &signed.email).await? {
         Some(existing) => {
             // Google replaces a CalDAV link on this address, and brings the mail too.
             if existing.caldav.is_some() {

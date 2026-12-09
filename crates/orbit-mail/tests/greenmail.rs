@@ -9,12 +9,39 @@
 
 use orbit_mail::{
     append_message, batches, build_message, check_smtp, connect, fetch_batch, find_by_message_id,
-    list_messages, message_ids, move_message, parse_message, send, set_flag, Address, Credential,
-    FetchedMessage, ImapSession, MailError, MailFlag, Outgoing, Security, ServerConfig,
+    list_changes, message_ids, move_message, parse_message, send, set_flag, Address, Credential,
+    Features, FetchedMessage, FolderState, ImapSession, Listing, MailError, MailFlag, Outgoing,
+    RemoteMessage, Security, ServerConfig,
 };
 
+/// The folder from `from_uid` up, as sync lists it after an earlier pass left it at `known`.
+async fn listing(
+    session: &mut ImapSession,
+    folder: &str,
+    known: &FolderState,
+    from_uid: u32,
+) -> Listing {
+    list_changes(
+        session,
+        folder,
+        known,
+        from_uid,
+        &Features::default(),
+        u32::MAX,
+    )
+    .await
+    .unwrap()
+    .unwrap()
+}
+
+async fn list_all(session: &mut ImapSession, folder: &str) -> Vec<RemoteMessage> {
+    listing(session, folder, &FolderState::default(), 1)
+        .await
+        .messages
+}
+
 async fn fetch_all(session: &mut ImapSession, folder: &str) -> Vec<FetchedMessage> {
-    let (_, listed) = list_messages(session, folder, 1, false).await.unwrap();
+    let listed = list_all(session, folder).await;
     let mut all = Vec::new();
     for batch in batches(&listed) {
         all.extend(fetch_batch(session, folder, &batch, false).await.unwrap());
@@ -69,9 +96,12 @@ async fn sends_fetches_flags_and_moves_mail() {
     let fetched = found.expect("message delivered");
     assert!(!fetched.seen, "fetching must not mark the message read");
     assert!(!fetched.truncated);
-    let (_, newer) = list_messages(&mut session, "INBOX", fetched.uid + 1, false)
+    let known = listing(&mut session, "INBOX", &FolderState::default(), 1)
         .await
-        .unwrap();
+        .state;
+    let newer = listing(&mut session, "INBOX", &known, fetched.uid + 1)
+        .await
+        .messages;
     assert!(
         newer.iter().all(|m| m.uid > fetched.uid),
         "listing from a UID skips older ones, even with the N:* quirk"
@@ -80,9 +110,7 @@ async fn sends_fetches_flags_and_moves_mail() {
     set_flag(&mut session, "INBOX", fetched.uid, MailFlag::Seen, true)
         .await
         .unwrap();
-    let (_, listed) = list_messages(&mut session, "INBOX", fetched.uid, false)
-        .await
-        .unwrap();
+    let listed = list_all(&mut session, "INBOX").await;
     assert!(listed
         .iter()
         .any(|m| m.uid == fetched.uid && m.seen && m.size > 0));
@@ -92,9 +120,7 @@ async fn sends_fetches_flags_and_moves_mail() {
     move_message(&mut session, "INBOX", fetched.uid, "Archive")
         .await
         .unwrap();
-    let (_, inbox) = list_messages(&mut session, "INBOX", fetched.uid, false)
-        .await
-        .unwrap();
+    let inbox = list_all(&mut session, "INBOX").await;
     assert!(
         inbox.iter().all(|m| m.uid != fetched.uid),
         "gone from the inbox"
@@ -136,9 +162,7 @@ async fn reads_message_ids_without_the_bodies() {
     let mut session = connect(&account("bob", 3143)).await.unwrap();
     session.create(&folder).await.ok();
     append_message(&mut session, &folder, &raw).await.unwrap();
-    let (_, listed) = list_messages(&mut session, &folder, 1, false)
-        .await
-        .unwrap();
+    let listed = list_all(&mut session, &folder).await;
     let uids: Vec<u32> = listed.iter().map(|m| m.uid).collect();
     let found = message_ids(&mut session, &folder, &uids).await.unwrap();
     assert_eq!(found, vec![(uids[0], expected)]);
