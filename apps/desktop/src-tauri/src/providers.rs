@@ -353,6 +353,24 @@ pub async fn connect_icloud(
     save(&store, secrets.0.as_ref(), account, &password).await
 }
 
+/// A calendar-only account, keyed by the typed address (or a login that is one); a bare login
+/// is keyed with its server, so two servers with the same login stay two accounts.
+fn caldav_account(email: &str, username: &str, host: &str) -> MailAccount {
+    let address = [email.trim(), username]
+        .into_iter()
+        .find(|candidate| candidate.contains('@'))
+        .map(str::to_lowercase);
+    let key = address
+        .clone()
+        .unwrap_or_else(|| format!("{}@{host}", username.to_lowercase()));
+    let mut account = mail_account(&key, username, &autoconfig::icloud(), CALDAV);
+    if address.is_none() {
+        account.name = format!("{username} ({host})");
+    }
+    account.has_mail = false;
+    account
+}
+
 /// Any CalDAV server (Fastmail, Nextcloud, Infomaniak…): its address, a login and a password.
 /// Joins the account with the same address if there is one.
 #[tauri::command]
@@ -361,6 +379,7 @@ pub async fn connect_caldav(
     store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     server: String,
+    email: String,
     username: String,
     password: String,
 ) -> Result<MailAccountView, CommandError> {
@@ -376,18 +395,11 @@ pub async fn connect_caldav(
         .discover(&server)
         .await
         .map_err(|error| CommandError::invalid(describe_calendar(&error)))?;
-    let email = username.to_lowercase();
     let host = orbit_calendar::caldav::checked_url(&server)
         .ok()
         .and_then(|url| url.host_str().map(str::to_owned))
         .unwrap_or_default();
-    let mut account = mail_account(&email, &username, &autoconfig::icloud(), CALDAV);
-    account.name = if email.contains('@') {
-        email.clone()
-    } else {
-        format!("{username} ({host})")
-    };
-    account.has_mail = false;
+    let mut account = caldav_account(&email, &username, &host);
     account.caldav = Some(CalDavLink {
         url: found.home,
         username,
@@ -1078,6 +1090,48 @@ DTSTART:20261210T090000Z\r\nDTEND:20261210T100000Z\r\nSUMMARY:Review\r\nEND:VEVE
         for email in ["me@gmail.com", "me@family.example", "new@gmail.com"] {
             assert!(existing_for_google(&store, email).await.is_ok(), "{email}");
         }
+    }
+
+    #[tokio::test]
+    async fn caldav_logins_without_an_address_stay_apart_per_server() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = MemorySecrets::default();
+        for (email, host) in [
+            ("", "dav.home.example"),
+            ("", "dav.work.example"),
+            ("Me@Corp.Example", "dav.corp.example"),
+        ] {
+            let mut account = caldav_account(email, "thomas", host);
+            account.caldav = Some(CalDavLink {
+                url: format!("https://{host}/"),
+                username: "thomas".into(),
+                addresses: Vec::new(),
+            });
+            save(&store, &secrets, account, "pw").await.unwrap();
+        }
+        let mut keys: Vec<(String, String)> = store
+            .mail()
+            .accounts()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|account| (account.email, account.name))
+            .collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                ("me@corp.example".into(), "me@corp.example".into()),
+                (
+                    "thomas@dav.home.example".into(),
+                    "thomas (dav.home.example)".into()
+                ),
+                (
+                    "thomas@dav.work.example".into(),
+                    "thomas (dav.work.example)".into()
+                ),
+            ]
+        );
     }
 
     #[test]

@@ -156,6 +156,7 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
     try {
       await commands.connectCaldav(
         server().trim() || found() || "",
+        email().trim(),
         username().trim() || email().trim(),
         password(),
       );
