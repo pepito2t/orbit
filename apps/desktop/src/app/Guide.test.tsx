@@ -31,9 +31,14 @@ describe("connection guides", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copy Homepage URL" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("http://localhost"));
     expect(screen.getAllByRole("button", { name: /^Copy / })).toHaveLength(3);
-    expect(screen.getAllByText("Copied")).toHaveLength(1);
+    expect(await screen.findAllByText("Copied")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Copy Application name" }));
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("Orbit"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Copy Application name" }).textContent).toContain(
+        "Copied",
+      ),
+    );
     expect(screen.getAllByText("Copied")).toHaveLength(1);
   });
 

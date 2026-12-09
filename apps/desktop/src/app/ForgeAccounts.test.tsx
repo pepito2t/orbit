@@ -49,6 +49,12 @@ describe("ForgeAccounts", () => {
     fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
     expect((await screen.findByLabelText("GitHub code")).textContent).toBe("WDJB-MJHT");
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
+    writeText.mockRejectedValueOnce(new Error("no focus"));
+    Object.assign(document, { execCommand: vi.fn().mockReturnValue(true) });
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Copy code" }).textContent).toContain("Copied"),
+    );
     await waitFor(() => expect(approve).toBeDefined());
     approve?.();
     expect(await screen.findByText("camille")).toBeTruthy();

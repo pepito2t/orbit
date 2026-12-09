@@ -2,6 +2,7 @@ import Copy from "lucide-solid/icons/copy";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
+import { copyText } from "../ui/clipboard";
 import { smallButton } from "../ui/inputs";
 import { ready } from "./blocks";
 
@@ -10,13 +11,7 @@ const card = "rounded-lg border border-border bg-bg p-4";
 export function CopyBlock(props: { label: string; text: string }): JSX.Element {
   const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(props.text);
-      setCopied("done");
-    } catch (error) {
-      console.warn("clipboard write failed", error);
-      setCopied("failed");
-    }
+    setCopied((await copyText(props.text)) ? "done" : "failed");
   };
   return (
     <div class="flex flex-col gap-1.5">

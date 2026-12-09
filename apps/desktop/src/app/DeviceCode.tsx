@@ -2,6 +2,7 @@ import Copy from "lucide-solid/icons/copy";
 import { type Accessor, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import type { DeviceCodeView } from "../bindings";
 import { t } from "../i18n";
+import { copyText } from "../ui/clipboard";
 import { errorMessage } from "./errors";
 
 const secondary =
@@ -19,6 +20,8 @@ export interface DeviceSignInSteps<T> {
 export interface DeviceSignIn {
   code: Accessor<DeviceCodeView | null>;
   copied: Accessor<boolean>;
+  /** What the copy button says right after a click. */
+  feedback: Accessor<"idle" | "done" | "failed">;
   starting: Accessor<boolean>;
   error: Accessor<string | null>;
   setError: (error: string | null) => void;
@@ -33,15 +36,16 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
   const [error, setError] = createSignal<string | null>(null);
   const [starting, setStarting] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
+  const [feedback, setFeedback] = createSignal<"idle" | "done" | "failed">("idle");
   let disposed = false;
+  let resetFeedback: ReturnType<typeof setTimeout> | undefined;
 
   const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch (failure) {
-      console.warn("clipboard unavailable", failure);
-    }
+    const done = await copyText(text);
+    if (done) setCopied(true);
+    setFeedback(done ? "done" : "failed");
+    clearTimeout(resetFeedback);
+    resetFeedback = setTimeout(() => setFeedback("idle"), 2000);
   };
 
   const run = async () => {
@@ -75,10 +79,11 @@ export function createDeviceSignIn<T>(steps: DeviceSignInSteps<T>): DeviceSignIn
   // Closing the panel must stop the backend poll, or reopening leaves a second one running.
   onCleanup(() => {
     disposed = true;
+    clearTimeout(resetFeedback);
     if (code()) void cancel();
   });
 
-  return { code, copied, starting, error, setError, run, cancel, copy };
+  return { code, copied, feedback, starting, error, setError, run, cancel, copy };
 }
 
 /** The code to enter on the forge's page, while Orbit waits for the approval. */
@@ -103,7 +108,12 @@ export function DeviceCodePanel(props: {
           class={secondary}
           onClick={() => void props.signIn.copy(props.code.user_code)}
         >
-          <Copy size={14} /> {props.signIn.copied() ? t("Copied") : t("Copy")}
+          <Copy size={14} />{" "}
+          {props.signIn.feedback() === "done"
+            ? t("Copied")
+            : props.signIn.feedback() === "failed"
+              ? t("Couldn't copy")
+              : t("Copy")}
         </button>
       </div>
       <Show when={props.signIn.copied()}>

@@ -5,6 +5,7 @@ import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
+import { copyText } from "../ui/clipboard";
 import { Dialog } from "../ui/Dialog";
 import { openExternal } from "./ForgeView";
 import { GuideScene } from "./GuideScene";
@@ -38,12 +39,7 @@ export function GuideDialog(): JSX.Element {
   };
   const next = () => (last() ? close() : go(stepIndex() + 1));
   const copy = async (text: string, index: number) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedIndex(index);
-    } catch (failure) {
-      console.warn("clipboard write failed", failure);
-    }
+    if (await copyText(text)) setCopiedIndex(index);
   };
 
   return (
