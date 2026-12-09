@@ -5,7 +5,7 @@
 - Reconnecting an address through "+ Other (IMAP)" now saves the corrected servers and username, not just the password; an address connected with Google is refused there instead of losing its Google sign-in.
 - The server lookup no longer overwrites servers typed by hand, clears the servers of an address it doesn't know, looks up each address once and ignores answers for an address changed meanwhile. Connect always uses the servers of the address shown.
 - Servers from Thunderbird's database fill in the address placeholders and the name-only username; an entry Orbit can't fill is reported as an unknown provider. Only plain domain names are sent there, and a line says when that lookup happens.
-- Outlook.com, Hotmail and Live addresses say Microsoft no longer accepts passwords in other apps instead of promising a connection.
+- Removed the Outlook presets.
 - The iCloud form fills in only an Apple address, never the Orbit account's other address.
 - The CalDAV form knows yahoo.fr, ymail.com, etik.com and ikmail.com, points Google and iCloud addresses to their buttons and waits for a complete domain before opening Advanced.
 
