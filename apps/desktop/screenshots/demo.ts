@@ -41,6 +41,8 @@ import type {
   SyncStatus_Serialize,
   Tag,
   TaskStatus,
+  TelegramChat_Serialize,
+  TelegramMessage_Serialize,
   ThreadView,
   Vault,
 } from "../src/bindings";
@@ -1661,6 +1663,68 @@ const SYNC_STATUS: SyncStatus_Serialize = {
   other_user: null,
 };
 
+// Telegram: signed in unless a sign-in shot asks for the signed-out state.
+const telegramSignedIn = (): boolean => localStorage.getItem("orbit.demo.telegram") !== "signed-out";
+const MAYA_CHAT = 5_550_101;
+const TEAM_CHAT = -1_001_234_567;
+const seconds = (minutes: number): number => Math.floor((NOW - minutes * MINUTE) / 1000);
+const telegramMessage = (
+  chat: number,
+  id: number,
+  minutes: number,
+  fields: Partial<TelegramMessage_Serialize>,
+): TelegramMessage_Serialize => ({
+  id,
+  chat,
+  outgoing: false,
+  sender: null,
+  text: "",
+  media: null,
+  at: seconds(minutes),
+  ...fields,
+});
+const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
+  telegramMessage(MAYA_CHAT, 40, 190, { text: "Morning! Did the pricing numbers land?", sender: "Maya Chen" }),
+  telegramMessage(MAYA_CHAT, 41, 182, { text: "Yes, in the launch plan. Tiers look good.", outgoing: true }),
+  telegramMessage(MAYA_CHAT, 42, 181, { media: "photo", text: "Whiteboard from yesterday", outgoing: true }),
+  telegramMessage(MAYA_CHAT, 43, 25, { media: "sticker", sender: "Maya Chen" }),
+  telegramMessage(MAYA_CHAT, 44, 6, {
+    text: "Can you send the deck before the pricing workshop?\nI'd like to read it on the train.",
+    sender: "Maya Chen",
+  }),
+];
+const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
+  { id: MAYA_CHAT, name: "Maya Chen", last: MAYA_MESSAGES.at(-1) ?? null, unread: 2, muted: false },
+  {
+    id: TEAM_CHAT,
+    name: "Lumen team",
+    last: telegramMessage(TEAM_CHAT, 310, 14, { text: "Build 2.0-rc3 is up, release notes inside", sender: "Jonas" }),
+    unread: 1,
+    muted: false,
+  },
+  {
+    id: 5_550_202,
+    name: "Sam Okafor",
+    last: telegramMessage(5_550_202, 88, 95, { text: "Thanks, merged!", outgoing: true }),
+    unread: 0,
+    muted: false,
+  },
+  {
+    id: -1_009_876_543,
+    name: "Climbing crew",
+    last: telegramMessage(-1_009_876_543, 512, 140, { media: "sticker", sender: "Lea" }),
+    unread: 5,
+    muted: true,
+  },
+  {
+    id: 5_550_303,
+    name: "Mum",
+    last: telegramMessage(5_550_303, 12, 60 * 26, { text: "Dinner on Sunday?" }),
+    unread: 0,
+    muted: false,
+  },
+];
+
 type Args = Record<string, unknown>;
 
 const listBlocks = (args: Args): Block_Serialize[] =>
@@ -1859,6 +1923,20 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     archived_at: null,
     done_at: null,
   }),
+
+  telegram_status: () => ({ available: true, signed_in: telegramSignedIn(), unread: 3 }),
+  telegram_chats: () => TELEGRAM_CHATS,
+  telegram_messages: (args) =>
+    args.chat === MAYA_CHAT
+      ? MAYA_MESSAGES
+      : TELEGRAM_CHATS.filter((chat) => chat.id === args.chat).flatMap((chat) =>
+          chat.last ? [chat.last] : [],
+        ),
+  telegram_mark_read: () => null,
+  telegram_send: () => null,
+  telegram_send_code: () => null,
+  telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
+  telegram_check_password: () => null,
 
   sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,

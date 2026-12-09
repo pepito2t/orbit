@@ -33,6 +33,7 @@ import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { MailAccounts } from "./MailAccounts";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
+import { TelegramSettings } from "./TelegramSettings";
 import { VaultList } from "./VaultList";
 import { WebAppsSettings } from "./WebAppsSettings";
 
@@ -166,7 +167,6 @@ export const APPS: AppEntry[] = [
     color: "#229ed9",
     icon: siTelegram,
     category: "Communication",
-    soon: true,
   },
   {
     id: "linear",
@@ -254,6 +254,8 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <VaultList />;
     case "web-apps":
       return <WebAppsSettings />;
+    case "telegram":
+      return <TelegramSettings />;
     case "git":
       return (
         <p class="text-muted">
@@ -271,15 +273,17 @@ function AppPanel(props: { id: string }): JSX.Element {
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
   const [linked] = createResource(dataVersion, async () => {
-    const [mail, calendars, drives, forges, providers, vaults, webApps] = await Promise.all([
-      commands.mailAccounts(),
-      commands.calendarAccounts(),
-      commands.driveAccounts(),
-      commands.forgeAccounts(),
-      commands.aiProviders(),
-      commands.listVaults(),
-      commands.webApps(),
-    ]);
+    const [mail, calendars, drives, forges, providers, vaults, webApps, telegram] =
+      await Promise.all([
+        commands.mailAccounts(),
+        commands.calendarAccounts(),
+        commands.driveAccounts(),
+        commands.forgeAccounts(),
+        commands.aiProviders(),
+        commands.listVaults(),
+        commands.webApps(),
+        commands.telegramStatus(),
+      ]);
     return {
       mail: mail.length,
       calendar: calendars.filter((account) => account.enabled).length,
@@ -298,6 +302,7 @@ export function AppsSettings(): JSX.Element {
       ),
       vaults: vaults.length,
       "web-apps": webApps.length,
+      telegram: telegram.signed_in ? 1 : 0,
     } as Record<string, number>;
   });
   const opened = () => APPS.find((app) => app.id === openedApp() && !app.soon);

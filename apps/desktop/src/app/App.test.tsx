@@ -93,6 +93,8 @@ beforeAll(() => {
         return [];
       case "set_locale":
         return null;
+      case "telegram_status":
+        return { available: false, signed_in: false, unread: 0 };
       case "plugin:event|listen":
         return 1;
       case "plugin:event|unlisten":

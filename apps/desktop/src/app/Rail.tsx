@@ -14,6 +14,7 @@ import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
 import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
+import { telegramBadge, useTelegramStatus } from "./telegram";
 import { WebAppIcon } from "./WebAppView";
 import { openWebApp, webApps } from "./web-apps";
 
@@ -89,6 +90,10 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
     () => props.activeModule,
     () => props.activeWebApp,
   );
+  const telegram = useTelegramStatus();
+  // Telegram shows in the rail once signed in.
+  const modules = () =>
+    MODULES.filter((module) => module.id !== "telegram" || telegram()?.signed_in);
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
@@ -100,13 +105,17 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
         <Plus size={18} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
-      <For each={MODULES}>
+      <For each={modules()}>
         {(module) => (
           <RailButton
             title={module.label}
             keys={shortcutFor(`go.${module.id}`, module.goKeys)}
             active={props.activeModule === module.id}
-            badge={badges.badge(module.id)}
+            badge={
+              module.id === "telegram"
+                ? telegramBadge(telegram()?.unread, props.activeModule === "telegram")
+                : badges.badge(module.id)
+            }
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))
             }

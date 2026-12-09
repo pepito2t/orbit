@@ -27,6 +27,7 @@ mod notifications;
 mod orchestrator;
 mod providers;
 mod sync;
+mod telegram;
 mod tray;
 mod vaults;
 mod web_apps;
@@ -236,6 +237,15 @@ fn specta_builder() -> Builder<tauri::Wry> {
             web_apps::meeting_settings,
             web_apps::set_meetings_in_orbit,
             web_apps::set_meeting_notes,
+            telegram::telegram_status,
+            telegram::telegram_send_code,
+            telegram::telegram_sign_in,
+            telegram::telegram_check_password,
+            telegram::telegram_sign_out,
+            telegram::telegram_chats,
+            telegram::telegram_messages,
+            telegram::telegram_send,
+            telegram::telegram_mark_read,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
@@ -378,6 +388,7 @@ pub fn run() -> anyhow::Result<()> {
         )))
         .manage(drop::DroppedPaths::default())
         .manage(web_apps::WebAppState::default())
+        .manage(telegram::TelegramState::default())
         // With `unstable` (web apps), every webview is a window child: drops come as webview events.
         .on_webview_event(|webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
@@ -421,6 +432,7 @@ pub fn run() -> anyhow::Result<()> {
                     sync::start(app.handle());
                     calendar::start(app.handle());
                     forge::start(app.handle());
+                    telegram::start(app.handle());
                     let handle = app.handle().clone();
                     let store = handle.state::<Store>().inner().clone();
                     let files = doc_files::files_root(&handle);

@@ -1,0 +1,28 @@
+[package]
+name = "orbit-telegram"
+description = "Telegram for a personal account (MTProto through grammers): sign-in, chats, messages, live updates."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+grammers-client = { version = "=0.12.0", default-features = false }
+# No default features: the default SQLite storage builds libsql's C code, and the session lives in the keychain.
+grammers-session = { version = "=0.12.0", default-features = false, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+specta = { workspace = true, optional = true }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+tracing.workspace = true
+
+[features]
+specta = ["dep:specta"]
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

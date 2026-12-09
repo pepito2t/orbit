@@ -395,6 +395,47 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "telegram",
+    route: { type: "module", module: "telegram" },
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
+      await visible(page.getByRole("region", { name: "Maya Chen" }).getByText("Whiteboard from yesterday"));
+    },
+    crops: [{ name: "chat", target: (page) => page.locator("main"), margin: 0 }],
+  },
+  {
+    name: "telegram-sign-in",
+    route: { type: "module", module: "home" },
+    storage: { "orbit.demo.telegram": "signed-out" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Telegram/ }).click();
+      await visible(page.getByLabel("Your phone number"));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "telegram-password",
+    route: { type: "module", module: "home" },
+    storage: { "orbit.demo.telegram": "signed-out" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Telegram/ }).click();
+      await page.getByLabel("Your phone number").fill("+41 79 555 01 01");
+      await page.getByRole("button", { name: "Send code" }).click();
+      await page.getByLabel(/code Telegram just sent/).fill("31337");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await visible(page.getByText("Hint: first bike"));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "settings-about",
     route: { type: "module", module: "home" },
     storage: { "orbit.demo.update": "current" },

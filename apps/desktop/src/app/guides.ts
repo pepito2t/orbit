@@ -246,6 +246,27 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
+  telegram: {
+    title: "Connect Telegram",
+    minutes: 1,
+    steps: [
+      {
+        title: "Your phone number",
+        body: "The number of your Telegram account, in international format. Telegram sends a code to your Telegram apps.",
+        scene: { kind: "key", label: "+33 6 12 34 56 78" },
+      },
+      {
+        title: "The code, then your password",
+        body: "Type the code from Telegram. If your account has two-step verification, Orbit then asks for its password.",
+        scene: { kind: "code", code: "12345" },
+      },
+      {
+        title: "Your chats are here",
+        body: "Telegram joins the rail: read a chat, answer it, and get a notification for each new message.",
+        scene: { kind: "done", label: "Telegram" },
+      },
+    ],
+  },
   drive: {
     title: "Read your Google Drive",
     minutes: 1,

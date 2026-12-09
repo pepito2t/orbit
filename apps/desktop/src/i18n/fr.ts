@@ -16,6 +16,7 @@ import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PROVIDERS } from "./fr-providers";
 import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
+import { FR_TELEGRAM } from "./fr-telegram";
 import { FR_WEB_APPS } from "./fr-web-apps";
 
 /** French texts, keyed by the English text they translate. */
@@ -26,6 +27,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_DRIVE,
   ...FR_REVIEW,
   ...FR_FORGE_ACTIONS,
+  ...FR_TELEGRAM,
   ...FR_WEB_APPS,
   ...FR_MAIL,
   ...FR_MAIL_FOLDERS,

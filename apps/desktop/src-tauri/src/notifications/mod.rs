@@ -175,7 +175,7 @@ pub struct NoticeData {
     pub url: Option<String>,
     /// A mail's sender, to mute.
     pub sender: Option<String>,
-    /// The agent chat or coding session to open.
+    /// The agent chat (or Telegram chat) or coding session to open.
     pub chat: Option<String>,
     pub session: Option<String>,
     /// The calendar event (the occurrence, for a recurring one), for its meeting notes.

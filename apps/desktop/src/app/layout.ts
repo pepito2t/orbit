@@ -2,6 +2,7 @@ export const MODULE_IDS = [
   "home",
   "search",
   "mail",
+  "telegram",
   "calendar",
   "docs",
   "drive",

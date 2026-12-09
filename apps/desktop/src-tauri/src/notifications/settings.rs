@@ -54,6 +54,8 @@ pub enum NotificationKind {
     ForgeAssigned,
     #[serde(rename = "forge.merged")]
     ForgeMerged,
+    #[serde(rename = "telegram.message")]
+    TelegramMessage,
     #[serde(rename = "agent.confirm")]
     AgentConfirm,
     #[serde(rename = "agent.done")]
@@ -69,7 +71,7 @@ pub enum NotificationKind {
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 21] = [
+    pub const ALL: [NotificationKind; 22] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
@@ -86,6 +88,7 @@ impl NotificationKind {
         K::ForgeMentioned,
         K::ForgeAssigned,
         K::ForgeMerged,
+        K::TelegramMessage,
         K::AgentConfirm,
         K::AgentDone,
         K::SystemUpdate,
@@ -111,6 +114,7 @@ impl NotificationKind {
             K::ForgeMentioned => "forge.mentioned",
             K::ForgeAssigned => "forge.assigned",
             K::ForgeMerged => "forge.merged",
+            K::TelegramMessage => "telegram.message",
             K::AgentConfirm => "agent.confirm",
             K::AgentDone => "agent.done",
             K::SystemUpdate => "system.update",

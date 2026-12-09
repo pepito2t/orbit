@@ -1,11 +1,13 @@
 use std::path::Path;
 
 /// The app's own clients, read with `option_env!` (see docs/RELEASING.md).
-const CLIENT_KEYS: [&str; 4] = [
+const CLIENT_KEYS: [&str; 6] = [
     "ORBIT_GITHUB_CLIENT_ID",
     "ORBIT_GITLAB_CLIENT_ID",
     "ORBIT_GOOGLE_CLIENT_ID",
     "ORBIT_GOOGLE_CLIENT_SECRET",
+    "ORBIT_TELEGRAM_API_ID",
+    "ORBIT_TELEGRAM_API_HASH",
 ];
 
 fn main() {

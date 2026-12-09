@@ -37,6 +37,7 @@ import {
   showToast,
   updateLayout,
 } from "./state";
+import { openTelegramChat } from "./telegram";
 import { relativeTime } from "./time-groups";
 
 const CHECK_EVERY_MS = 60_000;
@@ -112,6 +113,10 @@ export async function openNotification(
     return;
   }
   const app = appOf(notification);
+  if (app === "telegram" && notification.data.chat) {
+    openTelegramChat(Number(notification.data.chat));
+    return;
+  }
   if (app === "agent") {
     openAgent(notification.data);
     return;

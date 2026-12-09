@@ -1,0 +1,615 @@
+//! Telegram for the user's own account: sign-in from Settings, the chat list kept up to date by
+//! live messages, and a notification for each new one. The session (the account's credential)
+//! lives in the keychain; messages are only held in memory.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use orbit_store::Store;
+use orbit_telegram::inbox::Inbox;
+use orbit_telegram::live::LiveTelegram;
+use orbit_telegram::{Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::error::CommandError;
+use crate::mail::secrets::Secrets;
+use crate::mail::MailSecrets;
+use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
+
+/// One account for now; a second would get its own key.
+const SESSION_KEY: &str = "telegram:session";
+/// Something changed: the chat list, or a chat's messages. Carries the chat id, if one.
+pub const TELEGRAM_EVENT: &str = "orbit://telegram";
+const RETRY_MIN: Duration = Duration::from_secs(5);
+const RETRY_MAX: Duration = Duration::from_secs(120);
+
+/// Orbit's application on my.telegram.org, read at compile time (docs/RELEASING.md).
+fn credentials() -> Option<(i32, &'static str)> {
+    let id = option_env!("ORBIT_TELEGRAM_API_ID")?.trim().parse().ok()?;
+    let hash = option_env!("ORBIT_TELEGRAM_API_HASH")?.trim();
+    (!hash.is_empty()).then_some((id, hash))
+}
+
+#[derive(Default)]
+pub struct TelegramState {
+    /// The connection, signed in or signing in.
+    client: Mutex<Option<Arc<dyn TelegramApi>>>,
+    signed_in: Mutex<bool>,
+    /// `None` until the chat list is loaded.
+    inbox: Mutex<Option<Inbox>>,
+    /// Bumped at each sign-in and sign-out, so a listener of an older session stops.
+    generation: AtomicU64,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl TelegramState {
+    fn client(&self) -> Result<Arc<dyn TelegramApi>, TelegramError> {
+        lock(&self.client).clone().ok_or(TelegramError::NoSignIn)
+    }
+
+    fn signed_in_client(&self) -> Result<Arc<dyn TelegramApi>, TelegramError> {
+        if *lock(&self.signed_in) {
+            self.client()
+        } else {
+            Err(TelegramError::SignedOut)
+        }
+    }
+
+    fn start(&self, client: Arc<dyn TelegramApi>, signed_in: bool) -> u64 {
+        *lock(&self.client) = Some(client);
+        *lock(&self.signed_in) = signed_in;
+        *lock(&self.inbox) = None;
+        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn clear(&self) -> Option<Arc<dyn TelegramApi>> {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        *lock(&self.signed_in) = false;
+        *lock(&self.inbox) = None;
+        lock(&self.client).take()
+    }
+
+    fn unread(&self) -> u32 {
+        lock(&self.inbox).as_ref().map_or(0, Inbox::unread)
+    }
+
+    async fn chats(&self) -> Result<Vec<Chat>, TelegramError> {
+        if let Some(inbox) = lock(&self.inbox).as_ref() {
+            return Ok(inbox.chats());
+        }
+        let chats = self.signed_in_client()?.chats().await?;
+        let mut inbox = Inbox::default();
+        inbox.replace(chats.clone());
+        *lock(&self.inbox) = Some(inbox);
+        Ok(chats)
+    }
+
+    /// Returns whether the message deserves a notification.
+    fn record(&self, incoming: &Incoming) -> bool {
+        lock(&self.inbox)
+            .as_mut()
+            .is_some_and(|inbox| inbox.record(incoming))
+    }
+}
+
+/// Keeps the session once Telegram accepts the sign-in.
+fn signed_in(state: &TelegramState, secrets: &dyn Secrets) -> Result<u64, TelegramError> {
+    let client = state.client()?;
+    let session = client.session()?;
+    secrets.set(SESSION_KEY, &session).map_err(|error| {
+        tracing::error!(%error, "cannot keep the Telegram session");
+        TelegramError::Session
+    })?;
+    Ok(state.start(client, true))
+}
+
+async fn sign_in(
+    state: &TelegramState,
+    secrets: &dyn Secrets,
+    code: &str,
+) -> Result<(SignInStep, Option<u64>), TelegramError> {
+    match state.client()?.sign_in(code.trim()).await? {
+        SignInStep::Done => Ok((SignInStep::Done, Some(signed_in(state, secrets)?))),
+        password => Ok((password, None)),
+    }
+}
+
+async fn check_password(
+    state: &TelegramState,
+    secrets: &dyn Secrets,
+    password: &str,
+) -> Result<u64, TelegramError> {
+    state.client()?.check_password(password).await?;
+    signed_in(state, secrets)
+}
+
+/// The local credential goes whatever Telegram answers: signing out must always work offline.
+async fn sign_out(state: &TelegramState, secrets: &dyn Secrets) -> Result<(), TelegramError> {
+    let client = state.clear();
+    if let Err(error) = secrets.delete(SESSION_KEY) {
+        tracing::error!(%error, "cannot remove the Telegram session");
+        return Err(TelegramError::Session);
+    }
+    if let Some(client) = client {
+        if let Err(error) = client.sign_out().await {
+            tracing::warn!(%error, "Telegram did not confirm the sign-out");
+        }
+    }
+    Ok(())
+}
+
+fn media_label(locale: Locale, kind: MediaKind) -> &'static str {
+    let english = match kind {
+        MediaKind::Photo => "Photo",
+        MediaKind::Video => "Video",
+        MediaKind::Audio => "Audio",
+        MediaKind::Sticker => "Sticker",
+        MediaKind::File => "File",
+        MediaKind::Location => "Location",
+        MediaKind::Contact => "Contact",
+        MediaKind::Poll => "Poll",
+        MediaKind::Other => "Message",
+    };
+    match (locale, english) {
+        (Locale::Fr, "Video") => "Vidéo",
+        (Locale::Fr, "File") => "Fichier",
+        (Locale::Fr, "Location") => "Position",
+        (Locale::Fr, "Poll") => "Sondage",
+        _ => english,
+    }
+}
+
+/// The banner for a new message: the chat as title, the sender first in a group.
+fn notice(locale: Locale, chat_name: &str, message: &Message) -> Notice {
+    let text = match (message.text.trim(), message.media) {
+        ("", Some(kind)) => media_label(locale, kind).to_owned(),
+        (text, _) => text.to_owned(),
+    };
+    let body = match &message.sender {
+        Some(sender) if sender != chat_name => format!("{sender}: {text}"),
+        _ => text,
+    };
+    Notice {
+        kind: NotificationKind::TelegramMessage,
+        block_id: None,
+        dedupe_key: format!("telegram:{}:{}", message.chat, message.id),
+        title: chat_name.to_owned(),
+        body,
+        data: NoticeData {
+            chat: Some(message.chat.to_string()),
+            ..NoticeData::default()
+        },
+    }
+}
+
+fn changed(app: &AppHandle, chat: Option<i64>) {
+    if let Err(error) = app.emit(TELEGRAM_EVENT, chat) {
+        tracing::warn!(%error, "cannot tell the window about Telegram");
+    }
+}
+
+/// Lost the session elsewhere (signed out from another device): back to signed out here too.
+fn revoked(app: &AppHandle) {
+    tracing::warn!("Telegram session revoked");
+    let state = app.state::<TelegramState>();
+    state.clear();
+    if let Err(error) = app.state::<MailSecrets>().0.delete(SESSION_KEY) {
+        tracing::error!(%error, "cannot remove the Telegram session");
+    }
+    changed(app, None);
+}
+
+/// Loads the chat list, then follows new messages until the session changes.
+fn listen(app: &AppHandle, generation: u64) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<TelegramState>();
+        let store = app.state::<Store>().inner().clone();
+        let current = || state.generation.load(Ordering::SeqCst) == generation;
+        let mut retry = RETRY_MIN;
+        while current() {
+            let next = match state.chats().await {
+                Ok(_) => match state.signed_in_client() {
+                    Ok(client) => client.next_message().await,
+                    Err(error) => Err(error),
+                },
+                Err(error) => Err(error),
+            };
+            if !current() {
+                return;
+            }
+            match next {
+                Ok(incoming) => {
+                    retry = RETRY_MIN;
+                    let notify = state.record(&incoming);
+                    changed(&app, Some(incoming.message.chat));
+                    if notify {
+                        let locale = notifications::locale(&store).await;
+                        let notice = notice(locale, &incoming.chat_name, &incoming.message);
+                        notifications::notify(&app, &store, vec![notice]).await;
+                    }
+                }
+                Err(TelegramError::SignedOut) => {
+                    revoked(&app);
+                    return;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Telegram updates paused");
+                    tokio::time::sleep(retry).await;
+                    retry = (retry * 2).min(RETRY_MAX);
+                }
+            }
+        }
+    });
+}
+
+/// At launch: back on the saved session, if any. Offline, it tries again a little later.
+pub fn start(app: &AppHandle) {
+    let Some((api_id, api_hash)) = credentials() else {
+        return;
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let saved = match app.state::<MailSecrets>().0.get(SESSION_KEY) {
+            Ok(Some(saved)) => saved,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::error!(%error, "cannot read the Telegram session");
+                return;
+            }
+        };
+        let mut retry = RETRY_MIN;
+        loop {
+            let resumed = match LiveTelegram::connect(api_id, api_hash, Some(&saved)) {
+                Ok(client) => client.resume().await.map(|()| client),
+                Err(error) => Err(error),
+            };
+            match resumed {
+                Ok(client) => {
+                    let generation = app.state::<TelegramState>().start(Arc::new(client), true);
+                    changed(&app, None);
+                    listen(&app, generation);
+                    return;
+                }
+                Err(TelegramError::SignedOut | TelegramError::Session) => {
+                    revoked(&app);
+                    return;
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "Telegram not resumed yet");
+                    tokio::time::sleep(retry).await;
+                    retry = (retry * 2).min(RETRY_MAX);
+                }
+            }
+        }
+    });
+}
+
+/// Chat ids cross IPC as JS numbers; every Telegram id fits one exactly.
+fn chat_id(chat: f64) -> i64 {
+    chat as i64
+}
+
+fn failed(error: TelegramError) -> CommandError {
+    tracing::warn!(%error, "Telegram command failed");
+    CommandError::invalid(error.to_string())
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct TelegramStatus {
+    /// This build carries Orbit's Telegram application.
+    pub available: bool,
+    pub signed_in: bool,
+    /// Unread messages outside muted chats, for the rail badge.
+    pub unread: u32,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn telegram_status(state: State<'_, TelegramState>) -> TelegramStatus {
+    TelegramStatus {
+        available: credentials().is_some(),
+        signed_in: *lock(&state.signed_in),
+        unread: state.unread(),
+    }
+}
+
+/// Starts a sign-in: Telegram sends a code to the account's apps.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_send_code(
+    state: State<'_, TelegramState>,
+    phone: String,
+) -> Result<(), CommandError> {
+    let (api_id, api_hash) = credentials()
+        .ok_or_else(|| CommandError::invalid("Telegram isn't available in this build."))?;
+    let client: Arc<dyn TelegramApi> =
+        Arc::new(LiveTelegram::connect(api_id, api_hash, None).map_err(failed)?);
+    client.request_code(phone.trim()).await.map_err(failed)?;
+    state.start(client, false);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_sign_in(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    secrets: State<'_, MailSecrets>,
+    code: String,
+) -> Result<SignInStep, CommandError> {
+    let (step, generation) = sign_in(&state, secrets.0.as_ref(), &code)
+        .await
+        .map_err(failed)?;
+    if let Some(generation) = generation {
+        changed(&app, None);
+        listen(&app, generation);
+    }
+    Ok(step)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_check_password(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    secrets: State<'_, MailSecrets>,
+    password: String,
+) -> Result<(), CommandError> {
+    let generation = check_password(&state, secrets.0.as_ref(), &password)
+        .await
+        .map_err(failed)?;
+    changed(&app, None);
+    listen(&app, generation);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_sign_out(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    secrets: State<'_, MailSecrets>,
+) -> Result<(), CommandError> {
+    sign_out(&state, secrets.0.as_ref()).await.map_err(failed)?;
+    changed(&app, None);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_chats(state: State<'_, TelegramState>) -> Result<Vec<Chat>, CommandError> {
+    state.chats().await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_messages(
+    state: State<'_, TelegramState>,
+    chat: f64,
+) -> Result<Vec<Message>, CommandError> {
+    let chat = chat_id(chat);
+    let client = state.signed_in_client().map_err(failed)?;
+    client.messages(chat).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_send(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    text: String,
+) -> Result<Message, CommandError> {
+    let chat = chat_id(chat);
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(CommandError::invalid("Write a message first."));
+    }
+    let client = state.signed_in_client().map_err(failed)?;
+    let sent = client.send(chat, text).await.map_err(failed)?;
+    let name = lock(&state.inbox)
+        .as_ref()
+        .and_then(|inbox| inbox.name(chat))
+        .unwrap_or_default();
+    state.record(&Incoming {
+        chat_name: name,
+        message: sent.clone(),
+    });
+    changed(&app, Some(chat));
+    Ok(sent)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_mark_read(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+) -> Result<(), CommandError> {
+    let chat = chat_id(chat);
+    if let Some(inbox) = lock(&state.inbox).as_mut() {
+        inbox.read(chat);
+    }
+    changed(&app, None);
+    let client = state.signed_in_client().map_err(failed)?;
+    client.mark_read(chat).await.map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use orbit_telegram::BoxFuture;
+
+    use super::*;
+    use crate::mail::secrets::MemorySecrets;
+
+    /// Telegram as the tests script it: a code, then a password when `password` is set.
+    struct Fake {
+        password: Option<&'static str>,
+        reachable: bool,
+    }
+
+    impl TelegramApi for Fake {
+        fn request_code<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<(), TelegramError>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn sign_in<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<SignInStep, TelegramError>> {
+            Box::pin(async move {
+                match (code, self.password) {
+                    ("12345", None) => Ok(SignInStep::Done),
+                    ("12345", Some(_)) => Ok(SignInStep::Password {
+                        hint: Some("cat".into()),
+                    }),
+                    _ => Err(TelegramError::BadCode),
+                }
+            })
+        }
+        fn check_password<'a>(
+            &'a self,
+            password: &'a str,
+        ) -> BoxFuture<'a, Result<(), TelegramError>> {
+            Box::pin(async move {
+                if Some(password) == self.password {
+                    Ok(())
+                } else {
+                    Err(TelegramError::BadPassword)
+                }
+            })
+        }
+        fn session(&self) -> Result<String, TelegramError> {
+            Ok("saved-session".into())
+        }
+        fn chats(&self) -> BoxFuture<'_, Result<Vec<Chat>, TelegramError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn messages(&self, _: i64) -> BoxFuture<'_, Result<Vec<Message>, TelegramError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+        fn send<'a>(&'a self, _: i64, _: &'a str) -> BoxFuture<'a, Result<Message, TelegramError>> {
+            Box::pin(async { Err(TelegramError::UnknownChat) })
+        }
+        fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
+            Box::pin(async { Ok(()) })
+        }
+        fn next_message(&self) -> BoxFuture<'_, Result<Incoming, TelegramError>> {
+            Box::pin(std::future::pending())
+        }
+        fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>> {
+            Box::pin(async move {
+                if self.reachable {
+                    Ok(())
+                } else {
+                    Err(TelegramError::Unreachable)
+                }
+            })
+        }
+    }
+
+    fn signing_in(password: Option<&'static str>, reachable: bool) -> TelegramState {
+        let state = TelegramState::default();
+        state.start(
+            Arc::new(Fake {
+                password,
+                reachable,
+            }),
+            false,
+        );
+        state
+    }
+
+    #[tokio::test]
+    async fn a_code_signs_in_and_keeps_the_session_in_the_keychain() {
+        let state = signing_in(None, true);
+        let secrets = MemorySecrets::default();
+
+        let (step, generation) = sign_in(&state, &secrets, " 12345 ").await.unwrap();
+
+        assert_eq!(step, SignInStep::Done);
+        assert!(generation.is_some());
+        assert!(*lock(&state.signed_in));
+        assert_eq!(secrets.get(SESSION_KEY).unwrap().as_deref(), Some("saved-session"));
+    }
+
+    #[tokio::test]
+    async fn two_step_verification_asks_for_the_password_before_keeping_anything() {
+        let state = signing_in(Some("hunter2"), true);
+        let secrets = MemorySecrets::default();
+
+        let (step, _) = sign_in(&state, &secrets, "12345").await.unwrap();
+        assert_eq!(
+            step,
+            SignInStep::Password {
+                hint: Some("cat".into())
+            }
+        );
+        assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
+
+        assert!(matches!(
+            check_password(&state, &secrets, "wrong").await,
+            Err(TelegramError::BadPassword)
+        ));
+        assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
+
+        check_password(&state, &secrets, "hunter2").await.unwrap();
+        assert!(*lock(&state.signed_in));
+        assert!(secrets.get(SESSION_KEY).unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_wrong_code_keeps_the_user_signed_out() {
+        let state = signing_in(None, true);
+        let secrets = MemorySecrets::default();
+        assert!(matches!(
+            sign_in(&state, &secrets, "00000").await,
+            Err(TelegramError::BadCode)
+        ));
+        assert!(!*lock(&state.signed_in));
+        assert!(matches!(state.chats().await, Err(TelegramError::SignedOut)));
+    }
+
+    #[tokio::test]
+    async fn signing_out_forgets_the_session_even_offline() {
+        let state = signing_in(None, false);
+        let secrets = MemorySecrets::default();
+        sign_in(&state, &secrets, "12345").await.unwrap();
+
+        sign_out(&state, &secrets).await.unwrap();
+
+        assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
+        assert!(!*lock(&state.signed_in));
+        assert!(state.client().is_err());
+    }
+
+    #[test]
+    fn a_banner_names_the_chat_and_the_sender_in_a_group() {
+        let message = Message {
+            id: 7,
+            chat: -10042,
+            outgoing: false,
+            sender: Some("Ana".into()),
+            text: String::new(),
+            media: Some(MediaKind::Photo),
+            at: 0,
+        };
+        let group = notice(Locale::Fr, "Climbing club", &message);
+        assert_eq!(group.title, "Climbing club");
+        assert_eq!(group.body, "Ana: Photo");
+        assert_eq!(group.dedupe_key, "telegram:-10042:7");
+        assert_eq!(group.data.chat.as_deref(), Some("-10042"));
+
+        let direct = Message {
+            sender: Some("Ana".into()),
+            text: "On my way".into(),
+            media: None,
+            ..message
+        };
+        assert_eq!(notice(Locale::En, "Ana", &direct).body, "On my way");
+    }
+}

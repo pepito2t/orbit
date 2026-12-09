@@ -56,6 +56,10 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
   "forge.mentioned": { title: "Mentions", hint: "Someone mentions you." },
   "forge.assigned": { title: "Assignments", hint: "An issue or pull request is assigned to you." },
   "forge.merged": { title: "Merged pull requests", hint: "One of your pull requests is merged." },
+  "telegram.message": {
+    title: "New messages",
+    hint: "A message in a chat you haven't muted in Telegram.",
+  },
   "agent.confirm": {
     title: "Agent waiting for you",
     hint: "A confirmation, while the agent panel is hidden or Orbit is in the background.",
@@ -82,6 +86,7 @@ const GROUPS: { app: string; title: string }[] = [
   { app: "calendar", title: "Calendar" },
   { app: "task", title: "Tasks" },
   { app: "forge", title: "Forges" },
+  { app: "telegram", title: "Telegram" },
   { app: "agent", title: "Agent" },
   { app: "system", title: "Orbit" },
 ];

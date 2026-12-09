@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
+import type { TelegramChat, TelegramMessage } from "../bindings";
+import { TelegramView } from "./TelegramView";
+import { setTelegramChat, telegramBadge } from "./telegram";
+
+afterEach(() => {
+  clearMocks();
+  setTelegramChat(null);
+});
+
+const NOW = Math.floor(Date.now() / 1000);
+
+const message = (chat: number, id: number, fields: Partial<TelegramMessage>): TelegramMessage => ({
+  id,
+  chat,
+  outgoing: false,
+  sender: null,
+  text: "",
+  media: null,
+  at: NOW - 60,
+  ...fields,
+});
+
+const CHATS: TelegramChat[] = [
+  {
+    id: 7,
+    name: "Ana Lima",
+    last: message(7, 3, { text: "See you at 7?" }),
+    unread: 2,
+    muted: false,
+  },
+  {
+    id: -1001,
+    name: "Climbing club",
+    last: message(-1001, 9, { media: "photo", sender: "Ben" }),
+    unread: 0,
+    muted: true,
+  },
+];
+
+function mockTelegram(signedIn = true) {
+  const calls: [string, unknown][] = [];
+  mockIPC((command, args) => {
+    calls.push([command, args]);
+    switch (command) {
+      case "telegram_status":
+        return { available: true, signed_in: signedIn, unread: 2 };
+      case "telegram_chats":
+        return CHATS;
+      case "telegram_messages":
+        return [
+          message(7, 1, { text: "Hi!", outgoing: true }),
+          message(7, 2, { media: "sticker" }),
+          message(7, 3, { text: "See you at 7?" }),
+        ];
+      case "telegram_send":
+        return message(7, 4, { text: "Yes", outgoing: true });
+      default:
+        return null;
+    }
+  });
+  return calls;
+}
+
+describe("TelegramView", () => {
+  it("lists the chats with their last message and unread count", async () => {
+    mockTelegram();
+    render(() => <TelegramView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Chats" });
+    expect(await within(list).findByText("Ana Lima")).toBeTruthy();
+    expect(within(list).getByText("See you at 7?")).toBeTruthy();
+    expect(within(list).getByText("2")).toBeTruthy();
+    // Media shows as a word, never downloaded.
+    expect(within(list).getByText("Photo")).toBeTruthy();
+  });
+
+  it("opens a chat, marks it read and sends a reply", async () => {
+    const calls = mockTelegram();
+    render(() => <TelegramView paneIndex={0} focused={false} />);
+    fireEvent.click(await screen.findByText("Ana Lima"));
+
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    expect(await within(chat).findByText("Hi!")).toBeTruthy();
+    expect(within(chat).getByText("Sticker")).toBeTruthy();
+    await waitFor(() => expect(calls).toContainEqual(["telegram_mark_read", { chat: 7 }]));
+
+    const field = within(chat).getByLabelText("Message");
+    fireEvent.input(field, { target: { value: "Yes" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes" }]));
+  });
+
+  it("offers to connect Telegram when signed out", async () => {
+    const calls = mockTelegram(false);
+    render(() => <TelegramView paneIndex={0} focused={false} />);
+    expect(await screen.findByRole("button", { name: "Connect Telegram" })).toBeTruthy();
+    expect(calls.some(([command]) => command === "telegram_chats")).toBe(false);
+  });
+});
+
+describe("telegramBadge", () => {
+  it("counts unread messages, and hides while Telegram is on screen", () => {
+    expect(telegramBadge(3, false)).toEqual({ value: 3, danger: false });
+    expect(telegramBadge(3, true)).toBeNull();
+    expect(telegramBadge(0, false)).toBeNull();
+    expect(telegramBadge(undefined, false)).toBeNull();
+  });
+});

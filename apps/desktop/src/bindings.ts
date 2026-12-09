@@ -356,6 +356,16 @@ export const commands = {
 	meetingSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MeetingSettings>("meeting_settings", undefined, options),
 	setMeetingsInOrbit: (inOrbit: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meetings_in_orbit", { inOrbit }, options),
 	setMeetingNotes: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meeting_notes", { enabled }, options),
+	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
+	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
+	telegramSendCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_send_code", { phone }, options),
+	telegramSignIn: (code: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramSignInStep_Serialize>("telegram_sign_in", { code }, options),
+	telegramCheckPassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_check_password", { password }, options),
+	telegramSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_sign_out", undefined, options),
+	telegramChats: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramChat_Serialize[]>("telegram_chats", undefined, options),
+	telegramMessages: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_messages", { chat }, options),
+	telegramSend: (chat: number | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text }, options),
+	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
 };
 
 /* Constants */
@@ -1722,7 +1732,7 @@ export type NoticeData_Deserialize = {
 	url?: string | null,
 	/**  A mail's sender, to mute. */
 	sender?: string | null,
-	/**  The agent chat or coding session to open. */
+	/**  The agent chat (or Telegram chat) or coding session to open. */
 	chat?: string | null,
 	session?: string | null,
 	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
@@ -1735,7 +1745,7 @@ export type NoticeData_Serialize = {
 	url: string | null,
 	/**  A mail's sender, to mute. */
 	sender: string | null,
-	/**  The agent chat or coding session to open. */
+	/**  The agent chat (or Telegram chat) or coding session to open. */
 	chat: string | null,
 	session: string | null,
 	/**  The calendar event (the occurrence, for a recurring one), for its meeting notes. */
@@ -1743,7 +1753,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
@@ -2235,6 +2245,79 @@ export type TagView = {
 };
 
 export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
+
+export type TelegramChat = TelegramChat_Serialize | TelegramChat_Deserialize;
+
+export type TelegramChat_Deserialize = {
+	id: number | null,
+	name: string,
+	last?: TelegramMessage_Deserialize | null,
+	unread: number,
+	/**  Muted in Telegram: no notification, no badge. */
+	muted: boolean,
+};
+
+export type TelegramChat_Serialize = {
+	id: number | null,
+	name: string,
+	last: TelegramMessage_Serialize | null,
+	unread: number,
+	/**  Muted in Telegram: no notification, no badge. */
+	muted: boolean,
+};
+
+/**  What a message holds besides its text. The media itself is never downloaded. */
+export type TelegramMedia = "photo" | "video" | "audio" | "sticker" | "file" | "location" | "contact" | "poll" | 
+/**  A service message (someone joined…) or anything else Orbit does not show. */
+"other";
+
+export type TelegramMessage = TelegramMessage_Serialize | TelegramMessage_Deserialize;
+
+export type TelegramMessage_Deserialize = {
+	id: number,
+	/**  The chat's Bot API id: users positive, groups negative, channels `-100…`. */
+	chat: number | null,
+	outgoing: boolean,
+	/**  Who wrote it, shown in groups; `None` for the user's own messages. */
+	sender?: string | null,
+	/**  The text, or a media's caption. */
+	text: string,
+	media?: TelegramMedia | null,
+	/**  Unix seconds. */
+	at: number | null,
+};
+
+export type TelegramMessage_Serialize = {
+	id: number,
+	/**  The chat's Bot API id: users positive, groups negative, channels `-100…`. */
+	chat: number | null,
+	outgoing: boolean,
+	/**  Who wrote it, shown in groups; `None` for the user's own messages. */
+	sender: string | null,
+	/**  The text, or a media's caption. */
+	text: string,
+	media: TelegramMedia | null,
+	/**  Unix seconds. */
+	at: number | null,
+};
+
+export type TelegramSignInStep = TelegramSignInStep_Serialize | TelegramSignInStep_Deserialize;
+
+export type TelegramSignInStep_Deserialize = { step: "done" } | 
+/**  The account has a cloud password (two-step verification). */
+{ step: "password"; hint?: string | null };
+
+export type TelegramSignInStep_Serialize = { step: "done" } | 
+/**  The account has a cloud password (two-step verification). */
+{ step: "password"; hint: string | null };
+
+export type TelegramStatus = {
+	/**  This build carries Orbit's Telegram application. */
+	available: boolean,
+	signed_in: boolean,
+	/**  Unread messages outside muted chats, for the rail badge. */
+	unread: number,
+};
 
 export type ThreadView = {
 	id: string,

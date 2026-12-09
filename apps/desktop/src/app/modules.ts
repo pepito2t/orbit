@@ -6,6 +6,7 @@ import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import Search from "lucide-solid/icons/search";
+import Send from "lucide-solid/icons/send";
 import SquareCheck from "lucide-solid/icons/square-check";
 import type { JSX } from "solid-js";
 import type { BlockKind } from "../bindings";
@@ -62,6 +63,17 @@ export const MODULES: ModuleMeta[] = [
     creates: null,
     get emptyHint() {
       return t("No threads.");
+    },
+  },
+  {
+    id: "telegram",
+    label: "Telegram",
+    icon: Send,
+    goKeys: "g e",
+    kind: null,
+    creates: null,
+    get emptyHint() {
+      return t("No chats yet.");
     },
   },
   {

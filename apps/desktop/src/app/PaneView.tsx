@@ -12,6 +12,7 @@ import { ModuleView } from "./ModuleView";
 import { SearchView } from "./SearchView";
 import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
 import { TasksView } from "./TasksView";
+import { TelegramView } from "./TelegramView";
 import { WebAppView } from "./WebAppView";
 
 interface PaneViewProps {
@@ -61,6 +62,9 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "mail"}>
         <MailView paneIndex={props.index} focused={focused()} />
       </Show>
+      <Show when={moduleId() === "telegram"}>
+        <TelegramView paneIndex={props.index} focused={focused()} />
+      </Show>
       <Show when={moduleId() === "calendar"}>
         <CalendarView paneIndex={props.index} focused={focused()} />
       </Show>
@@ -79,6 +83,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "tasks" &&
           moduleId() !== "search" &&
           moduleId() !== "mail" &&
+          moduleId() !== "telegram" &&
           moduleId() !== "calendar" &&
           moduleId() !== "forges" &&
           moduleId() !== "drive" &&

@@ -1,0 +1,161 @@
+//! The chat list kept in memory: loaded once, then moved along by live messages, so the window
+//! can ask for it as often as it likes without asking Telegram again.
+
+use crate::{Chat, Incoming};
+
+#[derive(Debug, Default)]
+pub struct Inbox {
+    chats: Vec<Chat>,
+}
+
+impl Inbox {
+    pub fn replace(&mut self, chats: Vec<Chat>) {
+        self.chats = chats;
+    }
+
+    pub fn chats(&self) -> Vec<Chat> {
+        self.chats.clone()
+    }
+
+    /// Puts a new message at the top of its chat; `true` when it deserves a notification:
+    /// received, in a chat that isn't muted, and not seen before.
+    pub fn record(&mut self, incoming: &Incoming) -> bool {
+        let message = &incoming.message;
+        let position = self.chats.iter().position(|chat| chat.id == message.chat);
+        let mut chat = match position {
+            Some(at) => self.chats.remove(at),
+            None => Chat {
+                id: message.chat,
+                name: incoming.chat_name.clone(),
+                last: None,
+                unread: 0,
+                muted: false,
+            },
+        };
+        let fresh = chat.last.as_ref().is_none_or(|last| message.id > last.id);
+        if fresh {
+            chat.last = Some(message.clone());
+            if !message.outgoing {
+                chat.unread += 1;
+            }
+        }
+        let notify = fresh && !message.outgoing && !chat.muted;
+        self.chats.insert(0, chat);
+        notify
+    }
+
+    pub fn read(&mut self, chat: i64) {
+        if let Some(chat) = self.chats.iter_mut().find(|entry| entry.id == chat) {
+            chat.unread = 0;
+        }
+    }
+
+    /// What the rail badge counts: unread messages outside muted chats.
+    pub fn unread(&self) -> u32 {
+        self.chats
+            .iter()
+            .filter(|chat| !chat.muted)
+            .map(|chat| chat.unread)
+            .sum()
+    }
+
+    pub fn name(&self, chat: i64) -> Option<String> {
+        self.chats
+            .iter()
+            .find(|entry| entry.id == chat)
+            .map(|entry| entry.name.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Message;
+
+    fn message(chat: i64, id: i32, outgoing: bool) -> Message {
+        Message {
+            id,
+            chat,
+            outgoing,
+            sender: None,
+            text: format!("message {id}"),
+            media: None,
+            at: 1_700_000_000 + i64::from(id),
+        }
+    }
+
+    fn chat(id: i64, last: i32, unread: u32, muted: bool) -> Chat {
+        Chat {
+            id,
+            name: format!("chat {id}"),
+            last: Some(message(id, last, false)),
+            unread,
+            muted,
+        }
+    }
+
+    fn incoming(message: Message) -> Incoming {
+        Incoming {
+            chat_name: "Someone new".into(),
+            message,
+        }
+    }
+
+    #[test]
+    fn a_received_message_moves_its_chat_up_and_counts_as_unread() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false), chat(2, 20, 1, false)]);
+
+        assert!(inbox.record(&incoming(message(2, 21, false))));
+
+        let chats = inbox.chats();
+        assert_eq!(chats[0].id, 2);
+        assert_eq!(chats[0].unread, 2);
+        assert_eq!(chats[0].last.as_ref().map(|last| last.id), Some(21));
+        assert_eq!(inbox.unread(), 2);
+    }
+
+    #[test]
+    fn the_users_own_messages_never_notify_nor_count() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        assert!(!inbox.record(&incoming(message(1, 11, true))));
+        assert_eq!(inbox.unread(), 0);
+        assert_eq!(inbox.chats()[0].last.as_ref().map(|last| last.id), Some(11));
+    }
+
+    #[test]
+    fn muted_chats_count_but_stay_quiet_and_out_of_the_badge() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 3, true)]);
+        assert!(!inbox.record(&incoming(message(1, 11, false))));
+        assert_eq!(inbox.chats()[0].unread, 4);
+        assert_eq!(inbox.unread(), 0);
+    }
+
+    #[test]
+    fn a_repeated_message_is_ignored() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        assert!(!inbox.record(&incoming(message(1, 10, false))));
+        assert_eq!(inbox.unread(), 0);
+    }
+
+    #[test]
+    fn a_new_conversation_joins_the_top_of_the_list() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        assert!(inbox.record(&incoming(message(9, 1, false))));
+        let chats = inbox.chats();
+        assert_eq!((chats[0].id, chats[0].name.as_str()), (9, "Someone new"));
+        assert_eq!(inbox.name(9).as_deref(), Some("Someone new"));
+    }
+
+    #[test]
+    fn reading_a_chat_clears_its_count() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 5, false), chat(2, 20, 2, false)]);
+        inbox.read(1);
+        assert_eq!(inbox.unread(), 2);
+    }
+}
