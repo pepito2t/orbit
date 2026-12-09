@@ -10,9 +10,15 @@ fn env(name: &str) -> anyhow::Result<String> {
     std::env::var(name).with_context(|| format!("{name} is not set"))
 }
 
-/// `ORBIT_ALLOWED_GITHUB_IDS`: comma-separated numeric GitHub user ids.
-fn github_ids(list: &str) -> anyhow::Result<Vec<i64>> {
-    let ids = list
+/// `ORBIT_ALLOWED_GITHUB_IDS`: comma-separated numeric GitHub user ids, or `*` for any GitHub
+/// account (`None`). Required: an unset variable must never open sign-up by accident.
+fn allowed_github_ids(value: Option<&str>) -> anyhow::Result<Option<Vec<i64>>> {
+    let value =
+        value.context("ORBIT_ALLOWED_GITHUB_IDS is not set (GitHub user ids, or * for anyone)")?;
+    if value.trim() == "*" {
+        return Ok(None);
+    }
+    let ids = value
         .split(',')
         .map(str::trim)
         .filter(|id| !id.is_empty())
@@ -22,7 +28,7 @@ fn github_ids(list: &str) -> anyhow::Result<Vec<i64>> {
         })
         .collect::<anyhow::Result<Vec<i64>>>()?;
     anyhow::ensure!(!ids.is_empty(), "ORBIT_ALLOWED_GITHUB_IDS is empty");
-    Ok(ids)
+    Ok(Some(ids))
 }
 
 #[tokio::main]
@@ -40,13 +46,11 @@ async fn main() -> anyhow::Result<()> {
         jwt_secret.len() >= 32,
         "JWT_SECRET must be at least 32 characters"
     );
-    let allowed_github_ids = match std::env::var("ORBIT_ALLOWED_GITHUB_IDS") {
-        Ok(list) => Some(github_ids(&list)?),
-        Err(_) => {
-            tracing::warn!("ORBIT_ALLOWED_GITHUB_IDS is not set: any GitHub account can sign up");
-            None
-        }
-    };
+    let allowed_github_ids =
+        allowed_github_ids(std::env::var("ORBIT_ALLOWED_GITHUB_IDS").ok().as_deref())?;
+    if allowed_github_ids.is_none() {
+        tracing::warn!("ORBIT_ALLOWED_GITHUB_IDS is *: any GitHub account can sign up");
+    }
     let config = Config {
         jwt_secret: jwt_secret.into_bytes(),
         github_client_id: env("GITHUB_CLIENT_ID")?,
@@ -83,4 +87,21 @@ async fn main() -> anyhow::Result<()> {
     })
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sign_up_is_open_only_when_asked_for() {
+        assert!(allowed_github_ids(None).is_err());
+        assert_eq!(allowed_github_ids(Some("*")).unwrap(), None);
+        assert_eq!(
+            allowed_github_ids(Some(" 12, 34 ")).unwrap(),
+            Some(vec![12, 34])
+        );
+        assert!(allowed_github_ids(Some("")).is_err());
+        assert!(allowed_github_ids(Some("12,me")).is_err());
+    }
 }

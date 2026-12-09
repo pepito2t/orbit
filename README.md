@@ -242,7 +242,7 @@ The images above are the real UI running on demo data (`apps/desktop/screenshots
 
 ### Sync server
 
-`orbit-server` reads `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ORBIT_ALLOWED_GITHUB_IDS` (numeric GitHub ids, comma-separated; when unset, any GitHub account can sign up).
+`orbit-server` reads `DATABASE_URL`, `JWT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `ORBIT_ALLOWED_GITHUB_IDS` (numeric GitHub ids, comma-separated, or `*` to let any GitHub account sign up; required, the server refuses to start without it).
 
 ## Architecture
 
