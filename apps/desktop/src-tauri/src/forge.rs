@@ -176,6 +176,14 @@ fn kind_name(kind: ItemKind) -> &'static str {
     }
 }
 
+pub(crate) fn item_kind(name: &str) -> ItemKind {
+    if name == "issue" {
+        ItemKind::Issue
+    } else {
+        ItemKind::PullRequest
+    }
+}
+
 pub(crate) fn record(host: &str, item: ForgeItem) -> ItemRecord {
     let to_text = |value: serde_json::Value| value.as_str().unwrap_or_default().to_owned();
     ItemRecord {
@@ -400,13 +408,12 @@ pub async fn sync_account(
         .await
         .map_err(store_error)?;
     for known in stale {
-        let kind = if known.item.kind == "issue" {
-            ItemKind::Issue
-        } else {
-            ItemKind::PullRequest
-        };
         match client
-            .refresh(kind, &known.item.repo, known.item.number)
+            .refresh(
+                item_kind(&known.item.kind),
+                &known.item.repo,
+                known.item.number,
+            )
             .await
         {
             Ok(item) => refreshed.push(record(&host, item)),
