@@ -46,7 +46,11 @@ const calendar = (id: string, accountId: string, name: string, selected: boolean
   google: true,
 });
 
-function mockCalendars(calls: unknown[][], events: Partial<EventView>[] = []) {
+function mockCalendars(
+  calls: unknown[][],
+  events: Partial<EventView>[] = [],
+  invitations = () => 2,
+) {
   mockIPC((command, args) => {
     if (command === "calendar_accounts")
       return [account("a1", "me@gmail.com"), account("a2", "me@icloud.com")];
@@ -57,7 +61,7 @@ function mockCalendars(calls: unknown[][], events: Partial<EventView>[] = []) {
         calendar("cal-home", "a2", "Home", false),
       ];
     }
-    if (command === "badge_counts") return { invitations: 2 };
+    if (command === "badge_counts") return { invitations: invitations() };
     if (command === "set_calendar_shown" || command === "show_only_calendar")
       calls.push([command, args]);
     return command === "events" ? events : null;
@@ -109,6 +113,29 @@ describe("CalendarSidebar", () => {
     fireEvent.keyDown(list, { key: "Enter" });
     expect(invitationsOnly()).toBe(true);
     expect(await screen.findByText("No invitation waiting for an answer.")).toBeTruthy();
+  });
+
+  it("keeps every row in place when showing a calendar changes the invitation count", async () => {
+    const calls: unknown[][] = [];
+    let pending = 0;
+    mockCalendars(calls, [], () => pending);
+    render(() => <Sidebar module="calendar" />);
+    const list = await screen.findByRole("listbox", { name: "Calendars" });
+    await waitFor(() => expect(list.textContent).toContain("Home"));
+    const rows = () =>
+      within(list)
+        .getAllByRole("option")
+        .map((row) => row.textContent);
+    const before = rows();
+    expect(before[0]).toBe("Invitations");
+
+    pending = 3;
+    fireEvent.click(screen.getByText("Home"));
+    await waitFor(() =>
+      expect(calls).toEqual([["set_calendar_shown", { id: "cal-home", shown: true }]]),
+    );
+    await waitFor(() => expect(rows()[0]).toBe("Invitations3"));
+    expect(rows().slice(1)).toEqual(before.slice(1));
   });
 
   it("jumps to the day picked in the mini month", async () => {

@@ -84,10 +84,15 @@ export function CalendarSidebar(): JSX.Element {
 
   const entries = createMemo<Entry[]>(() => {
     const list: Entry[] = [];
-    const pending = ready(counts)?.invitations ?? 0;
-    if (pending > 0 || invitationsOnly())
-      list.push({ kind: "invitations", key: "invitations", count: pending });
     const all = ready(calendars) ?? [];
+    // Always there: its count follows the shown calendars, so a row that came and went would
+    // shift every calendar under the pointer between two clicks.
+    if (all.length > 0)
+      list.push({
+        kind: "invitations",
+        key: "invitations",
+        count: ready(counts)?.invitations ?? 0,
+      });
     for (const account of ready(accounts) ?? []) {
       const own = all.filter((calendar) => calendar.account_id === account.account_id);
       if (own.length === 0) continue;
