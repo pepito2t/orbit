@@ -391,7 +391,7 @@ export type AppInfo = {
 	database_path: string,
 	/**  The binary to launch with `--mcp --db <database_path>`. */
 	executable_path: string,
-	/**  Whether this build may look for updates: a release build whose updater key is set. */
+	/**  Whether this build may look for updates: release builds only. */
 	updates: boolean,
 };
 
@@ -2184,7 +2184,7 @@ export type WebApp_Deserialize = {
 	id: string,
 	name: string,
 	url: string,
-	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	/**  The site's own icon as a `data:` URL, fetched once in the background after adding. */
 	icon?: string | null,
 };
 
@@ -2192,7 +2192,7 @@ export type WebApp_Serialize = {
 	id: string,
 	name: string,
 	url: string,
-	/**  The site's own icon as a `data:` URL, fetched once when added. */
+	/**  The site's own icon as a `data:` URL, fetched once in the background after adding. */
 	icon: string | null,
 };
 
