@@ -8,7 +8,8 @@ use axum::body::Body;
 use axum::routing::post;
 use axum::{Json, Router};
 use orbit_ai::{
-    run_agent, Anthropic, Limits, OpenAiCompatible, Outcome, Provider, ToolHost, ToolKind, ToolSpec,
+    run_agent, Anthropic, OpenAiCompatible, Outcome, Provider, ToolHost, ToolKind, ToolSpec,
+    MAX_ITERATIONS,
 };
 use serde_json::{json, Value};
 use tokio::sync::Notify;
@@ -219,16 +220,9 @@ async fn approved_writes_run_and_thinking_is_replayed_verbatim() {
         &mut history,
         "Résume les mails de la semaine de Camille et crée les tâches.",
     );
-    let outcome = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await
-    .unwrap();
+    let outcome = run_agent(&provider, &host, "system", &mut history, &Notify::new())
+        .await
+        .unwrap();
 
     assert_eq!(
         outcome,
@@ -260,16 +254,9 @@ async fn a_refusal_writes_nothing_and_ends_the_run() {
     let host = Host::new(false);
     let mut history = Vec::new();
     provider.push_user(&mut history, "Crée les tâches.");
-    let outcome = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await
-    .unwrap();
+    let outcome = run_agent(&provider, &host, "system", &mut history, &Notify::new())
+        .await
+        .unwrap();
     assert_eq!(outcome, Outcome::Refused);
     assert!(host.tasks.lock().unwrap().is_empty());
     assert_eq!(
@@ -289,7 +276,7 @@ async fn a_refusal_writes_nothing_and_ends_the_run() {
 #[tokio::test]
 async fn an_open_call_is_closed_before_continuing_and_the_turn_cap_holds() {
     let script = Script::default();
-    *script.turns.lock().unwrap() = (0..5)
+    *script.turns.lock().unwrap() = (0..=MAX_ITERATIONS)
         .map(|n| anthropic_turn(None, "", &[(&format!("r{n}"), "search_mail", json!({}))]))
         .collect();
     let provider = anthropic(&script).await;
@@ -301,21 +288,11 @@ async fn an_open_call_is_closed_before_continuing_and_the_turn_cap_holds() {
     ];
     assert!(provider.close_dangling(&mut history));
     provider.push_user(&mut history, "Finalement non.");
-    let limits = Limits {
-        max_iterations: 3,
-        ..Limits::default()
-    };
-    let outcome = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        limits,
-        &Notify::new(),
-    )
-    .await
-    .unwrap();
+    let outcome = run_agent(&provider, &host, "system", &mut history, &Notify::new())
+        .await
+        .unwrap();
     assert_eq!(outcome, Outcome::IterationCap);
+    assert_eq!(script.requests.lock().unwrap().len(), MAX_ITERATIONS);
     let first = &script.requests.lock().unwrap()[0];
     assert_eq!(first["messages"][2]["content"][0]["tool_use_id"], "open");
     assert_eq!(
@@ -361,16 +338,9 @@ async fn openai_compatible_streams_tool_arguments_and_reports_broken_ones() {
     let host = Host::new(true);
     let mut history = Vec::new();
     provider.push_user(&mut history, "Appelle Camille.");
-    let outcome = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await
-    .unwrap();
+    let outcome = run_agent(&provider, &host, "system", &mut history, &Notify::new())
+        .await
+        .unwrap();
     assert_eq!(outcome, Outcome::Answered("Fait.".into()));
     assert_eq!(*host.tasks.lock().unwrap(), ["Appeler"]);
     let second = &script.requests.lock().unwrap()[1]["messages"];
@@ -387,6 +357,55 @@ async fn openai_compatible_streams_tool_arguments_and_reports_broken_ones() {
 }
 
 #[tokio::test]
+async fn a_provider_error_mid_stream_is_an_error_not_an_empty_answer() {
+    let failed = json!({ "error": { "code": 502, "message": "Provider disconnected unexpectedly" },
+        "choices": [{ "index": 0, "delta": { "content": "" }, "finish_reason": "error" }] });
+    let script = Script::default();
+    *script.turns.lock().unwrap() = vec![format!("data: {failed}\n\ndata: [DONE]\n\n")];
+    let base = serve(script, "/v1/chat/completions").await;
+    let provider =
+        Provider::OpenAi(OpenAiCompatible::new(&format!("{base}/v1"), None, "llama").unwrap());
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Bonjour");
+    let result = run_agent(
+        &provider,
+        &Host::new(true),
+        "system",
+        &mut history,
+        &Notify::new(),
+    )
+    .await;
+    assert!(
+        matches!(&result, Err(orbit_ai::AiError::Api(message)) if message == "Provider disconnected unexpectedly"),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_reply_cut_by_the_context_window_says_so() {
+    let script = Script::default();
+    let full = anthropic_turn(None, "Here is the start", &[]);
+    *script.turns.lock().unwrap() =
+        vec![full.replace("\"end_turn\"", "\"model_context_window_exceeded\"")];
+    let provider = anthropic(&script).await;
+    let mut history = Vec::new();
+    provider.push_user(&mut history, "Summarize everything");
+    let outcome = run_agent(
+        &provider,
+        &Host::new(true),
+        "system",
+        &mut history,
+        &Notify::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        outcome,
+        Outcome::Stopped("Reply cut off (length limit).".into())
+    );
+}
+
+#[tokio::test]
 async fn a_stream_cut_before_its_end_runs_nothing() {
     let script = Script::default();
     let whole = anthropic_turn(None, "", &[("t1", "create_task", json!({ "title": "x" }))]);
@@ -397,15 +416,7 @@ async fn a_stream_cut_before_its_end_runs_nothing() {
     let host = Host::new(true);
     let mut history = Vec::new();
     provider.push_user(&mut history, "Crée une tâche");
-    let result = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await;
+    let result = run_agent(&provider, &host, "system", &mut history, &Notify::new()).await;
     assert!(result.is_err());
     assert!(host.asked.lock().unwrap().is_empty());
     assert!(host.tasks.lock().unwrap().is_empty());
@@ -442,14 +453,7 @@ async fn stop_interrupts_a_request_that_never_gets_an_answer() {
         provider.push_user(&mut history, "Bonjour");
         let result = tokio::time::timeout(
             std::time::Duration::from_secs(5),
-            run_agent(
-                &provider,
-                &host,
-                "system",
-                &mut history,
-                Limits::default(),
-                &cancel,
-            ),
+            run_agent(&provider, &host, "system", &mut history, &cancel),
         )
         .await
         .expect("Stop must end the run");
@@ -503,15 +507,7 @@ async fn a_redirect_is_refused_and_the_key_never_follows_it() {
     let host = Host::new(true);
     let mut history = Vec::new();
     provider.push_user(&mut history, "Bonjour");
-    let result = run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await;
+    let result = run_agent(&provider, &host, "system", &mut history, &Notify::new()).await;
     assert!(
         matches!(&result, Err(orbit_ai::AiError::Api(message)) if message.contains("redirect")),
         "{result:?}"
@@ -548,16 +544,9 @@ async fn openai_calls_without_an_id_get_one_that_their_results_match() {
     let host = Host::new(true);
     let mut history = Vec::new();
     provider.push_user(&mut history, "Cherche.");
-    run_agent(
-        &provider,
-        &host,
-        "system",
-        &mut history,
-        Limits::default(),
-        &Notify::new(),
-    )
-    .await
-    .unwrap();
+    run_agent(&provider, &host, "system", &mut history, &Notify::new())
+        .await
+        .unwrap();
     let ids: Vec<&str> = history[1]["tool_calls"]
         .as_array()
         .unwrap()

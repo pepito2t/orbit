@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use orbit_code::approval::{self, Approvals, Server};
+use orbit_code::approval::{self, Approvals};
 use orbit_code::{run_turn, scrubbed_env, Agent, Event, Item, Launch, Mode};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, Notify};
@@ -456,26 +456,26 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
         dir: dir.join("approvals"),
     };
     let (sender, mut receiver) = mpsc::unbounded_channel();
-    let server = Server::start(&approvals, sender).await.unwrap();
+    let server = approval::start(&approvals, sender).await.unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(server.config()), 0o600);
-    assert_eq!(mode(Path::new(server.address())), 0o600);
+    assert_eq!(mode(&server.config), 0o600);
+    assert_eq!(mode(Path::new(&server.address)), 0o600);
     let config: Value =
-        serde_json::from_str(&std::fs::read_to_string(server.config()).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(&server.config).unwrap()).unwrap();
     let orbit = &config["mcpServers"]["orbit_approval"];
-    assert_eq!(orbit["args"], json!([approval::FLAG, server.address()]));
-    assert_eq!(orbit["env"][approval::TOKEN_VAR], server.token());
-    assert!(!orbit["args"].to_string().contains(server.token()));
+    assert_eq!(orbit["args"], json!([approval::FLAG, &server.address]));
+    assert_eq!(orbit["env"][approval::TOKEN_VAR], server.token);
+    assert!(!orbit["args"].to_string().contains(&server.token));
 
     let input = json!({ "command": "rm -rf target" });
-    assert!(!approval::ask(server.address(), "wrong", "Bash", &input).await);
+    assert!(!approval::ask(&server.address, "wrong", "Bash", &input).await);
     assert!(
         receiver.try_recv().is_err(),
         "a wrong token never reaches the user"
     );
 
-    let address = server.address().to_owned();
-    let token = server.token().to_owned();
+    let address = server.address.clone();
+    let token = server.token.clone();
     let asking = tokio::spawn({
         let (address, token, input) = (address.clone(), token.clone(), input.clone());
         async move { approval::ask(&address, &token, "Bash", &input).await }
@@ -499,7 +499,7 @@ async fn approvals_need_the_token_and_are_denied_when_nobody_answers() {
     assert!(!asking.await.unwrap());
 
     // The turn is over: its socket and config are gone, nothing can ask any more.
-    let config = server.config().to_owned();
+    let config = server.config.clone();
     drop(server);
     assert!(!config.exists());
     assert!(!approval::ask(&address, &token, "Bash", &input).await);
@@ -513,8 +513,8 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
         dir: dir.join("approvals"),
     };
     let (sender, mut receiver) = mpsc::unbounded_channel();
-    let server = Server::start(&approvals, sender).await.unwrap();
-    let mcp = approval::ApprovalServer::new(server.address().to_owned(), server.token().to_owned());
+    let server = approval::start(&approvals, sender).await.unwrap();
+    let mcp = approval::ApprovalServer::new(server.address.clone(), server.token.clone());
     let (client, served) = tokio::io::duplex(64 * 1024);
     tokio::spawn(approval::serve(mcp, tokio::io::split(served)));
     let (read, mut write) = tokio::io::split(client);
@@ -585,21 +585,22 @@ async fn the_mcp_tool_returns_claudes_allow_and_deny_shapes() {
 
 #[tokio::test]
 async fn the_assistant_tools_are_the_apps_and_need_the_token() {
-    use orbit_code::tools::{self, ToolInfo, ToolReply, ToolRequest};
+    use orbit_ai::ToolSpec;
+    use orbit_code::tools::{self, ToolReply, ToolRequest};
 
     let dir = temp();
     let (sender, mut receiver) = mpsc::unbounded_channel();
-    let server = tools::Server::start(Path::new("orbit"), &dir.join("assistant"), sender).unwrap();
+    let server = tools::start(Path::new("orbit"), &dir.join("assistant"), sender).unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(server.config()), 0o600);
+    assert_eq!(mode(&server.config), 0o600);
     let config: Value =
-        serde_json::from_str(&std::fs::read_to_string(server.config()).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(&server.config).unwrap()).unwrap();
     let orbit = &config["mcpServers"][tools::SERVER];
-    assert_eq!(orbit["args"], json!([tools::FLAG, server.address()]));
-    assert_eq!(orbit["env"][tools::TOKEN_VAR], server.token());
+    assert_eq!(orbit["args"], json!([tools::FLAG, &server.address]));
+    assert_eq!(orbit["env"][tools::TOKEN_VAR], server.token);
 
-    assert!(tools::list(server.address(), "wrong").await.is_empty());
-    let refused = tools::call(server.address(), "wrong", "create_task", json!({})).await;
+    assert!(tools::list(&server.address, "wrong").await.is_empty());
+    let refused = tools::call(&server.address, "wrong", "create_task", json!({})).await;
     assert!(refused.error);
     assert!(
         receiver.try_recv().is_err(),
@@ -612,7 +613,7 @@ async fn the_assistant_tools_are_the_apps_and_need_the_token() {
         while let Some(request) = receiver.recv().await {
             match request {
                 ToolRequest::List(reply) => {
-                    let _ = reply.send(vec![ToolInfo {
+                    let _ = reply.send(vec![ToolSpec {
                         name: "create_task".into(),
                         description: "Create a task.".into(),
                         schema: json!({ "type": "object", "properties": { "title": { "type": "string" } } }),
@@ -630,7 +631,7 @@ async fn the_assistant_tools_are_the_apps_and_need_the_token() {
         ran
     });
 
-    let mcp = tools::ToolsServer::new(server.address().to_owned(), server.token().to_owned());
+    let mcp = tools::ToolsServer::new(server.address.clone(), server.token.clone());
     let (client, served) = tokio::io::duplex(64 * 1024);
     tokio::spawn(tools::serve(mcp, tokio::io::split(served)));
     let (read, mut write) = tokio::io::split(client);
@@ -665,9 +666,9 @@ async fn the_assistant_tools_are_the_apps_and_need_the_token() {
 
     // The turn is over: its files are gone, nothing reaches the app any more.
     let (address, token, config) = (
-        server.address().to_owned(),
-        server.token().to_owned(),
-        server.config().to_owned(),
+        server.address.clone(),
+        server.token.clone(),
+        server.config.clone(),
     );
     drop(server);
     assert!(!config.exists());
@@ -710,6 +711,12 @@ fn the_assistant_runs_claude_with_orbits_tools_only() {
         .any(|tool| tool == "Bash"));
     assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
     assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
+    assert!(args.contains(&format!("--max-turns={}", orbit_ai::MAX_ITERATIONS)));
+    assert!(
+        args.iter().any(|arg| arg == "--restricted")
+            && args.iter().any(|arg| arg == "--disable-slash-commands"),
+        "the user's settings, hooks, plugins and skills stay out, whatever the version"
+    );
     // Values ride with their option: neither can pass for a flag of its own.
     assert!(args.contains(&"--system-prompt=-p You are Orbit.".to_owned()));
     assert!(args.contains(&"--model=--dangerously-skip-permissions".to_owned()));

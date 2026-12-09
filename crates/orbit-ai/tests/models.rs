@@ -56,3 +56,22 @@ async fn lists_models_in_both_dialects_with_their_own_key_header() {
         Err(AiError::InsecureUrl)
     ));
 }
+
+#[tokio::test]
+async fn a_server_that_never_answers_gives_up() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    let listed = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        list_models(Dialect::OpenAi, &format!("http://{address}/v1"), None),
+    )
+    .await
+    .expect("the list gives up on its own");
+    assert!(listed.is_err());
+}

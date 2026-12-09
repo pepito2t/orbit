@@ -3,15 +3,14 @@
 //! Orbit itself serves (see [`crate::approval`]).
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, Notify};
 
-use crate::{approval, process, CodeError, Event, Item, Launch, Mode, Parsed};
+use crate::{approval, process, CodeError, Endpoint, Event, Item, Launch, Mode, Parsed};
 
 /// `--permission-mode` per Orbit mode. `default` is documented as accepted (newer versions
 /// call it `manual` in `--help` and take both).
@@ -71,6 +70,9 @@ pub fn user_line(text: &str) -> String {
     });
     format!("{line}\n")
 }
+
+/// The error a turn ends with once `--max-turns` is reached (the assistant's limit).
+pub const TURN_LIMIT: &str = "The coding agent reached its turn limit.";
 
 const EDIT_TOOLS: [&str; 4] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
 
@@ -140,8 +142,13 @@ impl ClaudeParser {
                         })
                         .filter(|text| !text.is_empty())
                         .or_else(|| message["result"].as_str().map(str::to_owned));
+                    let text = if message["subtype"] == "error_max_turns" {
+                        TURN_LIMIT
+                    } else {
+                        "The coding agent reported an error."
+                    };
                     out.push(Parsed::Item(Item::Error {
-                        text: "The coding agent reported an error.".into(),
+                        text: text.into(),
                         detail,
                     }));
                 }
@@ -226,7 +233,7 @@ pub(crate) async fn run(
     // Automatic asks nothing: no approval server to start.
     let approvals = match (&launch.approvals, launch.mode) {
         (Some(approvals), Mode::Ask | Mode::AcceptEdits) => {
-            Some(approval::Server::start(approvals, events.clone()).await?)
+            Some(approval::start(approvals, events.clone()).await?)
         }
         _ => None,
     };
@@ -234,7 +241,7 @@ pub(crate) async fn run(
         &session,
         resume,
         launch.mode,
-        approvals.as_ref().map(approval::Server::config),
+        approvals.as_ref().map(|endpoint| endpoint.config.as_path()),
     )?;
     drive(launch, &args, prompt, events, stop, approvals).await
 }
@@ -246,6 +253,9 @@ const MACHINE_TOOLS: &str =
 /// The arguments for Claude Code as Orbit's chat assistant: no built-in tool, only the MCP
 /// servers of `mcp_config`, the listed `tools` allowed (Orbit asks the user before a write
 /// itself), and nothing saved in Claude's own history. The prompt still goes to stdin.
+/// `--restricted` keeps the user's settings files (hooks, plugins) out, and
+/// `--disable-slash-commands` their skills. Not `--safe-mode`: it also drops the
+/// `--mcp-config` servers, Orbit's tools included.
 pub fn assistant_argv(
     mcp_config: &Path,
     tools: &[String],
@@ -265,6 +275,8 @@ pub fn assistant_argv(
         "",
         "--disallowedTools",
         MACHINE_TOOLS,
+        "--restricted",
+        "--disable-slash-commands",
         "--strict-mcp-config",
         "--mcp-config",
     ]
@@ -280,69 +292,9 @@ pub fn assistant_argv(
     if let Some(model) = model.map(str::trim).filter(|model| !model.is_empty()) {
         args.push(format!("--model={model}"));
     }
+    // Model turns, as with an API provider: a turn may call several tools at once.
+    args.push(format!("--max-turns={}", orbit_ai::MAX_ITERATIONS));
     args
-}
-
-/// Flags that keep the user's own Claude Code setup out of Orbit's turns: `--restricted` skips
-/// their settings files (hooks, plugins), `--disable-slash-commands` their skills. Not
-/// `--safe-mode`: it also drops the `--mcp-config` servers, Orbit's tools included.
-const ISOLATION_FLAGS: [&str; 2] = ["--restricted", "--disable-slash-commands"];
-const HELP_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// The [`ISOLATION_FLAGS`] this Claude Code lists in its `--help`, so an older one still starts.
-/// Asked once per executable; a `--help` that fails is asked again next time.
-pub async fn isolation_flags(program: &Path, env: &[(String, String)]) -> Vec<String> {
-    static KNOWN: OnceLock<Mutex<HashMap<PathBuf, Vec<String>>>> = OnceLock::new();
-    let known = KNOWN.get_or_init(Mutex::default);
-    if let Some(flags) = known
-        .lock()
-        .ok()
-        .and_then(|known| known.get(program).cloned())
-    {
-        return flags;
-    }
-    let Some(help) = help_text(program, env).await else {
-        return Vec::new();
-    };
-    let listed: Vec<&str> = help
-        .split_whitespace()
-        .map(|word| word.trim_end_matches(','))
-        .collect();
-    let flags: Vec<String> = ISOLATION_FLAGS
-        .iter()
-        .filter(|flag| listed.contains(flag))
-        .map(|flag| (*flag).to_owned())
-        .collect();
-    if let Ok(mut known) = known.lock() {
-        known.insert(program.to_owned(), flags.clone());
-    }
-    flags
-}
-
-async fn help_text(program: &Path, env: &[(String, String)]) -> Option<String> {
-    let mut command = tokio::process::Command::new(program);
-    command
-        .arg("--help")
-        .env_clear()
-        .envs(env.iter().cloned())
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .kill_on_drop(true);
-    let output = match tokio::time::timeout(HELP_TIMEOUT, command.output()).await {
-        Ok(Ok(output)) => output,
-        Ok(Err(error)) => {
-            tracing::warn!(%error, "Claude Code's --help did not run");
-            return None;
-        }
-        Err(_) => {
-            tracing::warn!("Claude Code's --help timed out");
-            return None;
-        }
-    };
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// One assistant turn: Claude Code with [`assistant_argv`], `prompt` on stdin.
@@ -364,7 +316,7 @@ async fn drive(
     prompt: &str,
     events: mpsc::UnboundedSender<Event>,
     stop: Arc<Notify>,
-    approvals: Option<approval::Server>,
+    approvals: Option<Endpoint>,
 ) -> Result<(), CodeError> {
     let mut child = process::spawn(launch, args)?;
     let stderr = process::stderr_tail(

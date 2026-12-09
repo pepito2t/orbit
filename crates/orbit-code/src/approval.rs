@@ -3,7 +3,7 @@
 //! running app over a private channel made for this turn (see [`crate::channel`]), with a random
 //! token. A wrong token, no answer in time, or a stopped session: denied.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use rmcp::handler::server::router::tool::ToolRouter;
@@ -52,40 +52,22 @@ struct Answer {
     allow: bool,
 }
 
-/// The listening end, for one turn. Dropping it stops listening and removes its files.
-pub struct Server(Endpoint);
-
-impl Server {
-    /// Listens, and writes the MCP config Claude loads (`--mcp-config`).
-    pub async fn start(
-        approvals: &Approvals,
-        events: mpsc::UnboundedSender<Event>,
-    ) -> Result<Server, CodeError> {
-        let helper = Helper {
-            orbit: &approvals.orbit,
-            dir: &approvals.dir,
-            server: SERVER,
-            flag: FLAG,
-            token_var: TOKEN_VAR,
-        };
-        let endpoint = Endpoint::start(&helper, move |line, token| {
-            let events = events.clone();
-            async move { json!({ "allow": answer(&line, &token, &events).await }).to_string() }
-        })?;
-        Ok(Server(endpoint))
-    }
-
-    pub fn config(&self) -> &Path {
-        &self.0.config
-    }
-
-    pub fn address(&self) -> &str {
-        &self.0.address
-    }
-
-    pub fn token(&self) -> &str {
-        &self.0.token
-    }
+/// Listens for one turn, and writes the MCP config Claude loads (`--mcp-config`).
+pub async fn start(
+    approvals: &Approvals,
+    events: mpsc::UnboundedSender<Event>,
+) -> Result<Endpoint, CodeError> {
+    let helper = Helper {
+        orbit: &approvals.orbit,
+        dir: &approvals.dir,
+        server: SERVER,
+        flag: FLAG,
+        token_var: TOKEN_VAR,
+    };
+    Endpoint::start(&helper, move |line, token| {
+        let events = events.clone();
+        async move { json!({ "allow": answer(&line, &token, &events).await }).to_string() }
+    })
 }
 
 /// One question: checked, passed to the app. Every failure denies.

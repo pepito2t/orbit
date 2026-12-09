@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot};
 
+use orbit_ai::ToolSpec;
+
 use crate::approval::ANSWER_TIMEOUT;
 use crate::channel::{exchange, Endpoint, Helper};
 use crate::CodeError;
@@ -37,14 +39,6 @@ pub fn short_name(name: &str) -> &str {
         .unwrap_or(name)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ToolInfo {
-    pub name: String,
-    pub description: String,
-    /// JSON Schema of the input object.
-    pub schema: Value,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolReply {
     pub text: String,
@@ -54,7 +48,7 @@ pub struct ToolReply {
 /// What the app is asked; a dropped reply sender means "unavailable".
 #[derive(Debug)]
 pub enum ToolRequest {
-    List(oneshot::Sender<Vec<ToolInfo>>),
+    List(oneshot::Sender<Vec<ToolSpec>>),
     Call {
         name: String,
         input: Value,
@@ -84,41 +78,23 @@ fn unavailable() -> ToolReply {
     }
 }
 
-/// The listening end, for one turn. Dropping it stops listening and removes its files.
-pub struct Server(Endpoint);
-
-impl Server {
-    /// Listens, and writes the MCP config the CLI loads (`--mcp-config`).
-    pub fn start(
-        orbit: &Path,
-        dir: &Path,
-        requests: mpsc::UnboundedSender<ToolRequest>,
-    ) -> Result<Server, CodeError> {
-        let helper = Helper {
-            orbit,
-            dir,
-            server: SERVER,
-            flag: FLAG,
-            token_var: TOKEN_VAR,
-        };
-        let endpoint = Endpoint::start(&helper, move |line, token| {
-            let requests = requests.clone();
-            async move { answer(&line, &token, &requests).await }
-        })?;
-        Ok(Server(endpoint))
-    }
-
-    pub fn config(&self) -> &Path {
-        &self.0.config
-    }
-
-    pub fn address(&self) -> &str {
-        &self.0.address
-    }
-
-    pub fn token(&self) -> &str {
-        &self.0.token
-    }
+/// Listens for one turn, and writes the MCP config the CLI loads (`--mcp-config`).
+pub fn start(
+    orbit: &Path,
+    dir: &Path,
+    requests: mpsc::UnboundedSender<ToolRequest>,
+) -> Result<Endpoint, CodeError> {
+    let helper = Helper {
+        orbit,
+        dir,
+        server: SERVER,
+        flag: FLAG,
+        token_var: TOKEN_VAR,
+    };
+    Endpoint::start(&helper, move |line, token| {
+        let requests = requests.clone();
+        async move { answer(&line, &token, &requests).await }
+    })
 }
 
 /// One question, checked then passed to the app. A wrong token gets nothing.
@@ -158,14 +134,14 @@ async fn answer(line: &str, token: &str, requests: &mpsc::UnboundedSender<ToolRe
 }
 
 /// The MCP side: the app's tools, none when it can't be reached.
-pub async fn list(address: &str, token: &str) -> Vec<ToolInfo> {
+pub async fn list(address: &str, token: &str) -> Vec<ToolSpec> {
     let question = Question {
         token: token.to_owned(),
         call: None,
     };
     #[derive(Deserialize)]
     struct Listed {
-        tools: Vec<ToolInfo>,
+        tools: Vec<ToolSpec>,
     }
     match ask(address, &question).await {
         Some(reply) => serde_json::from_str::<Listed>(&reply)

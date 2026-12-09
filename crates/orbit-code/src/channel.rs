@@ -25,9 +25,10 @@ pub(crate) struct Helper<'a> {
 }
 
 /// The listening end, for one turn. Dropping it stops listening and removes its files.
-pub(crate) struct Endpoint {
+pub struct Endpoint {
     pub address: String,
     pub token: String,
+    /// The MCP config the CLI loads (`--mcp-config`).
     pub config: PathBuf,
     files: Vec<PathBuf>,
     task: JoinHandle<()>,

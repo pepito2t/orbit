@@ -1,9 +1,13 @@
 //! The models a provider offers, so the user picks one instead of typing its exact id.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use tokio::sync::Notify;
 
 use crate::{checked_base, http, send, AiError};
+
+const LIST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Which API the provider speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +48,8 @@ pub async fn list_models(
             }
         }
     };
-    let response = send(request, &Notify::new()).await?;
+    // A local server that accepts but never answers must not hide the other choices.
+    let response = send(request.timeout(LIST_TIMEOUT), &Notify::new()).await?;
     let status = response.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
