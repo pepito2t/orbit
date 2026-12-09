@@ -3,7 +3,7 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { AgentEvent, ClientClock, HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { setComposing } from "./mail";
-import { showToast } from "./state";
+import { focusPaneElement, showToast } from "./state";
 
 /** Text the model is writing right now, per chat (cleared once the turn is saved). */
 const [streams, setStreams] = createSignal<Record<string, string>>({});
@@ -129,6 +129,15 @@ export function setPanelChat(id: string | null): void {
   setPanelChatSignal(id);
   if (id) localStorage.setItem(PANEL_CHAT_KEY, id);
   else localStorage.removeItem(PANEL_CHAT_KEY);
+}
+
+/** The chat open on the Agents page; `null` is a new chat. */
+export const [agentsChat, setAgentsChat] = createSignal<string | null>(null);
+
+/** Shows a new chat and puts the cursor in its composer. */
+export function newAgentsChat(): void {
+  setAgentsChat(null);
+  queueMicrotask(() => focusPaneElement());
 }
 
 /** The block the user is looking at in Orbit, offered to the agent as context. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { relativeTime, timeGroup } from "./time-groups";
+import { chatGroup, relativeTime, timeGroup } from "./time-groups";
 
 const now = new Date(2026, 11, 7, 20, 0);
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
@@ -23,6 +23,16 @@ describe("timeGroup", () => {
     const afterSwitch = new Date(2026, 2, 30, 0, 30);
     expect(timeGroup(new Date(2026, 2, 29, 0, 10), afterSwitch)).toBe("Yesterday");
     expect(timeGroup(new Date(2026, 2, 28, 23, 50), afterSwitch)).not.toBe("Yesterday");
+  });
+});
+
+describe("chatGroup", () => {
+  it("sorts chats into Today, Yesterday, Previous 7 days and Older by calendar day", () => {
+    expect(chatGroup(at(7, 0, 5), now)).toBe("Today");
+    expect(chatGroup(at(6, 23, 59), now)).toBe("Yesterday");
+    expect(chatGroup(at(5, 9), now)).toBe("Previous 7 days");
+    expect(chatGroup(new Date(2026, 10, 30, 0, 0), now)).toBe("Previous 7 days");
+    expect(chatGroup(new Date(2026, 10, 29, 23, 0), now)).toBe("Older");
   });
 });
 

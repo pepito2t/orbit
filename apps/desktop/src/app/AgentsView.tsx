@@ -1,14 +1,11 @@
-import { createResource, createSignal, type JSX, Show } from "solid-js";
+import { type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { List } from "../ui/List";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
-import { agentVersion, clock } from "./agents";
-import { dataVersion, displayTitle, loadState, ready } from "./blocks";
+import { agentsChat, clock, setAgentsChat } from "./agents";
 import { errorMessage } from "./errors";
-import { openBlock, showToast } from "./state";
-import { relativeTime } from "./time-groups";
+import { showToast } from "./state";
 
 /** Keys of the Agents module; listed in the help screen. */
 export const AGENT_KEYS = [
@@ -39,72 +36,43 @@ export async function startChat(
   }
 }
 
-export function AgentsView(props: { paneIndex: number }): JSX.Element {
-  const [chats, { refetch: refetchChats }] = createResource(
-    () => ({ data: dataVersion(), agents: agentVersion() }),
-    () => commands.listBlocks("agent_chat", 200),
-  );
-  const [selected, setSelected] = createSignal(0);
-  const [openId, setOpenId] = createSignal<string | null>(null);
-  const current = () => openId() ?? ready(chats)?.[selected()]?.id ?? null;
+/** The Agents page: the open chat, or a new one; past chats are in the sidebar. */
+export function AgentsView(): JSX.Element {
+  const suggestions = () => [
+    t("Summarize my unread mail"),
+    t("Plan my day"),
+    t("What's due this week?"),
+  ];
 
   return (
-    <div class="flex h-full min-h-0">
-      <section
-        aria-label={t("Agents")}
-        class="flex w-80 min-w-0 shrink-0 flex-col border-r border-border"
+    <section aria-label={t("Agents")} class="h-full min-h-0 px-4">
+      <Show
+        when={agentsChat()}
+        keyed
+        fallback={
+          <div class="flex h-full flex-col items-center justify-center overflow-y-auto pb-[10vh]">
+            <div class="flex w-full max-w-3xl flex-col gap-6">
+              <h1 class="text-center text-2xl font-semibold tracking-tight">
+                {t("What are we working on?")}
+              </h1>
+              <AgentComposer
+                placeholder={t("Ask anything…")}
+                chooseProvider
+                acceptFiles
+                autofocus
+                suggestions={suggestions()}
+                onSend={async (message) => {
+                  const id = await startChat(message);
+                  if (id) setAgentsChat(id);
+                  return id !== null;
+                }}
+              />
+            </div>
+          </div>
+        }
       >
-        <div class="border-b border-border p-3">
-          <AgentComposer
-            placeholder={t("What are we working on?")}
-            chooseProvider
-            acceptFiles
-            onSend={async (message) => {
-              const id = await startChat(message);
-              if (id) setOpenId(id);
-              return id !== null;
-            }}
-          />
-        </div>
-        <div class="min-h-0 flex-1">
-          <List
-            items={ready(chats) ?? []}
-            {...loadState(chats, refetchChats)}
-            label={t("Conversations")}
-            selectedIndex={selected()}
-            onSelect={(index) => {
-              setSelected(index);
-              setOpenId(null);
-            }}
-            onOpen={(index, inNewPane) => {
-              const chat = ready(chats)?.[index];
-              if (chat) openBlock(chat.id, inNewPane, props.paneIndex);
-            }}
-            empty={<p class="p-4 text-sm text-muted">{t("No conversations.")}</p>}
-            renderRow={(chat) => (
-              <div class="flex w-full min-w-0 items-center gap-2">
-                <span class="truncate">{displayTitle(chat)}</span>
-                <span class="ml-auto shrink-0 text-xs text-muted">
-                  {relativeTime(new Date(chat.updated_at))}
-                </span>
-              </div>
-            )}
-          />
-        </div>
-      </section>
-      <section aria-label={t("Open conversation")} class="min-w-0 flex-1 overflow-auto p-5">
-        <Show
-          when={current()}
-          keyed
-          fallback={
-            <p class="text-muted">
-              {t("Say what you want to do. The agent searches your workspace.")}
-            </p>
-          }
-        >
-          {(id) => <AgentChat id={id} />}
-        </Show>
-      </section>
-    </div>
+        {(id) => <AgentChat id={id} onOpenChat={(chat) => setAgentsChat(chat)} />}
+      </Show>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import { createResource, For, type JSX, Show } from "solid-js";
+import { createEffect, createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, commands, type PendingCall } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
@@ -11,6 +11,8 @@ import { CodeChildren } from "./CodeChildren";
 import { answerKeys, ConfirmCard } from "./ConfirmCard";
 import { errorMessage } from "./errors";
 import { openBlock, showToast } from "./state";
+
+const FOLLOW_SLACK = 48;
 
 /** A conversation with an agent. Model text is shown as plain text, never as HTML. */
 export function AgentChat(props: {
@@ -78,88 +80,111 @@ export function AgentChat(props: {
     return entries.at(-1)?.role === "assistant" ? entries.length - 1 : -1;
   };
 
+  // Follows the newest message while streaming, unless the user scrolled up to read.
+  let scroller: HTMLDivElement | undefined;
+  let following = true;
+  const onScroll = () => {
+    if (scroller) {
+      following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
+    }
+  };
+  createEffect(() => {
+    const view = ready(chat);
+    void [view?.entries.length, view?.pending.length, view?.running, live()];
+    if (following && scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
+
   return (
-    <section aria-label={t("Conversation")} class="flex flex-col gap-4" onKeyDown={onKeyDown}>
-      <Show when={chat.state === "pending"}>
-        <SkeletonText label={t("Conversation")} />
-      </Show>
-      <Show when={chat.error}>
-        <ErrorState
-          message={errorMessage(chat.error, t("Couldn't read the conversation."))}
-          onRetry={refetch}
-        />
-      </Show>
+    <section
+      aria-label={t("Conversation")}
+      class="flex h-full min-h-0 flex-col"
+      onKeyDown={onKeyDown}
+    >
+      <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 pt-4 pb-6">
+          <Show when={chat.state === "pending"}>
+            <SkeletonText label={t("Conversation")} />
+          </Show>
+          <Show when={chat.error}>
+            <ErrorState
+              message={errorMessage(chat.error, t("Couldn't read the conversation."))}
+              onRetry={refetch}
+            />
+          </Show>
+          <Show when={ready(chat)}>
+            {(view) => (
+              <>
+                <div class="flex items-center gap-2 text-xs text-muted">
+                  <span class="min-w-0 flex-1 truncate">
+                    {[view().provider, view().model].filter(Boolean).join(" · ")}
+                    {view().orchestrator === "auto"
+                      ? ` · ${t("Orchestrator, automatic")}`
+                      : view().orchestrator
+                        ? ` · ${t("Orchestrator")}`
+                        : ""}
+                  </span>
+                  <Show when={props.onContinue && !view().orchestrator}>
+                    <button
+                      type="button"
+                      onClick={() => props.onContinue?.(props.id)}
+                      class="shrink-0 rounded px-1.5 py-0.5 hover:bg-elev-2 hover:text-text"
+                    >
+                      {t("Continue with another model")}
+                    </button>
+                  </Show>
+                </div>
+                <ol class="flex flex-col gap-5">
+                  <For each={view().entries}>
+                    {(entry, index) => (
+                      <Entry
+                        entry={entry}
+                        busy={view().running}
+                        last={index() === lastAnswer()}
+                        onBranch={() => void branch(entry.at)}
+                        onRegenerate={() => void regenerate()}
+                      />
+                    )}
+                  </For>
+                  <Show when={live()}>
+                    <li class="whitespace-pre-wrap leading-relaxed">{live()}</li>
+                  </Show>
+                </ol>
+                <Show when={view().orchestrator}>
+                  <CodeChildren chatId={props.id} onOpen={props.onOpenSession} />
+                </Show>
+                <For each={view().pending}>
+                  {(call) => (
+                    <ConfirmCard
+                      title={describeCall(call.name, call.input, call.target)}
+                      input={call.input}
+                      onAnswer={(approve) => void answer(call, approve)}
+                    />
+                  )}
+                </For>
+                <Show when={view().running}>
+                  <p class="flex items-center gap-1.5 text-xs text-muted">
+                    <Spinner /> {t("The agent is working…")}
+                  </p>
+                </Show>
+              </>
+            )}
+          </Show>
+        </div>
+      </div>
       <Show when={ready(chat)}>
         {(view) => (
-          <>
-            <div class="flex items-center gap-2 text-xs text-muted">
-              <span class="min-w-0 flex-1 truncate">
-                {[view().provider, view().model].filter(Boolean).join(" · ")}
-                {view().orchestrator === "auto"
-                  ? ` · ${t("Orchestrator, automatic")}`
-                  : view().orchestrator
-                    ? ` · ${t("Orchestrator")}`
-                    : ""}
-              </span>
-              <Show when={props.onContinue && !view().orchestrator}>
-                <button
-                  type="button"
-                  onClick={() => props.onContinue?.(props.id)}
-                  class="shrink-0 rounded px-1.5 py-0.5 hover:bg-elev-2 hover:text-text"
-                >
-                  {t("Continue with another model")}
-                </button>
-              </Show>
-            </div>
-            <ol class="flex flex-col gap-3">
-              <For each={view().entries}>
-                {(entry, index) => (
-                  <Entry
-                    entry={entry}
-                    busy={view().running}
-                    last={index() === lastAnswer()}
-                    onBranch={() => void branch(entry.at)}
-                    onRegenerate={() => void regenerate()}
-                  />
-                )}
-              </For>
-              <Show when={live()}>
-                <li class="whitespace-pre-wrap leading-relaxed">{live()}</li>
-              </Show>
-            </ol>
-            <Show when={view().orchestrator}>
-              <CodeChildren chatId={props.id} onOpen={props.onOpenSession} />
-            </Show>
-            <For each={view().pending}>
-              {(call) => (
-                <ConfirmCard
-                  title={describeCall(call.name, call.input, call.target)}
-                  input={call.input}
-                  onAnswer={(approve) => void answer(call, approve)}
-                />
-              )}
-            </For>
-            <Show when={view().running}>
-              <div class="flex items-center gap-2 text-xs text-muted">
-                <span class="flex items-center gap-1.5">
-                  <Spinner /> {t("The agent is working…")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void commands.cancelAgent(props.id)}
-                  class="rounded border border-border px-2 py-0.5 hover:text-text"
-                >
-                  {t("Stop")}
-                </button>
-              </div>
-            </Show>
+          <div class="mx-auto w-full max-w-3xl pb-3">
             <AgentComposer
               placeholder={t("Reply…")}
               busy={view().running}
+              onStop={() => void commands.cancelAgent(props.id)}
               acceptFiles={!view().orchestrator}
-              onSend={send}
+              onSend={(message) => {
+                following = true;
+                return send(message);
+              }}
             />
-          </>
+          </div>
         )}
       </Show>
     </section>
@@ -198,11 +223,11 @@ function Entry(props: {
     >
       <li
         class="group flex flex-col gap-1"
-        classList={{ "self-end max-w-[85%]": props.entry.role === "user" }}
+        classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
       >
         <p
           class="whitespace-pre-wrap leading-relaxed"
-          classList={{ "rounded-lg bg-elev-2 px-3 py-2": props.entry.role === "user" }}
+          classList={{ "rounded-2xl bg-elev-2 px-4 py-2.5": props.entry.role === "user" }}
         >
           {props.entry.text}
         </p>
