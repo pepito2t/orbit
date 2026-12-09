@@ -30,8 +30,37 @@ pub enum AiError {
     Cancelled,
     #[error("network error: {0}")]
     Network(String),
+    #[error(
+        "This conversation is too long: branch from an earlier answer or continue in a new chat."
+    )]
+    TooLong,
     #[error("provider error: {0}")]
     Api(String),
+}
+
+/// A provider's refusal, from its status and body.
+pub(crate) fn http_error(status: reqwest::StatusCode, body: &str) -> AiError {
+    match status.as_u16() {
+        401 | 403 => AiError::Unauthorized,
+        429 | 529 => AiError::RateLimited,
+        400 if too_long(body) => AiError::TooLong,
+        _ => AiError::Api(format!(
+            "{status}: {}",
+            body.chars().take(300).collect::<String>()
+        )),
+    }
+}
+
+/// Anthropic, OpenAI and the servers copying it say so in these words.
+fn too_long(body: &str) -> bool {
+    let body = body.to_lowercase();
+    [
+        "prompt is too long",
+        "context_length_exceeded",
+        "maximum context length",
+    ]
+    .iter()
+    .any(|words| body.contains(words))
 }
 
 impl From<reqwest::Error> for AiError {
@@ -198,6 +227,31 @@ impl Provider {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_too_long_conversation_says_what_to_do() {
+        use super::{http_error, AiError};
+        use reqwest::StatusCode;
+        let anthropic = r#"{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}"#;
+        let openai = r#"{"error":{"message":"This model's maximum context length is 128000 tokens.","code":"context_length_exceeded"}}"#;
+        for body in [anthropic, openai] {
+            assert!(matches!(
+                http_error(StatusCode::BAD_REQUEST, body),
+                AiError::TooLong
+            ));
+        }
+        assert!(matches!(
+            http_error(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":{"message":"bad tool schema"}}"#
+            ),
+            AiError::Api(_)
+        ));
+        assert!(matches!(
+            http_error(StatusCode::UNAUTHORIZED, ""),
+            AiError::Unauthorized
+        ));
+    }
+
     #[test]
     fn https_or_this_machine_only() {
         assert!(super::checked_base("https://api.anthropic.com/").is_ok());

@@ -82,6 +82,21 @@ describe("editor markdown", () => {
     expect(editor.getMarkdown().trim()).toBe(markdown);
   });
 
+  it("resolves wikilinks written with a folder or the .md extension", () => {
+    const editor = makeEditor({
+      wikiTargets: new Map([
+        ["plan", "plan-id"],
+        ["projets/plan", "plan-id"],
+      ]),
+    });
+    editor.commands.setContent("[[Plan.md]] et [[Projets/Plan]]", { contentType: "markdown" });
+
+    expect(mentions(editor)).toEqual([
+      expect.objectContaining({ id: "plan-id", label: "Plan.md" }),
+      expect.objectContaining({ id: "plan-id", label: "Projets/Plan" }),
+    ]);
+  });
+
   it("rebuilds the same document from a Loro snapshot", async () => {
     const original = new LoroDoc();
     const first = makeEditor({ loroDoc: original });

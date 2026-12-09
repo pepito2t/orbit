@@ -316,16 +316,25 @@ pub async fn save_ai_provider(
     if config.id.is_empty() {
         config.id = Uuid::now_v7().to_string();
     }
-    if let Some(key) = key
+    let mut configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
+    let moved = configs
+        .iter()
+        .any(|saved| saved.id == config.id && !same_endpoint(saved, &config));
+    match key
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty() && !cli)
     {
-        secrets
+        Some(key) => secrets
             .0
             .set(&secret_key(&config.id), &key)
-            .map_err(CommandError::internal)?;
+            .map_err(CommandError::internal)?,
+        // A key is only ever sent to the address it was typed for.
+        None if moved => secrets
+            .0
+            .delete(&secret_key(&config.id))
+            .map_err(CommandError::internal)?,
+        None => {}
     }
-    let mut configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
     match configs.iter_mut().find(|existing| existing.id == config.id) {
         Some(existing) => *existing = config.clone(),
         None => configs.push(config.clone()),
@@ -340,6 +349,7 @@ pub async fn save_ai_provider(
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_models(
+    store: State<'_, Store>,
     secrets: State<'_, MailSecrets>,
     config: ProviderConfig,
     key: Option<String>,
@@ -349,10 +359,7 @@ pub async fn ai_models(
         .filter(|key| !key.is_empty())
     {
         Some(key) => Some(key),
-        None if !config.id.is_empty() => secrets
-            .0
-            .get(&secret_key(&config.id))
-            .map_err(CommandError::internal)?,
+        None if !config.id.is_empty() => saved_key(&store, &secrets, &config).await?,
         None => None,
     };
     let dialect = match config.kind {
@@ -372,6 +379,37 @@ pub async fn ai_models(
             ),
             other => CommandError::invalid(format!("Model list unavailable: {other}")),
         })
+}
+
+/// The same provider kind at the same address: what a saved key may be sent to.
+fn same_endpoint(saved: &ProviderConfig, form: &ProviderConfig) -> bool {
+    saved.kind == form.kind && checked_base(&form.base_url).is_ok_and(|base| base == saved.base_url)
+}
+
+/// The key saved for `config`, refused when the form points it somewhere else.
+async fn saved_key(
+    store: &Store,
+    secrets: &MailSecrets,
+    config: &ProviderConfig,
+) -> Result<Option<String>, CommandError> {
+    let Some(key) = secrets
+        .0
+        .get(&secret_key(&config.id))
+        .map_err(CommandError::internal)?
+    else {
+        return Ok(None);
+    };
+    let configs: Vec<ProviderConfig> = store.setting(PROVIDERS_SETTING).await?;
+    if configs
+        .iter()
+        .any(|saved| saved.id == config.id && same_endpoint(saved, config))
+    {
+        Ok(Some(key))
+    } else {
+        Err(CommandError::invalid(
+            "Type the API key again: the saved one belongs to another address.",
+        ))
+    }
 }
 
 #[tauri::command]
@@ -611,13 +649,22 @@ fn branch_end(history: &[Value], at: usize) -> usize {
 #[specta::specta]
 pub async fn regenerate_agent_message(
     app: AppHandle,
-    store: State<'_, Store>,
-    state: State<'_, AgentState>,
     chat_id: String,
     clock: ClientClock,
 ) -> Result<(), CommandError> {
-    let chat = parse_chat(&chat_id)?;
-    if state.with(|runs| runs.contains_key(&chat))? {
+    regenerate(app, parse_chat(&chat_id)?, clock).await
+}
+
+async fn regenerate<R: Runtime>(
+    app: AppHandle<R>,
+    chat: Uuid,
+    clock: ClientClock,
+) -> Result<(), CommandError> {
+    let store = app.state::<Store>().inner().clone();
+    if app
+        .state::<AgentState>()
+        .with(|runs| runs.contains_key(&chat))?
+    {
         return Err(CommandError::invalid(
             "The agent is still replying: wait or stop it.",
         ));
@@ -629,11 +676,7 @@ pub async fn regenerate_agent_message(
         .ok_or(CommandError::NotFound)?;
     let (at, message) = last_user_turn(&saved.history)
         .ok_or_else(|| CommandError::invalid("Nothing to answer again."))?;
-    store
-        .agents()
-        .save_history(chat, &saved.history[..at])
-        .await?;
-    send(app, chat, UserTurn::Replay { message, clock }).await
+    send(app, chat, UserTurn::Replay { message, at, clock }).await
 }
 
 /// A new chat with the history up to the answer at `at`, same provider and model (signed
@@ -719,13 +762,19 @@ enum UserTurn {
         skill: Option<String>,
         clock: ClientClock,
     },
+    /// The history is cut back to `at` only once the run has really started.
     Replay {
         message: Value,
+        at: usize,
         clock: ClientClock,
     },
 }
 
-async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandError> {
+async fn send<R: Runtime>(
+    app: AppHandle<R>,
+    chat: Uuid,
+    turn: UserTurn,
+) -> Result<(), CommandError> {
     let cancel = Arc::new(Notify::new());
     let state = app.state::<AgentState>();
     let started = state.with(|runs| {
@@ -776,8 +825,8 @@ async fn send(app: AppHandle, chat: Uuid, turn: UserTurn) -> Result<(), CommandE
 }
 
 /// One user message, start to finish. `Err` is shown to the user as is.
-async fn run_message(
-    app: &AppHandle,
+async fn run_message<R: Runtime>(
+    app: &AppHandle<R>,
     chat: Uuid,
     turn: UserTurn,
     cancel: Arc<Notify>,
@@ -821,6 +870,9 @@ async fn run_message(
         orchestrator: saved.orchestrator.clone(),
     };
     let mut history = saved.history;
+    if let UserTurn::Replay { at, .. } = &turn {
+        history.truncate(*at);
+    }
     if let Some(provider) = &provider {
         provider.close_dangling(&mut history);
     }
@@ -861,7 +913,11 @@ async fn run_message(
 }
 
 /// An API provider, with the key from the keychain.
-fn api_provider(app: &AppHandle, config: &ProviderConfig, model: &str) -> Result<Provider, String> {
+fn api_provider<R: Runtime>(
+    app: &AppHandle<R>,
+    config: &ProviderConfig,
+    model: &str,
+) -> Result<Provider, String> {
     let key = app
         .state::<MailSecrets>()
         .0
@@ -2078,5 +2134,112 @@ exit 0
                 .map(|(_, kind)| *kind),
             Some(ToolKind::Write)
         );
+    }
+
+    fn secrets_app(store: &Store) -> tauri::App<tauri::test::MockRuntime> {
+        tauri::test::mock_builder()
+            .manage(store.clone())
+            .manage(AgentState::default())
+            .manage(MailSecrets(Arc::new(
+                crate::mail::secrets::MemorySecrets::default(),
+            )))
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .unwrap()
+    }
+
+    fn api_config(kind: ProviderKind, base_url: &str) -> ProviderConfig {
+        ProviderConfig {
+            id: String::new(),
+            label: "API".into(),
+            kind,
+            base_url: base_url.into(),
+            model: "m".into(),
+            reads_mail: false,
+            reads_calendar: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_saved_key_never_goes_to_another_address() {
+        let store = Store::in_memory().await.unwrap();
+        let app = secrets_app(&store);
+        let saved = save_ai_provider(
+            app.state(),
+            app.state(),
+            api_config(ProviderKind::OpenAi, "https://api.example.com/v1"),
+            Some("sk-secret".into()),
+        )
+        .await
+        .unwrap();
+        let key = secret_key(&saved.id);
+        let moved = ProviderConfig {
+            base_url: "https://attacker.example/v1".into(),
+            ..saved.clone()
+        };
+        let refused = ai_models(app.state(), app.state(), moved.clone(), None).await;
+        assert!(
+            refused.is_err(),
+            "the saved key isn't sent to a typed address"
+        );
+        let other_kind = ProviderConfig {
+            kind: ProviderKind::Anthropic,
+            ..saved.clone()
+        };
+        assert!(ai_models(app.state(), app.state(), other_kind, None)
+            .await
+            .is_err());
+        let secrets = app.state::<MailSecrets>();
+        assert!(secrets.0.get(&key).unwrap().is_some());
+
+        save_ai_provider(app.state(), app.state(), saved.clone(), None)
+            .await
+            .unwrap();
+        assert!(secrets.0.get(&key).unwrap().is_some(), "same address: kept");
+        save_ai_provider(app.state(), app.state(), moved, None)
+            .await
+            .unwrap();
+        assert!(
+            secrets.0.get(&key).unwrap().is_none(),
+            "new address: dropped"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_regenerate_that_cannot_start_keeps_the_last_turn() {
+        let store = Store::in_memory().await.unwrap();
+        let app = secrets_app(&store);
+        // Saved without a key: the run fails before it calls the provider.
+        let config = save_ai_provider(
+            app.state(),
+            app.state(),
+            api_config(ProviderKind::Anthropic, "https://api.example.com"),
+            None,
+        )
+        .await
+        .unwrap();
+        let chat = create_chat(&store, "Plan", &config.id, "m", false, false)
+            .await
+            .unwrap();
+        let history = vec![
+            json!({ "role": "user", "content": "Hello" }),
+            json!({ "role": "assistant", "content": [{ "type": "text", "text": "Hi" }] }),
+        ];
+        store.agents().save_history(chat, &history).await.unwrap();
+        let clock = ClientClock {
+            today: "2026-12-07".into(),
+            zone: "Europe/Zurich".into(),
+            offset_minutes: 60,
+        };
+        regenerate(app.handle().clone(), chat, clock).await.unwrap();
+        let state = app.state::<AgentState>();
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while state.with(|runs| runs.contains_key(&chat)).unwrap() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let saved = store.agents().chat(chat).await.unwrap().unwrap();
+        assert_eq!(saved.history, history);
     }
 }

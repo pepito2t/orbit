@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Going back to an older Orbit keeps working** (ADR 0040): a workspace opened by a newer build that only added to it opens as it is, instead of refusing with "migration … was previously applied but is missing". When an older version really cannot read it, it says to update Orbit.
+- **The keychain is read once per launch.** Orbit kept asking macOS for the same password, every few minutes and once per sync starting together; each item is now read once and remembered until you quit. Releases can also be signed with a stable certificate, so "Always Allow" survives updates (docs/RELEASING.md).
+- **Sync:** a vault note that cannot be written (drive unplugged, no permission) no longer stops everything else from arriving: it is skipped and fetched again later, and an unplugged vault's folder is never recreated empty.
+- **Sync:** an edit made right after a push no longer reverts what another device changed meanwhile.
+- **Sync:** a record deleted here before it was sent stays deleted when an edit from another device arrives first.
+- **Server:** `orbit-server` refuses to start without `ORBIT_ALLOWED_GITHUB_IDS`; set it to `*` to let any GitHub account sign up.
+- **Server:** sign-in requests are capped at 8 KiB, a sign-in must be renewed through GitHub after 60 days however often it is refreshed, and expired refresh tokens are deleted.
+- **Forge fixes**: an item seen by two accounts on the same host (say personal and work on github.com) is now acted on as the account whose inbox holds it, not the one that synced last. GitHub CI no longer shows green while a check past the first 30 or a legacy commit status is red. Pull requests of a GitLab served under a sub-path (`https://corp/gitlab`) are found again. Discarding with a path like `.` is refused.
+- **Approval cards of a coding session show the whole input**, not its first 4,000 characters: what you approve is exactly what runs.
+- **An approval Claude Code stopped waiting for (after 15 minutes) leaves**: the card and the "waiting" badge go, and the declined request is recorded in the session.
+- **Regenerate no longer loses the last answer when it cannot start** (missing API key, removed provider, a reply already running).
+- **A saved API key is only sent to the address it was saved for**: listing models for a new address asks for its key, and saving a provider with a new address and no key forgets the old key.
+- **A conversation too long for the provider says so** ("branch from an earlier answer or continue in a new chat") instead of a raw provider error.
+- **Closing a mail you are writing asks first**: Escape, a click outside or the close button no longer drop the text silently once you have typed or attached something.
+- **A draft edited on another device is refreshed** in Orbit, so sending it sends the latest version and removes that version from Drafts.
+- **Sent mail always reaches the Sent folder**: if the copy cannot be filed right after sending (network drop), the next sync files it; a copy the server refuses is reported in the account's sync status.
+- **Mail dated in the future** (a sender with a wrong clock) is dated on arrival instead of staying at the top of the list.
+- **Faster mail sync on large mailboxes** without QRESYNC (Gmail, Exchange): unchanged messages no longer cost database work at every pass.
+- A vault whose folder suddenly looks empty (another git branch, iCloud files not downloaded, a sync reset) no longer loses its notes, tags and backlinks: nothing is deleted until the files are back.
+- A note edited in another app while Orbit was closed keeps that edit when Orbit renames its file after a title change.
+- `[[Folder/Name]]`, `[[Name.md]]` and `[[Name\|alias]]` inside a table now link to their note.
+- Vault folders on Linux are no longer rescanned over and over after each rescan.
+- A calendar event set at a time skipped by the spring DST change (02:30) now shows at 03:30 instead of two hours late.
+- Very long titles made of emoji or accented letters no longer fail to save as note files.
+
 - **The agent lives only in its panel** (ADR 0039): the Agents rail entry and page are gone. Click the panel's title to see every conversation grouped by date, open one, start a new one, or right-click to rename it. In Code mode the same list shows your coding sessions. Chats and sessions opened from search, links, Home or a notification open in the panel. The "agent waiting" dot moved to the title bar's Agent button.
 - **Telegram**, for your personal account (ADR 0038). Sign in from Settings › Apps › Telegram with your phone number, the code Telegram sends you, and your password if the account has two-step verification. Telegram then joins the rail: your chats with their last message and unread count, a chat's recent messages (photos, stickers and files show as a word, never downloaded), replies, and chats marked read when you open them. New messages arrive live, notify (Settings › Notifications › Telegram, chats muted in Telegram stay quiet) and open their chat when clicked; the rail badge counts unread messages. The sign-in is kept in the system keychain; messages are not stored (only a notification's text, locally) and stay out of search, sync and the agent. A chat read on your phone clears here too. Sign out from the same place.
 - **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.

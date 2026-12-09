@@ -408,3 +408,61 @@ async fn contributors_leave_out_bots_and_ai_assistants() {
     assert_eq!(logins, ["thomas", "camille"]);
     assert_eq!(people[0].profile_url, "https://github.com/thomas");
 }
+
+async fn ci_of_github(runs: Value, status: Value) -> Option<CiState> {
+    let search = || async {
+        Json(json!({ "items": [issue("orbit/app", 12, "Sync", true, "2026-12-07T10:00:00Z")] }))
+    };
+    let pull = || async { Json(json!({ "head": { "sha": "abc" } })) };
+    let check_runs = move |Query(query): Query<HashMap<String, String>>| {
+        let runs = runs.clone();
+        async move {
+            let per_page: usize = query.get("per_page").map_or(30, |v| v.parse().unwrap());
+            let all = runs.as_array().unwrap();
+            Json(json!({ "check_runs": &all[..all.len().min(per_page)] }))
+        }
+    };
+    let legacy = move || {
+        let status = status.clone();
+        async move { Json(status) }
+    };
+    let github = serve(
+        Router::new()
+            .route("/search/issues", get(search))
+            .route("/repos/{owner}/{name}/pulls/{number}", get(pull))
+            .route(
+                "/repos/{owner}/{name}/commits/{sha}/check-runs",
+                get(check_runs),
+            )
+            .route("/repos/{owner}/{name}/commits/{sha}/status", get(legacy)),
+    )
+    .await;
+    GitHub::new(&github, "github_pat_fine")
+        .unwrap()
+        .inbox("thomas")
+        .await
+        .unwrap()
+        .items[0]
+        .ci
+}
+
+#[tokio::test]
+async fn github_ci_sees_a_failing_check_past_the_first_thirty_and_a_failing_status() {
+    let ok = json!({ "status": "completed", "conclusion": "success" });
+    let red = json!({ "status": "completed", "conclusion": "failure" });
+    let mut many = vec![ok.clone(); 30];
+    many.push(red);
+    let quiet = json!({ "state": "pending", "total_count": 0 });
+    assert_eq!(
+        ci_of_github(Value::Array(many), quiet.clone()).await,
+        Some(CiState::Failure)
+    );
+
+    let green = Value::Array(vec![ok; 3]);
+    let legacy_red = json!({ "state": "failure", "total_count": 1 });
+    assert_eq!(
+        ci_of_github(green.clone(), legacy_red).await,
+        Some(CiState::Failure)
+    );
+    assert_eq!(ci_of_github(green, quiet).await, Some(CiState::Success));
+}

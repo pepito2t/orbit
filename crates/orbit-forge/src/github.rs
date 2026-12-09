@@ -378,14 +378,18 @@ impl GitHub {
         Ok(Inbox { items, complete })
     }
 
-    /// Check runs first; old-style commit statuses when there are none.
+    /// Check runs and old-style commit statuses together: a red or pending one of either wins.
     async fn ci(&self, repo: &str, number: i64) -> Result<Option<CiState>, ForgeError> {
         let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
         let sha = pull.head.sha;
         let runs: RunsAnswer = self
-            .json(&format!("/repos/{repo}/commits/{sha}/check-runs"))
+            .json(&format!(
+                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
+            ))
             .await?;
-        if !runs.check_runs.is_empty() {
+        let from_runs = if runs.check_runs.is_empty() {
+            None
+        } else {
             let failed = runs.check_runs.iter().any(|run| {
                 matches!(
                     run.conclusion.as_deref(),
@@ -393,22 +397,38 @@ impl GitHub {
                 )
             });
             let running = runs.check_runs.iter().any(|run| run.status != "completed");
-            return Ok(Some(if failed {
+            Some(if failed {
                 CiState::Failure
             } else if running {
                 CiState::Pending
             } else {
                 CiState::Success
-            }));
+            })
+        };
+        if from_runs == Some(CiState::Failure) {
+            return Ok(from_runs);
         }
-        let status: StatusAnswer = self
+        let status: StatusAnswer = match self
             .json(&format!("/repos/{repo}/commits/{sha}/status"))
-            .await?;
-        Ok(match (status.total_count, status.state.as_str()) {
+            .await
+        {
+            Ok(status) => status,
+            Err(error) if from_runs.is_some() => {
+                tracing::warn!(%error, "commit status unreadable, CI from check runs only");
+                return Ok(from_runs);
+            }
+            Err(error) => return Err(error),
+        };
+        let from_status = match (status.total_count, status.state.as_str()) {
             (0, _) => None,
             (_, "success") => Some(CiState::Success),
             (_, "failure" | "error") => Some(CiState::Failure),
             _ => Some(CiState::Pending),
+        };
+        Ok(match (from_runs, from_status) {
+            (_, Some(CiState::Failure)) => Some(CiState::Failure),
+            (Some(CiState::Pending), _) | (_, Some(CiState::Pending)) => Some(CiState::Pending),
+            (runs, status) => runs.or(status),
         })
     }
 

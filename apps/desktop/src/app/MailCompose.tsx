@@ -30,6 +30,7 @@ export function MailCompose(): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [sending, setSending] = createSignal(false);
   const [attachments, setAttachments] = createSignal<HandedFile[]>([]);
+  const [askingDiscard, setAskingDiscard] = createSignal(false);
 
   const attach = async (pending: Promise<HandedFile[]>) => {
     try {
@@ -59,7 +60,27 @@ export function MailCompose(): JSX.Element {
     if (!accountId() && first) setAccountId(first.id);
   });
 
-  const close = () => setComposing(null);
+  const close = () => {
+    setAskingDiscard(false);
+    setComposing(null);
+  };
+
+  const edited = () => {
+    const init = composing();
+    if (!init) return false;
+    return (
+      to() !== init.to ||
+      cc() !== init.cc ||
+      subject() !== init.subject ||
+      text() !== (init.text ?? "") ||
+      attachments().length > 0
+    );
+  };
+
+  const requestClose = () => {
+    if (edited()) setAskingDiscard(true);
+    else close();
+  };
 
   const submit = async () => {
     const init = composing();
@@ -96,7 +117,7 @@ export function MailCompose(): JSX.Element {
   return (
     <Dialog
       open={composing() !== null}
-      onOpenChange={(open) => !open && close()}
+      onOpenChange={(open) => !open && requestClose()}
       title={composing()?.replyTo ? t("Reply") : t("New message")}
       class="max-w-2xl p-4"
     >
@@ -234,6 +255,33 @@ export function MailCompose(): JSX.Element {
           </button>
         </div>
       </form>
+      <Dialog
+        nested
+        open={askingDiscard()}
+        onOpenChange={(open) => !open && setAskingDiscard(false)}
+        title={t("Discard this message?")}
+      >
+        <div class="flex flex-col gap-3">
+          <p class="text-muted">{t("What you wrote will be lost.")}</p>
+          <div class="flex justify-end gap-2">
+            <button
+              type="button"
+              autofocus
+              onClick={() => setAskingDiscard(false)}
+              class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+            >
+              {t("Keep editing")}
+            </button>
+            <button
+              type="button"
+              onClick={close}
+              class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
+            >
+              {t("Discard message")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
     </Dialog>
   );
 }

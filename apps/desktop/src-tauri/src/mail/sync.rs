@@ -5,11 +5,11 @@ use std::collections::HashSet;
 
 use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
-    batches, classify, connect, features, fetch_batch, find_by_message_id, find_folders,
-    gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject, parse_message,
-    set_flag, thread_key, transfer, uid_validity, Category, Credential, Features, FetchedMessage,
-    FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage, Removed, Security,
-    ServerConfig,
+    append_message, batches, classify, connect, features, fetch_batch, find_by_message_id,
+    find_folders, gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject,
+    parse_message, set_flag, thread_key, transfer, uid_validity, Category, Credential, Features,
+    FetchedMessage, FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage,
+    Removed, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
@@ -105,6 +105,9 @@ pub async fn sync_inbox(
     let features = features(&mut session).await?;
     let folders = discover(store, &mut session, account, &features).await?;
     let warning = send_pending(store, &mut session, account.id, &folders, &features).await?;
+    let warning = file_sent_copies(store, &mut session, account.id)
+        .await?
+        .or(warning);
     let mut fresh = Vec::new();
     if let Some(inbox) = folders
         .iter()
@@ -294,6 +297,30 @@ async fn send_pending(
     Ok(warning)
 }
 
+/// Appends to the Sent folder the copies of mail sent since the last pass. A network error
+/// stops the pass so they are tried again; a refused copy is dropped with a warning.
+async fn file_sent_copies(
+    store: &Store,
+    session: &mut ImapSession,
+    account: Uuid,
+) -> Result<Option<String>, SyncError> {
+    let mut warning = None;
+    let mut after = 0;
+    while let Some(copy) = store.mail().next_sent_copy(account, after).await? {
+        after = copy.id;
+        match append_message(session, &copy.folder, &copy.raw).await {
+            Ok(()) => {}
+            Err(error) if error.is_refused() => {
+                tracing::warn!(%error, "sent mail copy refused by the Sent folder");
+                warning = Some("A sent message could not be copied to the Sent folder.".into());
+            }
+            Err(error) => return Err(error.into()),
+        }
+        store.mail().forget_sent_copy(copy.id).await?;
+    }
+    Ok(warning)
+}
+
 /// Applies one action on the server.
 async fn apply(
     session: &mut ImapSession,
@@ -397,7 +424,13 @@ async fn sync_folder(
     let mut fresh = Vec::new();
     if !new.is_empty() {
         // Mail already stored from another folder is recorded here, not downloaded again.
-        let uids: Vec<u32> = new.iter().map(|message| message.uid).collect();
+        // Drafts are always downloaded: an edit made elsewhere keeps the Message-ID.
+        let is_drafts = role == Some(ROLE_DRAFTS);
+        let uids: Vec<u32> = new
+            .iter()
+            .filter(|message| !is_drafts && !is_gmail_draft(message))
+            .map(|message| message.uid)
+            .collect();
         let ids = message_ids(session, name, &uids).await?;
         let attached = store.mail().attach_uids(account.id, name, &ids).await?;
         if is_inbox && features.gmail {
@@ -506,6 +539,13 @@ async fn sync_folder(
     };
     store.mail().save_cursor(account.id, name, &saved).await?;
     Ok(fresh)
+}
+
+fn is_gmail_draft(message: &RemoteMessage) -> bool {
+    message
+        .labels
+        .as_ref()
+        .is_some_and(|labels| labels.iter().any(|label| label == "\\Draft"))
 }
 
 /// Gmail mail that All Mail listed before INBOX did: once in the inbox, Gmail's category
@@ -622,10 +662,12 @@ async fn store_message(
         .as_str()
         .to_owned(),
     };
+    // A wrong clock on the sender's side must not pin the conversation on top for good.
+    let now = OffsetDateTime::now_utc();
     let sent_at = parsed
         .date
         .and_then(|seconds| OffsetDateTime::from_unix_timestamp(seconds).ok())
-        .unwrap_or_else(OffsetDateTime::now_utc);
+        .map_or(now, |date| date.min(now));
     let incoming = IncomingMail {
         folder: Some(folder.to_owned()),
         uid: Some(fetched.uid),
@@ -1430,5 +1472,153 @@ mod fake_server_tests {
             titles(&store, Mailbox::Inbox, None).await,
             ["Invoice", "Offer"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_draft_edited_elsewhere_replaces_the_stored_one() {
+        let server = dovecot().await;
+        let first = server.deliver(
+            "Drafts",
+            &mail("d@x", ME, "Plan"),
+            &["\\Seen", "\\Draft"],
+            &[],
+        );
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+
+        server.expunge("Drafts", first);
+        server.deliver(
+            "Drafts",
+            &mail("d@x", ME, "Plan v2"),
+            &["\\Seen", "\\Draft"],
+            &[],
+        );
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Drafts, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].subject, "Plan v2");
+        assert!(messages[0].body.contains("Plan v2"));
+
+        // Sending it trashes the version the server holds now, not the old UID.
+        store
+            .mail()
+            .move_message(
+                messages[0].id,
+                Place::Role(ROLE_DRAFTS),
+                Place::Role(ROLE_TRASH),
+            )
+            .await
+            .unwrap();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(server.find("Drafts", "d@x").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_star_after_a_uidvalidity_change_reaches_the_right_message() {
+        let server = dovecot().await;
+        server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        server.deliver("INBOX", &mail("b@x", "ana@x.ch", "Plan"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let budget = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|thread| thread.subject == "Budget")
+            .unwrap()
+            .id;
+
+        server.renumber("INBOX");
+        store.mail().set_thread_starred(budget, true).await.unwrap();
+        server.clear_commands();
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(downloads(&server), 0, "found again by Message-ID");
+        let flagged = |id: &str| {
+            let uid = server.find("INBOX", id)[0];
+            server.flags("INBOX", uid).contains(&"\\Flagged".to_owned())
+        };
+        assert!(flagged("<a@x>"));
+        assert!(!flagged("<b@x>"));
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let threads = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap();
+        assert_eq!(threads.len(), 2, "no duplicate");
+        let kept = threads.iter().find(|thread| thread.id == budget).unwrap();
+        assert_eq!(kept.subject, "Budget");
+        let messages = store.mail().thread_messages(budget).await.unwrap();
+        assert_eq!(messages.len(), 1);
+        assert!(messages[0].flagged, "the star survives the next reconcile");
+        let plan = threads.iter().find(|thread| thread.id != budget).unwrap();
+        let plan_messages = store.mail().thread_messages(plan.id).await.unwrap();
+        assert!(!plan_messages[0].flagged);
+    }
+
+    #[tokio::test]
+    async fn mail_dated_in_the_future_is_dated_on_arrival() {
+        let server = dovecot().await;
+        let raw = String::from_utf8(mail("f@x", "camille@x.ch", "Later"))
+            .unwrap()
+            .replace("1 Dec 2026", "1 Dec 2099");
+        server.deliver("INBOX", raw.as_bytes(), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        let messages = store.mail().thread_messages(thread).await.unwrap();
+        assert!(messages[0].sent_at <= OffsetDateTime::now_utc());
+    }
+
+    #[tokio::test]
+    async fn a_sent_copy_is_filed_by_the_next_pass_and_a_refused_one_is_reported() {
+        let server = dovecot().await;
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        store
+            .mail()
+            .queue_sent_copy(account.id, "Sent", &mail("s@x", ME, "Sent from Orbit"))
+            .await
+            .unwrap();
+        store
+            .mail()
+            .queue_sent_copy(account.id, "Gone", &mail("g@x", ME, "Nowhere"))
+            .await
+            .unwrap();
+
+        let outcome = sync_account(&store, &account, &secret()).await.unwrap();
+        let filed = server.find("Sent", "s@x");
+        assert_eq!(filed.len(), 1);
+        assert!(server
+            .flags("Sent", filed[0])
+            .contains(&"\\Seen".to_owned()));
+        assert!(outcome.warning.is_some(), "the refused copy is reported");
+        assert!(store
+            .mail()
+            .next_sent_copy(account.id, 0)
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            titles(&store, Mailbox::Sent, None).await,
+            ["Sent from Orbit"]
+        );
+
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert_eq!(server.find("Sent", "s@x").len(), 1, "filed once");
     }
 }

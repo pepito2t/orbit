@@ -38,14 +38,20 @@ interface OrbitMentionOptions {
 const WIKILINK = /^\[\[([^\]\n]+?)\]\]/;
 const BLOCK_LINK = /^\[((?:\\.|[^\]\\\n])*)\]\(orbit:\/\/block\/([0-9a-f-]{36})\)/;
 
-/** `[[Name#Heading|Alias]]` → the file name part, used to resolve the target. */
-export function wikiName(raw: string): string {
+function wikiTarget(raw: string): string {
   return (raw.split(/[|#]/)[0] ?? "").trim();
+}
+
+/** `[[Name#Heading|Alias]]` → the file name part, used to resolve the target. A trailing `\`
+ * (the alias escape inside a table) and `.md` are dropped, as the Rust side does. */
+export function wikiName(raw: string): string {
+  const name = wikiTarget(raw).replace(/\\+$/, "").trim();
+  return name.endsWith(".md") ? name.slice(0, -3) : name;
 }
 
 function wikiLabel(raw: string): string {
   const alias = raw.split("|")[1];
-  return (alias ?? wikiName(raw)).trim();
+  return (alias ?? wikiTarget(raw)).trim();
 }
 
 const escapeLabel = (label: string) => label.replace(/([\\\]])/g, "\\$1");

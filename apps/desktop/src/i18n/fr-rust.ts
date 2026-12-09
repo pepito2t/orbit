@@ -18,6 +18,10 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "An https address is required (or a server on this computer).":
     "Adresse https requise (ou un serveur sur cet ordinateur).",
   "Key refused by the provider.": "Clé refusée par le fournisseur.",
+  "Type the API key again: the saved one belongs to another address.":
+    "Retape la clé API : celle enregistrée appartient à une autre adresse.",
+  "This conversation is too long: branch from an earlier answer or continue in a new chat.":
+    "Cette conversation est trop longue : pars d'une réponse antérieure ou continue dans une nouvelle conversation.",
   "Provider removed": "Fournisseur supprimé",
   "Choose a provider in Settings.": "Choisis un fournisseur dans les Réglages.",
   "Write a message first.": "Écris d'abord un message.",

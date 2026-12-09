@@ -6,7 +6,9 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 
 use crate::sse::SseReader;
-use crate::{checked_base, http, send, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn};
+use crate::{
+    checked_base, http, http_error, send, AiError, Stop, ToolCall, ToolOutcome, ToolSpec, Turn,
+};
 
 pub(crate) const VERSION: &str = "2026-10-21";
 const MAX_TOKENS: u32 = 16_000;
@@ -68,14 +70,7 @@ impl Anthropic {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(match status.as_u16() {
-                401 | 403 => AiError::Unauthorized,
-                429 | 529 => AiError::RateLimited,
-                _ => AiError::Api(format!(
-                    "{status}: {}",
-                    body.chars().take(300).collect::<String>()
-                )),
-            });
+            return Err(http_error(status, &body));
         }
 
         let mut blocks: Vec<Value> = Vec::new();
