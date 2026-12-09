@@ -299,11 +299,38 @@ async fn a_doc_edited_on_both_devices_keeps_both_edits() {
         .await
         .unwrap();
     assert!(b.sync().changes(500).await.unwrap().is_empty());
-    let ready = b.docs().docs_without_file().await.unwrap();
-    assert_eq!(
-        ready,
-        vec![(doc.id, "Plan".into(), "Le Plan de lancement".into())]
-    );
+    assert_eq!(b.docs().docs_without_file().await.unwrap(), vec![doc.id]);
+}
+
+#[tokio::test]
+async fn an_unreadable_doc_from_the_server_never_replaces_a_doc_nor_stops_sync() {
+    let (a, b, mut server) = devices().await;
+    let kept = new_block(&a, BlockKind::Doc, "Kept").await;
+    let edited = new_block(&a, BlockKind::Doc, "Edited").await;
+    write_doc(&a, kept.id, fixture("base.loro"), "Plan").await;
+    write_doc(&a, edited.id, fixture("base.loro"), "Plan").await;
+    sync(&a, &mut server).await;
+    sync(&b, &mut server).await;
+
+    // A buggy client pushes bytes that are not a Loro snapshot, for both docs.
+    for id in [kept.id, edited.id] {
+        write_doc(&b, id, b"not a snapshot".to_vec(), "Broken").await;
+    }
+    let later = new_block(&b, BlockKind::Task, "Later").await;
+    sync(&b, &mut server).await;
+    // `edited` has an unsent change here, `kept` has none.
+    write_doc(&a, edited.id, fixture("doc-a.loro"), "Plan de lancement").await;
+    sync(&a, &mut server).await;
+
+    for (id, text) in [(kept.id, "Plan"), (edited.id, "Plan de lancement")] {
+        let content = a.docs().get(id).await.unwrap().unwrap();
+        assert_eq!(text_of(&content.snapshot.unwrap()), text);
+    }
+    assert!(a.blocks().get(later.id).await.unwrap().is_some());
+    // This device's readable version went over the broken one.
+    sync(&b, &mut server).await;
+    let on_b = b.docs().get(edited.id).await.unwrap().unwrap();
+    assert_eq!(text_of(&on_b.snapshot.unwrap()), "Plan de lancement");
 }
 
 #[tokio::test]

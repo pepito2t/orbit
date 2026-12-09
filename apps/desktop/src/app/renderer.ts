@@ -46,10 +46,9 @@ export async function renderPendingDocs(): Promise<void> {
           );
           saved = true;
         } catch (error) {
-          // A conflict means it was saved meanwhile: the next run takes the new version.
-          if ((error as { kind?: string }).kind !== "Conflict") {
-            console.error("cannot save rendered doc", item.id, error);
-          }
+          // A conflict means it was saved meanwhile: another run takes the new version.
+          if ((error as { kind?: string }).kind === "Conflict") again = true;
+          else console.error("cannot save rendered doc", item.id, error);
         }
       }
       if (saved) notifyDataChanged();

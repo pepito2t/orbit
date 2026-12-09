@@ -73,7 +73,15 @@ fn scan(root: &Path, on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
                     .map(|part| part.as_os_str().to_string_lossy())
                     .collect::<Vec<_>>()
                     .join("/");
-                let Some(modified_ms) = or_skip(modified_ms(&path), &path, on_error)? else {
+                let modified = modified_ms(&path);
+                // Deleted since the folder was listed: gone, as if never listed.
+                if modified
+                    .as_ref()
+                    .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+                {
+                    continue;
+                }
+                let Some(modified_ms) = or_skip(modified, &path, on_error)? else {
                     continue;
                 };
                 found.push(ScannedFile {
