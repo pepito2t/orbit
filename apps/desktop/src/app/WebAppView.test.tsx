@@ -14,7 +14,8 @@ it("hides the web app while an error toast is up, so the error can be read", asy
   const calls: string[] = [];
   mockIPC((command) => {
     calls.push(command);
-    if (command === "web_apps") return [{ id: "a", name: "Slack", url: "https://app.slack.com/", icon: null }];
+    if (command === "web_apps")
+      return [{ id: "a", name: "Slack", url: "https://app.slack.com/", icon: null }];
     return null;
   });
   await loadWebApps();
