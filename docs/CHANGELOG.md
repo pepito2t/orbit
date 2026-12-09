@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Approval cards of a coding session show the whole input**, not its first 4,000 characters: what you approve is exactly what runs.
+- **An approval Claude Code stopped waiting for (after 15 minutes) leaves**: the card and the "waiting" badge go, and the declined request is recorded in the session.
+- **Regenerate no longer loses the last answer when it cannot start** (missing API key, removed provider, a reply already running).
+- **A saved API key is only sent to the address it was saved for**: listing models for a new address asks for its key, and saving a provider with a new address and no key forgets the old key.
+- **A conversation too long for the provider says so** ("branch from an earlier answer or continue in a new chat") instead of a raw provider error.
 - **The agent lives only in its panel** (ADR 0039): the Agents rail entry and page are gone. Click the panel's title to see every conversation grouped by date, open one, start a new one, or right-click to rename it. In Code mode the same list shows your coding sessions. Chats and sessions opened from search, links, Home or a notification open in the panel. The "agent waiting" dot moved to the title bar's Agent button.
 - **Telegram**, for your personal account (ADR 0038). Sign in from Settings › Apps › Telegram with your phone number, the code Telegram sends you, and your password if the account has two-step verification. Telegram then joins the rail: your chats with their last message and unread count, a chat's recent messages (photos, stickers and files show as a word, never downloaded), replies, and chats marked read when you open them. New messages arrive live, notify (Settings › Notifications › Telegram, chats muted in Telegram stay quiet) and open their chat when clicked; the rail badge counts unread messages. The sign-in is kept in the system keychain; messages are not stored (only a notification's text, locally) and stay out of search, sync and the agent. A chat read on your phone clears here too. Sign out from the same place.
 - **Removed the vim-style command line** (`:` with `:e`, `:vs`, `:task`, `:set`…). Splits are still in the palette and on their shortcuts.
