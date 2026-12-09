@@ -227,7 +227,7 @@ export function App(): JSX.Element {
                   setPanelOpen(false);
                   ipc
                     .openAgentWindow()
-                    .catch((error: unknown) => showError(error, "Couldn't detach the agent."));
+                    .catch((error: unknown) => showError(error, t("Couldn't detach the agent.")));
                 }}
               />
             </div>
