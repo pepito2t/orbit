@@ -148,11 +148,32 @@ pub fn write_new_note(folder: &Path, title: &str, id: Uuid, body: &str) -> io::R
     ))
 }
 
-/// A free file name for `title` in `folder`, other than `current`.
+/// A free file name for `title` in `folder`: `current` itself, or a name no other file has.
 pub fn free_note_name(folder: &Path, title: &str, current: &str) -> io::Result<String> {
+    let current_path = folder.join(current);
     candidates(title)
-        .find(|name| name == current || !folder.join(name).exists())
+        .find(|name| {
+            let path = folder.join(name);
+            name == current || !path.exists() || same_file(&path, &current_path)
+        })
         .ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "no free file name"))
+}
+
+/// Whether two paths are one file: `Plan.md` and `plan.md` on a case-insensitive disk (APFS).
+/// A name compare would not do: on a case-sensitive disk they are two files.
+#[cfg(unix)]
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::metadata(a), fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+        _ => false,
+    }
+}
+
+// shortcut: no inode on Windows, so a case-only rename there gets `Plan 2.md`; use the file index if Windows matters.
+#[cfg(not(unix))]
+fn same_file(_: &Path, _: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -220,6 +241,21 @@ mod tests {
         assert_eq!(
             free_note_name(&dir, "Idea", "Plan 3.md").unwrap(),
             "Idea.md"
+        );
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_case_only_rename_keeps_the_name() {
+        let dir = std::env::temp_dir().join(format!("orbit-notes-{}", Uuid::now_v7()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("plan.md"), "").unwrap();
+        // One file on a case-insensitive disk, none yet on a case-sensitive one: `Plan.md` both ways.
+        assert_eq!(free_note_name(&dir, "Plan", "plan.md").unwrap(), "Plan.md");
+        fs::write(dir.join("Idea.md"), "").unwrap();
+        assert_eq!(
+            free_note_name(&dir, "Idea", "plan.md").unwrap(),
+            "Idea 2.md"
         );
         fs::remove_dir_all(dir).ok();
     }
