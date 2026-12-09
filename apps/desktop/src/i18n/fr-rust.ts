@@ -23,6 +23,7 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Write a message first.": "Écris d'abord un message.",
   "The agent is still replying: wait or stop it.": "L'agent répond encore : attends ou arrête-le.",
   "Stopped: too many steps for a single message.": "Arrêté : trop d'étapes pour un seul message.",
+  "The coding agent reached its turn limit.": "L'agent de code a atteint sa limite de tours.",
   "Internal error: see the logs.": "Erreur interne : voir les journaux.",
   "Conversation not found.": "Conversation introuvable.",
   "This conversation's provider was removed.":
