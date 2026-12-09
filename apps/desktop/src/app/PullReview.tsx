@@ -27,6 +27,7 @@ import { Dialog } from "../ui/Dialog";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { KeyHints, KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
@@ -72,7 +73,10 @@ type Composer =
   | { kind: "reply"; thread: ReviewThreadView };
 
 /** A pull request's files, diffs and threads; comments are drafted, then sent as one review. */
+const FILES_WIDTH = { initial: 288, min: 200, max: 480 };
+
 export function PullReview(props: { id: string; onLeave: () => void }): JSX.Element {
+  const [width, setWidth] = createColumnWidth("pull-files", FILES_WIDTH);
   let root: HTMLDivElement | undefined;
   const [item] = createResource(
     () => props.id,
@@ -314,7 +318,11 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the file list and the diff inside
     <div ref={root} class="group/hints relative flex h-full min-h-0" onKeyDown={onKeyDown}>
       <Show when={filesOpen()}>
-        <section class="flex w-72 min-w-0 shrink-0 flex-col border-r border-border">
+        <section
+          style={{ width: `${width()}px` }}
+          class="relative flex min-w-0 shrink-0 flex-col border-r border-border"
+        >
+          <ResizeHandle width={width()} onChange={setWidth} {...FILES_WIDTH} />
           <div class="flex h-9 items-center gap-1.5 border-b border-border px-2 text-xs text-muted">
             <button
               type="button"

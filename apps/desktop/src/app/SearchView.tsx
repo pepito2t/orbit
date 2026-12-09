@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { KeyPill } from "../ui/KeyHints";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
 import { back } from "./layout";
 import { openBlock, updateLayout } from "./state";
@@ -226,7 +227,10 @@ export function SearchView(props: SearchViewProps): JSX.Element {
   );
 }
 
+const PREVIEW_WIDTH = { initial: 480, min: 288, max: 800 };
+
 function SearchPreview(props: { result: SearchResult }): JSX.Element {
+  const [width, setWidth] = createColumnWidth("search-preview", PREVIEW_WIDTH);
   const [doc] = createResource(
     () => props.result.id,
     async (id) => {
@@ -235,26 +239,26 @@ function SearchPreview(props: { result: SearchResult }): JSX.Element {
     },
   );
   return (
-    <aside
-      aria-label={t("Preview")}
-      class="flex w-[45%] min-w-72 flex-col gap-3 overflow-y-auto border-l border-border p-6"
-    >
-      <div class="flex items-center gap-2 text-xs text-muted">
-        <BlockIcon kind={props.result.kind} size={14} />
-        {KIND_META[props.result.kind].label}
-      </div>
-      <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
-      <p class="text-sm whitespace-pre-wrap text-muted">
-        {(ready(doc) ?? "").slice(0, 4000) || t("No content.")}
-      </p>
-      <p class="mt-auto flex items-center gap-3 text-xs text-muted">
-        <span class="flex items-center gap-1.5">
-          <KeyPill keys={["enter"]} label={t("Open")} />
-        </span>
-        <span class="flex items-center gap-1.5">
-          <KeyPill keys={["h"]} label={t("Close")} />
-        </span>
-      </p>
-    </aside>
+    <div style={{ width: `${width()}px` }} class="relative flex min-w-72 border-l border-border">
+      <ResizeHandle side="right" width={width()} onChange={setWidth} {...PREVIEW_WIDTH} />
+      <aside aria-label={t("Preview")} class="flex w-full flex-col gap-3 overflow-y-auto p-6">
+        <div class="flex items-center gap-2 text-xs text-muted">
+          <BlockIcon kind={props.result.kind} size={14} />
+          {KIND_META[props.result.kind].label}
+        </div>
+        <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
+        <p class="text-sm whitespace-pre-wrap text-muted">
+          {(ready(doc) ?? "").slice(0, 4000) || t("No content.")}
+        </p>
+        <p class="mt-auto flex items-center gap-3 text-xs text-muted">
+          <span class="flex items-center gap-1.5">
+            <KeyPill keys={["enter"]} label={t("Open")} />
+          </span>
+          <span class="flex items-center gap-1.5">
+            <KeyPill keys={["h"]} label={t("Close")} />
+          </span>
+        </p>
+      </aside>
+    </div>
   );
 }
