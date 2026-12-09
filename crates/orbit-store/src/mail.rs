@@ -996,7 +996,33 @@ impl SqliteMail {
     }
 
     /// Turns mail on for an account that had only a calendar (or the reverse), with its servers.
+    /// On another IMAP server or login, the old server's folders and UIDs are forgotten (a UID
+    /// there may name another message here); messages and queued moves stay, found again by
+    /// Message-ID.
     pub async fn set_mail(&self, account: &MailAccount) -> Result<(), StoreError> {
+        let id = account.id.to_string();
+        let mut transaction = self.pool.begin().await?;
+        let previous: Option<(String, i64, String)> =
+            sqlx::query_as("SELECT imap_host, imap_port, username FROM mail_accounts WHERE id = ?")
+                .bind(&id)
+                .fetch_optional(&mut *transaction)
+                .await?;
+        let server = (
+            account.imap.host.clone(),
+            i64::from(account.imap.port),
+            account.username.clone(),
+        );
+        if previous.is_some_and(|previous| previous != server) {
+            for statement in [
+                "DELETE FROM mail_memberships WHERE account_id = ?",
+                "DELETE FROM mail_folders WHERE account_id = ?",
+            ] {
+                sqlx::query(statement)
+                    .bind(&id)
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+        }
         sqlx::query(
             "UPDATE mail_accounts SET has_mail = ?, username = ?, imap_host = ?, imap_port = ?,
                  imap_security = ?, smtp_host = ?, smtp_port = ?, smtp_security = ?, provider = ?,
@@ -1012,9 +1038,10 @@ impl SqliteMail {
         .bind(account.smtp.port)
         .bind(&account.smtp.security)
         .bind(&account.provider)
-        .bind(account.id.to_string())
-        .execute(&self.pool)
+        .bind(&id)
+        .execute(&mut *transaction)
         .await?;
+        transaction.commit().await?;
         Ok(())
     }
 

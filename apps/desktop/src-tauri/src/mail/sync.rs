@@ -1212,6 +1212,37 @@ mod fake_server_tests {
     }
 
     #[tokio::test]
+    async fn a_new_server_never_receives_actions_aimed_at_the_old_ones_uids() {
+        let old = FakeServer::start(&["MOVE"]).await;
+        let new = FakeServer::start(&["MOVE"]).await;
+        old.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
+        let stranger = new.deliver("INBOX", &mail("b@x", "leo@x.ch", "Not yours"), &[], &[]);
+        let (store, mut account) = account_on(&old).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 5)
+            .await
+            .unwrap()[0]
+            .id;
+        store.mail().set_thread_starred(thread, true).await.unwrap();
+
+        account.imap.port = new.port;
+        store.mail().set_mail(&account).await.unwrap();
+        assert_eq!(store.mail().pending(account.id).await.unwrap().len(), 1);
+        sync_account(&store, &account, &secret()).await.unwrap();
+        assert!(
+            new.commands().iter().all(|c| !c.contains("STORE")),
+            "same UIDVALIDITY and UID, another message: {:?}",
+            new.commands()
+        );
+        assert!(!new
+            .flags("INBOX", stranger)
+            .contains(&"\\Flagged".to_owned()));
+        assert!(store.mail().pending(account.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn a_server_without_an_archive_folder_gets_one() {
         let server = FakeServer::start(&["MOVE"]).await;
         server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);
