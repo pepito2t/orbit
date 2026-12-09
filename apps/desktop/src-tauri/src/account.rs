@@ -101,7 +101,11 @@ impl GitHubState {
             .map_err(|error| describe(forge, error))
     }
 
+    /// Also drops a code not yet polled, so a cancel sent before `wait_token` still counts.
     pub(crate) fn cancel(&self) {
+        if let Ok(mut pending) = self.pending.lock() {
+            pending.take();
+        }
         self.cancel.notify_waiters();
     }
 }
