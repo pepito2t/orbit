@@ -78,41 +78,23 @@ fn unavailable() -> ToolReply {
     }
 }
 
-/// The listening end, for one turn. Dropping it stops listening and removes its files.
-pub struct Server(Endpoint);
-
-impl Server {
-    /// Listens, and writes the MCP config the CLI loads (`--mcp-config`).
-    pub fn start(
-        orbit: &Path,
-        dir: &Path,
-        requests: mpsc::UnboundedSender<ToolRequest>,
-    ) -> Result<Server, CodeError> {
-        let helper = Helper {
-            orbit,
-            dir,
-            server: SERVER,
-            flag: FLAG,
-            token_var: TOKEN_VAR,
-        };
-        let endpoint = Endpoint::start(&helper, move |line, token| {
-            let requests = requests.clone();
-            async move { answer(&line, &token, &requests).await }
-        })?;
-        Ok(Server(endpoint))
-    }
-
-    pub fn config(&self) -> &Path {
-        &self.0.config
-    }
-
-    pub fn address(&self) -> &str {
-        &self.0.address
-    }
-
-    pub fn token(&self) -> &str {
-        &self.0.token
-    }
+/// Listens for one turn, and writes the MCP config the CLI loads (`--mcp-config`).
+pub fn start(
+    orbit: &Path,
+    dir: &Path,
+    requests: mpsc::UnboundedSender<ToolRequest>,
+) -> Result<Endpoint, CodeError> {
+    let helper = Helper {
+        orbit,
+        dir,
+        server: SERVER,
+        flag: FLAG,
+        token_var: TOKEN_VAR,
+    };
+    Endpoint::start(&helper, move |line, token| {
+        let requests = requests.clone();
+        async move { answer(&line, &token, &requests).await }
+    })
 }
 
 /// One question, checked then passed to the app. A wrong token gets nothing.

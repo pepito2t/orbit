@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot, Notify};
 
+pub use channel::Endpoint;
 pub use claude::{
     argv as claude_argv, assistant_argv, isolation_flags, run_assistant, user_line, ClaudeParser,
 };

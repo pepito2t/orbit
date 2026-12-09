@@ -83,13 +83,13 @@ pub(super) async fn run<R: Runtime>(
 ) -> Result<Outcome, String> {
     let prompt = prompt(history);
     let (requests, mut asked) = mpsc::unbounded_channel();
-    let relay = tools::Server::start(&cli.orbit, &cli.dir, requests).map_err(failed)?;
+    let relay = tools::start(&cli.orbit, &cli.dir, requests).map_err(failed)?;
     let names: Vec<String> = tools
         .specs()
         .iter()
         .map(|spec| tools::full_name(&spec.name))
         .collect();
-    let mut args = orbit_code::assistant_argv(relay.config(), &names, system, Some(model));
+    let mut args = orbit_code::assistant_argv(&relay.config, &names, system, Some(model));
     args.extend(orbit_code::isolation_flags(&cli.program, &cli.env).await);
     let launch = Launch {
         agent: Agent::Claude,

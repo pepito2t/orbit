@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, Notify};
 
-use crate::{approval, process, CodeError, Event, Item, Launch, Mode, Parsed};
+use crate::{approval, process, CodeError, Endpoint, Event, Item, Launch, Mode, Parsed};
 
 /// `--permission-mode` per Orbit mode. `default` is documented as accepted (newer versions
 /// call it `manual` in `--help` and take both).
@@ -226,7 +226,7 @@ pub(crate) async fn run(
     // Automatic asks nothing: no approval server to start.
     let approvals = match (&launch.approvals, launch.mode) {
         (Some(approvals), Mode::Ask | Mode::AcceptEdits) => {
-            Some(approval::Server::start(approvals, events.clone()).await?)
+            Some(approval::start(approvals, events.clone()).await?)
         }
         _ => None,
     };
@@ -234,7 +234,7 @@ pub(crate) async fn run(
         &session,
         resume,
         launch.mode,
-        approvals.as_ref().map(approval::Server::config),
+        approvals.as_ref().map(|endpoint| endpoint.config.as_path()),
     )?;
     drive(launch, &args, prompt, events, stop, approvals).await
 }
@@ -364,7 +364,7 @@ async fn drive(
     prompt: &str,
     events: mpsc::UnboundedSender<Event>,
     stop: Arc<Notify>,
-    approvals: Option<approval::Server>,
+    approvals: Option<Endpoint>,
 ) -> Result<(), CodeError> {
     let mut child = process::spawn(launch, args)?;
     let stderr = process::stderr_tail(
