@@ -1515,6 +1515,17 @@ impl SqliteMail {
             )
             .await?;
         }
+        if !mail.labels.is_empty() {
+            let folders = LabelFolders::load(&mut transaction, &account_text).await?;
+            set_labels(
+                &mut transaction,
+                &account_text,
+                &message_text,
+                &mail.labels,
+                &folders,
+            )
+            .await?;
+        }
 
         if !new_thread {
             // Writing in a thread makes it Signal; otherwise the newest inbox mail decides.
@@ -1595,9 +1606,12 @@ impl SqliteMail {
                 }
                 continue;
             };
-            let speaks = flag_source(&mut transaction, &message)
-                .await?
-                .is_some_and(|(source, _)| source == folder);
+            // Most listed messages are unchanged: skip the per-message queries for them.
+            let flags_differ = (state.seen, state.flagged) != (seen, flagged);
+            let speaks = flags_differ
+                && flag_source(&mut transaction, &message)
+                    .await?
+                    .is_some_and(|(source, _)| source == folder);
             let (new_seen, new_flagged) = if speaks {
                 (state.seen, state.flagged)
             } else {
@@ -1607,7 +1621,8 @@ impl SqliteMail {
                 Some(labels) => serde_json::to_string(labels)?,
                 None => labels_json.clone(),
             };
-            if new_seen != seen || new_flagged != flagged || new_labels != labels_json {
+            let labels_differ = new_labels != labels_json;
+            if new_seen != seen || new_flagged != flagged || labels_differ {
                 sqlx::query(
                     "UPDATE mail_messages SET seen = ?, flagged = ?, labels_json = ? WHERE id = ?",
                 )
@@ -1619,7 +1634,7 @@ impl SqliteMail {
                 .await?;
                 touched.insert(thread.clone());
             }
-            if let Some(names) = &state.labels {
+            if let Some(names) = state.labels.as_ref().filter(|_| labels_differ) {
                 if set_labels(&mut transaction, &account_text, &message, names, &labels).await? {
                     touched.insert(thread);
                 }
