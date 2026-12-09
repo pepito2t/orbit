@@ -80,6 +80,15 @@ import {
 /** macOS menu shortcuts, active while a web app has the keyboard, run app commands by id. */
 const MENU_COMMAND_EVENT = "menu-command";
 
+/** Holds a subscription until the component goes away; one that can't start is logged. */
+function keepListening(what: string, started: Promise<() => void>): void {
+  const stop = started.catch((error: unknown) => {
+    console.warn(`cannot listen to ${what}`, error);
+    return () => {};
+  });
+  onCleanup(() => void stop.then((unlisten) => unlisten()));
+}
+
 export function App(): JSX.Element {
   // User-chosen shortcuts apply everywhere: keymap, palette, help.
   const commands = createMemo(() => withOverrides(appCommands()));
@@ -107,30 +116,17 @@ export function App(): JSX.Element {
     // A vault note changed on disk: refresh lists, pills and open notes. Doc files edited
     // elsewhere and docs from other devices are rendered into the notes folder.
     void renderPendingDocs();
-    const unlisten = listen("workspace-changed", () => {
-      notifyDataChanged();
-      void renderPendingDocs();
-    }).catch((error: unknown) => {
-      console.warn("cannot listen to workspace changes", error);
-      return () => {};
-    });
-    const unlistenDrops = listenToDrops().catch((error: unknown) => {
-      console.warn("cannot listen to file drops", error);
-      return () => {};
-    });
-    const unlistenAgents = listenToAgents().catch((error: unknown) => {
-      console.warn("cannot listen to agents", error);
-      return () => {};
-    });
-    const unlistenCode = listenToCode().catch((error: unknown) => {
-      console.warn("cannot listen to code sessions", error);
-      return () => {};
-    });
+    keepListening(
+      "workspace changes",
+      listen("workspace-changed", () => {
+        notifyDataChanged();
+        void renderPendingDocs();
+      }),
+    );
+    keepListening("file drops", listenToDrops());
+    keepListening("agents", listenToAgents());
+    keepListening("code sessions", listenToCode());
     onCleanup(() => {
-      void unlisten.then((stop) => stop());
-      void unlistenAgents.then((stop) => stop());
-      void unlistenCode.then((stop) => stop());
-      void unlistenDrops.then((stop) => stop());
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener(RESTORE_FOCUS_EVENT, onRestoreFocus);
@@ -172,30 +168,31 @@ export function App(): JSX.Element {
     void emit(ON_SCREEN_EVENT, seen).catch(() => {});
   });
   onMount(() => {
-    const stopRequests = listen(ON_SCREEN_REQUEST, () => {
-      void emit(ON_SCREEN_EVENT, onScreen()).catch(() => {});
-    }).catch(() => () => {});
-    const stopDock = listen(DOCK_EVENT, () => setPanelOpen(true)).catch(() => () => {});
-    const stopOpenGit = listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)).catch(
-      () => () => {},
+    keepListening(
+      ON_SCREEN_REQUEST,
+      listen(ON_SCREEN_REQUEST, () => void emit(ON_SCREEN_EVENT, onScreen()).catch(() => {})),
     );
-    const stopMenu = listen<string>(MENU_COMMAND_EVENT, (event) =>
-      commands()
-        .find((command) => command.id === event.payload)
-        ?.run(),
-    ).catch(() => () => {});
-    const stopWebApps = listen(WEB_APPS_UNREAD_EVENT, bumpWebAppsUnread).catch(() => () => {});
-    const stopWebAppChanges = listen(WEB_APPS_CHANGED_EVENT, () => void loadWebApps()).catch(
-      () => () => {},
+    keepListening(
+      DOCK_EVENT,
+      listen(DOCK_EVENT, () => setPanelOpen(true)),
     );
-    onCleanup(() => {
-      void stopRequests.then((stop) => stop());
-      void stopWebApps.then((stop) => stop());
-      void stopWebAppChanges.then((stop) => stop());
-      void stopDock.then((stop) => stop());
-      void stopOpenGit.then((stop) => stop());
-      void stopMenu.then((stop) => stop());
-    });
+    keepListening(
+      OPEN_GIT_EVENT,
+      listen<string>(OPEN_GIT_EVENT, (event) => openGitAt(event.payload)),
+    );
+    keepListening(
+      MENU_COMMAND_EVENT,
+      listen<string>(MENU_COMMAND_EVENT, (event) =>
+        commands()
+          .find((command) => command.id === event.payload)
+          ?.run(),
+      ),
+    );
+    keepListening(WEB_APPS_UNREAD_EVENT, listen(WEB_APPS_UNREAD_EVENT, bumpWebAppsUnread));
+    keepListening(
+      WEB_APPS_CHANGED_EVENT,
+      listen(WEB_APPS_CHANGED_EVENT, () => void loadWebApps()),
+    );
   });
 
   const activeModule = () => {
