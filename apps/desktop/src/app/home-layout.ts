@@ -34,8 +34,8 @@ export const DEFAULT_LAYOUT: readonly CardLayout[] = [
   { id: "forges", x: 0, y: 4, w: 2, h: 5, hidden: false },
   { id: "activity", x: 2, y: 4, w: 4, h: 9, hidden: false },
   { id: "drive", x: 0, y: 9, w: 2, h: 4, hidden: false },
-  { id: "agents", x: 0, y: 13, w: 3, h: 4, hidden: false },
-  { id: "notes", x: 3, y: 13, w: 3, h: 4, hidden: false },
+  { id: "agents", x: 0, y: 13, w: 2, h: 4, hidden: false },
+  { id: "notes", x: 2, y: 13, w: 4, h: 4, hidden: false },
 ];
 
 const MIN_SIZE: Record<CardId, { w: number; h: number }> = {
@@ -122,6 +122,23 @@ export function resizeCard(
     ),
     id,
   );
+}
+
+/**
+ * Each card in turn at the topmost, then leftmost, spot it fits. Before the user arranges
+ * anything, this lays out whichever cards are on screen with no hole where an app is off.
+ */
+export function pack(cards: readonly CardLayout[]): CardLayout[] {
+  const packed: CardLayout[] = [];
+  for (const card of cards) {
+    let spot = { ...card, x: 0, y: 0 };
+    while (packed.some((done) => overlaps(done, spot))) {
+      spot =
+        spot.x + spot.w < COLUMNS ? { ...spot, x: spot.x + 1 } : { ...spot, x: 0, y: spot.y + 1 };
+    }
+    packed.push(spot);
+  }
+  return packed;
 }
 
 /** Left to right, top to bottom: the order of the one-column fallback. */
@@ -211,18 +228,24 @@ export function parseLayout(raw: string | null): CardLayout[] {
   return [...layout, ...missing.map((card) => ({ ...card, y: y + card.y }))];
 }
 
-export function loadLayout(): CardLayout[] {
+/** `null`: the user hasn't arranged anything yet. */
+export function loadLayout(): CardLayout[] | null {
   try {
-    return parseLayout(localStorage.getItem(STORAGE_KEY));
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw === null ? null : parseLayout(raw);
   } catch (failure) {
     console.warn("couldn't read the Home layout", failure);
-    return [...DEFAULT_LAYOUT];
+    return null;
   }
 }
 
-export function saveLayout(layout: readonly CardLayout[]): void {
+export function saveLayout(layout: readonly CardLayout[] | null): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: VERSION, cards: layout }));
+    if (layout) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: VERSION, cards: layout }));
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
   } catch (failure) {
     console.warn("couldn't remember the Home layout", failure);
   }

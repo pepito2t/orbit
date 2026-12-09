@@ -6,6 +6,7 @@ import {
   compact,
   DEFAULT_LAYOUT,
   moveCard,
+  pack,
   parseLayout,
   readingOrder,
   resizeCard,
@@ -122,6 +123,19 @@ describe("home layout", () => {
     });
     expect(cellsOf(resizeCard(cards, "tasks", 1, 1)).tasks).toEqual([2, 0, 2, 3]);
     expect(cellsOf(resizeCard(cards, "tasks", 9, 3)).tasks).toEqual([2, 0, COLUMNS - 2, 3]);
+  });
+
+  it("packs the cards on screen in order, which gives the default when all are shown", () => {
+    expect(pack(DEFAULT_LAYOUT)).toEqual(DEFAULT_LAYOUT);
+    const local = DEFAULT_LAYOUT.filter((entry) =>
+      ["tasks", "activity", "agents", "notes"].includes(entry.id),
+    );
+    expect(cellsOf(pack(local))).toEqual({
+      tasks: [0, 0, 2, 4],
+      activity: [2, 0, 4, 9],
+      agents: [0, 4, 2, 4],
+      notes: [0, 9, 4, 4],
+    });
   });
 
   it("brings a card back at the bottom and reads cards row by row", () => {

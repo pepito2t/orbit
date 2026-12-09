@@ -54,6 +54,7 @@ import {
   loadLayout,
   mergeCards,
   moveCard,
+  pack,
   ROW_HEIGHT,
   readingOrder,
   resizeCard,
@@ -386,7 +387,8 @@ interface HomeDashboardProps {
 
 /** Home: cards the user arranges; each loads on its own and hides when its app is off. */
 export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
-  const [layout, setLayout] = createSignal<CardLayout[]>(loadLayout());
+  const [saved, setSaved] = createSignal(loadLayout());
+  const layout = () => saved() ?? DEFAULT_LAYOUT;
   const today = createMemo(() => localDay(clock()));
   const hidden = (id: CardId) => layout().find((card) => card.id === id)?.hidden ?? false;
   // A hidden card asks for nothing.
@@ -576,13 +578,18 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   };
   const shown = (id: CardId) => !hidden(id) && rendered[id]();
 
-  const commit = (next: CardLayout[]) => {
-    setLayout(next);
+  const commit = (next: CardLayout[] | null) => {
+    setSaved(next);
     saveLayout(next);
   };
 
   /** The cards on screen, packed upward: a hidden or unconnected card leaves no hole. */
-  const placed = createMemo(() => compact(layout().filter((card) => shown(card.id))));
+  const placed = createMemo(() => {
+    const cards = layout().filter((card) => shown(card.id));
+    return saved() ? compact(cards) : pack(cards);
+  });
+  /** The layout with the cards on screen where they show, the base of every change. */
+  const current = () => mergeCards(layout(), placed());
 
   const [drag, setDrag] = createSignal<Drag | null>(null);
   /** Where every card would go if the pointer were released now. */
@@ -592,6 +599,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   let pressed: {
     id: CardId;
     mode: DragMode;
+    /** The press point in the grid's own coordinates, so scrolling mid-drag doesn't throw it off. */
     x: number;
     y: number;
     /** The cards as they were on press: every preview starts over from them. */
@@ -600,9 +608,10 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   } | null = null;
 
   const onPointerMove = (event: PointerEvent) => {
-    if (!pressed) return;
-    const dx = event.clientX - pressed.x;
-    const dy = event.clientY - pressed.y;
+    if (!pressed || !grid) return;
+    const box = grid.getBoundingClientRect();
+    const dx = event.clientX - box.left - pressed.x;
+    const dy = event.clientY - box.top - pressed.y;
     if (!drag() && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
     event.preventDefault();
     const { id, mode, start, columnWidth } = pressed;
@@ -630,7 +639,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     setPreview(null);
     if (!drag()) return;
     setDrag(null);
-    if (drop && next) commit(mergeCards(layout(), next));
+    if (drop && next) commit(mergeCards(current(), next));
     setJustDropped(true);
     setTimeout(() => setJustDropped(false));
   };
@@ -650,28 +659,28 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
 
   const board: Board = {
     place: (id) => {
-      const current = drag();
-      if (current?.id === id && current.mode === "move") return current.start;
+      const active = drag();
+      if (active?.id === id && active.mode === "move") return active.start;
       return placeOf(preview() ?? placed(), id);
     },
     drag,
-    hide: (id) => commit(hideCard(layout(), id)),
+    hide: (id) => commit(hideCard(current(), id)),
     justDropped,
     press: (id, mode, event) => {
       if (event.button !== 0 || !grid) return;
       if (event.target instanceof Element && event.target.closest("[data-card-menu]")) return;
-      const width = grid.getBoundingClientRect().width;
+      const box = grid.getBoundingClientRect();
       // One column: the cards stack in their saved order and stay put.
-      if (width < WIDE_MIN) return;
+      if (box.width < WIDE_MIN) return;
       // No text selection and no native drag image while the card follows the pointer.
       event.preventDefault();
       pressed = {
         id,
         mode,
-        x: event.clientX,
-        y: event.clientY,
+        x: event.clientX - box.left,
+        y: event.clientY - box.top,
         start: placed(),
-        columnWidth: (width + GAP) / COLUMNS,
+        columnWidth: (box.width + GAP) / COLUMNS,
       };
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
@@ -749,7 +758,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     {(card) => (
                       <DropdownMenu.Item
                         class={menuItem}
-                        onSelect={() => commit(showCard(layout(), card.id))}
+                        onSelect={() => commit(showCard(current(), card.id))}
                       >
                         <Dynamic
                           component={moduleMeta(CARD_MODULE[card.id]).icon}
@@ -761,7 +770,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     )}
                   </For>
                   <DropdownMenu.Separator class="my-1 border-border" />
-                  <DropdownMenu.Item class={menuItem} onSelect={() => commit([...DEFAULT_LAYOUT])}>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
                     {t("Reset layout")}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>

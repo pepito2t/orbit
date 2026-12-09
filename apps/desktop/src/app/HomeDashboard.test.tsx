@@ -400,12 +400,23 @@ describe("Home dashboard", () => {
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Forges" }));
     await card("Forges");
-    expect(cardNames().at(-1)).toBe("Forges");
+    // Back below the others in its columns, under Agents.
+    expect(cellsOf("forges")).toBe("0,12,2,5");
 
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
+    expect(localStorage.getItem("orbit.home.layout")).toBeNull();
     await waitFor(() =>
       expect(cardNames().slice(0, 4)).toEqual(["Today", "Important", "Tasks", "Forges"]),
     );
+  });
+
+  it("lays out only the cards on screen until the user arranges them", async () => {
+    mockWorld({ connected: false });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Agents");
+    await waitFor(() => expect(cellsOf("tasks")).toBe("0,0,2,4"));
+    expect(cellsOf("activity")).toBe("2,0,4,9");
+    expect(cellsOf("agents")).toBe("0,4,2,4");
   });
 });
