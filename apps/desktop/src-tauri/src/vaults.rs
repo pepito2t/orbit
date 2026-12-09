@@ -47,7 +47,7 @@ pub(crate) fn stem_of(rel_path: &str) -> String {
 
 /// Reads the files whose time changed. One unreadable file (permissions, bad encoding, deleted
 /// since the scan) is skipped: it keeps its old time, so the next sync tries it again.
-pub(crate) fn read_changed(
+fn read_changed(
     root: &Path,
     scanned: &[ScannedFile],
     known_times: &HashMap<String, i64>,
@@ -65,6 +65,27 @@ pub(crate) fn read_changed(
             },
         )
         .collect()
+}
+
+pub(crate) type FolderScan = (
+    Vec<ScannedFile>,
+    Vec<(ScannedFile, String)>,
+    HashSet<String>,
+);
+
+/// Scans a folder: every Markdown file, the changed ones read, and the known ones iCloud evicted.
+pub(crate) fn scan_folder(
+    root: &Path,
+    known_times: HashMap<String, i64>,
+) -> std::io::Result<FolderScan> {
+    let scanned = scan_markdown_files(root)?;
+    let changed = read_changed(root, &scanned, &known_times);
+    let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
+    let evicted: HashSet<String> = known_times
+        .into_keys()
+        .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(root, path))
+        .collect();
+    Ok((scanned, changed, evicted))
 }
 
 /// New files whose content is exactly one removed note's, and no other new file's: a rename
@@ -111,17 +132,8 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .iter()
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
-    let (scanned, changed, evicted) = tokio::task::spawn_blocking(move || {
-        let scanned = scan_markdown_files(&scan_root)?;
-        let changed = read_changed(&scan_root, &scanned, &known_times);
-        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
-        let evicted: HashSet<String> = known_times
-            .into_keys()
-            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
-            .collect();
-        Ok::<_, std::io::Error>((scanned, changed, evicted))
-    })
-    .await??;
+    let (scanned, changed, evicted) =
+        tokio::task::spawn_blocking(move || scan_folder(&scan_root, known_times)).await??;
 
     let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
     let removed: Vec<&VaultFile> = known

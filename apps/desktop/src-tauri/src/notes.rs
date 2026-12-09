@@ -10,9 +10,9 @@ use std::sync::{LazyLock, Mutex};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
-    copy_linked_attachments, free_note_name, is_evicted, looks_unavailable, modified_ms,
-    note_file_name, note_id, note_text, note_version, scan_markdown_files, split_front_matter,
-    write_atomic, write_new_note, ScannedFile,
+    copy_linked_attachments, free_note_name, looks_unavailable, modified_ms, note_file_name,
+    note_id, note_text, note_version, split_front_matter, write_atomic, write_new_note,
+    ScannedFile,
 };
 use orbit_store::sync::{frontiers_of, note_version_of};
 use orbit_store::{workspace, Store};
@@ -23,7 +23,7 @@ use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 use crate::vaults::{
-    pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
+    pair_moves, scan_folder, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
 };
 
 /// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
@@ -463,14 +463,7 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         if !scan_root.is_dir() {
             return Err(std::io::Error::from(ErrorKind::NotFound));
         }
-        let scanned = scan_markdown_files(&scan_root)?;
-        let changed = read_changed(&scan_root, &scanned, &known_times);
-        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
-        let evicted: HashSet<String> = known_times
-            .into_keys()
-            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
-            .collect();
-        Ok::<_, std::io::Error>((scanned, changed, evicted))
+        scan_folder(&scan_root, known_times)
     })
     .await?;
     let (scanned, changed, evicted) = match scan {
