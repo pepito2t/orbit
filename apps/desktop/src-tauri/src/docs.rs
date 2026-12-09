@@ -7,7 +7,7 @@ use orbit_docs::{
     copy_linked_attachments, extract_links, modified_ms, note_file_name, write_atomic, LinkTarget,
 };
 use orbit_store::sync::frontiers_of;
-use orbit_store::Store;
+use orbit_store::{to_millis, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -108,10 +108,6 @@ pub(crate) fn stems_of(files: &[VaultFile]) -> StemIndex {
     stems
 }
 
-pub(crate) async fn stem_index(store: &Store, vault: Uuid) -> Result<StemIndex, CommandError> {
-    Ok(stems_of(&store.vaults().files(vault).await?))
-}
-
 /// Links of a vault note, read from its Markdown.
 pub(crate) fn resolve_links(
     source: Uuid,
@@ -141,7 +137,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
     {
         let modified_ms = modified_ms(&location.path)?;
         let markdown = tokio::fs::read_to_string(&location.path).await?;
-        let stems = stem_index(&store, location.file.vault_id).await?;
+        let stems = stems_of(&store.vaults().files(location.file.vault_id).await?);
         let wikilinks = extract_links(&markdown)
             .into_iter()
             .filter_map(|link| match link.target {
@@ -179,15 +175,12 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
     Ok(DocPayload {
         snapshot: content.as_ref().and_then(|c| c.snapshot.clone()),
         base_snapshot,
-        version: content.as_ref().map(|c| version_of(c.updated_at)),
+        version: content.as_ref().map(|c| to_millis(c.updated_at)),
         markdown: content.map(|c| c.markdown).unwrap_or_default(),
         vault: None,
         file_edit,
     })
 }
-
-// Same millisecond precision as the store, so a version read back compares equal.
-use orbit_store::to_millis as version_of;
 
 // shortcut: the Loro snapshot crosses IPC as a JSON number array; switch to raw bytes if docs get big.
 #[tauri::command]
@@ -208,14 +201,9 @@ pub async fn save_doc(
         markdown,
         mentions,
         expected_modified_ms,
-        files_root(&app).as_deref(),
+        crate::doc_files::files_root(&app).ok().as_deref(),
     )
     .await
-}
-
-/// Where files dropped into docs before they were Markdown files wait to be copied.
-pub(crate) fn files_root(app: &AppHandle) -> Option<PathBuf> {
-    crate::doc_files::files_root(app).ok()
 }
 
 pub(crate) async fn write_doc(
@@ -268,14 +256,14 @@ pub(crate) async fn write_doc(
                 .docs()
                 .get(id)
                 .await?
-                .map(|c| version_of(c.updated_at));
+                .map(|c| to_millis(c.updated_at));
             // A body this editor never saw (Claude appended to a doc never saved here) is newer.
             match (stored, expected_modified_ms) {
                 (Some(stored), Some(expected)) if stored as f64 == expected => {}
                 (Some(_), _) => return Err(CommandError::Conflict),
                 (None, _) => {}
             }
-            written_ms = Some(version_of(now) as f64);
+            written_ms = Some(to_millis(now) as f64);
             (snapshot, stored)
         }
     };
@@ -383,7 +371,7 @@ pub async fn save_render(
         mentions,
         file_edit,
         write_file,
-        files_root(&app).as_deref(),
+        crate::doc_files::files_root(&app).ok().as_deref(),
     )
     .await
 }
@@ -459,7 +447,7 @@ pub async fn keep_orbit_version(
     id: Uuid,
 ) -> Result<(), CommandError> {
     store.docs().set_file_edit(id, None).await?;
-    crate::notes::write_doc_file(&store, id, files_root(&app).as_deref()).await?;
+    crate::notes::write_doc_file(&store, id, crate::doc_files::files_root(&app).ok().as_deref()).await?;
     mark_seen(&store).await;
     Ok(())
 }
@@ -625,7 +613,7 @@ mod tests {
             updated_at: OffsetDateTime::now_utc(),
         };
         store.docs().save(&content, &[]).await.unwrap();
-        version_of(content.updated_at) as f64
+        to_millis(content.updated_at) as f64
     }
 
     #[tokio::test]
