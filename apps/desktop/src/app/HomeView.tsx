@@ -165,6 +165,8 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox") {
       return;
     }
+    // The feed keeps focus wherever its card sits: bring it on screen before acting on it.
+    event.target.scrollIntoView?.({ block: "nearest" });
     if (event.key === "e") {
       const item = current();
       if (item) {

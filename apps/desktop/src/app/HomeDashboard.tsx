@@ -780,7 +780,7 @@ function TodayCard(props: {
   return (
     <Card
       id="today"
-      count={timed().length + allDay().length}
+      count={timed().filter((event) => eventDay(event) <= props.today).length + allDay().length}
       quiet={timed().length === 0 && allDay().length === 0 && t("Nothing else today")}
       onTitle={props.onTitle}
     >

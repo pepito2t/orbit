@@ -395,6 +395,24 @@ describe("Home dashboard", () => {
     expect(JSON.parse(localStorage.getItem("orbit.home.layout") ?? "{}").version).toBe(1);
   });
 
+  it("reorders from the keyboard and keeps focus on the moved card's menu", async () => {
+    const user = userEvent.setup();
+    mockWorld({ connected: true });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Important");
+    const trigger = await screen.findByRole("button", { name: "Important options" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    (await screen.findByRole("menuitem", { name: "Move up" })).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(cardNames().slice(0, 2)).toEqual(["Important", "Today"]));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Important options" }),
+      ),
+    );
+  });
+
   it("skips cards whose app isn't connected when moving", async () => {
     const user = userEvent.setup();
     mockWorld({ connected: false });
