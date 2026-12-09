@@ -711,6 +711,11 @@ fn the_assistant_runs_claude_with_orbits_tools_only() {
         .any(|tool| tool == "Bash"));
     assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
     assert!(args.iter().any(|arg| arg == "--no-session-persistence"));
+    assert!(
+        args.iter().any(|arg| arg == "--restricted")
+            && args.iter().any(|arg| arg == "--disable-slash-commands"),
+        "the user's settings, hooks, plugins and skills stay out, whatever the version"
+    );
     // Values ride with their option: neither can pass for a flag of its own.
     assert!(args.contains(&"--system-prompt=-p You are Orbit.".to_owned()));
     assert!(args.contains(&"--model=--dangerously-skip-permissions".to_owned()));
