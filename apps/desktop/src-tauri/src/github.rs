@@ -150,27 +150,26 @@ pub async fn poll_token(
 ) -> Result<Granted, GitHubError> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(code.expires_in);
     let mut interval = Duration::from_secs(code.interval);
+    let client = http()?;
+    // `notify_waiters` only wakes futures already registered: this one is registered once,
+    // before the loop, so a cancel during the token request is not lost.
+    let cancelled = cancel.notified();
+    tokio::pin!(cancelled);
+    cancelled.as_mut().enable();
     loop {
         tokio::select! {
-            () = cancel.notified() => return Err(GitHubError::Cancelled),
+            () = &mut cancelled => return Err(GitHubError::Cancelled),
             () = tokio::time::sleep(interval) => {}
         }
         if tokio::time::Instant::now() >= deadline {
             return Err(GitHubError::Expired);
         }
-        let answer: TokenAnswer = http()?
-            .post(&endpoints.token)
-            .header(reqwest::header::ACCEPT, "application/json")
-            .form(&[
-                ("client_id", client_id),
-                ("device_code", code.device_code.as_str()),
-                ("grant_type", DEVICE_GRANT),
-            ])
-            .send()
-            .await?
-            .json()
-            .await
-            .map_err(|error| GitHubError::Protocol(error.to_string()))?;
+        let answer = tokio::select! {
+            () = &mut cancelled => return Err(GitHubError::Cancelled),
+            answer = ask_token(&client, endpoints, client_id, code) => answer,
+        };
+        // A lost answer is asked again at the next tick, until the code expires (RFC 8628).
+        let Some(answer) = answer else { continue };
         match (answer.access_token, answer.error.as_deref()) {
             (Some(access_token), _) => {
                 return Ok(Granted {
@@ -189,6 +188,36 @@ pub async fn poll_token(
             (None, None) => return Err(GitHubError::Protocol("no token".into())),
         }
     }
+}
+
+/// One poll of the token endpoint. `None`: no usable answer (network, 5xx, not JSON).
+async fn ask_token(
+    client: &reqwest::Client,
+    endpoints: &Endpoints,
+    client_id: &str,
+    code: &DeviceCode,
+) -> Option<TokenAnswer> {
+    let response = client
+        .post(&endpoints.token)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .form(&[
+            ("client_id", client_id),
+            ("device_code", code.device_code.as_str()),
+            ("grant_type", DEVICE_GRANT),
+        ])
+        .send()
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "token poll failed, retrying"))
+        .ok()?;
+    if response.status().is_server_error() {
+        tracing::warn!(status = %response.status(), "token poll failed, retrying");
+        return None;
+    }
+    response
+        .json()
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "unreadable token poll answer, retrying"))
+        .ok()
 }
 
 /// Trades a refresh token for a new pair; the old one stops working. A 4xx with an `error`
@@ -440,5 +469,118 @@ mod tests {
         };
         let cancelled = poll_token(&endpoints(&base), "Iv1.test", &slow, &cancel).await;
         assert!(matches!(cancelled, Err(GitHubError::Cancelled)));
+    }
+
+    enum Step {
+        Reply(&'static str, &'static str),
+        Close,
+        Hang,
+    }
+
+    const GRANTED: &str = r#"{"access_token":"gho_x","token_type":"bearer"}"#;
+    const PENDING: &str = r#"{"error":"authorization_pending"}"#;
+
+    /// A token endpoint that plays `steps` in order, one per request, then hangs. `received`
+    /// is signalled once each request has arrived.
+    async fn scripted(steps: Vec<Step>) -> (Endpoints, Arc<Notify>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let received = Arc::new(Notify::new());
+        let signal = received.clone();
+        tokio::spawn(async move {
+            let mut steps = steps.into_iter();
+            let mut held = Vec::new();
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut buffer = vec![0u8; 16384];
+                let _ = stream.read(&mut buffer).await.unwrap();
+                signal.notify_one();
+                match steps.next().unwrap_or(Step::Hang) {
+                    Step::Reply(status, body) => {
+                        let head = format!(
+                            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        stream.write_all(head.as_bytes()).await.unwrap();
+                        stream.write_all(body.as_bytes()).await.unwrap();
+                    }
+                    Step::Close => drop(stream),
+                    Step::Hang => held.push(stream),
+                }
+            }
+        });
+        (endpoints(&base), received)
+    }
+
+    fn code(interval: u64, expires_in: u64) -> DeviceCode {
+        DeviceCode {
+            device_code: "dc".into(),
+            user_code: "WDJB-MJHT".into(),
+            verification_uri: "https://github.com/login/device".into(),
+            expires_in,
+            interval,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cancel_during_the_token_request_ends_the_wait() {
+        let (endpoints, received) = scripted(vec![Step::Hang]).await;
+        let cancel = Arc::new(Notify::new());
+        let waiting = {
+            let cancel = cancel.clone();
+            tokio::spawn(
+                async move { poll_token(&endpoints, "Iv1.test", &code(0, 900), &cancel).await },
+            )
+        };
+        received.notified().await;
+        cancel.notify_waiters();
+        let result = tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .expect("the cancel was lost")
+            .unwrap();
+        assert!(matches!(result, Err(GitHubError::Cancelled)));
+    }
+
+    #[tokio::test]
+    async fn a_lost_answer_does_not_end_the_sign_in() {
+        let (endpoints, _) = scripted(vec![
+            Step::Close,
+            Step::Reply("502 Bad Gateway", "<html>Bad Gateway</html>"),
+            Step::Reply("503 Service Unavailable", r#"{"message":"down"}"#),
+            Step::Reply("200 OK", PENDING),
+            Step::Reply("200 OK", GRANTED),
+        ])
+        .await;
+        let granted = poll_token(&endpoints, "Iv1.test", &code(0, 900), &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(granted.access_token, "gho_x");
+    }
+
+    #[tokio::test]
+    async fn slow_down_stretches_the_interval_then_the_token_arrives() {
+        let (endpoints, _) = scripted(vec![
+            Step::Reply("200 OK", r#"{"error":"slow_down","interval":1}"#),
+            Step::Reply("200 OK", GRANTED),
+        ])
+        .await;
+        let started = tokio::time::Instant::now();
+        let granted = poll_token(&endpoints, "Iv1.test", &code(0, 900), &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(granted.access_token, "gho_x");
+        assert!(started.elapsed() >= Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn the_code_expires_while_polling() {
+        let (endpoints, _) = scripted(vec![
+            Step::Reply("200 OK", PENDING),
+            Step::Reply("200 OK", PENDING),
+            Step::Reply("200 OK", PENDING),
+        ])
+        .await;
+        let expired = poll_token(&endpoints, "Iv1.test", &code(1, 2), &Notify::new()).await;
+        assert!(matches!(expired, Err(GitHubError::Expired)));
     }
 }
