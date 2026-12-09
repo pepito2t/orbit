@@ -10,7 +10,11 @@ When you connect a Google account, Orbit asks for:
 - **Google Calendar** (`https://www.googleapis.com/auth/calendar`): to show your events, create and change them, and answer invitations.
 - **Your email address and basic profile** (`openid`, `email`, `profile`): to show which account is connected.
 
-Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail.
+Only if you turn Drive on for an account (Settings › Apps › Google Drive):
+
+- **Google Drive, read-only** (`https://www.googleapis.com/auth/drive.readonly`): to list your recent and starred files and your folders, search them by name or content, and show a preview (the text of a Doc, Slides or text file, the first sheet of a Sheet as a table, or the thumbnail Google makes). Orbit never changes, moves, shares or deletes a file.
+
+Orbit talks to Google directly from your computer. Your mail and events are stored on your computer only, and the sign-in tokens in your operating system's keychain. Drive files are not stored at all: each list and preview is asked from Google when you open it and stays in the window. Nothing is sent to Orbit's developers or to anyone else. Orbit's multi-device sync never includes mail or Drive files.
 
 Orbit's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
@@ -24,7 +28,7 @@ Always:
 When you use it:
 
 - **Sync**: your docs, tasks and tags go to the sync server you choose, signed in with your GitHub account. Mail stays on each device.
-- **AI agent**: what you send to the agent, including any mail or event you ask it to read, goes to the AI provider you pick (or stays on your computer with a local model).
+- **AI agent**: what you send to the agent, including any mail or event you ask it to read, goes to the AI provider you pick (or stays on your computer with a local model). A Drive file goes there only when you reference it with `@` in a message: its text is read from Google when you send that message.
 - **GitHub and GitLab**: Orbit reads your pull requests and issues with the account you link.
 - **Mail setup**: for an address whose provider Orbit doesn't know, Orbit asks Thunderbird's provider database (`autoconfig.thunderbird.net`) for its servers. Only the domain name is sent.
 - **Web apps**: adding one downloads the site's page and icon; the site then runs in Orbit as in a browser.
@@ -32,7 +36,7 @@ When you use it:
 
 ## Removing your data
 
-Disconnect an account in Settings › Apps to delete its tokens and local data. You can also revoke Orbit's access at <https://myaccount.google.com/permissions>. Uninstalling Orbit and deleting its data folder removes everything.
+Disconnect an account in Settings › Apps to delete its tokens and local data. Turning Drive off stops Orbit from reading Drive at once; Google keeps the permission until you reconnect the account without it or revoke Orbit's access. You can revoke Orbit's access at any time at <https://myaccount.google.com/permissions>. Uninstalling Orbit and deleting its data folder removes everything.
 
 ## Contact
 

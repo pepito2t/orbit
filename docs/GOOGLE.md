@@ -5,7 +5,7 @@ Release builds of Orbit sign in to Google with Orbit's own OAuth client, so user
 ## 1. The Google Cloud project
 
 1. Open <https://console.cloud.google.com/projectcreate>, name it `Orbit`, create it.
-2. APIs & Services › Library: enable **Google Calendar API** (<https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>). Gmail goes through IMAP/SMTP and needs no API.
+2. APIs & Services › Library: enable **Google Calendar API** (<https://console.cloud.google.com/apis/library/calendar-json.googleapis.com>) and **Google Drive API** (<https://console.cloud.google.com/apis/library/drive.googleapis.com>). Gmail goes through IMAP/SMTP and needs no API.
 
 ## 2. The consent screen
 
@@ -14,6 +14,7 @@ Release builds of Orbit sign in to Google with Orbit's own OAuth client, so user
 3. Data Access › Add or remove scopes: tick `userinfo.email`, `userinfo.profile` and `openid` (Orbit shows which account is connected), then under "Manually add scopes" add:
    - `https://mail.google.com/`
    - `https://www.googleapis.com/auth/calendar`
+   - `https://www.googleapis.com/auth/drive.readonly` (asked only from users who turn Drive on)
 
 ## 3. The client
 
@@ -23,7 +24,7 @@ Clients › Create client (<https://console.cloud.google.com/auth/clients/create
 
 Audience › **Publish app** (status "In production"). In "Testing", Google cuts every sign-in after 7 days.
 
-Until Google verifies the app, users see **"Google hasn't verified this app"** and must click Advanced › Go to Orbit, and the app is capped at **100 users**. `https://mail.google.com/` is a restricted scope: lifting the warning and the cap needs Google's verification (and a security assessment). Start it from Verification Center when needed.
+Until Google verifies the app, users see **"Google hasn't verified this app"** and must click Advanced › Go to Orbit, and the app is capped at **100 users**. `https://mail.google.com/` and `https://www.googleapis.com/auth/drive.readonly` are restricted scopes: lifting the warning and the cap needs Google's verification (and a security assessment), with a justification and a demo video for each. Start it from Verification Center when needed.
 
 ## 5. The repository secrets
 

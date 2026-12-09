@@ -1,5 +1,14 @@
 # Changelog
 
+## Google Drive, read-only
+
+- **Turn Drive on per Google account** in Settings › Apps › Google Drive. Only then does Google ask for Drive (`drive.readonly`), on the same account, with the permissions Orbit already had: someone who only reads mail is never asked. "Turn off" stops Orbit from reading Drive at once (ADR 0033).
+- **A Drive view** (`g v`): recent and starred files (`s`), search by name or content (`/`), folders with a path to go back (`Backspace`). Each row shows the file's type, owner and when it changed. The preview shows a Doc or Slides as text, the first rows of a Sheet as a table, and a thumbnail for the rest; `o` opens the file in Drive.
+- **Several accounts**: "All accounts" merges every account with Drive, each row marked with its account; the switcher and `[` / `]` show one. An account that needs reconnecting gets its own notice with "Reconnect", and the others stay listed.
+- **⌘K** lists matching Drive files in their own group, asked live as you pause typing; Enter opens it in the Drive view.
+- **Agent**: `@` in the composer also finds Drive files. The file's text goes to the AI only with the message that references it.
+- Nothing from Drive is stored, synced or indexed. Your own Google Cloud client needs the Drive API and the new scope (docs/GOOGLE.md, the in-app guide).
+
 ## Review pass: fixes across the app
 
 - **Notes:** each Markdown file carries an `orbit-version` line, so a note synced both by iCloud Drive and by Orbit is no longer doubled on the other Mac, and a scan can no longer undo recent typing (ADR 0026).

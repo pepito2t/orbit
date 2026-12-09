@@ -52,7 +52,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 
 ### Keyboard first
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). `?` lists every shortcut; Settings › Shortcuts rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -217,7 +217,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
 
 **Web apps** put Slack, Discord or any site in the rail, with its own icon and an unread badge read from the page title. Each site runs in its own webview with its own sign-in and storage, kept across restarts. It is hidden, not reloaded, when you switch away, and it never reaches Orbit's commands or data. Links to other sites open in your browser. Google Meet links open in a Meet web app inside Orbit (macOS, Windows), or in your browser if you prefer.
 
@@ -276,6 +276,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
 | `orbit-mail` | IMAP folders and sync (CONDSTORE / QRESYNC, Gmail labels), SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar and CalDAV clients, iCalendar parsing and recurrence |
+| `orbit-drive` | Google Drive client, read-only: file lists, search, text export, thumbnails |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Local Git through the `git` command |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
