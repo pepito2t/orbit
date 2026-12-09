@@ -10,9 +10,9 @@ use std::sync::{LazyLock, Mutex};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, Link, OffsetDateTime, Uuid, Vault, VaultFile};
 use orbit_docs::{
-    copy_linked_attachments, free_note_name, is_evicted, looks_unavailable, modified_ms,
-    note_file_name, note_id, note_text, note_version, scan_markdown_files, split_front_matter,
-    write_atomic, write_new_note, ScannedFile,
+    copy_linked_attachments, free_note_name, looks_unavailable, modified_ms, note_file_name,
+    note_id, note_text, note_version, split_front_matter, write_atomic, write_new_note,
+    ScannedFile,
 };
 use orbit_store::sync::{frontiers_of, note_version_of};
 use orbit_store::{workspace, Store};
@@ -23,7 +23,7 @@ use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 use crate::vaults::{
-    pair_moves, read_changed, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
+    pair_moves, scan_folder, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
 };
 
 /// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
@@ -284,13 +284,12 @@ async fn rename_file(
         .unwrap_or(("", &file.rel_path));
     let (dir, name, title) = (dir.to_owned(), name.to_owned(), title.trim().to_owned());
     let folder = root.join(&dir);
-    let (new_name, modified) = tokio::task::spawn_blocking(move || {
+    let new_name = tokio::task::spawn_blocking(move || {
         let new_name = free_note_name(&folder, &title, &name)?;
-        let target = folder.join(&new_name);
         if new_name != name {
-            std::fs::rename(folder.join(&name), &target)?;
+            std::fs::rename(folder.join(&name), folder.join(&new_name))?;
         }
-        Ok::<_, std::io::Error>((new_name, modified_ms(&target)?))
+        Ok::<_, std::io::Error>(new_name)
     })
     .await
     .map_err(CommandError::internal)??;
@@ -299,7 +298,7 @@ async fn rename_file(
     } else {
         format!("{dir}/{new_name}")
     };
-    file.modified_ms = modified;
+    // The old time stays: an edit made elsewhere and not read yet still shows as a change.
     Ok(file)
 }
 
@@ -464,14 +463,7 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         if !scan_root.is_dir() {
             return Err(std::io::Error::from(ErrorKind::NotFound));
         }
-        let scanned = scan_markdown_files(&scan_root)?;
-        let changed = read_changed(&scan_root, &scanned, &known_times);
-        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
-        let evicted: HashSet<String> = known_times
-            .into_keys()
-            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
-            .collect();
-        Ok::<_, std::io::Error>((scanned, changed, evicted))
+        scan_folder(&scan_root, known_times)
     })
     .await?;
     let (scanned, changed, evicted) = match scan {
@@ -1197,6 +1189,31 @@ mod tests {
         workspace::set_archived(&store, plan, false).await.unwrap();
         write_doc_file(&store, plan, None).await.unwrap();
         assert!(path.exists(), "restored from the archive");
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[tokio::test]
+    async fn a_rename_does_not_hide_an_unread_file_edit() {
+        let root = temp_dir("rename-edit");
+        let store = Store::in_memory().await.unwrap();
+        let notes = ensure(&store, &root.join("Orbit")).await.unwrap().unwrap();
+        let plan = doc(&store, "Plan", Some(("Plan", fixture("base.loro")))).await;
+        write_all(&store, None).await.unwrap();
+        let path = PathBuf::from(&notes.path).join("Plan.md");
+        edit(
+            &path,
+            &format!("---\norbit-id: {plan}\n---\n\nEdited elsewhere\n"),
+        );
+
+        store
+            .blocks()
+            .set_title(plan, "Roadmap", OffsetDateTime::now_utc())
+            .await
+            .unwrap();
+        assert_eq!(write_all(&store, None).await.unwrap(), 1);
+        assert!(sync_notes_folder(&store, &notes).await.unwrap());
+        let state = store.docs().render_state(plan).await.unwrap().unwrap();
+        assert_eq!(state.file_edit.as_deref(), Some("Edited elsewhere\n"));
         std::fs::remove_dir_all(root).ok();
     }
 

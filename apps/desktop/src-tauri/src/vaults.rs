@@ -6,7 +6,7 @@ use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
 use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{is_evicted, scan_markdown_files, ScannedFile};
+use orbit_docs::{is_evicted, looks_unavailable, scan_markdown_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -47,7 +47,7 @@ pub(crate) fn stem_of(rel_path: &str) -> String {
 
 /// Reads the files whose time changed. One unreadable file (permissions, bad encoding, deleted
 /// since the scan) is skipped: it keeps its old time, so the next sync tries it again.
-pub(crate) fn read_changed(
+fn read_changed(
     root: &Path,
     scanned: &[ScannedFile],
     known_times: &HashMap<String, i64>,
@@ -65,6 +65,27 @@ pub(crate) fn read_changed(
             },
         )
         .collect()
+}
+
+pub(crate) type FolderScan = (
+    Vec<ScannedFile>,
+    Vec<(ScannedFile, String)>,
+    HashSet<String>,
+);
+
+/// Scans a folder: every Markdown file, the changed ones read, and the known ones iCloud evicted.
+pub(crate) fn scan_folder(
+    root: &Path,
+    known_times: HashMap<String, i64>,
+) -> std::io::Result<FolderScan> {
+    let scanned = scan_markdown_files(root)?;
+    let changed = read_changed(root, &scanned, &known_times);
+    let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
+    let evicted: HashSet<String> = known_times
+        .into_keys()
+        .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(root, path))
+        .collect();
+    Ok((scanned, changed, evicted))
 }
 
 /// New files whose content is exactly one removed note's, and no other new file's: a rename
@@ -111,17 +132,8 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .iter()
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
-    let (scanned, changed, evicted) = tokio::task::spawn_blocking(move || {
-        let scanned = scan_markdown_files(&scan_root)?;
-        let changed = read_changed(&scan_root, &scanned, &known_times);
-        let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
-        let evicted: HashSet<String> = known_times
-            .into_keys()
-            .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(&scan_root, path))
-            .collect();
-        Ok::<_, std::io::Error>((scanned, changed, evicted))
-    })
-    .await??;
+    let (scanned, changed, evicted) =
+        tokio::task::spawn_blocking(move || scan_folder(&scan_root, known_times)).await??;
 
     let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
     let removed: Vec<&VaultFile> = known
@@ -141,11 +153,16 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     };
     let moves = pair_moves(&removed, &added, &cached);
     let moved: HashSet<Uuid> = moves.values().map(|file| file.block_id).collect();
-    let mut deleted = false;
-    for file in removed
+    let gone: Vec<&&VaultFile> = removed
         .iter()
         .filter(|file| !moved.contains(&file.block_id))
-    {
+        .collect();
+    if looks_unavailable(gone.len(), known.len()) {
+        tracing::warn!(gone = gone.len(), path = %vault.path, "vault looks unavailable");
+        return Ok(false);
+    }
+    let mut deleted = false;
+    for file in gone {
         store.blocks().delete(file.block_id).await?;
         deleted = true;
     }
@@ -284,7 +301,8 @@ pub(crate) fn watch(app: &AppHandle, vault: Vault) {
     let (sender, mut receiver) = mpsc::unbounded_channel::<()>();
     // notify calls this closure on its own thread; the channel hands events to the async task.
     let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        if event.is_ok() {
+        // Linux reports reads as Access events: the rescan's own reads would trigger another one.
+        if event.is_ok_and(|event| !matches!(event.kind, notify::EventKind::Access(_))) {
             let _ = sender.send(());
         }
     });
@@ -581,6 +599,18 @@ mod tests {
             store.blocks().get(d).await.unwrap().is_none(),
             "two candidates: not paired"
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn an_emptied_vault_keeps_its_blocks() {
+        let (dir, store, vault) = mounted(&[("A.md", b"a"), ("B.md", b"b")]).await;
+        let a = block_at(&store, &vault, "A.md").await.unwrap();
+        std::fs::remove_file(dir.join("A.md")).unwrap();
+        std::fs::remove_file(dir.join("B.md")).unwrap();
+        assert!(!sync_vault(&store, &vault).await.unwrap());
+        assert!(store.blocks().get(a).await.unwrap().is_some());
+        assert!(block_at(&store, &vault, "B.md").await.is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 
