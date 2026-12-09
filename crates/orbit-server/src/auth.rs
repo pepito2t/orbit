@@ -202,6 +202,13 @@ pub async fn sign_in(
     .bind(&github.avatar_url)
     .fetch_one(&state.pool)
     .await?;
+    // Whole sign-ins only: a family's first token dates it (see `refresh`).
+    sqlx::query(
+        "DELETE FROM refresh_tokens WHERE family IN
+             (SELECT family FROM refresh_tokens GROUP BY family HAVING max(expires_at) < now())",
+    )
+    .execute(&state.pool)
+    .await?;
     let mut connection = state.pool.acquire().await?;
     let session = open_session(&state, &mut connection, user, Uuid::now_v7()).await?;
     tracing::info!(%user, "signed in");
@@ -259,7 +266,17 @@ pub async fn refresh(
         tracing::warn!(%user, "refresh token reused: session revoked");
         return Err(ApiError::Unauthorized);
     }
-    if expires_at <= OffsetDateTime::now_utc() {
+    let now = OffsetDateTime::now_utc();
+    if expires_at <= now {
+        return Err(ApiError::Unauthorized);
+    }
+    // A sign-in lasts `refresh_ttl` at most, however often it is renewed: then GitHub again.
+    let (started,): (Option<OffsetDateTime>,) =
+        sqlx::query_as("SELECT min(created_at) FROM refresh_tokens WHERE family = $1")
+            .bind(family)
+            .fetch_one(&mut *transaction)
+            .await?;
+    if started.is_none_or(|started| started + state.config.refresh_ttl <= now) {
         return Err(ApiError::Unauthorized);
     }
     sqlx::query("UPDATE refresh_tokens SET used_at = now() WHERE id = $1")
