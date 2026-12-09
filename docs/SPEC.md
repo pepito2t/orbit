@@ -112,7 +112,7 @@ Visual language: dark by default, nearly monochrome, dense, typographic, in the 
 └──────────┴───────────────────────────┴─────────────────────────────┘
 ```
 
-- Icon rail on the left (create, search, modules), then the current module's sidebar, then content.
+- Icon rail on the left (create, search, modules), then the current module's sidebar, then content. Docs and Tasks share one rail entry and sidebar, Notes (ADR 0035).
 - Title bar: back/forward and breadcrumb of the active split, `⌘K` search. Multiple tabs: later.
 - List + preview pattern everywhere.
 - Splits: side-by-side panes in a single window, each with its own back/forward history. Maximize / close a split.

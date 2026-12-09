@@ -219,6 +219,17 @@ const SHOTS: Shot[] = [
     crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
+    name: "tasks-list",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: { "orbit.tasks.view": "list" },
+    prepare: async (page) => {
+      await visible(
+        page.getByRole("listbox", { name: "Tasks" }).getByText("Fix sync conflict on rename"),
+      );
+    },
+  },
+  {
     name: "mail",
     route: { type: "module", module: "mail" },
     prepare: async (page) => {

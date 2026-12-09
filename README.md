@@ -55,7 +55,7 @@ On first launch Orbit asks you to sign in with GitHub (device flow: you type a c
 Every action has a button, a click or a right-click menu; shortcuts show in tooltips and menus for when your hands stay on the keys.
 
 
-`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g d` Docs, `g v` Drive, `g t` Tasks, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
+`⌘K` opens the command palette: every command with its shortcut, plus a search over all your blocks. Modules are two keys away (`g h` Home, `g m` Mail, `g c` Calendar, `g t` / `g d` Notes on its Tasks or Docs part, `g v` Drive, `g f` Forges, `g r` your repos in Forges, `g a` Agents), lists move with `j` / `k`, panes split like vim (`⌘\` or `Ctrl-w v`), and `:` opens a vim-style command line (`:e title`, `:vs`, `:task title`, `:set theme=light`). Settings › Shortcuts lists and rebinds them. `⌘` is Ctrl outside macOS.
 
 <p align="center">
   <picture>
@@ -101,7 +101,7 @@ One feed of everything that changed, grouped by time, with unread dots, filters 
 
 ### Docs and backlinks
 
-A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
+Docs and tasks share one module, Notes: its sidebar lists Tasks, with the open count and recent tasks, then Docs, with recent docs and the Markdown vaults. A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 
 <p align="center">
   <picture>
@@ -214,7 +214,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-dark.webp">
-    <img alt="The rail with badges on Mail, Calendar, Tasks and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
+    <img alt="The rail with badges on Mail, Calendar, Notes and Forges" width="90" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/rail-badges-light.webp">
   </picture>
 </p>
 

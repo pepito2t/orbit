@@ -11,7 +11,7 @@ import { theme, toggleTheme } from "../theme/theme";
 import { type Badge, useRailBadges } from "./badges";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
-import { MODULES } from "./modules";
+import { isNotes, RAIL_MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
 import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
 import { WebAppIcon } from "./WebAppView";
@@ -100,12 +100,15 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
         <Plus size={18} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
-      <For each={MODULES}>
+      <For each={RAIL_MODULES}>
         {(module) => (
           <RailButton
             title={module.label}
             keys={shortcutFor(`go.${module.id}`, module.goKeys)}
-            active={props.activeModule === module.id}
+            active={
+              props.activeModule === module.id ||
+              (isNotes(module.id) && isNotes(props.activeModule))
+            }
             badge={badges.badge(module.id)}
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))

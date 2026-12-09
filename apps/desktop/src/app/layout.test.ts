@@ -141,6 +141,15 @@ describe("parseLayout", () => {
     });
     expect(parsed.panes[0]?.history).toEqual([{ type: "module", module: "forges" }]);
   });
+
+  it("keeps panes saved on Docs or Tasks on that part of Notes", () => {
+    const parsed = parseLayout({
+      panes: [{ id: "p1", history: [docs, tasks], index: 0 }],
+      focused: 0,
+    });
+    expect(parsed.panes[0]?.history).toEqual([docs, tasks]);
+    expect(parsed.panes[0]?.index).toBe(0);
+  });
 });
 
 describe("split tree", () => {
