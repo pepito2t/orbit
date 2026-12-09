@@ -108,6 +108,86 @@ describe("CalendarView", () => {
     );
   });
 
+  it("opens the details on Enter or a click and closes them on Escape", async () => {
+    localStorage.removeItem("orbit.calendar.view");
+    mockIPC((command) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      if (command === "events")
+        return [event("e1", "Point budget", true), event("e2", "Hebdo", true)];
+      return command === "calendars" ? [] : null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(list.textContent).toContain("Point budget"));
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+
+    fireEvent.keyDown(list, { key: "j" });
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    fireEvent.keyDown(list, { key: "Enter" });
+    const pane = await screen.findByRole("complementary", { name: "Details" });
+    expect(pane.textContent).toContain("Hebdo");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+
+    fireEvent.click(screen.getByText("Point budget"));
+    expect((await screen.findByRole("complementary", { name: "Details" })).textContent).toContain(
+      "Point budget",
+    );
+    fireEvent.keyDown(list, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+  });
+
+  it("selects nothing in the week until an event is picked", async () => {
+    localStorage.setItem("orbit.calendar.view", "week");
+    mockIPC((command) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      if (command === "events")
+        return [
+          {
+            ...event("e1", "Point budget", true),
+            end: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 45).toISOString(),
+          },
+        ];
+      return command === "calendars" ? [] : null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const week = await screen.findByRole("region", { name: "Week" });
+    const card = await screen.findByTitle("Point budget");
+    expect(card.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.keyDown(week, { key: "e" });
+    expect(editingEvent()).toBeNull();
+    fireEvent.keyDown(week, { key: "j" });
+    expect(card.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    fireEvent.keyDown(week, { key: "Enter" });
+    expect(await screen.findByRole("complementary", { name: "Details" })).toBeTruthy();
+    fireEvent.keyDown(week, { key: "Escape" });
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    expect(card.getAttribute("aria-pressed")).toBe("false");
+    localStorage.removeItem("orbit.calendar.view");
+  });
+
   it("keeps the keyboard when switching to the week and back", async () => {
     localStorage.removeItem("orbit.calendar.view");
     const ranges: string[] = [];

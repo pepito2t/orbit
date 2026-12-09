@@ -42,6 +42,7 @@ export const PART1: Readonly<Record<string, string>> = {
   "to create": "pour créer",
   create: "créer",
   edit: "modifier",
+  details: "détails",
   delete: "supprimer",
   Details: "Détails",
   "{action}: recurring event": "{action} : événement récurrent",
