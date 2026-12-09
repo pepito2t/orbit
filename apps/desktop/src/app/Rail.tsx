@@ -1,4 +1,3 @@
-import Command from "lucide-solid/icons/command";
 import Keyboard from "lucide-solid/icons/keyboard";
 import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
@@ -15,7 +14,7 @@ import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { MODULES } from "./modules";
 import { NotificationBell } from "./Notifications";
-import { setCreateKind, setHelpOpen, setPaletteOpen, setSettingsOpen, updateLayout } from "./state";
+import { setCreateKind, setHelpOpen, setSettingsOpen, updateLayout } from "./state";
 import { WebAppIcon } from "./WebAppView";
 import { openWebApp, webApps } from "./web-apps";
 
@@ -100,13 +99,6 @@ export function Rail(props: { activeModule?: ModuleId; activeWebApp?: string }):
         onClick={() => setCreateKind(creatableKind() ?? "doc")}
       >
         <Plus size={18} />
-      </RailButton>
-      <RailButton
-        title="Command palette"
-        keys={shortcutFor("palette.toggle", "mod+k")}
-        onClick={() => setPaletteOpen(true)}
-      >
-        <Command size={17} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
       <For each={MODULES}>
