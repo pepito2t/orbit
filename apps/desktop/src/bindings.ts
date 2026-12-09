@@ -194,10 +194,7 @@ export const commands = {
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
-	/**
-	 *  Server settings for an address: known providers first, then Mozilla's database. Personal
-	 *  Microsoft addresses are never looked up: their servers refuse passwords.
-	 */
+	/**  Server settings for an address: known providers first, then Mozilla's database. */
 	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView_Serialize | null>("detect_mail_servers", { email }, options),
 	/**
 	 *  iCloud: one app-specific password gives mail (for @icloud.com, @me.com, @mac.com
@@ -352,8 +349,6 @@ export const commands = {
 
 /* Constants */
 export const ICLOUD_DOMAINS = ["icloud.com","me.com","mac.com"] as const;
-
-export const MICROSOFT_DOMAINS = ["outlook.com","outlook.fr","hotmail.com","hotmail.fr","live.com","live.fr","msn.com","passport.com"] as const;
 
 /* Types */
 export type AddressView = AddressView_Serialize | AddressView_Deserialize;
