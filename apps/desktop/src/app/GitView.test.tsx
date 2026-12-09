@@ -101,6 +101,10 @@ function mockGit(
     if (command === "git_refs") return refs;
     if (command === "git_log") return [commit("aaaa111", "Premier"), commit("bbbb222", "Feature")];
     if (command === "git_operation") return "done";
+    if (command === "git_diff") {
+      const { file } = args as { file: string };
+      return { path: file, old_path: null, binary: false, hunks: [] };
+    }
     return [];
   });
 }
