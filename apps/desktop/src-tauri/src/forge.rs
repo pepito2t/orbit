@@ -363,12 +363,8 @@ pub async fn sync_account(
     } else {
         inbox_changes(&before, &inbox, locale)
     };
-    store
-        .forge()
-        .record(account.id, &inbox, true)
-        .await
-        .map_err(store_error)?;
-    // The user's open pull requests that left the inbox: merged, or closed.
+    // The user's open pull requests that left the inbox: merged, or closed. The inbox is
+    // recorded after them, so a pass that fails here looks at them again next time.
     let mut refreshed = Vec::new();
     if !first_pass {
         for gone in before.iter().filter(|item| {
@@ -393,6 +389,11 @@ pub async fn sync_account(
             }
         }
     }
+    store
+        .forge()
+        .record(account.id, &inbox, true)
+        .await
+        .map_err(store_error)?;
     let stale = store
         .forge()
         .mentioned_outside_inbox(account.id, MENTIONED_REFRESH)
@@ -1305,6 +1306,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use axum::extract::{Path, Query};
+    use axum::response::IntoResponse;
     use axum::routing::get;
     use axum::{Json, Router};
     use orbit_core::ports::{BlockRepository, LinkRepository};
@@ -1321,6 +1323,18 @@ mod tests {
 
     /// A GitHub where PR #`number` of `repo` is open (in the inbox) until `merged` is set.
     async fn fake_github(repo: &'static str, number: i64, merged: Arc<Mutex<bool>>) -> String {
+        fake_github_as("review-requested", repo, number, merged, Arc::default()).await
+    }
+
+    /// The same, the PR found by the search containing `search`; reads of the PR answer 401
+    /// while `refusals` is above zero.
+    async fn fake_github_as(
+        search: &'static str,
+        repo: &'static str,
+        number: i64,
+        merged: Arc<Mutex<bool>>,
+        refusals: Arc<Mutex<u32>>,
+    ) -> String {
         let issue = move |done: bool| {
             json!({ "number": number, "title": "Sync des coffres", "state": if done { "closed" } else { "open" },
                     "html_url": format!("https://github.com/{repo}/pull/{number}"),
@@ -1334,11 +1348,9 @@ mod tests {
                 let merged = merged.clone();
                 async move {
                     let done = *merged.lock().unwrap();
-                    let review = query
-                        .get("q")
-                        .is_some_and(|q| q.contains("review-requested"));
+                    let found = query.get("q").is_some_and(|q| q.contains(search));
                     Json(
-                        json!({ "items": if review && !done { vec![issue(false)] } else { Vec::<Value>::new() } }),
+                        json!({ "items": if found && !done { vec![issue(false)] } else { Vec::<Value>::new() } }),
                     )
                 }
             }
@@ -1346,8 +1358,15 @@ mod tests {
         let single = {
             let merged = merged.clone();
             move |Path((_, _, _)): Path<(String, String, i64)>| {
-                let merged = merged.clone();
-                async move { Json(issue(*merged.lock().unwrap())) }
+                let (merged, refusals) = (merged.clone(), refusals.clone());
+                async move {
+                    let mut refusals = refusals.lock().unwrap();
+                    if *refusals > 0 {
+                        *refusals -= 1;
+                        return axum::http::StatusCode::UNAUTHORIZED.into_response();
+                    }
+                    Json(issue(*merged.lock().unwrap())).into_response()
+                }
             }
         };
         let pull = {
@@ -1509,6 +1528,33 @@ mod tests {
             (true, "review_requested"),
             "the sync pass decides where it goes"
         );
+    }
+
+    #[tokio::test]
+    async fn a_pass_that_fails_on_a_pr_that_left_the_inbox_looks_at_it_again() {
+        let store = Store::in_memory().await.unwrap();
+        let (merged, refusals) = (Arc::new(Mutex::new(false)), Arc::new(Mutex::new(0)));
+        let api =
+            fake_github_as("author:", "orbit/app", 12, merged.clone(), refusals.clone()).await;
+        let work = account(&store, "github", api, "thomas").await;
+        let token = Credential::Token("token".into());
+        sync_account(&store, &work, &token).await.unwrap();
+
+        *merged.lock().unwrap() = true;
+        *refusals.lock().unwrap() = 1;
+        assert!(matches!(
+            sync_account(&store, &work, &token).await,
+            Err(ForgeError::Unauthorized)
+        ));
+        let notices = sync_account(&store, &work, &token).await.unwrap();
+        let pr_id = item_id(&work.host, "orbit/app", ItemKind::PullRequest, 12);
+        assert_eq!(
+            store.forge().item(pr_id).await.unwrap().unwrap().item.state,
+            "merged"
+        );
+        assert!(notices
+            .iter()
+            .any(|notice| notice.kind == NotificationKind::ForgeMerged));
     }
 
     fn item(number: i64, involvement: &str, ci: Option<&str>) -> ItemRecord {
