@@ -39,22 +39,10 @@ pub trait ToolHost: Send + Sync {
     fn saved(&self, history: &[Value]) -> impl Future<Output = ()> + Send;
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct Limits {
-    /// Model turns per user message.
-    pub max_iterations: usize,
-    /// Longer tool results are cut (and say so).
-    pub max_result_chars: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Limits {
-            max_iterations: 12,
-            max_result_chars: 20_000,
-        }
-    }
-}
+/// Model turns per user message.
+pub const MAX_ITERATIONS: usize = 12;
+/// Longer tool results are cut (and say so).
+const MAX_RESULT_CHARS: usize = 20_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -90,11 +78,10 @@ pub async fn run_agent(
     host: &impl ToolHost,
     system: &str,
     history: &mut Vec<Value>,
-    limits: Limits,
     cancel: &Notify,
 ) -> Result<Outcome, AiError> {
     let specs = host.specs();
-    for _ in 0..limits.max_iterations {
+    for _ in 0..MAX_ITERATIONS {
         let mut on_text = |delta: &str| host.text(delta);
         let turn = provider
             .turn(system, history, &specs, &mut on_text, cancel)
@@ -128,7 +115,7 @@ pub async fn run_agent(
             let result = if refused {
                 error(&call.id, "Not run: an earlier action was refused.")
             } else {
-                match outcome(host, call, limits).await {
+                match outcome(host, call).await {
                     Step::Done(result) => result,
                     Step::Refused(result) => {
                         refused = true;
@@ -149,12 +136,8 @@ pub async fn run_agent(
 
 /// One tool call through the same gate as [`run_agent`]; `true` with the outcome: the user
 /// refused it.
-pub async fn run_call(
-    host: &impl ToolHost,
-    call: &ToolCall,
-    limits: Limits,
-) -> (ToolOutcome, bool) {
-    match outcome(host, call, limits).await {
+pub async fn run_call(host: &impl ToolHost, call: &ToolCall) -> (ToolOutcome, bool) {
+    match outcome(host, call).await {
         Step::Done(result) => (result, false),
         Step::Refused(result) => (result, true),
     }
@@ -165,7 +148,7 @@ enum Step {
     Refused(ToolOutcome),
 }
 
-async fn outcome(host: &impl ToolHost, call: &ToolCall, limits: Limits) -> Step {
+async fn outcome(host: &impl ToolHost, call: &ToolCall) -> Step {
     let Some(kind) = host.kind(&call.name) else {
         return Step::Done(error(&call.id, &format!("Unknown tool: {}", call.name)));
     };
@@ -180,7 +163,7 @@ async fn outcome(host: &impl ToolHost, call: &ToolCall, limits: Limits) -> Step 
     Step::Done(match host.run(&call.name, input).await {
         Ok(content) => ToolOutcome {
             id: call.id.clone(),
-            content: truncate(content, limits.max_result_chars),
+            content: truncate(content, MAX_RESULT_CHARS),
             is_error: false,
         },
         Err(problem) => error(&call.id, &problem),

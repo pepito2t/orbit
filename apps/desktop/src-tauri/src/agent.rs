@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use orbit_ai::{
-    checked_base, run_agent, Anthropic, Limits, OpenAiCompatible, Outcome, Provider, ToolHost,
-    ToolKind, ToolSpec,
+    checked_base, run_agent, Anthropic, OpenAiCompatible, Outcome, Provider, ToolHost, ToolKind,
+    ToolSpec,
 };
 use orbit_core::ports::BlockRepository;
 use orbit_core::{Block, BlockKind, Uuid};
@@ -846,19 +846,12 @@ async fn run_message(
         let found = cli::locate(app).await?;
         return cli::run(&tools, &found, system, &saved.model, &mut history, &cancel).await;
     };
-    run_agent(
-        &provider,
-        &tools,
-        system,
-        &mut history,
-        Limits::default(),
-        &cancel,
-    )
-    .await
-    .map_err(|error| match error {
-        orbit_ai::AiError::Cancelled => "Stopped.".to_owned(),
-        other => other.to_string(),
-    })
+    run_agent(&provider, &tools, system, &mut history, &cancel)
+        .await
+        .map_err(|error| match error {
+            orbit_ai::AiError::Cancelled => "Stopped.".to_owned(),
+            other => other.to_string(),
+        })
 }
 
 /// An API provider, with the key from the keychain.
@@ -1777,7 +1770,7 @@ mod tests {
 
         use axum::routing::post;
         use axum::{Json, Router};
-        use orbit_ai::{Limits, OpenAiCompatible};
+        use orbit_ai::OpenAiCompatible;
 
         let dir = std::env::temp_dir().join(format!("orbit-orchestrator-{}", orbit_code::secret()));
         let repo = dir.join("repo");
@@ -1916,7 +1909,6 @@ exit 0
                 &tools,
                 crate::orchestrator::SYSTEM_PROMPT,
                 &mut history,
-                Limits::default(),
                 &Notify::new(),
             ),
         )

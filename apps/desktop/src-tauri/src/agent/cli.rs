@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orbit_ai::{run_call, Limits, Outcome, ToolCall, ToolHost};
+use orbit_ai::{run_call, Outcome, ToolCall, ToolHost, MAX_ITERATIONS};
 use orbit_code::tools::{self, ToolInfo, ToolReply, ToolRequest};
 use orbit_code::{Agent, CodeError, Event, Item, Launch, Mode};
 use orbit_core::Uuid;
@@ -187,7 +187,7 @@ async fn answer<R: Runtime>(tools: &AppTools<R>, request: ToolRequest, reply: &m
             reply.calls += 1;
             let skipped = if reply.refused {
                 Some("Not run: an earlier action was refused.")
-            } else if reply.calls > Limits::default().max_iterations {
+            } else if reply.calls > MAX_ITERATIONS {
                 reply.capped = true;
                 Some("Not run: too many steps for a single message.")
             } else {
@@ -212,7 +212,7 @@ async fn answer<R: Runtime>(tools: &AppTools<R>, request: ToolRequest, reply: &m
                     let ran = tokio::select! {
                         biased;
                         () = sender.closed() => None,
-                        ran = run_call(tools, &call, Limits::default()) => Some(ran),
+                        ran = run_call(tools, &call) => Some(ran),
                     };
                     let Some((outcome, refused)) = ran else {
                         withdraw(tools);
@@ -1006,7 +1006,7 @@ sleep 30
             fake_claude(&dir, "echo $$ > \"$(dirname \"$0\")/pid\"\nsleep 30\n"),
         );
         let mut history = vec![json!({ "role": "user", "content": "Search forever" })];
-        let cap = Limits::default().max_iterations;
+        let cap = MAX_ITERATIONS;
         let never = Notify::new();
         let model = async {
             let (address, token) = relay_of(&dir).await;
