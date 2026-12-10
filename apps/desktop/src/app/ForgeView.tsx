@@ -1,6 +1,10 @@
+import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleDot from "lucide-solid/icons/circle-dot";
 import ExternalLink from "lucide-solid/icons/external-link";
+import GitMerge from "lucide-solid/icons/git-merge";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import GitPullRequestClosed from "lucide-solid/icons/git-pull-request-closed";
+import GitPullRequestDraft from "lucide-solid/icons/git-pull-request-draft";
 import {
   createEffect,
   createMemo,
@@ -8,11 +12,14 @@ import {
   createSignal,
   For,
   type JSX,
+  Match,
   Show,
+  Switch,
 } from "solid-js";
 import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
 import { cycleAccount } from "../ui/AccountSwitcher";
+import { Avatar } from "../ui/Avatar";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { List } from "../ui/List";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
@@ -37,7 +44,11 @@ import { relativeTime } from "./time-groups";
 
 export function CiBadge(props: { ci?: string | null }): JSX.Element {
   const tone = () =>
-    props.ci === "success" ? "bg-[#3fb27f]" : props.ci === "failure" ? "bg-danger" : "bg-[#e5a50a]";
+    props.ci === "success"
+      ? "bg-diff-added"
+      : props.ci === "failure"
+        ? "bg-danger"
+        : "bg-kind-mail";
   return (
     <Show when={props.ci}>
       {(ci) => (
@@ -166,7 +177,7 @@ export function ForgeView(props: {
             items={items()}
             {...loadState(inbox, refetchInbox)}
             label={t(INBOX_LABEL)}
-            rowHeight={52}
+            rowHeight={68}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
             onRowClick={() => setShown(true)}
@@ -237,29 +248,84 @@ export function ForgeView(props: {
   );
 }
 
-function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
-  const Icon = () =>
-    props.item.kind === "pull_request" ? <GitPullRequest size={15} /> : <CircleDot size={15} />;
+const STATE_LABELS: Record<string, string> = {
+  open: "Still open",
+  draft: "Draft",
+  merged: "Merged",
+  closed: "Closed",
+};
+
+/** The item's kind and state in one icon, colored like the forges do. */
+function StateIcon(props: { item: ForgeItemView }): JSX.Element {
+  const pull = () => props.item.kind === "pull_request";
+  const state = () => props.item.state;
+  const tone = () =>
+    state() === "merged"
+      ? "text-accent"
+      : state() === "closed"
+        ? pull()
+          ? "text-danger"
+          : "text-muted"
+        : state() === "draft"
+          ? "text-muted"
+          : "text-diff-added";
+  const label = () => t(STATE_LABELS[state()] ?? state());
   return (
-    <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-center gap-2.5 py-1">
-      <span class="shrink-0 text-kind-forge">
-        <Icon />
-      </span>
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span class="flex min-w-0 items-center gap-2">
-          <span class="truncate">{props.item.title}</span>
-          <CiBadge ci={props.item.ci} />
-          <Show when={props.item.state === "draft"}>
-            <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
-              {t("draft")}
-            </span>
+    <span role="img" aria-label={label()} title={label()} class={`mt-0.5 shrink-0 ${tone()}`}>
+      <Show
+        when={pull()}
+        fallback={
+          <Show when={state() === "closed"} fallback={<CircleDot size={15} />}>
+            <CircleCheck size={15} />
           </Show>
-        </span>
-        <span class="truncate text-xs text-muted">
-          {reference(props.item, props.gitlab)} · {props.item.author} ·{" "}
-          {relativeTime(new Date(props.item.updated_at))}
+        }
+      >
+        <Switch fallback={<GitPullRequest size={15} />}>
+          <Match when={state() === "merged"}>
+            <GitMerge size={15} />
+          </Match>
+          <Match when={state() === "draft"}>
+            <GitPullRequestDraft size={15} />
+          </Match>
+          <Match when={state() === "closed"}>
+            <GitPullRequestClosed size={15} />
+          </Match>
+        </Switch>
+      </Show>
+    </span>
+  );
+}
+
+/** As in Fourchette: state, title and labels, a byline, then checks and author on the right. */
+function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
+  return (
+    <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-start gap-3 py-1.5">
+      <StateIcon item={props.item} />
+      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span class="truncate font-medium text-text">{props.item.title}</span>
+        <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          <For each={props.item.labels.slice(0, 4)}>
+            {(label) => (
+              <span class="max-w-28 shrink-0 truncate rounded-full border border-border px-1.5 text-[0.625rem]">
+                {label}
+              </span>
+            )}
+          </For>
+          <span class="min-w-0 truncate">
+            {[
+              reference(props.item, props.gitlab),
+              t("by {author}", { author: props.item.author }),
+              t("updated {when}", { when: relativeTime(new Date(props.item.updated_at)) }),
+            ].join(" · ")}
+          </span>
         </span>
       </div>
+      <span class="mt-0.5 flex shrink-0 items-center gap-2">
+        <CiBadge ci={props.item.ci} />
+        <span title={props.item.author}>
+          <Avatar name={props.item.author} size={18} />
+        </span>
+      </span>
     </div>
   );
 }
