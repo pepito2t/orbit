@@ -195,6 +195,7 @@ pub(crate) fn record(host: &str, item: ForgeItem) -> ItemRecord {
         state: item.state,
         url: item.url,
         author: item.author,
+        author_avatar: item.author_avatar,
         involvement: serde_json::to_value(item.involvement)
             .map(to_text)
             .unwrap_or_default(),
@@ -613,6 +614,7 @@ pub struct ForgeItemView {
     pub state: String,
     pub url: String,
     pub author: String,
+    pub author_avatar: Option<String>,
     pub involvement: String,
     pub ci: Option<String>,
     pub labels: Vec<String>,
@@ -635,6 +637,7 @@ impl From<StoredItem> for ForgeItemView {
             state: item.state,
             url: item.url,
             author: item.author,
+            author_avatar: item.author_avatar,
             involvement: item.involvement,
             ci: item.ci,
             labels: item.labels,
@@ -1654,6 +1657,7 @@ mod tests {
             state: "open".into(),
             url: format!("https://github.com/orbit/app/pull/{number}"),
             author: "camille".into(),
+            author_avatar: None,
             involvement: involvement.into(),
             ci: ci.map(str::to_owned),
             labels: Vec::new(),

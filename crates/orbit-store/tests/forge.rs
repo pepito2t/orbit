@@ -33,6 +33,7 @@ fn pr(number: i64, title: &str, state: &str, ci: Option<&str>) -> ItemRecord {
         state: state.into(),
         url: format!("https://github.com/orbit/app/pull/{number}"),
         author: "camille".into(),
+        author_avatar: Some("https://avatars.example/camille".into()),
         involvement: "review_requested".into(),
         ci: ci.map(Into::into),
         labels: vec!["urgent".into()],
@@ -59,6 +60,10 @@ async fn the_inbox_follows_the_forge_and_mentioned_items_stay_known() {
     assert_eq!(
         inbox.iter().map(|i| i.item.number).collect::<Vec<_>>(),
         [13, 12]
+    );
+    assert_eq!(
+        inbox[0].item.author_avatar.as_deref(),
+        Some("https://avatars.example/camille")
     );
     let block = store
         .blocks()

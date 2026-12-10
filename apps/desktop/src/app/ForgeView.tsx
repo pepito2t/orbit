@@ -323,7 +323,7 @@ function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element 
       <span class="mt-0.5 flex shrink-0 items-center gap-2">
         <CiBadge ci={props.item.ci} />
         <span title={props.item.author}>
-          <Avatar name={props.item.author} size={18} />
+          <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
         </span>
       </span>
     </div>
@@ -344,7 +344,10 @@ export function ForgeDetails(props: {
         <Show when={props.item.ci}>{(ci) => <span>{t(CI_LABELS[ci()] ?? ci())}</span>}</Show>
       </div>
       <h2 class="text-xl font-semibold tracking-tight">{props.item.title}</h2>
-      <p class="text-sm text-muted">{t("by {author}", { author: props.item.author })}</p>
+      <p class="flex items-center gap-1.5 text-sm text-muted">
+        <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
+        {t("by {author}", { author: props.item.author })}
+      </p>
       <Show when={props.item.labels.length > 0}>
         <ul class="flex flex-wrap gap-1.5">
           <For each={props.item.labels}>

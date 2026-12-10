@@ -37,6 +37,7 @@ struct WireUser {
 #[derive(Deserialize)]
 struct WireAuthor {
     username: String,
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -385,6 +386,10 @@ impl GitLab {
                         title: wire.title,
                         state,
                         url: wire.web_url,
+                        author_avatar: wire
+                            .author
+                            .as_ref()
+                            .and_then(|author| author.avatar_url.clone()),
                         author: wire
                             .author
                             .map(|author| author.username)
@@ -621,6 +626,11 @@ impl GitLab {
             title: text("title"),
             state,
             url: text("web_url"),
+            author_avatar: detail
+                .get("author")
+                .and_then(|author| author.get("avatar_url"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned),
             author: detail
                 .get("author")
                 .and_then(|author| author.get("username"))

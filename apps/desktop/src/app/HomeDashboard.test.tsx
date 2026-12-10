@@ -105,6 +105,7 @@ const pull = (
   state: "open",
   url: "https://github.com/acme/app/pull/7",
   author: "sam",
+  author_avatar: null,
   involvement: "review_requested",
   ci: null,
   labels: [],
