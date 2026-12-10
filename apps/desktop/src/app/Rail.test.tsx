@@ -15,7 +15,7 @@ afterEach(async () => {
 
 describe("Rail", () => {
   it("names every module button, as a tooltip too", () => {
-    mockIPC(() => 0, { shouldMockEvents: true });
+    mockIPC((command) => (command === "forge_accounts" ? [] : 0), { shouldMockEvents: true });
     render(() => <Rail activeModule="forges" />);
     const forges = screen.getByRole("button", { name: "Forges" });
     expect(forges.getAttribute("title")).toBe(forges.getAttribute("aria-label"));
@@ -24,7 +24,7 @@ describe("Rail", () => {
   });
 
   it("shows one Notes button for Docs and Tasks, current on either, opening Tasks", () => {
-    mockIPC(() => 0, { shouldMockEvents: true });
+    mockIPC((command) => (command === "forge_accounts" ? [] : 0), { shouldMockEvents: true });
     updateLayout(() => initialLayout());
     render(() => <Rail activeModule="docs" />);
     expect(screen.queryByRole("button", { name: "Docs" })).toBeNull();
@@ -33,6 +33,39 @@ describe("Rail", () => {
     expect(notes.getAttribute("aria-current")).toBe("page");
     fireEvent.click(notes);
     expect(activeRoute()).toEqual({ type: "module", module: "tasks" });
+  });
+
+  it("shows the GitHub account's photo under Settings", async () => {
+    mockIPC(
+      (command) =>
+        command === "forge_accounts"
+          ? [
+              {
+                id: "gl",
+                kind: "gitlab",
+                host: "gitlab.com",
+                login: "ops",
+                name: null,
+                avatar: null,
+              },
+              {
+                id: "gh",
+                kind: "github",
+                host: "github.com",
+                login: "octo",
+                name: "Octo",
+                avatar: null,
+              },
+            ]
+          : 0,
+      { shouldMockEvents: true },
+    );
+    render(() => <Rail />);
+    const avatar = await screen.findByRole("button", { name: "GitHub · octo" });
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.indexOf(avatar)).toBe(
+      buttons.indexOf(screen.getByRole("button", { name: "Settings" })) + 1,
+    );
   });
 
   it("puts the tasks badge on Notes", async () => {
@@ -52,6 +85,7 @@ describe("Rail", () => {
           };
         }
         if (command === "notification_settings") return null;
+        if (command === "forge_accounts") return [];
         return 0;
       },
       { shouldMockEvents: true },

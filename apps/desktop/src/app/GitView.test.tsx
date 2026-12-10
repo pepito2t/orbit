@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -76,6 +76,7 @@ function mockGit(
   status: Partial<StatusView> = {},
   calls: unknown[] = [],
   forge: { inbox: ForgeItemView[]; accounts: unknown[] } = { inbox: [], accounts: [] },
+  gitRefs: RefsView = refs,
 ) {
   mockIPC((command, args) => {
     calls.push([command, args]);
@@ -98,7 +99,7 @@ function mockGit(
         ...status,
       };
     }
-    if (command === "git_refs") return refs;
+    if (command === "git_refs") return gitRefs;
     if (command === "git_log") return [commit("aaaa111", "Premier"), commit("bbbb222", "Feature")];
     if (command === "git_operation") return "done";
     if (command === "git_diff") {
@@ -149,7 +150,7 @@ describe("Forges module", () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
     renderModule();
-    await screen.findByText("Remote origin");
+    await screen.findByText("Remotes");
     expect(screen.getByRole("img", { name: "Current branch" })).toBeTruthy();
     expect(screen.getByText("v1")).toBeTruthy();
     fireEvent.click(screen.getByText("feature"));
@@ -257,7 +258,21 @@ describe("Forges module", () => {
     );
   });
 
-  it("lists the inbox by involvement, then the repo's own PRs, in one sidebar", async () => {
+  it("shows every remote as a folder, even unfetched, and folds it", async () => {
+    mockGit({}, [], undefined, { ...refs, remotes: ["origin", "upstream"] });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await screen.findByText("upstream");
+    const mains = () => within(sidebar).getAllByText("main").length;
+    expect(mains()).toBe(2);
+    fireEvent.click(within(sidebar).getByText("origin"));
+    await waitFor(() => expect(mains()).toBe(1));
+    expect(sidebar.textContent).toContain("upstream");
+    fireEvent.click(within(sidebar).getByText("origin"));
+    await waitFor(() => expect(mains()).toBe(2));
+  });
+
+  it("lists the repo's sections in a repo, the inbox by involvement in the inbox", async () => {
     mockGit({}, [], {
       inbox: [
         pull(1, "orbit/app", "review_requested"),
@@ -268,11 +283,8 @@ describe("Forges module", () => {
     });
     renderModule();
     const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await waitFor(() => expect(sidebar.textContent).toContain("To review1"));
-    expect(sidebar.textContent).toContain("All3");
-    expect(sidebar.textContent).toContain("Mine2");
-    expect(sidebar.textContent).not.toContain("Assigned");
-    expect(sidebar.textContent).toContain("Remote origin");
+    await waitFor(() => expect(sidebar.textContent).toContain("Remotes"));
+    expect(sidebar.textContent).not.toContain("To review");
 
     fireEvent.click(await screen.findByRole("option", { name: /Pull requests & issues/ }));
     const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });
@@ -280,6 +292,12 @@ describe("Forges module", () => {
     expect(inbox.textContent).toContain("PR 1");
     expect(inbox.textContent).not.toContain("PR 3");
 
+    fireEvent.click(screen.getByRole("tab", { name: "Inbox" }));
+    await waitFor(() => expect(sidebar.textContent).toContain("To review1"));
+    expect(sidebar.textContent).toContain("All3");
+    expect(sidebar.textContent).toContain("Mine2");
+    expect(sidebar.textContent).not.toContain("Assigned");
+    expect(sidebar.textContent).not.toContain("Remotes");
     fireEvent.click(screen.getByRole("option", { name: /Mine/ }));
     await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
     expect(inbox.textContent).toContain("PR 3");
