@@ -739,6 +739,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         assert!(log[1].parents.is_empty() && log[1].refs.is_empty());
     }
 
+    #[cfg(unix)]
     const HOSTILE: [&str; 9] = [
         "plain",
         "",
