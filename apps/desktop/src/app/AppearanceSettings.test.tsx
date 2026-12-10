@@ -1,8 +1,15 @@
-import { render, screen } from "@solidjs/testing-library";
+import { render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { accent, density, layoutMode, resetAppearance, trayIcon } from "../theme/appearance";
+import {
+  accent,
+  appIcon,
+  density,
+  layoutMode,
+  resetAppearance,
+  trayIcon,
+} from "../theme/appearance";
 import { AppearanceSettings } from "./AppearanceSettings";
 
 let calls: [string, unknown][] = [];
@@ -53,6 +60,18 @@ describe("Appearance settings", () => {
     expect(calls).toContainEqual(["set_tray_icon", { icon: "core" }]);
     await user.click(screen.getByRole("button", { name: "Hidden" }));
     expect(calls).toContainEqual(["set_tray_icon", { icon: "hidden" }]);
+  });
+
+  it("the app icon picker asks the backend to change the Dock icon", async () => {
+    const user = userEvent.setup();
+    render(() => <AppearanceSettings />);
+    const picker = screen.getByRole("group", { name: "App icon" });
+    await user.click(within(picker).getByRole("button", { name: "Light" }));
+    expect(appIcon()).toBe("light");
+    expect(calls).toContainEqual(["set_app_icon", { icon: "light" }]);
+    expect(within(picker).getByRole("button", { name: "Light" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
   });
 
   it("offers glass only where the system blurs", () => {
