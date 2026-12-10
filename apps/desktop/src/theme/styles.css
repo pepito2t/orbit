@@ -40,6 +40,8 @@
   --color-kind-file: var(--kind-file);
   --color-kind-person: var(--kind-person);
   --color-kind-forge: var(--kind-forge);
+  --color-qr-dark: var(--qr-dark);
+  --color-qr-light: var(--qr-light);
 }
 
 @layer base {

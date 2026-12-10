@@ -21,6 +21,7 @@ import { openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state"
 import type { BlockSummary } from "./summaries";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { RowIcon } from "./tasks";
+import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
 const SIDEBAR_WIDTH = { initial: 240, min: 180, max: 420 };
@@ -98,6 +99,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={props.module === "telegram"}>
         <TelegramSidebar />
+      </Show>
+
+      <Show when={props.module === "whatsapp"}>
+        <WhatsAppSidebar />
       </Show>
 
       <Show when={props.module === "drive"}>

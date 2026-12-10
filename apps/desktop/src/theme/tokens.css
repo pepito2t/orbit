@@ -19,6 +19,9 @@
   --kind-file: #9a9aa3;
   --kind-person: #f47ab6;
   --kind-forge: #8ad4f0;
+  /* Pairing QR codes: phone cameras read dark on light in every theme. */
+  --qr-dark: #000000;
+  --qr-light: #ffffff;
   --pane-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 20px rgb(0 0 0 / 0.22);
 }
 
@@ -42,5 +45,7 @@
   --kind-file: #5c5c66;
   --kind-person: #b3185a;
   --kind-forge: #0b6f94;
+  --qr-dark: #000000;
+  --qr-light: #ffffff;
   --pane-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px rgb(15 23 42 / 0.06);
 }

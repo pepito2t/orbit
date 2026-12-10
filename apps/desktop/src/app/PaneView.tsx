@@ -13,6 +13,7 @@ import { SearchView } from "./SearchView";
 import { focusPaneElement, layout, openBlock, updateLayout } from "./state";
 import { TasksView } from "./TasksView";
 import { TelegramView } from "./TelegramView";
+import { WhatsAppView } from "./WhatsAppView";
 
 interface PaneViewProps {
   pane: Pane;
@@ -60,6 +61,9 @@ export function PaneView(props: PaneViewProps): JSX.Element {
       <Show when={moduleId() === "telegram"}>
         <TelegramView paneIndex={props.index} focused={focused()} />
       </Show>
+      <Show when={moduleId() === "whatsapp"}>
+        <WhatsAppView paneIndex={props.index} focused={focused()} />
+      </Show>
       <Show when={moduleId() === "calendar"}>
         <CalendarView paneIndex={props.index} focused={focused()} />
       </Show>
@@ -76,6 +80,7 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           moduleId() !== "search" &&
           moduleId() !== "mail" &&
           moduleId() !== "telegram" &&
+          moduleId() !== "whatsapp" &&
           moduleId() !== "calendar" &&
           moduleId() !== "forges" &&
           moduleId() !== "drive" &&

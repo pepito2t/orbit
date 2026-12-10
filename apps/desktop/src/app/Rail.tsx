@@ -16,6 +16,7 @@ import { type ModuleId, navigate } from "./layout";
 import { isNotes, RAIL_MODULES } from "./modules";
 import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
 import { telegramBadge, useTelegramStatus } from "./telegram";
+import { useWhatsAppStatus, whatsappBadge } from "./whatsapp";
 
 interface RailButtonProps {
   title: string;
@@ -80,11 +81,16 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   // Notes carries the tasks badge, so either of its parts counts as seeing it.
   const badges = useRailBadges(() => (isNotes(props.activeModule) ? "tasks" : props.activeModule));
   const telegram = useTelegramStatus();
+  const whatsapp = useWhatsAppStatus();
   const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const github = () => ready(forgeAccounts)?.find((account) => account.kind === "github");
-  // Telegram shows in the rail once signed in.
+  // Telegram and WhatsApp show in the rail once signed in.
   const modules = () =>
-    RAIL_MODULES.filter((module) => module.id !== "telegram" || telegram()?.signed_in);
+    RAIL_MODULES.filter(
+      (module) =>
+        (module.id !== "telegram" || telegram()?.signed_in) &&
+        (module.id !== "whatsapp" || whatsapp()?.signed_in),
+    );
 
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
@@ -103,7 +109,9 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
             badge={
               module.id === "telegram"
                 ? telegramBadge(telegram()?.unread, props.activeModule === "telegram")
-                : badges.badge(module.id)
+                : module.id === "whatsapp"
+                  ? whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp")
+                  : badges.badge(module.id)
             }
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))

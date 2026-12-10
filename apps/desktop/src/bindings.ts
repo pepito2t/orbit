@@ -374,6 +374,24 @@ export const commands = {
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
 	/**  A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`]. */
 	telegramPhoto: (chat: number | null, photo: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_photo", { chat, photo }, options),
+	whatsappStatus: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppStatus_Serialize>("whatsapp_status", undefined, options),
+	/**  Starts linking Orbit as a new device: WhatsApp then sends QR codes to show. */
+	whatsappSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_sign_in", undefined, options),
+	/**  A code to type on the phone, for those who can't scan the QR code. */
+	whatsappPairPhone: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("whatsapp_pair_phone", { phone }, options),
+	/**
+	 *  Stops a pairing in progress, or forgets the device when signed in: the local device goes
+	 *  whatever WhatsApp answers, so signing out works offline.
+	 */
+	whatsappSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_sign_out", undefined, options),
+	whatsappChats: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppChat_Serialize[]>("whatsapp_chats", undefined, options),
+	whatsappMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize[]>("whatsapp_messages", { chat }, options),
+	whatsappSend: (chat: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text }, options),
+	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
+	/**  Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus. */
+	whatsappWatch: (chat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_watch", { chat }, options),
+	/**  A chat's small profile photo as a `data:` URL, or null without one. */
+	whatsappPhoto: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("whatsapp_photo", { chat }, options),
 };
 
 /* Constants */
@@ -1766,7 +1784,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
@@ -2468,6 +2486,105 @@ export type VaultTree = {
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";
+
+export type WhatsAppChat = WhatsAppChat_Serialize | WhatsAppChat_Deserialize;
+
+export type WhatsAppChat_Deserialize = {
+	id: string,
+	name: string,
+	group: boolean,
+	last?: WhatsAppMessage_Deserialize | null,
+	unread: number,
+	/**  Muted in WhatsApp: no notification, no badge. */
+	muted: boolean,
+};
+
+export type WhatsAppChat_Serialize = {
+	id: string,
+	name: string,
+	group: boolean,
+	last: WhatsAppMessage_Serialize | null,
+	unread: number,
+	/**  Muted in WhatsApp: no notification, no badge. */
+	muted: boolean,
+};
+
+/**  What a message holds besides its text. The media itself is never downloaded. */
+export type WhatsAppMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll";
+
+export type WhatsAppMessage = WhatsAppMessage_Serialize | WhatsAppMessage_Deserialize;
+
+export type WhatsAppMessage_Deserialize = {
+	id: string,
+	/**  The chat's JID: `<phone>@s.whatsapp.net`, `<id>@lid` or `<id>@g.us` for a group. */
+	chat: string,
+	outgoing: boolean,
+	/**  The sender's WhatsApp name, for received messages. */
+	sender?: string | null,
+	/**  The text, or a media's caption. */
+	text: string,
+	media?: WhatsAppMedia | null,
+	/**  Unix seconds. */
+	at: number | null,
+};
+
+export type WhatsAppMessage_Serialize = {
+	id: string,
+	/**  The chat's JID: `<phone>@s.whatsapp.net`, `<id>@lid` or `<id>@g.us` for a group. */
+	chat: string,
+	outgoing: boolean,
+	/**  The sender's WhatsApp name, for received messages. */
+	sender: string | null,
+	/**  The text, or a media's caption. */
+	text: string,
+	media: WhatsAppMedia | null,
+	/**  Unix seconds. */
+	at: number | null,
+};
+
+export type WhatsAppPairing = WhatsAppPairing_Serialize | WhatsAppPairing_Deserialize;
+
+export type WhatsAppPairing_Deserialize = {
+	/**  `None` until WhatsApp sends the first code, and once they are used up. */
+	qr?: WhatsAppQr | null,
+	/**  The code to type on the phone, after asking for one. */
+	code?: string | null,
+	/**  No QR code left: the user has to ask for new ones. */
+	expired: boolean,
+};
+
+export type WhatsAppPairing_Serialize = {
+	/**  `None` until WhatsApp sends the first code, and once they are used up. */
+	qr: WhatsAppQr | null,
+	/**  The code to type on the phone, after asking for one. */
+	code: string | null,
+	/**  No QR code left: the user has to ask for new ones. */
+	expired: boolean,
+};
+
+/**  A QR code as dark and light modules, row by row, for the window to draw. */
+export type WhatsAppQr = {
+	size: number,
+	dark: boolean[],
+};
+
+export type WhatsAppStatus = WhatsAppStatus_Serialize | WhatsAppStatus_Deserialize;
+
+export type WhatsAppStatus_Deserialize = {
+	signed_in: boolean,
+	/**  While linking: the QR code to scan, or the code to type on the phone. */
+	pairing?: WhatsAppPairing_Deserialize | null,
+	/**  Unread messages outside muted chats, for the rail badge. */
+	unread: number,
+};
+
+export type WhatsAppStatus_Serialize = {
+	signed_in: boolean,
+	/**  While linking: the QR code to scan, or the code to type on the phone. */
+	pairing: WhatsAppPairing_Serialize | null,
+	/**  Unread messages outside muted chats, for the rail badge. */
+	unread: number,
+};
 
 export type WikiTarget = {
 	name: string,

@@ -109,6 +109,10 @@ Your personal Telegram account, signed in with your phone number and the code Te
   </picture>
 </p>
 
+### WhatsApp
+
+Your personal WhatsApp account, linked like WhatsApp Web: scan the QR code with your phone, or type the code Orbit shows after you give your number. Orbit uses an unofficial client, and WhatsApp may restrict or ban accounts that use one: the sign-in screen says so. Read your chats, answer them, see who is typing, and get a notification for each new message, except in chats you muted in WhatsApp; the rail badge counts what's unread. Photos, voice messages and files show as a word: Orbit never downloads them. WhatsApp keeps no chat list on its servers, so Orbit builds one from what the phone sends when you link it and from new messages; it saves the list without any message, and after a restart a chat shows only the messages received since. The device's keys stay in Orbit's data folder. Messages are not stored, searched, synced or sent to the agent; only a notification's text stays in Orbit's local database.
+
 ### Tasks
 
 Status, priority, due date, a "Remind me" time and colored tags, as a list or a kanban board. Today's tasks arrive as one morning summary; overdue tasks and reminders notify on their own.
@@ -199,7 +203,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
 
 <p align="center">
   <picture>
@@ -212,7 +216,7 @@ Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, 
 
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, WhatsApp, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source

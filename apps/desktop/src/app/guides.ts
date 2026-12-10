@@ -267,6 +267,22 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
+  whatsapp: {
+    title: "Link WhatsApp",
+    minutes: 1,
+    steps: [
+      {
+        title: "Link a device",
+        body: "On your phone, open WhatsApp › Settings › Linked devices › Link a device and scan the QR code Orbit shows, or link with your phone number and type the code Orbit gives.",
+        scene: { kind: "code", code: "ABCD-EFGH" },
+      },
+      {
+        title: "Your chats are here",
+        body: "WhatsApp joins the rail: read a chat, answer it, and get a notification for each new message.",
+        scene: { kind: "done", label: "WhatsApp" },
+      },
+    ],
+  },
   drive: {
     title: "Read your Google Drive",
     minutes: 1,

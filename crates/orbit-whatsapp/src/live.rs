@@ -1,0 +1,621 @@
+//! [`WhatsAppApi`] as a linked device, with whatsapp-rust (an unofficial client of the
+//! WhatsApp Web protocol). Its store (the device's keys and encryption sessions) is a SQLite
+//! file the app places.
+
+use std::collections::{HashMap, VecDeque};
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use whatsapp_rust::async_channel::Receiver;
+use whatsapp_rust::http::HttpRequest;
+use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
+use whatsapp_rust::prelude::{
+    Bot, BotHandle, Client, Event, InboundMessage, Jid, MessageExt, Server, SqliteStore,
+};
+use whatsapp_rust::types::events::{ChannelEventHandler, Subscription};
+use whatsapp_rust::types::message::MessageSource;
+use whatsapp_rust::types::presence::{ChatActivity, ReceiptType};
+use whatsapp_rust::wacore::store::DevicePropsOverride;
+use whatsapp_rust::waproto::whatsapp as wa;
+use whatsapp_rust::{
+    PresencePolicy, ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget,
+    ProfilePictureType,
+};
+
+use crate::{
+    BoxFuture, HistoryChat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent,
+};
+
+pub struct LiveWhatsApp {
+    client: Arc<Client>,
+    handle: tokio::sync::Mutex<Option<BotHandle>>,
+    events: Receiver<Arc<Event>>,
+    /// One protocol event can stand for several of ours (a batch of messages).
+    pending: Mutex<VecDeque<WhatsAppEvent>>,
+    _subscription: Subscription,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+        })
+}
+
+impl LiveWhatsApp {
+    /// Opens the device store at `store` (created when missing) and connects. A fresh store
+    /// starts a pairing: WhatsApp then sends QR codes as events. Must run on a Tokio runtime.
+    pub async fn connect(store: &Path) -> Result<Self, WhatsAppError> {
+        let path = store.to_str().ok_or(WhatsAppError::Session)?;
+        let backend = SqliteStore::open(path).await.map_err(|error| {
+            tracing::error!(%error, "cannot open the WhatsApp store");
+            WhatsAppError::Session
+        })?;
+        let bot = Bot::builder()
+            .with_backend(backend)
+            // Online only while a chat is on screen: an always-online device stops the phone's
+            // notifications.
+            .with_presence_policy(PresencePolicy::Manual)
+            .with_device_props(DevicePropsOverride::new().with_os("Orbit"))
+            .build()
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "cannot start WhatsApp");
+                WhatsAppError::Session
+            })?;
+        let client = bot.client();
+        let (handler, events) = ChannelEventHandler::unbounded();
+        let subscription = client.subscribe_handler(handler);
+        let handle = bot.spawn();
+        Ok(LiveWhatsApp {
+            client,
+            handle: tokio::sync::Mutex::new(Some(handle)),
+            events,
+            pending: Mutex::new(VecDeque::new()),
+            _subscription: subscription,
+        })
+    }
+
+    /// Whether the store holds a linked device, rather than starting a pairing.
+    pub fn paired(&self) -> bool {
+        self.client.pn().is_some()
+    }
+
+    /// The phone-number JID for a LID one when WhatsApp told which it is, so a conversation
+    /// keeps one id whichever way its messages are addressed.
+    async fn canonical(&self, jid: &Jid) -> String {
+        let jid = jid.to_non_ad();
+        if jid.server == Server::Lid {
+            if let Ok(Some(entry)) = self.client.get_lid_pn_entry(&jid).await {
+                return Jid::pn(entry.phone_number.as_ref()).to_string();
+            }
+        }
+        jid.to_string()
+    }
+
+    async fn chat_of(&self, source: &MessageSource) -> Option<String> {
+        if !kept(&source.chat) {
+            return None;
+        }
+        Some(self.canonical(&source.chat).await)
+    }
+
+    async fn inbound(&self, inbound: &InboundMessage) -> Option<Message> {
+        let info = &inbound.info;
+        let source = &info.source;
+        let chat = self.chat_of(source).await?;
+        let received = !source.is_from_me;
+        let sender = (received && !info.push_name.is_empty()).then(|| info.push_name.to_string());
+        let sender_id =
+            (received && source.is_group).then(|| source.sender.to_non_ad().to_string());
+        message(
+            info.id.to_string(),
+            chat,
+            source.is_from_me,
+            sender,
+            sender_id,
+            info.timestamp.as_secs(),
+            &inbound.message,
+        )
+    }
+
+    async fn history(&self, sync: &wa::HistorySync) -> WhatsAppEvent {
+        let mut chats = Vec::new();
+        for conversation in &sync.conversations {
+            let Ok(jid) = conversation.id.parse::<Jid>() else {
+                continue;
+            };
+            if !kept(&jid) {
+                continue;
+            }
+            let id = match conversation.pn_jid.as_deref().map(str::parse::<Jid>) {
+                Some(Ok(pn)) if jid.server == Server::Lid => pn.to_string(),
+                _ => self.canonical(&jid).await,
+            };
+            let messages = conversation
+                .messages
+                .iter()
+                .filter_map(|entry| entry.message.as_option())
+                .filter_map(|info| history_message(&id, info))
+                .collect();
+            chats.push(HistoryChat {
+                name: conversation
+                    .name
+                    .clone()
+                    .or_else(|| conversation.display_name.clone())
+                    .filter(|name| !name.is_empty()),
+                unread: conversation.unread_count.unwrap_or(0),
+                mute_until: mute_until(conversation.mute_end_time.map(saturating_i64)),
+                at: saturating_i64(
+                    conversation
+                        .conversation_timestamp
+                        .or(conversation.last_msg_timestamp)
+                        .unwrap_or(0),
+                ),
+                id,
+                messages,
+            });
+        }
+        let names: HashMap<String, String> = sync
+            .pushnames
+            .iter()
+            .filter_map(|entry| Some((entry.id.clone()?, entry.pushname.clone()?)))
+            .filter(|(_, name)| !name.is_empty())
+            .collect();
+        WhatsAppEvent::History {
+            chats,
+            names: names.into_iter().collect(),
+        }
+    }
+
+    async fn translate(&self, event: &Event) -> Vec<WhatsAppEvent> {
+        match event {
+            Event::PairingQrCode(qr) => vec![WhatsAppEvent::Qr(qr.code.clone())],
+            Event::PairingCode(code) => vec![WhatsAppEvent::PairCode(code.code.clone())],
+            Event::PairingQrCodesExhausted(_) => vec![WhatsAppEvent::QrExpired],
+            Event::PairSuccess(_) => vec![WhatsAppEvent::Paired],
+            Event::LoggedOut(_) => vec![WhatsAppEvent::LoggedOut],
+            Event::TemporaryBan(_) => {
+                tracing::warn!("WhatsApp temporarily banned this account");
+                Vec::new()
+            }
+            Event::StreamReplaced(_) => {
+                tracing::warn!("another WhatsApp client took over this device's connection");
+                Vec::new()
+            }
+            Event::Messages(batch) => {
+                let mut messages = Vec::new();
+                for inbound in batch.messages.iter() {
+                    if let Some(message) = self.inbound(inbound).await {
+                        messages.push(WhatsAppEvent::Message(message));
+                    }
+                }
+                messages
+            }
+            Event::HistorySync(lazy) => match lazy.get() {
+                Some(sync) => vec![self.history(sync).await],
+                None => {
+                    tracing::warn!("unreadable WhatsApp history sync");
+                    Vec::new()
+                }
+            },
+            Event::ContactUpdate(update) => {
+                let action = &update.action;
+                let name = action
+                    .full_name
+                    .clone()
+                    .or_else(|| action.first_name.clone())
+                    .filter(|name| !name.is_empty());
+                match name {
+                    Some(name) => vec![WhatsAppEvent::Name {
+                        id: self.canonical(&update.jid).await,
+                        name,
+                    }],
+                    None => Vec::new(),
+                }
+            }
+            Event::MuteUpdate(update) => {
+                let action = &update.action;
+                let until = match (action.muted, mute_until(action.mute_end_timestamp)) {
+                    (Some(true), 0) => -1,
+                    (Some(true), end) => end,
+                    _ => 0,
+                };
+                vec![WhatsAppEvent::Muted {
+                    chat: self.canonical(&update.jid).await,
+                    until,
+                }]
+            }
+            Event::MarkChatAsReadUpdate(update) => vec![WhatsAppEvent::Read {
+                chat: self.canonical(&update.jid).await,
+                read: update.action.read.unwrap_or(true),
+            }],
+            Event::Receipt(receipt) if receipt.r#type == ReceiptType::ReadSelf => {
+                match self.chat_of(&receipt.source).await {
+                    Some(chat) => vec![WhatsAppEvent::Read { chat, read: true }],
+                    None => Vec::new(),
+                }
+            }
+            Event::ChatPresence(update) => match self.chat_of(&update.source).await {
+                Some(chat) => vec![WhatsAppEvent::Typing {
+                    chat,
+                    sender: update
+                        .source
+                        .is_group
+                        .then(|| update.source.sender.to_non_ad().to_string()),
+                    typing: matches!(
+                        update.state,
+                        ChatActivity::Typing | ChatActivity::RecordingAudio
+                    ),
+                }],
+                None => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
+    fn jid(chat: &str) -> Result<Jid, WhatsAppError> {
+        chat.parse().map_err(|_| WhatsAppError::UnknownChat)
+    }
+}
+
+fn saturating_i64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// Mute ends come in seconds or milliseconds depending on where they're read; `-1` is always.
+fn mute_until(end: Option<i64>) -> i64 {
+    match end {
+        None | Some(0) => 0,
+        Some(end) if end < 0 => -1,
+        Some(end) if end > 100_000_000_000 => end / 1000,
+        Some(end) => end,
+    }
+}
+
+/// One-to-one chats and groups; not status updates, channels or broadcast lists.
+fn kept(jid: &Jid) -> bool {
+    matches!(jid.server, Server::Pn | Server::Lid | Server::Group)
+}
+
+fn history_message(chat: &str, info: &wa::WebMessageInfo) -> Option<Message> {
+    let key = info.key.as_option()?;
+    let outgoing = key.from_me.unwrap_or(false);
+    let sender_id = if crate::is_group(chat) && !outgoing {
+        info.participant.clone().or_else(|| key.participant.clone())
+    } else {
+        None
+    };
+    message(
+        key.id.clone()?,
+        chat.to_owned(),
+        outgoing,
+        info.push_name.clone().filter(|_| !outgoing),
+        sender_id,
+        saturating_i64(info.message_timestamp.unwrap_or(0)),
+        info.message.as_option()?,
+    )
+}
+
+/// A message Orbit shows, or `None` for what it doesn't (reactions, edits, protocol messages).
+pub fn message(
+    id: String,
+    chat: String,
+    outgoing: bool,
+    sender: Option<String>,
+    sender_id: Option<String>,
+    at: i64,
+    content: &wa::Message,
+) -> Option<Message> {
+    let (text, media) = content_of(content)?;
+    Some(Message {
+        id,
+        chat,
+        outgoing,
+        sender,
+        sender_id,
+        text,
+        media,
+        at,
+    })
+}
+
+fn content_of(content: &wa::Message) -> Option<(String, Option<MediaKind>)> {
+    if let Some(text) = content.text_content() {
+        return Some((text.to_owned(), None));
+    }
+    let base = content.get_base_message();
+    let media = if base.image_message.is_set() {
+        MediaKind::Photo
+    } else if base.video_message.is_set() || base.ptv_message.is_set() {
+        MediaKind::Video
+    } else if let Some(audio) = base.audio_message.as_option() {
+        if audio.ptt.unwrap_or(false) {
+            MediaKind::Voice
+        } else {
+            MediaKind::Audio
+        }
+    } else if base.sticker_message.is_set() {
+        MediaKind::Sticker
+    } else if base.document_message.is_set() {
+        MediaKind::File
+    } else if base.location_message.is_set() || base.live_location_message.is_set() {
+        MediaKind::Location
+    } else if base.contact_message.is_set() || base.contacts_array_message.is_set() {
+        MediaKind::Contact
+    } else if base.poll_creation_message.is_set()
+        || base.poll_creation_message_v2.is_set()
+        || base.poll_creation_message_v3.is_set()
+    {
+        MediaKind::Poll
+    } else {
+        return None;
+    };
+    let caption = content.get_caption().unwrap_or_default().to_owned();
+    Some((caption, Some(media)))
+}
+
+impl WhatsAppApi for LiveWhatsApp {
+    fn pair_with_phone<'a>(
+        &'a self,
+        phone: &'a str,
+    ) -> BoxFuture<'a, Result<String, WhatsAppError>> {
+        Box::pin(async move {
+            let digits: String = phone.chars().filter(char::is_ascii_digit).collect();
+            if digits.len() < 7 {
+                return Err(WhatsAppError::BadPhone);
+            }
+            let options = PairCodeOptions {
+                phone_number: digits,
+                show_push_notification: true,
+                ..PairCodeOptions::default()
+            };
+            self.client
+                .pair_with_code(options)
+                .await
+                .map_err(|error| match error {
+                    PairError::PairCode(_) => WhatsAppError::BadPhone,
+                    other => {
+                        tracing::warn!(error = %other, "WhatsApp refused a pairing code");
+                        WhatsAppError::Refused
+                    }
+                })
+        })
+    }
+
+    fn send<'a>(
+        &'a self,
+        chat: &'a str,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let sent = self.client.send_text(jid, text).await.map_err(|error| {
+                tracing::warn!(%error, "WhatsApp message not sent");
+                WhatsAppError::Unreachable
+            })?;
+            Ok(Message {
+                id: sent.message_id.to_string(),
+                chat: chat.to_owned(),
+                outgoing: true,
+                sender: None,
+                sender_id: None,
+                text: text.to_owned(),
+                media: None,
+                at: now(),
+            })
+        })
+    }
+
+    fn mark_read<'a>(
+        &'a self,
+        chat: &'a str,
+        messages: &'a [Message],
+    ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let mut by_sender: HashMap<Option<&str>, Vec<&str>> = HashMap::new();
+            for message in messages {
+                by_sender
+                    .entry(message.sender_id.as_deref())
+                    .or_default()
+                    .push(message.id.as_str());
+            }
+            for (sender, ids) in by_sender {
+                let sender = sender.and_then(|sender| sender.parse::<Jid>().ok());
+                self.client
+                    .mark_as_read(&jid, sender.as_ref(), &ids)
+                    .await
+                    .map_err(|error| {
+                        tracing::warn!(%error, "WhatsApp read receipts not sent");
+                        WhatsAppError::Unreachable
+                    })?;
+            }
+            // Read receipts alone don't clear the phone's badge for messages Orbit never saw.
+            if let Err(error) = self
+                .client
+                .chat_actions()
+                .mark_chat_as_read(&jid, true, None)
+                .await
+            {
+                tracing::warn!(%error, "WhatsApp chat not marked read on the phone");
+            }
+            Ok(())
+        })
+    }
+
+    fn photo<'a>(&'a self, chat: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>, WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let target = if jid.server == Server::Group {
+                ProfilePictureTarget::Group(&jid)
+            } else {
+                ProfilePictureTarget::Contact(&jid)
+            };
+            let lookup = self
+                .client
+                .pictures()
+                .lookup(ProfilePictureRequest::new(
+                    target,
+                    ProfilePictureType::Preview,
+                ))
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp profile photo lookup failed");
+                    WhatsAppError::Unreachable
+                })?;
+            let ProfilePictureLookup::Found(picture) = lookup else {
+                return Ok(None);
+            };
+            let response = self
+                .client
+                .http_client()
+                .execute(HttpRequest::get(picture.url))
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp profile photo not downloaded");
+                    WhatsAppError::Unreachable
+                })?;
+            if response.status_code != 200 {
+                return Err(WhatsAppError::Unreachable);
+            }
+            Ok(Some(response.body))
+        })
+    }
+
+    fn watch<'a>(&'a self, chat: Option<&'a str>) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+        Box::pin(async move {
+            let presence = self.client.presence();
+            let result = match chat {
+                Some(chat) => {
+                    let jid = Self::jid(chat)?;
+                    match presence.set_available().await {
+                        Ok(()) if jid.server != Server::Group => presence.subscribe(jid).await,
+                        other => other,
+                    }
+                }
+                None => presence.set_unavailable().await,
+            };
+            result.map_err(|error| {
+                tracing::warn!(%error, "WhatsApp presence not updated");
+                WhatsAppError::Unreachable
+            })
+        })
+    }
+
+    fn next_event(&self) -> BoxFuture<'_, Result<WhatsAppEvent, WhatsAppError>> {
+        Box::pin(async move {
+            loop {
+                if let Some(event) = lock(&self.pending).pop_front() {
+                    return Ok(event);
+                }
+                let event = self
+                    .events
+                    .recv()
+                    .await
+                    .map_err(|_| WhatsAppError::SignedOut)?;
+                let translated = self.translate(&event).await;
+                lock(&self.pending).extend(translated);
+            }
+        })
+    }
+
+    fn sign_out(&self) -> BoxFuture<'_, Result<(), WhatsAppError>> {
+        Box::pin(async move {
+            drop(self.client.logout().await);
+            Ok(())
+        })
+    }
+
+    fn close(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            if let Some(handle) = self.handle.lock().await.take() {
+                drop(handle.shutdown().await);
+            }
+            // Wakes a pending `next_event`, so its caller lets go of the client and its store.
+            self.events.close();
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use whatsapp_rust::waproto::protobuf::MessageField;
+
+    use super::*;
+
+    fn text(text: &str) -> wa::Message {
+        let mut message = wa::Message::default();
+        message.conversation = Some(text.into());
+        message
+    }
+
+    #[test]
+    fn a_text_message_keeps_its_text() {
+        let mapped = message(
+            "id1".into(),
+            "chat".into(),
+            false,
+            None,
+            None,
+            7,
+            &text("On my way"),
+        )
+        .unwrap();
+        assert_eq!(mapped.text, "On my way");
+        assert_eq!(mapped.media, None);
+    }
+
+    #[test]
+    fn media_shows_as_its_kind_with_the_caption() {
+        let mut photo = wa::Message::default();
+        let mut image = wa::message::ImageMessage::default();
+        image.caption = Some("Summit".into());
+        photo.image_message = MessageField::some(image);
+        assert_eq!(
+            content_of(&photo),
+            Some(("Summit".into(), Some(MediaKind::Photo)))
+        );
+
+        let mut voice = wa::Message::default();
+        let mut audio = wa::message::AudioMessage::default();
+        audio.ptt = Some(true);
+        voice.audio_message = MessageField::some(audio);
+        assert_eq!(
+            content_of(&voice),
+            Some((String::new(), Some(MediaKind::Voice)))
+        );
+    }
+
+    #[test]
+    fn reactions_and_protocol_messages_are_not_shown() {
+        let mut reaction = wa::Message::default();
+        reaction.reaction_message = MessageField::some(wa::message::ReactionMessage::default());
+        assert_eq!(content_of(&reaction), None);
+        assert_eq!(content_of(&wa::Message::default()), None);
+    }
+
+    #[test]
+    fn mute_ends_are_read_in_seconds() {
+        assert_eq!(mute_until(None), 0);
+        assert_eq!(mute_until(Some(-1)), -1);
+        assert_eq!(mute_until(Some(1_800_000_000)), 1_800_000_000);
+        assert_eq!(mute_until(Some(1_800_000_000_000)), 1_800_000_000);
+    }
+
+    #[test]
+    fn only_chats_and_groups_are_kept() {
+        let status: Jid = "status@broadcast".parse().unwrap();
+        let group: Jid = "120363000000001@g.us".parse().unwrap();
+        assert!(!kept(&status));
+        assert!(kept(&group));
+    }
+}
