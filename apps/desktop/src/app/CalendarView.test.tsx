@@ -6,6 +6,7 @@ import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
 import { editingEvent, setEditingEvent } from "./calendar";
+import { toast } from "./state";
 
 afterEach(() => {
   clearMocks();
@@ -331,5 +332,47 @@ describe("CalendarView", () => {
     });
     render(() => <CalendarView paneIndex={0} focused={false} />);
     expect(await screen.findByText(/Reconnect your Google account/)).toBeTruthy();
+  });
+
+  it("joins a meeting from the agenda and starts a new one from the toolbar", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((command, args) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "Thomas",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+            provider: "google",
+          },
+        ];
+      if (command === "calendars") return [];
+      if (command === "events")
+        return [
+          { ...event("e1", "Standup", true), meet: "https://meet.google.com/abc-defg-hij" },
+          event("e2", "Lunch", true),
+        ];
+      if (command === "start_instant_meeting") return "https://meet.google.com/new-meet-ing";
+      calls.push([command, args]);
+      return null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(list.textContent).toContain("Lunch"));
+    const joins = within(list).getAllByRole("button", { name: "Join" });
+    expect(joins).toHaveLength(1);
+    fireEvent.click(joins[0] as HTMLElement);
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "join_meeting",
+        { url: "https://meet.google.com/abc-defg-hij" },
+      ]),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New meeting" }));
+    await waitFor(() => expect(toast()?.message).toMatch(/Meeting (link copied|ready)/));
   });
 });

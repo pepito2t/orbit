@@ -89,7 +89,7 @@ Gmail in one click with "Sign in with Google" (stars, labels, categories), iClou
   </picture>
 </p>
 
-Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events, answer invitations, join Meet links with a meeting note opened beside the call, get reminders. The sidebar holds a mini month to jump to any day (`d`) and your calendars by account, each with a checkbox in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again. Unanswered invitations get their own list.
+Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…) as an agenda or a week, across accounts and calendars: create and edit events (with a Google Meet if you want one), answer invitations, get reminders. Join a call in one click from the agenda, the event, Home or the reminder, with a meeting note opened beside it; Meet links are found in Google's conference data and in any event's location or description. New meeting starts a Google Meet now and copies its link. On macOS and Windows, Meet opens in its own Orbit window, signed in once and locked to Google, that can float above your other apps in a small always-on-top window (⌘/Ctrl+Shift+F); on Linux, or if you prefer, it opens in your browser. The sidebar holds a mini month to jump to any day (`d`) and your calendars by account, each with a checkbox in its own color: `Space` shows or hides one, `s` (or Option-click) shows it alone, `a` shows them all again. Unanswered invitations get their own list.
 
 <p align="center">
   <picture>

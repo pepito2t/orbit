@@ -1870,6 +1870,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   pick_meeting_notes_folder: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,
+  join_meeting: () => null,
+  start_instant_meeting: () => "https://meet.google.com/abc-defg-hij",
+  toggle_meeting_float: () => null,
   meeting_note: () => null,
   create_meeting_note: (args) => ({
     id: "demo-meeting-note",

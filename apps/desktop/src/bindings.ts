@@ -350,6 +350,13 @@ export const commands = {
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_meeting", { url }, options),
+	/**  Switches the meeting window between a normal window and a small one floating on top. */
+	toggleMeetingFloat: (options?: InvokeOptions) => __TAURI_INVOKE<null>("toggle_meeting_float", undefined, options),
+	/**
+	 *  A Google Meet starting now: a short event on the user's primary Google calendar carrying a
+	 *  new Meet link (ADR 0045). Returns the link.
+	 */
+	startInstantMeeting: (title: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_instant_meeting", { title }, options),
 	/**
 	 *  Asks for the folder meeting notes go to. It must be in the notes folder or in a vault, so
 	 *  the note is a doc Orbit keeps in step with its file. `None` if the user cancelled.

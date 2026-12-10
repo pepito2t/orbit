@@ -17,6 +17,7 @@ import {
   toggleMaximize,
 } from "./layout";
 import { setComposing } from "./mail";
+import { IN_APP_MEETINGS, startInstantMeeting, toggleMeetingFloat } from "./meetings";
 import { MODULES, moduleMeta } from "./modules";
 import {
   activeRoute,
@@ -161,6 +162,19 @@ export function appCommands(): Command[] {
       run: () => {
         ipc.syncMailNow().catch((error: unknown) => showError(error, t("Couldn't sync mail.")));
       },
+    },
+    {
+      id: "calendar.meeting",
+      title: "New meeting (Google Meet)",
+      group: "Calendar",
+      run: () => void startInstantMeeting(),
+    },
+    {
+      id: "calendar.meetingFloat",
+      title: "Float the meeting window",
+      group: "Calendar",
+      when: () => IN_APP_MEETINGS,
+      run: toggleMeetingFloat,
     },
     ...goCommands,
     {

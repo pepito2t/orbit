@@ -16,7 +16,14 @@ import {
   ICloudForm,
   ProviderBadge,
 } from "./MailAccounts";
-import { MEETING_NOTES_FOLDER, MEETING_NOTES_ON, meetingNotesOn } from "./meetings";
+import {
+  IN_APP_MEETINGS,
+  MEETING_NOTES_FOLDER,
+  MEETING_NOTES_ON,
+  meetingNotesOn,
+  meetingsInOrbit,
+  setMeetingsInOrbit,
+} from "./meetings";
 import { showSuccess } from "./state";
 
 /** Settings › Apps › Calendar: Google, iCloud or any CalDAV server. */
@@ -130,6 +137,17 @@ export function CalendarAccounts(): JSX.Element {
           </button>
         </div>
       </div>
+      <Show when={IN_APP_MEETINGS}>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={meetingsInOrbit()}
+            onChange={(event) => setMeetingsInOrbit(event.currentTarget.checked)}
+            class="accent-[var(--accent)]"
+          />
+          {t("Open Google Meet in an Orbit window (off: in the browser)")}
+        </label>
+      </Show>
       <label class="flex items-center gap-2 text-sm">
         <input
           type="checkbox"

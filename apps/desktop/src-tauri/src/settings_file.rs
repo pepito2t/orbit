@@ -235,6 +235,11 @@ pub(crate) fn sender_photos_on(settings: &Value) -> bool {
         != Some(false)
 }
 
+/// `calendar.meetings.openIn`: Google Meet opens in Orbit unless set to `"browser"`.
+pub(crate) fn meetings_in_orbit(settings: &Value) -> bool {
+    text_at(settings, "/calendar/meetings/openIn") != Some("browser")
+}
+
 pub(crate) fn tray_choice(settings: &Value) -> TrayIconChoice {
     text_at(settings, "/appearance/menuBarIcon")
         .and_then(TrayIconChoice::parse)
@@ -394,6 +399,20 @@ mod tests {
             .err()
             .unwrap_or_default();
         assert!(error.contains("line 3"), "{error}");
+    }
+
+    #[test]
+    fn meetings_open_in_orbit_unless_the_browser_is_chosen() {
+        assert!(meetings_in_orbit(&json!({})));
+        assert!(meetings_in_orbit(
+            &json!({ "calendar": { "meetings": { "openIn": "orbit" } } })
+        ));
+        assert!(meetings_in_orbit(
+            &json!({ "calendar": { "meetings": { "openIn": 3 } } })
+        ));
+        assert!(!meetings_in_orbit(
+            &json!({ "calendar": { "meetings": { "openIn": "browser" } } })
+        ));
     }
 
     #[test]

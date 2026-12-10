@@ -43,4 +43,34 @@ describe("EventDialog", () => {
     });
     expect(JSON.stringify(created[0])).toContain('"reminders":[10]');
   });
+
+  it("adds a Google Meet only when asked, and only on Google calendars", async () => {
+    const created: { draft: { add_meet: boolean } }[] = [];
+    let google = true;
+    mockIPC((command, args) => {
+      if (command === "calendars") return [{ ...calendar, google }];
+      if (command === "create_event") created.push(args as (typeof created)[number]);
+      return null;
+    });
+    const { unmount } = render(() => <EventDialog />);
+    setEditingEvent({ accountId: "a1" });
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    fireEvent.input(title, { target: { value: "Sync" } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Add a Google Meet video call" }));
+    await waitFor(() => {
+      fireEvent.keyDown(title, { key: "Enter", metaKey: true });
+      expect(created).toHaveLength(1);
+    });
+    expect(created[0]?.draft.add_meet).toBe(true);
+    unmount();
+
+    google = false;
+    setEditingEvent(null);
+    render(() => <EventDialog />);
+    setEditingEvent({ accountId: "a1" });
+    await screen.findByRole("textbox", { name: "Title" });
+    await waitFor(() =>
+      expect(screen.queryByRole("checkbox", { name: "Add a Google Meet video call" })).toBeNull(),
+    );
+  });
 });
