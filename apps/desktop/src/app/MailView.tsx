@@ -15,6 +15,7 @@ import {
 } from "solid-js";
 import {
   commands,
+  type MailAccountView,
   type Mailbox,
   type MailCategory,
   type MailTarget,
@@ -92,6 +93,12 @@ export function MailView(props: MailViewProps): JSX.Element {
     return (ready(accounts) ?? []).some((entry) => entry.id === account) ? account : null;
   };
   const place = (): MailPlace => ({ ...mailPlace(), account: activeAccount() });
+  const mailAccounts = () => (ready(accounts) ?? []).filter((account) => account.has_mail);
+  /** Across accounts, each mail says whose it is. */
+  const accountShown = (thread: ThreadView): MailAccountView | undefined =>
+    activeAccount() === null && mailAccounts().length > 1
+      ? mailAccounts().find((account) => account.id === thread.account_id)
+      : undefined;
   const entries = createMemo(() =>
     mailEntries(ready(accounts) ?? [], [], collapsedRows(), ready(folders) ?? []).filter(
       (entry) => entry.kind === "mailbox",
@@ -626,7 +633,11 @@ export function MailView(props: MailViewProps): JSX.Element {
                   class="flex w-full min-w-0 items-center self-stretch"
                   onClick={(event) => !event.shiftKey && void read(thread, false)}
                 >
-                  <ThreadRow thread={thread} starred={isStarred(thread)} />
+                  <ThreadRow
+                    thread={thread}
+                    starred={isStarred(thread)}
+                    account={accountShown(thread)}
+                  />
                 </div>
               )}
             />
@@ -725,7 +736,11 @@ export function MailView(props: MailViewProps): JSX.Element {
   );
 }
 
-function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element {
+function ThreadRow(props: {
+  thread: ThreadView;
+  starred: boolean;
+  account?: MailAccountView;
+}): JSX.Element {
   const unread = () => props.thread.unread > 0;
   const who = () => props.thread.people[0] ?? t("Me");
   return (
@@ -737,7 +752,16 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
           class="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
         />
       </Show>
-      <Avatar name={who()} size={28} />
+      <span class="relative shrink-0">
+        <Avatar name={who()} size={28} />
+        <Show when={props.account}>
+          {(account) => (
+            <span class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-[var(--bg)]">
+              <Avatar name={account().name} src={account().avatar} size={14} />
+            </span>
+          )}
+        </Show>
+      </span>
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex min-w-0 items-baseline gap-2">
           <span class="truncate" classList={{ "font-medium": unread() }}>
@@ -765,11 +789,23 @@ function ThreadRow(props: { thread: ThreadView; starred: boolean }): JSX.Element
             {relativeTime(new Date(props.thread.last_at))}
           </span>
         </div>
-        <div class="truncate text-xs text-muted">
-          <span class="text-text" classList={{ "font-medium": unread() }}>
-            {props.thread.subject}
-          </span>{" "}
-          — {props.thread.snippet}
+        <div class="flex min-w-0 items-baseline gap-1.5 text-xs text-muted">
+          <Show when={props.account}>
+            {(account) => (
+              <span
+                class="max-w-32 shrink-0 truncate rounded border border-border px-1 text-[0.625rem]"
+                title={account().email}
+              >
+                {account().name || account().email}
+              </span>
+            )}
+          </Show>
+          <span class="min-w-0 truncate">
+            <span class="text-text" classList={{ "font-medium": unread() }}>
+              {props.thread.subject}
+            </span>{" "}
+            — {props.thread.snippet}
+          </span>
         </div>
       </div>
     </div>

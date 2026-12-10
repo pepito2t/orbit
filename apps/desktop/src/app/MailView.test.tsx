@@ -170,6 +170,28 @@ describe("MailView", () => {
     expect(calls).not.toContain("trash_mail_thread");
   });
 
+  it("across inboxes each mail names its account; in one account it doesn't", async () => {
+    const work: MailAccountView = { ...account, id: "a2", name: "Work", email: "me@work.test" };
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [account, work];
+      if (command === "mail_threads")
+        return [
+          thread("t1", "Budget Q1", "signal"),
+          { ...thread("t2", "Roadmap", "signal"), account_id: work.id },
+        ];
+      return null;
+    });
+    setMailPlace({ account: null, mailbox: "inbox" });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "All inboxes" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    expect(screen.getByTitle("me@work.test").textContent).toBe("Work");
+    expect(screen.getByTitle("me@orbit.test").textContent).toBe("Thomas");
+
+    setMailPlace({ account: work.id, mailbox: "inbox" });
+    await waitFor(() => expect(screen.queryByTitle("me@work.test")).toBeNull());
+  });
+
   it("keeps the mailbox keys in an empty mailbox", async () => {
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];

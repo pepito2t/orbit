@@ -234,7 +234,7 @@ describe("Home dashboard", () => {
     expect(within(agenda).getByText("Pricing workshop")).toBeTruthy();
     expect(within(agenda).queryByText("Done earlier")).toBeNull();
 
-    const mail = await card("Important");
+    const mail = await card("All inboxes");
     await within(mail).findByText("Priya Shah");
     expect(within(mail).getByText("Launch date")).toBeTruthy();
 
@@ -266,7 +266,7 @@ describe("Home dashboard", () => {
     mockWorld({ connected: true });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Today")).findByText("Nothing else today");
-    await within(await card("Important")).findByText("Inbox zero");
+    await within(await card("All inboxes")).findByText("Inbox zero");
     await within(await card("Tasks")).findByText("Nothing due today");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
     await within(await card("Drive")).findByText("No files yet.");
@@ -277,7 +277,7 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
     await card("Tasks");
-    for (const name of ["Today", "Important", "Forges", "Drive"]) {
+    for (const name of ["Today", "All inboxes", "Forges", "Drive"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
   });
@@ -291,7 +291,7 @@ describe("Home dashboard", () => {
       calls,
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    fireEvent.click(await within(await card("Important")).findByText("Launch date"));
+    fireEvent.click(await within(await card("All inboxes")).findByText("Launch date"));
     expect(activeRoute()).toEqual({ type: "block", id: "m1" });
 
     fireEvent.click(await within(await card("Today")).findByRole("button", { name: /Join/ }));
@@ -359,9 +359,9 @@ describe("Home dashboard", () => {
     dragFrom(tasks.querySelector("header") as Element, -800, 0);
     expect(cellsOf("tasks")).toBe("0,0,2,4");
     expect(cellsOf("today")).toBe("0,4,2,4");
-    expect(cardNames().slice(0, 2)).toEqual(["Tasks", "Important"]);
+    expect(cardNames().slice(0, 2)).toEqual(["Tasks", "All inboxes"]);
 
-    const mail = await card("Important");
+    const mail = await card("All inboxes");
     dragFrom(mail.querySelector("[data-resize-handle]") as Element, 200, 128);
     expect(cellsOf("mail")).toBe("2,0,3,6");
     expect(cellsOf("activity")).toBe("2,6,4,9");
@@ -415,7 +415,7 @@ describe("Home dashboard", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
     await waitFor(() =>
-      expect(cardNames().slice(0, 4)).toEqual(["Today", "Important", "Tasks", "Forges"]),
+      expect(cardNames().slice(0, 4)).toEqual(["Today", "All inboxes", "Tasks", "Forges"]),
     );
   });
 

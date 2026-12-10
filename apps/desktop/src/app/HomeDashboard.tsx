@@ -23,10 +23,12 @@ import {
   type DriveFileView,
   type EventView,
   type ForgeItemView,
+  type MailAccountView,
   type Priority,
   type ThreadView,
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { iconButton, menuContent, menuItem, smallButton } from "../ui/inputs";
 import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle } from "./blocks";
@@ -89,6 +91,8 @@ type Connected<T> = T | null;
 interface MailGlance {
   unread: number;
   threads: ThreadView[];
+  /** Set with two mail accounts or more: each row then says whose mail it is. */
+  accounts: MailAccountView[] | null;
 }
 
 interface ForgeGlance {
@@ -114,12 +118,14 @@ async function loadMail(): Promise<Connected<MailGlance>> {
   const [accounts, counts, threads] = await Promise.all([
     commands.mailAccounts(),
     commands.mailUnreadCounts(),
-    commands.mailThreads("signal", null, null),
+    commands.mailThreads("inbox", null, null),
   ]);
-  if (!accounts.some((account) => account.has_mail)) return null;
+  const withMail = accounts.filter((account) => account.has_mail);
+  if (withMail.length === 0) return null;
   return {
-    unread: unreadIn({ account: null, mailbox: "signal" }, counts),
+    unread: unreadIn({ account: null, mailbox: "inbox" }, counts),
     threads: threads.filter((thread) => thread.unread > 0).slice(0, MAX_MAILS),
+    accounts: withMail.length > 1 ? withMail : null,
   };
 }
 
@@ -213,7 +219,7 @@ const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE
 function cardTitle(id: CardId): string {
   if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
-  if (id === "mail") return t("Important");
+  if (id === "mail") return t("All inboxes");
   if (id === "activity") return t("Activity");
   if (id === "notes") return t("Recent docs");
   return moduleMeta(CARD_MODULE[id]).label;
@@ -444,13 +450,22 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
             count={glance().unread}
             quiet={glance().threads.length === 0 && t("Inbox zero")}
             onTitle={() => {
-              setMailPlace({ account: null, mailbox: "signal" });
+              setMailPlace({ account: null, mailbox: "inbox" });
               go("mail");
             }}
           >
             <For each={glance().threads}>
               {(thread) => (
                 <button type="button" class={row} onClick={(event) => open(thread.id, event)}>
+                  <Show
+                    when={glance().accounts?.find((account) => account.id === thread.account_id)}
+                  >
+                    {(account) => (
+                      <span title={account().email} class="shrink-0">
+                        <Avatar name={account().name} src={account().avatar} size={14} />
+                      </span>
+                    )}
+                  </Show>
                   <span class="w-28 shrink-0 truncate font-medium">
                     {thread.people[0] ?? t("Me")}
                   </span>
