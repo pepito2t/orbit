@@ -1,4 +1,5 @@
 import EyeOff from "lucide-solid/icons/eye-off";
+import FileCog from "lucide-solid/icons/file-cog";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import lightAppIcon from "../../src-tauri/icons/app/light.png";
@@ -7,6 +8,7 @@ import coreIcon from "../../src-tauri/icons/tray/core.svg";
 import filledIcon from "../../src-tauri/icons/tray/filled.svg";
 import markIcon from "../../src-tauri/icons/tray/mark.svg";
 import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
+import { openSettingsFile } from "../settings/settings-file";
 import {
   ACCENTS,
   APP_ICONS,
@@ -441,6 +443,18 @@ export function AppearanceSettings(): JSX.Element {
       </Section>
 
       <div class="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
+          title={t("Colors, fonts and shortcuts can also be edited by hand there.")}
+          onClick={() =>
+            openSettingsFile().catch((error: unknown) =>
+              console.warn("cannot open settings.json", error),
+            )
+          }
+        >
+          <FileCog size={12} /> {t("Open settings.json")}
+        </button>
         <button
           type="button"
           class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"

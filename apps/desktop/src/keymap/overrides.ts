@@ -1,34 +1,31 @@
 import { createSignal } from "solid-js";
+import { onSettingsLoaded, settingAt, writeSetting } from "../settings/settings-file";
 import { type Command, IS_MAC } from "./keymap";
 
-const STORAGE_KEY = "orbit.shortcuts";
+const SHORTCUTS_PATH = "shortcuts";
 
 type Overrides = Record<string, string[]>;
 
+/** `"shortcuts": { "palette.toggle": ["mod+p"] }`; an entry that isn't a list of keys is ignored. */
 function load(): Overrides {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    return Object.fromEntries(
-      Object.entries(parsed).filter(
-        (entry): entry is [string, string[]] =>
-          Array.isArray(entry[1]) && entry[1].every((key) => typeof key === "string"),
-      ),
-    );
-  } catch (error) {
-    console.warn("Ignoring unreadable shortcut settings", error);
-    return {};
-  }
+  const saved = settingAt(SHORTCUTS_PATH);
+  if (typeof saved !== "object" || saved === null || Array.isArray(saved)) return {};
+  return Object.fromEntries(
+    Object.entries(saved).filter(
+      (entry): entry is [string, string[]] =>
+        Array.isArray(entry[1]) && entry[1].every((key) => typeof key === "string"),
+    ),
+  );
 }
 
 const [overrides, setOverrides] = createSignal<Overrides>(load());
 
 function save(next: Overrides): void {
   setOverrides(next);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  writeSetting(SHORTCUTS_PATH, next);
 }
+
+onSettingsLoaded(() => setOverrides(load()));
 
 /** The shortcuts in effect for a command: the user's choice, else the default. */
 export function keysFor(command: Command): string[] | undefined {

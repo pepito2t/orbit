@@ -117,10 +117,9 @@ export const commands = {
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
 	setLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_locale", { locale }, options),
-	appIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string>("app_icon", undefined, options),
-	setAppIcon: (icon: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_app_icon", { icon }, options),
-	trayIcon: (options?: InvokeOptions) => __TAURI_INVOKE<string>("tray_icon", undefined, options),
-	setTrayIcon: (icon: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_tray_icon", { icon }, options),
+	readSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsText>("read_settings", undefined, options),
+	writeSettings: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_settings", { text }, options),
+	openSettingsFile: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings_file", undefined, options),
 	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
 	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */
 	notifyTaskDue: (id: string, due: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notify_task_due", { id, due }, options),
@@ -2086,6 +2085,27 @@ export type SearchResult = {
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
+};
+
+/**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
+export type SettingsEvent = SettingsEvent_Serialize | SettingsEvent_Deserialize;
+
+/**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
+export type SettingsEvent_Deserialize = {
+	error?: string | null,
+};
+
+/**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
+export type SettingsEvent_Serialize = {
+	error: string | null,
+};
+
+/**  The file as it is on disk. */
+export type SettingsText = {
+	path: string,
+	text: string,
+	/**  The file is new: the app adds this device's current choices to it. */
+	created: boolean,
 };
 
 export type Skill = {

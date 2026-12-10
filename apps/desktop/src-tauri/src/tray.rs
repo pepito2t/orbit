@@ -4,9 +4,8 @@ use orbit_store::Store;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Wry};
+use tauri::{AppHandle, Manager, Wry};
 
-use crate::error::CommandError;
 use crate::notifications::{tr, Locale};
 
 const SHOW: &str = "tray-show";
@@ -20,7 +19,7 @@ const QUIT_LABEL: &str = "Quit Orbit";
 const TRAY_ID: &str = "orbit";
 const ICON_KEY: &str = "tray_icon";
 
-/// The menu bar icon the user picked in Settings › Appearance.
+/// The menu bar icon picked in Settings › Appearance (`appearance.menuBarIcon`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum TrayIconChoice {
     #[default]
@@ -31,7 +30,7 @@ pub(crate) enum TrayIconChoice {
 }
 
 impl TrayIconChoice {
-    fn parse(code: &str) -> Option<Self> {
+    pub(crate) fn parse(code: &str) -> Option<Self> {
         match code {
             // "tile", the framed icon, was dropped: users who picked it get the mark.
             "tile" | "mark" => Some(Self::Mark),
@@ -42,7 +41,7 @@ impl TrayIconChoice {
         }
     }
 
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Mark => "mark",
             Self::Filled => "filled",
@@ -72,30 +71,7 @@ pub(crate) async fn stored_icon(store: &Store) -> TrayIconChoice {
     }
 }
 
-#[tauri::command]
-#[specta::specta]
-pub async fn tray_icon(store: State<'_, Store>) -> Result<String, CommandError> {
-    Ok(stored_icon(&store).await.code().to_owned())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn set_tray_icon(
-    app: AppHandle,
-    store: State<'_, Store>,
-    icon: String,
-) -> Result<(), CommandError> {
-    let Some(choice) = TrayIconChoice::parse(&icon) else {
-        return Err(CommandError::invalid("Unknown menu bar icon."));
-    };
-    store.set_setting(ICON_KEY, &icon).await?;
-    show_icon(&app, choice).map_err(|error| {
-        tracing::warn!(%error, "cannot change the menu bar icon");
-        CommandError::invalid("Couldn't change the menu bar icon.")
-    })
-}
-
-fn show_icon(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<()> {
+pub(crate) fn show_icon(app: &AppHandle, choice: TrayIconChoice) -> tauri::Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };

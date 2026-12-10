@@ -1,12 +1,13 @@
 import { createSignal } from "solid-js";
+import { onSettingsLoaded, settingAt, writeSetting } from "../settings/settings-file";
 
 export type Theme = "dark" | "light";
 export type ThemePreference = Theme | "system";
 
-const STORAGE_KEY = "orbit.theme";
+const MODE_PATH = "appearance.mode";
 
 function readPreference(): ThemePreference {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = settingAt(MODE_PATH);
   return stored === "dark" || stored === "light" ? stored : "system";
 }
 
@@ -31,9 +32,15 @@ function show(next: Theme): void {
 /** Applies and remembers a theme choice; "system" follows the OS, live. */
 export function applyTheme(next: ThemePreference = preference()): void {
   setPreference(next);
-  localStorage.setItem(STORAGE_KEY, next);
+  if (settingAt(MODE_PATH) !== next) writeSetting(MODE_PATH, next);
   show(next === "system" ? systemTheme() : next);
 }
+
+onSettingsLoaded(() => {
+  const next = readPreference();
+  setPreference(next);
+  show(next === "system" ? systemTheme() : next);
+});
 
 export function toggleTheme(): void {
   applyTheme(theme() === "dark" ? "light" : "dark");
