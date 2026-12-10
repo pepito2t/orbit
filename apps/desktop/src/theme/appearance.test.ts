@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   accent,
+  appIcon,
   applyPreset,
   density,
   isCustomized,
@@ -10,6 +11,7 @@ import {
   restoreAppearance,
   rowScale,
   setAccent,
+  setAppIcon,
   setDensity,
   setInterfaceFont,
   setLayoutMode,
@@ -98,7 +100,9 @@ describe("appearance", () => {
     setDensity("spacious");
     setLayoutMode("airy");
     setTrayIcon("core");
+    setAppIcon("light");
     const snapshot = resetAppearance();
+    expect(appIcon()).toBe("dark");
     expect([density(), layoutMode(), trayIcon(), textSize()]).toEqual([
       "comfortable",
       "compact",
@@ -107,7 +111,12 @@ describe("appearance", () => {
     ]);
     expect(localStorage.getItem("orbit.appearance.density")).toBeNull();
     restoreAppearance(snapshot);
-    expect([density(), layoutMode(), trayIcon()]).toEqual(["spacious", "airy", "core"]);
+    expect([density(), layoutMode(), trayIcon(), appIcon()]).toEqual([
+      "spacious",
+      "airy",
+      "core",
+      "light",
+    ]);
   });
 
   it("turns glass on only where the system can blur", async () => {

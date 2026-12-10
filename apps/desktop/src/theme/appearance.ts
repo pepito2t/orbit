@@ -20,10 +20,12 @@ export const ACCENTS = [
 export const FONTS = ["geist", "system"] as const;
 export const MOTIONS = ["system", "reduce"] as const;
 export const TRAY_ICONS = ["mark", "filled", "core", "hidden"] as const;
+export const APP_ICONS = ["dark", "light"] as const;
 export const PRESETS = ["orbit", "harbor", "dune", "fern", "bloom", "ink"] as const;
 export const SWITCH = ["off", "on"] as const;
 
 export type TextSize = (typeof TEXT_SIZES)[number];
+export type AppIcon = (typeof APP_ICONS)[number];
 export type Density = (typeof DENSITIES)[number];
 export type LayoutMode = (typeof LAYOUTS)[number];
 export type Accent = (typeof ACCENTS)[number];
@@ -94,10 +96,18 @@ const pushTrayIcon = (icon: TrayIcon) => {
     .catch((error: unknown) => console.warn("cannot change the menu bar icon", error));
 };
 
+const pushAppIcon = (icon: AppIcon) => {
+  ipc.setAppIcon(icon).catch((error: unknown) => console.warn("cannot change the app icon", error));
+};
+
+/** Kept by the backend, which applies them before any window shows. */
+const NATIVE_PREFS: readonly string[] = ["trayIcon", "appIcon"];
+
 const prefs = {
   preset: preference<Preset>("orbit.appearance.preset", PRESETS, "orbit", asAttribute("palette")),
   accent: preference<Accent>("orbit.appearance.accent", ACCENTS, "violet", asAttribute("accent")),
   trayIcon: preference<TrayIcon>("orbit.appearance.trayIcon", TRAY_ICONS, "mark", pushTrayIcon),
+  appIcon: preference<AppIcon>("orbit.appearance.appIcon", APP_ICONS, "dark", pushAppIcon),
   textSize: preference<TextSize>("orbit.appearance.textSize", TEXT_SIZES, "13", (size) =>
     root().style.setProperty("--text-scale", String(Number(size) / BASE_TEXT_SIZE)),
   ),
@@ -129,6 +139,7 @@ type PrefName = keyof typeof prefs;
 export const preset = prefs.preset.value;
 export const accent = prefs.accent.value;
 export const trayIcon = prefs.trayIcon.value;
+export const appIcon = prefs.appIcon.value;
 export const textSize = prefs.textSize.value;
 export const density = prefs.density.value;
 export const layoutMode = prefs.layout.value;
@@ -139,6 +150,7 @@ export const glass = prefs.glass.value;
 
 export const setAccent = prefs.accent.set;
 export const setTrayIcon = prefs.trayIcon.set;
+export const setAppIcon = prefs.appIcon.set;
 export const setTextSize = prefs.textSize.set;
 export const setDensity = prefs.density.set;
 export const setLayoutMode = prefs.layout.set;
@@ -195,6 +207,7 @@ function applyGlass(): void {
  */
 export function useNativeAppearance(): void {
   void syncTrayIcon();
+  void syncAppIcon();
   void detectGlass();
   createEffect(() => {
     // Until Windows 11 is confirmed, sending "off" would clear and forget the saved effect.
@@ -226,6 +239,16 @@ export async function syncTrayIcon(): Promise<void> {
   }
 }
 
+/** The app icon lives in the backend's settings too. */
+export async function syncAppIcon(): Promise<void> {
+  try {
+    const saved = await ipc.appIcon();
+    if ((APP_ICONS as readonly string[]).includes(saved)) prefs.appIcon.adopt(saved as AppIcon);
+  } catch (error) {
+    console.warn("cannot read the app icon", error);
+  }
+}
+
 /** Sets the theme's surfaces, accent and menu bar icon; density and layout stay. */
 export function applyPreset(next: Preset): void {
   prefs.preset.set(next);
@@ -240,7 +263,7 @@ export const isCustomized = (): boolean =>
 /** Applies the saved choices to the document; called before the first render. */
 export function applyAppearance(): void {
   for (const [name, pref] of Object.entries(prefs)) {
-    if (name !== "trayIcon") pref.apply();
+    if (!NATIVE_PREFS.includes(name)) pref.apply();
   }
 }
 

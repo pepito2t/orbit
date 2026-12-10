@@ -38,7 +38,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["serde", "v7"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: one audited module may opt out (ADR 0041).
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
