@@ -98,16 +98,17 @@ pub async fn ensure(store: &Store, default: &Path) -> Result<Option<Vault>, Comm
 /// doc earlier (`<files_root>/<id>/`) are copied to the folder's `attachments/` first.
 async fn materialize(
     store: &Store,
-    notes: &Vault,
+    place: &NotePlace,
     id: Uuid,
     title: &str,
     body: &str,
     files_root: Option<&Path>,
 ) -> Result<VaultFile, CommandError> {
-    let folder = PathBuf::from(&notes.path);
+    let folder = PathBuf::from(&place.vault.path).join(&place.subfolder);
     let attachments = files_root.map(|root| root.join(id.to_string()));
     let (title, body) = (title.to_owned(), body.to_owned());
     let written = tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&folder)?;
         if let Some(source) = attachments {
             copy_linked_attachments(&body, &source, &folder)?;
         }
@@ -115,10 +116,15 @@ async fn materialize(
     })
     .await
     .map_err(CommandError::internal)??;
+    let rel_path = if place.subfolder.is_empty() {
+        written.rel_path
+    } else {
+        format!("{}/{}", place.subfolder, written.rel_path)
+    };
     let file = VaultFile {
         block_id: id,
-        vault_id: notes.id,
-        rel_path: written.rel_path,
+        vault_id: place.vault.id,
+        rel_path,
         modified_ms: written.modified_ms,
     };
     store.vaults().upsert_file(&file).await?;
@@ -188,7 +194,15 @@ pub(crate) async fn write_doc_file(
             if block.kind != BlockKind::Doc || block.archived_at.is_some() {
                 return Ok(());
             }
-            materialize(store, &notes, id, &block.title, &body, files_root).await?;
+            materialize(
+                store,
+                &NotePlace::root(notes),
+                id,
+                &block.title,
+                &body,
+                files_root,
+            )
+            .await?;
         }
     }
     let frontiers = snapshot.as_deref().map(frontiers_of).transpose()?;
@@ -302,6 +316,53 @@ async fn rename_file(
     Ok(file)
 }
 
+/// Where a new doc's file goes: a folder of the notes folder or of a vault, `/`-separated.
+#[derive(Debug, Clone)]
+pub struct NotePlace {
+    pub vault: Vault,
+    pub subfolder: String,
+}
+
+impl NotePlace {
+    fn root(vault: Vault) -> Self {
+        Self {
+            vault,
+            subfolder: String::new(),
+        }
+    }
+}
+
+/// The vault (or notes folder) holding `folder`, the innermost one if they nest. `None` when no
+/// vault holds it, or when it sits in a hidden folder a scan skips (`.obsidian`, `.trash`).
+pub async fn place_of(store: &Store, folder: &Path) -> Result<Option<NotePlace>, CommandError> {
+    let vaults = store.vaults().list().await?;
+    let Some((vault, inside)) = vaults
+        .into_iter()
+        .filter_map(|vault| {
+            let inside = folder.strip_prefix(&vault.path).ok()?.to_path_buf();
+            Some((vault, inside))
+        })
+        .min_by_key(|(_, inside)| inside.components().count())
+    else {
+        return Ok(None);
+    };
+    let mut parts = Vec::new();
+    for part in inside.components() {
+        let std::path::Component::Normal(name) = part else {
+            return Ok(None);
+        };
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            return Ok(None);
+        }
+        parts.push(name.into_owned());
+    }
+    Ok(Some(NotePlace {
+        vault,
+        subfolder: parts.join("/"),
+    }))
+}
+
 /// A new doc: a file in the notes folder, or a database doc when there is no notes folder or
 /// the file cannot be written. A body is stored as Markdown; the renderer builds its CRDT.
 pub async fn create_doc(
@@ -309,6 +370,17 @@ pub async fn create_doc(
     title: &str,
     body: &str,
     links: &[Link],
+) -> Result<Block, CommandError> {
+    create_doc_in(store, title, body, links, None).await
+}
+
+/// `create_doc`, with its file in `place` instead of the notes folder's top level.
+pub async fn create_doc_in(
+    store: &Store,
+    title: &str,
+    body: &str,
+    links: &[Link],
+    place: Option<NotePlace>,
 ) -> Result<Block, CommandError> {
     let block = workspace::create_block(store, BlockKind::Doc, title).await?;
     if !body.is_empty() {
@@ -320,9 +392,12 @@ pub async fn create_doc(
         };
         store.docs().save(&content, links).await?;
     }
-    let notes = store.vaults().notes_folder().await?;
-    if let Some(notes) = notes.filter(|notes| is_available(notes.id)) {
-        if let Err(error) = materialize(store, &notes, block.id, &block.title, body, None).await {
+    let place = match place {
+        Some(place) => Some(place),
+        None => store.vaults().notes_folder().await?.map(NotePlace::root),
+    };
+    if let Some(place) = place.filter(|place| is_available(place.vault.id)) {
+        if let Err(error) = materialize(store, &place, block.id, &block.title, body, None).await {
             tracing::warn!(?error, "new doc kept in the database");
         }
     }

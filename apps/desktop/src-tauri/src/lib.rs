@@ -226,8 +226,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_operation,
             git::git_remote,
             meetings::join_meeting,
-            meetings::meeting_settings,
-            meetings::set_meeting_notes,
+            meetings::pick_meeting_notes_folder,
             telegram::telegram_status,
             telegram::telegram_send_code,
             telegram::telegram_sign_in,
@@ -386,18 +385,20 @@ pub fn run() -> anyhow::Result<()> {
         .setup(move |app| {
             builder.mount_events(app);
             let store = open_store(app);
-            let (icon, glass, app_icon) = match &store {
+            let (icon, glass, app_icon, meeting_notes) = match &store {
                 Ok(store) => tauri::async_runtime::block_on(async {
                     (
                         tray::stored_icon(store).await,
                         windows::stored_glass(store).await,
                         app_icon::stored_icon(store).await,
+                        meetings::stored_notes_on(store).await,
                     )
                 }),
                 Err(_) => (
                     tray::TrayIconChoice::default(),
                     false,
                     app_icon::AppIconChoice::default(),
+                    true,
                 ),
             };
             // The SQLite values only seed a new settings.json; the file decides from then on.
@@ -405,7 +406,7 @@ pub fn run() -> anyhow::Result<()> {
                 Ok(dir) => {
                     let file = settings_file::SettingsFile::open(
                         &dir,
-                        &settings_file::initial(icon, app_icon),
+                        &settings_file::initial(icon, app_icon, meeting_notes),
                     );
                     let current = file.value();
                     app.manage(file);
@@ -414,7 +415,7 @@ pub fn run() -> anyhow::Result<()> {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "no app data directory for settings.json");
-                    settings_file::initial(icon, app_icon)
+                    settings_file::initial(icon, app_icon, meeting_notes)
                 }
             };
             let icon = settings_file::tray_choice(&settings);

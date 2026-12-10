@@ -115,8 +115,16 @@ pub(crate) fn parse(text: &str) -> Result<Value, String> {
 }
 
 /// What a device had before `settings.json`: the choices the backend kept in SQLite.
-pub(crate) fn initial(tray: TrayIconChoice, icon: AppIconChoice) -> Value {
-    json!({ "appearance": { "menuBarIcon": tray.code(), "appIcon": icon.code() } })
+pub(crate) fn initial(tray: TrayIconChoice, icon: AppIconChoice, meeting_notes: bool) -> Value {
+    json!({
+        "appearance": { "menuBarIcon": tray.code(), "appIcon": icon.code() },
+        "calendar": { "meetingNotes": { "enabled": meeting_notes } },
+    })
+}
+
+/// `calendar.meetingNotes.folder`: where joining a meeting writes its notes.
+pub(crate) fn meeting_notes_folder(settings: &Value) -> Option<&str> {
+    text_at(settings, "/calendar/meetingNotes/folder").filter(|folder| !folder.is_empty())
 }
 
 pub(crate) fn tray_choice(settings: &Value) -> TrayIconChoice {
@@ -256,7 +264,7 @@ mod tests {
 
     #[test]
     fn native_choices_fall_back_to_defaults() {
-        let settings = initial(TrayIconChoice::Core, AppIconChoice::Light);
+        let settings = initial(TrayIconChoice::Core, AppIconChoice::Light, true);
         assert_eq!(tray_choice(&settings), TrayIconChoice::Core);
         assert_eq!(app_icon_choice(&settings), AppIconChoice::Light);
         let odd = json!({ "appearance": { "menuBarIcon": "neon", "appIcon": 3 } });

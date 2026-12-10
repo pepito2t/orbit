@@ -332,8 +332,11 @@ export const commands = {
 	gitOperation: (repo: string, action: OperationAction, options?: InvokeOptions) => __TAURI_INVOKE<OutcomeView>("git_operation", { repo, action }, options),
 	gitRemote: (repo: string, action: RemoteAction, options?: InvokeOptions) => __TAURI_INVOKE<null>("git_remote", { repo, action }, options),
 	joinMeeting: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("join_meeting", { url }, options),
-	meetingSettings: (options?: InvokeOptions) => __TAURI_INVOKE<MeetingSettings>("meeting_settings", undefined, options),
-	setMeetingNotes: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_meeting_notes", { enabled }, options),
+	/**
+	 *  Asks for the folder meeting notes go to. It must be in the notes folder or in a vault, so
+	 *  the note is a doc Orbit keeps in step with its file. `None` if the user cancelled.
+	 */
+	pickMeetingNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_meeting_notes_folder", undefined, options),
 	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
 	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
 	telegramSendCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_send_code", { phone }, options),
@@ -1607,11 +1610,6 @@ export type MailView_Serialize = {
  *  of the user's folders (named apart).
  */
 export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder";
-
-/**  `notes`: joining a meeting opens its notes. */
-export type MeetingSettings = {
-	notes: boolean,
-};
 
 export type MentionInput = {
 	target: string,

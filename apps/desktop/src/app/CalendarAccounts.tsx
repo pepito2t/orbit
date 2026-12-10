@@ -2,6 +2,7 @@ import Trash from "lucide-solid/icons/trash";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type CalendarAccountView, commands } from "../bindings";
 import { t } from "../i18n";
+import { settingAt, writeSetting } from "../settings/settings-file";
 import { Avatar } from "../ui/Avatar";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -15,6 +16,7 @@ import {
   ICloudForm,
   ProviderBadge,
 } from "./MailAccounts";
+import { MEETING_NOTES_FOLDER, MEETING_NOTES_ON, meetingNotesOn } from "./meetings";
 import { showSuccess } from "./state";
 
 /** Settings › Apps › Calendar: Google, iCloud or any CalDAV server. */
@@ -24,17 +26,17 @@ export function CalendarAccounts(): JSX.Element {
   const [error, setError] = createSignal<string | null>(null);
   const [toRemove, setToRemove] = createSignal<CalendarAccountView | null>(null);
   const [adding, setAdding] = createSignal<"icloud" | "caldav" | null>(null);
-  const [meetings, { mutate: setMeetings }] = createResource(() => commands.meetingSettings());
+  const notesFolder = () => {
+    const folder = settingAt(MEETING_NOTES_FOLDER);
+    return typeof folder === "string" && folder !== "" ? folder : null;
+  };
 
-  const chooseNotes = async (enabled: boolean) => {
-    const before = meetings();
-    if (!before) return;
-    setMeetings({ ...before, notes: enabled });
+  const pickNotesFolder = async () => {
     try {
-      await commands.setMeetingNotes(enabled);
+      const folder = await commands.pickMeetingNotesFolder();
+      if (folder) writeSetting(MEETING_NOTES_FOLDER, folder);
     } catch (failure) {
-      setMeetings(before);
-      setError(errorMessage(failure, t("Couldn't save these settings.")));
+      setError(errorMessage(failure, t("Couldn't use this folder.")));
     }
   };
 
@@ -128,18 +130,33 @@ export function CalendarAccounts(): JSX.Element {
           </button>
         </div>
       </div>
-      <Show when={ready(meetings)}>
-        {(current) => (
-          <label class="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={current().notes}
-              onChange={(event) => void chooseNotes(event.currentTarget.checked)}
-              class="accent-[var(--accent)]"
-            />
-            {t("Create meeting notes when I join")}
-          </label>
-        )}
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={meetingNotesOn()}
+          onChange={(event) => writeSetting(MEETING_NOTES_ON, event.currentTarget.checked)}
+          class="accent-[var(--accent)]"
+        />
+        {t("Create meeting notes when I join")}
+      </label>
+      <Show when={meetingNotesOn()}>
+        <div class="flex flex-wrap items-center gap-2 pl-6 text-xs text-muted">
+          <span class="min-w-0 truncate" title={notesFolder() ?? undefined}>
+            {notesFolder() ?? t("In the notes folder")}
+          </span>
+          <button type="button" class={smallButton} onClick={() => void pickNotesFolder()}>
+            {t("Choose folder…")}
+          </button>
+          <Show when={notesFolder()}>
+            <button
+              type="button"
+              class={smallButton}
+              onClick={() => writeSetting(MEETING_NOTES_FOLDER, null)}
+            >
+              {t("Use the notes folder")}
+            </button>
+          </Show>
+        </div>
       </Show>
       <Show when={error()}>
         <p role="alert" class="text-xs text-danger">
