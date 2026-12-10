@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Notifications, AI providers, skills, coding agent paths and the sync server are in `settings.json` too** (`notifications`, `ai`, `sync`), moved there from the database on first launch. API keys stay in the system keychain.
 - **Meeting notes go to the folder you pick**: Settings › Apps › Calendar › Choose folder… takes any folder of the notes folder or of a vault, such as `Meetings` in an Obsidian vault; the note of a joined meeting is written there and Obsidian sees it at once. The choice and the on/off switch live in `settings.json` (`calendar.meetingNotes`).
 - **Settings live in `settings.json`** (ADR 0042), next to `orbit.db` in Orbit's data folder. Settings › Appearance › Open settings.json opens it; edits made there apply as soon as the file is saved, and a file that no longer reads keeps the last good settings and says where the error is. It holds the theme, accent, sizes, motion, glass, menu bar and app icons, language and shortcuts, plus what Settings has no control for: any installed font (`appearance.fonts.interface` / `.code`) and any theme color (`appearance.colors.dark` / `.light`, e.g. `"bg": "#101014"`). The first launch copies the current choices into it.
 - **Pick the app icon** (ADR 0041): Settings › Appearance › App icon offers the dark and the light Orbit icon. It shows in the Dock and the app switcher while Orbit runs (the window icon on Windows and Linux) and in Settings › About.

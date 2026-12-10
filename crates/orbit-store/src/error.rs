@@ -13,6 +13,8 @@ pub enum StoreError {
     Domain(#[from] CoreError),
     #[error("{0} not found")]
     NotFound(String),
+    #[error("cannot save the settings: {0}")]
+    Settings(String),
     #[error("corrupt stored value: {0}")]
     Corrupt(String),
     #[error("this workspace needs a newer Orbit (schema {needs}, this version knows {knows}): update Orbit")]

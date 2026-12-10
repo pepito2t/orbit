@@ -97,10 +97,13 @@ export function settingAt(path: string): unknown {
   return node;
 }
 
-/** Changes one value and saves the whole file; keys Orbit doesn't know are kept. */
+/** Changes one value; the backend edits that key alone, so nothing else in the file moves. */
 export function writeSetting(path: string, value: unknown): void {
-  adopt(withValue(settings(), path.split("."), value));
-  void save();
+  const keys = path.split(".");
+  adopt(withValue(settings(), keys, value));
+  ipc
+    .writeSetting(keys, JSON.stringify(value ?? null))
+    .catch((error: unknown) => console.warn("cannot save settings.json", error));
 }
 
 async function save(): Promise<void> {

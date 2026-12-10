@@ -14,7 +14,9 @@ Appearance, language and shortcuts lived in the webview's localStorage; the menu
 - On first launch the file is seeded from SQLite (menu bar and app icons) and from the old localStorage keys; those are left in place and no longer read once the file exists.
 - Keys Orbit does not know are kept when it writes the file.
 - `appearance.colors.{dark,light}` may override any of the theme tokens; values must parse as a CSS color and token names come from an allowlist, so the file cannot inject other CSS. `appearance.fonts` accepts `geist`, `system` or any installed family name.
-- First scope: appearance, language and shortcuts. Notifications, AI providers, sync and meeting notes follow. Runtime-derived values (locale, time zone) stay in SQLite.
+- Appearance, language, shortcuts and meeting notes are read by the app from the file. Notifications (`notifications`), sync (`sync`), AI providers, skills and coding agent paths (`ai.providers`, `ai.skills`, `ai.codeAgentPaths`) are read by the backend through `Store::setting`: `orbit-store` takes a `SettingsSource` that owns those keys, so their callers did not change. At start the backend copies what SQLite still holds for them into the file, then clears the SQLite value.
+- Every write is a targeted change of one key, made by the backend under a lock (`write_setting`): the app never sends the whole file back, so a change the backend just made cannot be overwritten by an older copy. Backend changes are announced with `orbit://settings` so the windows read the file again.
+- Runtime-derived values (locale, time zone), account data (signed-in user, OAuth client ids) and workspace data (git repositories) stay in SQLite. API keys stay in the system keychain.
 
 ## Consequences
 

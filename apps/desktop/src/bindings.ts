@@ -119,6 +119,8 @@ export const commands = {
 	setLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_locale", { locale }, options),
 	readSettings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsText>("read_settings", undefined, options),
 	writeSettings: (text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_settings", { text }, options),
+	/**  Changes one value, `path` being its keys (`["appearance", "accent"]`) and `value` its JSON. */
+	writeSetting: (path: string[], value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_setting", { path, value }, options),
 	openSettingsFile: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings_file", undefined, options),
 	setGlass: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_glass", { enabled }, options),
 	/**  Announces an overdue task once per due date. Returns whether a new notification was made. */

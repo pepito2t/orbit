@@ -19,6 +19,7 @@ pub mod workspace;
 
 use std::path::Path;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::sqlite::{
@@ -141,10 +142,19 @@ fn prune_backups(path: &Path) {
     }
 }
 
+/// Settings kept outside the database (the desktop app's settings.json). Each call answers
+/// `None` for a key it does not own: that key stays in `app_settings`.
+pub trait SettingsSource: Send + Sync {
+    /// `Some(None)`: the key is owned but has no value yet.
+    fn get(&self, key: &str) -> Option<Option<serde_json::Value>>;
+    fn set(&self, key: &str, value: serde_json::Value) -> Option<Result<(), String>>;
+}
+
 /// Handle to the workspace database. Cloning is cheap: the pool is reference-counted.
 #[derive(Clone)]
 pub struct Store {
     pool: SqlitePool,
+    outside: Option<Arc<dyn SettingsSource>>,
 }
 
 impl Store {
@@ -170,7 +180,10 @@ impl Store {
             .max_connections(8)
             .connect_with(options)
             .await?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            outside: None,
+        })
     }
 
     pub async fn in_memory() -> Result<Self, StoreError> {
@@ -184,7 +197,10 @@ impl Store {
             .connect_with(options)
             .await?;
         Self::migrate(&pool).await?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            outside: None,
+        })
     }
 
     async fn migrate(pool: &SqlitePool) -> Result<(), StoreError> {
@@ -293,10 +309,21 @@ impl Store {
     }
 
     /// A device setting; a missing or unreadable value gives the default.
+    /// Routes the keys `source` owns to it, from now on, for this handle and its clones.
+    pub fn with_settings_source(mut self, source: Arc<dyn SettingsSource>) -> Self {
+        self.outside = Some(source);
+        self
+    }
+
     pub async fn setting<T: serde::de::DeserializeOwned + Default>(
         &self,
         key: &str,
     ) -> Result<T, StoreError> {
+        if let Some(found) = self.outside.as_ref().and_then(|source| source.get(key)) {
+            return Ok(found
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default());
+        }
         let row: Option<(String,)> = sqlx::query_as("SELECT value FROM app_settings WHERE key = ?")
             .bind(key)
             .fetch_optional(&self.pool)
@@ -311,6 +338,11 @@ impl Store {
         key: &str,
         value: &T,
     ) -> Result<(), StoreError> {
+        if let Some(source) = &self.outside {
+            if let Some(written) = source.set(key, serde_json::to_value(value)?) {
+                return written.map_err(StoreError::Settings);
+            }
+        }
         sqlx::query(
             "INSERT INTO app_settings (key, value) VALUES (?, ?)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -352,5 +384,48 @@ impl Store {
 
     pub fn vaults(&self) -> SqliteVaults {
         SqliteVaults::new(self.pool.clone())
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    /// Owns the keys starting with `file.`, like the desktop's settings.json.
+    #[derive(Default)]
+    struct FileKeys(Mutex<HashMap<String, serde_json::Value>>);
+
+    impl SettingsSource for FileKeys {
+        fn get(&self, key: &str) -> Option<Option<serde_json::Value>> {
+            let values = self.0.lock().ok()?;
+            key.starts_with("file.").then(|| values.get(key).cloned())
+        }
+        fn set(&self, key: &str, value: serde_json::Value) -> Option<Result<(), String>> {
+            let mut values = self.0.lock().ok()?;
+            key.starts_with("file.").then(|| {
+                values.insert(key.to_owned(), value);
+                Ok(())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn owned_keys_go_to_the_source_and_the_rest_to_sqlite() {
+        let source = Arc::new(FileKeys::default());
+        let store = Store::in_memory()
+            .await
+            .unwrap()
+            .with_settings_source(source.clone());
+        store.set_setting("file.sync", &"https://a").await.unwrap();
+        store.set_setting("db.only", &3).await.unwrap();
+        assert_eq!(
+            store.setting::<String>("file.sync").await.unwrap(),
+            "https://a"
+        );
+        assert_eq!(store.setting::<i32>("db.only").await.unwrap(), 3);
+        assert_eq!(store.setting::<String>("file.unset").await.unwrap(), "");
+        assert!(source.0.lock().unwrap().get("db.only").is_none());
     }
 }

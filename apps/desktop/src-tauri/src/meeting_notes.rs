@@ -8,6 +8,7 @@ use tauri::State;
 use tokio::sync::Mutex;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -80,7 +81,7 @@ pub async fn meeting_note(
 #[specta::specta]
 pub async fn create_meeting_note(
     store: State<'_, Store>,
-    settings: State<'_, SettingsFile>,
+    settings: State<'_, Arc<SettingsFile>>,
     event_id: String,
     title: String,
     markdown: String,

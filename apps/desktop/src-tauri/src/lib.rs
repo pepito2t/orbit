@@ -35,6 +35,8 @@ mod tray;
 mod vaults;
 mod windows;
 
+use std::sync::Arc;
+
 use anyhow::Context;
 use orbit_store::Store;
 use tauri::Manager;
@@ -114,6 +116,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::set_locale,
             settings_file::read_settings,
             settings_file::write_settings,
+            settings_file::write_setting,
             settings_file::open_settings_file,
             windows::set_glass,
             notifications::notify_task_due,
@@ -402,21 +405,32 @@ pub fn run() -> anyhow::Result<()> {
                 ),
             };
             // The SQLite values only seed a new settings.json; the file decides from then on.
-            let settings = match app.path().app_data_dir() {
+            let file = match app.path().app_data_dir() {
                 Ok(dir) => {
-                    let file = settings_file::SettingsFile::open(
+                    let file = Arc::new(settings_file::SettingsFile::open(
                         &dir,
                         &settings_file::initial(icon, app_icon, meeting_notes),
-                    );
-                    let current = file.value();
-                    app.manage(file);
+                    ));
+                    app.manage(file.clone());
                     settings_file::watch(app.handle());
-                    current
+                    Some(file)
                 }
                 Err(error) => {
                     tracing::warn!(%error, "no app data directory for settings.json");
-                    settings_file::initial(icon, app_icon, meeting_notes)
+                    None
                 }
+            };
+            let settings = file.as_ref().map_or_else(
+                || settings_file::initial(icon, app_icon, meeting_notes),
+                |file| file.value(),
+            );
+            // Notifications, AI and sync settings move from SQLite into the file (ADR 0042).
+            let store = match (store, &file) {
+                (Ok(store), Some(file)) => {
+                    tauri::async_runtime::block_on(file.adopt_database_values(&store));
+                    Ok(store.with_settings_source(file.clone()))
+                }
+                (store, _) => store,
             };
             let icon = settings_file::tray_choice(&settings);
             let app_icon = settings_file::app_icon_choice(&settings);
