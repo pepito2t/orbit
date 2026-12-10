@@ -1740,10 +1740,12 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   vault_trees: () =>
     VAULTS.map((vault) => ({
       vault,
-      files: blocks.filter((entry) => entry.in_vault).map((entry) => ({
-        id: entry.block.id,
-        path: `${entry.block.title}.md`,
-      })),
+      files: blocks
+        .filter((entry) => entry.in_vault)
+        .map((entry) => ({
+          id: entry.block.id,
+          path: `${entry.block.title}.md`,
+        })),
     })),
   forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
