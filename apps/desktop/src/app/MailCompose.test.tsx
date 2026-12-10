@@ -103,9 +103,9 @@ describe("MailCompose", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     await waitFor(() => expect(screen.queryByText("Discard this message?")).toBeNull());
     expect(composing()).not.toBeNull();
-    expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(
-      "Hello",
-    );
+    // The closing dialog unhides the page asynchronously: wait for the textbox to be reachable.
+    const kept = await screen.findByRole("textbox", { name: "Message" });
+    expect((kept as HTMLTextAreaElement).value).toBe("Hello");
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     fireEvent.click(await screen.findByRole("button", { name: "Discard message" }));
