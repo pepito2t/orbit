@@ -4,7 +4,7 @@ cask "orbit" do
 
   url "https://github.com/pepito2t/orbit/releases/download/v#{version}/Orbit_#{version}_universal.dmg"
   name "Orbit"
-  desc "Keyboard-first workspace for mail, docs, tasks and calendar"
+  desc "Workspace for mail, docs, tasks and calendar"
   homepage "https://github.com/pepito2t/orbit"
 
   livecheck do
@@ -17,9 +17,11 @@ cask "orbit" do
   app "Orbit.app"
 
   # Not notarized (no Apple Developer account): without this, Gatekeeper refuses to open it.
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Orbit.app"]
+  postflight_steps do
+    on_macos do
+      run "/usr/bin/xattr",
+          args: ["-dr", "com.apple.quarantine", "{{appdir}}/Orbit.app"]
+    end
   end
 
   zap trash: [
