@@ -347,7 +347,7 @@ pub(crate) async fn start<R: Runtime>(
 ) -> Result<Uuid, CommandError> {
     let store = app.state::<Store>().inner().clone();
     let state = app.state::<CodeState>();
-    let repo = registered(&store, start.repo).await?;
+    let repo = registered(&store, start.repo).await?.local()?;
     let title = title_of(start.prompt)?;
     let installed = agents(&store, &state).await?;
     if !installed

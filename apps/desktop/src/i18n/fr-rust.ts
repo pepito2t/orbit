@@ -78,6 +78,15 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "This folder isn't a Git repository.": "Ce dossier n'est pas un dépôt Git.",
   "Git isn't installed on this computer.": "Git n'est pas installé sur cet ordinateur.",
   "The Git server isn't responding.": "Le serveur Git ne répond pas.",
+  "SSH needs a key or an agent for this host: Orbit can't type a password.":
+    "SSH a besoin d'une clé ou d'un agent pour cette machine : Orbit ne peut pas saisir de mot de passe.",
+  "Couldn't reach the host over SSH.": "Impossible de joindre la machine en SSH.",
+  "Not an SSH host: use an alias from your SSH config, or user@host.":
+    "Ce n'est pas une machine SSH : utilise un alias de ta config SSH, ou user@machine.",
+  "Only Linux and macOS hosts are supported.":
+    "Seules les machines Linux et macOS sont prises en charge.",
+  "This repository is on another machine: coding agents need a local copy.":
+    "Ce dépôt est sur une autre machine : les agents de code ont besoin d'une copie locale.",
   "Path outside the repository.": "Chemin hors du dépôt.",
   "The file changed in the meantime: try again.": "Le fichier a changé entre-temps : réessaie.",
   "Invalid commit id.": "Identifiant de commit invalide.",

@@ -122,7 +122,7 @@ Status, priority, due date, a "Remind me" time and colored tags, as a list or a 
 
 ### Forges: Git, GitHub and GitLab
 
-One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. Review pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox). From a pull request's page, merge with the repository's allowed methods (`⇧M`, with the forge's reason when it can't), close or reopen (`⇧X`), switch draft and ready (`⇧D`) and re-run failed CI (`⇧B`).
+One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. A repo can also live on another machine: + › Remote over SSH… takes a host from your `~/.ssh/config` (or `user@host`) and a path there, and git then runs on that machine through your own `ssh`, keys and agent (ADR 0043). Review pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox). From a pull request's page, merge with the repository's allowed methods (`⇧M`, with the forge's reason when it can't), close or reopen (`⇧X`), switch draft and ready (`⇧D`) and re-run failed CI (`⇧B`).
 
 <p align="center">
   <picture>
@@ -258,7 +258,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-calendar` | Google Calendar and CalDAV clients, iCalendar parsing and recurrence |
 | `orbit-drive` | Google Drive client, read-only: file lists, search, text export, thumbnails |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
-| `orbit-git` | Local Git through the `git` command |
+| `orbit-git` | Git through the `git` command, locally or over SSH |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |
 | `orbit-code` | Coding-agent CLIs (Claude Code, Codex, opencode): detection, processes, protocols, approvals |
 | `orbit-mcp` | MCP server over the same database |

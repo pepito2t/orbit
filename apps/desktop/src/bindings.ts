@@ -314,6 +314,13 @@ export const commands = {
 	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
 	 */
 	addGitRepo: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry | null>("add_git_repo", { path }, options),
+	/**
+	 *  A repository on another machine, reached with the user's own `ssh` setup. `path` may be
+	 *  any folder inside it; `~/` starts from the remote home.
+	 */
+	addRemoteGitRepo: (host: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry>("add_remote_git_repo", { host, path }, options),
+	/**  Host aliases from `~/.ssh/config`, to suggest in the remote repository dialog. */
+	sshHosts: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ssh_hosts", undefined, options),
 	/**  Only forgets it: nothing on disk changes. */
 	removeGitRepo: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_git_repo", { path }, options),
 	gitStatus: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<StatusView_Serialize>("git_status", { repo }, options),
@@ -2074,6 +2081,7 @@ export type RefsView_Serialize = {
 export type RemoteAction = "fetch" | "pull" | "push";
 
 export type RepoEntry = {
+	/**  The repository's id across the app: a local folder, or `ssh://<host><absolute path>`. */
 	path: string,
 	name: string,
 };

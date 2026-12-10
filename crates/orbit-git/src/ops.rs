@@ -181,10 +181,12 @@ impl Repo {
         }
         let output = self.git(&args)?;
         // Relative to the work tree root (where git ran); absolute in a linked worktree.
-        Ok(output
-            .lines()
+        let paths: Vec<&str> = output.lines().collect();
+        Ok(self
+            .existing(&paths)?
+            .into_iter()
             .zip(candidates)
-            .find(|(path, _)| self.root.join(Path::new(path)).exists())
+            .find(|(exists, _)| *exists)
             .map(|(_, (_, operation))| operation))
     }
 
@@ -334,9 +336,11 @@ impl Repo {
             args.push(&message);
         }
         // Stash cleans untracked files through the `:/` magic pathspec, which literal mode breaks.
-        let mut command = crate::command(&self.root, &args);
-        command.env_remove("GIT_LITERAL_PATHSPECS");
-        crate::run(command, None, &[]).map(drop)
+        let env: Vec<(&str, &str)> = crate::GIT_ENV
+            .into_iter()
+            .filter(|(name, _)| *name != "GIT_LITERAL_PATHSPECS")
+            .collect();
+        crate::run(self.command(&args, &env), None, &[]).map(drop)
     }
 
     /// `pop`: also drops the stash, unless applying it hit conflicts.
@@ -412,8 +416,7 @@ impl Repo {
         if message.trim().is_empty() {
             self.git(&["tag", name, commit]).map(drop)
         } else {
-            crate::git_at(
-                &self.root,
+            self.git_input(
                 &["tag", "--annotate", "--file=-", name, commit],
                 Some(message),
             )

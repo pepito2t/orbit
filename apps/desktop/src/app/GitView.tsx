@@ -4,6 +4,7 @@ import Inbox from "lucide-solid/icons/inbox";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Plus from "lucide-solid/icons/plus";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Server from "lucide-solid/icons/server";
 import X from "lucide-solid/icons/x";
 import {
   createEffect,
@@ -31,6 +32,7 @@ import { GitChanges } from "./GitChanges";
 import { GitDialogs } from "./GitDialogs";
 import { GitHistory } from "./GitHistory";
 import { GitPipelines } from "./GitPipelines";
+import { GitRemoteDialog } from "./GitRemoteDialog";
 import { GIT_SIDEBAR_LABEL } from "./GitSidebar";
 import { GitStash } from "./GitStash";
 import {
@@ -38,11 +40,13 @@ import {
   gitPlace,
   gitRepo,
   gitVersion,
+  remoteHost,
   runGit,
   runOperation,
   setGitAsk,
   setGitPlace,
   setGitRepo,
+  showActions,
   shownPlace,
   showRepo,
 } from "./git";
@@ -109,6 +113,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       showToast(errorMessage(failure, t("This folder isn't a Git repo.")), "error");
     }
   };
+  const [remoteOpen, setRemoteOpen] = createSignal(false);
+  const chooseRepoKind = () =>
+    showActions(t("Add a repo"), [
+      { label: t("Local folder…"), run: () => void addRepo() },
+      { label: t("Remote over SSH…"), run: () => setRemoteOpen(true) },
+    ]);
   const closeRepo = async (entry: RepoEntry) => {
     try {
       await commands.removeGitRepo(entry.path);
@@ -225,8 +235,11 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     aria-selected={repoShown(entry.path)}
                     title={entry.path}
                     onClick={() => showRepo(entry.path)}
-                    class="h-full pr-1 pl-2.5"
+                    class="flex h-full items-center gap-1 pr-1 pl-2.5"
                   >
+                    <Show when={remoteHost(entry.path)}>
+                      <Server size={11} aria-label={t("Remote")} />
+                    </Show>
                     {entry.name}
                   </button>
                   <button
@@ -246,7 +259,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             type="button"
             aria-label={t("Add a repo")}
             title={t("Add a repo")}
-            onClick={() => void addRepo()}
+            onClick={chooseRepoKind}
             class={`${iconButton} size-6`}
           >
             <Plus size={13} />
@@ -417,6 +430,15 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       <Show when={props.focused}>
         <GitDialogs />
       </Show>
+      <GitRemoteDialog
+        open={remoteOpen()}
+        onClose={() => setRemoteOpen(false)}
+        onAdded={async (entry) => {
+          setRemoteOpen(false);
+          await refetchRepos();
+          setGitRepo(entry.path);
+        }}
+      />
     </section>
   );
 }

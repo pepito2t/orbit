@@ -433,4 +433,15 @@ export const PART3: Readonly<Record<string, string>> = {
   "Toggle light / dark theme": "Basculer thème clair / sombre",
   "Create demo data": "Créer des données de démo",
   "Inspired by Fourchette: open its repo": "Inspiré de Fourchette : ouvrir son repo",
+  "Local folder…": "Dossier local…",
+  "Remote over SSH…": "Distant en SSH…",
+  "Remote repo over SSH": "Dépôt distant en SSH",
+  "Orbit runs git there through ssh, with your SSH config, keys and agent.":
+    "Orbit y lance git via ssh, avec ta config SSH, tes clés et ton agent.",
+  Host: "Machine",
+  "Host (alias or user@host)": "Machine (alias ou user@machine)",
+  "Path on that host": "Chemin sur cette machine",
+  "Path on that host (~/src/project)": "Chemin sur cette machine (~/src/projet)",
+  "Connecting…": "Connexion…",
+  Remote: "Distant",
 };

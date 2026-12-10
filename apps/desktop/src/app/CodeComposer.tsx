@@ -6,6 +6,7 @@ import { ready } from "./blocks";
 import { ModeChip, PromptBox } from "./CodeSession";
 import { AGENT_NAMES, modeLabel } from "./code";
 import { errorMessage } from "./errors";
+import { remoteHost } from "./git";
 import { showToast } from "./state";
 
 const REPO_KEY = "orbit.code.repo";
@@ -36,7 +37,9 @@ function remember(key: string, value: string): void {
  * installed ones), how much it may do alone, and whether it works in a separate copy.
  */
 export function CodeComposer(props: { onStarted: (id: string) => void }): JSX.Element {
-  const [repos] = createResource(() => commands.gitRepos());
+  const [repos] = createResource(async () =>
+    (await commands.gitRepos()).filter((entry) => !remoteHost(entry.path)),
+  );
   const [agents] = createResource(() => commands.codeAgents());
   const installed = () => (ready(agents) ?? []).filter((entry) => entry.path !== null);
   const [repo, setRepo] = createSignal<string | null>(remembered(REPO_KEY));

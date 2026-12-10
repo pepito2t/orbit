@@ -34,10 +34,18 @@ pub enum GitError {
     TimedOut,
     #[error("unexpected output: {0}")]
     Parse(String),
+    /// ssh itself failed (exit 255): unreachable host, unknown alias; ssh's own words.
+    #[error("{0}")]
+    Ssh(String),
+    /// The host wants a password or a key the agent doesn't hold: no prompt can show here.
+    #[error("ssh needs a key or an agent for this host")]
+    SshAuth,
 }
 
 pub struct Repo {
     root: PathBuf,
+    /// `Some`: the repository lives on that SSH host (an alias or `user@host`), at `root` there.
+    host: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -224,6 +232,35 @@ impl Repo {
             })?;
         Ok(Repo {
             root: PathBuf::from(output.trim_end()),
+            host: None,
+        })
+    }
+
+    /// The repository containing `path` on `host`, through the user's own `ssh` (config,
+    /// keys, agent). `~/x` and relative paths start from the remote home.
+    pub fn open_remote(host: &str, path: &str) -> Result<Repo, GitError> {
+        if !valid_host(host) {
+            return Err(GitError::Failed {
+                message: format!("Not an SSH host: {host}"),
+            });
+        }
+        let start = match path.trim() {
+            "~" | "" => ".",
+            other => other.strip_prefix("~/").unwrap_or(other),
+        };
+        let probe = remote_command(
+            host,
+            Path::new(start),
+            &["rev-parse", "--show-toplevel"],
+            &GIT_ENV,
+        );
+        let output = run(probe, None, &[]).map_err(|error| match error {
+            GitError::Failed { .. } => GitError::NotARepository(PathBuf::from(path)),
+            other => other,
+        })?;
+        Ok(Repo {
+            root: PathBuf::from(output.trim_end()),
+            host: Some(host.to_owned()),
         })
     }
 
@@ -231,8 +268,49 @@ impl Repo {
         &self.root
     }
 
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
+    }
+
+    fn command(&self, args: &[&str], env: &[(&str, &str)]) -> Command {
+        match &self.host {
+            None => local_command(&self.root, args, env),
+            Some(host) => remote_command(host, &self.root, args, env),
+        }
+    }
+
     fn git(&self, args: &[&str]) -> Result<String, GitError> {
-        git_at(&self.root, args, None)
+        self.git_input(args, None)
+    }
+
+    fn git_input(&self, args: &[&str], input: Option<&str>) -> Result<String, GitError> {
+        run(self.command(args, &GIT_ENV), input, &[])
+    }
+
+    fn network(&self, args: &[&str]) -> Result<(), GitError> {
+        run_with_timeout(self.command(args, &GIT_ENV), NETWORK_TIMEOUT)
+    }
+
+    /// Whether each path (relative to the work tree root, or absolute) exists on the machine
+    /// the repository lives on.
+    fn existing(&self, paths: &[&str]) -> Result<Vec<bool>, GitError> {
+        let Some(host) = &self.host else {
+            return Ok(paths
+                .iter()
+                .map(|path| self.root.join(path).exists())
+                .collect());
+        };
+        let mut script = format!(
+            "cd {} && for p in",
+            shell_quote(&self.root.to_string_lossy())
+        );
+        for path in paths {
+            script.push(' ');
+            script.push_str(&shell_quote(path));
+        }
+        script.push_str("; do if test -e \"$p\"; then echo 1; else echo 0; fi; done");
+        let output = run(ssh(host, &script), None, &[])?;
+        Ok(output.lines().map(|line| line == "1").collect())
     }
 
     pub fn status(&self) -> Result<Status, GitError> {
@@ -269,17 +347,20 @@ impl Repo {
     pub fn diff(&self, path: &str, staged: bool, untracked: bool) -> Result<FileDiff, GitError> {
         let output = if untracked {
             // Exit code 1 means "there are differences" for --no-index.
-            git_allowing(
-                &self.root,
-                &[
-                    "diff",
-                    "--no-color",
-                    "--no-ext-diff",
-                    "--no-index",
-                    "--",
-                    "/dev/null",
-                    path,
-                ],
+            run(
+                self.command(
+                    &[
+                        "diff",
+                        "--no-color",
+                        "--no-ext-diff",
+                        "--no-index",
+                        "--",
+                        "/dev/null",
+                        path,
+                    ],
+                    &GIT_ENV,
+                ),
+                None,
                 &[1],
             )?
         } else if staged {
@@ -373,7 +454,7 @@ impl Repo {
             args.push("--reverse");
         }
         args.push("-");
-        git_at(&self.root, &args, Some(&patch)).map(drop)
+        self.git_input(&args, Some(&patch)).map(drop)
     }
 
     /// Hooks and signing run as configured.
@@ -390,16 +471,16 @@ impl Repo {
         if sign_off {
             args.push("--signoff");
         }
-        git_at(&self.root, &args, Some(message)).map(drop)
+        self.git_input(&args, Some(message)).map(drop)
     }
 
     pub fn fetch(&self) -> Result<(), GitError> {
-        network(&self.root, &["fetch", "--all", "--prune"])
+        self.network(&["fetch", "--all", "--prune"])
     }
 
     /// Fast-forward only: a pull never creates a merge commit behind the user's back.
     pub fn pull(&self) -> Result<(), GitError> {
-        network(&self.root, &["pull", "--ff-only"])
+        self.network(&["pull", "--ff-only"])
     }
 
     /// Pushes the current branch, setting its upstream on the first push.
@@ -409,14 +490,27 @@ impl Repo {
             message: "Detached HEAD: nothing to push.".into(),
         })?;
         if status.upstream.is_some() {
-            network(&self.root, &["push"])
+            self.network(&["push"])
         } else {
-            network(&self.root, &["push", "--set-upstream", "origin", &branch])
+            self.network(&["push", "--set-upstream", "origin", &branch])
         }
     }
 }
 
-fn command(at: &Path, args: &[&str]) -> Command {
+/// The environment every git command runs with.
+const GIT_ENV: [(&str, &str); 5] = [
+    // Never wait for a password on a terminal nobody sees.
+    ("GIT_TERMINAL_PROMPT", "0"),
+    // A file named `a[1].txt` is that file, not a glob that also matches `a1.txt`.
+    ("GIT_LITERAL_PATHSPECS", "1"),
+    // Reading status must not take the index lock from the user's own git.
+    ("GIT_OPTIONAL_LOCKS", "0"),
+    // No editor can open here: a merge or `--continue` keeps the message git prepared.
+    ("GIT_EDITOR", "true"),
+    ("LC_ALL", "C"),
+];
+
+fn local_command(at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
     let mut command = Command::new("git");
     command
         .arg("-C")
@@ -424,31 +518,117 @@ fn command(at: &Path, args: &[&str]) -> Command {
         // Paths as they are (`café.md`), not octal-escaped in quotes.
         .args(["-c", "core.quotePath=false"])
         .args(args)
-        // Never wait for a password on a terminal nobody sees.
-        .env("GIT_TERMINAL_PROMPT", "0")
-        // A file named `a[1].txt` is that file, not a glob that also matches `a1.txt`.
-        .env("GIT_LITERAL_PATHSPECS", "1")
-        // Reading status must not take the index lock from the user's own git.
-        .env("GIT_OPTIONAL_LOCKS", "0")
-        // No editor can open here: a merge or `--continue` keeps the message git prepared.
-        .env("GIT_EDITOR", "true")
-        .env("LC_ALL", "C")
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
 }
 
-fn run(mut command: Command, input: Option<&str>, accepted: &[i32]) -> Result<String, GitError> {
-    if input.is_some() {
-        command.stdin(Stdio::piped());
+/// The same git command, run on `host`. ssh joins its arguments into one line that the
+/// remote shell parses again, so every word is quoted here: nothing the user typed (a path,
+/// a branch, a search) can become shell syntax there.
+fn remote_command(host: &str, at: &Path, args: &[&str], env: &[(&str, &str)]) -> Command {
+    let mut line = String::from("env");
+    for (name, value) in env {
+        line.push(' ');
+        line.push_str(name);
+        line.push('=');
+        line.push_str(&shell_quote(value));
     }
-    let mut child = command.spawn().map_err(|error| match error.kind() {
+    line.push_str(" git -C ");
+    line.push_str(&shell_quote(&at.to_string_lossy()));
+    line.push_str(" -c core.quotePath=false");
+    for arg in args {
+        line.push(' ');
+        line.push_str(&shell_quote(arg));
+    }
+    ssh(host, &line)
+}
+
+/// `ssh` with the user's own configuration, never prompting. Connections to the same host
+/// share one session for a minute (OpenSSH multiplexing, not available on Windows).
+fn ssh(host: &str, remote_line: &str) -> Command {
+    let mut command = Command::new("ssh");
+    command.args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]);
+    if cfg!(unix) {
+        // In ~/.ssh, private to the user: a shared /tmp would let another account plant a socket.
+        command.args([
+            "-o",
+            "ControlMaster=auto",
+            "-o",
+            "ControlPath=~/.ssh/orbit-%C",
+            "-o",
+            "ControlPersist=60",
+        ]);
+    }
+    command
+        .arg("--")
+        .arg(host)
+        .arg(remote_line)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
+/// One word for a POSIX shell, taken literally: inside single quotes nothing is special, and
+/// a single quote itself is closed, escaped and reopened (`'\''`).
+pub fn shell_quote(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+/// An ssh destination: a `~/.ssh/config` alias, `host` or `user@host`. Never an option
+/// (`-oProxyCommand=…`) and nothing a shell or ssh would read as more than a name.
+pub fn valid_host(host: &str) -> bool {
+    !host.is_empty()
+        && !host.starts_with('-')
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@'))
+}
+
+fn is_ssh(command: &Command) -> bool {
+    command.get_program() == "ssh"
+}
+
+/// ssh exits with 255 when it fails itself; any other code is the remote git's.
+fn failure(over_ssh: bool, code: i32, stderr: &str) -> GitError {
+    let message = stderr.trim();
+    if over_ssh && code == 255 {
+        return if message.contains("Permission denied") {
+            GitError::SshAuth
+        } else {
+            GitError::Ssh(message.to_owned())
+        };
+    }
+    GitError::Failed {
+        message: if message.is_empty() {
+            format!("git exited with {code}")
+        } else {
+            message.to_owned()
+        },
+    }
+}
+
+fn spawn_failure(over_ssh: bool, error: std::io::Error) -> GitError {
+    match error.kind() {
+        std::io::ErrorKind::NotFound if over_ssh => GitError::Ssh("ssh is not installed".into()),
         std::io::ErrorKind::NotFound => GitError::Missing,
         _ => GitError::Failed {
             message: error.to_string(),
         },
-    })?;
+    }
+}
+
+fn run(mut command: Command, input: Option<&str>, accepted: &[i32]) -> Result<String, GitError> {
+    let over_ssh = is_ssh(&command);
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|error| spawn_failure(over_ssh, error))?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         stdin
             .write_all(input.as_bytes())
@@ -463,36 +643,29 @@ fn run(mut command: Command, input: Option<&str>, accepted: &[i32]) -> Result<St
     if output.status.success() || accepted.contains(&code) {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        Err(GitError::Failed {
-            message: if message.is_empty() {
-                format!("git exited with {code}")
-            } else {
-                message
-            },
-        })
+        Err(failure(
+            over_ssh,
+            code,
+            &String::from_utf8_lossy(&output.stderr),
+        ))
     }
 }
 
 fn git_at(at: &Path, args: &[&str], input: Option<&str>) -> Result<String, GitError> {
-    run(command(at, args), input, &[])
-}
-
-fn git_allowing(at: &Path, args: &[&str], accepted: &[i32]) -> Result<String, GitError> {
-    run(command(at, args), None, accepted)
-}
-
-fn network(at: &Path, args: &[&str]) -> Result<(), GitError> {
-    run_with_timeout(command(at, args), NETWORK_TIMEOUT)
+    run(local_command(at, args, &GIT_ENV), input, &[])
 }
 
 /// Gives up after `timeout` (a hung network). stdout is discarded and stderr drained as it
 /// comes: a full pipe would block the child until the timeout.
 fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<(), GitError> {
+    let over_ssh = is_ssh(&command);
     let failed = |error: std::io::Error| GitError::Failed {
         message: error.to_string(),
     };
-    let mut child = command.stdout(Stdio::null()).spawn().map_err(failed)?;
+    let mut child = command
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|error| spawn_failure(over_ssh, error))?;
     let (sender, errors) = std::sync::mpsc::channel();
     let stderr = child.stderr.take();
     std::thread::spawn(move || {
@@ -510,12 +683,17 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> Result<(), GitEr
         match child.try_wait().map_err(failed)? {
             Some(status) if status.success() => return Ok(()),
             // A helper (ssh) may keep stderr open after git exits: don't wait on it forever.
-            Some(_) => {
-                return Err(GitError::Failed {
-                    message: errors
-                        .recv_timeout(Duration::from_secs(5))
-                        .unwrap_or_default(),
-                })
+            Some(status) => {
+                let stderr = errors
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap_or_default();
+                return Err(
+                    match failure(over_ssh, status.code().unwrap_or(-1), &stderr) {
+                        // Keeps the old behaviour: an empty message rather than an exit code.
+                        GitError::Failed { .. } => GitError::Failed { message: stderr },
+                        other => other,
+                    },
+                );
             }
             None if std::time::Instant::now() >= deadline => {
                 let _ = child.kill();
@@ -559,6 +737,117 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         assert_eq!(log[0].parents, ["bbb", "ccc"]);
         assert_eq!(log[0].refs, ["HEAD -> main", "origin/main"]);
         assert!(log[1].parents.is_empty() && log[1].refs.is_empty());
+    }
+
+    const HOSTILE: [&str; 9] = [
+        "plain",
+        "",
+        "it's",
+        "two words",
+        "$(touch /tmp/orbit-pwned)",
+        "`id`",
+        "a\nb",
+        "x; rm -rf ~",
+        "'\\''\"$HOME\\",
+    ];
+
+    #[test]
+    fn shell_quoting_wraps_and_escapes_single_quotes() {
+        assert_eq!(shell_quote("it's"), r"'it'\''s'");
+        assert_eq!(shell_quote(""), "''");
+        assert_eq!(shell_quote("$(x) `y` ;z"), "'$(x) `y` ;z'");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_quoted_word_reaches_a_real_shell_unchanged() {
+        for word in HOSTILE {
+            let script = format!("printf %s {}", shell_quote(word));
+            let output = run(shell(&script), None, &[]).unwrap();
+            assert_eq!(output, word);
+        }
+    }
+
+    #[test]
+    fn a_remote_command_is_one_quoted_line_after_the_host() {
+        let command = remote_command(
+            "build@tanos",
+            Path::new("/srv/my repo"),
+            &["log", "--grep=$(reboot)", "--", "it's.md"],
+            &[("LC_ALL", "C")],
+        );
+        assert_eq!(command.get_program(), "ssh");
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let (host_at, line) = (args.len() - 2, &args[args.len() - 1]);
+        assert_eq!(
+            &args[..4],
+            ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+        );
+        assert_eq!(args[host_at - 1], "--");
+        assert_eq!(args[host_at], "build@tanos");
+        assert_eq!(
+            line,
+            r"env LC_ALL='C' git -C '/srv/my repo' -c core.quotePath=false 'log' '--grep=$(reboot)' '--' 'it'\''s.md'"
+        );
+        assert_eq!(
+            args.iter().any(|arg| arg.starts_with("ControlMaster")),
+            cfg!(unix)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_remote_line_runs_each_argument_as_one_word() {
+        // The line ssh would send, run by a local shell with `env` printing git's argv instead.
+        let command = remote_command("host", Path::new("/r"), &HOSTILE, &[]);
+        let line = command
+            .get_args()
+            .last()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .unwrap();
+        let script = line.replacen("env git", "printf '%s\\0'", 1);
+        let output = run(shell(&script), None, &[]).unwrap();
+        let words: Vec<&str> = output.split('\0').collect();
+        assert_eq!(&words[..4], ["-C", "/r", "-c", "core.quotePath=false"]);
+        assert_eq!(&words[4..4 + HOSTILE.len()], HOSTILE);
+    }
+
+    #[test]
+    fn hosts_are_names_never_options() {
+        for good in ["tanos", "build@ci.example.org", "my_box-2"] {
+            assert!(valid_host(good), "{good}");
+        }
+        for bad in [
+            "",
+            "-oProxyCommand=id",
+            "a b",
+            "h;id",
+            "h/x",
+            "h:22",
+            "$(id)",
+        ] {
+            assert!(!valid_host(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn ssh_failures_are_told_apart_from_git_ones() {
+        assert!(matches!(
+            failure(true, 255, "user@h: Permission denied (publickey)."),
+            GitError::SshAuth
+        ));
+        assert!(matches!(
+            failure(true, 255, "ssh: Could not resolve hostname nope"),
+            GitError::Ssh(message) if message.contains("resolve")
+        ));
+        assert!(matches!(
+            failure(true, 128, "fatal: not a git repository"),
+            GitError::Failed { .. }
+        ));
+        assert!(matches!(failure(false, 255, "x"), GitError::Failed { .. }));
     }
 
     #[cfg(unix)]
