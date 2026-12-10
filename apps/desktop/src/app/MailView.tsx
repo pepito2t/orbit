@@ -48,6 +48,7 @@ import {
   setMailPlace,
   setSidebarFocusWanted,
 } from "./mail";
+import { senderPhoto } from "./sender-photos";
 import {
   focusPaneIfIdle,
   openBlock,
@@ -753,7 +754,7 @@ function ThreadRow(props: {
         />
       </Show>
       <span class="relative shrink-0">
-        <Avatar name={who()} size={28} />
+        <Avatar name={who()} src={senderPhoto(props.thread.sender)} size={28} />
         <Show when={props.account}>
           {(account) => (
             <span class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-[var(--bg)]">

@@ -227,6 +227,14 @@ pub(crate) fn meeting_notes_folder(settings: &Value) -> Option<&str> {
     text_at(settings, "/calendar/meetingNotes/folder").filter(|folder| !folder.is_empty())
 }
 
+/// `mail.senderPhotos`: look senders' photos up on Gravatar; on unless set to `false`.
+pub(crate) fn sender_photos_on(settings: &Value) -> bool {
+    settings
+        .pointer("/mail/senderPhotos")
+        .and_then(Value::as_bool)
+        != Some(false)
+}
+
 pub(crate) fn tray_choice(settings: &Value) -> TrayIconChoice {
     text_at(settings, "/appearance/menuBarIcon")
         .and_then(TrayIconChoice::parse)

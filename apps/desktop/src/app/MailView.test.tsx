@@ -38,6 +38,7 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
   last_at: new Date().toISOString(),
   account_email: account.email,
   people: ["Camille"],
+  sender: "camille@orbit.test",
   snippet: "Les chiffres sont prêts",
   messages: 2,
   unread: 1,

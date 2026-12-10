@@ -9,6 +9,7 @@ import {
   type NewMailAccount,
 } from "../bindings";
 import { t } from "../i18n";
+import { writeSetting } from "../settings/settings-file";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
 import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
@@ -17,6 +18,7 @@ import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
 import { GuideLauncher } from "./Guide";
+import { SENDER_PHOTOS, senderPhotosOn } from "./sender-photos";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -193,6 +195,20 @@ export function MailAccounts(): JSX.Element {
         <OtherMailForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={senderPhotosOn()}
+          onChange={(event) => writeSetting(SENDER_PHOTOS, event.currentTarget.checked)}
+          class="accent-[var(--accent)]"
+        />
+        {t("Show senders' photos (Gravatar)")}
+      </label>
+      <p class="-mt-3 pl-6 text-xs text-muted">
+        {t(
+          "Turned on, Orbit asks Gravatar for a photo of each sender, sending a hash of their address.",
+        )}
+      </p>
       <p class="text-xs text-muted">
         {t(
           "Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",

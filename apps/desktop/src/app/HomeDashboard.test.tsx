@@ -82,6 +82,7 @@ const thread = (id: string, from: string, subject: string): ThreadView => ({
   last_at: at(-10),
   account_email: "me@example.com",
   people: [from],
+  sender: null,
   snippet: "",
   messages: 1,
   unread: 1,

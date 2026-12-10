@@ -447,6 +447,7 @@ function thread(
       last_at: ago(bodies.at(-1)?.minutesAgo ?? 0),
       account_email: account.email,
       people: [from.name],
+      sender: from.address,
       snippet,
       messages: messages.length,
       unread: options.unread ?? 0,
@@ -1789,6 +1790,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       .sort((a, b) => b.view.last_at.localeCompare(a.view.last_at))
       .map((entry) => entry.view),
   mail_unread_counts: unreadCounts,
+  mail_sender_photos: (args) => (args.emails as string[]).map(() => null),
   mail_folders: () => MAIL_FOLDERS,
   move_mail_thread: () => null,
   set_mail_thread_seen: () => null,

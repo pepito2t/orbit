@@ -167,6 +167,8 @@ pub struct ThreadSummary {
     pub last_at: OffsetDateTime,
     pub account_email: String,
     pub people: Vec<String>,
+    /// The address of the conversation's first incoming message, for its photo.
+    pub sender: Option<String>,
     pub snippet: String,
     pub messages: u32,
     pub unread: u32,
@@ -478,6 +480,7 @@ struct ThreadRow {
     last_at: i64,
     account_email: String,
     people: String,
+    sender: Option<String>,
     snippet: String,
     messages: i64,
     unread: i64,
@@ -1781,6 +1784,9 @@ impl SqliteMail {
                     (SELECT json_group_array(DISTINCT coalesce(m.from_name, m.from_address))
                      FROM mail_messages m WHERE m.thread_id = t.block_id AND m.outgoing = 0)
                         AS people,
+                    (SELECT m.from_address FROM mail_messages m
+                     WHERE m.thread_id = t.block_id AND m.outgoing = 0
+                     ORDER BY m.sent_at LIMIT 1) AS sender,
                     coalesce((SELECT substr(m.body, 1, 200) FROM mail_messages m
                               WHERE m.thread_id = t.block_id ORDER BY m.sent_at DESC LIMIT 1), '')
                         AS snippet,
@@ -1832,6 +1838,7 @@ impl SqliteMail {
                     last_at: from_millis(row.last_at)?,
                     account_email: row.account_email,
                     people: serde_json::from_str(&row.people)?,
+                    sender: row.sender,
                     snippet: row.snippet.split_whitespace().collect::<Vec<_>>().join(" "),
                     messages: count(row.messages)?,
                     unread: count(row.unread)?,
