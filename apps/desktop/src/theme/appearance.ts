@@ -21,7 +21,7 @@ export const ACCENTS = [
 export const FONTS = ["geist", "system"] as const;
 export const MOTIONS = ["system", "reduce"] as const;
 export const TRAY_ICONS = ["mark", "filled", "core", "hidden"] as const;
-export const APP_ICONS = ["dark", "light"] as const;
+export const APP_ICONS = ["dark", "light", "black", "white"] as const;
 export const PRESETS = ["orbit", "harbor", "dune", "fern", "bloom", "ink"] as const;
 export const SWITCH = ["off", "on"] as const;
 

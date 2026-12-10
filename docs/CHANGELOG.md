@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **New app icons, from the brand marks**: Dark (the default and the bundle's), Light, Black and White in Settings › Appearance › App icon. The old light icon, a planet, is gone. `apps/desktop/brand/make-app-icons.ts` rebuilds them from the marks.
 - **Forges' sidebar lists your repositories**, with "Add a local folder…" and "Add a remote folder (SSH)…" always in view; the + on the tabs line opens the same two choices as a menu that no longer depends on which pane has the focus.
 - **Unread mail stands out in the list**: unread threads get a larger accent dot with sender and subject in bold, while read ones fade to the muted tone.
 - **Author pictures in Forges**: issue and pull request rows, and the "by {author}" line of an item, show the author's profile picture (GitHub and GitLab) instead of initials, which stay as the fallback. Items already synced get their picture on the next sync.

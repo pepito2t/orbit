@@ -2,7 +2,9 @@ import EyeOff from "lucide-solid/icons/eye-off";
 import FileCog from "lucide-solid/icons/file-cog";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createSignal, For, type JSX, Show } from "solid-js";
+import blackAppIcon from "../../src-tauri/icons/app/black.png";
 import lightAppIcon from "../../src-tauri/icons/app/light.png";
+import whiteAppIcon from "../../src-tauri/icons/app/white.png";
 import darkAppIcon from "../../src-tauri/icons/icon.png";
 import coreIcon from "../../src-tauri/icons/tray/core.svg";
 import filledIcon from "../../src-tauri/icons/tray/filled.svg";
@@ -68,7 +70,19 @@ const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
   graphite: "Graphite",
 };
 
-export const APP_ICON_IMAGES: Record<AppIcon, string> = { dark: darkAppIcon, light: lightAppIcon };
+export const APP_ICON_IMAGES: Record<AppIcon, string> = {
+  dark: darkAppIcon,
+  light: lightAppIcon,
+  black: blackAppIcon,
+  white: whiteAppIcon,
+};
+
+const APP_ICON_NAMES: Record<AppIcon, string> = {
+  dark: "Dark",
+  light: "Light",
+  black: "Black",
+  white: "White",
+};
 
 const TRAY_OPTIONS: { value: TrayIcon; label: string; image?: string }[] = [
   { value: "mark", label: "Mark", image: markIcon },
@@ -225,7 +239,7 @@ function AppIconPicker(): JSX.Element {
             class="flex w-18 flex-col items-center gap-1.5 rounded-lg border border-border p-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text"
           >
             <img src={APP_ICON_IMAGES[icon]} alt="" class="size-10" />
-            {t(icon === "dark" ? "Dark" : "Light")}
+            {t(APP_ICON_NAMES[icon])}
           </button>
         )}
       </For>

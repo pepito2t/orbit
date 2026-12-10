@@ -72,6 +72,11 @@ describe("Appearance settings", () => {
     const user = userEvent.setup();
     render(() => <AppearanceSettings />);
     const picker = screen.getByRole("group", { name: "App icon" });
+    expect(
+      within(picker)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Dark", "Light", "Black", "White"]);
     await user.click(within(picker).getByRole("button", { name: "Light" }));
     expect(appIcon()).toBe("light");
     expect(calls).toContainEqual([

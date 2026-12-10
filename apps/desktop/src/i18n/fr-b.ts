@@ -1,5 +1,7 @@
 /** French texts for the second half of the app (mail, home, tasks, search, editor, shortcuts…). */
 export const FR_B: Readonly<Record<string, string>> = {
+  Black: "Noire",
+  White: "Blanche",
   Repositories: "Dépôts",
   "Add a local folder…": "Ajouter un dossier local…",
   "Add a remote folder (SSH)…": "Ajouter un dossier distant (SSH)…",

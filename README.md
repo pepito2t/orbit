@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/desktop/app-icon.svg" width="96" height="96" alt="Orbit logo">
+  <img src="apps/desktop/src-tauri/icons/icon.png" width="96" height="96" alt="Orbit logo">
 </p>
 
 <h1 align="center">Orbit</h1>
