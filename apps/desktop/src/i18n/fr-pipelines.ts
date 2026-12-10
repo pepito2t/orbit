@@ -1,0 +1,28 @@
+/** French texts of a repo's CI/CD: pipelines, jobs and logs (Forges). */
+export const FR_PIPELINES: Readonly<Record<string, string>> = {
+  "CI/CD": "CI/CD",
+  Pipelines: "Pipelines",
+  Jobs: "Jobs",
+  Passed: "Réussi",
+  Failed: "Échoué",
+  Running: "En cours",
+  Pending: "En attente",
+  Canceled: "Annulé",
+  Skipped: "Ignoré",
+  Manual: "Manuel",
+  "Pipeline #{number}": "Pipeline n°{number}",
+  "Refresh the pipelines": "Actualiser les pipelines",
+  "No pipelines yet.": "Aucun pipeline pour l'instant.",
+  "Open the pipeline on the web": "Ouvrir le pipeline sur le web",
+  "No jobs.": "Aucun job.",
+  "Log of {name}": "Journal de {name}",
+  Log: "Journal",
+  "Last 400 lines": "400 dernières lignes",
+  "Reload the log": "Recharger le journal",
+  "Open the job on the web": "Ouvrir le job sur le web",
+  "Couldn't load the log.": "Impossible de charger le journal.",
+  "The log is empty.": "Le journal est vide.",
+  "No GitHub or GitLab account in Orbit matches this repo's remotes.":
+    "Aucun compte GitHub ou GitLab d'Orbit ne correspond aux remotes de ce dépôt.",
+  "Unknown pipeline or job.": "Pipeline ou job inconnu.",
+};

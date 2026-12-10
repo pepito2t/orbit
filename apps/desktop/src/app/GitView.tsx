@@ -30,6 +30,7 @@ import { activeForgeAccount, setForgeAccount, switchableForges } from "./forges"
 import { GitChanges } from "./GitChanges";
 import { GitDialogs } from "./GitDialogs";
 import { GitHistory } from "./GitHistory";
+import { GitPipelines } from "./GitPipelines";
 import { GIT_SIDEBAR_LABEL } from "./GitSidebar";
 import { GitStash } from "./GitStash";
 import {
@@ -395,6 +396,9 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   branch={ready(status)?.branch ?? null}
                   paneIndex={props.paneIndex}
                 />
+              </Match>
+              <Match when={gitPlace().kind === "pipelines"}>
+                <GitPipelines path={path} />
               </Match>
               <Match when={stashPlace()} keyed>
                 {(place) => (

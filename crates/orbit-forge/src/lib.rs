@@ -6,6 +6,7 @@
 mod actions;
 mod github;
 mod gitlab;
+mod pipelines;
 mod review;
 
 use std::time::Duration;
@@ -17,6 +18,7 @@ use uuid::Uuid;
 pub use actions::{MergeMethod, MergeOptions, Merged, Readiness};
 pub use github::{contributors, GitHub};
 pub use gitlab::GitLab;
+pub use pipelines::{Job, Pipeline, RunStatus};
 pub use review::{
     Change, ChangedFile, DiffLine, DiffRefs, DraftComment, PullReview, Review, ReviewThread, Side,
     Submitted, ThreadComment, Verdict,

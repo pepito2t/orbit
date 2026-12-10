@@ -7,6 +7,7 @@ import History from "lucide-solid/icons/git-commit-vertical";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Tag from "lucide-solid/icons/tag";
+import Workflow from "lucide-solid/icons/workflow";
 import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import fourchetteIcon from "../assets/fourchette.svg";
 import { type BranchView, commands, type StashView, type TagView } from "../bindings";
@@ -36,6 +37,7 @@ type Entry = { key: string; section: string } & (
   | { kind: "inbox"; involvement?: string; label: string; count: number }
   | { kind: "pulls"; repos: readonly string[]; count: number }
   | { kind: "changes" }
+  | { kind: "pipelines" }
   | { kind: "history" }
   | { kind: "branch"; branch: BranchView; label: string; nested?: boolean }
   | { kind: "remote"; name: string; open: boolean; count: number }
@@ -51,6 +53,8 @@ function placeKey(place: GitPlace): string {
       return "inbox:";
     case "changes":
       return "changes";
+    case "pipelines":
+      return "pipelines";
     case "stash":
       return `stash:${place.index}`;
     case "history":
@@ -66,6 +70,8 @@ function placeOf(entry: Exclude<Entry, { kind: "remote" }>): GitPlace {
       return { kind: "inbox", repos: entry.repos };
     case "changes":
       return { kind: "changes" };
+    case "pipelines":
+      return { kind: "pipelines" };
     case "history":
       return { kind: "history" };
     case "branch":
@@ -127,6 +133,7 @@ export function GitSidebar(): JSX.Element {
     const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
     const pulls = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
     if (pulls > 0) list.push({ key: "pulls", section: name, kind: "pulls", repos, count: pulls });
+    if (repos.length > 0) list.push({ key: "pipelines", section: name, kind: "pipelines" });
     list.push({ key: "history", section: name, kind: "history" });
     if (!loaded) return list;
     for (const branch of loaded.branches.filter((entry) => !entry.remote)) {
@@ -272,6 +279,10 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         <Match when={props.entry.kind === "changes"}>
           <FileDiff size={14} class={icon} />
           <span class="truncate">{t("Changes")}</span>
+        </Match>
+        <Match when={props.entry.kind === "pipelines"}>
+          <Workflow size={14} class={icon} />
+          <span class="truncate">{t("CI/CD")}</span>
         </Match>
         <Match when={props.entry.kind === "history"}>
           <History size={14} class={icon} />

@@ -54,7 +54,7 @@ pub(crate) fn git_error(error: GitError) -> CommandError {
 }
 
 /// Runs git work off the async runtime.
-async fn with_repo<T: Send + 'static>(
+pub(crate) async fn with_repo<T: Send + 'static>(
     path: PathBuf,
     work: impl FnOnce(&Repo) -> Result<T, GitError> + Send + 'static,
 ) -> Result<T, CommandError> {
