@@ -2,6 +2,7 @@ import { createMemo, For, type JSX, Show } from "solid-js";
 import type { EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { eventColor, eventTitle, localDay, localTime } from "./calendar";
+import { clock } from "./time-groups";
 
 const HOUR = 44;
 const dayName = (day: Date) =>
@@ -89,10 +90,16 @@ export function CalendarWeek(props: {
       return day;
     }),
   );
-  const today = localDay(new Date());
+  const today = () => localDay(clock());
+  const isToday = (day: Date) => localDay(day) === today();
+  const showsToday = () => days().some(isToday);
+  /** Minutes since midnight, for the line across today's column. */
+  const nowMinutes = () => clock().getHours() * 60 + clock().getMinutes();
   let scroller: HTMLDivElement | undefined;
   queueMicrotask(() => {
-    if (scroller) scroller.scrollTop = HOUR * 7;
+    // The week opens on the current hour when it holds today, else on the working day.
+    const hour = showsToday() ? Math.max(0, clock().getHours() - 2) : 7;
+    if (scroller) scroller.scrollTop = HOUR * hour;
   });
 
   const eventButton = (event: EventView, style: JSX.CSSProperties, compact: boolean) => (
@@ -129,9 +136,20 @@ export function CalendarWeek(props: {
         <span />
         <For each={days()}>
           {(day) => (
-            <div class="flex min-w-0 flex-col gap-0.5 border-l border-border p-1">
-              <span classList={{ "font-semibold text-accent": localDay(day) === today }}>
-                {dayName(day)}
+            <div
+              class="flex min-w-0 flex-col gap-0.5 border-l border-border p-1"
+              classList={{ "bg-accent/5": isToday(day) }}
+            >
+              <span
+                aria-current={isToday(day) ? "date" : undefined}
+                class="flex items-center gap-1"
+                classList={{ "font-semibold text-accent": isToday(day) }}
+              >
+                <Show when={isToday(day)} fallback={dayName(day)}>
+                  <span class="rounded-full bg-accent px-1.5 text-accent-contrast">
+                    {dayName(day)}
+                  </span>
+                </Show>
               </span>
               <For each={allDayOn(props.events, localDay(day))}>
                 {(event) => eventButton(event, { height: "18px" }, true)}
@@ -160,6 +178,7 @@ export function CalendarWeek(props: {
               // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users create with `c` from the agenda.
               <div
                 class="relative border-l border-border bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_43px,var(--border)_43px,var(--border)_44px)]"
+                classList={{ "bg-accent/5": isToday(day) }}
                 onClick={(click) => {
                   const offset = click.offsetY;
                   const minutes = Math.floor((offset / HOUR) * 2) * 30;
@@ -167,6 +186,16 @@ export function CalendarWeek(props: {
                   props.onCreate(localDay(day), time);
                 }}
               >
+                <Show when={isToday(day)}>
+                  <div
+                    role="presentation"
+                    data-now-line
+                    class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger"
+                    style={{ top: `${(nowMinutes() / 60) * HOUR}px` }}
+                  >
+                    <span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-danger" />
+                  </div>
+                </Show>
                 <For each={placeDay(props.events, day)}>
                   {(placed) =>
                     eventButton(

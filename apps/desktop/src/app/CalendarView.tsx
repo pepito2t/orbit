@@ -18,7 +18,7 @@ import {
   Show,
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
-import { t } from "../i18n";
+import { intlLocale, t } from "../i18n";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
@@ -42,6 +42,7 @@ import {
   invitationsOnly,
   listDay,
   localDay,
+  localTime,
   parseDay,
   pendingInvitations,
   pickedDay,
@@ -55,6 +56,7 @@ import { openExternal } from "./ForgeView";
 import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
 import { joinMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
+import { clock } from "./time-groups";
 
 const VIEW_KEY = "orbit.calendar.view";
 const RESPONSE_LABELS: Record<string, string> = {
@@ -520,7 +522,8 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                 const event = items()[index];
                 if (event) showDetail(event);
               }}
-              sectionOf={(event) => dayLabel(listDay(event, localDay(new Date())), new Date())}
+              sectionOf={(event) => listDay(event, localDay(new Date()))}
+              renderSection={(day) => <AgendaDay day={day} />}
               empty={
                 <Show when={events.state === "ready" && accounts.state === "ready"}>
                   <div
@@ -692,20 +695,67 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   );
 }
 
+/** A day's heading in the agenda: today stands out, and today and tomorrow say their date. */
+function AgendaDay(props: { day: string }): JSX.Element {
+  const today = () => localDay(clock());
+  const isToday = () => props.day === today();
+  const date = () =>
+    props.day === today() || props.day === addDays(today(), 1)
+      ? new Intl.DateTimeFormat(intlLocale(), {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        }).format(parseDay(props.day))
+      : null;
+  return (
+    <span
+      aria-current={isToday() ? "date" : undefined}
+      class="flex w-full items-baseline gap-2 border-t border-border pt-1.5 text-sm"
+      classList={{ "font-semibold text-accent": isToday(), "font-medium text-text": !isToday() }}
+    >
+      {dayLabel(props.day, clock())}
+      <Show when={date()}>
+        {(text) => <span class="text-xs font-normal text-muted">{text()}</span>}
+      </Show>
+    </span>
+  );
+}
+
+/** Where an event stands against the clock, for today's agenda. */
+function eventTiming(event: EventView, now: Date): "past" | "now" | "later" {
+  if (event.all_day || !event.start || !event.end) return "later";
+  if (new Date(event.end) <= now) return "past";
+  return new Date(event.start) <= now ? "now" : "later";
+}
+
 function EventRow(props: { event: EventView; rowKey: string; onClick: () => void }): JSX.Element {
+  const timing = () => eventTiming(props.event, clock());
+  const timed = () => !props.event.all_day && props.event.start && props.event.end;
   return (
     // biome-ignore lint/a11y: the list owns keyboard access; Enter opens the details
     <div
       data-row-key={props.rowKey}
       onClick={props.onClick}
       class="flex w-full min-w-0 items-center gap-3 py-1"
-      classList={{ "opacity-50": props.event.declined }}
+      classList={{ "opacity-50": props.event.declined || timing() === "past" }}
     >
       <span class="h-8 w-1 shrink-0 rounded-full" style={{ background: eventColor(props.event) }} />
-      <span class="w-24 shrink-0 text-xs text-muted tabular-nums">{timeRange(props.event)}</span>
+      <span class="flex w-16 shrink-0 flex-col text-xs tabular-nums leading-tight">
+        <Show when={timed()} fallback={<span class="text-muted">{timeRange(props.event)}</span>}>
+          <span class="font-medium text-text">{localTime(new Date(props.event.start ?? ""))}</span>
+          <span class="text-muted">{localTime(new Date(props.event.end ?? ""))}</span>
+        </Show>
+      </span>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate" classList={{ "line-through": props.event.declined }}>
-          {eventTitle(props.event)}
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate font-medium" classList={{ "line-through": props.event.declined }}>
+            {eventTitle(props.event)}
+          </span>
+          <Show when={timing() === "now"}>
+            <span class="shrink-0 rounded-full bg-danger/10 px-1.5 text-[0.625rem] font-medium text-danger">
+              {t("Now")}
+            </span>
+          </Show>
         </span>
         <Show when={props.event.location}>
           <span class="truncate text-xs text-muted">{props.event.location}</span>
