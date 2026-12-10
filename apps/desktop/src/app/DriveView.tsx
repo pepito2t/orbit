@@ -49,6 +49,7 @@ import {
   setDriveSection,
   setPreviewOpen,
 } from "./drive";
+import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
 import { GoogleButton } from "./MailAccounts";
@@ -96,7 +97,11 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       },
     ({ account, section, query }) => commands.driveFiles(account, section, query),
   );
-  const items = () => ready(listing)?.files ?? [];
+  const items = () =>
+    [...(ready(listing)?.files ?? [])].sort(
+      (a, b) =>
+        Number(driveKind(b.mime_type) === "folder") - Number(driveKind(a.mime_type) === "folder"),
+    );
   const problems = () => ready(listing)?.problems ?? [];
 
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
@@ -291,7 +296,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
             items={items()}
             {...loadState(listing, refetch)}
             label={t("Drive files")}
-            rowHeight={48}
+            rowHeight={56}
             selectedIndex={selected()}
             onSelect={(index) =>
               setSelectedKey(items()[index] ? driveKey(items()[index] as DriveFileView) : null)
@@ -377,6 +382,7 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
     [
       props.file.owner,
       props.file.modified_at ? relativeTime(new Date(props.file.modified_at)) : null,
+      props.file.size ? fileSize(Number(props.file.size)) : null,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -385,12 +391,14 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
     <div
       data-row-key={driveKey(props.file)}
-      class="flex w-full min-w-0 items-center gap-2.5 py-1"
+      class="flex w-full min-w-0 items-center gap-3 py-1"
       onClick={() => setPreviewOpen(true)}
     >
-      <DriveIcon mimeType={props.file.mime_type} />
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-elev-2">
+        <DriveIcon mimeType={props.file.mime_type} size={18} />
+      </span>
       <div class="flex min-w-0 flex-1 flex-col">
-        <span class="truncate">{props.file.name}</span>
+        <span class="truncate font-medium text-text">{props.file.name}</span>
         <span class="truncate text-xs text-muted">{details()}</span>
       </div>
       <Show when={props.account}>

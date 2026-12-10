@@ -321,7 +321,9 @@ function driveFile(
     modified_at: ago(minutesAgo),
     owner,
     web_link: `https://drive.google.com/file/d/${id}`,
-    size: null,
+    size: mimeType.startsWith("application/vnd.google-apps")
+      ? null
+      : String(mimeType === "image/png" ? 2_400_000 : 820_000),
     starred: false,
   };
 }
