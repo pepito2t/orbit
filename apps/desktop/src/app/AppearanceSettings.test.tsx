@@ -57,9 +57,15 @@ describe("Appearance settings", () => {
     render(() => <AppearanceSettings />);
     await user.click(screen.getByRole("button", { name: "Core" }));
     expect(trayIcon()).toBe("core");
-    expect(calls).toContainEqual(["set_tray_icon", { icon: "core" }]);
+    expect(calls).toContainEqual([
+      "write_settings",
+      { text: expect.stringContaining('"menuBarIcon": "core"') },
+    ]);
     await user.click(screen.getByRole("button", { name: "Hidden" }));
-    expect(calls).toContainEqual(["set_tray_icon", { icon: "hidden" }]);
+    expect(calls).toContainEqual([
+      "write_settings",
+      { text: expect.stringContaining('"menuBarIcon": "hidden"') },
+    ]);
   });
 
   it("the app icon picker asks the backend to change the Dock icon", async () => {
@@ -68,7 +74,10 @@ describe("Appearance settings", () => {
     const picker = screen.getByRole("group", { name: "App icon" });
     await user.click(within(picker).getByRole("button", { name: "Light" }));
     expect(appIcon()).toBe("light");
-    expect(calls).toContainEqual(["set_app_icon", { icon: "light" }]);
+    expect(calls).toContainEqual([
+      "write_settings",
+      { text: expect.stringContaining('"appIcon": "light"') },
+    ]);
     expect(within(picker).getByRole("button", { name: "Light" }).getAttribute("aria-pressed")).toBe(
       "true",
     );

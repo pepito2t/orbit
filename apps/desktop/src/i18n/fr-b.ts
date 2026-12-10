@@ -269,6 +269,11 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Menu bar": "Barre des menus",
   "Menu bar icon": "Icône de la barre des menus",
   "App icon": "Icône de l'app",
+  "Open settings.json": "Ouvrir settings.json",
+  "Colors, fonts and shortcuts can also be edited by hand there.":
+    "Couleurs, polices et raccourcis s'y modifient aussi à la main.",
+  "settings.json has an error; the last good settings stay: {problem}":
+    "settings.json contient une erreur ; les derniers réglages valides restent : {problem}",
   "In the Dock and the app switcher while Orbit runs; the window icon on Windows and Linux.":
     "Dans le Dock et le sélecteur d'apps tant qu'Orbit tourne ; l'icône de fenêtre sous Windows et Linux.",
   "On Windows, the icon sits in the notification area.":

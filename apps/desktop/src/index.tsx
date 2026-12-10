@@ -7,10 +7,12 @@ import { AgentWindow } from "./app/AgentWindow";
 import { App } from "./app/App";
 import { GuideDialog } from "./app/Guide";
 import { StartupError } from "./app/StartupError";
+import { showToast } from "./app/state";
 import { WelcomeScreen } from "./app/WelcomeScreen";
 import type { OrbitUser } from "./bindings";
 import { commands } from "./bindings";
 import { locale, t } from "./i18n";
+import { loadSettingsFile, watchSettingsFile } from "./settings/settings-file";
 import { applyAppearance } from "./theme/appearance";
 import { applyTheme } from "./theme/theme";
 import { OrbitLoader } from "./ui/Feedback";
@@ -88,6 +90,13 @@ function Root(): JSX.Element {
 applyTheme();
 applyAppearance();
 document.documentElement.lang = locale();
+loadSettingsFile().catch((error: unknown) => console.warn("cannot read settings.json", error));
+watchSettingsFile((problem) =>
+  showToast(
+    t("settings.json has an error; the last good settings stay: {problem}", { problem }),
+    "error",
+  ),
+);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");

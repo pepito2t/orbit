@@ -3,9 +3,7 @@
 //! choice is applied at every start (ADR 0041).
 
 use orbit_store::Store;
-use tauri::{AppHandle, State};
-
-use crate::error::CommandError;
+use tauri::AppHandle;
 
 const ICON_KEY: &str = "app_icon";
 
@@ -17,7 +15,7 @@ pub(crate) enum AppIconChoice {
 }
 
 impl AppIconChoice {
-    fn parse(code: &str) -> Option<Self> {
+    pub(crate) fn parse(code: &str) -> Option<Self> {
         match code {
             "dark" => Some(Self::Dark),
             "light" => Some(Self::Light),
@@ -25,7 +23,7 @@ impl AppIconChoice {
         }
     }
 
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
@@ -48,29 +46,6 @@ pub(crate) async fn stored_icon(store: &Store) -> AppIconChoice {
             AppIconChoice::default()
         }
     }
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn app_icon(store: State<'_, Store>) -> Result<String, CommandError> {
-    Ok(stored_icon(&store).await.code().to_owned())
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn set_app_icon(
-    app: AppHandle,
-    store: State<'_, Store>,
-    icon: String,
-) -> Result<(), CommandError> {
-    let Some(choice) = AppIconChoice::parse(&icon) else {
-        return Err(CommandError::invalid("Unknown app icon."));
-    };
-    store.set_setting(ICON_KEY, &icon).await?;
-    show(&app, choice).map_err(|error| {
-        tracing::warn!(%error, "cannot change the app icon");
-        CommandError::invalid("Couldn't change the app icon.")
-    })
 }
 
 /// The bundle already carries the dark icon: only another choice needs work at start.

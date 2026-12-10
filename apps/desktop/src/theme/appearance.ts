@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createEffect, createSignal } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { IS_MAC } from "../keymap/keymap";
+import { onSettingsLoaded, settingAt, writeSetting } from "../settings/settings-file";
 import { applyTheme, type ThemePreference, theme, themePreference } from "./theme";
 
 export const TEXT_SIZES = ["12", "13", "14", "15", "16"] as const;
@@ -53,85 +54,71 @@ const asAttribute = (name: string) => (value: string) => {
   root().dataset[name] = value;
 };
 
+/** settings.json keeps sizes as numbers and switches as booleans; the app reads strings. */
+function asText(saved: unknown): string | undefined {
+  if (typeof saved === "string") return saved;
+  if (typeof saved === "number") return String(saved);
+  if (typeof saved === "boolean") return saved ? "on" : "off";
+  return undefined;
+}
+
+/** One choice at `path` in settings.json; `toFile` gives the JSON form when it isn't a string. */
 function preference<T extends string>(
-  key: string,
+  path: string,
   values: readonly T[],
   fallback: T,
   apply: (value: T) => void,
+  toFile: (value: T) => unknown = (value) => value,
 ) {
-  const read = (): T => {
-    try {
-      const saved = localStorage.getItem(key);
-      return values.includes(saved as T) ? (saved as T) : fallback;
-    } catch {
-      return fallback;
-    }
+  const value = (): T => {
+    const saved = asText(settingAt(path));
+    return values.includes(saved as T) ? (saved as T) : fallback;
   };
-  const [value, setValue] = createSignal<T>(read());
   const set = (next: T) => {
-    setValue(() => next);
-    try {
-      if (next === fallback) localStorage.removeItem(key);
-      else localStorage.setItem(key, next);
-    } catch {
-      // Private storage unavailable: the choice lasts for this session.
-    }
+    writeSetting(path, toFile(next));
     apply(next);
   };
-  /** Takes a value the backend already holds, without sending it back. */
-  const adopt = (next: T) => {
-    setValue(() => next);
-    try {
-      localStorage.setItem(key, next);
-    } catch {
-      // Private storage unavailable: the choice lasts for this session.
-    }
-  };
-  return { value, set, adopt, fallback, apply: () => apply(value()) };
+  return { value, set, fallback, apply: () => apply(value()) };
 }
 
-const pushTrayIcon = (icon: TrayIcon) => {
-  ipc
-    .setTrayIcon(icon)
-    .catch((error: unknown) => console.warn("cannot change the menu bar icon", error));
-};
-
-const pushAppIcon = (icon: AppIcon) => {
-  ipc.setAppIcon(icon).catch((error: unknown) => console.warn("cannot change the app icon", error));
-};
-
-/** Kept by the backend, which applies them before any window shows. */
-const NATIVE_PREFS: readonly string[] = ["trayIcon", "appIcon"];
+/** The backend applies these itself whenever settings.json is written. */
+const appliedByBackend = () => {};
 
 const prefs = {
-  preset: preference<Preset>("orbit.appearance.preset", PRESETS, "orbit", asAttribute("palette")),
-  accent: preference<Accent>("orbit.appearance.accent", ACCENTS, "violet", asAttribute("accent")),
-  trayIcon: preference<TrayIcon>("orbit.appearance.trayIcon", TRAY_ICONS, "mark", pushTrayIcon),
-  appIcon: preference<AppIcon>("orbit.appearance.appIcon", APP_ICONS, "dark", pushAppIcon),
-  textSize: preference<TextSize>("orbit.appearance.textSize", TEXT_SIZES, "13", (size) =>
-    root().style.setProperty("--text-scale", String(Number(size) / BASE_TEXT_SIZE)),
+  preset: preference<Preset>("appearance.theme", PRESETS, "orbit", asAttribute("palette")),
+  accent: preference<Accent>("appearance.accent", ACCENTS, "violet", asAttribute("accent")),
+  trayIcon: preference<TrayIcon>("appearance.menuBarIcon", TRAY_ICONS, "mark", appliedByBackend),
+  appIcon: preference<AppIcon>("appearance.appIcon", APP_ICONS, "dark", appliedByBackend),
+  textSize: preference<TextSize>(
+    "appearance.textSize",
+    TEXT_SIZES,
+    "13",
+    (size) => root().style.setProperty("--text-scale", String(Number(size) / BASE_TEXT_SIZE)),
+    Number,
   ),
   density: preference<Density>(
-    "orbit.appearance.density",
+    "appearance.density",
     DENSITIES,
     "comfortable",
     asAttribute("density"),
   ),
-  layout: preference<LayoutMode>(
-    "orbit.appearance.layout",
-    LAYOUTS,
-    "compact",
-    asAttribute("layout"),
+  layout: preference<LayoutMode>("appearance.layout", LAYOUTS, "compact", asAttribute("layout")),
+  font: preference<FontChoice>("appearance.fonts.interface", FONTS, "geist", (font) => {
+    asAttribute("font")(font);
+    applyCustomLook();
+  }),
+  codeFont: preference<FontChoice>("appearance.fonts.code", FONTS, "geist", (font) => {
+    asAttribute("mono")(font);
+    applyCustomLook();
+  }),
+  motion: preference<Motion>("appearance.motion", MOTIONS, "system", asAttribute("motion")),
+  glass: preference<Switch>(
+    "appearance.glass",
+    SWITCH,
+    "off",
+    () => applyGlass(),
+    (value) => value === "on",
   ),
-  font: preference<FontChoice>("orbit.appearance.font", FONTS, "geist", asAttribute("font")),
-  codeFont: preference<FontChoice>(
-    "orbit.appearance.codeFont",
-    FONTS,
-    "geist",
-    asAttribute("mono"),
-  ),
-  motion: preference<Motion>("orbit.appearance.motion", MOTIONS, "system", asAttribute("motion")),
-  glass: preference<Switch>("orbit.appearance.glass", SWITCH, "off", () => applyGlass()),
 };
 
 type PrefName = keyof typeof prefs;
@@ -206,8 +193,6 @@ function applyGlass(): void {
  * look, so the system blur matches Orbit's theme rather than the OS one.
  */
 export function useNativeAppearance(): void {
-  void syncTrayIcon();
-  void syncAppIcon();
   void detectGlass();
   createEffect(() => {
     // Until Windows 11 is confirmed, sending "off" would clear and forget the saved effect.
@@ -229,26 +214,6 @@ export function useNativeAppearance(): void {
   });
 }
 
-/** The menu bar icon lives in the backend's settings; the UI adopts it. */
-export async function syncTrayIcon(): Promise<void> {
-  try {
-    const saved = await ipc.trayIcon();
-    if ((TRAY_ICONS as readonly string[]).includes(saved)) prefs.trayIcon.adopt(saved as TrayIcon);
-  } catch (error) {
-    console.warn("cannot read the menu bar icon", error);
-  }
-}
-
-/** The app icon lives in the backend's settings too. */
-export async function syncAppIcon(): Promise<void> {
-  try {
-    const saved = await ipc.appIcon();
-    if ((APP_ICONS as readonly string[]).includes(saved)) prefs.appIcon.adopt(saved as AppIcon);
-  } catch (error) {
-    console.warn("cannot read the app icon", error);
-  }
-}
-
 /** Sets the theme's surfaces, accent and menu bar icon; density and layout stay. */
 export function applyPreset(next: Preset): void {
   prefs.preset.set(next);
@@ -262,9 +227,80 @@ export const isCustomized = (): boolean =>
 
 /** Applies the saved choices to the document; called before the first render. */
 export function applyAppearance(): void {
-  for (const [name, pref] of Object.entries(prefs)) {
-    if (!NATIVE_PREFS.includes(name)) pref.apply();
+  for (const pref of Object.values(prefs)) pref.apply();
+  applyCustomLook();
+}
+
+onSettingsLoaded(applyAppearance);
+
+/** Every theme token `appearance.colors.dark` / `.light` may override. */
+export const COLOR_TOKENS = [
+  "bg",
+  "bg-elev-1",
+  "bg-elev-2",
+  "border",
+  "text",
+  "text-muted",
+  "accent",
+  "accent-contrast",
+  "on-color",
+  "danger",
+  "diff-added",
+  "kind-doc",
+  "kind-task",
+  "kind-mail",
+  "kind-agent",
+  "kind-file",
+  "kind-person",
+  "kind-forge",
+] as const;
+
+/** A CSS color and nothing else: no `;` or `}` can slip out of its declaration. */
+function isColor(value: unknown): value is string {
+  if (typeof value !== "string" || !/^[#\w(),.%\s/-]+$/.test(value)) return false;
+  return typeof CSS === "undefined" || typeof CSS.supports !== "function"
+    ? true
+    : CSS.supports("color", value);
+}
+
+/** A font family name as installed: letters, digits, spaces, dots and dashes. */
+const isFontName = (value: unknown): value is string =>
+  typeof value === "string" && /^[\p{L}\p{N} ._-]+$/u.test(value.trim()) && value.trim() !== "";
+
+/** The CSS for `appearance.colors` and custom font names; invalid entries are left out. */
+export function customLookCss(): string {
+  const rules: string[] = [];
+  const colors = settingAt("appearance.colors");
+  for (const mode of ["dark", "light"] as const) {
+    const overrides =
+      colors && typeof colors === "object" ? (colors as Record<string, unknown>)[mode] : undefined;
+    if (!overrides || typeof overrides !== "object") continue;
+    const declarations = COLOR_TOKENS.flatMap((token) => {
+      const value = (overrides as Record<string, unknown>)[token];
+      return isColor(value) ? [`--${token}: ${value};`] : [];
+    });
+    // Three selectors' weight: above the theme and accent rules (two attributes).
+    if (declarations.length > 0)
+      rules.push(`:root[data-theme="${mode}"][data-theme] { ${declarations.join(" ")} }`);
   }
+  const sans = settingAt("appearance.fonts.interface");
+  if (!FONTS.includes(sans as FontChoice) && isFontName(sans))
+    rules.push(`:root[data-font] { --font-sans: "${sans.trim()}", system-ui, sans-serif; }`);
+  const mono = settingAt("appearance.fonts.code");
+  if (!FONTS.includes(mono as FontChoice) && isFontName(mono))
+    rules.push(`:root[data-mono] { --font-mono: "${mono.trim()}", ui-monospace, monospace; }`);
+  return rules.join("\n");
+}
+
+function applyCustomLook(): void {
+  const id = "orbit-custom-look";
+  let style = document.getElementById(id);
+  if (!style) {
+    style = document.createElement("style");
+    style.id = id;
+    document.head.append(style);
+  }
+  style.textContent = customLookCss();
 }
 
 /** List rows and other pixel sizes follow the text size and the density. */

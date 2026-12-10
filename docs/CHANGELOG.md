@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Settings live in `settings.json`** (ADR 0042), next to `orbit.db` in Orbit's data folder. Settings › Appearance › Open settings.json opens it; edits made there apply as soon as the file is saved, and a file that no longer reads keeps the last good settings and says where the error is. It holds the theme, accent, sizes, motion, glass, menu bar and app icons, language and shortcuts, plus what Settings has no control for: any installed font (`appearance.fonts.interface` / `.code`) and any theme color (`appearance.colors.dark` / `.light`, e.g. `"bg": "#101014"`). The first launch copies the current choices into it.
 - **Pick the app icon** (ADR 0041): Settings › Appearance › App icon offers the dark and the light Orbit icon. It shows in the Dock and the app switcher while Orbit runs (the window icon on Windows and Linux) and in Settings › About.
 - **Going back to an older Orbit keeps working** (ADR 0040): a workspace opened by a newer build that only added to it opens as it is, instead of refusing with "migration … was previously applied but is missing". When an older version really cannot read it, it says to update Orbit.
 - **The keychain is read once per launch.** Orbit kept asking macOS for the same password, every few minutes and once per sync starting together; each item is now read once and remembered until you quit. Releases can also be signed with a stable certificate, so "Always Allow" survives updates (docs/RELEASING.md).
