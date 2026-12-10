@@ -1,11 +1,13 @@
 import Archive from "lucide-solid/icons/archive";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileDiff from "lucide-solid/icons/file-diff";
+import Folder from "lucide-solid/icons/folder";
 import GitBranch from "lucide-solid/icons/git-branch";
 import History from "lucide-solid/icons/git-commit-vertical";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Tag from "lucide-solid/icons/tag";
-import { createMemo, createResource, type JSX, Match, Show, Switch } from "solid-js";
+import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import { type BranchView, commands, type StashView, type TagView } from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
@@ -22,6 +24,7 @@ import {
   stashActions,
   tagActions,
 } from "./git";
+import { persistedSet } from "./persisted-set";
 import { focusPaneElement } from "./state";
 
 /** The sidebar list's label: `b` in the Forges module focuses it. */
@@ -32,7 +35,8 @@ type Entry = { key: string; section: string } & (
   | { kind: "pulls"; repos: readonly string[]; count: number }
   | { kind: "changes" }
   | { kind: "history" }
-  | { kind: "branch"; branch: BranchView; label: string }
+  | { kind: "branch"; branch: BranchView; label: string; nested?: boolean }
+  | { kind: "remote"; name: string; open: boolean; count: number }
   | { kind: "tag"; tag: TagView }
   | { kind: "stash"; stash: StashView }
 );
@@ -52,7 +56,7 @@ function placeKey(place: GitPlace): string {
   }
 }
 
-function placeOf(entry: Entry): GitPlace {
+function placeOf(entry: Exclude<Entry, { kind: "remote" }>): GitPlace {
   switch (entry.kind) {
     case "inbox":
       return { kind: "inbox", involvement: entry.involvement };
@@ -76,9 +80,15 @@ function placeOf(entry: Entry): GitPlace {
   }
 }
 
+/** The inbox's own places: every account's PRs and issues, not one repo's. */
+const inInbox = (place: GitPlace): boolean =>
+  place.kind === "review" || (place.kind === "inbox" && !place.repos);
+
+const [collapsedRemotes, toggleRemote] = persistedSet("orbit.git.collapsed-remotes");
+
 /**
- * The Forges sidebar: the forge inbox by involvement, then the active repo's sections (changes,
- * its PRs and issues, history, branches, remotes, tags and stashes).
+ * The Forges sidebar follows the tab: the forge inbox by involvement, or the active repo's
+ * sections (changes, its PRs and issues, history, branches, remotes, tags and stashes).
  */
 export function GitSidebar(): JSX.Element {
   const [inbox] = createResource(dataVersion, () => commands.forgeInbox(null));
@@ -92,13 +102,13 @@ export function GitSidebar(): JSX.Element {
   const entries = createMemo<Entry[]>(() => {
     const items = ready(inbox) ?? [];
     const section = t(INBOX_LABEL);
-    const list: Entry[] = [
+    const inboxEntries: Entry[] = [
       { key: "inbox:", section, kind: "inbox", label: "All", count: items.length },
     ];
     for (const [involvement, label] of Object.entries(INVOLVEMENT_LABELS)) {
       const count = items.filter((item) => item.involvement === involvement).length;
       if (count > 0)
-        list.push({
+        inboxEntries.push({
           key: `inbox:${involvement}`,
           section,
           kind: "inbox",
@@ -109,9 +119,9 @@ export function GitSidebar(): JSX.Element {
     }
     const path = gitRepo();
     const loaded = ready(refs);
-    if (!path) return list;
+    if (!path || inInbox(shownPlace())) return inboxEntries;
     const name = path.split(/[\\/]/).pop() ?? path;
-    list.push({ key: "changes", section: name, kind: "changes" });
+    const list: Entry[] = [{ key: "changes", section: name, kind: "changes" }];
     const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
     const pulls = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
     if (pulls > 0) list.push({ key: "pulls", section: name, kind: "pulls", repos, count: pulls });
@@ -126,17 +136,31 @@ export function GitSidebar(): JSX.Element {
         label: branch.name,
       });
     }
+    // Every remote shows, even before its first fetch, as a folder of its branches.
     for (const remote of loaded.remotes) {
       const prefix = `${remote}/`;
-      for (const branch of loaded.branches.filter(
+      const branches = loaded.branches.filter(
         (entry) => entry.remote && entry.name.startsWith(prefix),
-      )) {
+      );
+      const open = !collapsedRemotes().has(remote);
+      const section = t("Remotes");
+      list.push({
+        key: `remotes:${remote}`,
+        section,
+        kind: "remote",
+        name: remote,
+        open,
+        count: branches.length,
+      });
+      if (!open) continue;
+      for (const branch of branches) {
         list.push({
           key: `remote:${branch.name}`,
-          section: t("Remote {name}", { name: remote }),
+          section,
           kind: "branch",
           branch,
           label: branch.name.slice(prefix.length),
+          nested: true,
         });
       }
     }
@@ -148,7 +172,11 @@ export function GitSidebar(): JSX.Element {
     }
     return list;
   });
+  // A remote folder is no place of its own: the cursor rests on it without leaving the view.
+  const [folderCursor, setFolderCursor] = createSignal<string | null>(null);
   const selected = () => {
+    const folder = entries().findIndex((entry) => entry.key === folderCursor());
+    if (folder >= 0) return folder;
     const place = shownPlace();
     const at = entries().findIndex((entry) => entry.key === placeKey(place));
     // A renamed or deleted branch: still in the history.
@@ -165,7 +193,8 @@ export function GitSidebar(): JSX.Element {
     const entry = entries()[index];
     const path = gitRepo();
     if (!entry || !path) return;
-    if (entry.kind === "branch")
+    if (entry.kind === "remote") toggleRemote(entry.name);
+    else if (entry.kind === "branch")
       showActions(entry.branch.name, branchActions(path, entry.branch, current()));
     else if (entry.kind === "tag")
       showActions(entry.tag.name, tagActions(path, entry.tag, current()));
@@ -192,7 +221,14 @@ export function GitSidebar(): JSX.Element {
           selectedIndex={selected()}
           onSelect={(index) => {
             const entry = entries()[index];
-            if (entry) setGitPlace(placeOf(entry));
+            if (!entry) return;
+            if (entry.kind === "remote") return setFolderCursor(entry.key);
+            setFolderCursor(null);
+            setGitPlace(placeOf(entry));
+          }}
+          onRowClick={(index) => {
+            const entry = entries()[index];
+            if (entry?.kind === "remote") toggleRemote(entry.name);
           }}
           onOpen={open}
           sectionOf={(entry) => entry.section}
@@ -238,9 +274,27 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
           <History size={14} class={icon} />
           <span class="truncate">{t("History")}</span>
         </Match>
+        <Match when={props.entry.kind === "remote" && props.entry}>
+          {(entry) => (
+            <>
+              <ChevronRight
+                size={12}
+                aria-hidden="true"
+                class="shrink-0 text-muted transition-transform"
+                classList={{ "rotate-90": entry().open }}
+              />
+              <Folder size={14} class={icon} />
+              <span class="truncate">{entry().name}</span>
+              <Count value={entry().count} />
+            </>
+          )}
+        </Match>
         <Match when={props.entry.kind === "branch" && props.entry}>
           {(entry) => (
             <>
+              <Show when={entry().nested}>
+                <span class="w-5 shrink-0" />
+              </Show>
               <GitBranch size={14} class={icon} />
               <span class="truncate" classList={{ "font-semibold": entry().branch.current }}>
                 {entry().label}
