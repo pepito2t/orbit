@@ -2,7 +2,31 @@ import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 
 import type { DiffView, LineView } from "../bindings";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
+import { splitRows } from "./diff-split";
 import { pairedSegments } from "./word-diff";
+
+const SPLIT_KEY = "orbit.git.diff-split";
+/** Past this many lines a diff starts folded: rendering it all would stall the view. */
+const FOLD_LINES = 400;
+
+const [split, setSplitSignal] = createSignal(readSplit());
+
+function readSplit(): boolean {
+  try {
+    return localStorage.getItem(SPLIT_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+
+function setSplit(on: boolean): void {
+  setSplitSignal(on);
+  try {
+    localStorage.setItem(SPLIT_KEY, on ? "on" : "off");
+  } catch (failure) {
+    console.warn("cannot save the diff layout", failure);
+  }
+}
 
 /** One line of the diff, addressed by hunk and index within the hunk. */
 export interface LineRef {
@@ -46,12 +70,17 @@ export function GitDiff(props: {
   const [cursor, setCursor] = createSignal<LineRef>({ hunk: 0, line: 0 });
   const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
   const [anchor, setAnchor] = createSignal<LineRef | null>(null);
+  const [unfolded, setUnfolded] = createSignal(false);
   createEffect(() => {
     props.diff;
     setCursor({ hunk: 0, line: 0 });
     setSelected(new Set<string>());
     setAnchor(null);
+    setUnfolded(false);
   });
+  const lineCount = () =>
+    (props.diff?.hunks ?? []).reduce((sum, hunk) => sum + hunk.lines.length, 0);
+  const folded = () => lineCount() > FOLD_LINES && !unfolded();
   const segments = createMemo(() =>
     (props.diff?.hunks ?? []).map((hunk) => pairedSegments(hunk.lines)),
   );
@@ -176,8 +205,41 @@ export function GitDiff(props: {
               </span>
               <span class="shrink-0 text-diff-added">+{countChanges(diff(), "added")}</span>
               <span class="-ml-1.5 shrink-0 text-danger">−{countChanges(diff(), "removed")}</span>
+              <fieldset
+                aria-label={t("Diff layout")}
+                class="ml-auto flex shrink-0 gap-px rounded-md border border-border p-px font-sans"
+              >
+                <For each={[false, true]}>
+                  {(side) => (
+                    <button
+                      type="button"
+                      aria-pressed={split() === side}
+                      title={
+                        side
+                          ? t("Old version left, new version right")
+                          : t("Old and new lines in one column")
+                      }
+                      onClick={() => setSplit(side)}
+                      class="h-5 rounded px-1.5 text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text"
+                    >
+                      {side ? t("Split") : t("Unified")}
+                    </button>
+                  )}
+                </For>
+              </fieldset>
             </header>
-            <For each={diff().hunks}>
+            <Show when={diff().hunks.length === 0}>
+              <p class="p-6 font-sans text-sm text-muted">{t("No content changes.")}</p>
+            </Show>
+            <Show when={folded()}>
+              <div class="flex flex-col items-start gap-2 p-6 font-sans text-sm text-muted">
+                <p>{t("Large diff · {count} lines", { count: lineCount() })}</p>
+                <button type="button" onClick={() => setUnfolded(true)} class={smallButton}>
+                  {t("Show diff")}
+                </button>
+              </div>
+            </Show>
+            <For each={folded() ? [] : diff().hunks}>
               {(hunk, h) => (
                 <section>
                   <header class="sticky top-0 z-[1] flex items-center gap-2 border-y border-border bg-elev-1 px-3 text-muted">
@@ -198,7 +260,39 @@ export function GitDiff(props: {
                       </button>
                     </Show>
                   </header>
-                  <For each={hunk.lines}>
+                  <Show when={split()}>
+                    <For each={splitRows(hunk.lines)}>
+                      {(row) => (
+                        <>
+                          <div class="grid grid-cols-2">
+                            <For each={[row.left, row.right]}>
+                              {(side, column) => (
+                                <div
+                                  class={`flex min-w-0 ${side && side.line.kind !== "context" ? (rowTint[side.line.kind] ?? "") : ""}`}
+                                  classList={{ "border-l border-border": column() === 1 }}
+                                >
+                                  <span class={`${gutter} text-muted`}>
+                                    {side
+                                      ? column() === 0
+                                        ? side.line.old_line
+                                        : side.line.new_line
+                                      : ""}
+                                  </span>
+                                  <span class="min-w-0 flex-1 whitespace-pre-wrap pr-3 wrap-anywhere">
+                                    {side?.line.text ?? ""}
+                                  </span>
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                          <For each={[...new Set([row.left?.line, row.right?.line])]}>
+                            {(line) => (line ? props.below?.(line) : null)}
+                          </For>
+                        </>
+                      )}
+                    </For>
+                  </Show>
+                  <For each={split() ? [] : hunk.lines}>
                     {(line, l) => {
                       const ref = () => ({ hunk: h(), line: l() });
                       // The pick's tint replaces the line's own: both are backgrounds.
