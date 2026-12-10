@@ -283,7 +283,7 @@ export const PART3: Readonly<Record<string, string>> = {
   Comparison: "Comparaison",
   search: "chercher",
   Branches: "Branches",
-  "Remote {name}": "Remote {name}",
+  Remotes: "Remotes",
   Stashes: "Stashes",
   "Current branch": "Branche actuelle",
   "Forges and repos": "Forges et dépôts",
