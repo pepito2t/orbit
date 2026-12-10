@@ -16,6 +16,7 @@ mod error;
 mod event_notices;
 mod forge;
 mod forge_actions;
+mod forge_pipelines;
 mod forge_token;
 mod git;
 mod google;
@@ -206,6 +207,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge_actions::forge_set_open,
             forge_actions::forge_set_draft,
             forge_actions::forge_rerun_ci,
+            forge_pipelines::forge_pipelines,
+            forge_pipelines::forge_pipeline_jobs,
+            forge_pipelines::forge_job_log,
             forge::forge_item_to_task,
             links::open_external,
             git::git_repos,

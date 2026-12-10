@@ -4,12 +4,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::actions::{github_methods, github_readiness};
+use crate::pipelines::{github_jobs, github_runs, log_tail, GitHubJobs, GitHubRuns, PIPELINES};
 use crate::review::{github_comment, github_event, MAX_PAGES};
 use crate::{
     all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
     CiState, Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind,
-    MergeMethod, MergeOptions, Merged, PullReview, Review, ReviewThread, Side, Submitted,
-    ThreadComment, INBOX_PAGES,
+    Job, MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review, ReviewThread, Side,
+    Submitted, ThreadComment, INBOX_PAGES,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -863,6 +864,45 @@ impl GitHub {
             .await?;
         }
         Ok(failed.len())
+    }
+}
+
+impl GitHub {
+    /// The repository's most recent workflow runs, newest first.
+    pub async fn pipelines(&self, repo: &str) -> Result<Vec<Pipeline>, ForgeError> {
+        let answer: GitHubRuns = self
+            .json(&format!("/repos/{repo}/actions/runs?per_page={PIPELINES}"))
+            .await?;
+        github_runs(answer)
+    }
+
+    pub async fn jobs(&self, repo: &str, run: i64) -> Result<Vec<Job>, ForgeError> {
+        let answer: GitHubJobs = self
+            .json(&format!(
+                "/repos/{repo}/actions/runs/{run}/jobs?per_page=100"
+            ))
+            .await?;
+        github_jobs(answer)
+    }
+
+    /// The end of a job's log. GitHub redirects to a signed address on another host: it is
+    /// fetched without the token, which must not leave GitHub.
+    pub async fn job_log(&self, repo: &str, job: i64) -> Result<String, ForgeError> {
+        let response = self
+            .get(&format!("/repos/{repo}/actions/jobs/{job}/logs"))
+            .send()
+            .await?;
+        let response = match response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .filter(|_| response.status().is_redirection())
+            .map(str::to_owned)
+        {
+            Some(location) => check(self.http.get(location).send().await?).await?,
+            None => check(response).await?,
+        };
+        Ok(log_tail(&response.text().await?))
     }
 }
 

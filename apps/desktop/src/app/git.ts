@@ -20,6 +20,8 @@ export type GitPlace =
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }
   | { kind: "stash"; index: number; commit: string; message: string }
+  /** The repo's recent CI/CD pipelines, their jobs and logs. */
+  | { kind: "pipelines" }
   /** A pull request under review (its block id); needs no local repo. */
   | { kind: "review"; id: string };
 

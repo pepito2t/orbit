@@ -167,6 +167,15 @@ describe("Forges module", () => {
     );
   });
 
+  it("opens the repo's CI/CD from the sidebar", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls);
+    renderModule();
+    fireEvent.click(await screen.findByText("CI/CD"));
+    expect(await screen.findByText("No pipelines yet.")).toBeTruthy();
+    expect(calls).toContainEqual(["forge_pipelines", { repo: "/r/orbit" }]);
+  });
+
   it("offers what can be done with a branch, and merges it", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);

@@ -116,6 +116,19 @@ pub fn forge_path(url: &str) -> Option<String> {
     valid.then(|| path.to_owned())
 }
 
+/// The host a remote URL points to, lowercased, without credentials nor port; nothing for a
+/// local path.
+pub fn forge_host(url: &str) -> Option<String> {
+    forge_path(url)?;
+    let authority = match url.split_once("://") {
+        Some((_, rest)) => rest.split('/').next()?,
+        None => url.split(':').next()?,
+    };
+    let host = authority.rsplit('@').next()?;
+    let host = host.split(':').next()?;
+    (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
 /// `git blame --porcelain`: each commit's details come once, on its first line group.
 pub fn parse_blame(output: &str) -> Vec<BlameLine> {
     let mut details: HashMap<String, (String, i64, String)> = HashMap::new();
@@ -241,13 +254,26 @@ impl Repo {
             .collect())
     }
 
+    /// Each remote's name and URL, once per remote.
+    pub fn remote_urls(&self) -> Result<Vec<(String, String)>, GitError> {
+        let mut urls: Vec<(String, String)> = self
+            .git(&["remote", "-v"])?
+            .lines()
+            .filter_map(|line| {
+                let mut parts = line.split_whitespace();
+                Some((parts.next()?.to_owned(), parts.next()?.to_owned()))
+            })
+            .collect();
+        urls.dedup();
+        Ok(urls)
+    }
+
     /// What each remote points to on a forge (`owner/name`), once per repository.
     pub fn forge_paths(&self) -> Result<Vec<String>, GitError> {
         let mut paths: Vec<String> = self
-            .git(&["remote", "-v"])?
-            .lines()
-            .filter_map(|line| line.split_whitespace().nth(1))
-            .filter_map(forge_path)
+            .remote_urls()?
+            .iter()
+            .filter_map(|(_, url)| forge_path(url))
             .collect();
         paths.dedup();
         Ok(paths)
@@ -614,6 +640,25 @@ mod tests {
             ("https://github.com/orbit", None),
         ] {
             assert_eq!(forge_path(url).as_deref(), path, "{url}");
+        }
+    }
+
+    #[test]
+    fn remote_urls_give_the_forge_host() {
+        for (url, host) in [
+            ("git@github.com:orbit/app.git", Some("github.com")),
+            (
+                "https://x:token@GitHub.com/orbit/app.git",
+                Some("github.com"),
+            ),
+            ("ssh://git@gitlab.com:22/ops/infra.git", Some("gitlab.com")),
+            (
+                "https://corp.example/gitlab/ops/infra",
+                Some("corp.example"),
+            ),
+            ("/Users/alex/Code/lumen", None),
+        ] {
+            assert_eq!(forge_host(url).as_deref(), host, "{url}");
         }
     }
 

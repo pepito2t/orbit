@@ -977,22 +977,16 @@ pub async fn comment_on_forge_item(
     Ok(())
 }
 
-/// The item, its account and the account's credential.
-async fn item_account(
-    store: &Store,
+/// The account's client, with its current credential.
+pub(crate) async fn account_client(
     secrets: &MailSecrets,
-    id: Uuid,
-) -> Result<(StoredItem, ForgeAccount, Credential), CommandError> {
-    let known = store
-        .forge()
-        .item(id)
-        .await?
-        .ok_or(CommandError::NotFound)?;
-    let account = store.forge().account(known.account_id).await?;
-    let credential = forge_token::current(secrets.0.as_ref(), &account, false)
+    account: &ForgeAccount,
+) -> Result<Client, CommandError> {
+    let credential = forge_token::current(secrets.0.as_ref(), account, false)
         .await
         .map_err(|error| CommandError::invalid(error.to_string()))?;
-    Ok((known, account, credential))
+    Client::new(&account.kind, &account.api, &credential)
+        .map_err(|error| CommandError::invalid(explain(credential.signed_in(), &error)))
 }
 
 /// The client of the item's account.
@@ -1001,10 +995,13 @@ pub(crate) async fn item_client(
     secrets: &MailSecrets,
     id: Uuid,
 ) -> Result<(Client, StoredItem), CommandError> {
-    let (known, account, credential) = item_account(store, secrets, id).await?;
-    let client = Client::new(&account.kind, &account.api, &credential)
-        .map_err(|error| CommandError::invalid(explain(credential.signed_in(), &error)))?;
-    Ok((client, known))
+    let known = store
+        .forge()
+        .item(id)
+        .await?
+        .ok_or(CommandError::NotFound)?;
+    let account = store.forge().account(known.account_id).await?;
+    Ok((account_client(secrets, &account).await?, known))
 }
 
 /// The pull request's client, once the block is known to be one.

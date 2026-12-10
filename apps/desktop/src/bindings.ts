@@ -300,6 +300,11 @@ export const commands = {
 	forgeSetDraft: (id: string, draft: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_set_draft", { id, draft }, options),
 	/**  Re-runs the failed CI of the pull request's head; how many runs / pipelines it restarted. */
 	forgeRerunCi: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("forge_rerun_ci", { id }, options),
+	/**  The repository's recent pipelines (GitHub Actions workflow runs), newest first. */
+	forgePipelines: (repo: string, options?: InvokeOptions) => __TAURI_INVOKE<PipelinesView_Serialize>("forge_pipelines", { repo }, options),
+	forgePipelineJobs: (repo: string, pipeline: number | null, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_pipeline_jobs", { repo, pipeline }, options),
+	/**  The job log's last lines, plain text. */
+	forgeJobLog: (repo: string, job: number | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("forge_job_log", { repo, job }, options),
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
@@ -1386,6 +1391,28 @@ export type Item_Serialize =
 /**  A failure: `text` is a fixed sentence (translated by the UI), `detail` the CLI's words. */
 { type: "error"; text: string; detail: string | null };
 
+export type JobView = JobView_Serialize | JobView_Deserialize;
+
+export type JobView_Deserialize = {
+	id: number | null,
+	name: string,
+	stage?: string | null,
+	status: RunStatusView,
+	started_at?: number | null,
+	finished_at?: number | null,
+	url: string,
+};
+
+export type JobView_Serialize = {
+	id: number | null,
+	name: string,
+	stage: string | null,
+	status: RunStatusView,
+	started_at: number | null,
+	finished_at: number | null,
+	url: string,
+};
+
 export type KindRule = KindRule_Serialize | KindRule_Deserialize;
 
 export type KindRule_Deserialize = {
@@ -1847,6 +1874,55 @@ export type PendingCall_Serialize = {
 	target: string | null,
 };
 
+/**  Times are Unix seconds. */
+export type PipelineView = PipelineView_Serialize | PipelineView_Deserialize;
+
+/**  Times are Unix seconds. */
+export type PipelineView_Deserialize = {
+	id: number | null,
+	number: number | null,
+	title?: string | null,
+	workflow?: string | null,
+	branch: string,
+	sha: string,
+	actor?: string | null,
+	event?: string | null,
+	status: RunStatusView,
+	created_at: number | null,
+	finished_at?: number | null,
+	url: string,
+};
+
+/**  Times are Unix seconds. */
+export type PipelineView_Serialize = {
+	id: number | null,
+	number: number | null,
+	title: string | null,
+	workflow: string | null,
+	branch: string,
+	sha: string,
+	actor: string | null,
+	event: string | null,
+	status: RunStatusView,
+	created_at: number | null,
+	finished_at: number | null,
+	url: string,
+};
+
+export type PipelinesView = PipelinesView_Serialize | PipelinesView_Deserialize;
+
+export type PipelinesView_Deserialize = {
+	/**  `owner/name` on the forge. */
+	project: string,
+	pipelines: PipelineView_Deserialize[],
+};
+
+export type PipelinesView_Serialize = {
+	/**  `owner/name` on the forge. */
+	project: string,
+	pipelines: PipelineView_Serialize[],
+};
+
 /**
  *  A notification the window makes: what only it sees (an agent waiting while its panel is
  *  hidden, an update found).
@@ -2080,6 +2156,8 @@ export type ReviewThreadView_Serialize = {
 	can_resolve: boolean,
 	comments: ReviewCommentView[],
 };
+
+export type RunStatusView = "success" | "failed" | "running" | "pending" | "canceled" | "skipped" | "manual";
 
 export type SearchResult = {
 	id: string,

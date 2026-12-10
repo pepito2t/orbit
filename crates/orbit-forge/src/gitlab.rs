@@ -4,12 +4,15 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::actions::{draft_title, gitlab_methods, gitlab_readiness};
+use crate::pipelines::{
+    gitlab_jobs, gitlab_pipelines, log_tail, GitLabJob, GitLabPipeline, PIPELINES,
+};
 use crate::review::{count_changes, gitlab_position};
 use crate::{
     all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
-    CiState, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, MergeMethod,
-    MergeOptions, Merged, PullReview, Review, ReviewThread, Side, Submitted, ThreadComment,
-    Verdict, INBOX_PAGES,
+    CiState, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, Job,
+    MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review, ReviewThread, Side, Submitted,
+    ThreadComment, Verdict, INBOX_PAGES,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -802,6 +805,35 @@ impl GitLab {
         )
         .await?;
         Ok(1)
+    }
+}
+
+impl GitLab {
+    /// The project's most recent pipelines, newest first.
+    pub async fn pipelines(&self, repo: &str) -> Result<Vec<Pipeline>, ForgeError> {
+        let answer: Vec<GitLabPipeline> = self
+            .json(&format!(
+                "/projects/{}/pipelines?per_page={PIPELINES}",
+                project_segment(repo)
+            ))
+            .await?;
+        gitlab_pipelines(answer)
+    }
+
+    pub async fn jobs(&self, repo: &str, pipeline: i64) -> Result<Vec<Job>, ForgeError> {
+        let answer: Vec<GitLabJob> = self
+            .json(&format!(
+                "/projects/{}/pipelines/{pipeline}/jobs?per_page=100",
+                project_segment(repo)
+            ))
+            .await?;
+        gitlab_jobs(answer)
+    }
+
+    pub async fn job_log(&self, repo: &str, job: i64) -> Result<String, ForgeError> {
+        let path = format!("/projects/{}/jobs/{job}/trace", project_segment(repo));
+        let trace = check(self.get(&path).send().await?).await?.text().await?;
+        Ok(log_tail(&trace))
     }
 }
 
