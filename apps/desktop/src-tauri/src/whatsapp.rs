@@ -97,6 +97,19 @@ impl WhatsAppState {
         lock(&self.client).take()
     }
 
+    fn status(&self) -> WhatsAppStatus {
+        // Each field takes its lock in its own statement: a guard taken inside the struct
+        // expression would live until its end, and `pairing()` would wait on it forever.
+        let signed_in = lock(&self.link).is_on();
+        let pairing = self.pairing();
+        let unread = self.unread();
+        WhatsAppStatus {
+            signed_in,
+            pairing,
+            unread,
+        }
+    }
+
     fn pairing(&self) -> Option<Pairing> {
         match &*lock(&self.link) {
             Link::Pairing(pairing) => Some(pairing.clone()),
@@ -361,11 +374,7 @@ pub struct WhatsAppStatus {
 #[tauri::command]
 #[specta::specta]
 pub fn whatsapp_status(state: State<'_, WhatsAppState>) -> WhatsAppStatus {
-    WhatsAppStatus {
-        signed_in: lock(&state.link).is_on(),
-        pairing: state.pairing(),
-        unread: state.unread(),
-    }
+    state.status()
 }
 
 /// Starts linking Orbit as a new device: WhatsApp then sends QR codes to show.
@@ -675,6 +684,20 @@ mod tests {
             NOW,
         );
         (state, fake)
+    }
+
+    #[test]
+    fn status_answers_signed_out_pairing_and_signed_in() {
+        let status = WhatsAppState::default().status();
+        assert!(!status.signed_in && status.pairing.is_none());
+
+        let (state, _) = pairing();
+        state.handle(WhatsAppEvent::Qr("ref-1,key,id,secret".into()), NOW);
+        assert!(state.status().pairing.is_some());
+
+        let (state, _) = signed_in();
+        let status = state.status();
+        assert!(status.signed_in && status.pairing.is_none());
     }
 
     #[test]

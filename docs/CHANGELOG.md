@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Fix: empty, transparent window at launch (0.7.2).** Reading WhatsApp's status took the same lock twice and froze the window before the interface could draw.
 - **New app icons, from the brand marks**: Dark (the default and the bundle's), Light, Black and White in Settings › Appearance › App icon. The old light icon, a planet, is gone. `apps/desktop/brand/make-app-icons.ts` rebuilds them from the marks.
 - **Senders' photos in Mail** (ADR 0044): the mail list, each message of an open conversation and the Home mail card show the sender's Gravatar photo when they have one, initials otherwise. Photos are fetched by Orbit (not the window), a few at a time, and kept in the cache folder for a week, misses included. Settings › Apps › Mail › "Show senders' photos (Gravatar)" (`mail.senderPhotos` in `settings.json`) turns it off, and then nothing is sent.
 - **Fix: Telegram profile photos.** Each photo is now asked from the Telegram datacenter that stores it, an empty answer counts as a failure, and a photo that failed to load is asked again when the chat list reloads after 10 minutes instead of never; every failure is logged with the chat id.
