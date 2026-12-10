@@ -59,6 +59,10 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
     title: "New messages",
     hint: "A message in a chat you haven't muted in Telegram.",
   },
+  "whatsapp.message": {
+    title: "New messages",
+    hint: "A message in a chat you haven't muted in WhatsApp.",
+  },
   "agent.confirm": {
     title: "Agent waiting for you",
     hint: "A confirmation, while the agent panel is hidden or Orbit is in the background.",
@@ -86,6 +90,7 @@ const GROUPS: { app: string; title: string }[] = [
   { app: "task", title: "Tasks" },
   { app: "forge", title: "Forges" },
   { app: "telegram", title: "Telegram" },
+  { app: "whatsapp", title: "WhatsApp" },
   { app: "agent", title: "Agent" },
   { app: "system", title: "Orbit" },
 ];

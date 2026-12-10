@@ -93,6 +93,8 @@ beforeAll(() => {
         return null;
       case "telegram_status":
         return { available: false, signed_in: false, unread: 0 };
+      case "whatsapp_status":
+        return { signed_in: false, pairing: null, unread: 0 };
       case "plugin:event|listen":
         return 1;
       case "plugin:event|unlisten":

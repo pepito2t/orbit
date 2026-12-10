@@ -35,6 +35,7 @@ mod sync;
 mod telegram;
 mod tray;
 mod vaults;
+mod whatsapp;
 mod windows;
 
 use std::sync::Arc;
@@ -251,6 +252,16 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_send,
             telegram::telegram_mark_read,
             telegram::telegram_photo,
+            whatsapp::whatsapp_status,
+            whatsapp::whatsapp_sign_in,
+            whatsapp::whatsapp_pair_phone,
+            whatsapp::whatsapp_sign_out,
+            whatsapp::whatsapp_chats,
+            whatsapp::whatsapp_messages,
+            whatsapp::whatsapp_send,
+            whatsapp::whatsapp_mark_read,
+            whatsapp::whatsapp_watch,
+            whatsapp::whatsapp_photo,
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
@@ -391,6 +402,7 @@ pub fn run() -> anyhow::Result<()> {
         .manage(drop::DroppedPaths::default())
         .manage(telegram::TelegramState::default())
         .manage(mail_photos::MailPhotos::default())
+        .manage(whatsapp::WhatsAppState::default())
         // With `unstable`, every webview is a window child: drops come as webview events.
         .on_webview_event(|webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
@@ -475,6 +487,7 @@ pub fn run() -> anyhow::Result<()> {
                     calendar::start(app.handle());
                     forge::start(app.handle());
                     telegram::start(app.handle());
+                    whatsapp::start(app.handle());
                     let handle = app.handle().clone();
                     let store = handle.state::<Store>().inner().clone();
                     let files = doc_files::files_root(&handle);

@@ -84,11 +84,12 @@ fn burst_summary(locale: Locale, kind: NotificationKind, count: usize) -> (Strin
         "task" => "Tasks",
         "forge" => "Forges",
         "telegram" => "Telegram",
+        "whatsapp" => "WhatsApp",
         _ => "Orbit",
     };
     let body = match (kind.app(), locale) {
-        ("mail" | "telegram", Locale::En) => format!("{count} new messages"),
-        ("mail" | "telegram", Locale::Fr) => format!("{count} nouveaux messages"),
+        ("mail" | "telegram" | "whatsapp", Locale::En) => format!("{count} new messages"),
+        ("mail" | "telegram" | "whatsapp", Locale::Fr) => format!("{count} nouveaux messages"),
         (_, Locale::En) => format!("{count} new notifications"),
         (_, Locale::Fr) => format!("{count} nouvelles notifications"),
     };

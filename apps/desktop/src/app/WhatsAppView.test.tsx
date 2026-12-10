@@ -1,0 +1,184 @@
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { WhatsAppChat, WhatsAppMessage } from "../bindings";
+import { TYPING_LAPSE_MS } from "./telegram";
+import { WhatsAppSidebar } from "./WhatsAppSidebar";
+import { WhatsAppView } from "./WhatsAppView";
+import { bumpWhatsApp, setWhatsAppChat, updateWhatsAppTyping, whatsappBadge } from "./whatsapp";
+
+afterEach(() => {
+  clearMocks();
+  setWhatsAppChat(null);
+});
+
+const NOW = Math.floor(Date.now() / 1000);
+const ANA = "33600000001@s.whatsapp.net";
+const CLUB = "120363000000001@g.us";
+
+const message = (chat: string, id: string, fields: Partial<WhatsAppMessage>): WhatsAppMessage => ({
+  id,
+  chat,
+  outgoing: false,
+  sender: null,
+  text: "",
+  media: null,
+  at: NOW - 60,
+  ...fields,
+});
+
+const CHATS: WhatsAppChat[] = [
+  {
+    id: ANA,
+    name: "Ana Lima",
+    group: false,
+    last: message(ANA, "a3", { text: "See you at 7?" }),
+    unread: 2,
+    muted: false,
+  },
+  {
+    id: CLUB,
+    name: "Climbing club",
+    group: true,
+    last: message(CLUB, "c9", { media: "photo", sender: "Ben" }),
+    unread: 0,
+    muted: true,
+  },
+];
+
+function mockWhatsApp({ signedIn = true, messages = true } = {}) {
+  const calls: [string, unknown][] = [];
+  const read = new Set<string>();
+  mockIPC((command, args) => {
+    calls.push([command, args]);
+    switch (command) {
+      case "whatsapp_status":
+        return { signed_in: signedIn, pairing: null, unread: 2 };
+      case "whatsapp_chats":
+        return structuredClone(CHATS).map((chat) =>
+          read.has(chat.id) ? { ...chat, unread: 0 } : chat,
+        );
+      case "whatsapp_mark_read":
+        read.add((args as { chat: string }).chat);
+        return null;
+      case "whatsapp_messages":
+        return messages
+          ? [
+              message(ANA, "a1", { text: "Hi!", outgoing: true }),
+              message(ANA, "a2", { media: "voice" }),
+              message(ANA, "a3", { text: "See you at 7?" }),
+            ]
+          : [];
+      case "whatsapp_photo":
+        return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
+      case "whatsapp_send":
+        return message(ANA, "a4", { text: "Yes", outgoing: true });
+      default:
+        return null;
+    }
+  });
+  return calls;
+}
+
+const renderModule = () =>
+  render(() => (
+    <>
+      <WhatsAppSidebar />
+      <WhatsAppView paneIndex={0} focused={false} />
+    </>
+  ));
+
+describe("WhatsAppView", () => {
+  it("lists the chats with their last message, unread count and photo", async () => {
+    mockWhatsApp();
+    const { container } = renderModule();
+    const list = await screen.findByRole("listbox", { name: "Chats" });
+    expect(await within(list).findByText("Ana Lima")).toBeTruthy();
+    expect(within(list).getByText("See you at 7?")).toBeTruthy();
+    expect(within(list).getByText("2")).toBeTruthy();
+    expect(within(list).getByText("Photo")).toBeTruthy();
+    await waitFor(() =>
+      expect(container.querySelector('img[src="data:image/jpeg;base64,AAAA"]')).toBeTruthy(),
+    );
+    expect(within(list).getByText("AL")).toBeTruthy();
+  });
+
+  it("opens a chat, follows it, marks it read and sends a reply", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    expect(await within(chat).findByText("Hi!")).toBeTruthy();
+    expect(within(chat).getByText("Voice message")).toBeTruthy();
+    await waitFor(() => expect(calls).toContainEqual(["whatsapp_mark_read", { chat: ANA }]));
+    expect(calls.some(([command]) => command === "whatsapp_watch")).toBe(true);
+
+    const field = within(chat).getByLabelText("Message");
+    fireEvent.input(field, { target: { value: "Yes" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(calls).toContainEqual(["whatsapp_send", { chat: ANA, text: "Yes" }]),
+    );
+  });
+
+  it("loads a chat once however often the list reloads", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    await screen.findByText("Hi!");
+    for (let round = 0; round < 3; round += 1) {
+      bumpWhatsApp();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const count = (name: string) => calls.filter(([command]) => command === name).length;
+    expect(count("whatsapp_messages")).toBe(1);
+    expect(count("whatsapp_mark_read")).toBe(1);
+  });
+
+  it("says earlier messages stay on the phone when none is known", async () => {
+    mockWhatsApp({ messages: false });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    expect(await screen.findByText(/Earlier messages stay on your phone/)).toBeTruthy();
+  });
+
+  it("says who is typing until it stops or lapses", async () => {
+    mockWhatsApp();
+    renderModule();
+    const list = await screen.findByRole("listbox", { name: "Chats" });
+    await within(list).findByText("Ana Lima");
+
+    vi.useFakeTimers();
+    try {
+      updateWhatsAppTyping({ chat: ANA, who: null, typing: true });
+      expect(within(list).getByText("Ana Lima is typing…")).toBeTruthy();
+      vi.advanceTimersByTime(TYPING_LAPSE_MS);
+      expect(within(list).queryByText("Ana Lima is typing…")).toBeNull();
+
+      updateWhatsAppTyping({ chat: CLUB, who: "Ben", typing: true });
+      expect(within(list).getByText("Ben is typing…")).toBeTruthy();
+      updateWhatsAppTyping({ chat: CLUB, who: null, typing: true });
+      expect(within(list).getByText("Someone is typing…")).toBeTruthy();
+      updateWhatsAppTyping({ chat: CLUB, who: null, typing: false });
+      expect(within(list).queryByText("Someone is typing…")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers to link WhatsApp when signed out", async () => {
+    const calls = mockWhatsApp({ signedIn: false });
+    renderModule();
+    expect(await screen.findByRole("button", { name: "Link WhatsApp" })).toBeTruthy();
+    expect(calls.some(([command]) => command === "whatsapp_chats")).toBe(false);
+  });
+});
+
+describe("whatsappBadge", () => {
+  it("counts unread messages, and hides while WhatsApp is on screen", () => {
+    expect(whatsappBadge(3, false)).toEqual({ value: 3, danger: false });
+    expect(whatsappBadge(3, true)).toBeNull();
+    expect(whatsappBadge(0, false)).toBeNull();
+  });
+});

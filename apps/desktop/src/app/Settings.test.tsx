@@ -90,13 +90,13 @@ describe("Settings", () => {
     expect(keysFor(commands[1] as Command)).toEqual(["mod+z"]);
   });
 
-  it("lists apps, greys out those still to come and opens one", async () => {
+  it("lists apps and opens one", async () => {
     await openShortcuts();
     const user = userEvent.setup();
     await user.click(screen.getByRole("tab", { name: "Apps" }));
     const whatsapp = await screen.findByRole("button", { name: /WhatsApp/ });
-    expect((whatsapp as HTMLButtonElement).disabled).toBe(true);
-    expect(whatsapp.textContent).toContain("Soon");
+    expect((whatsapp as HTMLButtonElement).disabled).toBe(false);
+    expect(whatsapp.textContent).not.toContain("Soon");
     expect(
       (screen.getByRole("button", { name: /^M?\s*Mail\s*Gmail, iCloud/ }) as HTMLButtonElement)
         .disabled,

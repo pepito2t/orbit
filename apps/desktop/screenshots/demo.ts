@@ -1898,6 +1898,18 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
   telegram_check_password: () => null,
 
+  // WhatsApp stays unlinked: its pairing needs a phone, and the other shots keep their rail.
+  whatsapp_status: () => ({ signed_in: false, pairing: null, unread: 0 }),
+  whatsapp_chats: () => [],
+  whatsapp_messages: () => [],
+  whatsapp_photo: () => null,
+  whatsapp_watch: () => null,
+  whatsapp_mark_read: () => null,
+  whatsapp_send: () => null,
+  whatsapp_sign_in: () => null,
+  whatsapp_pair_phone: () => null,
+  whatsapp_sign_out: () => null,
+
   sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,

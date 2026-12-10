@@ -3,6 +3,7 @@ export const MODULE_IDS = [
   "search",
   "mail",
   "telegram",
+  "whatsapp",
   "calendar",
   "docs",
   "drive",

@@ -4,6 +4,7 @@ import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
+import MessageCircle from "lucide-solid/icons/message-circle";
 import NotebookPen from "lucide-solid/icons/notebook-pen";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
@@ -70,6 +71,17 @@ export const MODULES: ModuleMeta[] = [
     label: "Telegram",
     icon: Send,
     goKeys: "g e",
+    kind: null,
+    creates: null,
+    get emptyHint() {
+      return t("No chats yet.");
+    },
+  },
+  {
+    id: "whatsapp",
+    label: "WhatsApp",
+    icon: MessageCircle,
+    goKeys: "g w",
     kind: null,
     creates: null,
     get emptyHint() {
