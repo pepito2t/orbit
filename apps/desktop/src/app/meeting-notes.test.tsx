@@ -3,9 +3,10 @@ import { Editor } from "@tiptap/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Block, EventView } from "../bindings";
 import { editorExtensions } from "../editor/extensions";
+import { writeSetting } from "../settings/settings-file";
 import { currentRoute, initialLayout } from "./layout";
 import { meetingNoteDraft } from "./meeting-notes";
-import { joinMeeting } from "./meetings";
+import { joinMeeting, MEETING_NOTES_ON } from "./meetings";
 import { layout, updateLayout } from "./state";
 
 const event = (overrides: Partial<EventView> = {}): EventView => ({
@@ -110,7 +111,6 @@ describe("meeting note template", () => {
 
 describe("joining a meeting", () => {
   let created: string[] = [];
-  let notesOn = true;
   const note: Block = {
     id: "note-1",
     kind: "doc",
@@ -123,10 +123,9 @@ describe("joining a meeting", () => {
 
   beforeEach(() => {
     created = [];
-    notesOn = true;
+    writeSetting(MEETING_NOTES_ON, true);
     updateLayout(() => initialLayout());
     mockIPC((command, args) => {
-      if (command === "meeting_settings") return { notes: notesOn };
       if (command === "calendar_event") return event();
       if (command === "create_meeting_note") {
         created.push((args as { eventId: string }).eventId);
@@ -158,7 +157,7 @@ describe("joining a meeting", () => {
   });
 
   it("opens no notes when the setting is off", async () => {
-    notesOn = false;
+    writeSetting(MEETING_NOTES_ON, false);
     await joinMeeting({ url: "https://meet.google.com/abc-defg-hij", eventId: event().id });
     expect(created).toEqual([]);
     expect(routes()).toEqual([{ type: "module", module: "home" }]);

@@ -270,6 +270,12 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Menu bar icon": "Icône de la barre des menus",
   "App icon": "Icône de l'app",
   "Open settings.json": "Ouvrir settings.json",
+  "In the notes folder": "Dans le dossier de notes",
+  "Choose folder…": "Choisir le dossier…",
+  "Use the notes folder": "Utiliser le dossier de notes",
+  "Couldn't use this folder.": "Impossible d'utiliser ce dossier.",
+  "Pick a folder inside your notes folder or a vault (Settings › Data).":
+    "Choisis un dossier dans ton dossier de notes ou dans un vault (Réglages › Données).",
   "Colors, fonts and shortcuts can also be edited by hand there.":
     "Couleurs, polices et raccourcis s'y modifient aussi à la main.",
   "settings.json has an error; the last good settings stay: {problem}":

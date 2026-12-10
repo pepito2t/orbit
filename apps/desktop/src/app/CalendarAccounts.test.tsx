@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
+import { settingAt } from "../settings/settings-file";
 import { CalendarAccounts } from "./CalendarAccounts";
 
 afterEach(() => clearMocks());
@@ -124,5 +125,23 @@ describe("CalendarAccounts", () => {
     render(() => <CalendarAccounts />);
     expect(await screen.findByText("Calendar permission missing: reconnect Google.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
+  });
+
+  it("picks the folder meeting notes go to, and goes back to the notes folder", async () => {
+    mockIPC((command) => {
+      if (command === "pick_meeting_notes_folder") return "/Users/me/Obsidian/Work/Meetings";
+      if (command === "google_client_settings") return BUILTIN;
+      return command === "calendar_accounts" ? [] : null;
+    });
+    render(() => <CalendarAccounts />);
+    expect(screen.getByText("In the notes folder")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    expect(await screen.findByText("/Users/me/Obsidian/Work/Meetings")).toBeTruthy();
+    expect(settingAt("calendar.meetingNotes.folder")).toBe("/Users/me/Obsidian/Work/Meetings");
+    fireEvent.click(screen.getByRole("button", { name: "Use the notes folder" }));
+    expect(settingAt("calendar.meetingNotes.folder")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Create meeting notes when I join" }));
+    expect(settingAt("calendar.meetingNotes.enabled")).toBe(false);
+    expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
   });
 });
