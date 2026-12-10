@@ -103,4 +103,38 @@ describe("GitDiff", () => {
     const marks = [...container.querySelectorAll("mark")].map((mark) => mark.textContent);
     expect(marks).toEqual(["1", "2"]);
   });
+
+  it("shows old and new side by side, and folds a large diff until asked", () => {
+    const { unmount } = render(() => <GitDiff diff={diff} staged label="Diff" />);
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("button", { name: "Split" }).getAttribute("aria-pressed")).toBe("true");
+    const region = screen.getByRole("region", { name: "Diff" });
+    const rows = [...region.querySelectorAll(".grid-cols-2")].map((row) => row.textContent);
+    expect(rows).toEqual(["1un1un", "2deux2DEUX", "3trois", "3quatre4quatre"]);
+    fireEvent.click(screen.getByRole("button", { name: "Unified" }));
+    unmount();
+
+    const big: DiffView = {
+      ...diff,
+      hunks: [
+        {
+          ...diff.hunks[0],
+          range: "-1 +1,500",
+          section: "",
+          signature: "big",
+          lines: Array.from({ length: 500 }, (_, at) => ({
+            kind: "added",
+            text: `line ${at}`,
+            old_line: 0,
+            new_line: at + 1,
+          })),
+        },
+      ],
+    };
+    render(() => <GitDiff diff={big} staged label="Big" />);
+    expect(screen.getByText("Large diff · 500 lines")).toBeTruthy();
+    expect(screen.queryByText("line 7")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show diff" }));
+    expect(screen.getByText("line 7")).toBeTruthy();
+  });
 });

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Issues and pull requests read like Fourchette**: each row shows a state icon in its color (open, draft, merged, closed), the title, up to four labels, "#12 · by camille · updated 2h", and the CI dot with the author's picture on the right. The CI dots use the theme's colors.
+- **Diffs as in Fourchette**: a Unified / Split switch in each diff's header (remembered) shows the old version left and the new one right; a diff over 400 lines starts folded behind Show diff; a file without content changes says so.
 - **Notifications, AI providers, skills, coding agent paths and the sync server are in `settings.json` too** (`notifications`, `ai`, `sync`), moved there from the database on first launch. API keys stay in the system keychain.
 - **Meeting notes go to the folder you pick**: Settings › Apps › Calendar › Choose folder… takes any folder of the notes folder or of a vault, such as `Meetings` in an Obsidian vault; the note of a joined meeting is written there and Obsidian sees it at once. The choice and the on/off switch live in `settings.json` (`calendar.meetingNotes`).
 - **Notes sidebar shows your folders.** Under Docs, the notes folder and each vault appear as the folders they are on disk, with their subfolders and docs; folders unfold on click and stay as you left them. Tasks and Docs fold too. "Markdown vaults" is gone: Add a folder sits under the folders, and dropping a folder there still adds it.
