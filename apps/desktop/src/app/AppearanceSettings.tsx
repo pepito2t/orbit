@@ -1,14 +1,19 @@
 import EyeOff from "lucide-solid/icons/eye-off";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createSignal, For, type JSX, Show } from "solid-js";
+import lightAppIcon from "../../src-tauri/icons/app/light.png";
+import darkAppIcon from "../../src-tauri/icons/icon.png";
 import coreIcon from "../../src-tauri/icons/tray/core.svg";
 import filledIcon from "../../src-tauri/icons/tray/filled.svg";
 import markIcon from "../../src-tauri/icons/tray/mark.svg";
 import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
 import {
   ACCENTS,
+  APP_ICONS,
   type AppearanceSnapshot,
+  type AppIcon,
   accent,
+  appIcon,
   applyPreset,
   codeFont,
   density,
@@ -25,6 +30,7 @@ import {
   resetAppearance,
   restoreAppearance,
   setAccent,
+  setAppIcon,
   setCodeFont,
   setDensity,
   setGlass,
@@ -59,6 +65,8 @@ const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
   pink: "Pink",
   graphite: "Graphite",
 };
+
+export const APP_ICON_IMAGES: Record<AppIcon, string> = { dark: darkAppIcon, light: lightAppIcon };
 
 const TRAY_OPTIONS: { value: TrayIcon; label: string; image?: string }[] = [
   { value: "mark", label: "Mark", image: markIcon },
@@ -199,6 +207,27 @@ function LayoutPreview(props: { airy: boolean }): JSX.Element {
       <span class="flex-1 bg-bg" classList={{ "rounded-sm": props.airy }} />
       <span class="flex-1 bg-bg" classList={{ "rounded-sm": props.airy }} />
     </span>
+  );
+}
+
+function AppIconPicker(): JSX.Element {
+  return (
+    <fieldset class="flex flex-wrap gap-2">
+      <legend class="sr-only">{t("App icon")}</legend>
+      <For each={APP_ICONS}>
+        {(icon) => (
+          <button
+            type="button"
+            aria-pressed={appIcon() === icon}
+            onClick={() => setAppIcon(icon)}
+            class="flex w-18 flex-col items-center gap-1.5 rounded-lg border border-border p-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text"
+          >
+            <img src={APP_ICON_IMAGES[icon]} alt="" class="size-10" />
+            {t(icon === "dark" ? "Dark" : "Light")}
+          </button>
+        )}
+      </For>
+    </fieldset>
   );
 }
 
@@ -375,6 +404,17 @@ export function AppearanceSettings(): JSX.Element {
             value={motion()}
             onChange={setMotion}
           />
+        </Setting>
+      </Section>
+
+      <Section title={t("App icon")}>
+        <Setting
+          title={t("App icon")}
+          hint={t(
+            "In the Dock and the app switcher while Orbit runs; the window icon on Windows and Linux.",
+          )}
+        >
+          <AppIconPicker />
         </Setting>
       </Section>
 
