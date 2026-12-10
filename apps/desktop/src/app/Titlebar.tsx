@@ -5,7 +5,6 @@ import Search from "lucide-solid/icons/search";
 import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
-import { OrbitMark } from "../ui/OrbitMark";
 import { panelOpen, toggleAgentPanel } from "./agents";
 import { useRailBadges } from "./badges";
 import { type Block, displayTitle } from "./blocks";
@@ -38,7 +37,6 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       data-tauri-drag-region
       class={`flex h-[40px] shrink-0 items-center gap-2 border-b border-border pr-3 ${IS_MAC ? "pl-[80px]" : "pl-3"}`}
     >
-      <OrbitMark size={16} class="pointer-events-none mr-1 text-text" />
       <button
         type="button"
         class={navButton}
@@ -92,7 +90,6 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         onClick={toggleAgentPanel}
         class="flex h-[28px] items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
       >
-        <OrbitMark size={14} tone="mono" />
         <span class="text-xs">{t("Agent")}</span>
         <Show when={agentWaiting()}>
           <span class="size-2 rounded-full bg-accent" />
