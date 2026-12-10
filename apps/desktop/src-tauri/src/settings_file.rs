@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
@@ -21,8 +21,28 @@ pub const SETTINGS_EVENT: &str = "orbit://settings";
 const FILE_NAME: &str = "settings.json";
 const DEBOUNCE: Duration = Duration::from_millis(300);
 
+/// The `app_settings` keys that live in the file instead, and where (ADR 0042).
+const FILE_KEYS: &[(&str, &str)] = &[
+    ("notifications", "/notifications"),
+    ("sync", "/sync"),
+    ("ai_providers", "/ai/providers"),
+    ("agent_skills", "/ai/skills"),
+    ("code_agent_paths", "/ai/codeAgentPaths"),
+];
+
+fn file_pointer(key: &str) -> Option<&'static str> {
+    FILE_KEYS
+        .iter()
+        .find(|(owned, _)| *owned == key)
+        .map(|(_, pointer)| *pointer)
+}
+
 pub(crate) struct SettingsFile {
     path: PathBuf,
+    /// One read-modify-write at a time, so two changes never overwrite each other.
+    editing: Mutex<()>,
+    /// Set once the app runs: changes made by the backend are announced to the windows.
+    app: OnceLock<AppHandle>,
     /// The text Orbit wrote last: the watcher skips the echo of its own writes.
     written: Mutex<Option<String>>,
     /// The file did not exist at start; the app fills it in once.
@@ -50,6 +70,8 @@ impl SettingsFile {
     pub(crate) fn open(dir: &Path, initial: &Value) -> Self {
         let file = Self {
             path: dir.join(FILE_NAME),
+            editing: Mutex::new(()),
+            app: OnceLock::new(),
             written: Mutex::new(None),
             created: AtomicBool::new(false),
             watcher: Mutex::new(None),
@@ -91,10 +113,88 @@ impl SettingsFile {
         Ok(())
     }
 
+    /// Sets the value at `pointer` (`/ai/providers`), creating the objects on the way; `null`
+    /// removes it. A file that does not read is left alone rather than replaced.
+    pub(crate) fn set_at(&self, pointer: &str, value: Value) -> Result<(), String> {
+        let _editing = self.editing.lock().map_err(|error| error.to_string())?;
+        let mut settings = parse(&self.read_text())?;
+        place(&mut settings, pointer, value);
+        self.write(&pretty(&settings))
+            .map_err(|error| error.to_string())
+    }
+
+    /// Copies what SQLite still holds for the file's keys into the file, once: the SQLite value
+    /// is cleared afterwards, so a key removed from the file later stays removed.
+    pub(crate) async fn adopt_database_values(&self, store: &orbit_store::Store) {
+        let settings = self.value();
+        for (key, pointer) in FILE_KEYS {
+            let stored = match store.setting::<Value>(key).await {
+                Ok(stored) => stored,
+                Err(error) => {
+                    tracing::warn!(%error, key, "cannot read a setting to move");
+                    continue;
+                }
+            };
+            if stored.is_null() {
+                continue;
+            }
+            if settings.pointer(pointer).is_none() {
+                if let Err(error) = self.set_at(pointer, stored) {
+                    tracing::warn!(%error, key, "cannot move a setting to settings.json");
+                    continue;
+                }
+            }
+            if let Err(error) = store.set_setting(key, &Value::Null).await {
+                tracing::warn!(%error, key, "cannot clear a moved setting");
+            }
+        }
+    }
+
     fn is_own_write(&self, text: &str) -> bool {
         self.written
             .lock()
             .is_ok_and(|written| written.as_deref() == Some(text))
+    }
+}
+
+fn place(settings: &mut Value, pointer: &str, value: Value) {
+    let keys: Vec<&str> = pointer.split('/').skip(1).collect();
+    let Some((last, parents)) = keys.split_last() else {
+        return;
+    };
+    let mut node = settings;
+    for key in parents {
+        if !node.get(*key).is_some_and(Value::is_object) {
+            node[*key] = json!({});
+        }
+        node = &mut node[*key];
+    }
+    if let Some(object) = node.as_object_mut() {
+        if value.is_null() {
+            object.remove(*last);
+        } else {
+            object.insert((*last).to_owned(), value);
+        }
+    }
+}
+
+impl orbit_store::SettingsSource for SettingsFile {
+    fn get(&self, key: &str) -> Option<Option<Value>> {
+        let pointer = file_pointer(key)?;
+        Some(self.value().pointer(pointer).cloned())
+    }
+
+    fn set(&self, key: &str, value: Value) -> Option<Result<(), String>> {
+        let pointer = file_pointer(key)?;
+        let written = self.set_at(pointer, value);
+        if written.is_ok() {
+            if let Some(app) = self.app.get() {
+                if let Err(error) = app.emit(SETTINGS_EVENT, SettingsEvent { error: None }) {
+                    tracing::warn!(%error, "cannot announce a settings change");
+                }
+            }
+        }
+        Some(written)
     }
 }
 
@@ -156,7 +256,9 @@ pub(crate) fn apply_native(app: &AppHandle, settings: &Value) {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn read_settings(file: State<'_, SettingsFile>) -> Result<SettingsText, CommandError> {
+pub async fn read_settings(
+    file: State<'_, Arc<SettingsFile>>,
+) -> Result<SettingsText, CommandError> {
     Ok(SettingsText {
         path: file.path.display().to_string(),
         text: file.read_text(),
@@ -168,7 +270,7 @@ pub async fn read_settings(file: State<'_, SettingsFile>) -> Result<SettingsText
 #[specta::specta]
 pub async fn write_settings(
     app: AppHandle,
-    file: State<'_, SettingsFile>,
+    file: State<'_, Arc<SettingsFile>>,
     text: String,
 ) -> Result<(), CommandError> {
     let settings = parse(&text).map_err(CommandError::invalid)?;
@@ -180,11 +282,34 @@ pub async fn write_settings(
     Ok(())
 }
 
+/// Changes one value, `path` being its keys (`["appearance", "accent"]`) and `value` its JSON.
+#[tauri::command]
+#[specta::specta]
+pub async fn write_setting(
+    app: AppHandle,
+    file: State<'_, Arc<SettingsFile>>,
+    path: Vec<String>,
+    value: String,
+) -> Result<(), CommandError> {
+    let value: Value = serde_json::from_str(&value)
+        .map_err(|_| CommandError::invalid("This setting isn't valid JSON."))?;
+    if path.is_empty() || path.iter().any(|key| key.is_empty() || key.contains('/')) {
+        return Err(CommandError::invalid("Unknown setting."));
+    }
+    file.set_at(&format!("/{}", path.join("/")), value)
+        .map_err(|error| {
+            tracing::warn!(%error, "cannot write settings.json");
+            CommandError::invalid("Couldn't save the settings.")
+        })?;
+    apply_native(&app, &file.value());
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn open_settings_file(
     app: AppHandle,
-    file: State<'_, SettingsFile>,
+    file: State<'_, Arc<SettingsFile>>,
 ) -> Result<(), CommandError> {
     app.opener()
         .open_path(file.path.display().to_string(), None::<&str>)
@@ -193,7 +318,8 @@ pub async fn open_settings_file(
 
 /// Watches the folder, not the file: editors save by replacing it, which ends a file watch.
 pub(crate) fn watch(app: &AppHandle) {
-    let file = app.state::<SettingsFile>();
+    let file = app.state::<Arc<SettingsFile>>();
+    let _ = file.app.set(app.clone());
     let Some(dir) = file.path.parent().map(Path::to_path_buf) else {
         return;
     };
@@ -229,7 +355,7 @@ pub(crate) fn watch(app: &AppHandle) {
         while receiver.recv().await.is_some() {
             tokio::time::sleep(DEBOUNCE).await;
             while receiver.try_recv().is_ok() {}
-            let file = app.state::<SettingsFile>();
+            let file = app.state::<Arc<SettingsFile>>();
             let text = file.read_text();
             if file.is_own_write(&text) {
                 continue;
@@ -285,5 +411,68 @@ mod tests {
         let again = SettingsFile::open(&dir, &json!({}));
         assert!(!again.created.load(Ordering::Relaxed));
         assert_eq!(again.value(), json!({ "language": "en" }));
+    }
+
+    fn scratch() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("orbit-settings-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn set_at_creates_parents_removes_on_null_and_spares_a_broken_file() {
+        let dir = scratch();
+        let file = SettingsFile::open(&dir, &json!({ "ai": 3, "language": "fr" }));
+        file.set_at("/ai/providers", json!([{ "id": "x" }]))
+            .unwrap();
+        file.set_at("/language", Value::Null).unwrap();
+        assert_eq!(
+            file.value(),
+            json!({ "ai": { "providers": [{ "id": "x" }] } })
+        );
+        std::fs::write(&file.path, "{ oops").unwrap();
+        assert!(file.set_at("/sync", json!({ "url": null })).is_err());
+        assert_eq!(std::fs::read_to_string(&file.path).unwrap(), "{ oops");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[tokio::test]
+    async fn database_values_move_into_the_file_once() {
+        use orbit_store::SettingsSource;
+        let dir = scratch();
+        let store = orbit_store::Store::in_memory().await.unwrap();
+        store
+            .set_setting("sync", &json!({ "url": "https://sync.example" }))
+            .await
+            .unwrap();
+        store.set_setting("git_repos", &json!(["a"])).await.unwrap();
+        let file = Arc::new(SettingsFile::open(&dir, &json!({ "ai": { "skills": [] } })));
+        store
+            .set_setting("agent_skills", &json!(["old"]))
+            .await
+            .unwrap();
+        file.adopt_database_values(&store).await;
+        // A value already in the file wins over the database's.
+        assert_eq!(
+            file.value(),
+            json!({ "ai": { "skills": [] }, "sync": { "url": "https://sync.example" } })
+        );
+        assert_eq!(store.setting::<Value>("sync").await.unwrap(), Value::Null);
+        assert_eq!(
+            store.setting::<Value>("git_repos").await.unwrap(),
+            json!(["a"])
+        );
+
+        let store = store.with_settings_source(file.clone());
+        store
+            .set_setting("code_agent_paths", &json!({ "claude": "/bin/claude" }))
+            .await
+            .unwrap();
+        assert_eq!(
+            file.get("code_agent_paths"),
+            Some(Some(json!({ "claude": "/bin/claude" })))
+        );
+        assert_eq!(file.get("git_repos"), None);
+        std::fs::remove_dir_all(dir).ok();
     }
 }

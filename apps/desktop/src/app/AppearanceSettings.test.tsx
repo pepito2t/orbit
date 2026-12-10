@@ -58,13 +58,13 @@ describe("Appearance settings", () => {
     await user.click(screen.getByRole("button", { name: "Core" }));
     expect(trayIcon()).toBe("core");
     expect(calls).toContainEqual([
-      "write_settings",
-      { text: expect.stringContaining('"menuBarIcon": "core"') },
+      "write_setting",
+      { path: ["appearance", "menuBarIcon"], value: '"core"' },
     ]);
     await user.click(screen.getByRole("button", { name: "Hidden" }));
     expect(calls).toContainEqual([
-      "write_settings",
-      { text: expect.stringContaining('"menuBarIcon": "hidden"') },
+      "write_setting",
+      { path: ["appearance", "menuBarIcon"], value: '"hidden"' },
     ]);
   });
 
@@ -75,8 +75,8 @@ describe("Appearance settings", () => {
     await user.click(within(picker).getByRole("button", { name: "Light" }));
     expect(appIcon()).toBe("light");
     expect(calls).toContainEqual([
-      "write_settings",
-      { text: expect.stringContaining('"appIcon": "light"') },
+      "write_setting",
+      { path: ["appearance", "appIcon"], value: '"light"' },
     ]);
     expect(within(picker).getByRole("button", { name: "Light" }).getAttribute("aria-pressed")).toBe(
       "true",

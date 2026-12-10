@@ -90,8 +90,8 @@ describe("appearance", () => {
     expect(trayIcon()).toBe("filled");
     expect(html.dataset.palette).toBe("dune");
     expect(calls).toContainEqual([
-      "write_settings",
-      { text: expect.stringContaining('"menuBarIcon": "filled"') },
+      "write_setting",
+      { path: ["appearance", "menuBarIcon"], value: '"filled"' },
     ]);
     expect(isCustomized()).toBe(false);
     setAccent("blue");
