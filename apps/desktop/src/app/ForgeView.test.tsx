@@ -133,6 +133,38 @@ describe("ForgeView", () => {
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
   });
 
+  it("shows each item's state, labels and byline", async () => {
+    const account = {
+      id: "a1",
+      kind: "github",
+      host: "github.com",
+      login: "thomas",
+      name: null,
+      avatar: null,
+      last_sync_at: null,
+      last_error: null,
+      reconnect: false,
+    };
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [account];
+      if (command === "forge_inbox")
+        return [
+          { ...item, labels: ["bug", "sync"] },
+          { ...item, block_id: "b13", number: 13, state: "merged", title: "Fusion" },
+          { ...item, block_id: "b14", number: 14, kind: "issue", state: "closed", title: "Vieux" },
+        ];
+      return null;
+    });
+    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Vieux"));
+    expect(within(list).getAllByRole("img", { name: "Still open" })).toHaveLength(1);
+    expect(within(list).getByRole("img", { name: "Merged" })).toBeTruthy();
+    expect(within(list).getByRole("img", { name: "Closed" })).toBeTruthy();
+    expect(list.textContent).toContain("bugsync");
+    expect(list.textContent).toContain("#12 · by camille · updated");
+  });
+
   it("invites to connect an account when there is none", async () => {
     mockIPC((command) => (command === "forge_accounts" || command === "forge_inbox" ? [] : null));
     render(() => <ForgeView paneIndex={0} focused={false} />);
