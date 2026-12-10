@@ -121,6 +121,18 @@ function mockDrive() {
 }
 
 describe("DriveView", () => {
+  it("lists folders first, with owner, time and size under the name", async () => {
+    mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Projects"));
+    const names = [...list.querySelectorAll("[data-row-key] .font-medium")].map(
+      (n) => n.textContent,
+    );
+    expect(names[0]).toBe("Projects");
+    expect(list.textContent).toContain("Thomas · just now");
+  });
+
   it("merges every Drive account, marks rows with their account and keeps the others when one fails", async () => {
     mockDrive();
     render(() => <DriveView paneIndex={0} focused={false} />);
@@ -142,6 +154,7 @@ describe("DriveView", () => {
     const list = await screen.findByRole("listbox", { name: "Drive files" });
     await waitFor(() => expect(list.textContent).toContain("Roadmap"));
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "Enter" });
     expect(await screen.findByText("Ship Drive this week.")).toBeTruthy();
     expect(opened).toEqual([]);
@@ -186,8 +199,6 @@ describe("DriveView", () => {
     render(() => <DriveView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drive files" });
     await waitFor(() => expect(list.textContent).toContain("Projects"));
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "Enter" });
     await waitFor(() => expect(list.textContent).toContain("Inside"));
     expect(asked.at(-1)).toMatchObject({ account: "work", section: "folder", query: "dir" });
@@ -224,9 +235,9 @@ describe("DriveView", () => {
     render(() => <DriveView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Drive files" });
     await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "Enter" });
     await screen.findByText("Ship Drive this week.");
-    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
     await waitFor(() => expect(previewed).toContain("h1"));

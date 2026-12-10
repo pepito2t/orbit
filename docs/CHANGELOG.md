@@ -4,6 +4,7 @@
 
 - **Unread mail stands out in the list**: unread threads get a larger accent dot with sender and subject in bold, while read ones fade to the muted tone.
 - **Author pictures in Forges**: issue and pull request rows, and the "by {author}" line of an item, show the author's profile picture (GitHub and GitLab) instead of initials, which stay as the fallback. Items already synced get their picture on the next sync.
+- **Drive is easier to read**: each file sits on an icon tile in its kind's color, with the name in bold, then owner, time and size underneath; folders are listed first and rows are taller.
 - **Issues and pull requests read like Fourchette**: each row shows a state icon in its color (open, draft, merged, closed), the title, up to four labels, "#12 · by camille · updated 2h", and the CI dot with the author's picture on the right. The CI dots use the theme's colors.
 - **Diffs as in Fourchette**: a Unified / Split switch in each diff's header (remembered) shows the old version left and the new one right; a diff over 400 lines starts folded behind Show diff; a file without content changes says so.
 - **Notifications, AI providers, skills, coding agent paths and the sync server are in `settings.json` too** (`notifications`, `ai`, `sync`), moved there from the database on first launch. API keys stay in the system keychain.
