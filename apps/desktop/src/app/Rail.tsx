@@ -2,11 +2,15 @@ import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
 import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
-import { For, type JSX, Show } from "solid-js";
+import { createResource, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { commands } from "../bindings";
 import { t } from "../i18n";
 import { theme, toggleTheme } from "../theme/theme";
+import { Avatar } from "../ui/Avatar";
+import { openApps } from "./AppsSettings";
 import { type Badge, useRailBadges } from "./badges";
+import { dataVersion, ready } from "./blocks";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
 import { isNotes, RAIL_MODULES } from "./modules";
@@ -76,6 +80,8 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   // Notes carries the tasks badge, so either of its parts counts as seeing it.
   const badges = useRailBadges(() => (isNotes(props.activeModule) ? "tasks" : props.activeModule));
   const telegram = useTelegramStatus();
+  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
+  const github = () => ready(forgeAccounts)?.find((account) => account.kind === "github");
   // Telegram shows in the rail once signed in.
   const modules = () =>
     RAIL_MODULES.filter((module) => module.id !== "telegram" || telegram()?.signed_in);
@@ -114,6 +120,13 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
+        <Show when={github()}>
+          {(account) => (
+            <RailButton title={`GitHub · ${account().login}`} onClick={() => openApps("github")}>
+              <Avatar name={account().name ?? account().login} src={account().avatar} size={24} />
+            </RailButton>
+          )}
+        </Show>
       </div>
     </nav>
   );
