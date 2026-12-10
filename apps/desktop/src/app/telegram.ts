@@ -76,17 +76,22 @@ export function typingLabel(chat: TelegramChat): string | null {
   return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
 }
 
+export const PHOTO_RETRY_MS = 10 * 60 * 1000;
 const photos = new Map<string, Promise<string | null>>();
+const photoFailures = new Map<string, number>();
 
 /** The chat's small profile photo as a `data:` URL, asked once per photo; null without one. */
 export function telegramPhoto(chat: TelegramChat): Promise<string | null> {
   if (!chat.photo) return Promise.resolve(null);
   const key = `${chat.id}:${chat.photo}`;
+  const failedAt = photoFailures.get(key);
   let photo = photos.get(key);
-  if (!photo) {
-    // A failure stays cached: the initials stand in rather than asking again at each reload.
+  if (!photo || (failedAt !== undefined && Date.now() - failedAt >= PHOTO_RETRY_MS)) {
+    photoFailures.delete(key);
+    // A failure shows the initials, and is asked again with the list after a while.
     photo = commands.telegramPhoto(chat.id ?? 0, chat.photo).catch((error: unknown) => {
       console.warn("cannot load a Telegram photo", error);
+      photoFailures.set(key, Date.now());
       return null;
     });
     photos.set(key, photo);
