@@ -5,15 +5,28 @@ import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Plus from "lucide-solid/icons/plus";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import X from "lucide-solid/icons/x";
-import { createEffect, createResource, For, type JSX, Match, on, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from "solid-js";
 import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
+import { AccountSwitcher } from "../ui/AccountSwitcher";
 import { Spinner } from "../ui/Feedback";
 import { iconButton } from "../ui/inputs";
-import { ready } from "./blocks";
+import { dataVersion, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { ForgeView } from "./ForgeView";
+import { activeForgeAccount, setForgeAccount, switchableForges } from "./forges";
 import { GitChanges } from "./GitChanges";
 import { GitDialogs } from "./GitDialogs";
 import { GitHistory } from "./GitHistory";
@@ -33,7 +46,7 @@ import {
   showRepo,
 } from "./git";
 import { PullReview } from "./PullReview";
-import { focusPaneIfIdle, setSidebarOpen, showToast, sidebarOpen } from "./state";
+import { focusPaneIfIdle, setSidebarOpen, showError, showToast, sidebarOpen } from "./state";
 
 const OPERATION: Record<string, string> = {
   merge: "Merge in progress",
@@ -45,6 +58,9 @@ const OPERATION: Record<string, string> = {
 /** The Forges module: the forge inbox and the Git client, one tab per repo. */
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [repos, { refetch: refetchRepos }] = createResource(() => commands.gitRepos());
+  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
+  const forgeSwitchable = () => switchableForges(ready(forgeAccounts) ?? []);
+  const [clusterWidth, setClusterWidth] = createSignal(0);
   const active = () => {
     const known = ready(repos) ?? [];
     return known.find((entry) => entry.path === gitRepo())?.path ?? known[0]?.path ?? null;
@@ -162,7 +178,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
-      <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+      <div class="relative flex items-center gap-1.5 border-b border-border px-3 py-2">
         <Show when={!sidebarOpen()}>
           <button
             type="button"
@@ -174,106 +190,144 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             <PanelLeftOpen size={13} />
           </button>
         </Show>
-        <div role="tablist" aria-label={t("Repos")} class="flex flex-wrap items-center gap-1.5">
+        <div
+          class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]"
+          style={{ "padding-right": `${clusterWidth()}px` }}
+        >
+          <div role="tablist" aria-label={t("Repos")} class="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inboxPlace() !== false || reviewPlace() !== false}
+              onClick={() => setGitPlace({ kind: "inbox" })}
+              class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
+              classList={{
+                "border-accent text-text": inboxPlace() !== false || reviewPlace() !== false,
+                "border-border text-muted hover:text-text":
+                  inboxPlace() === false && reviewPlace() === false,
+              }}
+            >
+              <Inbox size={12} /> {t("Inbox")}
+            </button>
+            <For each={ready(repos)}>
+              {(entry) => (
+                <span
+                  class="flex h-6 items-center rounded-full border text-xs"
+                  classList={{
+                    "border-accent text-text": repoShown(entry.path),
+                    "border-border text-muted hover:text-text": !repoShown(entry.path),
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={repoShown(entry.path)}
+                    title={entry.path}
+                    onClick={() => showRepo(entry.path)}
+                    class="h-full pr-1 pl-2.5"
+                  >
+                    {entry.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("Close {name}", { name: entry.name })}
+                    title={t("Close: Orbit forgets the repo, the folder stays")}
+                    onClick={() => void closeRepo(entry)}
+                    class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-elev-2"
+                  >
+                    <X size={10} />
+                  </button>
+                </span>
+              )}
+            </For>
+          </div>
           <button
             type="button"
-            role="tab"
-            aria-selected={inboxPlace() !== false || reviewPlace() !== false}
-            onClick={() => setGitPlace({ kind: "inbox" })}
-            class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
-            classList={{
-              "border-accent text-text": inboxPlace() !== false || reviewPlace() !== false,
-              "border-border text-muted hover:text-text":
-                inboxPlace() === false && reviewPlace() === false,
-            }}
+            aria-label={t("Add a repo")}
+            title={t("Add a repo")}
+            onClick={() => void addRepo()}
+            class={`${iconButton} size-6`}
           >
-            <Inbox size={12} /> {t("Inbox")}
+            <Plus size={13} />
           </button>
-          <For each={ready(repos)}>
-            {(entry) => (
-              <span
-                class="flex h-6 items-center rounded-full border text-xs"
-                classList={{
-                  "border-accent text-text": repoShown(entry.path),
-                  "border-border text-muted hover:text-text": !repoShown(entry.path),
-                }}
-              >
+        </div>
+        {/* Tabs scroll under this cluster: blurred 2px before it, gone 4px into it. */}
+        <div
+          ref={(element) => {
+            const observer = new ResizeObserver(() => setClusterWidth(element.offsetWidth));
+            observer.observe(element);
+            onCleanup(() => observer.disconnect());
+          }}
+          class="absolute inset-y-0 right-0 flex items-center gap-2 pr-3 pl-0.5 backdrop-blur-[1.5px]"
+          style={{ background: "linear-gradient(to right, transparent, var(--bg) 6px)" }}
+        >
+          <Show when={inboxPlace() || reviewPlace()}>
+            <AccountSwitcher
+              accounts={forgeSwitchable()}
+              selected={activeForgeAccount(forgeSwitchable())}
+              onSelect={setForgeAccount}
+              label={t("GitHub / GitLab accounts")}
+            />
+            <button
+              type="button"
+              aria-label={t("Sync now")}
+              title={t("Sync now")}
+              onClick={() =>
+                commands
+                  .syncForgesNow()
+                  .then(() => showToast(t("Sync started")))
+                  .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
+              }
+              class={`${iconButton} size-6`}
+            >
+              <RefreshCw size={13} />
+            </button>
+          </Show>
+          <Show when={!inboxPlace() && !reviewPlace() && ready(status)}>
+            {(current) => (
+              <span class="flex items-center gap-2 text-xs text-muted">
+                <Show when={gitBusy()}>
+                  {(label) => (
+                    <span class="flex items-center gap-1">
+                      <Spinner size={12} /> {label()}…
+                    </span>
+                  )}
+                </Show>
+                <span class="font-medium text-text">{current().branch ?? t("Detached HEAD")}</span>
+                <Show when={current().upstream}>
+                  ↑{current().ahead} ↓{current().behind}
+                </Show>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={repoShown(entry.path)}
-                  title={entry.path}
-                  onClick={() => showRepo(entry.path)}
-                  class="h-full pr-1 pl-2.5"
+                  aria-label={t("Fetch")}
+                  title={t("Fetch")}
+                  onClick={() => remote("fetch", t("Fetch"))}
+                  class={`${iconButton} size-6`}
                 >
-                  {entry.name}
+                  <RefreshCw size={13} />
                 </button>
                 <button
                   type="button"
-                  aria-label={t("Close {name}", { name: entry.name })}
-                  title={t("Close: Orbit forgets the repo, the folder stays")}
-                  onClick={() => void closeRepo(entry)}
-                  class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-elev-2"
+                  aria-label={t("Pull")}
+                  title={t("Pull")}
+                  onClick={() => remote("pull", t("Pull"))}
+                  class={`${iconButton} size-6`}
                 >
-                  <X size={10} />
+                  <ArrowDown size={13} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("Push")}
+                  title={t("Push")}
+                  onClick={() => remote("push", t("Push"))}
+                  class={`${iconButton} size-6`}
+                >
+                  <ArrowUp size={13} />
                 </button>
               </span>
             )}
-          </For>
+          </Show>
         </div>
-        <button
-          type="button"
-          aria-label={t("Add a repo")}
-          title={t("Add a repo")}
-          onClick={() => void addRepo()}
-          class={`${iconButton} size-6`}
-        >
-          <Plus size={13} />
-        </button>
-        <Show when={!inboxPlace() && !reviewPlace() && ready(status)}>
-          {(current) => (
-            <span class="ml-auto flex items-center gap-2 text-xs text-muted">
-              <Show when={gitBusy()}>
-                {(label) => (
-                  <span class="flex items-center gap-1">
-                    <Spinner size={12} /> {label()}…
-                  </span>
-                )}
-              </Show>
-              <span class="font-medium text-text">{current().branch ?? t("Detached HEAD")}</span>
-              <Show when={current().upstream}>
-                ↑{current().ahead} ↓{current().behind}
-              </Show>
-              <button
-                type="button"
-                aria-label={t("Fetch")}
-                title={t("Fetch")}
-                onClick={() => remote("fetch", t("Fetch"))}
-                class={`${iconButton} size-6`}
-              >
-                <RefreshCw size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label={t("Pull")}
-                title={t("Pull")}
-                onClick={() => remote("pull", t("Pull"))}
-                class={`${iconButton} size-6`}
-              >
-                <ArrowDown size={13} />
-              </button>
-              <button
-                type="button"
-                aria-label={t("Push")}
-                title={t("Push")}
-                onClick={() => remote("push", t("Push"))}
-                class={`${iconButton} size-6`}
-              >
-                <ArrowUp size={13} />
-              </button>
-            </span>
-          )}
-        </Show>
       </div>
       <Show when={inboxPlace()}>
         {(place) => (

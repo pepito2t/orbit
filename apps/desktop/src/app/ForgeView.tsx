@@ -1,8 +1,6 @@
 import CircleDot from "lucide-solid/icons/circle-dot";
 import ExternalLink from "lucide-solid/icons/external-link";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import { siGithub, siGitlab } from "simple-icons";
 import {
   createEffect,
   createMemo,
@@ -14,7 +12,7 @@ import {
 } from "solid-js";
 import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
-import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { cycleAccount } from "../ui/AccountSwitcher";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { List } from "../ui/List";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
@@ -22,6 +20,7 @@ import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import {
+  activeForgeAccount,
   CI_LABELS,
   INBOX_LABEL,
   INVOLVEMENT_LABELS,
@@ -29,12 +28,12 @@ import {
   inboxOrder,
   inInbox,
   reference,
+  setForgeAccount,
+  switchableForges,
 } from "./forges";
 import { openReview } from "./git";
-import { focusPaneIfIdle, openBlock, showError, showToast } from "./state";
+import { focusPaneIfIdle, openBlock, showToast } from "./state";
 import { relativeTime } from "./time-groups";
-
-const ACCOUNT_KEY = "orbit.forge.account";
 
 export function CiBadge(props: { ci?: string | null }): JSX.Element {
   const tone = () =>
@@ -72,15 +71,6 @@ export async function itemToTask(id: string): Promise<void> {
 }
 
 /** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. */
-/** "GitHub · login", plus the host for a self-managed GitLab. */
-function accountDetail(account: { kind: string; login: string; host: string }): string {
-  const service = account.kind === "github" ? "GitHub" : "GitLab";
-  const hosted = account.host === "github.com" || account.host === "gitlab.com";
-  return hosted
-    ? `${service} · ${account.login}`
-    : `${service} · ${account.login} · ${account.host}`;
-}
-
 export function ForgeView(props: {
   paneIndex: number;
   focused: boolean;
@@ -88,22 +78,8 @@ export function ForgeView(props: {
   onAddRepo?: () => void;
 }): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
-  const [account, setAccountState] = createSignal<string | null>(localStorage.getItem(ACCOUNT_KEY));
-  const setAccount = (id: string | null) => {
-    setAccountState(id);
-    if (id) localStorage.setItem(ACCOUNT_KEY, id);
-    else localStorage.removeItem(ACCOUNT_KEY);
-  };
-  const switchable = (): SwitchableAccount[] =>
-    (ready(accounts) ?? []).map((entry) => ({
-      id: entry.id,
-      name: entry.name ?? entry.login,
-      detail: accountDetail(entry),
-      avatar: entry.avatar,
-      brand: entry.kind === "github" ? siGithub : siGitlab,
-    }));
-  const activeAccount = () =>
-    switchable().some((entry) => entry.id === account()) ? account() : null;
+  const switchable = () => switchableForges(ready(accounts) ?? []);
+  const activeAccount = () => activeForgeAccount(switchable());
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
 
@@ -144,7 +120,7 @@ export function ForgeView(props: {
     else if (event.key === "t" && item) void itemToTask(item.block_id);
     else if (event.key === "r" && item?.kind === "pull_request") openReview(item.block_id);
     else if (event.key === "]" || event.key === "[") {
-      setAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
+      setForgeAccount(cycleAccount(switchable(), activeAccount(), event.key === "]" ? 1 : -1));
     } else return;
     event.preventDefault();
   };
@@ -178,28 +154,6 @@ export function ForgeView(props: {
         class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": shown() }}
       >
-        <div class="flex items-center gap-2 border-b border-border px-3 py-2">
-          <AccountSwitcher
-            accounts={switchable()}
-            selected={activeAccount()}
-            onSelect={setAccount}
-            label={t("GitHub / GitLab accounts")}
-          />
-          <button
-            type="button"
-            aria-label={t("Sync now")}
-            title={t("Sync now")}
-            onClick={() =>
-              commands
-                .syncForgesNow()
-                .then(() => showToast(t("Sync started")))
-                .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
-            }
-            class="ml-auto flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
-          >
-            <RefreshCw size={13} />
-          </button>
-        </div>
         <For each={errors()}>
           {(entry) => (
             <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
