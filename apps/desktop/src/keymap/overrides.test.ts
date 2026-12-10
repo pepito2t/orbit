@@ -51,7 +51,7 @@ describe("shortcut overrides", () => {
     setShortcut("go.home", ["mod+1"]);
     expect(keysFor(command)).toEqual(["mod+1"]);
     expect(isCustomized("go.home")).toBe(true);
-    expect(JSON.parse(localStorage.getItem("orbit.shortcuts") ?? "{}")).toEqual({
+    expect(JSON.parse(localStorage.getItem("orbit.settings") ?? "{}").shortcuts).toEqual({
       "go.home": ["mod+1"],
     });
     expect(withOverrides([command])[0]?.keys).toEqual(["mod+1"]);

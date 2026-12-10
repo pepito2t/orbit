@@ -28,6 +28,7 @@ mod notes;
 mod notifications;
 mod orchestrator;
 mod providers;
+mod settings_file;
 mod sync;
 mod telegram;
 mod tray;
@@ -111,10 +112,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::notification_settings,
             notifications::set_notification_settings,
             notifications::set_locale,
-            app_icon::app_icon,
-            app_icon::set_app_icon,
-            tray::tray_icon,
-            tray::set_tray_icon,
+            settings_file::read_settings,
+            settings_file::write_settings,
+            settings_file::open_settings_file,
             windows::set_glass,
             notifications::notify_task_due,
             notifications::send_test_notification,
@@ -241,6 +241,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
         .typ::<notifications::NotificationsEvent>()
+        .typ::<settings_file::SettingsEvent>()
         .constant("ICLOUD_DOMAINS", orbit_mail::autoconfig::ICLOUD_DOMAINS)
 }
 
@@ -399,6 +400,25 @@ pub fn run() -> anyhow::Result<()> {
                     app_icon::AppIconChoice::default(),
                 ),
             };
+            // The SQLite values only seed a new settings.json; the file decides from then on.
+            let settings = match app.path().app_data_dir() {
+                Ok(dir) => {
+                    let file = settings_file::SettingsFile::open(
+                        &dir,
+                        &settings_file::initial(icon, app_icon),
+                    );
+                    let current = file.value();
+                    app.manage(file);
+                    settings_file::watch(app.handle());
+                    current
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "no app data directory for settings.json");
+                    settings_file::initial(icon, app_icon)
+                }
+            };
+            let icon = settings_file::tray_choice(&settings);
+            let app_icon = settings_file::app_icon_choice(&settings);
             if app_icon != app_icon::AppIconChoice::default() {
                 if let Err(error) = app_icon::show(app.handle(), app_icon) {
                     tracing::warn!(%error, "cannot show the app icon");

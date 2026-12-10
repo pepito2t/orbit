@@ -24,6 +24,10 @@ import {
 } from "./appearance";
 
 const html = document.documentElement;
+const saved = (): { appearance?: Record<string, unknown> } =>
+  JSON.parse(localStorage.getItem("orbit.settings") ?? "{}");
+const saveSettings = (appearance: Record<string, unknown>) =>
+  localStorage.setItem("orbit.settings", JSON.stringify({ appearance }));
 
 afterEach(() => {
   clearMocks();
@@ -49,14 +53,11 @@ describe("appearance", () => {
       motion: "reduce",
     });
     expect(html.style.getPropertyValue("--text-scale")).toBe(String(15 / 13));
-    expect(localStorage.getItem("orbit.appearance.layout")).toBe("airy");
-    expect(localStorage.getItem("orbit.appearance.textSize")).toBe("15");
+    expect(saved().appearance).toMatchObject({ layout: "airy", textSize: 15 });
   });
 
   it("reads saved choices before the first render and ignores unknown values", async () => {
-    localStorage.setItem("orbit.appearance.density", "spacious");
-    localStorage.setItem("orbit.appearance.layout", "sideways");
-    localStorage.setItem("orbit.appearance.textSize", "14");
+    saveSettings({ density: "spacious", layout: "sideways", textSize: 14 });
     vi.resetModules();
     const fresh = await import("./appearance");
     fresh.applyAppearance();
@@ -88,7 +89,10 @@ describe("appearance", () => {
     expect(accent()).toBe("amber");
     expect(trayIcon()).toBe("filled");
     expect(html.dataset.palette).toBe("dune");
-    expect(calls).toContainEqual(["set_tray_icon", { icon: "filled" }]);
+    expect(calls).toContainEqual([
+      "write_settings",
+      { text: expect.stringContaining('"menuBarIcon": "filled"') },
+    ]);
     expect(isCustomized()).toBe(false);
     setAccent("blue");
     expect(isCustomized()).toBe(true);
@@ -109,7 +113,7 @@ describe("appearance", () => {
       "mark",
       "13",
     ]);
-    expect(localStorage.getItem("orbit.appearance.density")).toBeNull();
+    expect(saved().appearance?.density).toBe("comfortable");
     restoreAppearance(snapshot);
     expect([density(), layoutMode(), trayIcon(), appIcon()]).toEqual([
       "spacious",
@@ -120,7 +124,7 @@ describe("appearance", () => {
   });
 
   it("turns glass on only where the system can blur", async () => {
-    localStorage.setItem("orbit.appearance.glass", "on");
+    saveSettings({ glass: true });
     vi.resetModules();
     const elsewhere = await import("./appearance");
     elsewhere.applyAppearance();
