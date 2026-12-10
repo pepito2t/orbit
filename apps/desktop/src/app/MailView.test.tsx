@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -231,6 +231,24 @@ describe("MailView", () => {
     fireEvent.keyDown(await screen.findByRole("listbox", { name: "Important" }), { key: "b" });
     const sidebar = await screen.findByRole("listbox", { name: "Mailboxes" });
     await waitFor(() => expect(document.activeElement).toBe(sidebar));
+  });
+
+  it("marks unread threads with an Unread dot and leaves read ones plain", async () => {
+    mockIPC((command) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads")
+        return [
+          thread("t1", "Budget Q1", "signal"),
+          { ...thread("t2", "Old news", "signal"), unread: 0 },
+        ];
+      if (command === "mail_unread_counts") return [];
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const rows = await screen.findAllByRole("option");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByRole("img", { name: "Unread" })).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).queryByRole("img", { name: "Unread" })).toBeNull();
   });
 
   it("asks to connect an account when there is none", async () => {

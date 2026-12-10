@@ -745,11 +745,11 @@ function ThreadRow(props: {
   const who = () => props.thread.people[0] ?? t("Me");
   return (
     <div class="flex w-full min-w-0 items-start gap-2.5 py-1">
-      <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-1.5 shrink-0" />}>
+      <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-2 shrink-0" />}>
         <span
           role="img"
           aria-label={t("Unread")}
-          class="mt-2 size-1.5 shrink-0 rounded-full bg-accent"
+          class="mt-2 size-2 shrink-0 rounded-full bg-accent"
         />
       </Show>
       <span class="relative shrink-0">
@@ -764,7 +764,10 @@ function ThreadRow(props: {
       </span>
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex min-w-0 items-baseline gap-2">
-          <span class="truncate" classList={{ "font-medium": unread() }}>
+          <span
+            class="truncate"
+            classList={{ "font-semibold text-text": unread(), "text-muted": !unread() }}
+          >
             {props.thread.people.join(", ") || t("Me")}
           </span>
           <Show when={props.thread.messages > 1}>
@@ -801,7 +804,7 @@ function ThreadRow(props: {
             )}
           </Show>
           <span class="min-w-0 truncate">
-            <span class="text-text" classList={{ "font-medium": unread() }}>
+            <span classList={{ "font-semibold text-text": unread(), "text-muted": !unread() }}>
               {props.thread.subject}
             </span>{" "}
             — {props.thread.snippet}
