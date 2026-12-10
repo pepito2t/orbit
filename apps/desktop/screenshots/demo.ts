@@ -1388,6 +1388,7 @@ const forgeItem = (
   state: "open",
   url: `https://github.com/${repo}/pull/${number}`,
   author: "sam-lee",
+  author_avatar: null,
   involvement: "review_requested",
   ci: "success",
   labels: [],

@@ -111,6 +111,7 @@ pub struct ForgeItem {
     pub state: String,
     pub url: String,
     pub author: String,
+    pub author_avatar: Option<String>,
     pub updated_at: OffsetDateTime,
     pub involvement: Involvement,
     pub ci: Option<CiState>,

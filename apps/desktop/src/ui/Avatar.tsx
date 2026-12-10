@@ -1,4 +1,4 @@
-import { type JSX, Show } from "solid-js";
+import { createSignal, type JSX, Show } from "solid-js";
 import { TAG_COLORS } from "../theme/tag-colors";
 
 /** "Camille Rochat" → "CR"; "news@shop.ch" → "N". */
@@ -21,12 +21,13 @@ export function avatarColor(key: string): string {
   return TAG_COLORS[hash % TAG_COLORS.length] as string;
 }
 
-/** A photo when there is one (a local `data:` URL), else colored initials. */
+/** A photo when there is one and it loads, else colored initials. */
 export function Avatar(props: { name: string; src?: string | null; size?: number }): JSX.Element {
   const size = () => props.size ?? 24;
+  const [broken, setBroken] = createSignal<string | null>(null);
   return (
     <Show
-      when={props.src}
+      when={props.src && props.src !== broken() ? props.src : null}
       fallback={
         <span
           aria-hidden="true"
@@ -46,6 +47,7 @@ export function Avatar(props: { name: string; src?: string | null; size?: number
         <img
           src={src()}
           alt=""
+          onError={() => setBroken(src())}
           class="shrink-0 rounded-full object-cover"
           style={{ width: `${size()}px`, height: `${size()}px` }}
         />

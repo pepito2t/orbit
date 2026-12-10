@@ -39,6 +39,7 @@ struct WireLabel {
 #[derive(Deserialize)]
 struct WireAuthor {
     login: String,
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -360,6 +361,7 @@ impl GitHub {
                         wire.state
                     },
                     url: wire.html_url,
+                    author_avatar: wire.user.as_ref().and_then(|user| user.avatar_url.clone()),
                     author: wire.user.map(|user| user.login).unwrap_or_default(),
                     updated_at: parse_time(&wire.updated_at)?,
                     involvement,
@@ -448,6 +450,7 @@ impl GitHub {
             title: wire.title,
             state: wire.state,
             url: wire.html_url,
+            author_avatar: wire.user.as_ref().and_then(|user| user.avatar_url.clone()),
             author: wire.user.map(|user| user.login).unwrap_or_default(),
             updated_at: parse_time(&wire.updated_at)?,
             involvement: Involvement::Mentioned,

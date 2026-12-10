@@ -74,6 +74,18 @@ describe("ForgeView", () => {
     await waitFor(() => expect(calls).toContain("task"));
   });
 
+  it("shows the author's picture on the row", async () => {
+    const url = "https://avatars.githubusercontent.com/u/1?v=4";
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [];
+      if (command === "forge_inbox") return [{ ...item, author_avatar: url }];
+      return null;
+    });
+    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(list.querySelector(`img[src="${url}"]`)).not.toBeNull());
+  });
+
   it("right-click offers the row's actions; keys in the menu stay in the menu", async () => {
     const opened: string[] = [];
     mockIPC((command, args) => {

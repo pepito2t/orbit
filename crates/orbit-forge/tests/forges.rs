@@ -261,6 +261,56 @@ async fn ci_a_token_cannot_read_leaves_the_rest_of_the_inbox() {
     assert_eq!(items[0].ci, None);
 }
 
+#[tokio::test]
+async fn items_keep_the_authors_avatar_url() {
+    let search = || async {
+        let mut item = issue("orbit/app", 1, "Issue", false, "2026-12-07T10:00:00Z");
+        item["user"]["avatar_url"] = json!("https://avatars.example/camille");
+        Json(json!({ "items": [item] }))
+    };
+    let github = serve(Router::new().route("/search/issues", get(search))).await;
+    let items = GitHub::new(&github, "ghp")
+        .unwrap()
+        .inbox("thomas")
+        .await
+        .unwrap()
+        .items;
+    assert_eq!(
+        items[0].author_avatar.as_deref(),
+        Some("https://avatars.example/camille")
+    );
+
+    let mrs = || async {
+        Json(
+            json!([{ "iid": 5, "project_id": 42, "title": "MR", "state": "opened", "draft": false,
+                      "web_url": "https://git.example.ch/ops/infra/-/merge_requests/5",
+                      "updated_at": "2026-12-07T11:00:00Z",
+                      "author": { "username": "thomas", "avatar_url": "https://git.example.ch/uploads/thomas.png" },
+                      "labels": [] }]),
+        )
+    };
+    let gitlab = serve(
+        Router::new()
+            .route("/merge_requests", get(mrs))
+            .route("/issues", get(|| async { Json(json!([])) }))
+            .route(
+                "/projects/{project}/merge_requests/{iid}",
+                get(|| async { Json(json!({})) }),
+            ),
+    )
+    .await;
+    let items = GitLab::new(&gitlab, "glpat")
+        .unwrap()
+        .inbox("thomas")
+        .await
+        .unwrap()
+        .items;
+    assert_eq!(
+        items[0].author_avatar.as_deref(),
+        Some("https://git.example.ch/uploads/thomas.png")
+    );
+}
+
 /// `total` items, 100 a page, the page asked for read from the query.
 fn page_numbers(query: &HashMap<String, String>, total: i64) -> std::ops::Range<i64> {
     assert_eq!(query["per_page"], "100");

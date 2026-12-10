@@ -36,6 +36,7 @@ pub struct ItemRecord {
     pub state: String,
     pub url: String,
     pub author: String,
+    pub author_avatar: Option<String>,
     pub involvement: String,
     pub ci: Option<String>,
     pub labels: Vec<String>,
@@ -95,6 +96,7 @@ struct ItemRow {
     state: String,
     url: String,
     author: String,
+    author_avatar: Option<String>,
     involvement: String,
     ci: Option<String>,
     labels_json: String,
@@ -118,6 +120,7 @@ impl ItemRow {
                 state: self.state,
                 url: self.url,
                 author: self.author,
+                author_avatar: self.author_avatar,
                 involvement: self.involvement,
                 ci: self.ci,
                 labels: serde_json::from_str(&self.labels_json)?,
@@ -131,7 +134,7 @@ macro_rules! item_query {
     ($rest:literal) => {
         concat!(
             "SELECT f.block_id, b.kind, b.title, f.account_id, a.login AS account_login, a.host,
-                    f.repo, f.number, f.state, f.url, f.author, f.involvement, f.ci,
+                    f.repo, f.number, f.state, f.url, f.author, f.author_avatar, f.involvement, f.ci,
                     f.labels_json, f.updated_at, f.in_inbox
              FROM forge_items f JOIN blocks b ON b.id = f.block_id
              JOIN forge_accounts a ON a.id = f.account_id ",
@@ -257,13 +260,14 @@ impl SqliteForge {
             .await?;
             sqlx::query(
                 "INSERT INTO forge_items (block_id, account_id, repo, number, state, url, author,
-                     involvement, ci, labels_json, updated_at, in_inbox)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     author_avatar, involvement, ci, labels_json, updated_at, in_inbox)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (block_id) DO UPDATE SET
                      account_id = CASE WHEN forge_items.in_inbox = 1 THEN forge_items.account_id
                                        ELSE excluded.account_id END,
                      repo = excluded.repo, number = excluded.number, state = excluded.state,
                      url = excluded.url, author = excluded.author,
+                     author_avatar = excluded.author_avatar,
                      involvement = CASE WHEN forge_items.in_inbox = 0 AND excluded.in_inbox = 1
                                         THEN excluded.involvement
                                         ELSE forge_items.involvement END,
@@ -278,6 +282,7 @@ impl SqliteForge {
             .bind(&item.state)
             .bind(&item.url)
             .bind(&item.author)
+            .bind(&item.author_avatar)
             .bind(&item.involvement)
             .bind(&item.ci)
             .bind(serde_json::to_string(&item.labels)?)
