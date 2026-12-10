@@ -1,3 +1,4 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import ArrowUp from "lucide-solid/icons/arrow-up";
 import Inbox from "lucide-solid/icons/inbox";
@@ -22,7 +23,7 @@ import { commands, type RemoteAction, type RepoEntry } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher } from "../ui/AccountSwitcher";
 import { Spinner } from "../ui/Feedback";
-import { iconButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { dataVersion, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -41,12 +42,13 @@ import {
   gitRepo,
   gitVersion,
   remoteHost,
+  repoAddRequest,
+  requestRepoAdd,
   runGit,
   runOperation,
   setGitAsk,
   setGitPlace,
   setGitRepo,
-  showActions,
   shownPlace,
   showRepo,
 } from "./git";
@@ -114,11 +116,13 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     }
   };
   const [remoteOpen, setRemoteOpen] = createSignal(false);
-  const chooseRepoKind = () =>
-    showActions(t("Add a repo"), [
-      { label: t("Local folder…"), run: () => void addRepo() },
-      { label: t("Remote over SSH…"), run: () => setRemoteOpen(true) },
-    ]);
+  createEffect(() => {
+    const how = repoAddRequest();
+    if (!how) return;
+    requestRepoAdd(null);
+    if (how === "ssh") setRemoteOpen(true);
+    else void addRepo();
+  });
   const closeRepo = async (entry: RepoEntry) => {
     try {
       await commands.removeGitRepo(entry.path);
@@ -255,15 +259,25 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               )}
             </For>
           </div>
-          <button
-            type="button"
-            aria-label={t("Add a repo")}
-            title={t("Add a repo")}
-            onClick={chooseRepoKind}
-            class={`${iconButton} size-6`}
-          >
-            <Plus size={13} />
-          </button>
+          <DropdownMenu>
+            <DropdownMenu.Trigger
+              aria-label={t("Add a repo")}
+              title={t("Add a repo")}
+              class={`${iconButton} size-6`}
+            >
+              <Plus size={13} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content class={menuContent}>
+                <DropdownMenu.Item class={menuItem} onSelect={() => void addRepo()}>
+                  {t("Add a local folder…")}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item class={menuItem} onSelect={() => setRemoteOpen(true)}>
+                  {t("Add a remote folder (SSH)…")}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu>
         </div>
         {/* Tabs scroll under this cluster: blurred 2px before it, gone 4px into it. */}
         <div
@@ -350,7 +364,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               paneIndex={props.paneIndex}
               focused={props.focused}
               filter={place()}
-              onAddRepo={noRepo() ? chooseRepoKind : undefined}
+              onAddRepo={noRepo() ? () => void addRepo() : undefined}
             />
           </div>
         )}

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RepoEntry } from "../bindings";
 import { GitView } from "./GitView";
@@ -35,8 +36,8 @@ function mockRepos(addRemote: (args: { host: string; path: string }) => RepoEntr
 }
 
 const openRemoteDialog = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "Add a repo" }));
-  fireEvent.click(await screen.findByText("Remote over SSH…"));
+  await userEvent.click(await screen.findByRole("button", { name: "Add a repo" }));
+  await userEvent.click(await screen.findByText("Add a remote folder (SSH)…"));
   return screen.findByRole("dialog", { name: "Remote repo over SSH" });
 };
 
