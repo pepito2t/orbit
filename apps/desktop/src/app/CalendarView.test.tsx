@@ -352,7 +352,12 @@ describe("CalendarView", () => {
       if (command === "calendars") return [];
       if (command === "events")
         return [
-          { ...event("e1", "Standup", true), meet: "https://meet.google.com/abc-defg-hij" },
+          {
+            ...event("e1", "Standup", true),
+            start: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+            end: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            meet: "https://meet.google.com/abc-defg-hij",
+          },
           event("e2", "Lunch", true),
         ];
       if (command === "start_instant_meeting") return "https://meet.google.com/new-meet-ing";
