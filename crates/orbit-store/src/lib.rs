@@ -156,14 +156,21 @@ impl Store {
             .synchronous(SqliteSynchronous::Normal)
             .foreign_keys(true)
             .busy_timeout(Duration::from_secs(5));
+        // Migrate on one connection, then open the pool: a connection opened before a migration
+        // can keep the old columns of a table, and sqlx then panics reading its rows.
+        let migrating = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options.clone())
+            .await?;
+        backup_before_migrating(&migrating, path).await?;
+        Self::migrate(&migrating).await?;
+        migrating.close().await;
+        prune_backups(path);
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
             .connect_with(options)
             .await?;
-        backup_before_migrating(&pool, path).await?;
-        let store = Self::migrate(pool).await?;
-        prune_backups(path);
-        Ok(store)
+        Ok(Self { pool })
     }
 
     pub async fn in_memory() -> Result<Self, StoreError> {
@@ -176,23 +183,24 @@ impl Store {
             .max_lifetime(None)
             .connect_with(options)
             .await?;
-        Self::migrate(pool).await
+        Self::migrate(&pool).await?;
+        Ok(Self { pool })
     }
 
-    async fn migrate(pool: SqlitePool) -> Result<Self, StoreError> {
+    async fn migrate(pool: &SqlitePool) -> Result<(), StoreError> {
         let mut migrator = sqlx::migrate!();
         let knows = latest_known(&migrator);
-        if applied_version(&pool).await? > knows {
-            let needs = schema_floor(&pool).await?;
+        if applied_version(pool).await? > knows {
+            let needs = schema_floor(pool).await?;
             if needs > knows {
                 return Err(StoreError::NewerWorkspace { needs, knows });
             }
             // A newer Orbit added only what older code can ignore: open it as it is.
             migrator.set_ignore_missing(true);
         }
-        migrator.run(&pool).await?;
-        blocks::backfill_search_titles(&pool).await?;
-        Ok(Self { pool })
+        migrator.run(pool).await?;
+        blocks::backfill_search_titles(pool).await?;
+        Ok(())
     }
 
     /// Records that this device opened the block now.
