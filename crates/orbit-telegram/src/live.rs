@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
-use grammers_client::media::{ChatPhoto, Media};
+use grammers_client::media::{Downloadable, Media};
 use grammers_client::message::Message as RawMessage;
 use grammers_client::peer::{Dialog, Peer};
 use grammers_client::sender::UpdatesConfiguration;
@@ -36,6 +36,8 @@ pub struct LiveTelegram {
     stream: tokio::sync::Mutex<Option<UpdateStream>>,
     /// Senders' names by id, from the messages seen, to say who is typing in a group.
     names: Mutex<HashMap<i64, String>>,
+    /// The datacenter of each profile photo seen in the chat list, by photo id.
+    photo_dcs: Mutex<HashMap<i64, i32>>,
 }
 
 impl LiveTelegram {
@@ -62,6 +64,7 @@ impl LiveTelegram {
             updates: Mutex::new(Some(updates)),
             stream: tokio::sync::Mutex::new(None),
             names: Mutex::new(HashMap::new()),
+            photo_dcs: Mutex::new(HashMap::new()),
         })
     }
 
@@ -259,16 +262,41 @@ fn typing_event(update: &tl::enums::Update) -> Option<(i64, Option<i64>, bool)> 
     ))
 }
 
-fn photo_id(peer: &Peer) -> Option<i64> {
+/// The profile photo's id and the datacenter that stores it.
+fn profile_photo(peer: &Peer) -> Option<(i64, i32)> {
     match peer {
-        Peer::User(user) => user.photo().map(|photo| photo.photo_id),
-        Peer::Group(group) => group.photo().map(|photo| photo.photo_id),
-        Peer::Channel(channel) => channel.photo().map(|photo| photo.photo_id),
-        Peer::Community(community) => community.photo().map(|photo| photo.photo_id),
+        Peer::User(user) => user.photo().map(|photo| (photo.photo_id, photo.dc_id)),
+        Peer::Group(group) => group.photo().map(|photo| (photo.photo_id, photo.dc_id)),
+        Peer::Channel(channel) => channel.photo().map(|photo| (photo.photo_id, photo.dc_id)),
+        Peer::Community(community) => community.photo().map(|photo| (photo.photo_id, photo.dc_id)),
     }
 }
 
-fn chat(dialog: &Dialog, now: i64) -> Chat {
+/// A small profile photo, asked from the datacenter that stores it, as other clients do,
+/// rather than from the home one and then redirected.
+struct ProfilePhoto {
+    peer: PeerRef,
+    photo: i64,
+    dc: Option<i32>,
+}
+
+impl Downloadable for ProfilePhoto {
+    fn to_raw_input_location(&self) -> Option<tl::enums::InputFileLocation> {
+        Some(tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+            tl::types::InputPeerPhotoFileLocation {
+                big: false,
+                peer: self.peer.into(),
+                photo_id: self.photo,
+            },
+        ))
+    }
+
+    fn dc_id(&self) -> Option<i32> {
+        self.dc
+    }
+}
+
+fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
     let (unread, muted) = match &dialog.raw {
         tl::enums::Dialog::Dialog(raw) => {
             let tl::enums::PeerNotifySettings::Settings(settings) = &raw.notify_settings;
@@ -285,7 +313,7 @@ fn chat(dialog: &Dialog, now: i64) -> Chat {
         last: dialog.last_message.as_ref().map(message),
         unread,
         muted,
-        photo: photo_id(dialog.peer()).map(|id| id.to_string()),
+        photo: photo.map(|id| id.to_string()),
     }
 }
 
@@ -345,7 +373,13 @@ impl TelegramApi for LiveTelegram {
             let mut chats = Vec::new();
             while chats.len() < CHAT_LIMIT {
                 match dialogs.next().await.map_err(invocation)? {
-                    Some(dialog) => chats.push(chat(&dialog, now)),
+                    Some(dialog) => {
+                        let photo = profile_photo(dialog.peer());
+                        if let Some((id, dc)) = photo {
+                            lock(&self.photo_dcs).insert(id, dc);
+                        }
+                        chats.push(chat(&dialog, now, photo.map(|(id, _)| id)));
+                    }
                     None => break,
                 }
             }
@@ -391,20 +425,25 @@ impl TelegramApi for LiveTelegram {
 
     fn photo(&self, chat: i64, photo: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>> {
         Box::pin(async move {
-            let peer = self.peer(chat).await?;
-            let location = ChatPhoto {
-                raw: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
-                    tl::types::InputPeerPhotoFileLocation {
-                        big: false,
-                        peer: peer.into(),
-                        photo_id: photo,
-                    },
-                ),
-            };
-            let mut download = self.client.iter_download(&location);
+            let peer = self.peer(chat).await.inspect_err(|error| {
+                tracing::warn!(chat, %error, "no peer to fetch a Telegram photo with");
+            })?;
+            let dc = lock(&self.photo_dcs).get(&photo).copied();
+            let mut download = self.client.iter_download(&ProfilePhoto { peer, photo, dc });
             let mut bytes = Vec::new();
-            while let Some(chunk) = download.next().await.map_err(invocation)? {
-                bytes.extend(chunk);
+            loop {
+                match download.next().await {
+                    Ok(Some(chunk)) => bytes.extend(chunk),
+                    Ok(None) => break,
+                    Err(error) => {
+                        tracing::warn!(chat, ?dc, %error, "Telegram photo download failed");
+                        return Err(invocation(error));
+                    }
+                }
+            }
+            if bytes.is_empty() {
+                tracing::warn!(chat, ?dc, "Telegram sent an empty photo");
+                return Err(TelegramError::Refused("EMPTY_PHOTO".into()));
             }
             Ok(bytes)
         })
@@ -470,6 +509,34 @@ mod tests {
             error_code: code,
             error_message: message.into(),
         }))
+    }
+
+    #[test]
+    fn a_profile_photo_is_asked_from_its_datacenter_with_the_peers_access_hash() {
+        let photo = ProfilePhoto {
+            peer: PeerRef {
+                id: PeerId::user_unchecked(42),
+                auth: grammers_session::types::PeerAuth::from_hash(-7),
+            },
+            photo: 6_000_000_000_000_000_123,
+            dc: Some(4),
+        };
+
+        assert_eq!(photo.dc_id(), Some(4));
+        let Some(tl::enums::InputFileLocation::InputPeerPhotoFileLocation(location)) =
+            photo.to_raw_input_location()
+        else {
+            panic!("not a profile photo location");
+        };
+        assert!(!location.big);
+        assert_eq!(location.photo_id, 6_000_000_000_000_000_123);
+        assert!(matches!(
+            location.peer,
+            tl::enums::InputPeer::User(tl::types::InputPeerUser {
+                user_id: 42,
+                access_hash: -7
+            })
+        ));
     }
 
     #[test]

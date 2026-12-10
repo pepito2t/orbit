@@ -534,13 +534,17 @@ pub async fn telegram_photo(
     photo: String,
 ) -> Result<String, CommandError> {
     let chat = chat_id(chat);
-    let photo: i64 = photo
-        .parse()
-        .map_err(|_| CommandError::invalid("Unknown photo."))?;
+    let photo: i64 = photo.parse().map_err(|_| {
+        tracing::warn!(chat, "unreadable Telegram photo id");
+        CommandError::invalid("Unknown photo.")
+    })?;
     let client = state.signed_in_client().map_err(failed)?;
     let bytes = cached_photo(&photo_dir(&app)?, chat, photo, client.photo(chat, photo))
         .await
-        .map_err(failed)?;
+        .map_err(|error| {
+            tracing::warn!(chat, %error, "cannot load a Telegram photo");
+            CommandError::invalid(error.to_string())
+        })?;
     Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)))
 }
 
@@ -695,6 +699,21 @@ mod tests {
         assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
         assert!(!*lock(&state.signed_in));
         assert!(state.client().is_err());
+    }
+
+    #[test]
+    fn a_photo_id_crosses_ipc_as_an_exact_string() {
+        let chat = Chat {
+            id: -1_002_345_678_901,
+            name: "Club".into(),
+            last: None,
+            unread: 0,
+            muted: false,
+            photo: Some(i64::MAX.to_string()),
+        };
+        let json = serde_json::to_value(&chat).unwrap();
+        assert_eq!(json["photo"], "9223372036854775807");
+        assert_eq!(json["id"].as_f64().map(chat_id), Some(-1_002_345_678_901));
     }
 
     #[tokio::test]
