@@ -194,7 +194,7 @@ describe("App keyboard journey", () => {
     press({ key: "d", code: "KeyD" });
     const docs = await screen.findByRole("listbox", { name: "Docs" });
     await waitFor(() => expect(document.activeElement).toBe(docs));
-    screen.getByRole("button", { name: /Docs/ }).focus();
+    screen.getByRole("button", { name: /^Docs/ }).focus();
     press({ key: "g", code: "KeyG" });
     press({ key: "d", code: "KeyD" });
     await waitFor(() => expect(document.activeElement).toBe(docs));

@@ -1,3 +1,4 @@
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileText from "lucide-solid/icons/file-text";
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import Plus from "lucide-solid/icons/plus";
@@ -14,11 +15,12 @@ import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { isNotes, moduleMeta } from "./modules";
 import { NotesFolderNotice } from "./NotesFolderNotice";
+import { NotesTree } from "./NotesTree";
+import { persistedSet } from "./persisted-set";
 import { openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { RowIcon } from "./tasks";
-import { VaultList } from "./VaultList";
 
 const RECENT_LIMIT = 12;
 const SIDEBAR_WIDTH = { initial: 240, min: 180, max: 420 };
@@ -146,27 +148,55 @@ function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }):
 const newButton =
   "flex h-8 flex-1 items-center gap-1.5 rounded-md border border-border bg-elev-2 px-2 text-text hover:border-muted";
 
+const [foldedSections, toggleSection] = persistedSet("orbit.notes.folded-sections");
+
+/** A part of Notes: its name opens it, the chevron folds what the sidebar lists under it. */
 function NotesEntry(props: {
   module: "tasks" | "docs";
   current: boolean;
   icon: JSX.Element;
   count?: number;
+  children: JSX.Element;
 }): JSX.Element {
+  const label = () => moduleMeta(props.module).label;
+  const open = () => !foldedSections().has(props.module);
   return (
-    <button
-      type="button"
-      aria-current={props.current ? "page" : undefined}
-      onClick={() =>
-        updateLayout((layout) => navigate(layout, { type: "module", module: props.module }))
-      }
-      class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left font-medium text-muted hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
-    >
-      {props.icon}
-      <span class="flex-1 truncate">{moduleMeta(props.module).label}</span>
-      <Show when={props.count}>
-        <span class="text-xs text-muted">{props.count}</span>
+    <section class="flex min-h-0 flex-col gap-0.5">
+      <div class="flex items-center gap-0.5">
+        <button
+          type="button"
+          aria-expanded={open()}
+          aria-label={
+            open() ? t("Fold {name}", { name: label() }) : t("Unfold {name}", { name: label() })
+          }
+          onClick={() => toggleSection(props.module)}
+          class="flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+        >
+          <ChevronRight
+            size={12}
+            class="transition-transform"
+            classList={{ "rotate-90": open() }}
+          />
+        </button>
+        <button
+          type="button"
+          aria-current={props.current ? "page" : undefined}
+          onClick={() =>
+            updateLayout((layout) => navigate(layout, { type: "module", module: props.module }))
+          }
+          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left font-medium text-muted hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
+        >
+          {props.icon}
+          <span class="flex-1 truncate">{label()}</span>
+          <Show when={props.count}>
+            <span class="text-xs text-muted">{props.count}</span>
+          </Show>
+        </button>
+      </div>
+      <Show when={open()}>
+        <div class="flex min-h-0 flex-col pl-3">{props.children}</div>
       </Show>
-    </button>
+    </section>
   );
 }
 
@@ -191,23 +221,24 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
           <span class="truncate">{t("New doc")}</span>
         </button>
       </div>
-      <nav aria-label={t("Notes")} class="flex min-h-0 flex-col gap-0.5">
+      <nav aria-label={t("Notes")} class="flex min-h-0 flex-col gap-1 overflow-y-auto">
         <NotesEntry
           module="tasks"
           current={props.module === "tasks"}
           icon={<SquareCheck size={14} />}
           count={openCount()}
-        />
-        <div class="flex min-h-0 flex-col pl-3">
+        >
           <RecentList blocks={ready(recentTasks)} empty={moduleMeta("tasks").emptyHint} />
-        </div>
-        <NotesEntry module="docs" current={props.module === "docs"} icon={<FileText size={14} />} />
-        <div class="flex min-h-0 flex-col pl-3">
-          <RecentList blocks={ready(recentDocs)} empty={moduleMeta("docs").emptyHint} />
-        </div>
+        </NotesEntry>
+        <NotesEntry module="docs" current={props.module === "docs"} icon={<FileText size={14} />}>
+          <NotesTree
+            fallback={
+              <RecentList blocks={ready(recentDocs)} empty={moduleMeta("docs").emptyHint} />
+            }
+          />
+        </NotesEntry>
       </nav>
       <NotesFolderNotice />
-      <VaultList />
     </>
   );
 }

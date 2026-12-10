@@ -25,9 +25,9 @@ import { DriveAccounts } from "./DriveAccounts";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { MailAccounts } from "./MailAccounts";
+import { NotesTree } from "./NotesTree";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { TelegramSettings } from "./TelegramSettings";
-import { VaultList } from "./VaultList";
 
 export interface AppEntry {
   id: string;
@@ -181,7 +181,15 @@ function AppPanel(props: { id: string }): JSX.Element {
     case "mcp":
       return <ClaudeSettings />;
     case "vaults":
-      return <VaultList />;
+      return (
+        <NotesTree
+          fallback={
+            <p class="px-2 text-xs text-muted">
+              {t("Add an Obsidian folder to edit your notes here.")}
+            </p>
+          }
+        />
+      );
     case "telegram":
       return <TelegramSettings />;
     case "git":

@@ -1,5 +1,9 @@
 /** French texts for the second half of the app (mail, home, tasks, search, editor, shortcuts…). */
 export const FR_B: Readonly<Record<string, string>> = {
+  "Add a folder": "Ajouter un dossier",
+  "Add a folder (Obsidian vault…)": "Ajouter un dossier (vault Obsidian…)",
+  "Fold {name}": "Replier {name}",
+  "Unfold {name}": "Déplier {name}",
   Close: "Fermer",
   "Loading {label}": "Chargement : {label}",
   Retry: "Réessayer",

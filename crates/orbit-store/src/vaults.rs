@@ -26,6 +26,20 @@ impl SqliteVaults {
         row.map(into_vault).transpose()
     }
 
+    /// The vault's files whose doc is not archived, as `(doc, path)`, sorted by path.
+    pub async fn live_files(&self, vault: Uuid) -> Result<Vec<(Uuid, String)>, StoreError> {
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT f.block_id, f.rel_path FROM vault_files f JOIN blocks b ON b.id = f.block_id
+             WHERE f.vault_id = ? AND b.archived_at IS NULL ORDER BY f.rel_path",
+        )
+        .bind(vault.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(block, path)| Ok((parse_uuid(&block)?, path)))
+            .collect()
+    }
+
     /// Forgets which file a doc mirrors; the doc stays.
     pub async fn unbind(&self, block: Uuid) -> Result<(), StoreError> {
         sqlx::query("DELETE FROM vault_files WHERE block_id = ?")
