@@ -8,10 +8,12 @@ import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Tag from "lucide-solid/icons/tag";
 import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
+import fourchetteIcon from "../assets/fourchette.svg";
 import { type BranchView, commands, type StashView, type TagView } from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
+import { openExternal } from "./ForgeView";
 import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
 import {
   branchActions,
@@ -239,6 +241,7 @@ export function GitSidebar(): JSX.Element {
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
       </div>
+      <FourchetteCredit />
     </>
   );
 }
@@ -340,5 +343,22 @@ function Count(props: { value: number }): JSX.Element {
     <Show when={props.value > 0}>
       <span class="ml-auto shrink-0 text-xs text-muted tabular-nums">{props.value}</span>
     </Show>
+  );
+}
+
+const FOURCHETTE_URL = "https://github.com/dovatgabriel/fourchette";
+
+/** The Git client Orbit's repo views take after (MIT). */
+function FourchetteCredit(): JSX.Element {
+  return (
+    <button
+      type="button"
+      title={t("Inspired by Fourchette: open its repo")}
+      onClick={() => openExternal(FOURCHETTE_URL)}
+      class="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-xs text-muted hover:bg-elev-2 hover:text-text"
+    >
+      <img src={fourchetteIcon} alt="" class="size-4 rounded" />
+      <span>Fourchette</span>
+    </button>
   );
 }

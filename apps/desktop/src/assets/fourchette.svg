@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#23252C"/>
+<stop offset="1" stop-color="#0D0E11"/>
+</linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.12" r="0.7">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+<filter id="noise" x="0" y="0" width="100%" height="100%">
+<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.9 0.9 0.9 0 -1.15"/>
+</filter>
+<clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="184"/></clipPath>
+</defs>
+<rect x="100" y="100" width="824" height="824" rx="184" fill="url(#bg)"/>
+<rect x="100" y="100" width="824" height="824" rx="184" fill="url(#glow)"/>
+<g clip-path="url(#sq)"><rect x="100" y="100" width="824" height="824" filter="url(#noise)" opacity="0.2"/></g>
+<rect x="101" y="101" width="822" height="822" rx="183" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+<path d="M372 244V440L512 580" fill="none" stroke="#7D818D" stroke-width="64" stroke-linejoin="miter" stroke-linecap="butt"/>
+<path d="M652 244V440L512 580" fill="none" stroke="#B4B8C2" stroke-width="64" stroke-linejoin="miter" stroke-linecap="butt"/>
+<path d="M512 244V790" fill="none" stroke="#F4F5F7" stroke-width="64" stroke-linejoin="miter" stroke-linecap="butt"/>
+</svg>
