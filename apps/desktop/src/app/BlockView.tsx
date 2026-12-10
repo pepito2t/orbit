@@ -24,7 +24,7 @@ import {
 } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
-import { back, dropCurrentRoute } from "./layout";
+import { back, dropCurrentRoute, withTab } from "./layout";
 import { MailThread } from "./MailThread";
 import { References } from "./References";
 import { focusPaneIfIdle, updateLayout } from "./state";
@@ -58,6 +58,13 @@ export function BlockView(props: BlockViewProps): JSX.Element {
     },
     ({ id }) => commands.getDoc(id),
   );
+
+  // A doc shown in a pane becomes one of its tabs.
+  createEffect(() => {
+    const block = ready(summary)?.block;
+    if (block?.kind === "doc" && block.id === props.id)
+      updateLayout((layout) => withTab(layout, props.paneIndex, block.id));
+  });
 
   // Opening a block marks it read for the Home feed, and so does each change seen while open.
   let markedRead: string | null = null;

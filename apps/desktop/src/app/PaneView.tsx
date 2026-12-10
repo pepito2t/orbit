@@ -2,6 +2,7 @@ import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { BlockView } from "./BlockView";
 import { CalendarView } from "./CalendarView";
+import { DocTabs } from "./DocTabs";
 import { DriveView } from "./DriveView";
 import { GitView } from "./GitView";
 import { HomeView } from "./HomeView";
@@ -90,6 +91,9 @@ export function PaneView(props: PaneViewProps): JSX.Element {
             onOpen={(block, inNewPane) => openBlock(block.id, inNewPane, props.index)}
           />
         )}
+      </Show>
+      <Show when={blockId() && props.pane.tabs?.includes(blockId() ?? "") ? blockId() : undefined}>
+        {(id) => <DocTabs paneIndex={props.index} tabs={props.pane.tabs ?? []} current={id()} />}
       </Show>
       <Show when={blockId()} keyed>
         {(id) => <BlockView id={id} paneIndex={props.index} focused={focused()} />}
