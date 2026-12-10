@@ -208,18 +208,20 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       >
         <div class="flex flex-col gap-2 border-b border-border px-3 py-2">
           <div class="flex items-center gap-2">
-            <AccountSwitcher
-              accounts={switchable()}
-              selected={activeAccount()}
-              onSelect={(id) => {
-                setFolders([]);
-                setAccount(id);
-              }}
-              label={t("Google accounts")}
-            />
             <span class="flex items-center gap-1">
               {tab("recent", t("Recent"))}
               {tab("starred", t("Starred"))}
+            </span>
+            <span class="ml-auto flex items-center">
+              <AccountSwitcher
+                accounts={switchable()}
+                selected={activeAccount()}
+                onSelect={(id) => {
+                  setFolders([]);
+                  setAccount(id);
+                }}
+                label={t("Google accounts")}
+              />
             </span>
           </div>
           <label class="flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-2 focus-within:border-accent">
