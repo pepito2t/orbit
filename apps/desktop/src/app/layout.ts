@@ -17,6 +17,8 @@ export interface Pane {
   id: string;
   history: Route[];
   index: number;
+  /** Docs open as tabs in this pane, in tab order. */
+  tabs?: string[];
 }
 
 /** "row": side by side (vim :vsplit); "column": stacked (vim :split). */
@@ -35,6 +37,7 @@ export interface Layout {
 }
 
 const MAX_HISTORY = 50;
+const MAX_TABS = 12;
 const MAX_PANES = 6;
 const MAX_DEPTH = 8;
 
@@ -183,6 +186,39 @@ export function closeFocused(layout: Layout): Layout {
   const panes = layout.panes.filter((pane) => pane.id !== closing.id);
   const tree = removeLeaf(layout.tree, closing.id) ?? leaf((panes[0] as Pane).id);
   return { panes, focused: Math.min(layout.focused, panes.length - 1), maximized: false, tree };
+}
+
+function updatePane(layout: Layout, index: number, update: (pane: Pane) => Pane): Layout {
+  const pane = layout.panes[index];
+  const next = pane && update(pane);
+  if (!next || next === pane) return layout;
+  return { ...layout, panes: layout.panes.map((each, at) => (at === index ? next : each)) };
+}
+
+/** Adds a doc to a pane's tabs; past the limit the oldest other tab goes. */
+export function withTab(layout: Layout, paneIndex: number, id: string): Layout {
+  return updatePane(layout, paneIndex, (pane) => {
+    const tabs = pane.tabs ?? [];
+    if (tabs.includes(id)) return pane;
+    const kept = tabs.length >= MAX_TABS ? tabs.slice(tabs.length - MAX_TABS + 1) : tabs;
+    return { ...pane, tabs: [...kept, id] };
+  });
+}
+
+/** Closes a tab; closing the one shown shows its neighbour, or goes back when it was the last. */
+export function closeTab(layout: Layout, paneIndex: number, id: string): Layout {
+  const pane = layout.panes[paneIndex];
+  if (!pane) return layout;
+  const tabs = pane.tabs ?? [];
+  const at = tabs.indexOf(id);
+  const rest = tabs.filter((tab) => tab !== id);
+  const closed = updatePane(layout, paneIndex, (current) => ({ ...current, tabs: rest }));
+  if (!sameRoute(currentRoute(pane), { type: "block", id })) return closed;
+  const neighbour = rest[Math.min(Math.max(at, 0), rest.length - 1)];
+  const shown = focusPane(closed, paneIndex);
+  return neighbour
+    ? navigate(shown, { type: "block", id: neighbour })
+    : dropCurrentRoute(shown, paneIndex);
 }
 
 /** Takes a pane's current route out of its history: back where it was, else Home or closed. */
@@ -343,7 +379,17 @@ function parsePane(value: unknown): Pane | null {
     .slice(-MAX_HISTORY);
   if (history.length === 0) return null;
   const index = typeof pane.index === "number" ? pane.index : history.length - 1;
-  return { id: pane.id, history, index: Math.max(0, Math.min(history.length - 1, index)) };
+  const tabs = Array.isArray(pane.tabs)
+    ? pane.tabs
+        .filter((tab): tab is string => typeof tab === "string" && tab !== "")
+        .slice(-MAX_TABS)
+    : [];
+  return {
+    id: pane.id,
+    history,
+    index: Math.max(0, Math.min(history.length - 1, index)),
+    ...(tabs.length > 0 ? { tabs } : {}),
+  };
 }
 
 /** Restores a persisted layout, dropping anything malformed instead of failing. */

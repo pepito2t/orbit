@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   back,
   closeFocused,
+  closeTab,
   currentRoute,
   dropCurrentRoute,
   focusDirection,
@@ -17,6 +18,7 @@ import {
   showBeside,
   splitFocused,
   toggleMaximize,
+  withTab,
 } from "./layout";
 
 const docs: Route = { type: "module", module: "docs" };
@@ -244,5 +246,45 @@ describe("showBeside", () => {
     expect(again.panes).toHaveLength(2);
     expect(again.focused).toBe(1);
     expect(again.maximized).toBe(false);
+  });
+});
+
+describe("doc tabs", () => {
+  const tabsOf = (layout: Layout) => layout.panes[0]?.tabs ?? [];
+  const opened = (...ids: string[]) =>
+    ids.reduce((layout, id) => withTab(navigate(layout, block(id)), 0, id), initialLayout());
+
+  it("adds each doc once and keeps the newest twelve", () => {
+    let layout = opened("a", "b", "a");
+    expect(tabsOf(layout)).toEqual(["a", "b"]);
+    expect(withTab(layout, 0, "b")).toBe(layout);
+    layout = opened(...Array.from({ length: 14 }, (_, index) => `d${index}`));
+    expect(tabsOf(layout)).toHaveLength(12);
+    expect(tabsOf(layout)[0]).toBe("d2");
+  });
+
+  it("closing the tab shown shows its neighbour, the last one goes back", () => {
+    let layout = navigate(opened("a", "b", "c"), block("b"));
+    layout = closeTab(layout, 0, "b");
+    expect(tabsOf(layout)).toEqual(["a", "c"]);
+    expect(routeOf(layout)).toEqual(block("c"));
+    layout = closeTab(layout, 0, "a");
+    expect(routeOf(layout)).toEqual(block("c"));
+    layout = closeTab(navigate(initialLayout(), docs), 0, "x");
+    expect(routeOf(layout)).toEqual(docs);
+    const single = closeTab(
+      withTab(navigate(navigate(initialLayout(), docs), block("a")), 0, "a"),
+      0,
+      "a",
+    );
+    expect(tabsOf(single)).toEqual([]);
+    expect(routeOf(single)).toEqual(docs);
+  });
+
+  it("keeps saved tabs and drops malformed ones", () => {
+    const layout = parseLayout({
+      panes: [{ id: "p1", history: [block("a")], index: 0, tabs: ["a", 3, "", "b"] }],
+    });
+    expect(tabsOf(layout)).toEqual(["a", "b"]);
   });
 });
