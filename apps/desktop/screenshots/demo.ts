@@ -1677,8 +1677,10 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   startup_error: () => null,
   current_user: () => USER,
   set_locale: () => null,
-  tray_icon: () => "mark",
-  set_tray_icon: () => null,
+  read_settings: () => ({ path: "/Users/alex/Orbit/settings.json", text: "{}", created: true }),
+  write_settings: () => null,
+  write_setting: () => null,
+  open_settings_file: () => null,
   set_glass: () => null,
   "plugin:window|set_theme": () => null,
   app_info: APP_INFO,
@@ -1735,6 +1737,15 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   keep_orbit_version: () => null,
   list_backlinks: (args) => BACKLINKS[String(args.id)] ?? [],
   list_vaults: () => VAULTS,
+  vault_trees: () =>
+    VAULTS.map((vault) => ({
+      vault,
+      files: blocks.filter((entry) => entry.in_vault).map((entry) => ({
+        id: entry.block.id,
+        path: `${entry.block.title}.md`,
+      })),
+    })),
+  forge_pipelines: () => [],
   notes_folder: () => "/Users/alex/Documents/Orbit",
   move_notes_folder: () => null,
   notes_folder_available: () => true,
@@ -1839,8 +1850,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   code_session: () => CODE_SESSION,
   code_children: () => [],
 
-  meeting_settings: () => ({ notes: true }),
-  set_meeting_notes: () => null,
+  pick_meeting_notes_folder: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,
   meeting_note: () => null,
   create_meeting_note: (args) => ({
