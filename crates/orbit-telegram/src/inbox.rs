@@ -30,6 +30,7 @@ impl Inbox {
                 last: None,
                 unread: 0,
                 muted: false,
+                photo: None,
             },
         };
         let fresh = chat.last.as_ref().is_none_or(|last| message.id > last.id);
@@ -92,6 +93,7 @@ mod tests {
             last: Some(message(id, last, false)),
             unread,
             muted,
+            photo: None,
         }
     }
 

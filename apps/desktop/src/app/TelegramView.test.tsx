@@ -1,11 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TelegramChat, TelegramMessage } from "../bindings";
 import { setSidebarOpen, sidebarOpen } from "./state";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { TelegramView } from "./TelegramView";
-import { bumpTelegram, setTelegramChat, telegramBadge } from "./telegram";
+import {
+  bumpTelegram,
+  setTelegramChat,
+  TYPING_LAPSE_MS,
+  telegramBadge,
+  updateTyping,
+} from "./telegram";
 
 afterEach(() => {
   clearMocks();
@@ -32,6 +38,7 @@ const CHATS: TelegramChat[] = [
     last: message(7, 3, { text: "See you at 7?" }),
     unread: 2,
     muted: false,
+    photo: null,
   },
   {
     id: -1001,
@@ -39,6 +46,7 @@ const CHATS: TelegramChat[] = [
     last: message(-1001, 9, { media: "photo", sender: "Ben" }),
     unread: 0,
     muted: true,
+    photo: "555",
   },
 ];
 
@@ -64,6 +72,8 @@ function mockTelegram(signedIn = true) {
           message(7, 2, { media: "sticker" }),
           message(7, 3, { text: "See you at 7?" }),
         ];
+      case "telegram_photo":
+        return "data:image/jpeg;base64,AAAA";
       case "telegram_send":
         return message(7, 4, { text: "Yes", outgoing: true });
       default:
@@ -130,6 +140,51 @@ describe("TelegramView", () => {
     fireEvent.click(await screen.findByText("Ana Lima"));
     fireEvent.click(await screen.findByRole("button", { name: "Show the sidebar" }));
     expect(sidebarOpen()).toBe(true);
+  });
+
+  it("shows a chat's profile photo, else its initials", async () => {
+    mockTelegram();
+    const { container } = renderModule();
+    const list = await screen.findByRole("listbox", { name: "Chats" });
+    await waitFor(() =>
+      expect(container.querySelector('img[src="data:image/jpeg;base64,AAAA"]')).toBeTruthy(),
+    );
+    expect(within(list).getByText("AL")).toBeTruthy();
+  });
+
+  it("says who is typing until it stops or lapses", async () => {
+    mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    const list = screen.getByRole("listbox", { name: "Chats" });
+
+    vi.useFakeTimers();
+    try {
+      updateTyping({ chat: 7, who: null, typing: true });
+      expect(within(list).getByText("Ana Lima is typing…")).toBeTruthy();
+      expect(within(list).queryByText("See you at 7?")).toBeNull();
+      expect(within(chat).getByText("Ana Lima is typing…")).toBeTruthy();
+
+      vi.advanceTimersByTime(TYPING_LAPSE_MS - 1000);
+      updateTyping({ chat: 7, who: null, typing: true });
+      vi.advanceTimersByTime(TYPING_LAPSE_MS - 1000);
+      expect(within(list).getByText("Ana Lima is typing…")).toBeTruthy();
+      vi.advanceTimersByTime(1000);
+      expect(screen.queryByText("Ana Lima is typing…")).toBeNull();
+      expect(within(list).getByText("See you at 7?")).toBeTruthy();
+
+      updateTyping({ chat: -1001, who: "Ben", typing: true });
+      expect(within(list).getByText("Ben is typing…")).toBeTruthy();
+      updateTyping({ chat: -1001, who: "Ben", typing: false });
+      expect(within(list).queryByText("Ben is typing…")).toBeNull();
+
+      updateTyping({ chat: -1001, who: null, typing: true });
+      expect(within(list).getByText("Someone is typing…")).toBeTruthy();
+      updateTyping({ chat: -1001, who: null, typing: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("offers to connect Telegram when signed out", async () => {

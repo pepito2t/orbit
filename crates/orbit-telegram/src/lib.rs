@@ -67,6 +67,9 @@ pub struct Chat {
     pub unread: u32,
     /// Muted in Telegram: no notification, no badge.
     pub muted: bool,
+    /// The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
+    /// a JS number.
+    pub photo: Option<String>,
 }
 
 /// A new message in any chat, with what the chat list needs when the chat is new to it.
@@ -84,6 +87,12 @@ pub enum TelegramEvent {
     Read {
         chat: i64,
         unread: u32,
+    },
+    /// Someone started or stopped typing in a chat. `who` is set in groups, when known.
+    Typing {
+        chat: i64,
+        who: Option<String>,
+        typing: bool,
     },
 }
 
@@ -146,7 +155,10 @@ pub trait TelegramApi: Send + Sync {
         text: &'a str,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     fn mark_read(&self, chat: i64) -> BoxFuture<'_, Result<(), TelegramError>>;
-    /// Waits for the next new message (received or sent from another device) or read chat.
+    /// The small (160 px) JPEG of a chat's profile photo, `photo` being [`Chat::photo`].
+    fn photo(&self, chat: i64, photo: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>>;
+    /// Waits for the next new message (received or sent from another device), read chat or
+    /// typing change.
     fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>>;
     fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>>;
 }

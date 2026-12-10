@@ -356,6 +356,8 @@ export const commands = {
 	telegramMessages: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_messages", { chat }, options),
 	telegramSend: (chat: number | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text }, options),
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
+	/**  A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`]. */
+	telegramPhoto: (chat: number | null, photo: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_photo", { chat, photo }, options),
 };
 
 /* Constants */
@@ -2302,6 +2304,11 @@ export type TelegramChat_Deserialize = {
 	unread: number,
 	/**  Muted in Telegram: no notification, no badge. */
 	muted: boolean,
+	/**
+	 *  The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
+	 *  a JS number.
+	 */
+	photo?: string | null,
 };
 
 export type TelegramChat_Serialize = {
@@ -2311,6 +2318,11 @@ export type TelegramChat_Serialize = {
 	unread: number,
 	/**  Muted in Telegram: no notification, no badge. */
 	muted: boolean,
+	/**
+	 *  The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
+	 *  a JS number.
+	 */
+	photo: string | null,
 };
 
 /**  What a message holds besides its text. The media itself is never downloaded. */

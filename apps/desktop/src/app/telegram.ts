@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { createResource, createSignal, onCleanup, onMount } from "solid-js";
-import { commands, type TelegramMedia, type TelegramMessage } from "../bindings";
+import { commands, type TelegramChat, type TelegramMedia, type TelegramMessage } from "../bindings";
 import { t } from "../i18n";
 import type { Badge } from "./badges";
 import { ready } from "./blocks";
@@ -8,6 +8,16 @@ import { navigate } from "./layout";
 import { updateLayout } from "./state";
 
 const TELEGRAM_EVENT = "orbit://telegram";
+const TELEGRAM_TYPING_EVENT = "orbit://telegram/typing";
+/** Telegram clients repeat the typing update every few seconds; without one it has stopped. */
+export const TYPING_LAPSE_MS = 6000;
+
+interface TypingUpdate {
+  chat: number;
+  /** Who, in a group, when Orbit has seen their messages. */
+  who: string | null;
+  typing: boolean;
+}
 
 const [version, setVersion] = createSignal(0);
 const [messagesVersion, setMessagesVersion] = createSignal(0);
@@ -29,11 +39,67 @@ export function openTelegramChat(chat: number): void {
   updateLayout((current) => navigate(current, { type: "module", module: "telegram" }));
 }
 
+const [typing, setTyping] = createSignal<ReadonlyMap<number, string | null>>(new Map());
+const typingTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+function stopTyping(chat: number): void {
+  clearTimeout(typingTimers.get(chat));
+  typingTimers.delete(chat);
+  setTyping((current) => {
+    if (!current.has(chat)) return current;
+    const next = new Map(current);
+    next.delete(chat);
+    return next;
+  });
+}
+
+/** Follows a typing update: shown until it is cancelled, a message arrives, or it lapses. */
+export function updateTyping(update: TypingUpdate): void {
+  if (!update.typing) {
+    stopTyping(update.chat);
+    return;
+  }
+  clearTimeout(typingTimers.get(update.chat));
+  typingTimers.set(
+    update.chat,
+    setTimeout(() => stopTyping(update.chat), TYPING_LAPSE_MS),
+  );
+  setTyping((current) => new Map(current).set(update.chat, update.who));
+}
+
+/** "Ana is typing…" while someone types in the chat, else null. */
+export function typingLabel(chat: TelegramChat): string | null {
+  const id = chat.id ?? 0;
+  const current = typing();
+  if (!current.has(id)) return null;
+  const who = current.get(id) ?? (id > 0 ? chat.name : null);
+  return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
+}
+
+const photos = new Map<string, Promise<string | null>>();
+
+/** The chat's small profile photo as a `data:` URL, asked once per photo; null without one. */
+export function telegramPhoto(chat: TelegramChat): Promise<string | null> {
+  if (!chat.photo) return Promise.resolve(null);
+  const key = `${chat.id}:${chat.photo}`;
+  let photo = photos.get(key);
+  if (!photo) {
+    // A failure stays cached: the initials stand in rather than asking again at each reload.
+    photo = commands.telegramPhoto(chat.id ?? 0, chat.photo).catch((error: unknown) => {
+      console.warn("cannot load a Telegram photo", error);
+      return null;
+    });
+    photos.set(key, photo);
+  }
+  return photo;
+}
+
 /** Telegram's sign-in and unread count, kept fresh by its events. Used once, by the rail. */
 export function useTelegramStatus() {
   onMount(() => {
     const stop = listen<number | null>(TELEGRAM_EVENT, (event) => {
       bumpTelegram();
+      if (event.payload !== null) stopTyping(event.payload);
       if (event.payload !== null && event.payload === telegramChat()) {
         setMessagesVersion((value) => value + 1);
       }
@@ -41,7 +107,16 @@ export function useTelegramStatus() {
       console.warn("cannot listen to Telegram", error);
       return () => {};
     });
-    onCleanup(() => void stop.then((unlisten) => unlisten()));
+    const stopTypingEvents = listen<TypingUpdate>(TELEGRAM_TYPING_EVENT, (event) =>
+      updateTyping(event.payload),
+    ).catch((error: unknown) => {
+      console.warn("cannot listen to Telegram typing", error);
+      return () => {};
+    });
+    onCleanup(() => {
+      void stop.then((unlisten) => unlisten());
+      void stopTypingEvents.then((unlisten) => unlisten());
+    });
   });
   const [status] = createResource(version, () => commands.telegramStatus());
   return status;
