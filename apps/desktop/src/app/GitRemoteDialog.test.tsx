@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 const LOCAL: RepoEntry = { path: "/r/orbit", name: "orbit" };
-const REMOTE: RepoEntry = { path: "ssh://tanos/srv/build", name: "build · tanos" };
+const REMOTE: RepoEntry = { path: "ssh://devbox/srv/build", name: "build · devbox" };
 
 function mockRepos(addRemote: (args: { host: string; path: string }) => RepoEntry) {
   const repos = [LOCAL];
@@ -20,7 +20,7 @@ function mockRepos(addRemote: (args: { host: string; path: string }) => RepoEntr
   mockIPC((command, args) => {
     calls.push([command, args]);
     if (command === "git_repos") return [...repos];
-    if (command === "ssh_hosts") return ["tanos", "build@ci"];
+    if (command === "ssh_hosts") return ["devbox", "build@ci"];
     if (command === "add_remote_git_repo") {
       const added = addRemote(args as { host: string; path: string });
       repos.push(added);
@@ -42,7 +42,7 @@ const openRemoteDialog = async () => {
 
 describe("Remote repos over SSH", () => {
   it("reads the host from a remote repo id, and nothing from a local one", () => {
-    expect(remoteHost("ssh://build@tanos/srv/x")).toBe("build@tanos");
+    expect(remoteHost("ssh://build@devbox/srv/x")).toBe("build@devbox");
     expect(remoteHost("/home/me/ssh://x/y")).toBeNull();
     expect(remoteHost("/r/orbit")).toBeNull();
   });
@@ -56,15 +56,15 @@ describe("Remote repos over SSH", () => {
         [...document.querySelectorAll("#orbit-ssh-hosts option")].map((o) =>
           o.getAttribute("value"),
         ),
-      ).toEqual(["tanos", "build@ci"]),
+      ).toEqual(["devbox", "build@ci"]),
     );
     const add = screen.getByRole("button", { name: "Add" }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
-    fireEvent.input(screen.getByLabelText("Host"), { target: { value: " tanos " } });
+    fireEvent.input(screen.getByLabelText("Host"), { target: { value: " devbox " } });
     fireEvent.input(screen.getByLabelText("Path on that host"), { target: { value: "~/build" } });
     fireEvent.click(add);
-    const tab = await screen.findByRole("tab", { name: /build · tanos/ });
-    expect(calls).toContainEqual(["add_remote_git_repo", { host: "tanos", path: "~/build" }]);
+    const tab = await screen.findByRole("tab", { name: /build · devbox/ });
+    expect(calls).toContainEqual(["add_remote_git_repo", { host: "devbox", path: "~/build" }]);
     await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
     expect(tab.querySelector('[aria-label="Remote"]')).not.toBeNull();
     expect(screen.getByRole("tab", { name: "orbit" }).querySelector('[aria-label="Remote"]')).toBe(
