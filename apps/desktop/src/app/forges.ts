@@ -1,4 +1,7 @@
-import type { ForgeItemView } from "../bindings";
+import { siGithub, siGitlab } from "simple-icons";
+import { createSignal } from "solid-js";
+import type { ForgeAccountView, ForgeItemView } from "../bindings";
+import type { SwitchableAccount } from "../ui/AccountSwitcher";
 
 /** The forge inbox, and its section of the Forges sidebar. */
 export const INBOX_LABEL = "Pull requests & issues";
@@ -44,4 +47,43 @@ export function inInbox(item: ForgeItemView, filter: InboxFilter): boolean {
   if (filter.involvement && item.involvement !== filter.involvement) return false;
   const repo = item.repo.toLowerCase();
   return !filter.repos || filter.repos.some((path) => path.toLowerCase() === repo);
+}
+
+const ACCOUNT_KEY = "orbit.forge.account";
+
+/** The forge account the inbox shows; `null`: every account. */
+const [forgeAccount, setForgeAccountState] = createSignal<string | null>(
+  localStorage.getItem(ACCOUNT_KEY),
+);
+
+export { forgeAccount };
+
+export function setForgeAccount(id: string | null): void {
+  setForgeAccountState(id);
+  if (id) localStorage.setItem(ACCOUNT_KEY, id);
+  else localStorage.removeItem(ACCOUNT_KEY);
+}
+
+/** "GitHub · login", plus the host for a self-managed GitLab. */
+function accountDetail(account: ForgeAccountView): string {
+  const service = account.kind === "github" ? "GitHub" : "GitLab";
+  const hosted = account.host === "github.com" || account.host === "gitlab.com";
+  return hosted
+    ? `${service} · ${account.login}`
+    : `${service} · ${account.login} · ${account.host}`;
+}
+
+export function switchableForges(accounts: readonly ForgeAccountView[]): SwitchableAccount[] {
+  return accounts.map((entry) => ({
+    id: entry.id,
+    name: entry.name ?? entry.login,
+    detail: accountDetail(entry),
+    avatar: entry.avatar,
+    brand: entry.kind === "github" ? siGithub : siGitlab,
+  }));
+}
+
+/** The selected account, or `null` once it is gone. */
+export function activeForgeAccount(accounts: readonly SwitchableAccount[]): string | null {
+  return accounts.some((entry) => entry.id === forgeAccount()) ? forgeAccount() : null;
 }
