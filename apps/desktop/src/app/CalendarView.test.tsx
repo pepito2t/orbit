@@ -191,6 +191,44 @@ describe("CalendarView", () => {
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
   });
 
+  it("marks today and the event under way, in the agenda and in the week", async () => {
+    const running = {
+      ...event("e3", "Standup", true),
+      // The app's clock ticks each minute: a start a few minutes back is under way for it.
+      start: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+      end: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    };
+    mockIPC((command) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      if (command === "events") return [running, event("e1", "Point budget", true)];
+      return command === "calendars" ? [] : null;
+    });
+    const { unmount } = render(() => <CalendarView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Agenda" });
+    await waitFor(() => expect(list.textContent).toContain("Standup"));
+    const options = within(list).getAllByRole("option");
+    expect(options.filter((option) => option.textContent?.includes("Now"))).toHaveLength(1);
+    expect(list.querySelector('[aria-current="date"]')?.textContent).toContain("Today");
+    unmount();
+
+    localStorage.setItem("orbit.calendar.view", "week");
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const week = await screen.findByRole("region", { name: "Week" });
+    expect(week.querySelectorAll('[aria-current="date"]')).toHaveLength(1);
+    expect(week.querySelectorAll("[data-now-line]")).toHaveLength(1);
+    localStorage.removeItem("orbit.calendar.view");
+  });
+
   it("selects nothing in the week until an event is picked", async () => {
     localStorage.setItem("orbit.calendar.view", "week");
     mockIPC((command) => {

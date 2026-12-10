@@ -26,6 +26,8 @@ interface ListProps<T> {
   onRowMenu?: (index: number) => void;
   renderRow: (item: T, index: number) => JSX.Element;
   sectionOf?: (item: T) => string;
+  /** How a section's heading shows; its plain label otherwise. */
+  renderSection?: (section: string) => JSX.Element;
   empty?: JSX.Element;
   rowHeight?: number;
   /** First load: grey rows instead of the empty state. */
@@ -222,7 +224,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           class="absolute inset-x-0 top-0 flex items-end px-4 pb-1 text-xs font-medium text-muted"
           style={style()}
         >
-          {row.label}
+          {props.renderSection ? props.renderSection(row.label) : row.label}
         </div>
       );
     }

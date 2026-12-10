@@ -1,5 +1,6 @@
 /** French texts for the Calendar sidebar (mini month, calendars by account). */
 export const FR_CALENDAR: Readonly<Record<string, string>> = {
+  Now: "En cours",
   "Calendar view": "Vue du calendrier",
   "Show the whole agenda": "Afficher tout l'agenda",
   "Show every account": "Afficher tous les comptes",
