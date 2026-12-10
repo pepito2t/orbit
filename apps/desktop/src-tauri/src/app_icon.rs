@@ -12,6 +12,8 @@ pub(crate) enum AppIconChoice {
     #[default]
     Dark,
     Light,
+    Black,
+    White,
 }
 
 impl AppIconChoice {
@@ -19,6 +21,8 @@ impl AppIconChoice {
         match code {
             "dark" => Some(Self::Dark),
             "light" => Some(Self::Light),
+            "black" => Some(Self::Black),
+            "white" => Some(Self::White),
             _ => None,
         }
     }
@@ -27,6 +31,8 @@ impl AppIconChoice {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
+            Self::Black => "black",
+            Self::White => "white",
         }
     }
 
@@ -34,6 +40,8 @@ impl AppIconChoice {
         match self {
             Self::Dark => include_bytes!("../icons/icon.png"),
             Self::Light => include_bytes!("../icons/app/light.png"),
+            Self::Black => include_bytes!("../icons/app/black.png"),
+            Self::White => include_bytes!("../icons/app/white.png"),
         }
     }
 }
@@ -95,7 +103,12 @@ mod tests {
 
     #[test]
     fn codes_round_trip_and_unknown_ones_are_refused() {
-        for choice in [AppIconChoice::Dark, AppIconChoice::Light] {
+        for choice in [
+            AppIconChoice::Dark,
+            AppIconChoice::Light,
+            AppIconChoice::Black,
+            AppIconChoice::White,
+        ] {
             assert_eq!(AppIconChoice::parse(choice.code()), Some(choice));
         }
         assert_eq!(AppIconChoice::parse("neon"), None);
@@ -103,7 +116,12 @@ mod tests {
 
     #[test]
     fn each_choice_has_a_png() {
-        for choice in [AppIconChoice::Dark, AppIconChoice::Light] {
+        for choice in [
+            AppIconChoice::Dark,
+            AppIconChoice::Light,
+            AppIconChoice::Black,
+            AppIconChoice::White,
+        ] {
             assert!(choice.png().starts_with(b"\x89PNG"));
         }
     }
