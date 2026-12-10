@@ -772,7 +772,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
     #[test]
     fn a_remote_command_is_one_quoted_line_after_the_host() {
         let command = remote_command(
-            "build@tanos",
+            "build@devbox",
             Path::new("/srv/my repo"),
             &["log", "--grep=$(reboot)", "--", "it's.md"],
             &[("LC_ALL", "C")],
@@ -788,7 +788,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
             ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
         );
         assert_eq!(args[host_at - 1], "--");
-        assert_eq!(args[host_at], "build@tanos");
+        assert_eq!(args[host_at], "build@devbox");
         assert_eq!(
             line,
             r"env LC_ALL='C' git -C '/srv/my repo' -c core.quotePath=false 'log' '--grep=$(reboot)' '--' 'it'\''s.md'"
@@ -818,7 +818,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
 
     #[test]
     fn hosts_are_names_never_options() {
-        for good in ["tanos", "build@ci.example.org", "my_box-2"] {
+        for good in ["devbox", "build@ci.example.org", "my_box-2"] {
             assert!(valid_host(good), "{good}");
         }
         for bad in [

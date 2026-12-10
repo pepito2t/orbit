@@ -54,6 +54,8 @@ export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "history" 
 export const shownPlace = (): GitPlace =>
   repo() || gitPlace().kind === "review" ? gitPlace() : { kind: "inbox" };
 export const [gitVersion, setGitVersion] = createSignal(0);
+/** Asked from the sidebar, run by the Forges view: add a local folder, or one over SSH. */
+export const [repoAddRequest, requestRepoAdd] = createSignal<"local" | "ssh" | null>(null);
 export const [gitBusy, setGitBusy] = createSignal<string | null>(null);
 export const [gitActions, setGitActions] = createSignal<{
   title: string;

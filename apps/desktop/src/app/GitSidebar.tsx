@@ -2,15 +2,23 @@ import Archive from "lucide-solid/icons/archive";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileDiff from "lucide-solid/icons/file-diff";
 import Folder from "lucide-solid/icons/folder";
+import FolderPlus from "lucide-solid/icons/folder-plus";
 import GitBranch from "lucide-solid/icons/git-branch";
 import History from "lucide-solid/icons/git-commit-vertical";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
+import Server from "lucide-solid/icons/server";
 import Tag from "lucide-solid/icons/tag";
 import Workflow from "lucide-solid/icons/workflow";
 import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import fourchetteIcon from "../assets/fourchette.svg";
-import { type BranchView, commands, type StashView, type TagView } from "../bindings";
+import {
+  type BranchView,
+  commands,
+  type RepoEntry,
+  type StashView,
+  type TagView,
+} from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
@@ -21,9 +29,12 @@ import {
   type GitPlace,
   gitRepo,
   gitVersion,
+  remoteHost,
+  requestRepoAdd,
   setGitPlace,
   showActions,
   shownPlace,
+  showRepo,
   stashActions,
   tagActions,
 } from "./git";
@@ -43,7 +54,14 @@ type Entry = { key: string; section: string } & (
   | { kind: "remote"; name: string; open: boolean; count: number }
   | { kind: "tag"; tag: TagView }
   | { kind: "stash"; stash: StashView }
+  | { kind: "repo"; repo: RepoEntry; active: boolean }
+  | { kind: "add"; how: "local" | "ssh" }
 );
+
+/** Rows that act on a click instead of showing a place. */
+type ActionEntry = Extract<Entry, { kind: "remote" | "repo" | "add" }>;
+const acts = (entry: Entry): entry is ActionEntry =>
+  entry.kind === "remote" || entry.kind === "repo" || entry.kind === "add";
 
 function placeKey(place: GitPlace): string {
   switch (place.kind) {
@@ -62,7 +80,7 @@ function placeKey(place: GitPlace): string {
   }
 }
 
-function placeOf(entry: Exclude<Entry, { kind: "remote" }>): GitPlace {
+function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
   switch (entry.kind) {
     case "inbox":
       return { kind: "inbox", involvement: entry.involvement };
@@ -104,8 +122,28 @@ export function GitSidebar(): JSX.Element {
     () => (gitRepo() ? { repo: gitRepo() as string, version: gitVersion() } : false),
     ({ repo }) => commands.gitRefs(repo),
   );
+  const [repos] = createResource(
+    () => [gitVersion(), gitRepo()] as const,
+    () => commands.gitRepos(),
+  );
   const current = () =>
     ready(refs)?.branches.find((branch) => branch.current && !branch.remote)?.name ?? null;
+  const repoEntries = (): Entry[] => {
+    const section = t("Repositories");
+    return [
+      ...(ready(repos) ?? []).map(
+        (repo): Entry => ({
+          key: `repo:${repo.path}`,
+          section,
+          kind: "repo",
+          repo,
+          active: repo.path === gitRepo() && !inInbox(shownPlace()),
+        }),
+      ),
+      { key: "add:local", section, kind: "add", how: "local" },
+      { key: "add:ssh", section, kind: "add", how: "ssh" },
+    ];
+  };
 
   const entries = createMemo<Entry[]>(() => {
     const items = ready(inbox) ?? [];
@@ -127,7 +165,7 @@ export function GitSidebar(): JSX.Element {
     }
     const path = gitRepo();
     const loaded = ready(refs);
-    if (!path || inInbox(shownPlace())) return inboxEntries;
+    if (!path || inInbox(shownPlace())) return [...inboxEntries, ...repoEntries()];
     const name = path.split(/[\\/]/).pop() ?? path;
     const list: Entry[] = [{ key: "changes", section: name, kind: "changes" }];
     const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
@@ -179,9 +217,9 @@ export function GitSidebar(): JSX.Element {
     for (const stash of loaded.stashes) {
       list.push({ key: `stash:${stash.index}`, section: t("Stashes"), kind: "stash", stash });
     }
-    return list;
+    return [...list, ...repoEntries()];
   });
-  // A remote folder is no place of its own: the cursor rests on it without leaving the view.
+  // A remote folder, a repo or an add row is no place of its own: the cursor rests on it.
   const [folderCursor, setFolderCursor] = createSignal<string | null>(null);
   const selected = () => {
     const folder = entries().findIndex((entry) => entry.key === folderCursor());
@@ -198,12 +236,17 @@ export function GitSidebar(): JSX.Element {
         );
   };
 
+  const act = (entry: ActionEntry) => {
+    if (entry.kind === "remote") toggleRemote(entry.name);
+    else if (entry.kind === "repo") showRepo(entry.repo.path);
+    else requestRepoAdd(entry.how);
+  };
   const open = (index: number) => {
     const entry = entries()[index];
+    if (entry && acts(entry)) return act(entry);
     const path = gitRepo();
     if (!entry || !path) return;
-    if (entry.kind === "remote") toggleRemote(entry.name);
-    else if (entry.kind === "branch")
+    if (entry.kind === "branch")
       showActions(entry.branch.name, branchActions(path, entry.branch, current()));
     else if (entry.kind === "tag")
       showActions(entry.tag.name, tagActions(path, entry.tag, current()));
@@ -231,13 +274,13 @@ export function GitSidebar(): JSX.Element {
           onSelect={(index) => {
             const entry = entries()[index];
             if (!entry) return;
-            if (entry.kind === "remote") return setFolderCursor(entry.key);
+            if (acts(entry)) return setFolderCursor(entry.key);
             setFolderCursor(null);
             setGitPlace(placeOf(entry));
           }}
           onRowClick={(index) => {
             const entry = entries()[index];
-            if (entry?.kind === "remote") toggleRemote(entry.name);
+            if (entry && acts(entry)) act(entry);
           }}
           onOpen={open}
           sectionOf={(entry) => entry.section}
@@ -287,6 +330,35 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         <Match when={props.entry.kind === "history"}>
           <History size={14} class={icon} />
           <span class="truncate">{t("History")}</span>
+        </Match>
+        <Match when={props.entry.kind === "repo" && props.entry}>
+          {(entry) => (
+            <>
+              <Show
+                when={remoteHost(entry().repo.path)}
+                fallback={<Folder size={14} class={icon} />}
+              >
+                <span role="img" aria-label={t("Remote")} title={t("Remote")} class="flex">
+                  <Server size={14} class={icon} />
+                </span>
+              </Show>
+              <span class="truncate" classList={{ "font-semibold": entry().active }}>
+                {entry().repo.name}
+              </span>
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.kind === "add" && props.entry}>
+          {(entry) => (
+            <>
+              <Show when={entry().how === "ssh"} fallback={<FolderPlus size={14} class={icon} />}>
+                <Server size={14} class={icon} />
+              </Show>
+              <span class="truncate text-muted">
+                {entry().how === "ssh" ? t("Add a remote folder (SSH)…") : t("Add a local folder…")}
+              </span>
+            </>
+          )}
         </Match>
         <Match when={props.entry.kind === "remote" && props.entry}>
           {(entry) => (

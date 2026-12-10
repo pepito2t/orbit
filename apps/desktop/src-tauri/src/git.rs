@@ -983,9 +983,9 @@ mod tests {
             Location::Local("/home/me/orbit".into())
         );
         assert_eq!(
-            Location::parse("ssh://build@tanos/srv/orbit"),
+            Location::parse("ssh://build@devbox/srv/orbit"),
             Location::Remote {
-                host: "build@tanos".into(),
+                host: "build@devbox".into(),
                 path: "/srv/orbit".into()
             }
         );
@@ -1006,10 +1006,10 @@ mod tests {
 
     #[test]
     fn ssh_config_hosts_skip_patterns_and_comments() {
-        let config = "Host tanos hepaistos\n  HostName 10.0.0.2\nhost=build@ci # the CI box\nHost *\nHost *.lan !bad gpu?\n# Host hidden\nMatch host x\nHost tanos\n";
+        let config = "Host devbox workstation\n  HostName 10.0.0.2\nhost=build@ci # the CI box\nHost *\nHost *.lan !bad gpu?\n# Host hidden\nMatch host x\nHost devbox\n";
         assert_eq!(
             super::ssh_config_hosts(config),
-            ["tanos", "hepaistos", "build@ci"]
+            ["devbox", "workstation", "build@ci"]
         );
     }
 
