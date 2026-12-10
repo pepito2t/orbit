@@ -1,10 +1,11 @@
 //! [`TelegramApi`] over MTProto, with grammers.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
-use grammers_client::media::Media;
+use grammers_client::media::{ChatPhoto, Media};
 use grammers_client::message::Message as RawMessage;
 use grammers_client::peer::{Dialog, Peer};
 use grammers_client::sender::UpdatesConfiguration;
@@ -33,6 +34,8 @@ pub struct LiveTelegram {
     /// Taken by the first `next_event`, once signed in.
     updates: Mutex<Option<mpsc::Receiver<UpdatesLike>>>,
     stream: tokio::sync::Mutex<Option<UpdateStream>>,
+    /// Senders' names by id, from the messages seen, to say who is typing in a group.
+    names: Mutex<HashMap<i64, String>>,
 }
 
 impl LiveTelegram {
@@ -58,6 +61,7 @@ impl LiveTelegram {
             password: Mutex::new(None),
             updates: Mutex::new(Some(updates)),
             stream: tokio::sync::Mutex::new(None),
+            names: Mutex::new(HashMap::new()),
         })
     }
 
@@ -94,6 +98,16 @@ impl LiveTelegram {
             .ok()
             .flatten()
             .ok_or(TelegramError::UnknownChat)
+    }
+
+    fn remember(&self, raw: &RawMessage) -> Message {
+        if let Some(sender) = raw.sender() {
+            let name = peer_name(sender);
+            if !name.is_empty() {
+                lock(&self.names).insert(sender.id().bot_api_dialog_id_unchecked(), name);
+            }
+        }
+        message(raw)
     }
 }
 
@@ -213,6 +227,47 @@ fn read_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
     })
 }
 
+/// Someone typing in a chat, or stopping: the chat, who (in a group) and whether they still are.
+/// Forum topics and other actions (recording a voice message…) are left out.
+fn typing_event(update: &tl::enums::Update) -> Option<(i64, Option<i64>, bool)> {
+    use tl::enums::SendMessageAction as Action;
+    let (chat, from, action) = match update {
+        tl::enums::Update::UserTyping(typing) if typing.top_msg_id.is_none() => {
+            (PeerId::user(typing.user_id)?, None, &typing.action)
+        }
+        tl::enums::Update::ChatUserTyping(typing) => (
+            PeerId::chat(typing.chat_id)?,
+            Some(PeerId::from(&typing.from_id)),
+            &typing.action,
+        ),
+        tl::enums::Update::ChannelUserTyping(typing) if typing.top_msg_id.is_none() => (
+            PeerId::channel(typing.channel_id)?,
+            Some(PeerId::from(&typing.from_id)),
+            &typing.action,
+        ),
+        _ => return None,
+    };
+    let typing = match action {
+        Action::SendMessageTypingAction => true,
+        Action::SendMessageCancelAction => false,
+        _ => return None,
+    };
+    Some((
+        chat.bot_api_dialog_id_unchecked(),
+        from.map(PeerId::bot_api_dialog_id_unchecked),
+        typing,
+    ))
+}
+
+fn photo_id(peer: &Peer) -> Option<i64> {
+    match peer {
+        Peer::User(user) => user.photo().map(|photo| photo.photo_id),
+        Peer::Group(group) => group.photo().map(|photo| photo.photo_id),
+        Peer::Channel(channel) => channel.photo().map(|photo| photo.photo_id),
+        Peer::Community(community) => community.photo().map(|photo| photo.photo_id),
+    }
+}
+
 fn chat(dialog: &Dialog, now: i64) -> Chat {
     let (unread, muted) = match &dialog.raw {
         tl::enums::Dialog::Dialog(raw) => {
@@ -230,6 +285,7 @@ fn chat(dialog: &Dialog, now: i64) -> Chat {
         last: dialog.last_message.as_ref().map(message),
         unread,
         muted,
+        photo: photo_id(dialog.peer()).map(|id| id.to_string()),
     }
 }
 
@@ -303,7 +359,7 @@ impl TelegramApi for LiveTelegram {
             let mut iter = self.client.iter_messages(peer).limit(MESSAGE_LIMIT);
             let mut messages = Vec::new();
             while let Some(raw) = iter.next().await.map_err(invocation)? {
-                messages.push(message(&raw));
+                messages.push(self.remember(&raw));
             }
             messages.reverse();
             Ok(messages)
@@ -333,6 +389,27 @@ impl TelegramApi for LiveTelegram {
         })
     }
 
+    fn photo(&self, chat: i64, photo: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let location = ChatPhoto {
+                raw: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(
+                    tl::types::InputPeerPhotoFileLocation {
+                        big: false,
+                        peer: peer.into(),
+                        photo_id: photo,
+                    },
+                ),
+            };
+            let mut download = self.client.iter_download(&location);
+            let mut bytes = Vec::new();
+            while let Some(chunk) = download.next().await.map_err(invocation)? {
+                bytes.extend(chunk);
+            }
+            Ok(bytes)
+        })
+    }
+
     fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>> {
         Box::pin(async move {
             let mut stream = self.stream.lock().await;
@@ -354,12 +431,16 @@ impl TelegramApi for LiveTelegram {
                     Update::NewMessage(raw) => {
                         return Ok(TelegramEvent::Message(Incoming {
                             chat_name: raw.peer().map(peer_name).unwrap_or_default(),
-                            message: message(&raw),
+                            message: self.remember(&raw),
                         }))
                     }
                     Update::Raw(raw) => {
                         if let Some(read) = read_event(&raw.raw) {
                             return Ok(read);
+                        }
+                        if let Some((chat, from, typing)) = typing_event(&raw.raw) {
+                            let who = from.and_then(|from| lock(&self.names).get(&from).cloned());
+                            return Ok(TelegramEvent::Typing { chat, who, typing });
                         }
                     }
                     _ => {}
@@ -448,5 +529,29 @@ mod tests {
                 unread: 0
             })
         );
+    }
+
+    #[test]
+    fn typing_names_the_chat_and_the_sender_in_a_group() {
+        let user = tl::enums::Update::UserTyping(tl::types::UpdateUserTyping {
+            user_id: 42,
+            top_msg_id: None,
+            action: tl::enums::SendMessageAction::SendMessageTypingAction,
+        });
+        assert_eq!(typing_event(&user), Some((42, None, true)));
+
+        let group = tl::enums::Update::ChatUserTyping(tl::types::UpdateChatUserTyping {
+            chat_id: 7,
+            from_id: tl::enums::Peer::User(tl::types::PeerUser { user_id: 42 }),
+            action: tl::enums::SendMessageAction::SendMessageCancelAction,
+        });
+        assert_eq!(typing_event(&group), Some((-7, Some(42), false)));
+
+        let recording = tl::enums::Update::UserTyping(tl::types::UpdateUserTyping {
+            user_id: 42,
+            top_msg_id: None,
+            action: tl::enums::SendMessageAction::SendMessageRecordAudioAction,
+        });
+        assert_eq!(typing_event(&recording), None);
     }
 }

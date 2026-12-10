@@ -1631,7 +1631,14 @@ const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
   }),
 ];
 const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
-  { id: MAYA_CHAT, name: "Maya Chen", last: MAYA_MESSAGES.at(-1) ?? null, unread: 2, muted: false },
+  {
+    id: MAYA_CHAT,
+    name: "Maya Chen",
+    last: MAYA_MESSAGES.at(-1) ?? null,
+    unread: 2,
+    muted: false,
+    photo: null,
+  },
   {
     id: TEAM_CHAT,
     name: "Lumen team",
@@ -1641,6 +1648,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     }),
     unread: 1,
     muted: false,
+    photo: null,
   },
   {
     id: 5_550_202,
@@ -1648,6 +1656,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     last: telegramMessage(5_550_202, 88, 95, { text: "Thanks, merged!", outgoing: true }),
     unread: 0,
     muted: false,
+    photo: null,
   },
   {
     id: -1_009_876_543,
@@ -1655,6 +1664,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     last: telegramMessage(-1_009_876_543, 512, 140, { media: "sticker", sender: "Lea" }),
     unread: 5,
     muted: true,
+    photo: null,
   },
   {
     id: 5_550_303,
@@ -1662,6 +1672,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     last: telegramMessage(5_550_303, 12, 60 * 26, { text: "Dinner on Sunday?" }),
     unread: 0,
     muted: false,
+    photo: null,
   },
 ];
 

@@ -100,7 +100,7 @@ Google Calendar, iCloud or any CalDAV server (Fastmail, Nextcloud, Infomaniak…
 
 ### Telegram
 
-Your personal Telegram account, signed in with your phone number and the code Telegram sends you (and your password with two-step verification). Read your chats, answer them, and get a notification for each new message, except in chats you muted in Telegram; the rail badge counts what's unread. Photos, stickers and files show as a word: Orbit never downloads them. The sign-in stays in the system keychain. Messages are not stored, searched, synced or sent to the agent; only a notification's text stays in Orbit's local database.
+Your personal Telegram account, signed in with your phone number and the code Telegram sends you (and your password with two-step verification). Read your chats, answer them, and get a notification for each new message, except in chats you muted in Telegram; the rail badge counts what's unread. You see when someone is typing, and each chat's profile photo (the small one, kept in Orbit's cache folder). Photos, stickers and files in messages show as a word: Orbit never downloads them. The sign-in stays in the system keychain. Messages are not stored, searched, synced or sent to the agent; only a notification's text stays in Orbit's local database.
 
 <p align="center">
   <picture>

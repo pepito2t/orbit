@@ -14,17 +14,18 @@ import {
 } from "solid-js";
 import { commands, type TelegramChat, type TelegramMessage } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { Avatar } from "../ui/Avatar";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { focusPaneIfIdle, setSidebarOpen, showError, sidebarOpen } from "./state";
+import { TelegramAvatar } from "./TelegramAvatar";
 import {
   at,
   mediaLabel,
   telegramChat,
   telegramMessagesVersion,
+  typingLabel,
   useTelegramChats,
 } from "./telegram";
 
@@ -165,7 +166,7 @@ function ChatPane(props: { chat: TelegramChat }): JSX.Element {
     <section aria-label={props.chat.name} class="flex h-full min-w-0 flex-col">
       <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
         <ShowSidebarButton />
-        <Avatar name={props.chat.name} size={26} />
+        <TelegramAvatar chat={props.chat} size={26} />
         <h2 class="truncate font-medium">{props.chat.name}</h2>
       </header>
       <div ref={scroller} class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-4">
@@ -178,6 +179,9 @@ function ChatPane(props: { chat: TelegramChat }): JSX.Element {
           {(message) => <Bubble message={message} group={group()} />}
         </For>
       </div>
+      <p aria-live="polite" class="h-5 shrink-0 truncate px-4 text-xs text-muted italic">
+        {typingLabel(props.chat) ?? ""}
+      </p>
       <Composer chat={id()} />
     </section>
   );

@@ -2,10 +2,14 @@
 //! live messages, and a notification for each new one. The session (the account's credential)
 //! lives in the keychain; messages are only held in memory.
 
+use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
@@ -24,6 +28,8 @@ use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 const SESSION_KEY: &str = "telegram:session";
 /// Something changed: the chat list, or a chat's messages. Carries the chat id, if one.
 pub const TELEGRAM_EVENT: &str = "orbit://telegram";
+/// Someone started or stopped typing; the window lets it lapse after a few seconds.
+pub const TELEGRAM_TYPING_EVENT: &str = "orbit://telegram/typing";
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(120);
 
@@ -199,6 +205,19 @@ fn changed(app: &AppHandle, chat: Option<i64>) {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct Typing {
+    chat: i64,
+    who: Option<String>,
+    typing: bool,
+}
+
+fn typing(app: &AppHandle, typing: Typing) {
+    if let Err(error) = app.emit(TELEGRAM_TYPING_EVENT, typing) {
+        tracing::warn!(%error, "cannot tell the window about Telegram");
+    }
+}
+
 /// Lost the session elsewhere (signed out from another device): back to signed out here too.
 fn revoked(app: &AppHandle) {
     tracing::warn!("Telegram session revoked");
@@ -236,6 +255,21 @@ fn listen(app: &AppHandle, generation: u64) {
                         inbox.set_unread(chat, unread);
                     }
                     changed(&app, None);
+                }
+                Ok(TelegramEvent::Typing {
+                    chat,
+                    who,
+                    typing: active,
+                }) => {
+                    retry = RETRY_MIN;
+                    typing(
+                        &app,
+                        Typing {
+                            chat,
+                            who,
+                            typing: active,
+                        },
+                    );
                 }
                 Ok(TelegramEvent::Message(incoming)) => {
                     retry = RETRY_MIN;
@@ -454,6 +488,62 @@ pub async fn telegram_mark_read(
     client.mark_read(chat).await.map_err(failed)
 }
 
+/// A chat's small profile photo, from the disk cache or else from Telegram, kept for next time.
+async fn cached_photo<F>(
+    dir: &Path,
+    chat: i64,
+    photo: i64,
+    fetch: F,
+) -> Result<Vec<u8>, TelegramError>
+where
+    F: Future<Output = Result<Vec<u8>, TelegramError>>,
+{
+    // shortcut: a replaced photo's old file stays on disk, a few KB each; prune it if that grows.
+    let file = dir.join(format!("{chat}_{photo}.jpg"));
+    if let Ok(bytes) = tokio::fs::read(&file).await {
+        return Ok(bytes);
+    }
+    let bytes = fetch.await?;
+    let kept = match tokio::fs::create_dir_all(dir).await {
+        Ok(()) => tokio::fs::write(&file, &bytes).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = kept {
+        tracing::warn!(%error, "cannot cache a Telegram photo");
+    }
+    Ok(bytes)
+}
+
+fn photo_dir(app: &AppHandle) -> Result<PathBuf, CommandError> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join("telegram-photos"))
+        .map_err(|error| {
+            tracing::error!(%error, "no app cache directory");
+            CommandError::invalid("No cache folder for Telegram photos.")
+        })
+}
+
+/// A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`].
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_photo(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    photo: String,
+) -> Result<String, CommandError> {
+    let chat = chat_id(chat);
+    let photo: i64 = photo
+        .parse()
+        .map_err(|_| CommandError::invalid("Unknown photo."))?;
+    let client = state.signed_in_client().map_err(failed)?;
+    let bytes = cached_photo(&photo_dir(&app)?, chat, photo, client.photo(chat, photo))
+        .await
+        .map_err(failed)?;
+    Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)))
+}
+
 #[cfg(test)]
 mod tests {
     use orbit_telegram::BoxFuture;
@@ -511,6 +601,9 @@ mod tests {
         }
         fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
+        }
+        fn photo(&self, _: i64, _: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>> {
+            Box::pin(async { Err(TelegramError::UnknownChat) })
         }
         fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>> {
             Box::pin(std::future::pending())
@@ -602,6 +695,23 @@ mod tests {
         assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
         assert!(!*lock(&state.signed_in));
         assert!(state.client().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_photo_is_downloaded_once_then_read_from_the_cache() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-telegram-photos-{}", uuid::Uuid::now_v7()));
+
+        let fetched = cached_photo(&dir, -42, 7, async { Ok(vec![1, 2, 3]) }).await;
+        assert_eq!(fetched.unwrap(), vec![1, 2, 3]);
+
+        let cached = cached_photo(&dir, -42, 7, async { Err(TelegramError::Unreachable) }).await;
+        assert_eq!(cached.unwrap(), vec![1, 2, 3]);
+
+        let other = cached_photo(&dir, -42, 8, async { Err(TelegramError::Unreachable) }).await;
+        assert!(matches!(other, Err(TelegramError::Unreachable)));
+
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
