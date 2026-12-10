@@ -268,6 +268,9 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Reduce animations": "Réduire les animations",
   "Menu bar": "Barre des menus",
   "Menu bar icon": "Icône de la barre des menus",
+  "App icon": "Icône de l'app",
+  "In the Dock and the app switcher while Orbit runs; the window icon on Windows and Linux.":
+    "Dans le Dock et le sélecteur d'apps tant qu'Orbit tourne ; l'icône de fenêtre sous Windows et Linux.",
   "On Windows, the icon sits in the notification area.":
     "Sous Windows, l'icône se trouve dans la zone de notification.",
   Mark: "Logo",

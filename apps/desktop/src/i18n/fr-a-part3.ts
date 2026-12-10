@@ -432,4 +432,5 @@ export const PART3: Readonly<Record<string, string>> = {
   "Export as Markdown": "Exporter en Markdown",
   "Toggle light / dark theme": "Basculer thème clair / sombre",
   "Create demo data": "Créer des données de démo",
+  "Inspired by Fourchette: open its repo": "Inspiré de Fourchette : ouvrir son repo",
 };

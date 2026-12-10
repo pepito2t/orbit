@@ -2,6 +2,7 @@ mod about;
 mod account;
 mod agent;
 mod agent_files;
+mod app_icon;
 mod calendar;
 mod changes;
 mod code;
@@ -110,6 +111,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notifications::notification_settings,
             notifications::set_notification_settings,
             notifications::set_locale,
+            app_icon::app_icon,
+            app_icon::set_app_icon,
             tray::tray_icon,
             tray::set_tray_icon,
             windows::set_glass,
@@ -382,15 +385,25 @@ pub fn run() -> anyhow::Result<()> {
         .setup(move |app| {
             builder.mount_events(app);
             let store = open_store(app);
-            let (icon, glass) = match &store {
+            let (icon, glass, app_icon) = match &store {
                 Ok(store) => tauri::async_runtime::block_on(async {
                     (
                         tray::stored_icon(store).await,
                         windows::stored_glass(store).await,
+                        app_icon::stored_icon(store).await,
                     )
                 }),
-                Err(_) => (tray::TrayIconChoice::default(), false),
+                Err(_) => (
+                    tray::TrayIconChoice::default(),
+                    false,
+                    app_icon::AppIconChoice::default(),
+                ),
             };
+            if app_icon != app_icon::AppIconChoice::default() {
+                if let Err(error) = app_icon::show(app.handle(), app_icon) {
+                    tracing::warn!(%error, "cannot show the app icon");
+                }
+            }
             if glass {
                 if let Some(window) = app.get_window("main") {
                     windows::apply_glass(&window, true);

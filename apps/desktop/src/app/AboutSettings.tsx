@@ -1,9 +1,10 @@
 import { createResource, For, type JSX, Match, Show, Switch } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
+import { appIcon } from "../theme/appearance";
 import { Avatar } from "../ui/Avatar";
 import { SkeletonRows, Spinner } from "../ui/Feedback";
-import { OrbitMark } from "../ui/OrbitMark";
+import { APP_ICON_IMAGES } from "./AppearanceSettings";
 import { ready } from "./blocks";
 import { openExternal } from "./ForgeView";
 import { checkForUpdates, installUpdate, type UpdateState, updateState } from "./updates";
@@ -25,9 +26,7 @@ export function AboutSettings(): JSX.Element {
   return (
     <section class="flex flex-col gap-5">
       <div class="flex items-center gap-3">
-        <span class="rounded-xl border border-accent/30 bg-accent/12 p-1.5">
-          <OrbitMark size={40} tone="accent" class="text-text" />
-        </span>
+        <img src={APP_ICON_IMAGES[appIcon()]} alt="" class="size-13" />
         <div class="flex flex-col">
           <span class="text-base font-medium">Orbit</span>
           <Show when={ready(info)}>
