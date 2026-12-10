@@ -58,6 +58,13 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         "Calendar" => "Calendrier",
         "Tasks" => "Tâches",
         "Reminder" => "Rappel",
+        "Leave the meeting?" => "Quitter la réunion ?",
+        "Closing this window ends the call for you." => {
+            "Fermer cette fenêtre vous fait quitter l'appel."
+        }
+        "Leave" => "Quitter",
+        "Stay" => "Rester",
+        "Float on top or back to a window" => "Flotter au premier plan ou revenir en fenêtre",
         _ => english,
     }
 }

@@ -54,7 +54,7 @@ import {
 import { errorMessage } from "./errors";
 import { openExternal } from "./ForgeView";
 import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
-import { joinMeeting } from "./meetings";
+import { joinMeeting, startInstantMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
 import { clock } from "./time-groups";
 
@@ -470,6 +470,17 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               <Plus size={14} />
             </button>
           </Show>
+          <Show when={enabled().some((entry) => entry.provider === "google")}>
+            <button
+              type="button"
+              aria-label={t("New meeting")}
+              title={t("New meeting: a Google Meet starting now")}
+              onClick={() => void startInstantMeeting()}
+              class={`${iconButton} size-6`}
+            >
+              <Video size={14} />
+            </button>
+          </Show>
           <button
             type="button"
             aria-label={t("Sync now")}
@@ -761,6 +772,25 @@ function EventRow(props: { event: EventView; rowKey: string; onClick: () => void
           <span class="truncate text-xs text-muted">{props.event.location}</span>
         </Show>
       </div>
+      <Show when={timing() !== "past" && props.event.meet}>
+        {(meet) => (
+          <button
+            type="button"
+            onClick={(click) => {
+              click.stopPropagation();
+              joinMeeting({
+                url: meet(),
+                eventId: props.event.id,
+                title: eventTitle(props.event),
+              }).catch((failure: unknown) => showError(failure, t("Couldn't open the link.")));
+            }}
+            class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-xs font-medium text-accent-contrast"
+          >
+            <Video size={13} />
+            {t("Join")}
+          </button>
+        )}
+      </Show>
     </div>
   );
 }

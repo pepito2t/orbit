@@ -764,6 +764,45 @@ pub async fn create_event(
     keep(&store, found.id, created).await
 }
 
+/// How long an instant meeting holds the user's calendar.
+const INSTANT_MEETING: time::Duration = time::Duration::minutes(30);
+
+/// A Google Meet starting now: a short event on the user's primary Google calendar carrying a
+/// new Meet link (ADR 0045). Returns the link.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_instant_meeting(
+    app: AppHandle,
+    store: State<'_, Store>,
+    title: String,
+) -> Result<String, CommandError> {
+    let caldav = caldav_accounts(&store).await?;
+    let primary = store
+        .calendar()
+        .calendars(None)
+        .await?
+        .into_iter()
+        .find(|calendar| {
+            calendar.is_primary && calendar.writable && !caldav.contains(&calendar.account_id)
+        })
+        .ok_or_else(|| CommandError::invalid("Connect a Google calendar to start a meeting."))?;
+    let (found, token) = calendar_and_token(&app, &store, primary.id).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut meeting =
+        EventInput::simple(title.trim(), When::At(now), When::At(now + INSTANT_MEETING));
+    meeting.add_meet = true;
+    meeting.reminders = Some(Vec::new());
+    let created = client()?
+        .create(&token, &found.remote_id, &meeting, false)
+        .await
+        .map_err(offline)?;
+    let link = created.meet.clone();
+    keep(&store, found.id, created).await?;
+    link.ok_or_else(|| {
+        CommandError::invalid("Google is still creating the Meet link: open the event in a moment.")
+    })
+}
+
 /// The Google id a change goes to: the occurrence itself, or its series.
 fn target(stored: &StoredEvent, scope: EventScope) -> String {
     match (scope, &stored.event.extras.series_id) {

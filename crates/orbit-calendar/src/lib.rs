@@ -272,6 +272,9 @@ impl WireEvent {
                 })
             })
             .collect();
+        let meet = video
+            .or_else(|| self.hangout_link.clone())
+            .or_else(|| meet_link_in([self.location.as_deref(), self.description.as_deref()]));
         Ok(Some(Event {
             start: start.parse()?,
             end: end.parse()?,
@@ -285,7 +288,7 @@ impl WireEvent {
             series_id: self.recurring_event_id,
             recurrence: self.recurrence,
             attendees,
-            meet: video.or(self.hangout_link),
+            meet,
             reminders,
             busy: self.transparency.as_deref() != Some("transparent"),
             color_id: self.color_id,
@@ -592,6 +595,24 @@ fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, in
     }
 }
 
+/// The first Google Meet link written in these texts (a location, a description), as
+/// `https://meet.google.com/abc-defg-hij`: events from CalDAV or pasted invitations have no
+/// conference data, only the link in their text.
+pub fn meet_link_in<'a>(texts: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    const HOST: &str = "meet.google.com/";
+    texts.into_iter().flatten().find_map(|text| {
+        let text = text.to_ascii_lowercase();
+        text.match_indices(HOST).find_map(|(at, _)| {
+            let code: String = text[at + HOST.len()..]
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '-')
+                .collect();
+            let parts: Vec<usize> = code.split('-').map(str::len).collect();
+            (parts == [3, 4, 3]).then(|| format!("https://{HOST}{code}"))
+        })
+    })
+}
+
 /// The UTC offset a zone has at an instant, DST included; `None` for an unknown zone.
 pub fn offset_in(zone: &str, at: OffsetDateTime) -> Option<time::UtcOffset> {
     use chrono::{Offset as _, TimeZone as _};
@@ -893,6 +914,32 @@ mod tests {
 
     use super::*;
     use time::macros::datetime;
+
+    #[test]
+    fn meet_links_are_found_in_event_texts() {
+        let found = |texts: &[Option<&str>]| meet_link_in(texts.iter().copied());
+        assert_eq!(
+            found(&[
+                None,
+                Some("Join: <https://Meet.google.com/ABC-defg-hij?authuser=0>")
+            ]),
+            Some("https://meet.google.com/abc-defg-hij".into())
+        );
+        assert_eq!(
+            found(&[
+                Some("meet.google.com/xyz-abcd-efg"),
+                Some("https://meet.google.com/abc-defg-hij")
+            ]),
+            Some("https://meet.google.com/xyz-abcd-efg".into())
+        );
+        assert_eq!(found(&[Some("https://meet.google.com/new")]), None);
+        assert_eq!(
+            found(&[Some("https://meet.google.com/abc-defg-hijk")]),
+            None
+        );
+        assert_eq!(found(&[Some("https://zoom.us/j/123"), None]), None);
+        assert_eq!(found(&[]), None);
+    }
 
     #[test]
     fn offsets_follow_daylight_saving_time() {

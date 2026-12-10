@@ -238,6 +238,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::git_operation,
             git::git_remote,
             meetings::join_meeting,
+            meetings::toggle_meeting_float,
+            calendar::start_instant_meeting,
             meetings::pick_meeting_notes_folder,
             telegram::telegram_status,
             telegram::telegram_send_code,

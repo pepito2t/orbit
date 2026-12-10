@@ -1,14 +1,27 @@
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { settingAt } from "../settings/settings-file";
+import { settingAt, writeSetting } from "../settings/settings-file";
+import { copyText } from "../ui/clipboard";
+import { notifyDataChanged } from "./blocks";
 import { openMeetingNote } from "./meeting-notes";
-import { showError } from "./state";
+import { showError, showToast } from "./state";
 
 export const MEETING_NOTES_ON = "calendar.meetingNotes.enabled";
 export const MEETING_NOTES_FOLDER = "calendar.meetingNotes.folder";
+export const MEETINGS_OPEN_IN = "calendar.meetings.openIn";
 
 /** Joining a meeting opens its notes unless turned off. */
 export const meetingNotesOn = (): boolean => settingAt(MEETING_NOTES_ON) !== false;
+
+/** Google Meet opens in an Orbit window unless the browser is chosen (ADR 0045). */
+export const meetingsInOrbit = (): boolean => settingAt(MEETINGS_OPEN_IN) !== "browser";
+
+export const setMeetingsInOrbit = (inOrbit: boolean): void =>
+  writeSetting(MEETINGS_OPEN_IN, inOrbit ? "orbit" : "browser");
+
+/** WebKitGTK can't hold a call: on Linux, meetings always open in the browser. */
+export const IN_APP_MEETINGS =
+  typeof navigator !== "undefined" && !/Linux/.test(navigator.userAgent);
 
 /** A meeting to join, with what is known about its event (notes can hang off it). */
 export interface Meeting {
@@ -18,8 +31,9 @@ export interface Meeting {
 }
 
 /**
- * The one way Orbit joins a meeting: the link opens in the browser, then the event's notes open
- * beside it, unless turned off in Settings. Rejects when the link can't be opened.
+ * The one way Orbit joins a meeting: Meet opens in Orbit's meeting window (or the browser),
+ * then the event's notes open beside it, unless turned off in Settings. Rejects when the link
+ * can't be opened.
  */
 export async function joinMeeting(meeting: Meeting): Promise<void> {
   await commands.joinMeeting(meeting.url);
@@ -34,4 +48,34 @@ async function openNotesOnJoin(eventId: string): Promise<void> {
   } catch (failure) {
     showError(failure, t("Couldn't open the meeting notes."));
   }
+}
+
+/** A Google Meet starting now: its link is copied, and the toast offers to join. */
+export async function startInstantMeeting(): Promise<void> {
+  let url: string;
+  try {
+    url = await commands.startInstantMeeting(t("Instant meeting"));
+  } catch (failure) {
+    showError(failure, t("Couldn't start a meeting."));
+    return;
+  }
+  notifyDataChanged();
+  const copied = await copyText(url);
+  showToast(copied ? t("Meeting link copied") : t("Meeting ready: {url}", { url }), "success", {
+    actions: [
+      {
+        label: t("Join"),
+        run: () =>
+          void joinMeeting({ url }).catch((failure: unknown) =>
+            showError(failure, t("Couldn't open the link.")),
+          ),
+      },
+    ],
+  });
+}
+
+export function toggleMeetingFloat(): void {
+  commands
+    .toggleMeetingFloat()
+    .catch((failure: unknown) => showError(failure, t("Couldn't float the meeting window.")));
 }
