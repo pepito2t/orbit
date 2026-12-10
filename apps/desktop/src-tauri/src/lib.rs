@@ -214,6 +214,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             links::open_external,
             git::git_repos,
             git::add_git_repo,
+            git::add_remote_git_repo,
+            git::ssh_hosts,
             git::remove_git_repo,
             git::git_status,
             git::git_diff,

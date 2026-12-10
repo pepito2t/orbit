@@ -235,7 +235,7 @@ pub async fn run<R: Runtime>(
                 let view = code::view(&session, String::new(), &state);
                 sessions.push(summary(&view));
             }
-            json!({ "repos": repos.iter().map(|repo| &repo.path).collect::<Vec<_>>(), "agents": agents, "sessions": sessions })
+            json!({ "repos": repos.iter().filter(|repo| !repo.is_remote()).map(|repo| &repo.path).collect::<Vec<_>>(), "agents": agents, "sessions": sessions })
         }
         "start_code_session" => {
             let repo = text(input, "repo").ok_or("repo missing")?;

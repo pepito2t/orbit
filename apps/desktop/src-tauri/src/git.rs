@@ -16,16 +16,61 @@ const LOG_LIMIT: u32 = 400;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
 pub struct RepoEntry {
+    /// The repository's id across the app: a local folder, or `ssh://<host><absolute path>`.
     pub path: String,
     pub name: String,
 }
 
-pub(crate) async fn registered(store: &Store, path: &str) -> Result<PathBuf, CommandError> {
+impl RepoEntry {
+    pub(crate) fn is_remote(&self) -> bool {
+        matches!(Location::parse(&self.path), Location::Remote { .. })
+    }
+}
+
+const SSH_PREFIX: &str = "ssh://";
+
+/// Where a registered repository lives, read from its `RepoEntry::path`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Location {
+    Local(PathBuf),
+    Remote { host: String, path: String },
+}
+
+impl Location {
+    fn parse(id: &str) -> Location {
+        id.strip_prefix(SSH_PREFIX)
+            .and_then(|rest| rest.find('/').map(|slash| rest.split_at(slash)))
+            .map(|(host, path)| Location::Remote {
+                host: host.to_owned(),
+                path: path.to_owned(),
+            })
+            .unwrap_or_else(|| Location::Local(PathBuf::from(id)))
+    }
+
+    fn open(&self) -> Result<Repo, GitError> {
+        match self {
+            Location::Local(path) => Repo::open(path),
+            Location::Remote { host, path } => Repo::open_remote(host, path),
+        }
+    }
+
+    /// Coding agents and their worktrees need the files on this computer.
+    pub(crate) fn local(self) -> Result<PathBuf, CommandError> {
+        match self {
+            Location::Local(path) => Ok(path),
+            Location::Remote { .. } => Err(CommandError::invalid(
+                "This repository is on another machine: coding agents need a local copy.",
+            )),
+        }
+    }
+}
+
+pub(crate) async fn registered(store: &Store, path: &str) -> Result<Location, CommandError> {
     let repos: Vec<RepoEntry> = store.setting(REPOS_SETTING).await?;
     repos
         .into_iter()
         .find(|repo| repo.path == path)
-        .map(|repo| PathBuf::from(repo.path))
+        .map(|repo| Location::parse(&repo.path))
         .ok_or_else(|| CommandError::invalid("This repository isn't in Orbit."))
 }
 
@@ -50,18 +95,37 @@ pub(crate) fn git_error(error: GitError) -> CommandError {
         GitError::Missing => CommandError::invalid("Git isn't installed on this computer."),
         GitError::TimedOut => CommandError::invalid("The Git server isn't responding."),
         GitError::Parse(detail) => CommandError::internal(detail),
+        GitError::SshAuth => CommandError::invalid(
+            "SSH needs a key or an agent for this host: Orbit can't type a password.",
+        ),
+        GitError::Ssh(detail) => match detail.lines().rev().find(|line| !line.trim().is_empty()) {
+            Some(line) => CommandError::invalid(format!(
+                "Couldn't reach the host over SSH. ({})",
+                line.trim().replace(['(', ')'], "")
+            )),
+            None => CommandError::invalid("Couldn't reach the host over SSH."),
+        },
     }
 }
 
 /// Runs git work off the async runtime.
 pub(crate) async fn with_repo<T: Send + 'static>(
-    path: PathBuf,
+    location: Location,
     work: impl FnOnce(&Repo) -> Result<T, GitError> + Send + 'static,
 ) -> Result<T, CommandError> {
-    tauri::async_runtime::spawn_blocking(move || work(&Repo::open(&path)?))
+    tauri::async_runtime::spawn_blocking(move || work(&location.open()?))
         .await
         .map_err(CommandError::internal)?
         .map_err(git_error)
+}
+
+async fn remember(store: &Store, entry: RepoEntry) -> Result<RepoEntry, CommandError> {
+    let mut repos: Vec<RepoEntry> = store.setting(REPOS_SETTING).await?;
+    if !repos.iter().any(|repo| repo.path == entry.path) {
+        repos.push(entry.clone());
+        store.set_setting(REPOS_SETTING, &repos).await?;
+    }
+    Ok(entry)
 }
 
 #[tauri::command]
@@ -100,12 +164,85 @@ pub async fn add_git_repo(
             .unwrap_or_default(),
         path: root.to_string_lossy().into_owned(),
     };
-    let mut repos: Vec<RepoEntry> = store.setting(REPOS_SETTING).await?;
-    if !repos.iter().any(|repo| repo.path == entry.path) {
-        repos.push(entry.clone());
-        store.set_setting(REPOS_SETTING, &repos).await?;
+    remember(&store, entry).await.map(Some)
+}
+
+/// A repository on another machine, reached with the user's own `ssh` setup. `path` may be
+/// any folder inside it; `~/` starts from the remote home.
+#[tauri::command]
+#[specta::specta]
+pub async fn add_remote_git_repo(
+    store: State<'_, Store>,
+    host: String,
+    path: String,
+) -> Result<RepoEntry, CommandError> {
+    let host = host.trim().to_owned();
+    if !orbit_git::valid_host(&host) {
+        return Err(CommandError::invalid(
+            "Not an SSH host: use an alias from your SSH config, or user@host.",
+        ));
     }
-    Ok(Some(entry))
+    let probe_host = host.clone();
+    let root = tauri::async_runtime::spawn_blocking(move || {
+        Repo::open_remote(&probe_host, &path).map(|repo| repo.root().to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(CommandError::internal)?
+    .map_err(git_error)?;
+    if !root.starts_with('/') {
+        return Err(CommandError::invalid(
+            "Only Linux and macOS hosts are supported.",
+        ));
+    }
+    let folder = root.rsplit('/').next().unwrap_or_default();
+    let entry = RepoEntry {
+        name: format!("{folder} · {host}"),
+        path: format!("{SSH_PREFIX}{host}{root}"),
+    };
+    remember(&store, entry).await
+}
+
+/// Host aliases from `~/.ssh/config`, to suggest in the remote repository dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn ssh_hosts(app: AppHandle) -> Result<Vec<String>, CommandError> {
+    use tauri::Manager;
+    let Ok(home) = app.path().home_dir() else {
+        return Ok(Vec::new());
+    };
+    match tokio::fs::read_to_string(home.join(".ssh").join("config")).await {
+        Ok(config) => Ok(ssh_config_hosts(&config)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => {
+            tracing::warn!(%error, "couldn't read the SSH config");
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// The names of `Host` blocks, without patterns (`*`, `?`, `!`).
+// shortcut: `Include`d files are not followed; read them too if users miss their hosts.
+fn ssh_config_hosts(config: &str) -> Vec<String> {
+    let mut hosts: Vec<String> = Vec::new();
+    for line in config.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let Some((keyword, names)) = line.split_once(|c: char| c.is_whitespace() || c == '=')
+        else {
+            continue;
+        };
+        if !keyword.eq_ignore_ascii_case("host") {
+            continue;
+        }
+        for name in names
+            .trim_start_matches(|c: char| c.is_whitespace() || c == '=')
+            .split_whitespace()
+        {
+            if orbit_git::valid_host(name) && !hosts.iter().any(|known| known == name) {
+                hosts.push(name.to_owned());
+            }
+        }
+    }
+    hosts
 }
 
 /// Only forgets it: nothing on disk changes.
@@ -341,7 +478,7 @@ pub async fn git_stage_lines(
     stage_lines(registered(&store, &repo).await?, selection).await
 }
 
-async fn stage_lines(path: PathBuf, selection: LineSelection) -> Result<(), CommandError> {
+async fn stage_lines(path: Location, selection: LineSelection) -> Result<(), CommandError> {
     if !is_inside(&selection.file) {
         return Err(CommandError::invalid("Path outside the repository."));
     }
@@ -837,6 +974,45 @@ pub async fn git_remote(
 
 #[cfg(test)]
 mod tests {
+    use super::{Location, RepoEntry};
+
+    #[test]
+    fn a_repo_id_tells_where_the_repo_lives() {
+        assert_eq!(
+            Location::parse("/home/me/orbit"),
+            Location::Local("/home/me/orbit".into())
+        );
+        assert_eq!(
+            Location::parse("ssh://build@tanos/srv/orbit"),
+            Location::Remote {
+                host: "build@tanos".into(),
+                path: "/srv/orbit".into()
+            }
+        );
+        // Same path, two machines: two repositories.
+        assert_ne!(
+            Location::parse("ssh://a/srv/x"),
+            Location::parse("ssh://b/srv/x")
+        );
+    }
+
+    #[test]
+    fn repo_lists_saved_before_remote_repos_still_load() {
+        let saved = r#"[{"path":"/home/me/orbit","name":"orbit"}]"#;
+        let repos: Vec<RepoEntry> = serde_json::from_str(saved).unwrap();
+        assert_eq!(repos[0].path, "/home/me/orbit");
+        assert!(!repos[0].is_remote());
+    }
+
+    #[test]
+    fn ssh_config_hosts_skip_patterns_and_comments() {
+        let config = "Host tanos hepaistos\n  HostName 10.0.0.2\nhost=build@ci # the CI box\nHost *\nHost *.lan !bad gpu?\n# Host hidden\nMatch host x\nHost tanos\n";
+        assert_eq!(
+            super::ssh_config_hosts(config),
+            ["tanos", "hepaistos", "build@ci"]
+        );
+    }
+
     #[test]
     fn diff_paths_stay_inside_the_repository() {
         assert!(super::is_inside("src/main.rs"));
@@ -859,7 +1035,8 @@ mod tests {
             hunk_signature: String::new(),
             lines: vec![0],
         };
-        let refused = super::stage_lines(std::env::temp_dir(), selection).await;
+        let refused =
+            super::stage_lines(super::Location::Local(std::env::temp_dir()), selection).await;
         assert!(
             matches!(&refused, Err(crate::error::CommandError::Invalid { message }) if message.contains("outside the repository")),
             "{refused:?}"

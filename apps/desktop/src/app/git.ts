@@ -67,6 +67,10 @@ export const [commitDraft, setCommitDraft] = createSignal({
   signOff: false,
 });
 
+/** The SSH host of a repo on another machine (its id is `ssh://<host>/<path>`), else null. */
+export const remoteHost = (repo: string): string | null =>
+  /^ssh:\/\/([^/]+)\//.exec(repo)?.[1] ?? null;
+
 /** Opens the action menu, unless there is nothing to do. */
 export function showActions(title: string, actions: GitAction[]): void {
   if (actions.length > 0) setGitActions({ title, actions });
