@@ -141,7 +141,9 @@ export const commands = {
 	addMailAccount: (input: NewMailAccount, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("add_mail_account", { input }, options),
 	removeMailAccount: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_mail_account", { id }, options),
 	syncMailNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_mail_now", undefined, options),
-	mailThreads: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView[]>("mail_threads", { mailbox, account, folder }, options),
+	mailThreads: (mailbox: Mailbox, account: string | null, folder: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ThreadView_Serialize[]>("mail_threads", { mailbox, account, folder }, options),
+	/**  The photos of `emails`, in the same order; `null` where there is none (initials then). */
+	mailSenderPhotos: (emails: string[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("mail_sender_photos", { emails }, options),
 	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailUnread_Serialize[]>("mail_unread_counts", undefined, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
@@ -2388,7 +2390,9 @@ export type TelegramStatus = {
 	unread: number,
 };
 
-export type ThreadView = {
+export type ThreadView = ThreadView_Serialize | ThreadView_Deserialize;
+
+export type ThreadView_Deserialize = {
 	id: string,
 	account_id: string,
 	subject: string,
@@ -2396,6 +2400,23 @@ export type ThreadView = {
 	last_at: string,
 	account_email: string,
 	people: string[],
+	sender?: string | null,
+	snippet: string,
+	messages: number,
+	unread: number,
+	starred: boolean,
+	labels: string[],
+};
+
+export type ThreadView_Serialize = {
+	id: string,
+	account_id: string,
+	subject: string,
+	category: MailCategory,
+	last_at: string,
+	account_email: string,
+	people: string[],
+	sender: string | null,
 	snippet: string,
 	messages: number,
 	unread: number,

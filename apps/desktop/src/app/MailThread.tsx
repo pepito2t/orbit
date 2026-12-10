@@ -9,12 +9,14 @@ import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show }
 import { commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
+import { Avatar } from "../ui/Avatar";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { iconButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
 import { personName, replyTo, setComposing } from "./mail";
+import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -240,7 +242,12 @@ function MailMessage(props: { message: MailView }): JSX.Element {
       class="flex flex-col gap-3 rounded-lg border border-border p-4"
       classList={{ "bg-elev-1": props.message.outgoing }}
     >
-      <header class="flex items-baseline gap-2">
+      <header class="flex items-center gap-2">
+        <Avatar
+          name={personName(props.message.from)}
+          src={senderPhoto(props.message.from.address)}
+          size={24}
+        />
         <span class="font-medium" title={props.message.from.address}>
           {props.message.outgoing ? t("Me") : personName(props.message.from)}
         </span>

@@ -14,4 +14,7 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "What you wrote will be lost.": "Ce que vous avez écrit sera perdu.",
   "Keep editing": "Continuer l'écriture",
   "Discard message": "Abandonner le message",
+  "Show senders' photos (Gravatar)": "Afficher les photos des expéditeurs (Gravatar)",
+  "Turned on, Orbit asks Gravatar for a photo of each sender, sending a hash of their address.":
+    "Activé, Orbit demande à Gravatar une photo de chaque expéditeur, en envoyant une empreinte de son adresse.",
 };

@@ -146,6 +146,7 @@ async fn replies_join_their_thread_and_duplicates_are_skipped() {
     assert_eq!(threads[0].messages, 2);
     assert_eq!(threads[0].unread, 2);
     assert_eq!(threads[0].people, vec!["camille@x.com", "ana@x.com"]);
+    assert_eq!(threads[0].sender.as_deref(), Some("camille@x.com"));
     assert_eq!(threads[0].snippet, "message b@x");
     assert_eq!(
         store

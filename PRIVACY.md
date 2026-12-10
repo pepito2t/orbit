@@ -32,6 +32,7 @@ When you use it:
 - **GitHub and GitLab**: Orbit reads your pull requests and issues with the account you link.
 - **Telegram**: when you sign in, Orbit talks to Telegram's servers directly from your computer, as your account: it reads your chats and their recent messages, sends what you write, and marks chats read. Messages stay in memory and are never indexed, synced or sent to the AI agent; a notification's text is kept in Orbit's local database. The sign-in is kept in your operating system's keychain; signing out deletes it.
 - **Mail setup**: for an address whose provider Orbit doesn't know, Orbit asks Thunderbird's provider database (`autoconfig.thunderbird.net`) for its servers. Only the domain name is sent.
+- **Senders' photos in Mail**: for each sender shown in Mail, Orbit asks Gravatar (`gravatar.com`) for a photo, sending a SHA-256 hash of the sender's address, never the address itself or the mail. Answers are kept in Orbit's cache folder for a week. Turn it off in Settings › Apps › Mail ("Show senders' photos (Gravatar)") and nothing is asked.
 - **About**: Settings › About lists the project's contributors from GitHub.
 
 ## Removing your data

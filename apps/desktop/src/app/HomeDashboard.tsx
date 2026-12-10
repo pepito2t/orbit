@@ -69,6 +69,7 @@ import { focusPane, type ModuleId, navigate } from "./layout";
 import { setMailPlace, unreadIn } from "./mail";
 import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
+import { senderPhoto } from "./sender-photos";
 import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } from "./state";
 import { formatDue, PriorityIcon, StatusIcon } from "./tasks";
 import { clock, relativeTime } from "./time-groups";
@@ -457,15 +458,25 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
             <For each={glance().threads}>
               {(thread) => (
                 <button type="button" class={row} onClick={(event) => open(thread.id, event)}>
-                  <Show
-                    when={glance().accounts?.find((account) => account.id === thread.account_id)}
-                  >
-                    {(account) => (
-                      <span title={account().email} class="shrink-0">
-                        <Avatar name={account().name} src={account().avatar} size={14} />
-                      </span>
-                    )}
-                  </Show>
+                  <span class="relative shrink-0">
+                    <Avatar
+                      name={thread.people[0] ?? t("Me")}
+                      src={senderPhoto(thread.sender)}
+                      size={18}
+                    />
+                    <Show
+                      when={glance().accounts?.find((account) => account.id === thread.account_id)}
+                    >
+                      {(account) => (
+                        <span
+                          title={account().email}
+                          class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-[var(--bg)]"
+                        >
+                          <Avatar name={account().name} src={account().avatar} size={10} />
+                        </span>
+                      )}
+                    </Show>
+                  </span>
                   <span class="w-28 shrink-0 truncate font-medium">
                     {thread.people[0] ?? t("Me")}
                   </span>

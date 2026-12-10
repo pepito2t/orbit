@@ -23,6 +23,7 @@ mod google;
 mod indexer;
 mod links;
 mod mail;
+mod mail_photos;
 mod meeting_notes;
 mod meetings;
 mod notes;
@@ -133,6 +134,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::remove_mail_account,
             mail::sync_mail_now,
             mail::mail_threads,
+            mail_photos::mail_sender_photos,
             mail::mail_unread_counts,
             mail::mail_thread,
             mail::open_mail_thread,
@@ -386,6 +388,7 @@ pub fn run() -> anyhow::Result<()> {
         )))
         .manage(drop::DroppedPaths::default())
         .manage(telegram::TelegramState::default())
+        .manage(mail_photos::MailPhotos::default())
         // With `unstable`, every webview is a window child: drops come as webview events.
         .on_webview_event(|webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
