@@ -337,7 +337,10 @@ describe("Forges module", () => {
     renderModule();
     expect(await screen.findByText(/or add a Git repo/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Link GitHub or GitLab in Apps" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(2);
+    const buttons = screen.getAllByRole("button", { name: "Add a repo" });
+    expect(buttons.length).toBe(2);
+    fireEvent.click(buttons[1] as HTMLElement);
+    expect(await screen.findByText("Remote over SSH…")).toBeTruthy();
   });
 
   it("credits Fourchette under the sidebar, linking to its repo", async () => {

@@ -350,7 +350,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               paneIndex={props.paneIndex}
               focused={props.focused}
               filter={place()}
-              onAddRepo={noRepo() ? () => void addRepo() : undefined}
+              onAddRepo={noRepo() ? chooseRepoKind : undefined}
             />
           </div>
         )}
