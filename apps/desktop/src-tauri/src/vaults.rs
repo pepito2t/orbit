@@ -341,6 +341,40 @@ pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandE
     Ok(vaults)
 }
 
+/// A folder's Markdown files, for the Notes sidebar's tree.
+#[derive(Debug, serde::Serialize, specta::Type)]
+pub struct VaultTree {
+    pub vault: Vault,
+    pub files: Vec<TreeFile>,
+}
+
+#[derive(Debug, serde::Serialize, specta::Type)]
+pub struct TreeFile {
+    pub id: Uuid,
+    /// Inside the folder, with `/` separators.
+    pub path: String,
+}
+
+/// The notes folder first, then the vaults by name, each with the files of its live docs.
+#[tauri::command]
+#[specta::specta]
+pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, CommandError> {
+    let mut vaults = store.vaults().list().await?;
+    vaults.sort_by(|a, b| b.notes.cmp(&a.notes).then_with(|| a.name.cmp(&b.name)));
+    let mut trees = Vec::with_capacity(vaults.len());
+    for vault in vaults {
+        let files = store
+            .vaults()
+            .live_files(vault.id)
+            .await?
+            .into_iter()
+            .map(|(id, path)| TreeFile { id, path })
+            .collect();
+        trees.push(VaultTree { vault, files });
+    }
+    Ok(trees)
+}
+
 /// Other devices recognise a vault by its name: two with one name would mix their notes.
 fn name_taken(vaults: &[Vault], name: &str) -> bool {
     vaults

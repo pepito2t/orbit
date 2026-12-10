@@ -104,6 +104,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             doc_files::doc_file_data,
             doc_files::reveal_doc_file,
             vaults::list_vaults,
+            vaults::vault_trees,
             vaults::add_vault,
             vaults::remove_vault,
             notes::notes_folder,

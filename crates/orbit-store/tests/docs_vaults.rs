@@ -161,6 +161,40 @@ async fn vaults_track_files_and_removing_one_deletes_its_docs() {
 }
 
 #[tokio::test]
+async fn live_files_are_sorted_by_path_and_leave_archived_docs_out() {
+    let store = Store::in_memory().await.unwrap();
+    let vault = Vault {
+        id: Uuid::now_v7(),
+        path: "/notes".into(),
+        name: "notes".into(),
+        notes: false,
+    };
+    store.vaults().insert(&vault).await.unwrap();
+    let mut ids = Vec::new();
+    for path in ["Projets/Plan.md", "Inbox.md", "Archives/Old.md"] {
+        let doc = block(&store, BlockKind::Doc, path).await;
+        let file = VaultFile {
+            block_id: doc.id,
+            vault_id: vault.id,
+            rel_path: path.into(),
+            modified_ms: 1,
+        };
+        store.vaults().upsert_file(&file).await.unwrap();
+        ids.push(doc.id);
+    }
+    orbit_store::workspace::set_archived(&store, ids[2], true)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.vaults().live_files(vault.id).await.unwrap(),
+        vec![
+            (ids[1], "Inbox.md".to_owned()),
+            (ids[0], "Projets/Plan.md".to_owned())
+        ]
+    );
+}
+
+#[tokio::test]
 async fn writes_queue_blocks_for_indexing_and_skip_archived_ones() {
     use orbit_store::workspace::take_index_batch;
     let store = Store::in_memory().await.unwrap();

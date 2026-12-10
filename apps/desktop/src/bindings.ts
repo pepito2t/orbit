@@ -95,6 +95,8 @@ export const commands = {
 	/**  Shows a file of the doc in the Finder (revealed rather than opened: nothing runs). */
 	revealDocFile: (id: string, link: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reveal_doc_file", { id, link }, options),
 	listVaults: (options?: InvokeOptions) => __TAURI_INVOKE<Vault[]>("list_vaults", undefined, options),
+	/**  The notes folder first, then the vaults by name, each with the files of its live docs. */
+	vaultTrees: (options?: InvokeOptions) => __TAURI_INVOKE<VaultTree[]>("vault_trees", undefined, options),
 	/**
 	 *  Asks for a folder, mounts it as a vault and imports its notes.
 	 *  `path`: a folder the user dropped on the window; without it, a folder picker opens.
@@ -2301,6 +2303,12 @@ export type ThreadView = {
 	labels: string[],
 };
 
+export type TreeFile = {
+	id: string,
+	/**  Inside the folder, with `/` separators. */
+	path: string,
+};
+
 /**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder. */
 export type Vault = {
 	id: string,
@@ -2323,6 +2331,12 @@ export type VaultDocInfo = {
 	 *  as live mentions.
 	 */
 	wikilinks: WikiTarget[],
+};
+
+/**  A folder's Markdown files, for the Notes sidebar's tree. */
+export type VaultTree = {
+	vault: Vault,
+	files: TreeFile[],
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";

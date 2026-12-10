@@ -139,4 +139,38 @@ describe("Sidebar", () => {
     setSidebarOpen(true);
     expect(localStorage.getItem("orbit.sidebar")).toBe("shown");
   });
+
+  it("shows the notes folder and vaults as folders, and folds sections and folders", async () => {
+    mockIPC((command) => {
+      if (command === "vault_trees")
+        return [
+          {
+            vault: { id: "v1", path: "/Users/me/Obsidian", name: "Obsidian", notes: false },
+            files: [
+              { id: "d1", path: "Inbox.md" },
+              { id: "d2", path: "Projets/Plan.md" },
+            ],
+          },
+        ];
+      if (command === "list_task_summaries" || command === "list_blocks") return [];
+      return null;
+    });
+    updateLayout(() => initialLayout());
+    render(() => <Sidebar module="docs" />);
+    const vault = await screen.findByRole("button", { name: "Obsidian" });
+    expect(vault.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "Inbox" })).toBeTruthy();
+    const folder = screen.getByRole("button", { name: "Projets" });
+    expect(screen.queryByRole("button", { name: "Plan" })).toBeNull();
+    fireEvent.click(folder);
+    expect(screen.getByRole("button", { name: "Plan" })).toBeTruthy();
+    fireEvent.click(vault);
+    expect(screen.queryByRole("button", { name: "Inbox" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fold Tasks" }));
+    expect(screen.getByRole("button", { name: "Unfold Tasks" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Unfold Tasks" }));
+    fireEvent.click(vault);
+    fireEvent.click(folder);
+  });
 });
