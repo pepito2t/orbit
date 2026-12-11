@@ -4,8 +4,10 @@ import { TableKit } from "@tiptap/extension-table";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
+import { Details, DetailsSummary } from "../editor/details";
 import { OrbitImage } from "../editor/image";
 import { openExternal } from "./ForgeView";
+import { parseForgeBody } from "./forge-html";
 
 const WEB_LINK = /^https?:\/\//i;
 const SAFE_IMAGE = /^https:\/\//i;
@@ -34,8 +36,8 @@ export function safeContent(node: JSONContent): JSONContent | null {
 }
 
 /**
- * A forge's Markdown, read-only. The editor's schema is the sanitizer: HTML it has no node for
- * (scripts, iframes…) shows as text, and attributes it does not know (event handlers) are dropped.
+ * A forge's Markdown and HTML, read-only. The editor's schema is the sanitizer: attributes it does
+ * not know (event handlers) are dropped, and `parseForgeBody` removes the tags it has no node for.
  */
 export function ForgeMarkdown(props: { text: string; label: string }): JSX.Element {
   let host: HTMLDivElement | undefined;
@@ -50,12 +52,16 @@ export function ForgeMarkdown(props: { text: string; label: string }): JSX.Eleme
         TableKit.configure({ table: { resizable: false } }),
         Markdown,
         OrbitImage,
+        Details,
+        DetailsSummary,
       ],
       editorProps: { attributes: { class: "orbit-editor", "aria-label": props.label } },
     });
     createEffect(() => {
-      const parsed = editor.markdown?.parse(props.text);
-      editor.commands.setContent((parsed && safeContent(parsed)) ?? "", { emitUpdate: false });
+      const parse = (markdown: string) => editor.markdown?.parse(markdown);
+      editor.commands.setContent(safeContent(parseForgeBody(props.text, parse)) ?? "", {
+        emitUpdate: false,
+      });
     });
     onCleanup(() => editor.destroy());
   });
