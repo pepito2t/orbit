@@ -4,6 +4,7 @@
 //! for them); the chat list and the messages are saved beside it. Once connected, older messages
 //! are asked from the phone for the most recent chats, and for any chat scrolled to its top.
 
+use std::collections::HashSet;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -65,6 +66,8 @@ pub struct WhatsAppState {
     saving: AtomicBool,
     /// One write of the chat list file at a time.
     writing: tokio::sync::Mutex<()>,
+    /// Chats whose recent messages were read from the disk; the others hold their last one.
+    filled: Mutex<HashSet<String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -126,6 +129,7 @@ impl WhatsAppState {
         *lock(&self.link) = link;
         *lock(&self.inbox) = inbox;
         *lock(&self.history) = history;
+        lock(&self.filled).clear();
         self.backfill_due.store(resumed, Ordering::SeqCst);
         self.generation.fetch_add(1, Ordering::SeqCst) + 1
     }
@@ -141,6 +145,22 @@ impl WhatsAppState {
 
     fn history(&self) -> Option<Arc<History>> {
         lock(&self.history).clone()
+    }
+
+    /// Reads the chat's recent messages from the disk the first time it is shown.
+    async fn fill(&self, chat: &str) {
+        let Some(history) = self.history() else {
+            return;
+        };
+        if !lock(&self.filled).insert(chat.to_owned()) {
+            return;
+        }
+        match recent_messages(history.store(), chat).await {
+            Some(messages) => lock(&self.inbox).restore_messages(chat, messages),
+            None => {
+                lock(&self.filled).remove(chat);
+            }
+        }
     }
 
     fn status(&self) -> WhatsAppStatus {
@@ -257,6 +277,34 @@ async fn open_history(folder: &Path, client: &Arc<dyn WhatsAppApi>) -> Option<Ar
         Err(error) => {
             tracing::error!(%error, "cannot open the WhatsApp messages file");
             None
+        }
+    }
+}
+
+async fn recent_messages(store: &MessageStore, chat: &str) -> Option<Vec<Message>> {
+    let limit = u32::try_from(MESSAGE_LIMIT).unwrap_or(u32::MAX);
+    store
+        .latest(chat, limit)
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "WhatsApp messages not read"))
+        .ok()
+}
+
+/// At launch: each chat's last message for the list, and the recent messages of the chats
+/// listed first; the others are read when opened.
+async fn restore_messages(inbox: &mut Inbox, store: &MessageStore) {
+    match store.last_of_each().await {
+        Ok(messages) => {
+            for message in messages {
+                let chat = message.chat.clone();
+                inbox.restore_messages(&chat, vec![message]);
+            }
+        }
+        Err(error) => tracing::warn!(%error, "WhatsApp last messages not read"),
+    }
+    for chat in inbox.chat_ids().into_iter().take(BACKFILL_CHATS) {
+        if let Some(messages) = recent_messages(store, &chat).await {
+            inbox.restore_messages(&chat, messages);
         }
     }
 }
@@ -506,13 +554,7 @@ pub fn start(app: &AppHandle) {
         let client: Arc<dyn WhatsAppApi> = Arc::new(client);
         let history = open_history(&folder, &client).await;
         if let Some(history) = &history {
-            for chat in inbox.chat_ids() {
-                let limit = u32::try_from(MESSAGE_LIMIT).unwrap_or(u32::MAX);
-                match history.store().latest(&chat, limit).await {
-                    Ok(messages) => inbox.restore_messages(&chat, messages),
-                    Err(error) => tracing::warn!(%error, "WhatsApp messages not read"),
-                }
-            }
+            restore_messages(&mut inbox, history.store()).await;
         }
         let generation =
             app.state::<WhatsAppState>()
@@ -622,11 +664,12 @@ pub fn whatsapp_chats(state: State<'_, WhatsAppState>) -> Result<Vec<Chat>, Comm
 
 #[tauri::command]
 #[specta::specta]
-pub fn whatsapp_messages(
+pub async fn whatsapp_messages(
     state: State<'_, WhatsAppState>,
     chat: String,
 ) -> Result<Vec<Message>, CommandError> {
     state.signed_in_client().map_err(failed)?;
+    state.fill(&chat).await;
     Ok(lock(&state.inbox).messages(&chat))
 }
 
@@ -730,6 +773,8 @@ pub async fn whatsapp_send_file(
 
 async fn mark_read(state: &WhatsAppState, chat: &str) -> Result<(), WhatsAppError> {
     let client = state.signed_in_client()?;
+    // The receipts name the unread messages: they must be in memory.
+    state.fill(chat).await;
     let unread = lock(&state.inbox).take_unread(chat);
     client.mark_read(chat, &unread).await
 }
@@ -1170,6 +1215,56 @@ mod tests {
         assert_eq!(Inbox::restore(&saved).unwrap().chat_ids().len(), 101);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn launch_reads_the_first_chats_and_only_the_last_message_of_the_others() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-whatsapp-fill-{}", uuid::Uuid::now_v7()));
+        private_folder(&dir).await.unwrap();
+        let client: Arc<dyn WhatsAppApi> = Arc::new(Fake::default());
+        let history = open_history(&dir, &client).await.unwrap();
+        let chats: Vec<String> = (0..=BACKFILL_CHATS)
+            .map(|index| format!("336{index:08}@s.whatsapp.net"))
+            .collect();
+        let listed: Vec<_> = chats
+            .iter()
+            .enumerate()
+            .map(|(index, chat)| {
+                serde_json::json!({ "id": chat, "name": null, "unread": 0, "mute_until": 0,
+                    "at": NOW - index as i64 })
+            })
+            .collect();
+        let mut inbox =
+            Inbox::restore(&serde_json::json!({ "chats": listed }).to_string()).unwrap();
+        for chat in &chats {
+            let messages: Vec<Message> = (0..3)
+                .map(|at| {
+                    let mut sent = message(chat, &format!("m{at}"), "Hi", false);
+                    sent.at = at;
+                    sent
+                })
+                .collect();
+            history.store().insert(&messages).await.unwrap();
+        }
+
+        restore_messages(&mut inbox, history.store()).await;
+        let state = WhatsAppState::default();
+        state.start(client, Link::On, inbox, Some(history));
+
+        let last = &chats[BACKFILL_CHATS];
+        assert_eq!(lock(&state.inbox).messages(&chats[0]).len(), 3);
+        assert_eq!(lock(&state.inbox).messages(last).len(), 1);
+        let listed = state.chats().unwrap();
+        assert!(listed
+            .iter()
+            .all(|chat| chat.last.as_ref().is_some_and(|m| m.id == "m2")));
+        state.fill(last).await;
+        assert_eq!(lock(&state.inbox).messages(last).len(), 3);
+
+        let (client, history) = state.clear();
+        close(client, history).await;
+        forget(&dir).await;
     }
 
     #[test]

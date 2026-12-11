@@ -6,6 +6,7 @@
 - **Fix: "Move sender" failed silently** when the mail thread couldn't be read; it now says "Couldn't move this sender."
 - **Fix: "Rename" showed in English** in the French interface when a branch rename failed.
 
+- **WhatsApp starts faster with many chats.** At launch Orbit reads each chat's last message (for the list) in one go and the recent messages of the 30 most recent chats only; any other chat reads its messages from the disk when you open it, instead of up to 200 messages for every chat staying in memory.
 - **Fix: the WhatsApp chat list could be lost** when two saves overlapped or Orbit stopped mid-save, bringing back numbers instead of names, unmuting chats and resetting unread counts. The list is now saved one write at a time, through a temporary file.
 - **Fix: Orbit could hang while the keychain password prompt was open at launch** (after an update on macOS). The keychain is now read once before mail, calendar, forge, sync and Telegram start, and file and folder dialogs no longer hold the threads other actions need.
 - **Fix: two Orbits on one Mac undid each other's secrets** (a dev build beside the app). Saving or removing a secret now starts from the keychain item as it is, so a refreshed GitLab token or a mail account added by the other one is kept instead of being overwritten ("Sign-in expired").
