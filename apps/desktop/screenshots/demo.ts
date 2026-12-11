@@ -1769,6 +1769,7 @@ const whatsappMessage = (
   sender: null,
   text: "",
   media: null,
+  preview: null,
   at: seconds(minutes),
   ...fields,
 });
