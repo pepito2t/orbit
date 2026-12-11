@@ -6,6 +6,7 @@
 - **Fix: "Move sender" failed silently** when the mail thread couldn't be read; it now says "Couldn't move this sender."
 - **Fix: "Rename" showed in English** in the French interface when a branch rename failed.
 
+- **Fix: the WhatsApp chat list could be lost** when two saves overlapped or Orbit stopped mid-save, bringing back numbers instead of names, unmuting chats and resetting unread counts. The list is now saved one write at a time, through a temporary file.
 - **Fix: Orbit could hang while the keychain password prompt was open at launch** (after an update on macOS). The keychain is now read once before mail, calendar, forge, sync and Telegram start, and file and folder dialogs no longer hold the threads other actions need.
 - **Fix: two Orbits on one Mac undid each other's secrets** (a dev build beside the app). Saving or removing a secret now starts from the keychain item as it is, so a refreshed GitLab token or a mail account added by the other one is kept instead of being overwritten ("Sign-in expired").
 - **Fix: settings.json could be corrupted** when the raw editor and Orbit saved it at the same moment, falling back to defaults (AI providers, sync URL, notification rules gone). Each save now writes its own temporary file and the raw editor waits for Orbit's saves.

@@ -63,6 +63,8 @@ pub struct WhatsAppState {
     generation: AtomicU64,
     /// A save of the chat list is already scheduled.
     saving: AtomicBool,
+    /// One write of the chat list file at a time.
+    writing: tokio::sync::Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -319,9 +321,15 @@ fn backfill(app: &AppHandle, generation: u64) {
 }
 
 async fn save(state: &WhatsAppState, folder: &Path) {
+    // The list is read once the previous write is done, so the last write is the latest list.
+    let _writing = state.writing.lock().await;
     let saved = lock(&state.inbox).save();
+    let path = folder.join(CHATS_FILE);
     let written = match saved {
-        Ok(saved) => tokio::fs::write(folder.join(CHATS_FILE), saved).await,
+        Ok(saved) => tokio::task::spawn_blocking(move || orbit_docs::write_atomic(&path, &saved))
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|written| written.map(|_| ())),
         Err(error) => Err(std::io::Error::other(error)),
     };
     if let Err(error) = written {
@@ -1118,6 +1126,50 @@ mod tests {
 
         assert!(!dir.join(MESSAGES_FILE).exists());
         assert!(!dir.exists());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_chat_list_file_always_reads_while_saves_overlap() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-whatsapp-save-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = Arc::new(signed_in().0);
+        let done = Arc::new(AtomicBool::new(false));
+        let reader = {
+            let (file, done) = (dir.join(CHATS_FILE), done.clone());
+            std::thread::spawn(move || {
+                let mut unreadable = 0;
+                while !done.load(Ordering::SeqCst) {
+                    if let Ok(saved) = std::fs::read_to_string(&file) {
+                        unreadable += usize::from(Inbox::restore(&saved).is_err());
+                    }
+                }
+                unreadable
+            })
+        };
+        let saves: Vec<_> = (0..100)
+            .map(|index| {
+                let (state, dir) = (state.clone(), dir.clone());
+                tokio::spawn(async move {
+                    let chat = format!("336{index:08}@s.whatsapp.net");
+                    state.handle(
+                        WhatsAppEvent::Message(message(&chat, "m1", "Hi", false)),
+                        NOW,
+                    );
+                    save(&state, &dir).await;
+                })
+            })
+            .collect();
+        for save in saves {
+            save.await.unwrap();
+        }
+        done.store(true, Ordering::SeqCst);
+
+        assert_eq!(reader.join().unwrap(), 0);
+        let saved = std::fs::read_to_string(dir.join(CHATS_FILE)).unwrap();
+        assert_eq!(Inbox::restore(&saved).unwrap().chat_ids().len(), 101);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
