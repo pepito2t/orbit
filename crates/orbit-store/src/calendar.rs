@@ -436,19 +436,32 @@ impl SqliteCalendar {
         rows.into_iter().map(EventSqlRow::into_event).collect()
     }
 
-    /// Invitations still waiting for an answer, a series counted once: upcoming, shown
-    /// calendar, someone else's event.
-    pub async fn pending_invitations(&self, now_ms: i64) -> Result<u32, StoreError> {
-        let (pending,): (i64,) = sqlx::query_as(
-            "SELECT count(DISTINCT coalesce(json_extract(e.extras_json, '$.series_id'), e.remote_id))
-             FROM events e JOIN calendars c ON c.id = e.calendar_id
-             WHERE c.selected = 1 AND e.mine = 0 AND e.status <> 'cancelled'
-               AND e.response = 'needsAction' AND e.end_at > ?",
-        )
+    /// Invitations still waiting for an answer, soonest first, a series listed once at its
+    /// next occurrence: upcoming, shown calendar, someone else's event.
+    pub async fn pending_invitations(&self, now_ms: i64) -> Result<Vec<StoredEvent>, StoreError> {
+        let rows: Vec<EventSqlRow> = sqlx::query_as(event_query!(
+            "WHERE c.selected = 1 AND e.mine = 0 AND e.status <> 'cancelled'
+               AND e.response = 'needsAction' AND e.end_at > ?
+             ORDER BY e.start_at, e.title"
+        ))
         .bind(now_ms)
-        .fetch_one(&self.pool)
+        .fetch_all(&self.pool)
         .await?;
-        u32::try_from(pending).map_err(|_| StoreError::Corrupt(format!("count {pending}")))
+        let mut seen = std::collections::HashSet::new();
+        let mut pending = Vec::new();
+        for row in rows {
+            let stored = row.into_event()?;
+            let event = &stored.event;
+            let key = event
+                .extras
+                .series_id
+                .clone()
+                .unwrap_or_else(|| event.remote_id.clone());
+            if seen.insert(key) {
+                pending.push(stored);
+            }
+        }
+        Ok(pending)
     }
 
     /// The stored events of a calendar overlapping `[from_ms, to_ms)`.

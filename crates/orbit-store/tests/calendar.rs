@@ -149,10 +149,15 @@ async fn unanswered_invitations_count_once_per_series() {
         )
         .await
         .unwrap();
-    assert_eq!(
-        store.calendar().pending_invitations(1_000).await.unwrap(),
-        2
-    );
+    let pending: Vec<String> = store
+        .calendar()
+        .pending_invitations(1_000)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|stored| stored.event.remote_id)
+        .collect();
+    assert_eq!(pending, ["weekly_1", "lunch"]);
 }
 
 #[tokio::test]

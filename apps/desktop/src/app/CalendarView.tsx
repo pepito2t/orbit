@@ -1,4 +1,6 @@
+import Clock from "lucide-solid/icons/clock";
 import ExternalLink from "lucide-solid/icons/external-link";
+import MailQuestion from "lucide-solid/icons/mail-question-mark";
 import MapPin from "lucide-solid/icons/map-pin";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Pencil from "lucide-solid/icons/pencil";
@@ -29,7 +31,7 @@ import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CALENDAR_LIST_LABEL, focusCalendarSidebar, MINI_MONTH_LABEL } from "./CalendarSidebar";
-import { CalendarWeek, SYNCED_DAYS_AHEAD, weekIsSynced, weekStart } from "./CalendarWeek";
+import { CalendarWeek, weekIsSynced, weekStart } from "./CalendarWeek";
 import {
   addDays,
   agendaOrder,
@@ -44,7 +46,6 @@ import {
   localDay,
   localTime,
   parseDay,
-  pendingInvitations,
   pickedDay,
   setCalendarAccount,
   setEditingEvent,
@@ -117,26 +118,29 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
       week: week(),
       invitations: invitationsOnly(),
     }),
-    // Invitations of every account, as the sidebar counts them.
     ({ account, view, week, invitations }) => {
+      // The invitations the badge counts, from the same query: every account, however far ahead.
+      if (invitations && view === "agenda") return commands.pendingInvitations();
       const now = new Date();
       const from =
         view === "week" ? week : new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const span = view === "week" ? 7 : invitations ? SYNCED_DAYS_AHEAD : DAYS_AHEAD;
+      const span = view === "week" ? 7 : DAYS_AHEAD;
       const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + span);
       return commands.events(
         from.toISOString(),
         to.toISOString(),
         localDay(from),
         localDay(to),
-        invitations && view === "agenda" ? null : account,
+        account,
       );
     },
   );
-  const items = createMemo(() => {
-    const ordered = agendaOrder(ready(events) ?? [], localDay(new Date()));
-    return invitationsOnly() && view() === "agenda" ? pendingInvitations(ordered) : ordered;
-  });
+  const items = createMemo(() => agendaOrder(ready(events) ?? [], localDay(new Date())));
+  const [counts] = createResource(dataVersion, () => commands.badgeCounts(localDay(new Date())));
+  const [soon] = createResource(
+    () => [dataVersion(), clock()],
+    () => commands.eventsStartingSoon(),
+  );
   // Two accounts invited to one meeting share its id: tell them apart by calendar.
   const keyOf = (event: EventView) => `${event.calendar_id}/${event.id}`;
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -148,8 +152,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
   const [detailOpen, setDetailOpen] = createSignal(false);
   const [paneWidth, setPaneWidth] = createColumnWidth("detail-calendar", DETAIL_WIDTH);
   // The agenda list always has a cursor; the week has none until an event is picked.
+  // An event starting soon may sit outside the loaded week or account: it opens all the same.
   const current = () =>
-    selectedId() === null && view() === "week" ? undefined : items()[selected()];
+    selectedId() === null && view() === "week"
+      ? undefined
+      : ((ready(soon) ?? []).find((event) => keyOf(event) === selectedId()) ?? items()[selected()]);
   const showDetail = (event: EventView) => {
     setSelectedId(keyOf(event));
     setDetailOpen(true);
@@ -220,6 +227,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         );
     });
   };
+  const waitingInvitations = () => ready(counts)?.invitations ?? 0;
   const needsPermission = () => (ready(accounts) ?? []).length > 0 && enabled().length === 0;
   const errors = () => (ready(accounts) ?? []).filter((entry) => entry.enabled && entry.error);
 
@@ -496,6 +504,29 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
             <RefreshCw size={13} />
           </button>
         </div>
+        <Show
+          when={(ready(soon) ?? []).length > 0 || (!invitationsOnly() && waitingInvitations() > 0)}
+        >
+          <div class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2">
+            <For each={ready(soon) ?? []}>
+              {(event) => (
+                <button type="button" onClick={() => showDetail(event)} class={chip}>
+                  <Clock size={11} class="text-accent" />
+                  {t("Starting soon: {title} at {time}", {
+                    title: eventTitle(event),
+                    time: event.start ? localTime(new Date(event.start)) : "",
+                  })}
+                </button>
+              )}
+            </For>
+            <Show when={!invitationsOnly() && waitingInvitations() > 0}>
+              <button type="button" onClick={() => setInvitationsOnly(true)} class={chip}>
+                <MailQuestion size={11} class="text-accent" />
+                {t("Invitations waiting: {count}", { count: waitingInvitations() })}
+              </button>
+            </Show>
+          </div>
+        </Show>
         <For each={errors()}>
           {(entry) => (
             <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">

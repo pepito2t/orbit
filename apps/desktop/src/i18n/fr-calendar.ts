@@ -14,4 +14,6 @@ export const FR_CALENDAR: Readonly<Record<string, string>> = {
   "Previous month": "Mois précédent",
   "Next month": "Mois suivant",
   Space: "Espace",
+  "Starting soon: {title} at {time}": "Bientôt : {title} à {time}",
+  "Invitations waiting: {count}": "Invitations en attente : {count}",
 };

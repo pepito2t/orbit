@@ -11,7 +11,7 @@ use crate::code::CodeState;
 use crate::error::CommandError;
 
 /// An event this close to its start puts a dot on the Calendar icon.
-const SOON: time::Duration = time::Duration::minutes(15);
+pub(crate) const SOON: time::Duration = time::Duration::minutes(15);
 const TASK_LIMIT: u32 = 10_000;
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
@@ -87,7 +87,14 @@ pub async fn badge_counts(
             .starting_between(millis(now), millis(now + SOON))
             .await?
             .is_empty(),
-        invitations: store.calendar().pending_invitations(millis(now)).await?,
+        invitations: u32::try_from(
+            store
+                .calendar()
+                .pending_invitations(millis(now))
+                .await?
+                .len(),
+        )
+        .unwrap_or(u32::MAX),
         tasks_overdue,
         tasks_today,
         forges: forge_count(&store).await?,

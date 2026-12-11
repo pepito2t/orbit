@@ -14,7 +14,6 @@ import {
   listDay,
   monthGrid,
   nextSlot,
-  pendingInvitations,
   repeatOf,
   timeRange,
   toDraft,
@@ -181,17 +180,6 @@ describe("mini month", () => {
       "2026-12-09",
       "2026-12-10",
     ]);
-  });
-
-  it("lists each unanswered invitation once per series", () => {
-    const pending = pendingInvitations([
-      event({ id: "a", response: "needsAction", series_id: "s" }),
-      event({ id: "b", response: "needsAction", series_id: "s" }),
-      event({ id: "c", response: "accepted" }),
-      event({ id: "d", response: null }),
-      event({ id: "e", response: "needsAction" }),
-    ]);
-    expect(pending.map((entry) => entry.id)).toEqual(["a", "e"]);
   });
 });
 
