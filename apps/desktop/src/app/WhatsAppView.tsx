@@ -64,8 +64,13 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   const id = createMemo(() => props.chat.id);
   const [messages] = createResource(
     () => ({ chat: id(), version: whatsappMessagesVersion() }),
-    ({ chat }) => commands.whatsappMessages(chat),
+    async ({ chat }) => ({ chat, list: await commands.whatsappMessages(chat) }),
   );
+  // The resource keeps the last chat's messages while the next one loads: show those only.
+  const latest = createMemo(() => {
+    const loaded = ready(messages);
+    return loaded?.chat === id() ? loaded.list : undefined;
+  });
   const [older, setOlder] = createSignal<WhatsAppMessage[]>([]);
   const [loadingOlder, setLoadingOlder] = createSignal(false);
   const [end, setEnd] = createSignal<WhatsAppHistoryEnd | null>(null);
@@ -81,9 +86,9 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   );
   /** Older pages, then the latest messages; a message in both shows once. */
   const shown = createMemo(() => {
-    const latest = ready(messages) ?? [];
-    const known = new Set(latest.map((message) => message.id));
-    return [...older().filter((message) => !known.has(message.id)), ...latest];
+    const list = latest() ?? [];
+    const known = new Set(list.map((message) => message.id));
+    return [...older().filter((message) => !known.has(message.id)), ...list];
   });
   const loadOlder = async () => {
     if (loadingOlder() || end() === "start") return;
@@ -129,7 +134,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       avatar={<WhatsAppAvatar chat={props.chat} size={30} />}
       typing={whatsappTypingLabel(props.chat)}
       group={props.chat.group}
-      messages={ready(messages) ? shown() : undefined}
+      messages={latest() ? shown() : undefined}
       error={messages.error}
       empty={t("No messages on this computer yet.")}
       top={<OlderRow loading={loadingOlder()} end={end()} onLoad={() => void loadOlder()} />}

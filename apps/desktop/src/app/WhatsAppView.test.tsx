@@ -46,7 +46,12 @@ const CHATS: WhatsAppChat[] = [
   },
 ];
 
-function mockWhatsApp({ signedIn = true, messages = true, older = [] as WhatsAppOlder[] } = {}) {
+function mockWhatsApp({
+  signedIn = true,
+  messages = true,
+  older = [] as WhatsAppOlder[],
+  pendingChat = null as string | null,
+} = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
   mockIPC((command, args) => {
@@ -62,6 +67,7 @@ function mockWhatsApp({ signedIn = true, messages = true, older = [] as WhatsApp
         read.add((args as { chat: string }).chat);
         return null;
       case "whatsapp_messages":
+        if ((args as { chat: string }).chat === pendingChat) return new Promise(() => {});
         return messages
           ? [
               message(ANA, "a1", { text: "Hi!", outgoing: true }),
@@ -178,6 +184,17 @@ describe("WhatsAppView", () => {
     const count = (name: string) => calls.filter(([command]) => command === name).length;
     expect(count("whatsapp_messages")).toBe(1);
     expect(count("whatsapp_mark_read")).toBe(1);
+  });
+
+  it("shows no other chat's messages while the next one loads", async () => {
+    mockWhatsApp({ pendingChat: CLUB });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    await screen.findByText("Hi!");
+    fireEvent.click(screen.getByText("Climbing club"));
+    const chat = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(chat).queryByText("Hi!")).toBeNull();
+    expect(within(chat).getByRole("status", { name: "Loading Messages" })).toBeTruthy();
   });
 
   it("says when no message is on this computer yet", async () => {
