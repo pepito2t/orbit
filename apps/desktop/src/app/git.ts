@@ -23,9 +23,11 @@ export type GitPlace =
   | { kind: "stash"; index: number; commit: string; message: string }
   /** The repo's recent CI/CD pipelines, their jobs and logs. */
   | { kind: "pipelines" }
-  /** A pull request under review (its block id); needs no local repo. */
-  /** `from`: the list it was opened from, which leaving it goes back to. */
-  | { kind: "review"; id: string; from?: InboxPlace };
+  /** An issue or pull request (its block id), on its conversation or a pull request's files;
+   * needs no local repo. `from`: the list it was opened from, which leaving it goes back to. */
+  | { kind: "review"; id: string; tab: ItemTab; from?: InboxPlace };
+
+export type ItemTab = "conversation" | "files";
 
 export type InboxPlace = Extract<GitPlace, { kind: "inbox" }>;
 
@@ -104,12 +106,17 @@ export function showRepo(path: string | null): void {
   if (gitPlace().kind === "inbox") setGitPlace({ kind: "history" });
 }
 
-/** Opens Forges on the review of a pull request (its block id). */
-export function openReview(id: string): void {
+/** Opens Forges on an issue or pull request (its block id), keeping the list it came from. */
+export function openItem(id: string, tab: ItemTab = "conversation"): void {
   const current = gitPlace();
-  setGitPlace({ kind: "review", id, from: current.kind === "inbox" ? current : undefined });
+  const from =
+    current.kind === "inbox" ? current : current.kind === "review" ? current.from : undefined;
+  setGitPlace({ kind: "review", id, tab, from });
   updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
+
+/** Opens Forges on the files of a pull request under review. */
+export const openReview = (id: string): void => openItem(id, "files");
 
 /** Opens Forges on a repository folder (a code session's, for instance), at its changes. */
 export function openGitAt(path: string | null): void {

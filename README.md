@@ -126,7 +126,7 @@ Status, priority, due date, a "Remind me" time and colored tags, as a list or a 
 
 ### Forges: Git, GitHub and GitLab
 
-One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. A repo can also live on another machine: + › Remote over SSH… takes a host from your `~/.ssh/config` (or `user@host`) and a path there, and git then runs on that machine through your own `ssh`, keys and agent (ADR 0043). Review pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox). From a pull request's page, merge with the repository's allowed methods (`⇧M`, with the forge's reason when it can't), close or reopen (`⇧X`), switch draft and ready (`⇧D`) and re-run failed CI (`⇧B`).
+One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHub and GitLab pull requests and issues that involve you, by reason (to review, assigned, yours, mentions) with their CI state, then the open repo's changes, history, branches, remotes, tags and stashes, and that repo's own PRs and issues when its remote is on a linked forge. Each repo is a tab next to the inbox. The Git client: status, staging by file, hunk or line, commits (amend, sign-off), history with a branch graph, search and compare, blame, branches, tags, stashes, merge, rebase, cherry-pick and revert. It runs your `git` command, so hooks, commit signing, credential helpers and SSH keys behave as in a terminal. A repo can also live on another machine: + › Remote over SSH… takes a host from your `~/.ssh/config` (or `user@host`) and a path there, and git then runs on that machine through your own `ssh`, keys and agent (ADR 0043). Open an issue or a pull request to read it all: description in Markdown, labels, assignees, reviewers and their verdicts, the comments and review summaries with a box to answer, and for a pull request its branches and the checks of its latest commit (GitHub check runs and statuses, GitLab pipeline jobs), refreshed while they run. Its Files tab reviews pull and merge requests without leaving it: the changed files and their diffs, inline threads to reply to or resolve, comments on a line or a range kept pending until you submit the review with Approve, Request changes or Comment, all from the keyboard (`r` from the inbox). From a pull request's page, merge with the repository's allowed methods (`⇧M`, with the forge's reason when it can't), close or reopen (`⇧X`), switch draft and ready (`⇧D`) and re-run failed CI (`⇧B`).
 
 <p align="center">
   <picture>
@@ -146,11 +146,11 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
 </details>
 
 <details>
-<summary>Pull request review</summary>
+<summary>A pull request's conversation</summary>
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-dark.webp">
-    <img alt="A pull request under review: its files, a diff with line numbers, a pending comment and a thread with two replies" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp">
+    <img alt="A pull request opened in Forges: branches, labels, reviewers and their verdicts, the Markdown description with a task list, its checks and the comments" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-review-light.webp">
   </picture>
 </p>
 </details>
@@ -160,7 +160,7 @@ One module for your code. Its collapsible sidebar (`⌘B`) starts with the GitHu
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-dark.webp">
-    <img alt="The forge inbox grouped by reason, with CI dots and the selected pull request's details" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-light.webp">
+    <img alt="The forge inbox grouped by reason, with labels, CI dots and authors" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/forges-light.webp">
   </picture>
 </p>
 </details>

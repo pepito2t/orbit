@@ -38,7 +38,7 @@ import {
   setForgeAccount,
   switchableForges,
 } from "./forges";
-import { openReview } from "./git";
+import { openItem, openReview } from "./git";
 import { focusPaneIfIdle, openBlock, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -180,12 +180,15 @@ export function ForgeView(props: {
             rowHeight={68}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
-            onRowClick={() => setShown(true)}
+            onRowClick={(index) => {
+              const item = items()[index];
+              if (item) openItem(item.block_id);
+            }}
             onOpen={(index, inNewPane) => {
               const item = items()[index];
               if (!item) return;
-              if (inNewPane || shown()) openBlock(item.block_id, inNewPane, props.paneIndex);
-              else setShown(true);
+              if (inNewPane) openBlock(item.block_id, true, props.paneIndex);
+              else openItem(item.block_id);
             }}
             sectionOf={(item) => t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")}
             empty={
@@ -256,7 +259,7 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 /** The item's kind and state in one icon, colored like the forges do. */
-function StateIcon(props: { item: ForgeItemView }): JSX.Element {
+export function StateIcon(props: { item: ForgeItemView }): JSX.Element {
   const pull = () => props.item.kind === "pull_request";
   const state = () => props.item.state;
   const tone = () =>

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { ForgeView } from "./ForgeView";
+import { type GitPlace, gitPlace, setGitPlace } from "./git";
 
 afterEach(() => clearMocks());
 
@@ -98,8 +99,12 @@ describe("ForgeView", () => {
     const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(list.textContent).toContain("Sync des coffres"));
     const user = userEvent.setup();
-    await user.click(within(list).getByText("Sync des coffres"));
-    await screen.findByRole("complementary", { name: "Preview" });
+    await user.pointer({
+      keys: "[MouseRight]",
+      target: within(list).getByText("Sync des coffres"),
+    });
+    await user.click(await screen.findByRole("menuitem", { name: /Preview/ }));
+    expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
 
     await user.pointer({
       keys: "[MouseRight]",
@@ -120,29 +125,29 @@ describe("ForgeView", () => {
     await waitFor(() => expect(opened).toEqual([item.url]));
   });
 
-  it("opens no pane until Enter, and Esc closes it back to the list", async () => {
+  it("opens the item in Forges on click and Enter, its files with r", async () => {
     mockIPC((command) => {
       if (command === "forge_accounts") return [];
       if (command === "forge_inbox") return [item];
       return null;
     });
+    setGitPlace({ kind: "inbox", repos: ["orbit/app"] });
     render(() => <ForgeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(list.textContent).toContain("To review"));
-    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+    const from = { kind: "inbox", repos: ["orbit/app"] };
 
     fireEvent.keyDown(list, { key: "Enter" });
-    const pane = await screen.findByRole("complementary", { name: "Preview" });
-    expect(pane.textContent).toContain("Sync des coffres");
-    expectResizable(pane);
-
-    fireEvent.keyDown(list, { key: "Escape" });
+    expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "conversation", from });
     expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
-    expect(document.activeElement).toBe(list);
 
-    fireEvent.keyDown(list, { key: "Enter" });
-    fireEvent.click(await screen.findByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("complementary", { name: "Preview" })).toBeNull();
+    setGitPlace(from as GitPlace);
+    fireEvent.click(within(list).getByText("Sync des coffres"));
+    expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "conversation", from });
+
+    setGitPlace(from as GitPlace);
+    fireEvent.keyDown(list, { key: "r" });
+    expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "files", from });
   });
 
   it("shows each item's state, labels and byline", async () => {

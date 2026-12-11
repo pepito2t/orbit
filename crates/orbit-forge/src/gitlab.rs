@@ -4,15 +4,16 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::actions::{draft_title, gitlab_methods, gitlab_readiness};
+use crate::detail::{gitlab_detail, GitLabApprovals, GitLabItem, GitLabNote};
 use crate::pipelines::{
     gitlab_jobs, gitlab_pipelines, log_tail, GitLabJob, GitLabPipeline, PIPELINES,
 };
 use crate::review::{count_changes, gitlab_position};
 use crate::{
     all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
-    CiState, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind, Job,
-    MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review, ReviewThread, Side, Submitted,
-    ThreadComment, Verdict, INBOX_PAGES,
+    CiState, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemDetail, ItemKind,
+    Job, MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review, ReviewThread, Side,
+    Submitted, ThreadComment, Verdict, INBOX_PAGES,
 };
 
 const CI_LOOKUPS: usize = 20;
@@ -589,10 +590,7 @@ impl GitLab {
         repo: &str,
         number: i64,
     ) -> Result<ForgeItem, ForgeError> {
-        let collection = match kind {
-            ItemKind::PullRequest => "merge_requests",
-            ItemKind::Issue => "issues",
-        };
+        let collection = collection(kind);
         let detail: serde_json::Value = self
             .json(&format!(
                 "/projects/{}/{collection}/{number}",
@@ -759,10 +757,7 @@ impl GitLab {
         iid: i64,
         open: bool,
     ) -> Result<(), ForgeError> {
-        let collection = match kind {
-            ItemKind::PullRequest => "merge_requests",
-            ItemKind::Issue => "issues",
-        };
+        let collection = collection(kind);
         let path = format!("/projects/{}/{collection}/{iid}", project_segment(repo));
         let event = if open { "reopen" } else { "close" };
         check_action(
@@ -844,6 +839,85 @@ impl GitLab {
         let path = format!("/projects/{}/jobs/{job}/trace", project_segment(repo));
         let trace = check(self.get(&path).send().await?).await?.text().await?;
         Ok(log_tail(&trace))
+    }
+}
+
+fn collection(kind: ItemKind) -> &'static str {
+    match kind {
+        ItemKind::PullRequest => "merge_requests",
+        ItemKind::Issue => "issues",
+    }
+}
+
+impl GitLab {
+    /// An issue or merge request in full: description, people and its general comments.
+    pub async fn detail(
+        &self,
+        kind: ItemKind,
+        repo: &str,
+        iid: i64,
+    ) -> Result<ItemDetail, ForgeError> {
+        let base = format!(
+            "/projects/{}/{}/{iid}",
+            project_segment(repo),
+            collection(kind)
+        );
+        let item: GitLabItem = self.json(&base).await?;
+        let notes: Vec<GitLabNote> = all_pages(|_| {
+            self.get(&format!("{base}/notes"))
+                .query(&[("sort", "asc"), ("order_by", "created_at")])
+        })
+        .await?;
+        let approvals = match kind {
+            ItemKind::PullRequest => {
+                match self
+                    .json::<GitLabApprovals>(&format!("{base}/approvals"))
+                    .await
+                {
+                    Ok(approvals) => Some(approvals),
+                    // Who approved is a detail: an instance that hides it still shows the rest.
+                    Err(ForgeError::Protocol(_) | ForgeError::MissingScopes(_)) => None,
+                    Err(error) => return Err(error),
+                }
+            }
+            ItemKind::Issue => None,
+        };
+        gitlab_detail(item, notes, approvals)
+    }
+
+    /// The jobs of the merge request's latest pipeline, which runs in the fork for a fork's.
+    pub async fn checks(&self, repo: &str, iid: i64) -> Result<Vec<Job>, ForgeError> {
+        let item: GitLabItem = self.json(&Self::merge_request(repo, iid)).await?;
+        let Some(pipeline) = item.head_pipeline else {
+            return Ok(Vec::new());
+        };
+        let project = pipeline
+            .project_id
+            .map_or_else(|| project_segment(repo), |id| id.to_string());
+        let jobs: Vec<GitLabJob> = all_pages(|_| {
+            self.get(&format!(
+                "/projects/{project}/pipelines/{}/jobs",
+                pipeline.id
+            ))
+        })
+        .await?;
+        gitlab_jobs(jobs)
+    }
+
+    /// Posts a general comment (only ever on an explicit user action).
+    pub async fn comment(
+        &self,
+        kind: ItemKind,
+        repo: &str,
+        iid: i64,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let path = format!(
+            "/projects/{}/{}/{iid}/notes",
+            project_segment(repo),
+            collection(kind)
+        );
+        self.post(&path, &json!({ "body": body })).await
     }
 }
 

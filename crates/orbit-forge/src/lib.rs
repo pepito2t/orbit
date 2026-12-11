@@ -4,6 +4,7 @@
 //! it points to the same item on every device.
 
 mod actions;
+mod detail;
 mod github;
 mod gitlab;
 mod pipelines;
@@ -16,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub use actions::{MergeMethod, MergeOptions, Merged, Readiness};
+pub use detail::{ItemDetail, Person, ReviewState, Reviewer, TimelineEntry};
 pub use github::{contributors, GitHub};
 pub use gitlab::GitLab;
 pub use pipelines::{Job, Pipeline, RunStatus};

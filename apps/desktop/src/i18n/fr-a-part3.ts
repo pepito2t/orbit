@@ -367,7 +367,6 @@ export const PART3: Readonly<Record<string, string>> = {
     "Connecte le compte GitHub / GitLab de ce dépôt pour voir son état sur cet appareil.",
   Status: "État",
   Comment: "Commenter",
-  "Comment on GitHub…": "Commenter sur GitHub…",
   "Posting…": "Publication…",
   "Keyboard shortcuts": "Raccourcis clavier",
   List: "Liste",

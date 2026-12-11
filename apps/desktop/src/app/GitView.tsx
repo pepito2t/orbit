@@ -27,6 +27,7 @@ import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { dataVersion, ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
+import { ForgeItemDetail } from "./ForgeItemDetail";
 import { ForgeView } from "./ForgeView";
 import { activeForgeAccount, setForgeAccount, switchableForges } from "./forges";
 import { GitChanges } from "./GitChanges";
@@ -54,7 +55,6 @@ import {
   shownPlace,
   showRepo,
 } from "./git";
-import { PullReview } from "./PullReview";
 import { focusPaneIfIdle, setSidebarOpen, showError, showToast, sidebarOpen } from "./state";
 
 const OPERATION: Record<string, string> = {
@@ -364,14 +364,20 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           </div>
         )}
       </Show>
-      <Show when={reviewPlace()} keyed>
+      <Show when={reviewPlace()}>
         {(place) => (
-          <div class="min-h-0 flex-1">
-            <PullReview
-              id={place.id}
-              onLeave={() => setGitPlace(place.from ?? { kind: "inbox" })}
-            />
-          </div>
+          <Show when={place().id} keyed>
+            {(id) => (
+              <div class="min-h-0 flex-1">
+                <ForgeItemDetail
+                  id={id}
+                  tab={place().tab}
+                  onTab={(tab) => setGitPlace({ ...place(), tab })}
+                  onLeave={() => setGitPlace(place().from ?? { kind: "inbox" })}
+                />
+              </div>
+            )}
+          </Show>
         )}
       </Show>
       <Show when={!inboxPlace() && !reviewPlace() && active()} keyed>

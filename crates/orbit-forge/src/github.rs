@@ -4,13 +4,17 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::actions::{github_methods, github_readiness};
+use crate::detail::{
+    github_checks, github_detail, GitHubCheckRuns, GitHubCombinedStatus, GitHubComment,
+    GitHubIssue, GitHubPull, GitHubReview,
+};
 use crate::pipelines::{github_jobs, github_runs, log_tail, GitHubJobs, GitHubRuns, PIPELINES};
 use crate::review::{github_comment, github_event, MAX_PAGES};
 use crate::{
     all_pages, check, check_action, check_write, http, optional_ci, pages, parse_time, ChangedFile,
-    CiState, Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement, ItemKind,
-    Job, MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review, ReviewThread, Side,
-    Submitted, ThreadComment, INBOX_PAGES,
+    CiState, Contributor, DiffRefs, ForgeError, ForgeItem, ForgeUser, Inbox, Involvement,
+    ItemDetail, ItemKind, Job, MergeMethod, MergeOptions, Merged, Pipeline, PullReview, Review,
+    ReviewThread, Side, Submitted, ThreadComment, INBOX_PAGES,
 };
 
 /// CI is looked up for this many pull requests per refresh, newest first.
@@ -906,6 +910,44 @@ impl GitHub {
             None => check(response).await?,
         };
         Ok(log_tail(&response.text().await?))
+    }
+}
+
+impl GitHub {
+    /// An issue or pull request in full: description, people, comments and review summaries.
+    pub async fn detail(
+        &self,
+        kind: ItemKind,
+        repo: &str,
+        number: i64,
+    ) -> Result<ItemDetail, ForgeError> {
+        let issue: GitHubIssue = self.json(&format!("/repos/{repo}/issues/{number}")).await?;
+        let comments: Vec<GitHubComment> =
+            all_pages(|_| self.get(&format!("/repos/{repo}/issues/{number}/comments"))).await?;
+        let (pull, reviews) = if kind == ItemKind::PullRequest {
+            let pull: GitHubPull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
+            let reviews: Vec<GitHubReview> =
+                all_pages(|_| self.get(&format!("/repos/{repo}/pulls/{number}/reviews"))).await?;
+            (Some(pull), reviews)
+        } else {
+            (None, Vec::new())
+        };
+        github_detail(issue, pull, comments, reviews)
+    }
+
+    /// The check runs and commit statuses of the pull request's head commit.
+    pub async fn checks(&self, repo: &str, number: i64) -> Result<Vec<Job>, ForgeError> {
+        let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
+        let sha = pull.head.sha;
+        let runs: GitHubCheckRuns = self
+            .json(&format!(
+                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
+            ))
+            .await?;
+        let status: GitHubCombinedStatus = self
+            .json(&format!("/repos/{repo}/commits/{sha}/status?per_page=100"))
+            .await?;
+        github_checks(runs, status)
     }
 }
 

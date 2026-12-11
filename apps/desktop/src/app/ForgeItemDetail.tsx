@@ -1,0 +1,504 @@
+import ArrowLeft from "lucide-solid/icons/arrow-left";
+import ExternalLink from "lucide-solid/icons/external-link";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  Show,
+} from "solid-js";
+import {
+  commands,
+  type ItemDetailView_Serialize as ItemDetailView,
+  type JobView_Serialize as JobView,
+  type PersonView_Serialize as PersonView,
+  type ReviewStateView,
+} from "../bindings";
+import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
+import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
+import { iconButton } from "../ui/inputs";
+import { ready } from "./blocks";
+import { errorMessage } from "./errors";
+import { ForgeMarkdown } from "./ForgeMarkdown";
+import { openExternal, StateIcon } from "./ForgeView";
+import { reference } from "./forges";
+import { JobRow } from "./GitPipelines";
+import type { ItemTab } from "./git";
+import { PullReview } from "./PullReview";
+import { showToast } from "./state";
+import { relativeTime } from "./time-groups";
+
+/** Checks are asked again this often while one of them still runs, and the view is seen. */
+const CHECKS_POLL_MS = 20_000;
+
+const REVIEW_LABELS: Record<ReviewStateView, string> = {
+  requested: "Review requested",
+  approved: "Approved",
+  changes_requested: "Changes requested",
+  commented: "Commented",
+  dismissed: "Dismissed",
+};
+const REVIEW_TONES: Record<ReviewStateView, string> = {
+  requested: "text-muted",
+  approved: "text-diff-added",
+  changes_requested: "text-danger",
+  commented: "text-muted",
+  dismissed: "text-muted",
+};
+
+/** Read once per item and session, then refreshed in the background on open and on focus. */
+const details = new Map<string, ItemDetailView>();
+
+const tabClass = (selected: boolean) =>
+  `h-6 rounded-full border px-2.5 text-xs ${selected ? "border-accent text-text" : "border-border text-muted hover:text-text"}`;
+
+/** An issue or pull request in Forges: its conversation, and a pull request's files. */
+export function ForgeItemDetail(props: {
+  id: string;
+  tab: ItemTab;
+  onTab: (tab: ItemTab) => void;
+  onLeave: () => void;
+}): JSX.Element {
+  const [item] = createResource(
+    () => props.id,
+    (id) => commands.forgeItem(id),
+  );
+  const [accounts] = createResource(() => commands.forgeAccounts());
+  const gitlab = () =>
+    ready(accounts)?.find((entry) => entry.id === ready(item)?.account_id)?.kind === "gitlab";
+  const isPull = () => ready(item)?.kind === "pull_request";
+
+  const [detail, { refetch }] = createResource(
+    () => props.id,
+    async (id, { refetching }): Promise<ItemDetailView> => {
+      const cached = details.get(id);
+      if (cached && !refetching) return cached;
+      const fresh = await commands.forgeItemDetail(id);
+      details.set(id, fresh);
+      return fresh;
+    },
+  );
+  if (details.has(props.id)) void refetch();
+
+  const [checks, { refetch: refetchChecks }] = createResource(
+    () => isPull() && props.id,
+    (id) => commands.forgeItemChecks(id),
+  );
+  const checksRunning = () =>
+    (ready(checks) ?? []).some((check) => check.status === "running" || check.status === "pending");
+  createEffect(() => {
+    if (!checksRunning()) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refetchChecks();
+    }, CHECKS_POLL_MS);
+    onCleanup(() => clearInterval(timer));
+  });
+
+  const refresh = () => {
+    void refetch();
+    if (isPull()) void refetchChecks();
+  };
+  window.addEventListener("focus", refresh);
+  onCleanup(() => window.removeEventListener("focus", refresh));
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('textarea, input, [role="dialog"]')) return;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    props.onLeave();
+  };
+
+  return (
+    <div class="flex h-full min-h-0 flex-col">
+      <header class="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-2">
+        <button
+          type="button"
+          aria-label={t("Back to the list")}
+          title={t("Back to the list")}
+          onClick={() => props.onLeave()}
+          class={`${iconButton} size-6`}
+        >
+          <ArrowLeft size={13} />
+        </button>
+        <Show when={isPull()}>
+          <div role="tablist" aria-label={t("Pull request")} class="flex items-center gap-1.5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={props.tab === "conversation"}
+              onClick={() => props.onTab("conversation")}
+              class={tabClass(props.tab === "conversation")}
+            >
+              {t("Conversation")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={props.tab === "files"}
+              onClick={() => props.onTab("files")}
+              class={tabClass(props.tab === "files")}
+            >
+              {t("Files")}
+            </button>
+          </div>
+        </Show>
+        <span class="ml-auto flex items-center gap-1">
+          <Show when={detail.loading}>
+            <Spinner size={12} label={t("Refreshing…")} />
+          </Show>
+          <button
+            type="button"
+            aria-label={t("Refresh")}
+            title={t("Refresh")}
+            onClick={refresh}
+            class={`${iconButton} size-6`}
+          >
+            <RefreshCw size={13} />
+          </button>
+          <Show when={ready(item)?.url}>
+            {(url) => (
+              <button
+                type="button"
+                aria-label={t("Open in browser")}
+                title={t("Open in browser")}
+                onClick={() => openExternal(url())}
+                class={`${iconButton} size-6`}
+              >
+                <ExternalLink size={13} />
+              </button>
+            )}
+          </Show>
+        </span>
+      </header>
+      <Show
+        when={!(isPull() && props.tab === "files")}
+        fallback={
+          <div class="min-h-0 flex-1">
+            <PullReview id={props.id} onLeave={props.onLeave} />
+          </div>
+        }
+      >
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation */}
+        <div
+          tabIndex={-1}
+          data-autofocus
+          onKeyDown={onKeyDown}
+          class="min-h-0 flex-1 overflow-y-auto outline-none"
+        >
+          <Show
+            when={ready(detail)}
+            fallback={
+              <Show
+                when={detail.error}
+                fallback={
+                  <div class="mx-auto max-w-3xl p-6">
+                    <SkeletonText label={t("Conversation")} lines={6} />
+                  </div>
+                }
+              >
+                <ErrorState
+                  message={errorMessage(detail.error, t("Couldn't load it from the forge."))}
+                  onRetry={() => void refetch()}
+                />
+              </Show>
+            }
+          >
+            {(shown) => (
+              <article class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+                <Show when={ready(item)}>
+                  {(known) => (
+                    <Summary
+                      detail={shown()}
+                      reference={reference(known(), gitlab())}
+                      stateItem={{ ...known(), state: shown().state }}
+                    />
+                  )}
+                </Show>
+                <section aria-label={t("Description")} class="flex flex-col gap-2">
+                  <Show
+                    when={shown().body.trim()}
+                    fallback={<p class="text-sm text-muted italic">{t("No description.")}</p>}
+                  >
+                    <ForgeMarkdown text={shown().body} label={t("Description")} />
+                  </Show>
+                </section>
+                <Show when={isPull()}>
+                  <Checks
+                    checks={ready(checks)}
+                    loading={checks.state === "pending"}
+                    error={checks.error}
+                    onRetry={() => void refetchChecks()}
+                  />
+                </Show>
+                <Timeline
+                  detail={shown()}
+                  onFiles={isPull() ? () => props.onTab("files") : undefined}
+                />
+                <Composer id={props.id} onPosted={() => void refetch()} />
+              </article>
+            )}
+          </Show>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+function People(props: { people: PersonView[] }): JSX.Element {
+  return (
+    <span class="flex flex-wrap items-center gap-2">
+      <For each={props.people}>
+        {(person) => (
+          <span class="flex items-center gap-1">
+            <Avatar name={person.login} src={person.avatar} size={16} />
+            {person.login}
+          </span>
+        )}
+      </For>
+    </span>
+  );
+}
+
+function Field(props: { label: string; children: JSX.Element }): JSX.Element {
+  return (
+    <>
+      <dt class="text-muted">{props.label}</dt>
+      <dd class="min-w-0">{props.children}</dd>
+    </>
+  );
+}
+
+function Summary(props: {
+  detail: ItemDetailView;
+  reference: string;
+  stateItem: Parameters<typeof StateIcon>[0]["item"];
+}): JSX.Element {
+  const detail = () => props.detail;
+  return (
+    <header class="flex flex-col gap-3">
+      <div class="flex items-start gap-2">
+        <StateIcon item={props.stateItem} />
+        <h1 class="min-w-0 text-xl font-semibold tracking-tight select-text">{detail().title}</h1>
+      </div>
+      <p class="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+        <Avatar name={detail().author.login} src={detail().author.avatar} size={18} />
+        <span class="text-text">{detail().author.login}</span>
+        <span>
+          · {props.reference} ·{" "}
+          {t("opened {when}", { when: relativeTime(new Date(detail().created_at)) })} ·{" "}
+          {t("updated {when}", { when: relativeTime(new Date(detail().updated_at)) })}
+        </span>
+      </p>
+      <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <Show when={detail().source_branch}>
+          {(source) => (
+            <Field label={t("Branches")}>
+              <span class="font-mono text-xs">
+                {source()} → {detail().target_branch}
+              </span>
+            </Field>
+          )}
+        </Show>
+        <Show when={detail().labels.length > 0}>
+          <Field label={t("Labels")}>
+            <span class="flex flex-wrap gap-1.5">
+              <For each={detail().labels}>
+                {(label) => (
+                  <span class="rounded-full border border-border px-1.5 text-xs">{label}</span>
+                )}
+              </For>
+            </span>
+          </Field>
+        </Show>
+        <Show when={detail().assignees.length > 0}>
+          <Field label={t("Assignees")}>
+            <People people={detail().assignees} />
+          </Field>
+        </Show>
+        <Show when={detail().reviewers.length > 0}>
+          <Field label={t("Reviewers")}>
+            <span class="flex flex-wrap items-center gap-3">
+              <For each={detail().reviewers}>
+                {(reviewer) => (
+                  <span class="flex items-center gap-1">
+                    <Avatar name={reviewer.person.login} src={reviewer.person.avatar} size={16} />
+                    {reviewer.person.login}
+                    <span class={`text-xs ${REVIEW_TONES[reviewer.state]}`}>
+                      {t(REVIEW_LABELS[reviewer.state])}
+                    </span>
+                  </span>
+                )}
+              </For>
+            </span>
+          </Field>
+        </Show>
+        <Show when={detail().milestone}>
+          {(milestone) => <Field label={t("Milestone")}>{milestone()}</Field>}
+        </Show>
+      </dl>
+    </header>
+  );
+}
+
+function Checks(props: {
+  checks: JobView[] | undefined;
+  loading: boolean;
+  error: unknown;
+  onRetry: () => void;
+}): JSX.Element {
+  return (
+    <section aria-label={t("Checks")} class="flex flex-col gap-2">
+      <h2 class="text-sm font-medium">{t("Checks")}</h2>
+      <Show
+        when={props.checks}
+        fallback={
+          <Show
+            when={props.error}
+            fallback={<Show when={props.loading}>{<SkeletonText label={t("Checks")} />}</Show>}
+          >
+            <ErrorState
+              message={errorMessage(props.error, t("Couldn't load the checks."))}
+              onRetry={props.onRetry}
+            />
+          </Show>
+        }
+      >
+        {(checks) => (
+          <Show
+            when={checks().length > 0}
+            fallback={<p class="text-sm text-muted">{t("No checks on the latest commit.")}</p>}
+          >
+            <ul class="flex flex-col rounded-md border border-border">
+              <For each={checks()}>
+                {(check) => (
+                  <li class="border-b border-border last:border-b-0">
+                    <button
+                      type="button"
+                      disabled={!check.url}
+                      title={check.url ? t("Open on the web") : undefined}
+                      onClick={() => openExternal(check.url)}
+                      class="flex w-full items-center px-3 py-1.5 text-left hover:bg-elev-1 disabled:hover:bg-transparent"
+                    >
+                      <JobRow job={check} />
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        )}
+      </Show>
+    </section>
+  );
+}
+
+function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.Element {
+  return (
+    <section aria-label={t("Comments")} class="flex flex-col gap-3">
+      <h2 class="flex items-center gap-2 text-sm font-medium">
+        {t("Comments")}
+        <Show when={props.onFiles}>
+          {(onFiles) => (
+            <button
+              type="button"
+              onClick={() => onFiles()()}
+              class="ml-auto text-xs font-normal text-muted hover:text-text"
+            >
+              {t("Inline review comments are in Files")}
+            </button>
+          )}
+        </Show>
+      </h2>
+      <Show
+        when={props.detail.timeline.length > 0}
+        fallback={<p class="text-sm text-muted">{t("No comments yet.")}</p>}
+      >
+        <For each={props.detail.timeline}>
+          {(entry) => (
+            <article
+              aria-label={t("Comment by {author}", { author: entry.author.login })}
+              class="flex gap-3"
+            >
+              <Avatar name={entry.author.login} src={entry.author.avatar} size={24} />
+              <div class="flex min-w-0 flex-1 flex-col gap-1 rounded-md border border-border p-3">
+                <p class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                  <span class="font-medium text-text">{entry.author.login}</span>
+                  {relativeTime(new Date(entry.created_at))}
+                  <Show when={entry.review}>
+                    {(state) => (
+                      <span class={`ml-auto ${REVIEW_TONES[state()]}`}>
+                        {t(REVIEW_LABELS[state()])}
+                      </span>
+                    )}
+                  </Show>
+                </p>
+                <Show when={entry.body.trim()}>
+                  <ForgeMarkdown
+                    text={entry.body}
+                    label={t("Comment by {author}", { author: entry.author.login })}
+                  />
+                </Show>
+              </div>
+            </article>
+          )}
+        </For>
+      </Show>
+    </section>
+  );
+}
+
+function Composer(props: { id: string; onPosted: () => void }): JSX.Element {
+  const [text, setText] = createSignal("");
+  const [sending, setSending] = createSignal(false);
+  const send = async () => {
+    if (!text().trim() || sending()) return;
+    setSending(true);
+    try {
+      await commands.commentOnForgeItem(props.id, text());
+      setText("");
+      showToast(t("Comment posted"), "success");
+      props.onPosted();
+    } catch (failure) {
+      console.error("comment failed", failure);
+      showToast(errorMessage(failure, t("Couldn't post the comment.")), "error");
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div class="flex flex-col gap-2">
+      <textarea
+        aria-label={t("Comment")}
+        placeholder={t("Write a comment (Markdown)…")}
+        rows={3}
+        value={text()}
+        onInput={(event) => setText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            void send();
+          }
+        }}
+        class="resize-y rounded-md border border-border bg-bg p-2.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+      />
+      <div class="flex justify-end">
+        <button
+          type="button"
+          disabled={sending() || !text().trim()}
+          onClick={() => void send()}
+          class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-accent-contrast disabled:opacity-60"
+        >
+          <Show when={sending()}>
+            <Spinner size={12} />
+          </Show>
+          {t("Comment")}
+        </button>
+      </div>
+    </div>
+  );
+}
