@@ -162,6 +162,14 @@ impl<S: Secrets> Vault<S> {
             .map_err(|_| SecretError("secret vault poisoned".into()))
     }
 
+    fn read(&self) -> Result<HashMap<String, String>, SecretError> {
+        match self.keychain.get(VAULT_KEY)? {
+            Some(json) => serde_json::from_str(&json)
+                .map_err(|error| SecretError(format!("unreadable secret vault: {error}"))),
+            None => Ok(HashMap::new()),
+        }
+    }
+
     /// The map, read from the keychain the first time. Takes the field rather than the whole
     /// state so the caller can still borrow `no_legacy_item` mutably beside it.
     fn loaded<'a>(
@@ -170,26 +178,17 @@ impl<S: Secrets> Vault<S> {
     ) -> Result<&'a mut HashMap<String, String>, SecretError> {
         let secrets = match slot.take() {
             Some(secrets) => secrets,
-            None => match self.keychain.get(VAULT_KEY)? {
-                Some(json) => serde_json::from_str(&json)
-                    .map_err(|error| SecretError(format!("unreadable secret vault: {error}")))?,
-                None => HashMap::new(),
-            },
+            None => self.read()?,
         };
         Ok(slot.insert(secrets))
     }
 
-    /// Writes `next` and only then makes it the map in memory, so a failed write changes nothing.
-    fn save(
-        &self,
-        secrets: &mut HashMap<String, String>,
-        next: HashMap<String, String>,
-    ) -> Result<(), SecretError> {
-        let json = serde_json::to_string(&next)
+    /// Writes `next`; callers make it the map in memory only then, so a failed write changes
+    /// nothing.
+    fn save(&self, next: &HashMap<String, String>) -> Result<(), SecretError> {
+        let json = serde_json::to_string(next)
             .map_err(|error| SecretError(format!("cannot encode the secret vault: {error}")))?;
-        self.keychain.set(VAULT_KEY, &json)?;
-        *secrets = next;
-        Ok(())
+        self.keychain.set(VAULT_KEY, &json)
     }
 }
 
@@ -216,9 +215,10 @@ impl<S: Secrets> Secrets for Vault<S> {
         };
         let mut next = secrets.clone();
         next.insert(key.to_owned(), secret.clone());
-        match self.save(secrets, next) {
+        match self.save(&next) {
             // The old item goes only once the vault holds its secret.
             Ok(()) => {
+                *secrets = next;
                 if let Err(error) = self.keychain.delete(key) {
                     tracing::warn!(%error, "cannot remove a secret's old keychain item");
                 }
@@ -230,30 +230,30 @@ impl<S: Secrets> Secrets for Vault<S> {
         Ok(Some(secret))
     }
 
+    // `set` and `delete` start from the item as it is now, not the copy in memory: another
+    // Orbit (a dev build beside the app) may have changed it since.
     fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
         let mut state = self.lock()?;
-        let secrets = self.loaded(&mut state.secrets)?;
-        let mut next = secrets.clone();
+        let mut next = self.read()?;
         next.insert(key.to_owned(), secret.to_owned());
-        self.save(secrets, next)
+        self.save(&next)?;
+        state.secrets = Some(next);
+        Ok(())
     }
 
     fn delete(&self, key: &str) -> Result<(), SecretError> {
         let mut state = self.lock()?;
-        let VaultState {
-            secrets,
-            no_legacy_item,
-        } = &mut *state;
-        let secrets = self.loaded(secrets)?;
+        let mut next = self.read()?;
         // An old item left behind would bring the secret back on the next read.
         self.keychain.delete(key)?;
-        no_legacy_item.insert(key.to_owned());
-        if !secrets.contains_key(key) {
+        state.no_legacy_item.insert(key.to_owned());
+        if next.remove(key).is_none() {
+            state.secrets = Some(next);
             return Ok(());
         }
-        let mut next = secrets.clone();
-        next.remove(key);
-        self.save(secrets, next)
+        self.save(&next)?;
+        state.secrets = Some(next);
+        Ok(())
     }
 }
 
@@ -466,6 +466,58 @@ mod tests {
 
         assert_eq!(vault.get("account").unwrap(), None);
         assert_eq!(Vault::new(vault.keychain).get("account").unwrap(), None);
+    }
+
+    impl Secrets for std::sync::Arc<FakeKeychain> {
+        fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+            self.as_ref().get(key)
+        }
+
+        fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+            self.as_ref().set(key, secret)
+        }
+
+        fn delete(&self, key: &str) -> Result<(), SecretError> {
+            self.as_ref().delete(key)
+        }
+    }
+
+    #[test]
+    fn two_apps_sharing_the_keychain_keep_each_others_changes() {
+        let keychain = std::sync::Arc::new(FakeKeychain::default());
+        let first = Vault::new(keychain.clone());
+        let second = Vault::new(keychain.clone());
+        first.set("token", "old").unwrap();
+        first.set("gone", "1").unwrap();
+        assert_eq!(second.get("token").unwrap().as_deref(), Some("old"));
+
+        first.set("token", "rotated").unwrap();
+        first.set("account", "added").unwrap();
+        second.set("other", "2").unwrap();
+        second.delete("gone").unwrap();
+
+        assert_eq!(
+            keychain.vault(),
+            HashMap::from([
+                ("token".into(), "rotated".into()),
+                ("account".into(), "added".into()),
+                ("other".into(), "2".into()),
+            ])
+        );
+        assert_eq!(second.get("token").unwrap().as_deref(), Some("rotated"));
+    }
+
+    #[test]
+    fn a_refused_write_keeps_the_secrets_in_memory() {
+        let vault = Vault::new(FakeKeychain::default());
+        vault.set("a", "1").unwrap();
+
+        vault.keychain.refuse(VAULT_KEY, true);
+        assert!(vault.set("b", "2").is_err());
+        assert!(vault.delete("a").is_err());
+
+        assert_eq!(vault.get("a").unwrap().as_deref(), Some("1"));
+        assert_eq!(vault.get("b").unwrap(), None);
     }
 
     #[test]
