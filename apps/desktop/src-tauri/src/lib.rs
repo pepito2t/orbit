@@ -3,6 +3,8 @@ mod account;
 mod agent;
 mod agent_files;
 mod app_icon;
+#[cfg(target_os = "macos")]
+mod app_menu;
 mod attachments;
 mod calendar;
 mod changes;
@@ -385,6 +387,9 @@ pub fn run() -> anyhow::Result<()> {
 
     let builder = specta_builder();
     let app = tauri::Builder::default();
+    // macOS's default menu binds ⌘W to closing the window; Orbit's own menu leaves it to splits.
+    #[cfg(target_os = "macos")]
+    let app = app.menu(app_menu::app_menu);
     app.plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
