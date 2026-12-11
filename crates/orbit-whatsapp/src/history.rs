@@ -184,10 +184,11 @@ impl History {
         })
     }
 
-    /// At launch: older messages for these chats (most recent first), one request per chat in
-    /// turn, `pause` apart, at most `budget` requests. A chat drops out when the phone has
-    /// nothing older; everything stops when the phone doesn't answer or `go_on` says so.
-    /// Returns the number of requests made.
+    /// At launch: older messages for the chats (most recent first) with less than a page on
+    /// disk, one request per chat in turn, `pause` apart, at most `budget` requests. A chat drops
+    /// out once it holds a page or the phone has nothing new; older pages come when scrolled to.
+    /// Everything stops when the phone doesn't answer or `go_on` says so. Returns the number of
+    /// requests made.
     pub async fn backfill(
         &self,
         chats: Vec<String>,
@@ -198,9 +199,9 @@ impl History {
         let mut made = 0;
         let mut pending = Vec::new();
         for chat in chats {
-            match self.store.is_complete(&chat).await {
-                Ok(false) => pending.push(chat),
-                Ok(true) => {}
+            match self.needs_backfill(&chat).await {
+                Ok(true) => pending.push(chat),
+                Ok(false) => {}
                 Err(error) => {
                     tracing::warn!(%error, "WhatsApp history not read");
                     return made;
@@ -215,7 +216,15 @@ impl History {
                 }
                 made += 1;
                 match self.fetch(&chat).await {
-                    Ok(Fetched::Added(_)) => again.push(chat),
+                    Ok(Fetched::Added(0)) => {}
+                    Ok(Fetched::Added(_)) => match self.needs_backfill(&chat).await {
+                        Ok(true) => again.push(chat),
+                        Ok(false) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "WhatsApp history not read");
+                            return made;
+                        }
+                    },
                     Ok(Fetched::Start) => {}
                     Ok(Fetched::Offline) => return made,
                     Err(error) => {
@@ -228,6 +237,14 @@ impl History {
             pending = again;
         }
         made
+    }
+
+    /// Each request shows a sync notice on the phone: at launch, only fill a chat's first screen.
+    async fn needs_backfill(&self, chat: &str) -> Result<bool, StoreError> {
+        if self.store.is_complete(chat).await? {
+            return Ok(false);
+        }
+        Ok(self.store.latest(chat, PAGE).await?.len() < PAGE as usize)
     }
 }
 
@@ -392,6 +409,25 @@ mod tests {
                 .await,
             0
         );
+    }
+
+    #[tokio::test]
+    async fn the_backfill_leaves_chats_with_a_page_on_disk_and_stops_when_nothing_is_new() {
+        let known = message(BEN, "b0", 5);
+        let (history, phone) =
+            history(HashMap::from([(BEN, vec![Some(vec![known.clone()])])])).await;
+        let page: Vec<Message> = (0..i64::from(PAGE))
+            .map(|at| message(ANA, &format!("a{at}"), 100 + at))
+            .collect();
+        history.store().insert(&page).await.unwrap();
+        history.store().insert(&[known]).await.unwrap();
+
+        let made = history
+            .backfill(vec![ANA.into(), BEN.into()], 60, Duration::ZERO, || true)
+            .await;
+
+        assert_eq!(made, 1);
+        assert_eq!(asked(&phone), [(BEN.to_owned(), Some("b0".to_owned()))]);
     }
 
     #[tokio::test]
