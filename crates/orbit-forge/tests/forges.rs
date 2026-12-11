@@ -468,8 +468,11 @@ async fn ci_of_github(runs: Value, status: Value) -> Option<CiState> {
         let runs = runs.clone();
         async move {
             let per_page: usize = query.get("per_page").map_or(30, |v| v.parse().unwrap());
+            let page: usize = query.get("page").map_or(1, |v| v.parse().unwrap());
             let all = runs.as_array().unwrap();
-            Json(json!({ "check_runs": &all[..all.len().min(per_page)] }))
+            let from = (per_page * (page - 1)).min(all.len());
+            let to = (from + per_page).min(all.len());
+            Json(json!({ "total_count": all.len(), "check_runs": &all[from..to] }))
         }
     };
     let legacy = move || {
@@ -505,6 +508,13 @@ async fn github_ci_sees_a_failing_check_past_the_first_thirty_and_a_failing_stat
     let quiet = json!({ "state": "pending", "total_count": 0 });
     assert_eq!(
         ci_of_github(Value::Array(many), quiet.clone()).await,
+        Some(CiState::Failure)
+    );
+
+    let mut past_the_first_page = vec![ok.clone(); 120];
+    past_the_first_page.push(json!({ "status": "completed", "conclusion": "failure" }));
+    assert_eq!(
+        ci_of_github(Value::Array(past_the_first_page), quiet.clone()).await,
         Some(CiState::Failure)
     );
 

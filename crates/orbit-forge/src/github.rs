@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 
 use crate::actions::{github_methods, github_readiness};
 use crate::detail::{
-    github_checks, github_detail, GitHubCheckRuns, GitHubCombinedStatus, GitHubComment,
-    GitHubIssue, GitHubPull, GitHubReview,
+    github_checks, github_detail, GitHubCheckRun, GitHubCheckRuns, GitHubCombinedStatus,
+    GitHubComment, GitHubIssue, GitHubPull, GitHubReview,
 };
 use crate::pipelines::{github_jobs, github_runs, log_tail, GitHubJobs, GitHubRuns, PIPELINES};
 use crate::review::{github_comment, github_event, MAX_PAGES};
@@ -227,6 +227,12 @@ struct RunsAnswer {
     check_runs: Vec<WireRun>,
 }
 
+impl From<RunsAnswer> for Vec<WireRun> {
+    fn from(answer: RunsAnswer) -> Self {
+        answer.check_runs
+    }
+}
+
 #[derive(Deserialize)]
 struct StatusAnswer {
     state: String,
@@ -389,21 +395,21 @@ impl GitHub {
     async fn ci(&self, repo: &str, number: i64) -> Result<Option<CiState>, ForgeError> {
         let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
         let sha = pull.head.sha;
-        let runs: RunsAnswer = self
-            .json(&format!(
-                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
-            ))
-            .await?;
-        let from_runs = if runs.check_runs.is_empty() {
+        let (runs, complete) = pages::<RunsAnswer, WireRun>(MAX_PAGES, |_| {
+            self.get(&format!("/repos/{repo}/commits/{sha}/check-runs"))
+        })
+        .await?;
+        let from_runs = if runs.is_empty() {
             None
         } else {
-            let failed = runs.check_runs.iter().any(|run| {
+            let failed = runs.iter().any(|run| {
                 matches!(
                     run.conclusion.as_deref(),
                     Some("failure" | "cancelled" | "timed_out" | "action_required")
                 )
             });
-            let running = runs.check_runs.iter().any(|run| run.status != "completed");
+            // Runs past the cap are unknown: not green.
+            let running = !complete || runs.iter().any(|run| run.status != "completed");
             Some(if failed {
                 CiState::Failure
             } else if running {
@@ -939,11 +945,10 @@ impl GitHub {
     pub async fn checks(&self, repo: &str, number: i64) -> Result<Vec<Job>, ForgeError> {
         let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
         let sha = pull.head.sha;
-        let runs: GitHubCheckRuns = self
-            .json(&format!(
-                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
-            ))
-            .await?;
+        let (runs, _) = pages::<GitHubCheckRuns, GitHubCheckRun>(MAX_PAGES, |_| {
+            self.get(&format!("/repos/{repo}/commits/{sha}/check-runs"))
+        })
+        .await?;
         let status: GitHubCombinedStatus = self
             .json(&format!("/repos/{repo}/commits/{sha}/status?per_page=100"))
             .await?;

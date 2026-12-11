@@ -256,7 +256,7 @@ pub(crate) fn github_detail(
 }
 
 #[derive(Deserialize)]
-struct GitHubCheckRun {
+pub(crate) struct GitHubCheckRun {
     id: i64,
     name: String,
     status: String,
@@ -271,6 +271,12 @@ struct GitHubCheckRun {
 pub(crate) struct GitHubCheckRuns {
     #[serde(default)]
     check_runs: Vec<GitHubCheckRun>,
+}
+
+impl From<GitHubCheckRuns> for Vec<GitHubCheckRun> {
+    fn from(answer: GitHubCheckRuns) -> Self {
+        answer.check_runs
+    }
 }
 
 #[derive(Deserialize)]
@@ -295,11 +301,11 @@ fn time(text: Option<&str>) -> Result<Option<OffsetDateTime>, ForgeError> {
 
 /// Check runs, then the older commit statuses (one per context, the latest).
 pub(crate) fn github_checks(
-    runs: GitHubCheckRuns,
+    runs: Vec<GitHubCheckRun>,
     status: GitHubCombinedStatus,
 ) -> Result<Vec<Job>, ForgeError> {
     let mut checks = Vec::new();
-    for run in runs.check_runs {
+    for run in runs {
         let status = github_status(&run.status, run.conclusion.as_deref());
         checks.push(Job {
             id: run.id,
@@ -627,7 +633,7 @@ mod tests {
                "created_at":"2026-12-01T10:00:00Z","updated_at":"2026-12-01T10:00:00Z"}]}"#,
         )
         .unwrap();
-        let checks = github_checks(runs, status).unwrap();
+        let checks = github_checks(runs.into(), status).unwrap();
         let states: Vec<(&str, RunStatus)> = checks
             .iter()
             .map(|check| (check.name.as_str(), check.status))
