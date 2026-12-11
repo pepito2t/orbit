@@ -16,6 +16,10 @@ interface DialogProps {
   /** Opens over another dialog: its overlay must cover that dialog too. */
   nested?: boolean;
   class?: string;
+  style?: JSX.CSSProperties;
+  /** Buttons drawn in the header, before the close button. */
+  actions?: JSX.Element;
+  onHeaderDblClick?: () => void;
 }
 
 export function Dialog(props: DialogProps): JSX.Element {
@@ -52,6 +56,7 @@ export function Dialog(props: DialogProps): JSX.Element {
             ref={content}
             onOpenAutoFocus={focusInitial}
             onCloseAutoFocus={restoreFocus}
+            style={props.style}
             class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl outline-none data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
           >
             <Show
@@ -60,14 +65,21 @@ export function Dialog(props: DialogProps): JSX.Element {
                 <DialogPrimitive.Title class="sr-only">{props.title}</DialogPrimitive.Title>
               }
             >
-              <div class="mb-3 flex items-center justify-between">
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: mouse shortcut, the maximize button is the keyboard route */}
+              <div
+                class="mb-3 flex shrink-0 items-center justify-between"
+                onDblClick={props.onHeaderDblClick}
+              >
                 <DialogPrimitive.Title class="text-sm font-medium text-text">
                   {props.title}
                 </DialogPrimitive.Title>
-                <DialogPrimitive.CloseButton class="text-muted hover:text-text">
-                  <span class="sr-only">{t("Close")}</span>
-                  <X size={14} aria-hidden="true" />
-                </DialogPrimitive.CloseButton>
+                <div class="flex items-center gap-2">
+                  {props.actions}
+                  <DialogPrimitive.CloseButton class="text-muted hover:text-text">
+                    <span class="sr-only">{t("Close")}</span>
+                    <X size={14} aria-hidden="true" />
+                  </DialogPrimitive.CloseButton>
+                </div>
               </div>
             </Show>
             {props.children}

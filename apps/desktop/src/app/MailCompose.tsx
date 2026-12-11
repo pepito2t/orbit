@@ -1,9 +1,12 @@
+import Maximize2 from "lucide-solid/icons/maximize-2";
+import Minimize2 from "lucide-solid/icons/minimize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
 import X from "lucide-solid/icons/x";
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
+import { createDialogSize, DialogResizeHandles } from "../ui/dialog-size";
 import { Spinner } from "../ui/Feedback";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { notifyDataChanged, ready } from "./blocks";
@@ -11,6 +14,8 @@ import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { composing, setComposing } from "./mail";
 import { openBlock, showToast } from "./state";
+
+const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
 
 const headerRow = "flex h-9 items-center gap-3 border-b border-border focus-within:border-accent";
 const headerLabel = "w-10 shrink-0 text-xs text-muted";
@@ -113,14 +118,32 @@ export function MailCompose(): JSX.Element {
     }
   };
 
+  const dialogSize = createDialogSize("mail-compose", SIZE_RANGE);
+
   let zone: HTMLFormElement | undefined;
   return (
     <Dialog
       open={composing() !== null}
       onOpenChange={(open) => !open && requestClose()}
       title={composing()?.replyTo ? t("Reply") : t("New message")}
-      class="max-w-2xl p-4"
+      class="relative flex flex-col p-4"
+      style={dialogSize.style()}
+      onHeaderDblClick={dialogSize.toggleMaximized}
+      actions={
+        <button
+          type="button"
+          aria-label={dialogSize.maximized() ? t("Restore") : t("Maximize")}
+          title={dialogSize.maximized() ? t("Restore") : t("Maximize")}
+          onClick={dialogSize.toggleMaximized}
+          class="text-muted hover:text-text"
+        >
+          {dialogSize.maximized() ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+        </button>
+      }
     >
+      <Show when={!dialogSize.maximized()}>
+        <DialogResizeHandles size={dialogSize.size()} onChange={dialogSize.setSize} />
+      </Show>
       <form
         ref={(element) => {
           zone = element;
@@ -139,7 +162,7 @@ export function MailCompose(): JSX.Element {
             void submit();
           }
         }}
-        class="flex flex-col gap-2"
+        class="flex min-h-0 flex-1 flex-col gap-2"
       >
         <Show when={composing()?.byAgent}>
           <p
@@ -195,11 +218,10 @@ export function MailCompose(): JSX.Element {
         <textarea
           autofocus={!!composing()?.to}
           aria-label={t("Message")}
-          rows={12}
           placeholder={t("Your message")}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
-          class="mt-1 resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          class="mt-1 min-h-24 flex-1 resize-none rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <Show when={attachments().length > 0}>
           <ul aria-label={t("Attachments")} class="flex flex-wrap gap-1.5 text-xs">

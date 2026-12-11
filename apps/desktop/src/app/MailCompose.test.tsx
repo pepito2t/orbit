@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { handleDrop } from "./drop";
 import { MailCompose } from "./MailCompose";
 import { composing, setComposing } from "./mail";
@@ -116,5 +116,57 @@ describe("MailCompose", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(composing()).toBeNull());
     expect(screen.queryByText("Discard this message?")).toBeNull();
+  });
+});
+
+describe("MailCompose size", () => {
+  const handle = (axes: string) => document.querySelector(`[data-resize="${axes}"]`) as HTMLElement;
+  const dialog = () => screen.getByRole("dialog");
+
+  beforeEach(() => {
+    localStorage.clear();
+    HTMLElement.prototype.setPointerCapture = () => {};
+    window.innerWidth = 1600;
+    window.innerHeight = 1200;
+  });
+
+  const open = async () => {
+    mockIPC(() => []);
+    render(() => <MailCompose />);
+    setComposing({ to: "", cc: "", subject: "", replyTo: null });
+    await screen.findByRole("textbox", { name: "To" });
+  };
+
+  it("resizes from the corner and remembers the size", async () => {
+    await open();
+    expect(dialog().style.width).toBe("672px");
+    fireEvent.pointerDown(handle("both"), { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle("both"), { clientX: 150, clientY: 130, pointerId: 1 });
+    fireEvent.pointerUp(handle("both"), { pointerId: 1 });
+    expect(dialog().style.width).toBe("772px");
+    expect(dialog().style.height).toBe("620px");
+    expect(JSON.parse(localStorage.getItem("orbit.size.mail-compose") ?? "")).toEqual({
+      width: 772,
+      height: 620,
+    });
+  });
+
+  it("never gets smaller than 480x360", async () => {
+    await open();
+    fireEvent.pointerDown(handle("both"), { clientX: 500, clientY: 500, pointerId: 1 });
+    fireEvent.pointerMove(handle("both"), { clientX: 0, clientY: 0, pointerId: 1 });
+    expect(dialog().style.width).toBe("480px");
+    expect(dialog().style.height).toBe("360px");
+  });
+
+  it("maximizes and restores from the button and a double-click on the header", async () => {
+    await open();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Maximize" }));
+    expect(dialog().style.width).toContain("100vw");
+    expect(handle("both")).toBeNull();
+    await user.dblClick(screen.getByText("New message"));
+    expect(dialog().style.width).toBe("672px");
+    expect(screen.getByRole("button", { name: "Maximize" })).toBeTruthy();
   });
 });
