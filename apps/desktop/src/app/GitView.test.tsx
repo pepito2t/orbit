@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CommitView, ForgeItemView, RefsView, StatusView } from "../bindings";
 import { GitSidebar } from "./GitSidebar";
 import { GitView } from "./GitView";
-import { setGitPlace, setGitRepo } from "./git";
+import { openReview, setGitPlace, setGitRepo } from "./git";
 import { setSidebarOpen, sidebarOpen } from "./state";
 
 beforeEach(() => setGitPlace({ kind: "changes" }));
@@ -102,6 +102,7 @@ function mockGit(
     if (command === "git_refs") return gitRefs;
     if (command === "git_log") return [commit("aaaa111", "Premier"), commit("bbbb222", "Feature")];
     if (command === "git_operation") return "done";
+    if (command === "forge_item" || command === "forge_review") return null;
     if (command === "git_diff") {
       const { file } = args as { file: string };
       return { path: file, old_path: null, binary: false, hunks: [] };
@@ -128,6 +129,25 @@ describe("Forges module", () => {
     expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
     fireEvent.keyDown(screen.getByRole("region", { name: "Forges" }), { key: "[" });
     expect(orbit.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the repo's tab selected on its pull requests and their reviews", async () => {
+    mockGit();
+    renderModule();
+    const orbit = await screen.findByRole("tab", { name: "orbit" });
+    const inbox = screen.getByRole("tab", { name: "Inbox" });
+    setGitPlace({ kind: "inbox", repos: ["acme/orbit"] });
+    await waitFor(() => expect(orbit.getAttribute("aria-selected")).toBe("true"));
+    expect(inbox.getAttribute("aria-selected")).toBe("false");
+
+    openReview("b1");
+    expect(orbit.getAttribute("aria-selected")).toBe("true");
+    expect(inbox.getAttribute("aria-selected")).toBe("false");
+
+    setGitPlace({ kind: "inbox" });
+    openReview("b1");
+    expect(inbox.getAttribute("aria-selected")).toBe("true");
+    expect(orbit.getAttribute("aria-selected")).toBe("false");
   });
 
   it("keeps the keys working on a clean repo and after switching views", async () => {

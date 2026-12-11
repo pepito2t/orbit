@@ -29,6 +29,7 @@ import {
   type GitPlace,
   gitRepo,
   gitVersion,
+  inRepoTab,
   remoteHost,
   requestRepoAdd,
   setGitPlace,
@@ -68,7 +69,7 @@ function placeKey(place: GitPlace): string {
     case "inbox":
       return place.repos ? "pulls" : `inbox:${place.involvement ?? ""}`;
     case "review":
-      return "inbox:";
+      return place.from?.repos ? "pulls" : "inbox:";
     case "changes":
       return "changes";
     case "pipelines":
@@ -107,8 +108,7 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
 }
 
 /** The inbox's own places: every account's PRs and issues, not one repo's. */
-const inInbox = (place: GitPlace): boolean =>
-  place.kind === "review" || (place.kind === "inbox" && !place.repos);
+const inInbox = (place: GitPlace): boolean => !inRepoTab(place);
 
 const [collapsedRemotes, toggleRemote] = persistedSet("orbit.git.collapsed-remotes");
 

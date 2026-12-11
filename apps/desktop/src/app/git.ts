@@ -23,7 +23,16 @@ export type GitPlace =
   /** The repo's recent CI/CD pipelines, their jobs and logs. */
   | { kind: "pipelines" }
   /** A pull request under review (its block id); needs no local repo. */
-  | { kind: "review"; id: string };
+  /** `from`: the list it was opened from, which leaving it goes back to. */
+  | { kind: "review"; id: string; from?: InboxPlace };
+
+export type InboxPlace = Extract<GitPlace, { kind: "inbox" }>;
+
+/** Whether a place belongs to the open repo's tab rather than the whole inbox. */
+export const inRepoTab = (place: GitPlace): boolean =>
+  place.kind === "review"
+    ? Boolean(place.from?.repos)
+    : place.kind !== "inbox" || Boolean(place.repos);
 
 export interface GitAction {
   label: string;
@@ -96,7 +105,8 @@ export function showRepo(path: string | null): void {
 
 /** Opens Forges on the review of a pull request (its block id). */
 export function openReview(id: string): void {
-  setGitPlace({ kind: "review", id });
+  const current = gitPlace();
+  setGitPlace({ kind: "review", id, from: current.kind === "inbox" ? current : undefined });
   updateLayout((current) => navigate(current, { type: "module", module: "forges" }));
 }
 
