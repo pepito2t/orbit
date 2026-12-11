@@ -13,5 +13,5 @@ Orbit ships four app icons (dark, light, black, white: the brand marks in `apps/
 
 ## Consequences
 
-- The Dock, the app switcher and Settings › About show the chosen icon while Orbit runs; Finder, Launchpad and a closed Orbit in the Dock keep the bundle's dark icon (changing those would rewrite the signed bundle).
+- The Dock, the app switcher and Settings › About show the chosen icon while Orbit runs; Finder, Launchpad and a closed Orbit in the Dock keep the bundle's dark icon (changing those would rewrite the signed bundle; ADR 0049 does it with a Finder custom icon instead).
 - Reviews must reject any new `#[allow(unsafe_code)]` without an ADR.
