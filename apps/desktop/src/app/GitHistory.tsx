@@ -12,6 +12,7 @@ import { type CommitView, commands, type DiffView } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { List } from "../ui/List";
+import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { GitBlame } from "./GitBlame";
@@ -23,10 +24,43 @@ import { relativeTime } from "./time-groups";
 
 const HISTORY_LABEL = "History";
 
-/** Every file of a commit, a comparison or a stash, one diff under the other. */
-export function DiffFiles(props: { files: Resource<DiffView[]>; label: string }): JSX.Element {
+const COMMIT_FILES_WIDTH = { initial: 256, min: 160, max: 480 };
+
+function countLines(file: DiffView, kind: "added" | "removed"): number {
+  return file.hunks.reduce(
+    (sum, hunk) => sum + hunk.lines.filter((line) => line.kind === kind).length,
+    0,
+  );
+}
+
+function DiffFileRow(props: { file: DiffView }): JSX.Element {
+  const slash = () => props.file.path.lastIndexOf("/") + 1;
   return (
-    <>
+    <div class="flex w-full min-w-0 items-center gap-2 text-sm" title={props.file.path}>
+      <span class="min-w-0 truncate">
+        <span class="text-muted">{props.file.path.slice(0, slash())}</span>
+        <span class="font-medium">{props.file.path.slice(slash())}</span>
+      </span>
+      <span class="ml-auto shrink-0 font-mono text-[0.625rem] text-muted">
+        +{countLines(props.file, "added")} −{countLines(props.file, "removed")}
+      </span>
+    </div>
+  );
+}
+
+/** A commit, comparison or stash: its files in a column, and only the picked file's diff beside it. */
+export function DiffFiles(props: { files: Resource<DiffView[]>; label: string }): JSX.Element {
+  const [width, setWidth] = createColumnWidth("commit-files", COMMIT_FILES_WIDTH);
+  const [index, setIndex] = createSignal(0);
+  const files = () => ready(props.files) ?? [];
+  createEffect(on(files, () => setIndex(0)));
+  const current = () => files()[Math.min(index(), files().length - 1)];
+  const totals = () => ({
+    added: files().reduce((sum, file) => sum + countLines(file, "added"), 0),
+    removed: files().reduce((sum, file) => sum + countLines(file, "removed"), 0),
+  });
+  return (
+    <div class="@container flex h-full min-h-0 flex-col">
       <Show when={props.files.state === "pending"}>
         <div class="p-3">
           <SkeletonText label={props.label} lines={8} />
@@ -35,14 +69,40 @@ export function DiffFiles(props: { files: Resource<DiffView[]>; label: string })
       <Show when={props.files.error}>
         <ErrorState message={errorMessage(props.files.error, t("Couldn't load."))} />
       </Show>
-      <For each={ready(props.files)}>
+      <Show when={current()}>
         {(file) => (
-          <div class="border-b border-border">
-            <GitDiff diff={file} staged label={t("Diff of {path}", { path: file.path })} />
+          <div class="flex min-h-0 flex-1 flex-col @[640px]:flex-row">
+            <Show when={files().length > 1}>
+              <section
+                style={{ "--files-width": `${width()}px` }}
+                class="relative flex max-h-[30%] min-h-24 shrink-0 flex-col border-b border-border @[640px]:max-h-none @[640px]:w-(--files-width) @[640px]:border-r @[640px]:border-b-0"
+              >
+                <div class="hidden @[640px]:contents">
+                  <ResizeHandle width={width()} onChange={setWidth} {...COMMIT_FILES_WIDTH} />
+                </div>
+                <div class="flex h-8 shrink-0 items-center border-b border-border px-2 text-xs text-muted">
+                  {t("{count} files", { count: files().length })} · +{totals().added} −
+                  {totals().removed}
+                </div>
+                <div class="min-h-0 flex-1">
+                  <List
+                    items={files()}
+                    label={t("Files in the commit")}
+                    rowHeight={28}
+                    selectedIndex={index()}
+                    onSelect={setIndex}
+                    renderRow={(entry) => <DiffFileRow file={entry} />}
+                  />
+                </div>
+              </section>
+            </Show>
+            <div class="min-h-0 min-w-0 flex-1 overflow-auto">
+              <GitDiff diff={file()} staged label={t("Diff of {path}", { path: file().path })} />
+            </div>
           </div>
         )}
-      </For>
-    </>
+      </Show>
+    </div>
   );
 }
 
@@ -232,7 +292,7 @@ export function GitHistory(props: {
                   </p>
                 )}
               </Show>
-              <div class="min-h-0 flex-1 overflow-auto">
+              <div class="min-h-0 flex-1">
                 <Show
                   when={comparing()}
                   fallback={<DiffFiles files={diff} label={t("Commit diff")} />}

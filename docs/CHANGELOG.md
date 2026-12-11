@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Commit, comparison and stash diffs show one file at a time.** A resizable file column (directory dimmed, file name bold, +added −removed per file, a "N files · +N −M" header) sits beside the picked file's diff; click a file, or use the arrow keys, to switch. A single-file diff shows no column, and a narrow pane puts the list above the diff.
 - **Home fills the window.** The cards' row height follows the space available (between 48 and 96 px per row, never smaller than before) so the grid fills the pane on big screens and scrolls on small ones, the width is no longer capped, and the cards list a few more items.
 - **Fix: the Home tasks card looked empty.** It only listed tasks due today or overdue; it now follows them with the other open tasks, soonest first and undated last.
 - **Fix: Forges jumped to the Inbox tab from a repo.** Opening a repo's pull requests and issues, or reviewing one of them, now keeps the repo's tab selected and its sidebar, and leaving a review goes back to the list it came from.

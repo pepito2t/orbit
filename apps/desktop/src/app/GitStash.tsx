@@ -52,7 +52,7 @@ export function GitStash(props: {
           </For>
         </span>
       </header>
-      <div class="min-h-0 flex-1 overflow-auto">
+      <div class="min-h-0 flex-1">
         <DiffFiles files={files} label={t("Stash")} />
       </div>
     </section>
