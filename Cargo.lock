@@ -4664,6 +4664,7 @@ name = "orbit-forge"
 version = "0.7.5"
 dependencies = [
  "axum",
+ "orbit-ai",
  "reqwest",
  "serde",
  "serde_json",
