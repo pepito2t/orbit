@@ -1,5 +1,6 @@
 //! What the keychain keeps for a forge account: a personal access token as it is, or the
-//! OAuth pair of a gitlab.com sign-in as one JSON value, refreshed here before it expires.
+//! OAuth pair of a sign-in that expires (gitlab.com, and github.com when its OAuth App issues
+//! expiring tokens) as one JSON value, refreshed here before it expires.
 
 use std::sync::LazyLock;
 
@@ -84,7 +85,7 @@ impl Credential {
     }
 
     /// Granted by a sign-in through Orbit rather than pasted: GitHub prefixes its OAuth app
-    /// tokens with `gho_`, and only a gitlab.com sign-in stores a pair.
+    /// tokens with `gho_`, and only a sign-in stores a pair.
     pub fn signed_in(&self) -> bool {
         match self {
             Credential::Token(token) => token.starts_with("gho_"),
@@ -126,13 +127,21 @@ fn save(secrets: &dyn Secrets, account: Uuid, tokens: OAuthTokens) -> Result<(),
     Ok(())
 }
 
-/// `https://gitlab.com/api/v4` → `https://gitlab.com/oauth/token`.
-fn token_url(api: &str) -> String {
+/// `https://gitlab.com/api/v4` → `https://gitlab.com/oauth/token`;
+/// `https://api.github.com` → `https://github.com/login/oauth/access_token`.
+fn token_url(kind: &str, api: &str) -> String {
     let root = api.trim_end_matches('/');
-    format!(
-        "{}/oauth/token",
-        root.strip_suffix("/api/v4").unwrap_or(root)
-    )
+    if kind != "github" {
+        return format!(
+            "{}/oauth/token",
+            root.strip_suffix("/api/v4").unwrap_or(root)
+        );
+    }
+    let site = match root {
+        "https://api.github.com" => "https://github.com",
+        root => root.strip_suffix("/api/v3").unwrap_or(root),
+    };
+    format!("{site}/login/oauth/access_token")
 }
 
 /// The account's credential for the next calls. An OAuth pair is refreshed when it expires
@@ -161,23 +170,27 @@ pub(crate) async fn current(
     let Some(refresh) = tokens.refresh_token.clone() else {
         return Err(TokenError::Reconnect);
     };
-    match device_flow::refresh_token(&token_url(&account.api), &tokens.client_id, &refresh).await {
+    let url = token_url(&account.kind, &account.api);
+    match device_flow::refresh_token(&url, &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
             // The fresh pair still serves this pass; the next one will ask for a reconnect.
             match save(secrets, account.id, fresh.clone()) {
-                Ok(()) => tracing::info!(account = %account.id, "GitLab token refreshed"),
+                Ok(()) => {
+                    tracing::info!(account = %account.id, kind = %account.kind, "forge token refreshed")
+                }
                 Err(error) => tracing::error!(
                     %error,
                     account = %account.id,
-                    "GitLab token refreshed but not saved"
+                    kind = %account.kind,
+                    "forge token refreshed but not saved"
                 ),
             }
             Ok(Credential::OAuth(fresh))
         }
         Err(DeviceFlowError::Refused(code)) => {
-            tracing::warn!(%code, account = %account.id, "GitLab refused the refresh token");
-            // Forgotten so later passes ask for a reconnect without asking GitLab again.
+            tracing::warn!(%code, account = %account.id, kind = %account.kind, "forge refused the refresh token");
+            // Forgotten so later passes ask for a reconnect without asking the forge again.
             save(
                 secrets,
                 account.id,
@@ -189,7 +202,7 @@ pub(crate) async fn current(
             Err(TokenError::Reconnect)
         }
         Err(error) => {
-            tracing::warn!(%error, account = %account.id, "cannot refresh the GitLab token");
+            tracing::warn!(%error, account = %account.id, kind = %account.kind, "cannot refresh the forge token");
             Err(TokenError::Unreachable)
         }
     }
@@ -220,12 +233,20 @@ mod tests {
     #[test]
     fn the_token_endpoint_sits_beside_the_api() {
         assert_eq!(
-            token_url("https://gitlab.com/api/v4"),
+            token_url("gitlab", "https://gitlab.com/api/v4"),
             "https://gitlab.com/oauth/token"
         );
         assert_eq!(
-            token_url("http://127.0.0.1:9/api/v4/"),
+            token_url("gitlab", "http://127.0.0.1:9/api/v4/"),
             "http://127.0.0.1:9/oauth/token"
+        );
+        assert_eq!(
+            token_url("github", "https://api.github.com"),
+            "https://github.com/login/oauth/access_token"
+        );
+        assert_eq!(
+            token_url("github", "https://ghe.boite.ch/api/v3"),
+            "https://ghe.boite.ch/login/oauth/access_token"
         );
     }
 }

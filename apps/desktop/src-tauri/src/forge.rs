@@ -813,8 +813,8 @@ pub async fn finish_forge_github_sign_in(
     .await
 }
 
-/// Waits for approval, then saves the work account. GitHub's token never expires; GitLab's
-/// comes with a refresh token, kept as a pair.
+/// Waits for approval, then saves the work account. An expiring token is kept with its refresh
+/// token as a pair: GitLab's always, GitHub's when the OAuth App has token expiration on (8 h).
 async fn finish_sign_in(
     store: &Store,
     secrets: &dyn Secrets,
@@ -824,9 +824,17 @@ async fn finish_sign_in(
     client_id: &str,
 ) -> Result<ForgeAccountView, CommandError> {
     let granted = sign_in.wait_token(forge, endpoints, client_id).await?;
-    let credential = match forge {
-        ForgeKind::Github => Credential::Token(granted.access_token),
-        ForgeKind::Gitlab => Credential::OAuth(OAuthTokens::granted(granted, client_id)),
+    tracing::info!(
+        forge = forge.name(),
+        expires_in = ?granted.expires_in,
+        refresh_token = granted.refresh_token.is_some(),
+        "forge sign-in granted"
+    );
+    let expiring = granted.expires_in.is_some() || granted.refresh_token.is_some();
+    let credential = if forge == ForgeKind::Gitlab || expiring {
+        Credential::OAuth(OAuthTokens::granted(granted, client_id))
+    } else {
+        Credential::Token(granted.access_token)
     };
     save_account(store, secrets, forge, endpoints.api.clone(), credential).await
 }
@@ -1896,6 +1904,134 @@ mod tests {
             secrets.get(&token_key(account.id)).unwrap().as_deref(),
             Some("gho_repo")
         );
+    }
+
+    #[tokio::test]
+    async fn a_github_sign_in_with_token_expiration_keeps_the_refresh_token() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let sign_in = DeviceSignIn::default();
+        let endpoints = fake_device_github(Arc::default()).await;
+        let expiring = serve(Router::new().route(
+            "/token",
+            axum::routing::post(|| async {
+                Json(json!({ "access_token": "gho_a1", "expires_in": 28800,
+                             "refresh_token": "ghr_r1", "refresh_token_expires_in": 15_897_600,
+                             "token_type": "bearer", "scope": "repo" }))
+            }),
+        ))
+        .await;
+        let endpoints = Endpoints {
+            token: format!("{expiring}/token"),
+            ..endpoints
+        };
+        sign_in
+            .request(
+                ForgeKind::Github,
+                &endpoints,
+                "Iv1.test",
+                device_flow::REPO_SCOPES,
+            )
+            .await
+            .unwrap();
+
+        let account = finish_sign_in(
+            &store,
+            &secrets,
+            &sign_in,
+            ForgeKind::Github,
+            &endpoints,
+            "Iv1.test",
+        )
+        .await
+        .unwrap();
+
+        let pair = stored_pair(&secrets, account.id);
+        assert_eq!(pair.access_token, "gho_a1");
+        assert_eq!(pair.refresh_token.as_deref(), Some("ghr_r1"));
+        assert_eq!(pair.client_id, "Iv1.test");
+        let left = pair.expires_at.unwrap() - OffsetDateTime::now_utc().unix_timestamp();
+        assert!((28_700..=28_800).contains(&left), "{left}");
+    }
+
+    /// A github.com token endpoint: "ghr_r1" rotates to "gho_a2"/"ghr_r2", any other refresh
+    /// token is refused the way GitHub does it, with a 200 and an `error`.
+    async fn fake_github_refresh(bodies: Arc<Mutex<Vec<String>>>) -> String {
+        serve(Router::new().route(
+            "/login/oauth/access_token",
+            axum::routing::post(move |body: String| {
+                bodies.lock().unwrap().push(body.clone());
+                async move {
+                    if form(&body).get("refresh_token").map(String::as_str) == Some("ghr_r1") {
+                        Json(json!({ "access_token": "gho_a2", "expires_in": 28800,
+                                     "refresh_token": "ghr_r2", "token_type": "bearer" }))
+                    } else {
+                        Json(json!({ "error": "bad_refresh_token" }))
+                    }
+                }
+            }),
+        ))
+        .await
+    }
+
+    async fn expiring_github_account(
+        store: &Store,
+        secrets: &dyn Secrets,
+        api: String,
+        refresh: &str,
+    ) -> ForgeAccount {
+        let account = account(store, "github", api, "camille").await;
+        let tokens = OAuthTokens {
+            access_token: "gho_a1".into(),
+            refresh_token: Some(refresh.into()),
+            expires_at: Some(OffsetDateTime::now_utc().unix_timestamp() + 60),
+            client_id: "Iv1.test".into(),
+        };
+        let stored = Credential::OAuth(tokens).encode().unwrap();
+        secrets.set(&token_key(account.id), &stored).unwrap();
+        account
+    }
+
+    #[tokio::test]
+    async fn an_expiring_github_token_is_refreshed_at_github_login_endpoint() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let github = fake_github_refresh(bodies.clone()).await;
+        let account = expiring_github_account(&store, &secrets, github, "ghr_r1").await;
+
+        let credential = forge_token::current(&secrets, &account, false)
+            .await
+            .unwrap();
+
+        assert_eq!(credential.access(), "gho_a2");
+        let sent = form(&bodies.lock().unwrap()[0]);
+        assert_eq!(
+            sent.get("grant_type").map(String::as_str),
+            Some("refresh_token")
+        );
+        assert_eq!(sent.get("client_id").map(String::as_str), Some("Iv1.test"));
+        let pair = stored_pair(&secrets, account.id);
+        assert_eq!(
+            (pair.access_token.as_str(), pair.refresh_token.as_deref()),
+            ("gho_a2", Some("ghr_r2"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_refused_github_refresh_token_asks_to_reconnect() {
+        let store = Store::in_memory().await.unwrap();
+        let secrets = crate::mail::secrets::MemorySecrets::default();
+        let github = fake_github_refresh(Arc::default()).await;
+        let account = expiring_github_account(&store, &secrets, github, "ghr_old").await;
+
+        let error = forge_token::current(&secrets, &account, false)
+            .await
+            .err()
+            .unwrap();
+
+        assert!(matches!(error, TokenError::Reconnect), "{error:?}");
+        assert_eq!(stored_pair(&secrets, account.id).refresh_token, None);
     }
 
     #[tokio::test]

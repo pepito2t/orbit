@@ -134,8 +134,9 @@ pub async fn request_code(
     serde_json::from_str(&body).map_err(|error| DeviceFlowError::Protocol(error.to_string()))
 }
 
-/// What the token endpoint hands over. GitHub's tokens don't expire; GitLab's do, with a
-/// refresh token for the next pair. No `Debug`: it would print the tokens.
+/// What the token endpoint hands over. GitLab's tokens expire, with a refresh token for the next
+/// pair; GitHub's too when the OAuth App has token expiration on. No `Debug`: it would print the
+/// tokens.
 #[derive(Deserialize)]
 pub struct Granted {
     pub access_token: String,
