@@ -20,7 +20,7 @@ export interface CardLayout {
 
 export const COLUMNS = 6;
 /** A row never gets thinner than this: a small window scrolls instead of squashing the cards. */
-export const MIN_ROW_HEIGHT = 40;
+export const MIN_ROW_HEIGHT = 48;
 /** Nor taller: a few short cards on a big screen stay cards instead of becoming slabs. */
 export const MAX_ROW_HEIGHT = 96;
 export const GAP = 16;
