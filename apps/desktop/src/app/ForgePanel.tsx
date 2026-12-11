@@ -47,7 +47,7 @@ const MAX_RECHECKS = 5;
 const button =
   "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-60";
 
-/** The live state of an issue or pull request on its page, and a comment box (GitHub). */
+/** The live state of an issue or pull request on its page, and a comment box. */
 export function ForgePanel(props: { id: string }): JSX.Element {
   const [item] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
@@ -189,40 +189,38 @@ export function ForgePanel(props: { id: string }): JSX.Element {
               )}
             </Show>
           </Dialog>
-          <Show when={!gitlab()}>
-            <div class="flex flex-col gap-2 border-t border-border p-4">
-              <textarea
-                aria-label={t("Comment")}
-                placeholder={t("Comment on GitHub…")}
-                rows={3}
-                value={comment()}
-                onInput={(event) => setComment(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                    event.preventDefault();
-                    void send();
-                  }
-                }}
-                class="resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
-              />
-              <div class="flex justify-end">
-                <button
-                  type="button"
-                  disabled={sending() || !comment().trim()}
-                  onClick={() => void send()}
-                  class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
-                >
-                  {sending() ? (
-                    <>
-                      <Spinner /> {t("Posting…")}
-                    </>
-                  ) : (
-                    t("Comment")
-                  )}
-                </button>
-              </div>
+          <div class="flex flex-col gap-2 border-t border-border p-4">
+            <textarea
+              aria-label={t("Comment")}
+              placeholder={t("Write a comment (Markdown)…")}
+              rows={3}
+              value={comment()}
+              onInput={(event) => setComment(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+              class="resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+            />
+            <div class="flex justify-end">
+              <button
+                type="button"
+                disabled={sending() || !comment().trim()}
+                onClick={() => void send()}
+                class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+              >
+                {sending() ? (
+                  <>
+                    <Spinner /> {t("Posting…")}
+                  </>
+                ) : (
+                  t("Comment")
+                )}
+              </button>
             </div>
-          </Show>
+          </div>
         </section>
       )}
     </Show>

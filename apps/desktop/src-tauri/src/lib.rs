@@ -19,6 +19,7 @@ mod error;
 mod event_notices;
 mod forge;
 mod forge_actions;
+mod forge_detail;
 mod forge_pipelines;
 mod forge_token;
 mod git;
@@ -205,6 +206,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::sync_forges_now,
             forge::comment_on_forge_item,
             forge::forge_review,
+            forge_detail::forge_item_detail,
+            forge_detail::forge_item_checks,
             forge::forge_review_reply,
             forge::forge_review_resolve,
             forge::forge_review_submit,

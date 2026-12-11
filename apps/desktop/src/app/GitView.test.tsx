@@ -102,7 +102,7 @@ function mockGit(
     if (command === "git_refs") return gitRefs;
     if (command === "git_log") return [commit("aaaa111", "Premier"), commit("bbbb222", "Feature")];
     if (command === "git_operation") return "done";
-    if (command === "forge_item" || command === "forge_review") return null;
+    if (["forge_item", "forge_review", "forge_item_detail"].includes(command)) return null;
     if (command === "git_diff") {
       const { file } = args as { file: string };
       return { path: file, old_path: null, binary: false, hunks: [] };

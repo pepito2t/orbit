@@ -22,6 +22,8 @@ import type {
   FileView_Serialize,
   ForgeAccountView_Serialize,
   ForgeItemView_Serialize,
+  ItemDetailView_Serialize,
+  JobView_Serialize,
   LineView,
   MailAccountView_Serialize,
   Mailbox,
@@ -1441,6 +1443,79 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   }),
 ];
 
+/** The pull request opened in the README shot: its description, reviews and checks. */
+const ITEM_DETAIL: ItemDetailView_Serialize = {
+  title: "Retry queued writes with jittered backoff",
+  state: "open",
+  url: "https://github.com/lumen-app/lumen/pull/214",
+  author: { login: "sam-lee", avatar: null },
+  body: [
+    "Queued writes retried on a fixed 5 s timer: after an outage, every device hit the API at once.",
+    "",
+    "## What changes",
+    "",
+    "- Retries back off exponentially, from **1 s** up to **5 min**, with full jitter.",
+    "- A success resets the timer; a non-retryable error drops the write and tells the user.",
+    "- The delay lives in `sync/backoff.ts`, covered by `backoff.test.ts`.",
+    "",
+    "- [x] Unit tests for the delay curve",
+    "- [x] Replay after reconnecting",
+    "- [ ] Field test on a flaky network",
+    "",
+    "Closes #198.",
+  ].join("\n"),
+  created_at: ago(60 * 28),
+  updated_at: ago(12),
+  labels: ["sync", "offline"],
+  assignees: [{ login: "sam-lee", avatar: null }],
+  reviewers: [
+    { person: { login: "noor-haddad", avatar: null }, state: "approved" },
+    { person: { login: "alex-morgan", avatar: null }, state: "requested" },
+  ],
+  milestone: "2.0",
+  source_branch: "feat/jittered-backoff",
+  target_branch: "main",
+  timeline: [
+    {
+      author: { login: "jordan-kim", avatar: null },
+      body: "Does the jitter keep **two** devices of the same account apart too? They share a queue.",
+      created_at: ago(60 * 20),
+      review: null,
+    },
+    {
+      author: { login: "sam-lee", avatar: null },
+      body: "Yes: each device draws its own delay, so they drift apart after the first retry.",
+      created_at: ago(60 * 19),
+      review: null,
+    },
+    {
+      author: { login: "noor-haddad", avatar: null },
+      body: "Clear and well tested. Ship it once CI is green.",
+      created_at: ago(40),
+      review: "approved",
+    },
+  ],
+};
+
+/** A function: `seconds` is declared further down. */
+const itemChecks = (): JobView_Serialize[] =>
+  (
+    [
+      ["build", "success", seconds(14), seconds(11)],
+      ["lint", "success", seconds(14), seconds(13)],
+      ["test (macos)", "running", seconds(9), null],
+      ["test (windows)", "pending", null, null],
+    ] as const
+  ).map(([name, status, started_at, finished_at], index) => ({
+    id: index + 1,
+    name,
+    stage: null,
+    status,
+    started_at,
+    finished_at,
+    url: `https://github.com/lumen-app/lumen/runs/${index + 1}`,
+  }));
+
 /** The pull request under review in the README shot: two files and a thread. */
 const PULL_REVIEW: PullReviewView_Serialize = {
   refs: { base: "9c1e4a7", start: "9c1e4a7", head: "4f2b8d0" },
@@ -1839,6 +1914,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   forge_inbox: () => FORGE_INBOX,
   forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
   forge_review: () => structuredClone(PULL_REVIEW),
+  forge_item_detail: () => structuredClone(ITEM_DETAIL),
+  forge_item_checks: () => itemChecks(),
   forge_review_reply: () => null,
   forge_review_resolve: () => null,
   forge_review_submit: () => ({ sent: 0, summary_sent: true, error: null }),

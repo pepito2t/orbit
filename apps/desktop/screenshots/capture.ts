@@ -288,34 +288,26 @@ const SHOTS: Shot[] = [
     storage: { "orbit.git.repo": REPO },
     prepare: async (page) => {
       await openInbox(page);
-      const row = page
-        .getByRole("listbox", { name: "Pull requests & issues" })
-        .getByText("Retry queued writes with jittered backoff");
-      await visible(row);
-      await row.click();
-      await visible(page.getByRole("complementary", { name: "Preview" }));
+      await visible(
+        page
+          .getByRole("listbox", { name: "Pull requests & issues" })
+          .getByText("Retry queued writes with jittered backoff"),
+      );
     },
   },
   {
     name: "forges-review",
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },
-    // Keys only, as a reviewer would: the shot fails if focus gets lost on the way.
     prepare: async (page) => {
       await openInbox(page);
-      const inbox = page.getByRole("listbox", { name: "Pull requests & issues" });
-      await inbox.getByText("Retry queued writes with jittered backoff").click();
-      await page.keyboard.press("r");
-      await visible(page.getByText("Should a non-retryable error still reset the timer?"));
-      await page.keyboard.press("Enter");
-      for (let line = 0; line < 9; line += 1) await page.keyboard.press("j");
-      await page.keyboard.press("c");
-      await page.keyboard.type("Resetting after a success: good, keeps the next failure short.");
-      await page.keyboard.press("Meta+Enter");
-      await page.keyboard.press("n");
-      await visible(page.getByRole("region", { name: "Diff of src/sync/backoff.test.ts" }));
-      await page.keyboard.press("p");
-      await visible(page.getByRole("article", { name: "Pending comment" }));
+      await page
+        .getByRole("listbox", { name: "Pull requests & issues" })
+        .getByText("Retry queued writes with jittered backoff")
+        .click();
+      await visible(page.getByRole("tab", { name: "Conversation", selected: true }));
+      await visible(page.getByText("Ship it once CI is green."));
+      await visible(page.getByRole("region", { name: "Checks" }).getByText("test (macos)"));
     },
   },
   {

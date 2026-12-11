@@ -574,7 +574,7 @@ fn needs_reconnect(host: &str, error: Option<&str>) -> bool {
         && error.is_some_and(|error| error == TokenError::Reconnect.to_string())
 }
 
-fn rfc3339(at: OffsetDateTime) -> String {
+pub(crate) fn rfc3339(at: OffsetDateTime) -> String {
     at.format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default()
 }
@@ -956,7 +956,7 @@ pub async fn sync_forges_now() -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Posts a comment, on an explicit action only. GitHub for now.
+/// Posts a general comment, on an explicit action only.
 #[tauri::command]
 #[specta::specta]
 pub async fn comment_on_forge_item(
@@ -965,17 +965,18 @@ pub async fn comment_on_forge_item(
     id: Uuid,
     text: String,
 ) -> Result<(), CommandError> {
-    if text.trim().is_empty() {
-        return Err(CommandError::invalid("The comment is empty."));
-    }
+    let body = non_empty(&text)?;
     let (client, known) = item_client(&store, &secrets, id).await?;
-    let Forge::GitHub(github) = &client.forge else {
-        return Err(CommandError::invalid("GitLab comments are coming soon."));
-    };
-    github
-        .comment(&known.item.repo, known.item.number, text.trim())
-        .await
-        .map_err(|error| client.failure("comment", &error))?;
+    let (repo, number) = (&known.item.repo, known.item.number);
+    match &client.forge {
+        Forge::GitHub(github) => github.comment(repo, number, body).await,
+        Forge::GitLab(gitlab) => {
+            gitlab
+                .comment(item_kind(&known.item.kind), repo, number, body)
+                .await
+        }
+    }
+    .map_err(|error| client.failure("comment", &error))?;
     kick();
     Ok(())
 }

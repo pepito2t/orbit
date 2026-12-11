@@ -72,7 +72,6 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Token not found: reconnect the account.": "Jeton introuvable : reconnecte le compte.",
   "Keychain unavailable.": "Trousseau inaccessible.",
   "The comment is empty.": "Le commentaire est vide.",
-  "GitLab comments are coming soon.": "Les commentaires GitLab arrivent bientôt.",
   "This block is neither an issue nor a PR.": "Ce block n'est ni une issue ni une PR.",
   "This repository isn't in Orbit.": "Ce dépôt n'est pas dans Orbit.",
   "This folder isn't a Git repository.": "Ce dossier n'est pas un dépôt Git.",

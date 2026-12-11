@@ -284,10 +284,17 @@ export const commands = {
 	/**  Details of an issue or pull request block (for its page), if this device knows them. */
 	forgeItem: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ForgeItemView_Serialize | null>("forge_item", { id }, options),
 	syncForgesNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_forges_now", undefined, options),
-	/**  Posts a comment, on an explicit action only. GitHub for now. */
+	/**  Posts a general comment, on an explicit action only. */
 	commentOnForgeItem: (id: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("comment_on_forge_item", { id, text }, options),
 	/**  A pull request's changed files and inline threads, read live from its forge. */
 	forgeReview: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<PullReviewView_Serialize>("forge_review", { id }, options),
+	/**  An issue or pull request in full, read live from its account's forge. */
+	forgeItemDetail: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ItemDetailView_Serialize>("forge_item_detail", { id }, options),
+	/**
+	 *  The checks of a pull request's head commit: GitHub check runs and statuses, or the jobs of
+	 *  GitLab's head pipeline.
+	 */
+	forgeItemChecks: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<JobView_Serialize[]>("forge_item_checks", { id }, options),
 	/**  Answers a review thread, on an explicit action only. */
 	forgeReviewReply: (id: string, thread: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_reply", { id, thread, text }, options),
 	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
@@ -1405,6 +1412,42 @@ export type HunkView = {
 /**  What a session shows and stores: never the CLI's raw output. */
 export type Item = Item_Serialize | Item_Deserialize;
 
+export type ItemDetailView = ItemDetailView_Serialize | ItemDetailView_Deserialize;
+
+export type ItemDetailView_Deserialize = {
+	title: string,
+	state: string,
+	url: string,
+	author: PersonView_Deserialize,
+	body: string,
+	created_at: string,
+	updated_at: string,
+	labels: string[],
+	assignees: PersonView_Deserialize[],
+	reviewers: ReviewerView_Deserialize[],
+	milestone?: string | null,
+	source_branch?: string | null,
+	target_branch?: string | null,
+	timeline: TimelineEntryView_Deserialize[],
+};
+
+export type ItemDetailView_Serialize = {
+	title: string,
+	state: string,
+	url: string,
+	author: PersonView_Serialize,
+	body: string,
+	created_at: string,
+	updated_at: string,
+	labels: string[],
+	assignees: PersonView_Serialize[],
+	reviewers: ReviewerView_Serialize[],
+	milestone: string | null,
+	source_branch: string | null,
+	target_branch: string | null,
+	timeline: TimelineEntryView_Serialize[],
+};
+
 /**  What a session shows and stores: never the CLI's raw output. */
 export type Item_Deserialize = 
 /**  The user's prompt. */
@@ -1924,6 +1967,18 @@ export type PendingCall_Serialize = {
 	target: string | null,
 };
 
+export type PersonView = PersonView_Serialize | PersonView_Deserialize;
+
+export type PersonView_Deserialize = {
+	login: string,
+	avatar?: string | null,
+};
+
+export type PersonView_Serialize = {
+	login: string,
+	avatar: string | null,
+};
+
 /**  Times are Unix seconds. */
 export type PipelineView = PipelineView_Serialize | PipelineView_Deserialize;
 
@@ -2178,6 +2233,8 @@ export type ReviewRefs = {
 	head: string,
 };
 
+export type ReviewStateView = "requested" | "approved" | "changes_requested" | "commented" | "dismissed";
+
 export type ReviewThreadView = ReviewThreadView_Serialize | ReviewThreadView_Deserialize;
 
 export type ReviewThreadView_Deserialize = {
@@ -2206,6 +2263,18 @@ export type ReviewThreadView_Serialize = {
 	resolved: boolean,
 	can_resolve: boolean,
 	comments: ReviewCommentView[],
+};
+
+export type ReviewerView = ReviewerView_Serialize | ReviewerView_Deserialize;
+
+export type ReviewerView_Deserialize = {
+	person: PersonView_Deserialize,
+	state: ReviewStateView,
+};
+
+export type ReviewerView_Serialize = {
+	person: PersonView_Serialize,
+	state: ReviewStateView,
 };
 
 export type RunStatusView = "success" | "failed" | "running" | "pending" | "canceled" | "skipped" | "manual";
@@ -2459,6 +2528,25 @@ export type ThreadView_Serialize = {
 	unread: number,
 	starred: boolean,
 	labels: string[],
+};
+
+/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+export type TimelineEntryView = TimelineEntryView_Serialize | TimelineEntryView_Deserialize;
+
+/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+export type TimelineEntryView_Deserialize = {
+	author: PersonView_Deserialize,
+	body: string,
+	created_at: string,
+	review?: ReviewStateView | null,
+};
+
+/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+export type TimelineEntryView_Serialize = {
+	author: PersonView_Serialize,
+	body: string,
+	created_at: string,
+	review: ReviewStateView | null,
 };
 
 export type TreeFile = {

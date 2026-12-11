@@ -37,7 +37,7 @@ const STATUS: Record<RunStatusView, { label: string; tone: string; icon: typeof 
   manual: { label: "Manual", tone: "text-muted", icon: CirclePlay },
 };
 
-function StatusIcon(props: { status: RunStatusView }): JSX.Element {
+export function StatusIcon(props: { status: RunStatusView }): JSX.Element {
   const status = () => STATUS[props.status];
   return (
     <span
@@ -106,7 +106,7 @@ function PipelineRow(props: { pipeline: PipelineView }): JSX.Element {
   );
 }
 
-function JobRow(props: { job: JobView }): JSX.Element {
+export function JobRow(props: { job: JobView }): JSX.Element {
   return (
     <div class="flex w-full min-w-0 items-center gap-2 text-sm">
       <StatusIcon status={props.job.status} />
