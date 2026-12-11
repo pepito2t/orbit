@@ -245,7 +245,8 @@ describe("Home dashboard", () => {
     const tasks = await card("Tasks");
     await within(tasks).findByText("Overdue thing");
     expect(within(tasks).getByText("Due today")).toBeTruthy();
-    expect(within(tasks).queryByText("Later")).toBeNull();
+    expect(within(tasks).getByText("Up next")).toBeTruthy();
+    expect(within(tasks).getByText("Later")).toBeTruthy();
 
     const forges = await card("Forges");
     await within(forges).findByText("Review me");
@@ -271,9 +272,23 @@ describe("Home dashboard", () => {
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Today")).findByText("Nothing else today");
     await within(await card("All inboxes")).findByText("Inbox zero");
-    await within(await card("Tasks")).findByText("Nothing due today");
+    await within(await card("Tasks")).findByText("No open tasks");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
     await within(await card("Drive")).findByText("No files yet.");
+  });
+
+  it("lists open tasks without a due date when nothing is due today", async () => {
+    mockWorld({
+      connected: true,
+      tasks: [task("t1", "Someday", null), task("t2", "Next week", addDays(today, 7))],
+    });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    const tasks = await card("Tasks");
+    await within(tasks).findByText("Nothing due today");
+    expect(within(tasks).getByText("Next week")).toBeTruthy();
+    expect(within(tasks).getByText("Someday")).toBeTruthy();
+    const titles = [...tasks.querySelectorAll("button span.flex-1")].map((el) => el.textContent);
+    expect(titles).toEqual(["Next week", "Someday"]);
   });
 
   it("hides apps that aren't connected and offers one link to connect", async () => {
