@@ -21,6 +21,7 @@ use orbit_whatsapp::{
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::attachments;
 use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
@@ -508,7 +509,8 @@ pub async fn whatsapp_send(
     Ok(sent)
 }
 
-/// A file the user handed over, read whole: a regular file under the size limit.
+/// A file the user handed over, read whole: a regular file under the size limit, a JPEG or PNG
+/// without its metadata.
 async fn attachment(path: &Path) -> Result<Attachment, CommandError> {
     let metadata = tokio::fs::metadata(path).await?;
     if !metadata.is_file() {
@@ -523,6 +525,7 @@ async fn attachment(path: &Path) -> Result<Attachment, CommandError> {
     if bytes.len() as u64 > FILE_LIMIT {
         return Err(failed(WhatsAppError::TooLarge));
     }
+    let bytes = attachments::cleaned(bytes)?;
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -935,6 +938,18 @@ mod tests {
             ("summit.JPG", "image/jpeg", 3)
         );
         assert_eq!(file.kind(), MediaKind::Photo);
+        let commented = dir.join("commented.jpg");
+        std::fs::write(
+            &commented,
+            [
+                0xFF, 0xD8, 0xFF, 0xFE, 0, 5, b'G', b'P', b'S', 0xFF, 0xDA, 0, 2, 0xFF, 0xD9,
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            attachment(&commented).await.unwrap().bytes,
+            [0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]
+        );
         assert!(attachment(&dir).await.is_err());
         assert!(attachment(&dir.join("missing.pdf")).await.is_err());
 

@@ -1,7 +1,6 @@
 //! [`TelegramApi`] over MTProto, with grammers.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,7 +19,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     session, Attachment, BoxFuture, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi,
-    TelegramError, TelegramEvent,
+    TelegramError, TelegramEvent, Upload,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -420,13 +419,21 @@ impl TelegramApi for LiveTelegram {
     fn send_file<'a>(
         &'a self,
         chat: i64,
-        path: &'a Path,
+        file: Upload<'a>,
         caption: &'a str,
         attachment: Attachment,
     ) -> BoxFuture<'a, Result<Message, TelegramError>> {
         Box::pin(async move {
             let peer = self.peer(chat).await?;
-            let uploaded = self.client.upload_file(path).await.map_err(|error| {
+            let uploaded = match file {
+                Upload::File(path) => self.client.upload_file(path).await,
+                Upload::Bytes { name, bytes } => {
+                    self.client
+                        .upload_stream(&mut bytes.as_slice(), bytes.len(), name.to_owned())
+                        .await
+                }
+            };
+            let uploaded = uploaded.map_err(|error| {
                 tracing::warn!(%error, "cannot read a file to send on Telegram");
                 TelegramError::FileUnreadable
             })?;

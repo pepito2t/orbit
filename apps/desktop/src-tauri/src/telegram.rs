@@ -15,11 +15,12 @@ use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
     Attachment, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError,
-    TelegramEvent,
+    TelegramEvent, Upload,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::attachments;
 use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::mail::secrets::Secrets;
@@ -478,11 +479,12 @@ fn record_sent(app: &AppHandle, state: &TelegramState, chat: i64, sent: Message)
     sent
 }
 
-/// The file the user handed over, if it is a regular file Telegram accepts, and how to send it.
+/// The file the user handed over, if it is a regular file Telegram accepts, its name and how
+/// to send it.
 fn prepare_attachment(
     dropped: &DroppedPaths,
     path: &str,
-) -> Result<(PathBuf, Attachment), CommandError> {
+) -> Result<(PathBuf, String, Attachment), CommandError> {
     let path = dropped.allowed(path)?;
     let metadata = std::fs::metadata(&path)?;
     if !metadata.is_file() {
@@ -495,11 +497,11 @@ fn prepare_attachment(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let attachment = Attachment::choose(&name, metadata.len()).map_err(failed)?;
-    Ok((path, attachment))
+    Ok((path, name, attachment))
 }
 
 /// Sends a file the user picked or dropped: a small image as a photo, anything else as a
-/// document; `caption` is the composer's text.
+/// document; `caption` is the composer's text. A JPEG or PNG goes without its metadata.
 #[tauri::command]
 #[specta::specta]
 pub async fn telegram_send_file(
@@ -511,10 +513,14 @@ pub async fn telegram_send_file(
     caption: String,
 ) -> Result<Message, CommandError> {
     let chat = chat_id(chat);
-    let (path, attachment) = prepare_attachment(&dropped, &path)?;
+    let (path, name, attachment) = prepare_attachment(&dropped, &path)?;
     let client = state.signed_in_client().map_err(failed)?;
+    let file = match attachments::cleaned_picture(&path).await? {
+        Some(bytes) => Upload::Bytes { name: &name, bytes },
+        None => Upload::File(&path),
+    };
     let sent = client
-        .send_file(chat, &path, caption.trim(), attachment)
+        .send_file(chat, file, caption.trim(), attachment)
         .await
         .map_err(failed)?;
     Ok(record_sent(&app, &state, chat, sent))
@@ -654,7 +660,7 @@ mod tests {
         fn send_file<'a>(
             &'a self,
             _: i64,
-            _: &'a Path,
+            _: Upload<'a>,
             _: &'a str,
             _: Attachment,
         ) -> BoxFuture<'a, Result<Message, TelegramError>> {
@@ -692,8 +698,8 @@ mod tests {
         dropped.remember(&[photo.clone(), sheet.clone(), folder.clone()]);
 
         let prepare = |path: &Path| prepare_attachment(&dropped, &path.to_string_lossy());
-        assert_eq!(prepare(&photo).unwrap().1, Attachment::Photo);
-        assert_eq!(prepare(&sheet).unwrap().1, Attachment::Document);
+        assert_eq!(prepare(&photo).unwrap().2, Attachment::Photo);
+        assert_eq!(prepare(&sheet).unwrap().2, Attachment::Document);
         assert!(prepare(&folder).is_err());
         assert!(prepare(Path::new("/etc/hosts")).is_err());
         std::fs::remove_dir_all(&folder).ok();

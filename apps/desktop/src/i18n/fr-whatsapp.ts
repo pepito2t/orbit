@@ -42,6 +42,15 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "WhatsApp refused the request.": "WhatsApp a refusé la demande.",
   "No cache folder for WhatsApp photos.": "Pas de dossier de cache pour les photos WhatsApp.",
   "Send a photo or file": "Envoyer une photo ou un fichier",
+  "Send to {name}": "Envoyer à {name}",
+  Files: "Fichiers",
+  "Caption:": "Légende :",
+  "Location and camera details are removed from photos.":
+    "Le lieu et les détails de l'appareil sont retirés des photos.",
+  "This picture is damaged, so its location and camera details can't be removed: it wasn't sent.":
+    "Cette image est abîmée : son lieu et les détails de l'appareil ne peuvent pas être retirés, elle n'a pas été envoyée.",
+  "Pictures over 100 MB can't be sent.":
+    "Les images de plus de 100 Mo ne peuvent pas être envoyées.",
   "Couldn't send the file.": "Impossible d'envoyer le fichier.",
   "Files up to 100 MB can be sent.": "Les fichiers jusqu'à 100 Mo peuvent être envoyés.",
   "Only files can be sent, not folders.":
