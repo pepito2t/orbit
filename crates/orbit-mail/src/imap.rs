@@ -210,6 +210,16 @@ struct Listed {
     attributes: Vec<String>,
 }
 
+/// The first listed folder named like a candidate, compared once decoded ("Envoy&AOk-s").
+fn folder_named<'a>(listed: &'a [Listed], candidates: &[&str]) -> Option<&'a str> {
+    candidates.iter().find_map(|candidate| {
+        listed
+            .iter()
+            .find(|folder| decode_modified_utf7(&folder.name).eq_ignore_ascii_case(candidate))
+            .map(|folder| folder.name.as_str())
+    })
+}
+
 fn attribute_name(attribute: &NameAttribute<'_>) -> String {
     match attribute {
         NameAttribute::NoSelect => "noselect".to_owned(),
@@ -246,14 +256,7 @@ pub async fn find_folders(session: &mut ImapSession) -> Result<Vec<RemoteFolder>
             .find(|folder| folder.attributes.iter().any(|a| a == attribute))
             .map(|folder| folder.name.as_str())
     };
-    let by_name = |candidates: &[&str]| {
-        candidates.iter().find_map(|candidate| {
-            listed
-                .iter()
-                .find(|folder| folder.name.eq_ignore_ascii_case(candidate))
-                .map(|folder| folder.name.as_str())
-        })
-    };
+    let by_name = |candidates: &[&str]| folder_named(&listed, candidates);
     let roles: Vec<(FolderRole, Option<&str>)> = vec![
         (FolderRole::Inbox, by_name(&["INBOX"])),
         (
@@ -1004,6 +1007,24 @@ mod tests {
         assert_eq!(decode_modified_utf7("A&-B"), "A&B");
         assert_eq!(decode_modified_utf7("Clients"), "Clients");
         assert_eq!(decode_modified_utf7("bad&zz"), "bad&zz");
+    }
+
+    #[test]
+    fn french_folder_names_match_once_decoded() {
+        let listed: Vec<Listed> = ["INBOX", "Envoy&AOk-s", "Courrier ind&AOk-sirable"]
+            .into_iter()
+            .map(|name| Listed {
+                name: name.to_owned(),
+                delimiter: None,
+                attributes: Vec::new(),
+            })
+            .collect();
+        assert_eq!(folder_named(&listed, SENT_NAMES), Some("Envoy&AOk-s"));
+        assert_eq!(
+            folder_named(&listed, JUNK_NAMES),
+            Some("Courrier ind&AOk-sirable")
+        );
+        assert_eq!(folder_named(&listed, TRASH_NAMES), None);
     }
 
     #[tokio::test]
