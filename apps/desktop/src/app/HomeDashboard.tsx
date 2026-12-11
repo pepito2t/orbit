@@ -13,6 +13,7 @@ import {
   For,
   type JSX,
   onCleanup,
+  onMount,
   Show,
   useContext,
 } from "solid-js";
@@ -52,15 +53,17 @@ import {
   cardHeight,
   compact,
   DEFAULT_LAYOUT,
+  fitRowHeight,
   GAP,
   hideCard,
   loadLayout,
+  MIN_ROW_HEIGHT,
   mergeCards,
   moveCard,
   pack,
-  ROW_HEIGHT,
   readingOrder,
   resizeCard,
+  rowsUsed,
   saveLayout,
   showCard,
   WIDE_MIN,
@@ -75,13 +78,13 @@ import { formatDue, PriorityIcon, StatusIcon } from "./tasks";
 import { clock, relativeTime } from "./time-groups";
 
 // Enough to fill a card the user made tall; a shorter card scrolls.
-const MAX_EVENTS = 12;
+const MAX_EVENTS = 16;
 const MAX_ALL_DAY_CHIPS = 2;
-const MAX_TASKS = 12;
+const MAX_TASKS = 16;
 const MAX_PULLS = 6;
-const MAX_MAILS = 8;
-const MAX_FILES = 8;
-const MAX_NOTES = 8;
+const MAX_MAILS = 12;
+const MAX_FILES = 12;
+const MAX_NOTES = 12;
 const DRAG_THRESHOLD = 6;
 
 const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
@@ -233,11 +236,11 @@ const subheading = "px-2 pt-2 pb-1 text-[0.6875rem] font-medium text-muted";
 /** Grid placement applies only once the grid is WIDE_MIN wide; narrower, the cards stack. */
 const gridCells = "@min-[720px]:[grid-column:var(--col)] @min-[720px]:[grid-row:var(--row)]";
 
-function cells(card: CardLayout): JSX.CSSProperties {
+function cells(card: CardLayout, rowHeight: number): JSX.CSSProperties {
   return {
     "--col": `${card.x + 1} / span ${card.w}`,
     "--row": `${card.y + 1} / span ${card.h}`,
-    height: `${cardHeight(card.h)}px`,
+    height: `${cardHeight(card.h, rowHeight)}px`,
   };
 }
 
@@ -256,6 +259,7 @@ interface Board {
   /** The cells a card shows in, the drag's preview included. */
   place: (id: CardId) => CardLayout;
   drag: () => Drag | null;
+  rowHeight: () => number;
   hide: (id: CardId) => void;
   /** True right after a drop, so the click that ends a drag doesn't also open the card. */
   justDropped: () => boolean;
@@ -304,7 +308,7 @@ function Card(props: CardProps): JSX.Element {
       class={`group/card relative flex min-w-0 flex-col rounded-xl border border-border bg-elev-1 ${gridCells}`}
       classList={{ "z-20 shadow-xl": Boolean(moving()), "shadow-xs": !moving() }}
       style={{
-        ...cells(place()),
+        ...cells(place(), board.rowHeight()),
         translate: moving() ? `${moving()?.dx}px ${moving()?.dy}px` : undefined,
       }}
     >
@@ -622,6 +626,26 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const [preview, setPreview] = createSignal<CardLayout[] | null>(null);
   const [justDropped, setJustDropped] = createSignal(false);
   let grid: HTMLDivElement | undefined;
+  let scroller: HTMLDivElement | undefined;
+  let page: HTMLDivElement | undefined;
+  const [available, setAvailable] = createSignal(0);
+  const [wide, setWide] = createSignal(false);
+  const rowHeight = createMemo(() =>
+    wide() ? fitRowHeight(available(), rowsUsed(placed())) : MIN_ROW_HEIGHT,
+  );
+  const measure = () => {
+    if (!scroller || !grid || !page) return;
+    setWide(grid.getBoundingClientRect().width >= WIDE_MIN);
+    // What surrounds the grid (greeting, footer, paddings) is the page minus the grid.
+    setAvailable(scroller.clientHeight - (page.offsetHeight - grid.offsetHeight));
+  };
+  onMount(() => {
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (scroller) observer.observe(scroller);
+    if (page) observer.observe(page);
+    onCleanup(() => observer.disconnect());
+  });
   let pressed: {
     id: CardId;
     mode: DragMode;
@@ -644,7 +668,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     const card = start.find((entry) => entry.id === id);
     if (!card) return;
     const columns = Math.round(dx / columnWidth);
-    const rows = Math.round(dy / (ROW_HEIGHT + GAP));
+    const rows = Math.round(dy / (rowHeight() + GAP));
     setPreview(
       mode === "move"
         ? moveCard(start, id, card.x + columns, card.y + rows)
@@ -690,6 +714,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
       return placeOf(preview() ?? placed(), id);
     },
     drag,
+    rowHeight,
     hide: (id) => commit(hideCard(current(), id)),
     justDropped,
     press: (id, mode, event) => {
@@ -727,8 +752,8 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
 
   return (
     <BoardContext.Provider value={board}>
-      <div class="@container h-full min-w-0 flex-1 overflow-y-auto">
-        <div class="mx-auto flex max-w-[100rem] flex-col gap-5 px-4 pt-5 pb-8 @2xl:px-6 @2xl:pt-7">
+      <div ref={scroller} class="@container h-full min-w-0 flex-1 overflow-y-auto">
+        <div ref={page} class="flex flex-col gap-5 px-4 pt-5 pb-8 @2xl:px-6 @2xl:pt-7">
           <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
             <h1 class="text-xl font-semibold tracking-tight">{greeting(clock())}</h1>
             <span class="text-sm text-muted">{longDate(clock())}</span>
@@ -750,7 +775,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
               style={{
                 gap: `${GAP}px`,
                 "grid-template-columns": `repeat(${COLUMNS}, minmax(0, 1fr))`,
-                "grid-auto-rows": `${ROW_HEIGHT}px`,
+                "grid-auto-rows": `${rowHeight()}px`,
               }}
             >
               {/* Keyed by id: a card keeps its state and focus when it moves or resizes. */}
@@ -761,7 +786,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     aria-hidden="true"
                     data-home-placeholder
                     class={`rounded-xl border-2 border-dashed border-accent bg-accent/10 ${gridCells}`}
-                    style={cells(spot())}
+                    style={cells(spot(), rowHeight())}
                   />
                 )}
               </Show>

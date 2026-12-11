@@ -19,7 +19,10 @@ export interface CardLayout {
 }
 
 export const COLUMNS = 6;
-export const ROW_HEIGHT = 48;
+/** A row never gets thinner than this: a small window scrolls instead of squashing the cards. */
+export const MIN_ROW_HEIGHT = 48;
+/** Nor taller: a few short cards on a big screen stay cards instead of becoming slabs. */
+export const MAX_ROW_HEIGHT = 96;
 export const GAP = 16;
 /** Below this grid width the cards stack in one column; matches `@min-[720px]` in the dashboard. */
 export const WIDE_MIN = 720;
@@ -49,7 +52,16 @@ const MIN_SIZE: Record<CardId, { w: number; h: number }> = {
   notes: { w: 2, h: 3 },
 };
 
-export const cardHeight = (h: number): number => h * ROW_HEIGHT + (h - 1) * GAP;
+export const cardHeight = (h: number, rowHeight: number): number => h * rowHeight + (h - 1) * GAP;
+
+/** The row height at which `rows` rows and their gaps fill `available` pixels, within bounds. */
+export function fitRowHeight(available: number, rows: number): number {
+  if (rows <= 0) return MIN_ROW_HEIGHT;
+  return clamp(Math.floor((available - (rows - 1) * GAP) / rows), MIN_ROW_HEIGHT, MAX_ROW_HEIGHT);
+}
+
+/** The bottom edge of the cards, in rows. */
+export const rowsUsed = (cards: readonly CardLayout[]): number => bottom(cards);
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const whole = (value: unknown, fallback: number) =>
