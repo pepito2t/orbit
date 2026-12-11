@@ -48,7 +48,7 @@ pub enum Fetched {
 
 struct Waiting {
     request: Option<String>,
-    answer: oneshot::Sender<u64>,
+    answer: oneshot::Sender<Fetched>,
 }
 
 pub struct History {
@@ -82,12 +82,14 @@ impl History {
         &self.store
     }
 
-    /// Stores the phone's answer and wakes the request waiting for it. Returns how many messages
-    /// were new.
+    /// Stores the phone's answer and wakes the request waiting for it. `sent` is how many
+    /// messages the phone sent, before any was dropped: only 0 means the start of the chat.
+    /// Returns how many messages were new.
     pub async fn receive(
         &self,
         request: Option<&str>,
         messages: &[Message],
+        sent: usize,
     ) -> Result<u64, StoreError> {
         let added = self.store.insert(messages).await?;
         let mut waiting = lock(&self.waiting);
@@ -99,7 +101,12 @@ impl History {
             matches!((expected, request), (Some(expected), Some(request)) if expected != request);
         if !late {
             if let Some(waiting) = waiting.take() {
-                if waiting.answer.send(added).is_err() {
+                let fetched = if sent == 0 {
+                    Fetched::Start
+                } else {
+                    Fetched::Added(added)
+                };
+                if waiting.answer.send(fetched).is_err() {
                     tracing::debug!("older WhatsApp messages came after their request gave up");
                 }
             }
@@ -132,14 +139,14 @@ impl History {
         let answer = tokio::time::timeout(self.timeout, answered).await;
         lock(&self.waiting).take();
         Ok(match answer {
-            Ok(Ok(0)) => {
+            Ok(Ok(Fetched::Start)) => {
                 // Without an anchor the phone may not have understood: no conclusion then.
                 if oldest.is_some() {
                     self.store.mark_complete(chat).await?;
                 }
                 Fetched::Start
             }
-            Ok(Ok(added)) => Fetched::Added(added),
+            Ok(Ok(fetched)) => fetched,
             Ok(Err(_)) | Err(_) => Fetched::Offline,
         })
     }
@@ -342,7 +349,10 @@ mod tests {
                     batches.remove(0)
                 };
                 if let Some(messages) = answer {
-                    answering.receive(Some(&id), &messages).await.unwrap();
+                    answering
+                        .receive(Some(&id), &messages, messages.len())
+                        .await
+                        .unwrap();
                 }
             }
         });
@@ -460,7 +470,26 @@ mod tests {
         assert_eq!(older.end, Some(End::Offline));
 
         let late = [message(ANA, "a1", 10)];
-        assert_eq!(history.receive(Some("r0"), &late).await.unwrap(), 1);
+        assert_eq!(history.receive(Some("r0"), &late, 1).await.unwrap(), 1);
         assert_eq!(history.older(ANA, Some("a2")).await.unwrap().messages, late);
+    }
+
+    #[tokio::test]
+    async fn an_answer_of_messages_already_kept_is_not_the_start() {
+        let (history, _) = history(HashMap::from([(
+            ANA,
+            vec![Some(vec![message(ANA, "a2", 20)])],
+        )]))
+        .await;
+        history
+            .store()
+            .insert(&[message(ANA, "a2", 20), message(ANA, "a3", 30)])
+            .await
+            .unwrap();
+
+        let older = history.older(ANA, Some("a2")).await.unwrap();
+
+        assert_eq!(older.end, None);
+        assert!(!history.store().is_complete(ANA).await.unwrap());
     }
 }

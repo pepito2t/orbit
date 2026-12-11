@@ -335,9 +335,11 @@ async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
                 .collect();
             history.store().insert(&messages).await
         }
-        WhatsAppEvent::Older { request, messages } => {
-            history.receive(request.as_deref(), messages).await
-        }
+        WhatsAppEvent::Older {
+            request,
+            messages,
+            sent,
+        } => history.receive(request.as_deref(), messages, *sent).await,
         _ => Ok(0),
     };
     if let Err(error) = kept {
@@ -1116,6 +1118,7 @@ mod tests {
             WhatsAppEvent::Older {
                 request: Some("r1".into()),
                 messages: vec![old],
+                sent: 1,
             },
             NOW,
         );
