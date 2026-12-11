@@ -2039,6 +2039,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
 
   pick_meeting_notes_folder: () => null,
   calendar_event: (args) => EVENTS.find((entry) => entry.id === args.id) ?? null,
+  pending_invitations: () => EVENTS.filter((entry) => entry.response === "needsAction"),
+  events_starting_soon: () => [],
   join_meeting: () => null,
   start_instant_meeting: () => "https://meet.google.com/abc-defg-hij",
   toggle_meeting_float: () => null,
