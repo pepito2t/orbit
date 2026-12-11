@@ -34,13 +34,19 @@ export interface LineRef {
   line: number;
 }
 
-const rowTint: Record<string, string> = { added: "bg-diff-added/10", removed: "bg-danger/10" };
-// Over the row's own tint, so the gutter reads a shade stronger.
-const gutterTint: Record<string, string> = { added: "bg-diff-added/10", removed: "bg-danger/10" };
-const wordTint: Record<string, string> = { added: "bg-diff-added/30", removed: "bg-danger/30" };
+const rowTint: Record<string, string> = {
+  added: "bg-diff-added/[0.06]",
+  removed: "bg-danger/[0.06]",
+};
+// A thin bar in the gutter marks the change; the row itself stays barely tinted.
+const gutterTint: Record<string, string> = {
+  added: "shadow-[inset_-2px_0_0_var(--diff-added)]",
+  removed: "shadow-[inset_-2px_0_0_var(--danger)]",
+};
+const wordTint: Record<string, string> = { added: "bg-diff-added/20", removed: "bg-danger/20" };
 const textTone: Record<string, string> = { no_newline: "italic text-muted" };
 const sign: Record<string, string> = { added: "+", removed: "−", context: "", no_newline: "" };
-const gutter = "w-10 shrink-0 select-none pr-2 text-right";
+const gutter = "w-10 shrink-0 select-none pr-2 text-right text-muted/60";
 
 const countChanges = (diff: DiffView, kind: string) =>
   diff.hunks.reduce((sum, hunk) => sum + hunk.lines.filter((line) => line.kind === kind).length, 0);
@@ -242,9 +248,9 @@ export function GitDiff(props: {
             <For each={folded() ? [] : diff().hunks}>
               {(hunk, h) => (
                 <section>
-                  <header class="sticky top-0 z-[1] flex items-center gap-2 border-y border-border bg-elev-1 px-3 text-muted">
+                  <header class="sticky top-0 z-[1] flex items-center gap-2 border-b border-border/60 bg-elev-1 px-3 text-muted/80">
                     <span class="py-1">@@ {hunk.range} @@</span>
-                    <span class="min-w-0 flex-1 truncate py-1 text-text">{hunk.section}</span>
+                    <span class="min-w-0 flex-1 truncate py-1 text-muted">{hunk.section}</span>
                     <Show when={props.onApply}>
                       <button
                         type="button"
@@ -271,7 +277,9 @@ export function GitDiff(props: {
                                   class={`flex min-w-0 ${side && side.line.kind !== "context" ? (rowTint[side.line.kind] ?? "") : ""}`}
                                   classList={{ "border-l border-border": column() === 1 }}
                                 >
-                                  <span class={`${gutter} text-muted`}>
+                                  <span
+                                    class={`${gutter} ${side ? (gutterTint[side.line.kind] ?? "") : ""}`}
+                                  >
                                     {side
                                       ? column() === 0
                                         ? side.line.old_line
@@ -310,19 +318,19 @@ export function GitDiff(props: {
                             }}
                           >
                             <Show when={props.numbers !== false}>
-                              <span class={`${gutter} ${gutterTint[line.kind] ?? ""} text-muted`}>
+                              <span class={gutter}>
                                 {line.kind === "added" || line.kind === "no_newline"
                                   ? ""
                                   : line.old_line}
                               </span>
-                              <span class={`${gutter} ${gutterTint[line.kind] ?? ""} text-muted`}>
+                              <span class={`${gutter} ${gutterTint[line.kind] ?? ""}`}>
                                 {line.kind === "removed" || line.kind === "no_newline"
                                   ? ""
                                   : line.new_line}
                               </span>
                             </Show>
                             <span
-                              class={`w-6 shrink-0 select-none text-center ${line.kind === "added" ? "text-diff-added" : "text-danger"}`}
+                              class={`w-5 shrink-0 select-none text-center ${line.kind === "added" ? "text-diff-added" : "text-danger"}`}
                             >
                               {sign[line.kind]}
                             </span>
