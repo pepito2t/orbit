@@ -1,11 +1,12 @@
 //! The messages kept on disk: one SQLite file per linked account, beside its chat list, read only
-//! by the user (0600 on unix). Text, sender, time, id and the media's kind; never the media.
+//! by the user (0600 on unix). Text, sender, time, id, the media's kind and a link's preview;
+//! never the media.
 
 use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 
-use crate::{MediaKind, Message};
+use crate::{LinkPreview, MediaKind, Message};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS messages (
     text TEXT NOT NULL,
     media TEXT,
     at INTEGER NOT NULL,
+    preview TEXT,
     PRIMARY KEY (chat, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
@@ -40,10 +42,11 @@ type Row = (
     String,
     Option<String>,
     i64,
+    Option<String>,
 );
 
 fn message(row: Row) -> Message {
-    let (id, chat, outgoing, sender, sender_id, text, media, at) = row;
+    let (id, chat, outgoing, sender, sender_id, text, media, at, preview) = row;
     Message {
         id,
         chat,
@@ -52,8 +55,14 @@ fn message(row: Row) -> Message {
         sender_id,
         text,
         media: media.and_then(|media| serde_json::from_str::<MediaKind>(&media).ok()),
+        preview: preview
+            .and_then(|preview| serde_json::from_str::<Box<LinkPreview>>(&preview).ok()),
         at,
     }
+}
+
+fn preview_text(preview: Option<&LinkPreview>) -> Option<String> {
+    preview.and_then(|preview| serde_json::to_string(preview).ok())
 }
 
 fn media_text(media: Option<MediaKind>) -> Option<String> {
@@ -87,6 +96,16 @@ impl MessageStore {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         }
         sqlx::raw_sql(SCHEMA).execute(&pool).await?;
+        // Files made before link previews have no such column.
+        let has_preview: Option<(String,)> =
+            sqlx::query_as("SELECT name FROM pragma_table_info('messages') WHERE name = 'preview'")
+                .fetch_optional(&pool)
+                .await?;
+        if has_preview.is_none() {
+            sqlx::raw_sql("ALTER TABLE messages ADD COLUMN preview TEXT")
+                .execute(&pool)
+                .await?;
+        }
         Ok(MessageStore { pool })
     }
 
@@ -99,8 +118,8 @@ impl MessageStore {
         let mut added = 0;
         for message in messages {
             added += sqlx::query(
-                "INSERT OR IGNORE INTO messages (chat, id, outgoing, sender, sender_id, text, media, at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO messages (chat, id, outgoing, sender, sender_id, text, media, at, preview)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&message.chat)
             .bind(&message.id)
@@ -110,6 +129,7 @@ impl MessageStore {
             .bind(&message.text)
             .bind(media_text(message.media))
             .bind(message.at)
+            .bind(preview_text(message.preview.as_deref()))
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -121,7 +141,7 @@ impl MessageStore {
     /// The chat's latest messages, oldest first.
     pub async fn latest(&self, chat: &str, limit: u32) -> Result<Vec<Message>, StoreError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
              WHERE chat = ? ORDER BY at DESC, id DESC LIMIT ?",
         )
         .bind(chat)
@@ -134,7 +154,7 @@ impl MessageStore {
     /// Each chat's latest message, in one query: the chat list's previews.
     pub async fn last_of_each(&self) -> Result<Vec<Message>, StoreError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM (
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM (
                  SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC) AS newest
                  FROM messages
              ) WHERE newest = 1",
@@ -153,7 +173,7 @@ impl MessageStore {
         limit: u32,
     ) -> Result<Vec<Message>, StoreError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
              WHERE chat = ?1 AND (at, id) < (SELECT at, id FROM messages WHERE chat = ?1 AND id = ?2)
              ORDER BY at DESC, id DESC LIMIT ?3",
         )
@@ -167,7 +187,7 @@ impl MessageStore {
 
     pub async fn oldest(&self, chat: &str) -> Result<Option<Message>, StoreError> {
         let row: Option<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
              WHERE chat = ? ORDER BY at ASC, id ASC LIMIT 1",
         )
         .bind(chat)
@@ -217,6 +237,7 @@ pub(crate) mod tests {
             sender_id: None,
             text: format!("message {id}"),
             media: None,
+            preview: None,
             at,
         }
     }
@@ -249,6 +270,12 @@ pub(crate) mod tests {
         let mut photo = message(ANA, "m2", 20);
         photo.media = Some(MediaKind::Photo);
         photo.sender_id = Some("33600000002@s.whatsapp.net".into());
+        photo.preview = Some(Box::new(LinkPreview {
+            url: "https://example.org".into(),
+            title: Some("Example".into()),
+            description: None,
+            thumbnail: Some("AQID".into()),
+        }));
         let batch = [
             message(ANA, "m3", 30),
             photo.clone(),
@@ -274,6 +301,37 @@ pub(crate) mod tests {
             .await
             .unwrap()
             .is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_file_made_before_previews_is_upgraded_and_keeps_its_messages() {
+        let dir = folder();
+        let file = dir.join("messages.db");
+        let old = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&file)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE messages (chat TEXT NOT NULL, id TEXT NOT NULL, outgoing INTEGER NOT NULL,
+             sender TEXT, sender_id TEXT, text TEXT NOT NULL, media TEXT, at INTEGER NOT NULL,
+             PRIMARY KEY (chat, id));
+             INSERT INTO messages VALUES ('c', 'm1', 0, NULL, NULL, 'old', NULL, 1);",
+        )
+        .execute(&old)
+        .await
+        .unwrap();
+        old.close().await;
+
+        let store = MessageStore::open(&file).await.unwrap();
+        let kept = store.latest("c", 5).await.unwrap();
+        assert_eq!(ids(&kept), ["m1"]);
+        assert_eq!(kept[0].preview, None);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }

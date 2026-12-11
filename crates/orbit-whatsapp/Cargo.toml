@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 # No default features: no Ctrl-C signal handler, and the transport, HTTP client and store are named.
 whatsapp-rust = { version = "=0.8.0", default-features = false, features = ["sqlite-storage", "sqlite-storage-bundled", "tokio-transport", "tokio-runtime", "tokio-native", "ureq-client"] }
+base64 = "0.22"
 qrcode = { version = "=0.14.1", default-features = false }
 serde.workspace = true
 serde_json.workspace = true

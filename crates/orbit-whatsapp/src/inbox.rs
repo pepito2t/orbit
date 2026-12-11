@@ -415,6 +415,7 @@ mod tests {
             sender_id: None,
             text: format!("message {id}"),
             media: None,
+            preview: None,
             at,
         }
     }

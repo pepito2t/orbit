@@ -3,6 +3,14 @@ import { intlLocale, t } from "../i18n";
 import { at } from "./telegram";
 import { clock } from "./time-groups";
 
+/** The card a link's sender made for it; the thumbnail is a base64 JPEG. */
+export interface LinkPreview {
+  url: string;
+  title?: string | null;
+  description?: string | null;
+  thumbnail?: string | null;
+}
+
 /** What the shared thread needs of a Telegram or WhatsApp message. */
 export interface ThreadMessage {
   id: string | number;
@@ -10,7 +18,28 @@ export interface ThreadMessage {
   sender?: string | null;
   text: string;
   media?: TelegramMedia | null;
+  preview?: LinkPreview | null;
   at: number | null;
+}
+
+export type TextPart = { text: string } | { text: string; href: string };
+
+const LINK = /(?:https?:\/\/|www\.)[^\s<>]+/gi;
+const TRAILING_PUNCTUATION = /[.,;:!?'")\]}]+$/;
+
+/** Splits text into plain runs and http(s) links (a bare `www.` one opens over https). */
+export function linkParts(text: string): TextPart[] {
+  const parts: TextPart[] = [];
+  let from = 0;
+  for (const match of text.matchAll(LINK)) {
+    const link = match[0].replace(TRAILING_PUNCTUATION, "");
+    if (link.length <= "www.".length) continue;
+    if (match.index > from) parts.push({ text: text.slice(from, match.index) });
+    parts.push({ text: link, href: /^www\./i.test(link) ? `https://${link}` : link });
+    from = match.index + link.length;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from) });
+  return parts;
 }
 
 export type ThreadItem<M extends ThreadMessage> =

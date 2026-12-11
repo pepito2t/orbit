@@ -1,8 +1,11 @@
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { openExternal } from "./links";
 import { ChatPane } from "./MessageThread";
 import type { ThreadMessage } from "./messaging";
+
+vi.mock("./links", () => ({ openExternal: vi.fn() }));
 
 const NOW = Math.floor(Date.now() / 1000);
 const message = (id: number, fields: Partial<ThreadMessage> = {}): ThreadMessage => ({
@@ -62,6 +65,27 @@ describe("ChatPane", () => {
     expect(theirs.parentElement?.parentElement?.classList.contains("justify-end")).toBe(false);
     expect(screen.getAllByText("Lea")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+  });
+
+  it("opens a link in the text and the preview card in the system browser", () => {
+    renderPane([
+      message(1, {
+        text: "Look www.crag.test/a.",
+        preview: {
+          url: "https://crag.test/a",
+          title: "Crag",
+          description: "A crag",
+          thumbnail: "AQID",
+        },
+      }),
+    ]);
+    fireEvent.click(screen.getByRole("link", { name: "www.crag.test/a" }));
+    expect(openExternal).toHaveBeenLastCalledWith("https://www.crag.test/a");
+    const card = screen.getByRole("link", { name: /Crag/ });
+    expect(screen.getByText("A crag")).toBeTruthy();
+    expect(card.querySelector("img")?.getAttribute("src")).toBe("data:image/jpeg;base64,AQID");
+    fireEvent.click(card);
+    expect(openExternal).toHaveBeenLastCalledWith("https://crag.test/a");
   });
 
   it("offers a jump to the latest messages when scrolled up, counting the new ones", async () => {
