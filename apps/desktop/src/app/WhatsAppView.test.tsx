@@ -51,6 +51,7 @@ function mockWhatsApp({
   messages = true,
   older = [] as WhatsAppOlder[],
   pendingChat = null as string | null,
+  pendingOlderChat = null as string | null,
 } = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
@@ -76,6 +77,7 @@ function mockWhatsApp({
             ]
           : [];
       case "whatsapp_older":
+        if ((args as { chat: string }).chat === pendingOlderChat) return new Promise(() => {});
         return older.shift() ?? { messages: [], end: "start" };
       case "whatsapp_photo":
         return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
@@ -230,6 +232,23 @@ describe("WhatsAppView", () => {
     fireEvent.scroll(scroller);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(calls.filter(([command]) => command === "whatsapp_older")).toHaveLength(2);
+  });
+
+  it("leaves a slow fetch of older messages behind when switching chats", async () => {
+    const calls = mockWhatsApp({ pendingOlderChat: ANA });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const ana = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(await within(ana).findByRole("button", { name: "Load older messages" }));
+    expect(await within(ana).findByText("Loading older messages…")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Climbing club"));
+    const club = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(club).queryByText("Loading older messages…")).toBeNull();
+    fireEvent.click(await within(club).findByRole("button", { name: "Load older messages" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["whatsapp_older", { chat: CLUB, before: "a1" }]),
+    );
   });
 
   it("says the phone must be online when it doesn't answer, and asks again on a click", async () => {

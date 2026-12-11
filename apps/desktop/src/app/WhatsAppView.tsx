@@ -80,6 +80,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       () => {
         setOlder([]);
         setEnd(null);
+        setLoadingOlder(false);
       },
       { defer: true },
     ),
@@ -104,7 +105,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
     } catch (failure) {
       showError(failure, t("Couldn't load older messages."));
     } finally {
-      setLoadingOlder(false);
+      if (chat === id()) setLoadingOlder(false);
     }
   };
   // Read only while the user can see it: WhatsApp tells the sender.
