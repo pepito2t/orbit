@@ -14,6 +14,7 @@ export const FR_REVIEW: Readonly<Record<string, string>> = {
   "Comment on line {line}": "Commenter la ligne {line}",
   "{count} files": "{count} fichiers",
   "{count} viewed": "{count} vus",
+  "Files in the commit": "Fichiers du commit",
   "Hide the files": "Masquer les fichiers",
   "Show the files": "Afficher les fichiers",
   Viewed: "Vu",
