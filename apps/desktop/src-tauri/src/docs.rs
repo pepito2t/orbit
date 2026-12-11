@@ -10,7 +10,6 @@ use orbit_store::sync::frontiers_of;
 use orbit_store::{to_millis, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
-use tauri_plugin_dialog::DialogExt;
 
 use crate::changes::mark_seen;
 use crate::error::CommandError;
@@ -502,12 +501,13 @@ pub async fn export_markdown(
         .unwrap_or_default();
     let file_name = format!("{}.md", note_file_name(&block.title));
     // The dialog runs from Rust, so the page never chooses where the app writes.
-    let Some(target) = app
-        .dialog()
-        .file()
-        .set_file_name(&file_name)
-        .add_filter("Markdown", &["md"])
-        .blocking_save_file()
+    let Some(target) = crate::drop::file_dialog(&app, move |dialog| {
+        dialog
+            .set_file_name(&file_name)
+            .add_filter("Markdown", &["md"])
+            .blocking_save_file()
+    })
+    .await?
     else {
         return Ok(false);
     };
@@ -532,11 +532,12 @@ pub async fn import_markdown(
     app: AppHandle,
     store: State<'_, Store>,
 ) -> Result<Option<Block>, CommandError> {
-    let Some(source) = app
-        .dialog()
-        .file()
-        .add_filter("Markdown", &["md", "markdown"])
-        .blocking_pick_file()
+    let Some(source) = crate::drop::file_dialog(&app, |dialog| {
+        dialog
+            .add_filter("Markdown", &["md", "markdown"])
+            .blocking_pick_file()
+    })
+    .await?
     else {
         return Ok(None);
     };

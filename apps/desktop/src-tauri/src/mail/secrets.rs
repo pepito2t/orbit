@@ -7,6 +7,8 @@ use std::sync::Mutex;
 const SERVICE: &str = "dev.orbit.workspace.mail";
 /// The keychain item holding every secret on macOS (ADR 0048); no per-secret key looks like it.
 const VAULT_KEY: &str = "orbit:vault";
+/// Read once at launch to raise the keychain prompt early; never stored.
+pub const WARM_UP_KEY: &str = "orbit:warm-up";
 
 #[derive(Debug, thiserror::Error)]
 #[error("keychain: {0}")]

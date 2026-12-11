@@ -293,6 +293,29 @@ fn open_store(app: &tauri::App) -> anyhow::Result<Store> {
     Ok(store)
 }
 
+/// The first keychain read can wait on a macOS password prompt (after an update), holding the
+/// secrets' lock. It runs on a blocking thread, and the workers that read secrets start once it
+/// is answered, rather than each parking a tokio worker thread on that lock meanwhile.
+fn start_secret_workers(app: &tauri::AppHandle) {
+    let app = app.clone();
+    let secrets = app.state::<mail::MailSecrets>().0.clone();
+    tauri::async_runtime::spawn(async move {
+        let warm_up =
+            tauri::async_runtime::spawn_blocking(move || secrets.get(mail::secrets::WARM_UP_KEY))
+                .await;
+        match warm_up {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => tracing::warn!(%error, "keychain not read at launch"),
+            Err(error) => tracing::error!(%error, "keychain warm-up stopped"),
+        }
+        mail::start(&app);
+        sync::start(&app);
+        calendar::start(&app);
+        forge::start(&app);
+        telegram::start(&app);
+    });
+}
+
 /// `orbit-desktop --mcp --db <path>`: serves the workspace to an MCP client over stdio
 /// instead of opening the window. Returns the process exit code.
 pub fn run_mcp(args: &[String]) -> i32 {
@@ -494,12 +517,8 @@ pub fn run() -> anyhow::Result<()> {
                     notifications::start(app.handle());
                     vaults::start(app.handle());
                     changes::start_polling(app.handle());
-                    mail::start(app.handle());
-                    sync::start(app.handle());
-                    calendar::start(app.handle());
-                    forge::start(app.handle());
-                    telegram::start(app.handle());
                     whatsapp::start(app.handle());
+                    start_secret_workers(app.handle());
                     let handle = app.handle().clone();
                     let store = handle.state::<Store>().inner().clone();
                     let files = doc_files::files_root(&handle);

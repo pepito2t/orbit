@@ -60,7 +60,9 @@ pub async fn pick_meeting_notes_folder(
     app: AppHandle,
     store: State<'_, Store>,
 ) -> Result<Option<String>, CommandError> {
-    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+    let Some(picked) =
+        crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_folder()).await?
+    else {
         return Ok(None);
     };
     let folder = picked.into_path().map_err(CommandError::internal)?;

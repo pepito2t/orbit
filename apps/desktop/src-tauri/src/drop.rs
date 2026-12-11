@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tokio::io::AsyncReadExt;
 
 use crate::attachments;
@@ -105,6 +105,18 @@ pub async fn dropped_files(
     Ok(described)
 }
 
+/// Shows a file dialog. It waits for the user, so it runs on a blocking thread rather than
+/// holding one of the few tokio worker threads the async commands share.
+pub async fn file_dialog<T: Send + 'static>(
+    app: &AppHandle,
+    show: impl FnOnce(FileDialogBuilder<tauri::Wry>) -> T + Send + 'static,
+) -> Result<T, CommandError> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || show(app.dialog().file()))
+        .await
+        .map_err(CommandError::internal)
+}
+
 /// Opens a file picker (from Rust: the page never chooses paths); empty when cancelled.
 #[tauri::command]
 #[specta::specta]
@@ -112,7 +124,7 @@ pub async fn pick_files(
     app: AppHandle,
     dropped: State<'_, DroppedPaths>,
 ) -> Result<Vec<HandedFile>, CommandError> {
-    let Some(picked) = app.dialog().file().blocking_pick_files() else {
+    let Some(picked) = file_dialog(&app, |dialog| dialog.blocking_pick_files()).await? else {
         return Ok(Vec::new());
     };
     let paths = picked

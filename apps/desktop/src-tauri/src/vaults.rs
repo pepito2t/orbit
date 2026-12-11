@@ -9,7 +9,6 @@ use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Uuid, Vault, Vaul
 use orbit_docs::{is_evicted, looks_unavailable, scan_markdown_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_dialog::DialogExt;
 use tokio::sync::mpsc;
 
 use crate::changes::mark_seen;
@@ -394,7 +393,8 @@ pub async fn add_vault(
 ) -> Result<Option<Vault>, CommandError> {
     let path = match path {
         Some(path) => dropped.allowed(&path)?,
-        None => match app.dialog().file().blocking_pick_folder() {
+        None => match crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_folder()).await?
+        {
             Some(folder) => folder.into_path().map_err(CommandError::internal)?,
             None => return Ok(None),
         },

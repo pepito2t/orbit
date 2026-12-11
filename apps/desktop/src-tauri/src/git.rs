@@ -7,7 +7,6 @@ use orbit_git::{lanes, Commit, FileDiff, GitError, GraphRow, LineKind, Operation
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
-use tauri_plugin_dialog::DialogExt;
 
 use crate::error::CommandError;
 
@@ -146,7 +145,8 @@ pub async fn add_git_repo(
 ) -> Result<Option<RepoEntry>, CommandError> {
     let folder = match path {
         Some(path) => dropped.allowed(&path)?,
-        None => match app.dialog().file().blocking_pick_folder() {
+        None => match crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_folder()).await?
+        {
             Some(folder) => folder.into_path().map_err(CommandError::internal)?,
             None => return Ok(None),
         },
