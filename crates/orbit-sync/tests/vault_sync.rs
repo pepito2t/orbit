@@ -430,3 +430,20 @@ async fn a_vault_that_cannot_be_written_never_blocks_the_others() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_nul_character_in_a_note_is_not_sent_and_the_file_keeps_it() {
+    let (client, server) = start().await;
+    let store = Store::in_memory().await.unwrap();
+    let notes = vault("Notes");
+    write(&notes.root, "Plan.md", "pl\0an");
+    sync(&store, &client, std::slice::from_ref(&notes)).await;
+    assert_eq!(
+        on_server(&server, "Notes", "Plan.md"),
+        Some(Some("plan".into()))
+    );
+    assert_eq!(
+        std::fs::read_to_string(notes.root.join("Plan.md")).unwrap(),
+        "pl\0an"
+    );
+}

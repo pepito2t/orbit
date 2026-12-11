@@ -303,6 +303,7 @@ async fn read_local(
                     let mut fields = Fields::new();
                     fields.insert("snapshot".into(), Value::String(STANDARD.encode(snapshot)));
                     fields.insert("markdown".into(), Value::String(markdown));
+                    without_nul(&mut fields);
                     Local::Fields(fields)
                 }
             });
@@ -310,9 +311,26 @@ async fn read_local(
         _ => return Ok(Local::Skip),
     };
     Ok(match json_fields(text)? {
-        Some(fields) => Local::Fields(fields),
+        Some(mut fields) => {
+            without_nul(&mut fields);
+            Local::Fields(fields)
+        }
         None => Local::Missing,
     })
+}
+
+/// Postgres JSONB refuses `\u0000`: one NUL in a sent text would fail the whole push.
+/// Stripped when read, so the base agreed with the server never holds one either.
+fn without_nul(fields: &mut Fields) {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::String(text) if text.contains('\0') => *text = text.replace('\0', ""),
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            Value::Object(map) => map.values_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fields.values_mut().for_each(strip);
 }
 
 /// Fields of `current` that differ from `base` (all of them without a base).

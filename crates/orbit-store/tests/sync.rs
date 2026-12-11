@@ -946,3 +946,19 @@ async fn another_server_database_starts_over() {
     assert!(a.sync().pending_count().await.unwrap() > 0);
     assert_eq!(a.sync().cursor("other-db/alice").await.unwrap(), 0);
 }
+
+#[tokio::test]
+async fn a_nul_character_is_never_sent_and_does_not_keep_the_change_pending() {
+    let (a, _, mut server) = devices().await;
+    let block = new_block(&a, BlockKind::Task, "Plan\0 Q1").await;
+    let changes = a.sync().changes(100).await.unwrap();
+    let sent = changes
+        .iter()
+        .find(|change| change.key == block.id.to_string());
+    assert_eq!(
+        sent.unwrap().fields.as_ref().unwrap()["title"],
+        serde_json::json!("Plan Q1")
+    );
+    sync(&a, &mut server).await;
+    assert!(a.sync().changes(100).await.unwrap().is_empty());
+}
