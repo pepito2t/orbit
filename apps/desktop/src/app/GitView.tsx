@@ -41,6 +41,7 @@ import {
   gitPlace,
   gitRepo,
   gitVersion,
+  inRepoTab,
   remoteHost,
   repoAddRequest,
   requestRepoAdd,
@@ -89,7 +90,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const place = shownPlace();
     return place.kind === "review" ? place : false;
   };
-  const repoShown = (path: string) => path === active() && !inboxPlace() && !reviewPlace();
+  const repoShown = (path: string) => path === active() && inRepoTab(shownPlace());
   const noRepo = () => repos.state === "ready" && (ready(repos) ?? []).length === 0;
 
   // Keys only reach the module from inside it: after a switch, the focus goes back in.
@@ -213,13 +214,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             <button
               type="button"
               role="tab"
-              aria-selected={inboxPlace() !== false || reviewPlace() !== false}
+              aria-selected={!inRepoTab(shownPlace())}
               onClick={() => setGitPlace({ kind: "inbox" })}
               class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
               classList={{
-                "border-accent text-text": inboxPlace() !== false || reviewPlace() !== false,
-                "border-border text-muted hover:text-text":
-                  inboxPlace() === false && reviewPlace() === false,
+                "border-accent text-text": !inRepoTab(shownPlace()),
+                "border-border text-muted hover:text-text": inRepoTab(shownPlace()),
               }}
             >
               <Inbox size={12} /> {t("Inbox")}
@@ -372,7 +372,10 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       <Show when={reviewPlace()} keyed>
         {(place) => (
           <div class="min-h-0 flex-1">
-            <PullReview id={place.id} onLeave={() => setGitPlace({ kind: "inbox" })} />
+            <PullReview
+              id={place.id}
+              onLeave={() => setGitPlace(place.from ?? { kind: "inbox" })}
+            />
           </div>
         )}
       </Show>
