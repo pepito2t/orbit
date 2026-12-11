@@ -68,7 +68,7 @@ pub struct SearchArgs {
     /// Words from the title; accents and case are ignored. Empty: most recent blocks.
     #[serde(default)]
     pub query: String,
-    /// Only this kind: doc, task, mail_thread, mail, agent_chat, file, person.
+    /// Only this kind: doc, task, file, person, issue, pull_request.
     pub kind: Option<String>,
     /// Maximum results (default 20, at most 100).
     pub limit: Option<u32>,
@@ -199,7 +199,7 @@ fn parse_choice<T: std::str::FromStr>(field: &str, text: &str, allowed: &str) ->
         .map_err(|_| format!("invalid {field} `{text}`; use one of: {allowed}"))
 }
 
-const KINDS: &str = "doc, task, mail_thread, mail, agent_chat, file, person";
+const KINDS: &str = "doc, task, file, person, issue, pull_request";
 const STATUSES: &str = "todo, in_progress, done, cancelled";
 const PRIORITIES: &str = "low, medium, high, urgent";
 
@@ -615,6 +615,21 @@ impl OrbitServer {
                 .map_err(fail)?;
             workspace::touch(&self.store, id).await.map_err(fail)?;
         } else {
+            // Merged from another device, not rendered yet: its Markdown predates the merge, and
+            // saving it plus the addition would make the app drop the other device's edits.
+            let stale = self
+                .store
+                .docs()
+                .render_state(id)
+                .await
+                .map_err(fail)?
+                .is_some_and(|state| state.stale);
+            if stale {
+                return Err(format!(
+                    "{id} changed on another device and is not up to date here yet; open it in \
+                     Orbit, then append again"
+                ));
+            }
             let current = self.markdown_of(id).await?;
             let updated = if current.trim().is_empty() {
                 addition.to_owned()

@@ -303,6 +303,7 @@ async fn read_local(
                     let mut fields = Fields::new();
                     fields.insert("snapshot".into(), Value::String(STANDARD.encode(snapshot)));
                     fields.insert("markdown".into(), Value::String(markdown));
+                    without_nul(&mut fields);
                     Local::Fields(fields)
                 }
             });
@@ -310,9 +311,26 @@ async fn read_local(
         _ => return Ok(Local::Skip),
     };
     Ok(match json_fields(text)? {
-        Some(fields) => Local::Fields(fields),
+        Some(mut fields) => {
+            without_nul(&mut fields);
+            Local::Fields(fields)
+        }
         None => Local::Missing,
     })
+}
+
+/// Postgres JSONB refuses `\u0000`: one NUL in a sent text would fail the whole push.
+/// Stripped when read, so the base agreed with the server never holds one either.
+fn without_nul(fields: &mut Fields) {
+    fn strip(value: &mut Value) {
+        match value {
+            Value::String(text) if text.contains('\0') => *text = text.replace('\0', ""),
+            Value::Array(items) => items.iter_mut().for_each(strip),
+            Value::Object(map) => map.values_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    fields.values_mut().for_each(strip);
 }
 
 /// Fields of `current` that differ from `base` (all of them without a base).
@@ -427,7 +445,7 @@ impl SqliteSync {
     /// Up to `limit` changes to send. Entries that must never be synced (mail, vault notes)
     /// or have nothing new are cleared on the way.
     pub async fn changes(&self, limit: u32) -> Result<Vec<Change>, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let mut changes = Vec::new();
         // Entries kept (held docs, changes already read) are stepped over; skipped ones are
         // deleted. Read on until there are `limit` real changes or the outbox is done.
@@ -516,7 +534,7 @@ impl SqliteSync {
         change: &Change,
         record: &RemoteRecord,
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query("DELETE FROM sync_outbox WHERE entity = ? AND key = ? AND version = ?")
             .bind(&change.entity)
             .bind(&change.key)
@@ -547,7 +565,7 @@ impl SqliteSync {
     /// Applies records from the server, in their order. Fields changed here and not yet
     /// sent are kept (they will reach the server next); docs changed on both sides are merged.
     pub async fn apply(&self, records: &[RemoteRecord]) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         quiet(&mut transaction, true).await?;
         // Set aside by an older version of this app before, or waiting for a parent after.
         self.replay_deferred(&mut transaction).await?;
@@ -1013,7 +1031,7 @@ impl SqliteSync {
     /// Syncs as `user` of `instance` from scratch: the agreed states, tag aliases and cursor
     /// are cleared, and every record is sent again.
     pub async fn start_over(&self, instance: &str, user: &str) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         for clear in [
             "DELETE FROM sync_base",
             "DELETE FROM vault_sync_base",

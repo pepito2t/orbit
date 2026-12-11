@@ -190,7 +190,7 @@ impl SqliteCalendar {
         account: Uuid,
         calendars: &[CalendarInfo],
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let account_text = account.to_string();
         for calendar in calendars {
             sqlx::query(
@@ -293,7 +293,7 @@ impl SqliteCalendar {
 
     /// Shows `calendar` alone, every account's others hidden; `None` shows them all.
     pub async fn show_only(&self, calendar: Option<Uuid>) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         if let Some(id) = calendar {
             let known: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM calendars WHERE id = ?")
                 .bind(id.to_string())
@@ -320,7 +320,7 @@ impl SqliteCalendar {
         to_ms: i64,
         events: &[EventRow],
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let calendar_text = calendar.to_string();
         sqlx::query("DELETE FROM events WHERE calendar_id = ? AND end_at > ? AND start_at < ?")
             .bind(&calendar_text)
@@ -337,7 +337,7 @@ impl SqliteCalendar {
 
     /// Adds or replaces one event (just created or edited from Orbit).
     pub async fn put_event(&self, calendar: Uuid, event: &EventRow) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         insert_event(&mut transaction, &calendar.to_string(), event).await?;
         transaction.commit().await?;
         Ok(())

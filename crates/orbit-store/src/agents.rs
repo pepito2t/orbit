@@ -69,7 +69,7 @@ impl SqliteAgents {
 
     pub async fn save_history(&self, id: Uuid, history: &[Value]) -> Result<(), StoreError> {
         let now = to_millis(OffsetDateTime::now_utc());
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query("UPDATE agent_chats SET history = ? WHERE block_id = ?")
             .bind(serde_json::to_string(history)?)
             .bind(id.to_string())

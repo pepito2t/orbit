@@ -141,7 +141,7 @@ impl VaultRepository for SqliteVaults {
     }
 
     async fn remove(&self, id: Uuid) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         // Added again later, it is fetched whole again: the cursor is past what changed meanwhile.
         sqlx::query(
             "DELETE FROM vault_sync_base WHERE vault = (SELECT name FROM vaults WHERE id = ?)",

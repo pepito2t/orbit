@@ -20,7 +20,6 @@ pub trait BlockRepository {
         &self,
         ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<Block>, Self::Error>> + Send;
-    fn update(&self, block: &Block) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn delete(&self, id: Uuid) -> impl Future<Output = Result<(), Self::Error>> + Send;
     /// Non-archived blocks, most recently updated first; `kind: None` means every kind.
     fn list(
@@ -41,11 +40,6 @@ pub trait LinkRepository {
 
     /// Re-mentioning the same target replaces the stored context.
     fn upsert(&self, link: &Link) -> impl Future<Output = Result<(), Self::Error>> + Send;
-    fn remove(
-        &self,
-        source: Uuid,
-        target: Uuid,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn outgoing(&self, source: Uuid)
         -> impl Future<Output = Result<Vec<Link>, Self::Error>> + Send;
     fn backlinks(
@@ -60,11 +54,6 @@ pub trait TagRepository {
     fn insert(&self, tag: &Tag) -> impl Future<Output = Result<(), Self::Error>> + Send;
     fn list(&self) -> impl Future<Output = Result<Vec<Tag>, Self::Error>> + Send;
     fn attach(
-        &self,
-        block: Uuid,
-        tag: Uuid,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
-    fn detach(
         &self,
         block: Uuid,
         tag: Uuid,

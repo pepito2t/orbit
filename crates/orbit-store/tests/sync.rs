@@ -153,12 +153,14 @@ async fn edits_of_different_fields_both_survive_and_same_field_goes_to_the_last_
         "Plan"
     );
 
-    let mut on_a = a.blocks().get(block.id).await.unwrap().unwrap();
-    on_a.rename("Plan Q1", now());
-    a.blocks().update(&on_a).await.unwrap();
-    let mut on_b = b.blocks().get(block.id).await.unwrap().unwrap();
-    on_b.archive(now());
-    b.blocks().update(&on_b).await.unwrap();
+    a.blocks()
+        .set_title(block.id, "Plan Q1", now())
+        .await
+        .unwrap();
+    b.blocks()
+        .set_archived(block.id, true, now())
+        .await
+        .unwrap();
 
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
@@ -170,12 +172,14 @@ async fn edits_of_different_fields_both_survive_and_same_field_goes_to_the_last_
     }
 
     // Same field on both: the one sent last wins, on both devices.
-    let mut on_a = a.blocks().get(block.id).await.unwrap().unwrap();
-    on_a.rename("Version A", now());
-    a.blocks().update(&on_a).await.unwrap();
-    let mut on_b = b.blocks().get(block.id).await.unwrap().unwrap();
-    on_b.rename("Version B", now());
-    b.blocks().update(&on_b).await.unwrap();
+    a.blocks()
+        .set_title(block.id, "Version A", now())
+        .await
+        .unwrap();
+    b.blocks()
+        .set_title(block.id, "Version B", now())
+        .await
+        .unwrap();
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
     sync(&a, &mut server).await;
@@ -404,9 +408,10 @@ async fn a_delete_wins_over_an_edit_made_meanwhile() {
     sync(&b, &mut server).await;
 
     a.blocks().delete(task.id).await.unwrap();
-    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
-    on_b.rename("Renommée", now());
-    b.blocks().update(&on_b).await.unwrap();
+    b.blocks()
+        .set_title(task.id, "Renommée", now())
+        .await
+        .unwrap();
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
     sync(&a, &mut server).await;
@@ -437,18 +442,12 @@ async fn an_edit_after_a_push_never_reverts_what_another_device_changed_meanwhil
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
 
-    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
-    on_b.rename("New", now());
-    b.blocks().update(&on_b).await.unwrap();
+    b.blocks().set_title(task.id, "New", now()).await.unwrap();
     sync(&b, &mut server).await;
 
-    let mut on_a = a.blocks().get(task.id).await.unwrap().unwrap();
-    on_a.mark_done(now());
-    a.blocks().update(&on_a).await.unwrap();
+    a.blocks().set_done(task.id, true, now()).await.unwrap();
     push_only(&a, &mut server).await;
-    let mut on_a = a.blocks().get(task.id).await.unwrap().unwrap();
-    on_a.archive(now());
-    a.blocks().update(&on_a).await.unwrap();
+    a.blocks().set_archived(task.id, true, now()).await.unwrap();
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
 
@@ -467,9 +466,10 @@ async fn a_delete_not_sent_yet_wins_over_an_edit_pulled_first() {
     sync(&a, &mut server).await;
     sync(&b, &mut server).await;
 
-    let mut on_b = b.blocks().get(task.id).await.unwrap().unwrap();
-    on_b.rename("Renamed", now());
-    b.blocks().update(&on_b).await.unwrap();
+    b.blocks()
+        .set_title(task.id, "Renamed", now())
+        .await
+        .unwrap();
     sync(&b, &mut server).await;
 
     a.blocks().delete(task.id).await.unwrap();
@@ -945,4 +945,20 @@ async fn another_server_database_starts_over() {
     );
     assert!(a.sync().pending_count().await.unwrap() > 0);
     assert_eq!(a.sync().cursor("other-db/alice").await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_nul_character_is_never_sent_and_does_not_keep_the_change_pending() {
+    let (a, _, mut server) = devices().await;
+    let block = new_block(&a, BlockKind::Task, "Plan\0 Q1").await;
+    let changes = a.sync().changes(100).await.unwrap();
+    let sent = changes
+        .iter()
+        .find(|change| change.key == block.id.to_string());
+    assert_eq!(
+        sent.unwrap().fields.as_ref().unwrap()["title"],
+        serde_json::json!("Plan Q1")
+    );
+    sync(&a, &mut server).await;
+    assert!(a.sync().changes(100).await.unwrap().is_empty());
 }

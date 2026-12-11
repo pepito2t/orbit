@@ -74,7 +74,7 @@ pub(crate) async fn backfill_search_titles(pool: &SqlitePool) -> Result<(), Stor
     if rows.is_empty() {
         return Ok(());
     }
-    let mut transaction = pool.begin().await?;
+    let mut transaction = crate::begin_write(pool).await?;
     for (id, title) in rows {
         sqlx::query("UPDATE blocks SET search_title = ? WHERE id = ?")
             .bind(fold(&title))
@@ -172,27 +172,6 @@ impl BlockRepository for SqliteBlocks {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(BlockRow::into_block).collect()
-    }
-
-    async fn update(&self, block: &Block) -> Result<(), StoreError> {
-        let result = sqlx::query(
-            "UPDATE blocks
-             SET kind = ?, title = ?, search_title = ?, updated_at = ?, archived_at = ?, done_at = ?
-             WHERE id = ?",
-        )
-        .bind(block.kind.as_str())
-        .bind(&block.title)
-        .bind(fold(&block.title))
-        .bind(to_millis(block.updated_at))
-        .bind(block.archived_at.map(to_millis))
-        .bind(block.done_at.map(to_millis))
-        .bind(block.id.to_string())
-        .execute(&self.pool)
-        .await?;
-        if result.rows_affected() == 0 {
-            return Err(StoreError::NotFound(format!("block {}", block.id)));
-        }
-        Ok(())
     }
 
     async fn delete(&self, id: Uuid) -> Result<(), StoreError> {

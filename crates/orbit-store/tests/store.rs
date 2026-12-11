@@ -30,24 +30,64 @@ async fn block_round_trips() {
 }
 
 #[tokio::test]
-async fn update_persists_archive_and_done() {
+async fn targeted_writes_persist_title_done_and_archive() {
     let store = store().await;
-    let mut block = insert_block(&store, BlockKind::Task, "Ship").await;
+    let block = insert_block(&store, BlockKind::Task, "Ship").await;
+    let (closed, later) = (now(), now() + time::Duration::seconds(1));
 
-    block.mark_done(now());
-    block.archive(now());
-    block.rename("Shipped", now());
-    store.blocks().update(&block).await.unwrap();
+    store
+        .blocks()
+        .set_done(block.id, true, closed)
+        .await
+        .unwrap();
+    store
+        .blocks()
+        .set_done(block.id, true, later)
+        .await
+        .unwrap();
+    store
+        .blocks()
+        .set_archived(block.id, true, later)
+        .await
+        .unwrap();
+    store
+        .blocks()
+        .set_title(block.id, "Shipped", later)
+        .await
+        .unwrap();
 
-    assert_eq!(store.blocks().get(block.id).await.unwrap(), Some(block));
+    let stored = store.blocks().get(block.id).await.unwrap().unwrap();
+    assert_eq!(stored.title, "Shipped");
+    assert_eq!(
+        stored.done_at,
+        Some(closed),
+        "done keeps the first closing time"
+    );
+    assert_eq!(stored.archived_at, Some(later));
+    assert_eq!(stored.updated_at, later);
+
+    store
+        .blocks()
+        .set_done(block.id, false, later)
+        .await
+        .unwrap();
+    store
+        .blocks()
+        .set_archived(block.id, false, later)
+        .await
+        .unwrap();
+    let stored = store.blocks().get(block.id).await.unwrap().unwrap();
+    assert_eq!((stored.done_at, stored.archived_at), (None, None));
 }
 
 #[tokio::test]
-async fn update_of_missing_block_fails() {
+async fn targeted_writes_of_a_missing_block_fail() {
     let store = store().await;
-    let ghost = Block::new(BlockKind::Doc, "ghost", now());
+    let ghost = Uuid::now_v7();
 
-    let result = store.blocks().update(&ghost).await;
+    let result = store.blocks().set_title(ghost, "ghost", now()).await;
+    assert!(matches!(result, Err(StoreError::NotFound(_))));
+    let result = store.blocks().set_archived(ghost, true, now()).await;
     assert!(matches!(result, Err(StoreError::NotFound(_))));
 }
 
@@ -81,9 +121,6 @@ async fn re_mentioning_replaces_context() {
     assert_eq!(backlinks.len(), 1);
     assert_eq!(backlinks[0].context, "second");
     assert_eq!(backlinks[0].created_at, first.created_at);
-
-    store.links().remove(doc.id, task.id).await.unwrap();
-    assert!(store.links().backlinks(task.id).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -143,7 +180,11 @@ async fn tags_are_shared_between_blocks() {
         vec![work.clone()]
     );
 
-    store.tags().detach(doc.id, urgent.id).await.unwrap();
+    store
+        .tags()
+        .set_block_tags(doc.id, &[work.id])
+        .await
+        .unwrap();
     assert_eq!(store.tags().tags_of(doc.id).await.unwrap(), vec![work]);
 }
 
@@ -223,12 +264,19 @@ async fn lists_recent_unarchived_blocks_by_kind() {
     let store = store().await;
     let old_doc = insert_block(&store, BlockKind::Doc, "old").await;
     let task = insert_block(&store, BlockKind::Task, "task").await;
-    let mut archived = insert_block(&store, BlockKind::Doc, "archived").await;
-    archived.archive(now());
-    store.blocks().update(&archived).await.unwrap();
+    let archived = insert_block(&store, BlockKind::Doc, "archived").await;
+    store
+        .blocks()
+        .set_archived(archived.id, true, now())
+        .await
+        .unwrap();
     let mut fresh_doc = old_doc.clone();
     fresh_doc.rename("renamed", now() + time::Duration::seconds(1));
-    store.blocks().update(&fresh_doc).await.unwrap();
+    store
+        .blocks()
+        .set_title(fresh_doc.id, &fresh_doc.title, fresh_doc.updated_at)
+        .await
+        .unwrap();
 
     let all = store.blocks().list(None, 10).await.unwrap();
     assert_eq!(
@@ -267,7 +315,7 @@ async fn title_search_is_case_insensitive_and_literal() {
 #[tokio::test]
 async fn title_search_ignores_accents_and_case() {
     let store = store().await;
-    let mut school = insert_block(&store, BlockKind::Doc, "École d'été").await;
+    let school = insert_block(&store, BlockKind::Doc, "École d'été").await;
     insert_block(&store, BlockKind::Doc, "Ecosystème").await;
 
     for query in ["école", "ECOLE", "ecole d'ete"] {
@@ -279,8 +327,11 @@ async fn title_search_ignores_accents_and_case() {
         );
     }
 
-    school.rename("Réunion", now());
-    store.blocks().update(&school).await.unwrap();
+    store
+        .blocks()
+        .set_title(school.id, "Réunion", now())
+        .await
+        .unwrap();
     let found = store.blocks().search_title("reunion", 10).await.unwrap();
     assert_eq!(found.len(), 1);
     assert!(store
@@ -326,12 +377,15 @@ async fn reopening_backfills_search_titles_of_older_rows() {
 async fn every_write_bumps_the_change_version() {
     let store = store().await;
     let start = store.change_version().await.unwrap();
-    let mut block = insert_block(&store, BlockKind::Doc, "Plan").await;
+    let block = insert_block(&store, BlockKind::Doc, "Plan").await;
     let after_insert = store.change_version().await.unwrap();
     assert!(after_insert > start);
 
-    block.rename("Plan v2", now());
-    store.blocks().update(&block).await.unwrap();
+    store
+        .blocks()
+        .set_title(block.id, "Plan v2", now())
+        .await
+        .unwrap();
     assert!(store.change_version().await.unwrap() > after_insert);
 
     let before_read = store.change_version().await.unwrap();

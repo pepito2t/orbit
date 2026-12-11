@@ -163,7 +163,8 @@ fn change(
         version: 0,
         fields: markdown.map(|markdown| {
             let mut fields = Fields::new();
-            fields.insert("markdown".into(), Value::String(markdown));
+            // Postgres JSONB refuses NUL; the file keeps it, only the copy sent loses it.
+            fields.insert("markdown".into(), Value::String(markdown.replace('\0', "")));
             fields
         }),
         base_seq: Some(base_seq),
