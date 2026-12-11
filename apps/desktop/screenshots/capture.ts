@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Locator, type Page, webkit } from "playwright";
 import { build, preview } from "vite";
-import { COLUMNS, GAP, ROW_HEIGHT } from "../src/app/home-layout.ts";
+import { COLUMNS, GAP } from "../src/app/home-layout.ts";
 
 type Theme = "light" | "dark";
 interface Rect {
@@ -101,7 +101,10 @@ async function dragBy(page: Page, handle: Locator, dx: number, dy: number, relea
 async function gridPitch(page: Page): Promise<{ column: number; row: number }> {
   const box = await page.locator("[data-home-grid]").boundingBox();
   if (!box) throw new Error("no Home grid");
-  return { column: (box.width + GAP) / COLUMNS, row: ROW_HEIGHT + GAP };
+  const rowHeight = await page
+    .locator("[data-home-grid]")
+    .evaluate((grid) => Number.parseFloat((grid as HTMLElement).style.gridAutoRows));
+  return { column: (box.width + GAP) / COLUMNS, row: rowHeight + GAP };
 }
 /** Fails the shot unless the card sits in `cells` ("x,y,w,h" on the grid). */
 async function expectCells(page: Page, id: string, cells: string) {

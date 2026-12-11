@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   Block_Serialize,
   BlockSummary_Serialize,
@@ -12,6 +12,8 @@ import type {
 import { panelChat, panelOpen, setPanelOpen } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
+import { cardHeight, GAP, MIN_ROW_HEIGHT } from "./home-layout";
+
 import { activeRoute } from "./state";
 
 afterEach(() => {
@@ -348,6 +350,38 @@ describe("Home dashboard", () => {
     expect(line.textContent).toContain("Offsite");
     expect(line.textContent).toContain("+1");
     expect(line.title).toBe("Offsite, Busy, Holiday");
+  });
+
+  it("sizes drag steps by the live row height of a wide grid", async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          callbacks.push(callback);
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    mockWorld({ connected: true });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Recent docs");
+    measureGrid();
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(1500);
+    for (const callback of callbacks) callback([], {} as ResizeObserver);
+
+    const grid = document.querySelector("[data-home-grid]") as HTMLElement;
+    const rowHeight = Number.parseInt(grid.style.gridAutoRows, 10);
+    expect(rowHeight).toBeGreaterThan(MIN_ROW_HEIGHT);
+
+    const mail = await card("All inboxes");
+    expect(mail.style.height).toBe(`${cardHeight(4, rowHeight)}px`);
+    dragFrom(mail.querySelector("[data-resize-handle]") as Element, 0, 2 * (rowHeight + GAP));
+    expect(cellsOf("mail")).toBe("2,0,2,6");
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it("moves a card by its header and resizes it by its corner, and remembers it", async () => {

@@ -3,13 +3,19 @@ import {
   type CardId,
   type CardLayout,
   COLUMNS,
+  cardHeight,
   compact,
   DEFAULT_LAYOUT,
+  fitRowHeight,
+  GAP,
+  MAX_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
   moveCard,
   pack,
   parseLayout,
   readingOrder,
   resizeCard,
+  rowsUsed,
   showCard,
 } from "./home-layout";
 
@@ -146,5 +152,32 @@ describe("home layout", () => {
     ];
     expect(showCard(layout, "tasks")[2]).toEqual(card("tasks", 0, 6, 2, 3));
     expect(readingOrder(layout).map((entry) => entry.id)).toEqual(["mail", "tasks", "today"]);
+  });
+});
+
+describe("row height", () => {
+  it("splits the available height between the rows and their gaps", () => {
+    expect(fitRowHeight(10 * 60 + 9 * GAP, 10)).toBe(60);
+  });
+
+  it("never goes under the minimum, so a small window scrolls", () => {
+    expect(fitRowHeight(100, 17)).toBe(MIN_ROW_HEIGHT);
+  });
+
+  it("never goes over the maximum, so a few cards stay cards", () => {
+    expect(fitRowHeight(5000, 4)).toBe(MAX_ROW_HEIGHT);
+  });
+
+  it("falls back to the minimum with no rows", () => {
+    expect(fitRowHeight(800, 0)).toBe(MIN_ROW_HEIGHT);
+  });
+
+  it("measures cards from the row height", () => {
+    expect(cardHeight(3, 50)).toBe(3 * 50 + 2 * GAP);
+  });
+
+  it("counts the rows down to the lowest card edge", () => {
+    expect(rowsUsed([card("today", 0, 0, 2, 4), card("mail", 2, 3, 2, 5)])).toBe(8);
+    expect(rowsUsed([])).toBe(0);
   });
 });
