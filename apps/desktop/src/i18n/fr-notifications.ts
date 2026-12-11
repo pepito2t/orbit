@@ -74,6 +74,8 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "Their mail never notifies.": "Leurs mails ne notifient jamais.",
   "Morning summary of today's tasks at": "Résumé du matin des tâches du jour à",
   "One morning summary of the tasks due today.": "Un résumé le matin des tâches du jour.",
+  "10 min": "10 min",
+  "1 h": "1 h",
   "Tomorrow 9:00": "Demain 9:00",
   "Reminder not changed.": "Rappel non modifié.",
   "In 1 hour": "Dans 1 heure",

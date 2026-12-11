@@ -221,6 +221,7 @@ export const PART3: Readonly<Record<string, string>> = {
   Merge: "Merge",
   "Rebase {current} onto {name}": "Rebaser {current} sur {name}",
   Rebase: "Rebase",
+  Rename: "Renommer",
   "Rename…": "Renommer…",
   "Rename {name}": "Renommer {name}",
   "Delete…": "Supprimer…",
