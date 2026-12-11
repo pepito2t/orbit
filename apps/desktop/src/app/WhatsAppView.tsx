@@ -85,6 +85,20 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       { defer: true },
     ),
   );
+  // The latest window drops its oldest message for each new one: once older pages are shown,
+  // keep what leaves it, or a gap opens between the pages and the window.
+  createEffect(
+    on(latest, (list, previous) => {
+      if (!list || !previous || older().length === 0) return;
+      const kept = new Set(list.map((message) => message.id));
+      const left = previous.filter((message) => !kept.has(message.id));
+      if (left.length === 0) return;
+      setOlder((current) => {
+        const merged = new Map([...current, ...left].map((message) => [message.id, message]));
+        return [...merged.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      });
+    }),
+  );
   /** Older pages, then the latest messages; a message in both shows once. */
   const shown = createMemo(() => {
     const list = latest() ?? [];
