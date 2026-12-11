@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WhatsAppChat, WhatsAppMessage, WhatsAppOlder } from "../bindings";
 import { TYPING_LAPSE_MS } from "./telegram";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 import { WhatsAppView } from "./WhatsAppView";
-import { bumpWhatsApp, setWhatsAppChat, updateWhatsAppTyping, whatsappBadge } from "./whatsapp";
+import {
+  bumpWhatsApp,
+  setWhatsAppChat,
+  updateWhatsAppTyping,
+  useWhatsAppStatus,
+  whatsappBadge,
+} from "./whatsapp";
 
 afterEach(() => {
   clearMocks();
@@ -46,46 +53,59 @@ const CHATS: WhatsAppChat[] = [
   },
 ];
 
-function mockWhatsApp({ signedIn = true, messages = true, older = [] as WhatsAppOlder[] } = {}) {
+function mockWhatsApp({
+  signedIn = true,
+  messages = true,
+  older = [] as WhatsAppOlder[],
+  pendingChat = null as string | null,
+  pendingOlderChat = null as string | null,
+  latest = null as WhatsAppMessage[] | null,
+} = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
-  mockIPC((command, args) => {
-    calls.push([command, args]);
-    switch (command) {
-      case "whatsapp_status":
-        return { signed_in: signedIn, pairing: null, unread: 2 };
-      case "whatsapp_chats":
-        return structuredClone(CHATS).map((chat) =>
-          read.has(chat.id) ? { ...chat, unread: 0 } : chat,
-        );
-      case "whatsapp_mark_read":
-        read.add((args as { chat: string }).chat);
-        return null;
-      case "whatsapp_messages":
-        return messages
-          ? [
-              message(ANA, "a1", { text: "Hi!", outgoing: true }),
-              message(ANA, "a2", { media: "voice" }),
-              message(ANA, "a3", { text: "See you at 7?" }),
-            ]
-          : [];
-      case "whatsapp_older":
-        return older.shift() ?? { messages: [], end: "start" };
-      case "whatsapp_photo":
-        return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
-      case "whatsapp_send":
-        return message(ANA, "a4", { text: "Yes", outgoing: true });
-      case "pick_files":
-        return [
-          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3, keeps_metadata: false },
-          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5, keeps_metadata: false },
-        ];
-      case "whatsapp_send_file":
-        return message(ANA, "a5", { media: "photo", outgoing: true });
-      default:
-        return null;
-    }
-  });
+  mockIPC(
+    (command, args) => {
+      calls.push([command, args]);
+      switch (command) {
+        case "whatsapp_status":
+          return { signed_in: signedIn, pairing: null, unread: 2 };
+        case "whatsapp_chats":
+          return structuredClone(CHATS).map((chat) =>
+            read.has(chat.id) ? { ...chat, unread: 0 } : chat,
+          );
+        case "whatsapp_mark_read":
+          read.add((args as { chat: string }).chat);
+          return null;
+        case "whatsapp_messages":
+          if ((args as { chat: string }).chat === pendingChat) return new Promise(() => {});
+          if (latest) return [...latest];
+          return messages
+            ? [
+                message(ANA, "a1", { text: "Hi!", outgoing: true }),
+                message(ANA, "a2", { media: "voice" }),
+                message(ANA, "a3", { text: "See you at 7?" }),
+              ]
+            : [];
+        case "whatsapp_older":
+          if ((args as { chat: string }).chat === pendingOlderChat) return new Promise(() => {});
+          return older.shift() ?? { messages: [], end: "start" };
+        case "whatsapp_photo":
+          return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
+        case "whatsapp_send":
+          return message(ANA, "a4", { text: "Yes", outgoing: true });
+        case "pick_files":
+          return [
+            { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3, keeps_metadata: false },
+            { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5, keeps_metadata: false },
+          ];
+        case "whatsapp_send_file":
+          return message(ANA, "a5", { media: "photo", outgoing: true });
+        default:
+          return null;
+      }
+    },
+    { shouldMockEvents: true },
+  );
   return calls;
 }
 
@@ -180,6 +200,17 @@ describe("WhatsAppView", () => {
     expect(count("whatsapp_mark_read")).toBe(1);
   });
 
+  it("shows no other chat's messages while the next one loads", async () => {
+    mockWhatsApp({ pendingChat: CLUB });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    await screen.findByText("Hi!");
+    fireEvent.click(screen.getByText("Climbing club"));
+    const chat = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(chat).queryByText("Hi!")).toBeNull();
+    expect(within(chat).getByRole("status", { name: "Loading Messages" })).toBeTruthy();
+  });
+
   it("says when no message is on this computer yet", async () => {
     mockWhatsApp({ messages: false });
     renderModule();
@@ -213,6 +244,61 @@ describe("WhatsAppView", () => {
     fireEvent.scroll(scroller);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(calls.filter(([command]) => command === "whatsapp_older")).toHaveLength(2);
+  });
+
+  it("leaves a slow fetch of older messages behind when switching chats", async () => {
+    const calls = mockWhatsApp({ pendingOlderChat: ANA });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const ana = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(await within(ana).findByRole("button", { name: "Load older messages" }));
+    expect(await within(ana).findByText("Loading older messages…")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Climbing club"));
+    const club = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(club).queryByText("Loading older messages…")).toBeNull();
+    fireEvent.click(await within(club).findByRole("button", { name: "Load older messages" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["whatsapp_older", { chat: CLUB, before: "a1" }]),
+    );
+  });
+
+  it("keeps the messages that leave the latest window once older ones are shown", async () => {
+    const latest = [
+      message(ANA, "a1", { text: "Hi!", at: NOW - 300 }),
+      message(ANA, "a2", { text: "How are you?", at: NOW - 200 }),
+    ];
+    mockWhatsApp({
+      latest,
+      older: [
+        { messages: [message(ANA, "a0", { text: "Last week", at: NOW - 7 * 86400 })], end: null },
+      ],
+    });
+    const Events = () => {
+      useWhatsAppStatus();
+      return null;
+    };
+    const events = render(() => <Events />);
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(await within(chat).findByRole("button", { name: "Load older messages" }));
+    await within(chat).findByText("Last week");
+
+    latest.shift();
+    latest.push(message(ANA, "a3", { text: "Ping", at: NOW - 100 }));
+    await emit("orbit://whatsapp", ANA);
+    await within(chat).findByText("Ping");
+    const texts = ["Last week", "Hi!", "How are you?", "Ping"].map((text) =>
+      within(chat).getByText(text),
+    );
+    texts.slice(1).forEach((node, index) => {
+      expect(
+        (texts[index] as HTMLElement).compareDocumentPosition(node) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+    events.unmount();
   });
 
   it("says the phone must be online when it doesn't answer, and asks again on a click", async () => {

@@ -104,6 +104,24 @@ describe("MailView", () => {
     expect(boxes).toContain("noise");
   });
 
+  it("says so when the thread to move a sender from can't be loaded", async () => {
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [account];
+      if (command === "mail_threads") {
+        const { mailbox } = args as { mailbox: string };
+        return mailbox === "signal" ? [thread("t1", "Budget Q1", "signal")] : [];
+      }
+      if (command === "mail_thread") throw new Error("thread gone");
+      return null;
+    });
+    render(() => <MailView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Important" });
+    await waitFor(() => expect(list.textContent).toContain("Budget Q1"));
+    fireEvent.keyDown(list, { key: "m" });
+    await waitFor(() => expect(toast()?.message).toBe("Couldn't move this sender."));
+    expect(list.textContent).toContain("Budget Q1");
+  });
+
   it("undoing a refile forgets the sender rule when there was none", async () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {

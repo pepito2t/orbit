@@ -78,6 +78,17 @@ describe("ChatPane", () => {
     expect(screen.queryByRole("button", { name: "Jump to the latest messages" })).toBeNull();
   });
 
+  it("keeps each bubble in place when the list reloads or grows, so a selection survives", () => {
+    const { setList } = renderPane([message(1), message(2)]);
+    const bubble = screen.getByText("Message 1");
+    const day = screen.getByRole("heading", { name: "Today" });
+    setList([message(1), message(2)]);
+    setList([message(1), message(2), message(3)]);
+    expect(screen.getByText("Message 1")).toBe(bubble);
+    expect(screen.getByRole("heading", { name: "Today" })).toBe(day);
+    expect(screen.getByText("Message 3")).toBeTruthy();
+  });
+
   it("keeps a draft per chat", () => {
     const { setChat } = renderPane([message(1)]);
     const field = screen.getByLabelText("Message") as HTMLTextAreaElement;

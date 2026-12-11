@@ -233,6 +233,10 @@ function Thread(props: {
   /** The newest message when the reader left the bottom, to count what came since. */
   const [seen, setSeen] = createSignal<string | number | null>(null);
   const items = createMemo(() => threadItems(props.messages ?? []));
+  // Rows follow keys, not item objects: those are rebuilt each minute and on every refetch,
+  // and remounting a bubble would drop the reader's text selection.
+  const byKey = createMemo(() => new Map(items().map((item) => [item.key, item])));
+  const keys = createMemo(() => items().map((item) => item.key));
   const unseen = createMemo(() => {
     const list = props.messages ?? [];
     const index = list.findIndex((message) => message.id === seen());
@@ -297,18 +301,34 @@ function Thread(props: {
               <p class="m-auto text-center text-muted">{props.empty}</p>
             </Show>
             <div class="mt-auto flex flex-col">
-              <For each={items()}>
-                {(item) =>
-                  item.kind === "day" ? (
-                    <div class="sticky top-0 z-10 mt-3 flex justify-center py-1">
-                      <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs text-muted">
-                        {item.label}
-                      </h3>
-                    </div>
-                  ) : (
-                    <Bubble item={item} group={props.group} />
-                  )
-                }
+              <For each={keys()}>
+                {(key) => {
+                  const item = () => byKey().get(key);
+                  const day = () => {
+                    const current = item();
+                    return current?.kind === "day" ? current : undefined;
+                  };
+                  const bubble = () => {
+                    const current = item();
+                    return current?.kind === "message" ? current : undefined;
+                  };
+                  return (
+                    <>
+                      <Show when={day()}>
+                        {(current) => (
+                          <div class="sticky top-0 z-10 mt-3 flex justify-center py-1">
+                            <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs text-muted">
+                              {current().label}
+                            </h3>
+                          </div>
+                        )}
+                      </Show>
+                      <Show when={bubble()}>
+                        {(current) => <Bubble item={current()} group={props.group} />}
+                      </Show>
+                    </>
+                  );
+                }}
               </For>
             </div>
           </Show>

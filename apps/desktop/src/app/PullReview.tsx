@@ -29,8 +29,8 @@ import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
-import { openExternal } from "./ForgeView";
 import { GitDiff } from "./GitDiff";
+import { openExternal } from "./links";
 import {
   addDraft,
   type Draft,

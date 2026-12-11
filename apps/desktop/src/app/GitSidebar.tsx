@@ -23,7 +23,6 @@ import {
 import { t } from "../i18n";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
-import { openExternal } from "./ForgeView";
 import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
 import {
   branchActions,
@@ -41,6 +40,7 @@ import {
   stashActions,
   tagActions,
 } from "./git";
+import { openExternal } from "./links";
 import { persistedSet } from "./persisted-set";
 import { focusPaneElement } from "./state";
 

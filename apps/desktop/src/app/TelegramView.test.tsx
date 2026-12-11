@@ -51,7 +51,7 @@ const CHATS: TelegramChat[] = [
   },
 ];
 
-function mockTelegram(signedIn = true) {
+function mockTelegram(signedIn = true, pendingChat: number | null = null) {
   const calls: [string, unknown][] = [];
   const read = new Set<number>();
   mockIPC((command, args) => {
@@ -68,6 +68,7 @@ function mockTelegram(signedIn = true) {
         read.add((args as { chat: number }).chat);
         return null;
       case "telegram_messages":
+        if ((args as { chat: number }).chat === pendingChat) return new Promise(() => {});
         return [
           message(7, 1, { text: "Hi!", outgoing: true }),
           message(7, 2, { media: "sticker" }),
@@ -178,6 +179,17 @@ describe("TelegramView", () => {
     fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(calls.map(([command]) => command)).not.toContain("telegram_send_file");
+  });
+
+  it("shows no other chat's messages while the next one loads", async () => {
+    mockTelegram(true, -1001);
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    await screen.findByText("Hi!");
+    fireEvent.click(screen.getByText("Climbing club"));
+    const chat = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(chat).queryByText("Hi!")).toBeNull();
+    expect(within(chat).getByRole("status", { name: "Loading Messages" })).toBeTruthy();
   });
 
   it("loads a chat once and marks it read once, however often the list reloads", async () => {

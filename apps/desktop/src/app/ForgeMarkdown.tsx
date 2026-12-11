@@ -6,8 +6,8 @@ import StarterKit from "@tiptap/starter-kit";
 import { createEffect, type JSX, onCleanup, onMount } from "solid-js";
 import { Details, DetailsSummary } from "../editor/details";
 import { OrbitImage } from "../editor/image";
-import { openExternal } from "./ForgeView";
 import { parseForgeBody } from "./forge-html";
+import { openExternal } from "./links";
 
 const WEB_LINK = /^https?:\/\//i;
 const SAFE_IMAGE = /^https:\/\//i;

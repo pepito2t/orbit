@@ -64,8 +64,13 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   const id = createMemo(() => props.chat.id);
   const [messages] = createResource(
     () => ({ chat: id(), version: whatsappMessagesVersion() }),
-    ({ chat }) => commands.whatsappMessages(chat),
+    async ({ chat }) => ({ chat, list: await commands.whatsappMessages(chat) }),
   );
+  // The resource keeps the last chat's messages while the next one loads: show those only.
+  const latest = createMemo(() => {
+    const loaded = ready(messages);
+    return loaded?.chat === id() ? loaded.list : undefined;
+  });
   const [older, setOlder] = createSignal<WhatsAppMessage[]>([]);
   const [loadingOlder, setLoadingOlder] = createSignal(false);
   const [end, setEnd] = createSignal<WhatsAppHistoryEnd | null>(null);
@@ -75,15 +80,30 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       () => {
         setOlder([]);
         setEnd(null);
+        setLoadingOlder(false);
       },
       { defer: true },
     ),
   );
+  // The latest window drops its oldest message for each new one: once older pages are shown,
+  // keep what leaves it, or a gap opens between the pages and the window.
+  createEffect(
+    on(latest, (list, previous) => {
+      if (!list || !previous || older().length === 0) return;
+      const kept = new Set(list.map((message) => message.id));
+      const left = previous.filter((message) => !kept.has(message.id));
+      if (left.length === 0) return;
+      setOlder((current) => {
+        const merged = new Map([...current, ...left].map((message) => [message.id, message]));
+        return [...merged.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      });
+    }),
+  );
   /** Older pages, then the latest messages; a message in both shows once. */
   const shown = createMemo(() => {
-    const latest = ready(messages) ?? [];
-    const known = new Set(latest.map((message) => message.id));
-    return [...older().filter((message) => !known.has(message.id)), ...latest];
+    const list = latest() ?? [];
+    const known = new Set(list.map((message) => message.id));
+    return [...older().filter((message) => !known.has(message.id)), ...list];
   });
   const loadOlder = async () => {
     if (loadingOlder() || end() === "start") return;
@@ -99,7 +119,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
     } catch (failure) {
       showError(failure, t("Couldn't load older messages."));
     } finally {
-      setLoadingOlder(false);
+      if (chat === id()) setLoadingOlder(false);
     }
   };
   // Read only while the user can see it: WhatsApp tells the sender.
@@ -129,7 +149,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       avatar={<WhatsAppAvatar chat={props.chat} size={30} />}
       typing={whatsappTypingLabel(props.chat)}
       group={props.chat.group}
-      messages={ready(messages) ? shown() : undefined}
+      messages={latest() ? shown() : undefined}
       error={messages.error}
       empty={t("No messages on this computer yet.")}
       top={<OlderRow loading={loadingOlder()} end={end()} onLoad={() => void loadOlder()} />}

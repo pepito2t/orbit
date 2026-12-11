@@ -51,7 +51,7 @@ import {
 } from "./drive";
 import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
-import { openExternal } from "./ForgeView";
+import { openExternal } from "./links";
 import { GoogleButton } from "./MailAccounts";
 import { focusPaneIfIdle, showToast } from "./state";
 import { relativeTime } from "./time-groups";

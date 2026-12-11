@@ -355,15 +355,15 @@ export function MailView(props: MailViewProps): JSX.Element {
   const [moving, setMoving] = createSignal<ThreadView | null>(null);
 
   const refile = async (thread: ThreadView) => {
-    const messages = await commands.mailThread(thread.id);
-    const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
-    if (!sender) {
-      showToast(t("No sender to move in this thread."));
-      return;
-    }
-    const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
-    moveAway(thread);
     try {
+      const messages = await commands.mailThread(thread.id);
+      const sender = [...messages].reverse().find((message) => !message.outgoing)?.from;
+      if (!sender) {
+        showToast(t("No sender to move in this thread."));
+        return;
+      }
+      const target: MailCategory = thread.category === "signal" ? "noise" : "signal";
+      moveAway(thread);
       const previous = await commands.setSenderCategory(sender.address, target);
       notifyDataChanged();
       pushUndo({
@@ -376,7 +376,7 @@ export function MailView(props: MailViewProps): JSX.Element {
         },
       });
     } catch (failure) {
-      console.error("set_sender_category failed", failure);
+      console.error("moving the sender failed", failure);
       hide(thread.id, false);
       showToast(t("Couldn't move this sender."), "error");
     }

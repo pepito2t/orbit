@@ -39,6 +39,7 @@ import {
   switchableForges,
 } from "./forges";
 import { openItem, openReview } from "./git";
+import { openExternal } from "./links";
 import { focusPaneIfIdle, openBlock, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
@@ -61,13 +62,6 @@ export function CiBadge(props: { ci?: string | null }): JSX.Element {
       )}
     </Show>
   );
-}
-
-export function openExternal(url: string): void {
-  commands.openExternal(url).catch((failure: unknown) => {
-    console.error("open_external failed", failure);
-    showToast(t("Couldn't open the link."), "error");
-  });
 }
 
 export async function itemToTask(id: string): Promise<void> {

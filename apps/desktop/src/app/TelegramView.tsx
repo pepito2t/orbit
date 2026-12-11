@@ -14,8 +14,13 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
   const id = createMemo(() => props.chat.id ?? 0);
   const [messages] = createResource(
     () => ({ chat: id(), version: telegramMessagesVersion() }),
-    ({ chat }) => commands.telegramMessages(chat),
+    async ({ chat }) => ({ chat, list: await commands.telegramMessages(chat) }),
   );
+  // The resource keeps the last chat's messages while the next one loads: show those only.
+  const shown = () => {
+    const loaded = ready(messages);
+    return loaded?.chat === id() ? loaded.list : undefined;
+  };
   // Read only while the user can see it: Telegram tells the sender.
   const windowFocused = useWindowFocused();
 
@@ -34,7 +39,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       avatar={<TelegramAvatar chat={props.chat} size={30} />}
       typing={typingLabel(props.chat)}
       group={id() < 0}
-      messages={ready(messages)}
+      messages={shown()}
       error={messages.error}
       empty={t("No messages yet.")}
       attachLabel={t("Attach a file")}
