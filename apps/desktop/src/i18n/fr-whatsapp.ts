@@ -45,8 +45,9 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Send to {name}": "Envoyer à {name}",
   Files: "Fichiers",
   "Caption:": "Légende :",
-  "Location and camera details are removed from photos.":
-    "Le lieu et les détails de l'appareil sont retirés des photos.",
+  "Location and camera details are removed from JPEG, PNG, HEIC and WebP pictures. Videos, TIFF pictures and other files are sent as they are.":
+    "Le lieu et les détails de l'appareil sont retirés des images JPEG, PNG, HEIC et WebP. Les vidéos, les images TIFF et les autres fichiers sont envoyés tels quels.",
+  "Keeps its location and camera details": "Garde son lieu et les détails de l'appareil",
   "This picture is damaged, so its location and camera details can't be removed: it wasn't sent.":
     "Cette image est abîmée : son lieu et les détails de l'appareil ne peuvent pas être retirés, elle n'a pas été envoyée.",
   "Pictures over 100 MB can't be sent.":

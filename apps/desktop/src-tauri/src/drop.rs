@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
+use tokio::io::AsyncReadExt;
 
+use crate::attachments;
 use crate::error::CommandError;
 
 const KEEP: Duration = Duration::from_secs(10 * 60);
@@ -59,16 +61,24 @@ pub struct HandedFile {
     pub name: String,
     #[specta(type = f64)]
     pub size: u64,
+    /// A TIFF picture or a video, sent to chats with its location and camera details.
+    pub keeps_metadata: bool,
 }
 
-fn describe(dropped: &DroppedPaths, path: &str) -> Result<HandedFile, CommandError> {
+async fn describe(dropped: &DroppedPaths, path: &str) -> Result<HandedFile, CommandError> {
     let path = dropped.allowed(path)?;
-    let metadata = std::fs::metadata(&path)?;
+    let metadata = tokio::fs::metadata(&path).await?;
     if !metadata.is_file() {
         return Err(CommandError::invalid(
             "Only files can be attached, not folders.",
         ));
     }
+    let mut head = Vec::new();
+    tokio::fs::File::open(&path)
+        .await?
+        .take(attachments::SNIFF_BYTES)
+        .read_to_end(&mut head)
+        .await?;
     dropped.keep(&path);
     Ok(HandedFile {
         name: path
@@ -77,17 +87,22 @@ fn describe(dropped: &DroppedPaths, path: &str) -> Result<HandedFile, CommandErr
             .unwrap_or_default(),
         path: path.to_string_lossy().into_owned(),
         size: metadata.len(),
+        keeps_metadata: attachments::keeps_metadata(&head),
     })
 }
 
 /// Name and size of dropped files, which stay allowed until Orbit quits.
 #[tauri::command]
 #[specta::specta]
-pub fn dropped_files(
+pub async fn dropped_files(
     dropped: State<'_, DroppedPaths>,
     paths: Vec<String>,
 ) -> Result<Vec<HandedFile>, CommandError> {
-    paths.iter().map(|path| describe(&dropped, path)).collect()
+    let mut described = Vec::with_capacity(paths.len());
+    for path in &paths {
+        described.push(describe(&dropped, path).await?);
+    }
+    Ok(described)
 }
 
 /// Opens a file picker (from Rust: the page never chooses paths); empty when cancelled.
@@ -105,10 +120,11 @@ pub async fn pick_files(
         .map(|file| file.into_path().map_err(CommandError::internal))
         .collect::<Result<Vec<_>, _>>()?;
     dropped.remember(&paths);
-    paths
-        .iter()
-        .map(|path| describe(&dropped, &path.to_string_lossy()))
-        .collect()
+    let mut described = Vec::with_capacity(paths.len());
+    for path in &paths {
+        described.push(describe(&dropped, &path.to_string_lossy()).await?);
+    }
+    Ok(described)
 }
 
 #[cfg(test)]
@@ -124,19 +140,30 @@ mod tests {
         assert!(dropped.allowed("/Users/me/notes/../../.ssh").is_err());
     }
 
-    #[test]
-    fn attached_files_are_described_and_folders_refused() {
-        let folder = std::env::temp_dir().join(format!("orbit-drop-{}", std::process::id()));
+    #[tokio::test]
+    async fn attached_files_are_described_and_folders_refused() {
+        let folder = std::env::temp_dir().join(format!("orbit-drop-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("budget.pdf");
         std::fs::write(&file, b"12345").unwrap();
+        let clip = folder.join("clip.mov");
+        std::fs::write(&clip, b"\0\0\0\x14ftypqt  \0\0\0\0").unwrap();
         let dropped = DroppedPaths::default();
-        dropped.remember(&[file.clone(), folder.clone()]);
+        dropped.remember(&[file.clone(), clip.clone(), folder.clone()]);
 
-        let described = describe(&dropped, &file.to_string_lossy()).unwrap();
-        assert_eq!((described.name.as_str(), described.size), ("budget.pdf", 5));
-        assert!(describe(&dropped, &folder.to_string_lossy()).is_err());
-        assert!(describe(&dropped, "/etc/hosts").is_err());
+        let described = describe(&dropped, &file.to_string_lossy()).await.unwrap();
+        assert_eq!(
+            (
+                described.name.as_str(),
+                described.size,
+                described.keeps_metadata
+            ),
+            ("budget.pdf", 5, false)
+        );
+        let clip = describe(&dropped, &clip.to_string_lossy()).await.unwrap();
+        assert!(clip.keeps_metadata);
+        assert!(describe(&dropped, &folder.to_string_lossy()).await.is_err());
+        assert!(describe(&dropped, "/etc/hosts").await.is_err());
         std::fs::remove_dir_all(&folder).ok();
     }
 }

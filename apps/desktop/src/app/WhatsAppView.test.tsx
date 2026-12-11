@@ -75,8 +75,8 @@ function mockWhatsApp({ signedIn = true, messages = true } = {}) {
         return message(ANA, "a4", { text: "Yes", outgoing: true });
       case "pick_files":
         return [
-          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3 },
-          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5 },
+          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3, keeps_metadata: false },
+          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5, keeps_metadata: false },
         ];
       case "whatsapp_send_file":
         return message(ANA, "a5", { media: "photo", outgoing: true });

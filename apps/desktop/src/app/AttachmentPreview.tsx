@@ -48,11 +48,18 @@ export function AttachmentPreview(props: AttachmentPreviewProps): JSX.Element {
         <ul aria-label={t("Files")} class="flex max-h-60 flex-col gap-1 overflow-y-auto">
           <For each={props.files ?? []}>
             {(file) => (
-              <li class="flex justify-between gap-3">
-                <span class="truncate text-text">{file.name}</span>
-                <span class="shrink-0 text-muted">
-                  {file.size === null ? "" : fileSize(file.size)}
-                </span>
+              <li class="flex flex-col">
+                <div class="flex justify-between gap-3">
+                  <span class="truncate text-text">{file.name}</span>
+                  <span class="shrink-0 text-muted">
+                    {file.size === null ? "" : fileSize(file.size)}
+                  </span>
+                </div>
+                <Show when={file.keeps_metadata}>
+                  <span class="text-xs text-danger">
+                    {t("Keeps its location and camera details")}
+                  </span>
+                </Show>
               </li>
             )}
           </For>
@@ -65,7 +72,9 @@ export function AttachmentPreview(props: AttachmentPreviewProps): JSX.Element {
           )}
         </Show>
         <p class="text-xs text-muted">
-          {t("Location and camera details are removed from photos.")}
+          {t(
+            "Location and camera details are removed from JPEG, PNG, HEIC and WebP pictures. Videos, TIFF pictures and other files are sent as they are.",
+          )}
         </p>
         <div class="flex justify-end gap-2">
           <button

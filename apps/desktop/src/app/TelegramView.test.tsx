@@ -76,12 +76,13 @@ function mockTelegram(signedIn = true) {
       case "telegram_photo":
         return "data:image/jpeg;base64,AAAA";
       case "pick_files":
-        return [{ path: "/home/me/cat.png", name: "cat.png", size: 3 }];
+        return [{ path: "/home/me/cat.png", name: "cat.png", size: 3, keeps_metadata: false }];
       case "dropped_files":
         return (args as { paths: string[] }).paths.map((path) => ({
           path,
           name: path.split("/").pop(),
           size: 2048,
+          keeps_metadata: path.endsWith(".mov"),
         }));
       case "telegram_send_file":
         return message(7, 5, { media: "photo", outgoing: true });
@@ -140,7 +141,10 @@ describe("TelegramView", () => {
     const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
     within(preview).getByText("cat.png");
     within(preview).getByText("Look");
-    within(preview).getByText("Location and camera details are removed from photos.");
+    within(preview).getByText(
+      "Location and camera details are removed from JPEG, PNG, HEIC and WebP pictures. Videos, TIFF pictures and other files are sent as they are.",
+    );
+    expect(within(preview).queryByText("Keeps its location and camera details")).toBeNull();
     expect(calls.map(([command]) => command)).not.toContain("telegram_send_file");
 
     fireEvent.click(within(preview).getByRole("button", { name: "Send" }));
@@ -162,11 +166,14 @@ describe("TelegramView", () => {
     const chat = await screen.findByRole("region", { name: "Ana Lima" });
     const field = within(chat).getByLabelText("Message");
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => field });
-    handleDrop(["/home/me/trip.jpg"], 10, 10);
+    handleDrop(["/home/me/trip.jpg", "/home/me/clip.mov"], 10, 10);
     Reflect.deleteProperty(document, "elementFromPoint");
 
     const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
     within(preview).getByText("trip.jpg");
+    const warning = within(preview).getByText("Keeps its location and camera details");
+    expect(warning.closest("li")?.textContent).toContain("clip.mov");
+    expect(within(preview).getAllByText("Keeps its location and camera details")).toHaveLength(1);
     expect(within(preview).getByRole("button", { name: "Send" })).toBe(document.activeElement);
     fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
