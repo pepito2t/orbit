@@ -46,6 +46,8 @@ import type {
   TelegramMessage_Serialize,
   ThreadView,
   Vault,
+  WhatsAppChat_Serialize,
+  WhatsAppMessage_Serialize,
 } from "../src/bindings";
 import tauriConfig from "../src-tauri/tauri.conf.json";
 
@@ -1752,6 +1754,96 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
   },
 ];
 
+// WhatsApp: unlinked, so the other shots keep their rail, unless a shot links it.
+const whatsappLinked = (): boolean => localStorage.getItem("orbit.demo.whatsapp") === "linked";
+const CLIMB_CHAT = "120363000000000001@g.us";
+const whatsappMessage = (
+  chat: string,
+  id: string,
+  minutes: number,
+  fields: Partial<WhatsAppMessage_Serialize>,
+): WhatsAppMessage_Serialize => ({
+  id,
+  chat,
+  outgoing: false,
+  sender: null,
+  text: "",
+  media: null,
+  at: seconds(minutes),
+  ...fields,
+});
+const CLIMB_MESSAGES: WhatsAppMessage_Serialize[] = [
+  whatsappMessage(CLIMB_CHAT, "c1", 60 * 50, {
+    text: "Who's in for the crag on Saturday?",
+    sender: "Lea",
+  }),
+  whatsappMessage(CLIMB_CHAT, "c2", 60 * 49 + 50, {
+    text: "Me! Forecast says dry until 4pm",
+    sender: "Tomas",
+  }),
+  whatsappMessage(CLIMB_CHAT, "c3", 60 * 49 + 48, { media: "location", sender: "Tomas" }),
+  whatsappMessage(CLIMB_CHAT, "c4", 60 * 49, {
+    text: "Count me in, I can drive three people.",
+    outgoing: true,
+  }),
+  whatsappMessage(CLIMB_CHAT, "c5", 60 * 26, {
+    media: "photo",
+    text: "New rope arrived",
+    sender: "Lea",
+  }),
+  whatsappMessage(CLIMB_CHAT, "c6", 60 * 25 + 58, { text: "Shiny", sender: "Lea" }),
+  whatsappMessage(CLIMB_CHAT, "c7", 60 * 2, { media: "voice", sender: "Tomas" }),
+  whatsappMessage(CLIMB_CHAT, "c8", 32, {
+    text: "Meet at the station at 8:15 then?",
+    outgoing: true,
+  }),
+  whatsappMessage(CLIMB_CHAT, "c9", 31, {
+    text: "Perfect. I'll bring the quickdraws and the guidebook.",
+    outgoing: true,
+  }),
+  whatsappMessage(CLIMB_CHAT, "c10", 4, { text: "See you there!", sender: "Lea" }),
+];
+const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
+  {
+    id: CLIMB_CHAT,
+    name: "Climbing Saturday",
+    group: true,
+    last: CLIMB_MESSAGES.at(-1) ?? null,
+    unread: 1,
+    muted: false,
+  },
+  {
+    id: "41790000001@s.whatsapp.net",
+    name: "Nora Weiss",
+    group: false,
+    last: whatsappMessage("41790000001@s.whatsapp.net", "n1", 48, {
+      text: "Got the keys, thanks!",
+      outgoing: true,
+    }),
+    unread: 0,
+    muted: false,
+  },
+  {
+    id: "41790000002@s.whatsapp.net",
+    name: "Bakery on Elm Street",
+    group: false,
+    last: whatsappMessage("41790000002@s.whatsapp.net", "b1", 60 * 5, { media: "photo" }),
+    unread: 2,
+    muted: false,
+  },
+  {
+    id: "120363000000000002@g.us",
+    name: "Building residents",
+    group: true,
+    last: whatsappMessage("120363000000000002@g.us", "r1", 60 * 30, {
+      text: "The lift is fixed",
+      sender: "Ines",
+    }),
+    unread: 12,
+    muted: true,
+  },
+];
+
 type Args = Record<string, unknown>;
 
 const listBlocks = (args: Args): Block_Serialize[] =>
@@ -1975,10 +2067,14 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
   telegram_check_password: () => null,
 
-  // WhatsApp stays unlinked: its pairing needs a phone, and the other shots keep their rail.
-  whatsapp_status: () => ({ signed_in: false, pairing: null, unread: 0 }),
-  whatsapp_chats: () => [],
-  whatsapp_messages: () => [],
+  whatsapp_status: () => ({ signed_in: whatsappLinked(), pairing: null, unread: 3 }),
+  whatsapp_chats: () => (whatsappLinked() ? WHATSAPP_CHATS : []),
+  whatsapp_messages: (args) =>
+    args.chat === CLIMB_CHAT
+      ? CLIMB_MESSAGES
+      : WHATSAPP_CHATS.filter((chat) => chat.id === args.chat).flatMap((chat) =>
+          chat.last ? [chat.last] : [],
+        ),
   whatsapp_older: () => ({ messages: [], end: "start" }),
   whatsapp_photo: () => null,
   whatsapp_watch: () => null,

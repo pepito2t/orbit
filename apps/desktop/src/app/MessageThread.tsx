@@ -1,0 +1,591 @@
+import ArrowDown from "lucide-solid/icons/arrow-down";
+import BellOff from "lucide-solid/icons/bell-off";
+import ChartBarBig from "lucide-solid/icons/chart-bar-big";
+import Contact from "lucide-solid/icons/contact";
+import File from "lucide-solid/icons/file";
+import Headphones from "lucide-solid/icons/headphones";
+import Image from "lucide-solid/icons/image";
+import MapPin from "lucide-solid/icons/map-pin";
+import MessagesSquare from "lucide-solid/icons/messages-square";
+import Mic from "lucide-solid/icons/mic";
+import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
+import Paperclip from "lucide-solid/icons/paperclip";
+import SendHorizontal from "lucide-solid/icons/send-horizontal";
+import Sticker from "lucide-solid/icons/sticker";
+import Video from "lucide-solid/icons/video";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { commands, type HandedFile, type TelegramMedia } from "../bindings";
+import { intlLocale, t } from "../i18n";
+import { Avatar, avatarColor } from "../ui/Avatar";
+import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
+import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
+import { dropHover, dropZone } from "./drop";
+import { errorMessage } from "./errors";
+import {
+  chatTime,
+  clockTime,
+  draft,
+  previewPrefix,
+  saveDraft,
+  type ThreadItem,
+  type ThreadMessage,
+  threadItems,
+} from "./messaging";
+import { setSidebarOpen, showError, sidebarOpen } from "./state";
+import { at, mediaLabel } from "./telegram";
+
+/** Within this many pixels of an end, the thread counts as being there. */
+const EDGE_PX = 40;
+
+const MEDIA_ICONS: Partial<Record<TelegramMedia, typeof File>> = {
+  photo: Image,
+  video: Video,
+  audio: Headphones,
+  voice: Mic,
+  sticker: Sticker,
+  file: File,
+  location: MapPin,
+  contact: Contact,
+  poll: ChartBarBig,
+};
+
+export function ShowSidebarButton(): JSX.Element {
+  return (
+    <Show when={!sidebarOpen()}>
+      <button
+        type="button"
+        aria-label={t("Show the sidebar")}
+        title={t("Show the sidebar")}
+        onClick={() => setSidebarOpen(true)}
+        class={`${iconButton} size-6`}
+      >
+        <PanelLeftOpen size={13} />
+      </button>
+    </Show>
+  );
+}
+
+/** Tracks whether Orbit's window has the focus: chats are read only while the user can see them. */
+export function useWindowFocused(): () => boolean {
+  const [focused, setFocused] = createSignal(document.hasFocus());
+  onMount(() => {
+    const focus = () => setFocused(true);
+    const blur = () => setFocused(false);
+    window.addEventListener("focus", focus);
+    window.addEventListener("blur", blur);
+    onCleanup(() => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("blur", blur);
+    });
+  });
+  return focused;
+}
+
+/** A centered message where a chat would be: signed out, no chat picked. */
+export function ChatPlaceholder(props: { children: JSX.Element }): JSX.Element {
+  return (
+    <div class="flex h-full flex-col">
+      <div class="flex h-12 shrink-0 items-center px-4">
+        <ShowSidebarButton />
+      </div>
+      <div class="m-auto flex max-w-xs flex-col items-center gap-3 p-6 text-center text-muted">
+        <MessagesSquare size={28} stroke-width={1.5} />
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+function MediaChip(props: { media: TelegramMedia }): JSX.Element {
+  const Icon = MEDIA_ICONS[props.media] ?? File;
+  return (
+    <span class="flex items-center gap-1.5">
+      <Icon size={14} aria-hidden="true" class="shrink-0 opacity-70" />
+      <span>{mediaLabel(props.media)}</span>
+    </span>
+  );
+}
+
+function Bubble(props: {
+  item: Extract<ThreadItem<ThreadMessage>, { kind: "message" }>;
+  group: boolean;
+}): JSX.Element {
+  const message = () => props.item.message;
+  const mine = () => message().outgoing;
+  const theirsInGroup = () => props.group && !mine();
+  const sender = () => message().sender ?? "";
+  const fullTime = () =>
+    new Intl.DateTimeFormat(intlLocale(), { dateStyle: "medium", timeStyle: "short" }).format(
+      at(message().at),
+    );
+  return (
+    <Show
+      when={message().media !== "service"}
+      fallback={
+        <p class="my-2 self-center px-6 text-center text-xs text-muted">
+          {message().text || mediaLabel("service")}
+        </p>
+      }
+    >
+      <div
+        class="flex items-end gap-2"
+        classList={{
+          "justify-end pl-10": mine(),
+          "pr-10": !mine(),
+          "mt-3": props.item.first,
+          "mt-0.5": !props.item.first,
+        }}
+      >
+        <Show when={theirsInGroup()}>
+          <div class="w-7 shrink-0">
+            <Show when={props.item.last}>
+              <Avatar name={sender()} size={28} />
+            </Show>
+          </div>
+        </Show>
+        <div
+          class="flex min-w-0 max-w-[min(36rem,100%)] flex-col"
+          classList={{ "items-end": mine() }}
+        >
+          <Show when={theirsInGroup() && props.item.first && sender()}>
+            <span
+              class="mb-0.5 truncate px-3 text-xs font-medium"
+              style={{ color: avatarColor(sender()) }}
+            >
+              {sender()}
+            </span>
+          </Show>
+          <div
+            title={fullTime()}
+            data-mine={mine() ? "" : undefined}
+            class="flex max-w-full flex-col gap-1 rounded-2xl px-3 py-1.5"
+            classList={{
+              "bg-accent text-accent-contrast": mine(),
+              "bg-elev-2 text-text": !mine(),
+              "rounded-tr-md": mine() && !props.item.first,
+              "rounded-br-md": mine() && !props.item.last,
+              "rounded-tl-md": !mine() && !props.item.first,
+              "rounded-bl-md": !mine() && !props.item.last,
+            }}
+          >
+            <Show when={message().media}>{(media) => <MediaChip media={media()} />}</Show>
+            <Show when={message().text}>
+              <p class="break-words whitespace-pre-wrap">{message().text}</p>
+            </Show>
+          </div>
+          <Show when={props.item.last}>
+            <time class="mt-0.5 px-1 text-[0.6875rem] text-muted">
+              {clockTime(at(message().at))}
+            </time>
+          </Show>
+        </div>
+      </div>
+    </Show>
+  );
+}
+
+function ThreadSkeleton(): JSX.Element {
+  return (
+    <div
+      role="status"
+      aria-label={t("Loading {label}", { label: t("Messages") })}
+      class="mt-auto flex flex-col gap-2"
+    >
+      <For each={["w-2/5", "w-1/3", "w-1/2", "w-1/4", "w-2/5"]}>
+        {(width, index) => (
+          <span
+            class={`h-8 animate-pulse rounded-2xl bg-elev-2 motion-reduce:animate-none ${width}`}
+            classList={{ "self-end": index() % 3 === 1 }}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
+
+/**
+ * The messages of a chat, newest at the bottom. It follows new messages while the reader is at
+ * the bottom, keeps their place otherwise, and then offers a way back down.
+ */
+function Thread(props: {
+  chatKey: string;
+  messages: readonly ThreadMessage[] | undefined;
+  error: unknown;
+  group: boolean;
+  empty: string;
+  top?: JSX.Element;
+  onNearTop?: () => void;
+}): JSX.Element {
+  let scroller: HTMLDivElement | undefined;
+  /** Where the reader is, from the bottom; null while they follow the latest messages. */
+  let fromBottom: number | null = null;
+  const [following, setFollowing] = createSignal(true);
+  /** The newest message when the reader left the bottom, to count what came since. */
+  const [seen, setSeen] = createSignal<string | number | null>(null);
+  const items = createMemo(() => threadItems(props.messages ?? []));
+  const unseen = createMemo(() => {
+    const list = props.messages ?? [];
+    const index = list.findIndex((message) => message.id === seen());
+    return index < 0 ? 0 : list.slice(index + 1).filter((message) => !message.outgoing).length;
+  });
+
+  const follow = () => {
+    fromBottom = null;
+    setFollowing(true);
+    setSeen(null);
+  };
+  createEffect(on(() => props.chatKey, follow, { defer: true }));
+
+  createEffect(
+    on(
+      () => props.messages,
+      (list, previous) => {
+        if (!list) return;
+        const newest = list.at(-1);
+        // My own message just sent: show it, wherever the reader was.
+        if (newest?.outgoing && newest.id !== previous?.at(-1)?.id) follow();
+        queueMicrotask(() => {
+          if (!scroller) return;
+          scroller.scrollTop =
+            fromBottom === null ? scroller.scrollHeight : scroller.scrollHeight - fromBottom;
+        });
+      },
+    ),
+  );
+
+  const onScroll = () => {
+    if (!scroller) return;
+    const { scrollHeight, scrollTop, clientHeight } = scroller;
+    const atBottom = scrollHeight - scrollTop - clientHeight <= EDGE_PX;
+    fromBottom = atBottom ? null : scrollHeight - scrollTop;
+    setFollowing(atBottom);
+    if (atBottom) setSeen(null);
+    else if (seen() === null) setSeen(props.messages?.at(-1)?.id ?? null);
+    if (props.messages && scrollTop <= EDGE_PX) props.onNearTop?.();
+  };
+
+  const jump = () => {
+    follow();
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  };
+
+  return (
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-2 pb-4">
+          <Show when={props.error}>
+            <p role="alert" class="m-auto text-muted">
+              {errorMessage(props.error, t("Couldn't load the messages."))}
+            </p>
+          </Show>
+          <Show when={!props.messages && !props.error}>
+            <ThreadSkeleton />
+          </Show>
+          <Show when={props.messages}>
+            {props.top}
+            <Show when={props.messages?.length === 0}>
+              <p class="m-auto text-center text-muted">{props.empty}</p>
+            </Show>
+            <div class="mt-auto flex flex-col">
+              <For each={items()}>
+                {(item) =>
+                  item.kind === "day" ? (
+                    <div class="sticky top-0 z-10 mt-3 flex justify-center py-1">
+                      <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs text-muted">
+                        {item.label}
+                      </h3>
+                    </div>
+                  ) : (
+                    <Bubble item={item} group={props.group} />
+                  )
+                }
+              </For>
+            </div>
+          </Show>
+        </div>
+      </div>
+      <Show when={!following()}>
+        <button
+          type="button"
+          aria-label={t("Jump to the latest messages")}
+          title={t("Jump to the latest messages")}
+          onClick={jump}
+          class="absolute right-4 bottom-3 flex size-9 animate-pop-in items-center justify-center rounded-full border border-border bg-elev-1 text-muted shadow-pane hover:text-text"
+        >
+          <ArrowDown size={16} />
+          <Show when={unseen() > 0}>
+            <span class="absolute -top-1.5 -right-1.5 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[0.625rem] leading-4 font-medium text-accent-contrast">
+              {unseen() > 99 ? "99+" : unseen()}
+            </span>
+          </Show>
+        </button>
+      </Show>
+    </div>
+  );
+}
+
+function Composer(props: {
+  chatKey: string;
+  chatName: string;
+  attachLabel: string;
+  dropTarget: () => HTMLElement | undefined;
+  onSend: (text: string) => Promise<unknown>;
+  onSendFile: (path: string, caption: string) => Promise<unknown>;
+}): JSX.Element {
+  let field: HTMLTextAreaElement | undefined;
+  const [text, setText] = createSignal(draft(props.chatKey));
+  const [sending, setSending] = createSignal(false);
+  const files = createPendingFiles();
+
+  // Kept here: the chat's props are gone by the time the composer is cleaned up.
+  let current = props.chatKey;
+  createEffect(
+    on(
+      () => props.chatKey,
+      (chat) => {
+        if (chat === current) return;
+        saveDraft(current, text());
+        current = chat;
+        setText(draft(chat));
+      },
+    ),
+  );
+  onCleanup(() => saveDraft(current, text()));
+  createEffect(() => {
+    text();
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  });
+
+  onMount(() => {
+    const target = props.dropTarget();
+    if (target) dropZone(target, (paths) => void files.review(commands.droppedFiles(paths)));
+  });
+
+  /** Each file goes in turn; the composer's text is the first one's caption. */
+  const sendFiles = async (handed: HandedFile[]) => {
+    files.close();
+    if (sending()) return;
+    setSending(true);
+    try {
+      let caption = text().trim();
+      for (const file of handed) {
+        await props.onSendFile(file.path, caption);
+        if (caption) {
+          caption = "";
+          setText("");
+        }
+      }
+    } catch (failure) {
+      showError(failure, t("Couldn't send the file."));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const send = async () => {
+    const message = text().trim();
+    if (!message || sending()) return;
+    setSending(true);
+    try {
+      await props.onSend(message);
+      setText("");
+    } catch (failure) {
+      showError(failure, t("Couldn't send the message."));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3">
+      <div class="flex items-end gap-1 rounded-xl border border-border bg-elev-1 p-1 focus-within:border-accent">
+        <button
+          type="button"
+          aria-label={props.attachLabel}
+          title={props.attachLabel}
+          disabled={sending()}
+          onClick={() => void files.review(commands.pickFiles())}
+          class={`${iconButton} size-8 shrink-0`}
+        >
+          <Paperclip size={16} />
+        </button>
+        <textarea
+          {...NO_TEXT_ASSIST}
+          ref={field}
+          aria-label={t("Message")}
+          placeholder={t("Write a message…")}
+          rows={1}
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          class="block max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-text placeholder:text-muted focus:outline-none"
+        />
+        <button
+          type="button"
+          aria-label={t("Send")}
+          title={t("Send")}
+          disabled={!text().trim() || sending()}
+          onClick={() => void send()}
+          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast disabled:bg-transparent disabled:text-muted"
+        >
+          <SendHorizontal size={16} />
+        </button>
+      </div>
+      <AttachmentPreview
+        files={files.pending()}
+        chatName={props.chatName}
+        caption={text().trim()}
+        onSend={(handed) => void sendFiles(handed)}
+        onCancel={files.close}
+      />
+    </div>
+  );
+}
+
+/** An open chat: who it is with, its messages, and the composer; files dropped on it get sent. */
+export function ChatPane(props: {
+  chatKey: string;
+  name: string;
+  avatar: JSX.Element;
+  typing: string | null;
+  group: boolean;
+  messages: readonly ThreadMessage[] | undefined;
+  error: unknown;
+  empty: string;
+  top?: JSX.Element;
+  onNearTop?: () => void;
+  attachLabel: string;
+  onSend: (text: string) => Promise<unknown>;
+  onSendFile: (path: string, caption: string) => Promise<unknown>;
+}): JSX.Element {
+  let pane: HTMLElement | undefined;
+  return (
+    <section
+      ref={pane}
+      aria-label={props.name}
+      class="flex h-full min-w-0 flex-col"
+      classList={{ "ring-2 ring-accent ring-inset": dropHover() !== null && dropHover() === pane }}
+    >
+      <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+        <ShowSidebarButton />
+        {props.avatar}
+        <div class="flex min-w-0 flex-col">
+          <h2 class="truncate leading-tight font-medium">{props.name}</h2>
+          <div aria-live="polite">
+            <Show when={props.typing}>
+              {(label) => <p class="truncate text-xs leading-tight text-accent">{label()}</p>}
+            </Show>
+          </div>
+        </div>
+      </header>
+      <Thread
+        chatKey={props.chatKey}
+        messages={props.messages}
+        error={props.error}
+        group={props.group}
+        empty={props.empty}
+        top={props.top}
+        onNearTop={props.onNearTop}
+      />
+      <Composer
+        chatKey={props.chatKey}
+        chatName={props.name}
+        attachLabel={props.attachLabel}
+        dropTarget={() => pane}
+        onSend={props.onSend}
+        onSendFile={props.onSendFile}
+      />
+    </section>
+  );
+}
+
+/** A row of the chat list: who, the last message or who is typing, when, and what is unread. */
+export function ChatListRow(props: {
+  name: string;
+  avatar: JSX.Element;
+  last: ThreadMessage | null | undefined;
+  preview: string;
+  group: boolean;
+  typing: string | null;
+  unread: number;
+  muted: boolean;
+}): JSX.Element {
+  const unread = () => props.unread > 0;
+  return (
+    <div class="flex w-full min-w-0 items-center gap-2.5">
+      {props.avatar}
+      <div class="flex min-w-0 flex-1 flex-col">
+        <div class="flex items-center gap-1.5">
+          <span
+            class="truncate"
+            classList={{ "font-semibold": unread(), "font-medium": !unread() }}
+          >
+            {props.name}
+          </span>
+          <Show when={props.muted}>
+            <BellOff size={11} role="img" aria-label={t("Muted")} class="shrink-0 text-muted" />
+          </Show>
+          <Show when={props.last}>
+            {(last) => (
+              <span
+                class="ml-auto shrink-0 text-xs"
+                classList={{
+                  "text-accent": unread() && !props.muted,
+                  "text-muted": !unread() || props.muted,
+                }}
+              >
+                {chatTime(at(last().at))}
+              </span>
+            )}
+          </Show>
+        </div>
+        <div class="flex items-center gap-2">
+          <Show
+            when={props.typing}
+            fallback={
+              <span
+                class="truncate text-xs"
+                classList={{ "text-text": unread(), "text-muted": !unread() }}
+              >
+                <Show when={props.last && previewPrefix(props.last, props.group)}>
+                  {(prefix) => <span class="text-muted">{prefix()} </span>}
+                </Show>
+                <span>{props.preview}</span>
+              </span>
+            }
+          >
+            {(label) => <span class="truncate text-xs text-accent">{label()}</span>}
+          </Show>
+          <Show when={unread()}>
+            <span
+              class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
+              classList={{
+                "bg-accent text-accent-contrast": !props.muted,
+                "bg-elev-2 text-muted": props.muted,
+              }}
+            >
+              {props.unread > 99 ? "99+" : props.unread}
+            </span>
+          </Show>
+        </div>
+      </div>
+    </div>
+  );
+}
