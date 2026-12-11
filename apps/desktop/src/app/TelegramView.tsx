@@ -1,4 +1,5 @@
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
+import Paperclip from "lucide-solid/icons/paperclip";
 import SendHorizontal from "lucide-solid/icons/send-horizontal";
 import {
   createEffect,
@@ -17,6 +18,7 @@ import { intlLocale, t } from "../i18n";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
+import { dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { focusPaneIfIdle, setSidebarOpen, showError, sidebarOpen } from "./state";
 import { TelegramAvatar } from "./TelegramAvatar";
@@ -75,6 +77,24 @@ function Bubble(props: { message: TelegramMessage; group: boolean }): JSX.Elemen
 function Composer(props: { chat: number }): JSX.Element {
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  // The composer's text goes as the caption of the first file only.
+  const sendFiles = async (handed: Promise<{ path: string }[]>) => {
+    if (sending()) return;
+    setSending(true);
+    try {
+      const files = await handed;
+      const caption = text().trim();
+      for (const [index, file] of files.entries()) {
+        await commands.telegramSendFile(props.chat, file.path, index === 0 ? caption : "");
+        if (index === 0) setText("");
+      }
+    } catch (failure) {
+      showError(failure, t("Couldn't send the file."));
+    } finally {
+      setSending(false);
+    }
+  };
+  const attachDropped = (paths: string[]) => void sendFiles(commands.droppedFiles(paths));
   const send = async () => {
     const message = text().trim();
     if (!message || sending()) return;
@@ -89,7 +109,20 @@ function Composer(props: { chat: number }): JSX.Element {
     }
   };
   return (
-    <div class="flex items-end gap-2 border-t border-border p-2">
+    <div
+      ref={(element) => dropZone(element, attachDropped)}
+      class="flex items-end gap-2 border-t border-border p-2"
+    >
+      <button
+        type="button"
+        aria-label={t("Attach a file")}
+        title={t("Attach a file")}
+        disabled={sending()}
+        onClick={() => void sendFiles(commands.pickFiles())}
+        class={`${iconButton} size-8 shrink-0`}
+      >
+        <Paperclip size={15} />
+      </button>
       <textarea
         {...NO_TEXT_ASSIST}
         aria-label={t("Message")}

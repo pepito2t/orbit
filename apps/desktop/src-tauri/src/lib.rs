@@ -250,6 +250,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_chats,
             telegram::telegram_messages,
             telegram::telegram_send,
+            telegram::telegram_send_file,
             telegram::telegram_mark_read,
             telegram::telegram_photo,
             whatsapp::whatsapp_status,

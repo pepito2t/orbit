@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Telegram: send files.** A paperclip in the chat composer (or a file dropped on it) sends a photo (JPEG or PNG up to 10 MB, the composer text as caption) or any other file as a document, up to Telegram's 2 GB limit; several files go one after the other. The sent item shows in the chat like received media.
 - **Fix: empty, transparent window at launch (0.7.2).** Reading WhatsApp's status took the same lock twice and froze the window before the interface could draw.
 - **New app icons, from the brand marks**: Dark (the default and the bundle's), Light, Black and White in Settings › Appearance › App icon. The old light icon, a planet, is gone. `apps/desktop/brand/make-app-icons.ts` rebuilds them from the marks.
 - **Senders' photos in Mail** (ADR 0044): the mail list, each message of an open conversation and the Home mail card show the sender's Gravatar photo when they have one, initials otherwise. Photos are fetched by Orbit (not the window), a few at a time, and kept in the cache folder for a week, misses included. Settings › Apps › Mail › "Show senders' photos (Gravatar)" (`mail.senderPhotos` in `settings.json`) turns it off, and then nothing is sent.

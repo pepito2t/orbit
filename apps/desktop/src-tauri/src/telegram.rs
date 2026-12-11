@@ -14,11 +14,13 @@ use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
-    Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError, TelegramEvent,
+    Attachment, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError,
+    TelegramEvent,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
@@ -460,6 +462,10 @@ pub async fn telegram_send(
     }
     let client = state.signed_in_client().map_err(failed)?;
     let sent = client.send(chat, text).await.map_err(failed)?;
+    Ok(record_sent(&app, &state, chat, sent))
+}
+
+fn record_sent(app: &AppHandle, state: &TelegramState, chat: i64, sent: Message) -> Message {
     let name = lock(&state.inbox)
         .as_ref()
         .and_then(|inbox| inbox.name(chat))
@@ -468,8 +474,50 @@ pub async fn telegram_send(
         chat_name: name,
         message: sent.clone(),
     });
-    changed(&app, Some(chat));
-    Ok(sent)
+    changed(app, Some(chat));
+    sent
+}
+
+/// The file the user handed over, if it is a regular file Telegram accepts, and how to send it.
+fn prepare_attachment(
+    dropped: &DroppedPaths,
+    path: &str,
+) -> Result<(PathBuf, Attachment), CommandError> {
+    let path = dropped.allowed(path)?;
+    let metadata = std::fs::metadata(&path)?;
+    if !metadata.is_file() {
+        return Err(CommandError::invalid(
+            "Only files can be sent, not folders.",
+        ));
+    }
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let attachment = Attachment::choose(&name, metadata.len()).map_err(failed)?;
+    Ok((path, attachment))
+}
+
+/// Sends a file the user picked or dropped: a small image as a photo, anything else as a
+/// document; `caption` is the composer's text.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_send_file(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    dropped: State<'_, DroppedPaths>,
+    chat: f64,
+    path: String,
+    caption: String,
+) -> Result<Message, CommandError> {
+    let chat = chat_id(chat);
+    let (path, attachment) = prepare_attachment(&dropped, &path)?;
+    let client = state.signed_in_client().map_err(failed)?;
+    let sent = client
+        .send_file(chat, &path, caption.trim(), attachment)
+        .await
+        .map_err(failed)?;
+    Ok(record_sent(&app, &state, chat, sent))
 }
 
 #[tauri::command]
@@ -603,6 +651,15 @@ mod tests {
         fn send<'a>(&'a self, _: i64, _: &'a str) -> BoxFuture<'a, Result<Message, TelegramError>> {
             Box::pin(async { Err(TelegramError::UnknownChat) })
         }
+        fn send_file<'a>(
+            &'a self,
+            _: i64,
+            _: &'a Path,
+            _: &'a str,
+            _: Attachment,
+        ) -> BoxFuture<'a, Result<Message, TelegramError>> {
+            Box::pin(async { Err(TelegramError::UnknownChat) })
+        }
         fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
         }
@@ -621,6 +678,25 @@ mod tests {
                 }
             })
         }
+    }
+
+    #[test]
+    fn only_handed_over_regular_files_are_prepared_for_sending() {
+        let folder = std::env::temp_dir().join(format!("orbit-tg-send-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let photo = folder.join("cat.png");
+        let sheet = folder.join("budget.xlsx");
+        std::fs::write(&photo, b"png").unwrap();
+        std::fs::write(&sheet, b"xlsx").unwrap();
+        let dropped = DroppedPaths::default();
+        dropped.remember(&[photo.clone(), sheet.clone(), folder.clone()]);
+
+        let prepare = |path: &Path| prepare_attachment(&dropped, &path.to_string_lossy());
+        assert_eq!(prepare(&photo).unwrap().1, Attachment::Photo);
+        assert_eq!(prepare(&sheet).unwrap().1, Attachment::Document);
+        assert!(prepare(&folder).is_err());
+        assert!(prepare(Path::new("/etc/hosts")).is_err());
+        std::fs::remove_dir_all(&folder).ok();
     }
 
     fn signing_in(password: Option<&'static str>, reachable: bool) -> TelegramState {

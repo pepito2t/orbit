@@ -1,12 +1,13 @@
 //! [`TelegramApi`] over MTProto, with grammers.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
 use grammers_client::media::{Downloadable, Media};
-use grammers_client::message::Message as RawMessage;
+use grammers_client::message::{InputMessage, Message as RawMessage};
 use grammers_client::peer::{Dialog, Peer};
 use grammers_client::sender::UpdatesConfiguration;
 use grammers_client::update::Update;
@@ -18,8 +19,8 @@ use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    session, BoxFuture, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError,
-    TelegramEvent,
+    session, Attachment, BoxFuture, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi,
+    TelegramError, TelegramEvent,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -410,6 +411,33 @@ impl TelegramApi for LiveTelegram {
             let sent = self
                 .client
                 .send_message(peer, text)
+                .await
+                .map_err(invocation)?;
+            Ok(message(&sent))
+        })
+    }
+
+    fn send_file<'a>(
+        &'a self,
+        chat: i64,
+        path: &'a Path,
+        caption: &'a str,
+        attachment: Attachment,
+    ) -> BoxFuture<'a, Result<Message, TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let uploaded = self.client.upload_file(path).await.map_err(|error| {
+                tracing::warn!(%error, "cannot read a file to send on Telegram");
+                TelegramError::FileUnreadable
+            })?;
+            let input = InputMessage::new().text(caption);
+            let input = match attachment {
+                Attachment::Photo => input.photo(uploaded),
+                Attachment::Document => input.document(uploaded),
+            };
+            let sent = self
+                .client
+                .send_message(peer, input)
                 .await
                 .map_err(invocation)?;
             Ok(message(&sent))

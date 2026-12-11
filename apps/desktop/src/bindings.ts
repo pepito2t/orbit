@@ -371,6 +371,11 @@ export const commands = {
 	telegramChats: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramChat_Serialize[]>("telegram_chats", undefined, options),
 	telegramMessages: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_messages", { chat }, options),
 	telegramSend: (chat: number | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text }, options),
+	/**
+	 *  Sends a file the user picked or dropped: a small image as a photo, anything else as a
+	 *  document; `caption` is the composer's text.
+	 */
+	telegramSendFile: (chat: number | null, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send_file", { chat, path, caption }, options),
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
 	/**  A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`]. */
 	telegramPhoto: (chat: number | null, photo: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_photo", { chat, photo }, options),
