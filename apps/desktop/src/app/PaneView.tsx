@@ -1,3 +1,4 @@
+import X from "lucide-solid/icons/x";
 import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { BlockView } from "./BlockView";
@@ -6,7 +7,7 @@ import { DocTabs } from "./DocTabs";
 import { DriveView } from "./DriveView";
 import { GitView } from "./GitView";
 import { HomeView } from "./HomeView";
-import { currentRoute, focusPane, type Pane } from "./layout";
+import { closeFocused, currentRoute, focusPane, type Pane } from "./layout";
 import { MailView } from "./MailView";
 import { ModuleView } from "./ModuleView";
 import { SearchView } from "./SearchView";
@@ -44,8 +45,19 @@ export function PaneView(props: PaneViewProps): JSX.Element {
         // A click on blank space focuses the pane itself; hand focus to its list or title.
         if (event.target === event.currentTarget) focusPaneElement(props.index);
       }}
-      class="@container relative flex min-w-0 flex-1 flex-col outline-none data-[focused]:before:absolute data-[focused]:before:inset-x-0 data-[focused]:before:top-0 data-[focused]:before:h-0.5 data-[focused]:before:bg-accent airy:overflow-hidden airy:rounded-xl airy:border airy:border-border airy:bg-bg airy:p-1 airy:shadow-pane airy:data-[focused]:border-accent/60 airy:data-[focused]:before:hidden"
+      class="group/pane @container relative flex min-w-0 flex-1 flex-col outline-none data-[focused]:before:absolute data-[focused]:before:inset-x-0 data-[focused]:before:top-0 data-[focused]:before:h-0.5 data-[focused]:before:bg-accent airy:overflow-hidden airy:rounded-xl airy:border airy:border-border airy:bg-bg airy:p-1 airy:shadow-pane airy:data-[focused]:border-accent/60 airy:data-[focused]:before:hidden"
     >
+      <Show when={multiple()}>
+        <button
+          type="button"
+          aria-label={t("Close split")}
+          title={t("Close split")}
+          onClick={() => updateLayout((current) => closeFocused(focusPane(current, props.index)))}
+          class="absolute top-1 left-1/2 z-30 flex h-4 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-elev-1 text-muted opacity-0 shadow-xs transition-opacity group-hover/pane:opacity-100 hover:text-text focus-visible:opacity-100"
+        >
+          <X size={11} />
+        </button>
+      </Show>
       <Show when={moduleId() === "tasks"}>
         <TasksView paneIndex={props.index} focused={focused()} />
       </Show>
