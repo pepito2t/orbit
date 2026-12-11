@@ -73,6 +73,13 @@ function mockWhatsApp({ signedIn = true, messages = true } = {}) {
         return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
       case "whatsapp_send":
         return message(ANA, "a4", { text: "Yes", outgoing: true });
+      case "pick_files":
+        return [
+          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3 },
+          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5 },
+        ];
+      case "whatsapp_send_file":
+        return message(ANA, "a5", { media: "photo", outgoing: true });
       default:
         return null;
     }
@@ -120,6 +127,25 @@ describe("WhatsAppView", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["whatsapp_send", { chat: ANA, text: "Yes" }]),
     );
+  });
+
+  it("sends picked files, the composer's text as the first one's caption", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    const field = within(chat).getByLabelText("Message") as HTMLTextAreaElement;
+    fireEvent.input(field, { target: { value: "Summit!" } });
+
+    fireEvent.click(within(chat).getByRole("button", { name: "Send a photo or file" }));
+
+    await waitFor(() =>
+      expect(calls.filter(([command]) => command === "whatsapp_send_file")).toEqual([
+        ["whatsapp_send_file", { chat: ANA, path: "/tmp/summit.jpg", caption: "Summit!" }],
+        ["whatsapp_send_file", { chat: ANA, path: "/tmp/plan.pdf", caption: "" }],
+      ]),
+    );
+    expect(field.value).toBe("");
   });
 
   it("loads a chat once however often the list reloads", async () => {

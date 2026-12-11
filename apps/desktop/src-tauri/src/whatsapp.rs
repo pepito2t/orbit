@@ -5,7 +5,7 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,10 +15,13 @@ use orbit_store::Store;
 use orbit_whatsapp::inbox::{Inbox, Update};
 use orbit_whatsapp::link::{Link, Pairing};
 use orbit_whatsapp::live::LiveWhatsApp;
-use orbit_whatsapp::{Chat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent};
+use orbit_whatsapp::{
+    Attachment, Chat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent, FILE_LIMIT,
+};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 
@@ -32,6 +35,8 @@ const CHATS_FILE: &str = "chats.json";
 /// A profile photo is asked again after this long; each lookup is one more request WhatsApp sees.
 const PHOTO_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(10);
+/// The address book arrives as one event per contact: their names are saved together.
+const NAMES_SAVE_DELAY: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub struct WhatsAppState {
@@ -40,6 +45,8 @@ pub struct WhatsAppState {
     inbox: Mutex<Inbox>,
     /// Bumped at each sign-in and sign-out, so a listener of an older connection stops.
     generation: AtomicU64,
+    /// A save of the chat list is already scheduled.
+    saving: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -67,6 +74,8 @@ enum Outcome {
     },
     Typing(Typing),
     Notify(Message),
+    /// Only the saved list changed.
+    Save,
     SignedOut,
 }
 
@@ -146,6 +155,7 @@ impl WhatsAppState {
             Update::Nothing => Outcome::Nothing,
             Update::Changed(chat) => Outcome::Changed { chat, save: true },
             Update::Notify(message) => Outcome::Notify(message),
+            Update::Remembered => Outcome::Save,
         }
     }
 
@@ -260,6 +270,25 @@ struct Typing {
     typing: bool,
 }
 
+/// Saves the chat list in a moment, once for a burst of changes.
+fn save_soon(app: &AppHandle, folder: &Path) {
+    if app
+        .state::<WhatsAppState>()
+        .saving
+        .swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    let app = app.clone();
+    let folder = folder.to_owned();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(NAMES_SAVE_DELAY).await;
+        let state = app.state::<WhatsAppState>();
+        state.saving.store(false, Ordering::SeqCst);
+        save(&state, &folder).await;
+    });
+}
+
 /// Unlinked from the phone, or refused by WhatsApp: back to signed out, the device forgotten.
 async fn revoked(app: &AppHandle) {
     tracing::warn!("WhatsApp device unlinked");
@@ -301,6 +330,7 @@ fn listen(app: &AppHandle, generation: u64, client: Arc<dyn WhatsAppApi>, folder
                     }
                     changed(&app, chat.as_deref());
                 }
+                Outcome::Save => save_soon(&app, &folder),
                 Outcome::Notify(message) => {
                     save(&state, &folder).await;
                     changed(&app, Some(&message.chat));
@@ -329,7 +359,14 @@ pub fn start(app: &AppHandle) {
         if !tokio::fs::try_exists(&device).await.unwrap_or(false) {
             return;
         }
-        let client = match LiveWhatsApp::connect(&device).await {
+        let inbox = match tokio::fs::read_to_string(folder.join(CHATS_FILE)).await {
+            Ok(saved) => Inbox::restore(&saved).unwrap_or_else(|error| {
+                tracing::warn!(%error, "WhatsApp chat list unreadable");
+                Inbox::default()
+            }),
+            Err(_) => Inbox::default(),
+        };
+        let client = match LiveWhatsApp::connect(&device, inbox.knows_no_contact()).await {
             Ok(client) => client,
             Err(error) => {
                 tracing::error!(%error, "WhatsApp not resumed");
@@ -341,13 +378,6 @@ pub fn start(app: &AppHandle) {
             forget(&folder).await;
             return;
         }
-        let inbox = match tokio::fs::read_to_string(folder.join(CHATS_FILE)).await {
-            Ok(saved) => Inbox::restore(&saved).unwrap_or_else(|error| {
-                tracing::warn!(%error, "WhatsApp chat list unreadable");
-                Inbox::default()
-            }),
-            Err(_) => Inbox::default(),
-        };
         let client: Arc<dyn WhatsAppApi> = Arc::new(client);
         let generation = app
             .state::<WhatsAppState>()
@@ -394,7 +424,7 @@ pub async fn whatsapp_sign_in(
         failed(WhatsAppError::Session)
     })?;
     let client: Arc<dyn WhatsAppApi> = Arc::new(
-        LiveWhatsApp::connect(&folder.join(DEVICE_FILE))
+        LiveWhatsApp::connect(&folder.join(DEVICE_FILE), false)
             .await
             .map_err(failed)?,
     );
@@ -473,6 +503,55 @@ pub async fn whatsapp_send(
     }
     let client = state.signed_in_client().map_err(failed)?;
     let sent = client.send(&chat, text).await.map_err(failed)?;
+    lock(&state.inbox).apply(WhatsAppEvent::Message(sent.clone()), now());
+    changed(&app, Some(&chat));
+    Ok(sent)
+}
+
+/// A file the user handed over, read whole: a regular file under the size limit.
+async fn attachment(path: &Path) -> Result<Attachment, CommandError> {
+    let metadata = tokio::fs::metadata(path).await?;
+    if !metadata.is_file() {
+        return Err(CommandError::invalid(
+            "Only files can be sent, not folders.",
+        ));
+    }
+    if metadata.len() > FILE_LIMIT {
+        return Err(failed(WhatsAppError::TooLarge));
+    }
+    let bytes = tokio::fs::read(path).await?;
+    if bytes.len() as u64 > FILE_LIMIT {
+        return Err(failed(WhatsAppError::TooLarge));
+    }
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Attachment {
+        mime: orbit_mail::content_type_of(&name).to_owned(),
+        name,
+        bytes,
+    })
+}
+
+/// Sends a file the user picked or dropped: a photo with `caption` under it, or a file.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_send_file(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    dropped: State<'_, DroppedPaths>,
+    chat: String,
+    path: String,
+    caption: String,
+) -> Result<Message, CommandError> {
+    let path = dropped.allowed(&path)?;
+    let client = state.signed_in_client().map_err(failed)?;
+    let file = attachment(&path).await?;
+    let sent = client
+        .send_file(&chat, file, caption.trim())
+        .await
+        .map_err(failed)?;
     lock(&state.inbox).apply(WhatsAppEvent::Message(sent.clone()), now());
     changed(&app, Some(&chat));
     Ok(sent)
@@ -616,6 +695,18 @@ mod tests {
             text: &'a str,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
             Box::pin(async move { Ok(message(chat, "sent", text, true)) })
+        }
+        fn send_file<'a>(
+            &'a self,
+            chat: &'a str,
+            file: Attachment,
+            caption: &'a str,
+        ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+            Box::pin(async move {
+                let mut sent = message(chat, "file", caption, true);
+                sent.media = Some(file.kind());
+                Ok(sent)
+            })
         }
         fn mark_read<'a>(
             &'a self,
@@ -814,6 +905,38 @@ mod tests {
         assert_eq!(none.unwrap(), None);
         let still_none = cached_photo(&dir, CLUB, async { Err(WhatsAppError::Unreachable) }).await;
         assert_eq!(still_none.unwrap(), None);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_name_for_a_chat_not_listed_yet_is_only_saved() {
+        let (state, _) = signed_in();
+        let named = WhatsAppEvent::Name {
+            id: ANA.into(),
+            name: "Ana Lima".into(),
+        };
+        assert_eq!(state.handle(named, NOW), Outcome::Save);
+        state.handle(WhatsAppEvent::Message(message(ANA, "m1", "Hi", false)), NOW);
+        assert_eq!(lock(&state.inbox).name(ANA), "Ana Lima");
+    }
+
+    #[tokio::test]
+    async fn a_file_is_read_whole_and_a_folder_refused() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-whatsapp-send-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("summit.JPG");
+        std::fs::write(&photo, [1, 2, 3]).unwrap();
+
+        let file = attachment(&photo).await.unwrap();
+        assert_eq!(
+            (file.name.as_str(), file.mime.as_str(), file.bytes.len()),
+            ("summit.JPG", "image/jpeg", 3)
+        );
+        assert_eq!(file.kind(), MediaKind::Photo);
+        assert!(attachment(&dir).await.is_err());
+        assert!(attachment(&dir.join("missing.pdf")).await.is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,4 +1,5 @@
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
+import Paperclip from "lucide-solid/icons/paperclip";
 import SendHorizontal from "lucide-solid/icons/send-horizontal";
 import {
   createEffect,
@@ -12,11 +13,12 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { commands, type WhatsAppChat, type WhatsAppMessage } from "../bindings";
+import { commands, type HandedFile, type WhatsAppChat, type WhatsAppMessage } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
+import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { focusPaneIfIdle, setSidebarOpen, showError, sidebarOpen } from "./state";
 import { WhatsAppAvatar } from "./WhatsAppAvatar";
@@ -72,9 +74,32 @@ function Bubble(props: { message: WhatsAppMessage; group: boolean }): JSX.Elemen
   );
 }
 
-function Composer(props: { chat: string }): JSX.Element {
+function Composer(props: { chat: string; dropTarget: () => HTMLElement | undefined }): JSX.Element {
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  /** Each file goes in turn; the composer's text is the first one's caption. */
+  const sendFiles = async (handed: Promise<HandedFile[]>) => {
+    if (sending()) return;
+    setSending(true);
+    try {
+      let caption = text().trim();
+      for (const file of await handed) {
+        await commands.whatsappSendFile(props.chat, file.path, caption);
+        if (caption) {
+          caption = "";
+          setText("");
+        }
+      }
+    } catch (failure) {
+      showError(failure, t("Couldn't send the file."));
+    } finally {
+      setSending(false);
+    }
+  };
+  onMount(() => {
+    const target = props.dropTarget();
+    if (target) dropZone(target, (paths) => void sendFiles(commands.droppedFiles(paths)));
+  });
   const send = async () => {
     const message = text().trim();
     if (!message || sending()) return;
@@ -90,6 +115,16 @@ function Composer(props: { chat: string }): JSX.Element {
   };
   return (
     <div class="flex items-end gap-2 border-t border-border p-2">
+      <button
+        type="button"
+        aria-label={t("Send a photo or file")}
+        title={t("Send a photo or file")}
+        disabled={sending()}
+        onClick={() => void sendFiles(commands.pickFiles())}
+        class={`${iconButton} size-8 shrink-0`}
+      >
+        <Paperclip size={15} />
+      </button>
       <textarea
         {...NO_TEXT_ASSIST}
         aria-label={t("Message")}
@@ -121,6 +156,7 @@ function Composer(props: { chat: string }): JSX.Element {
 
 function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
+  let pane: HTMLElement | undefined;
   // A memo: the chat list reloads with new objects, and only a new id should reload messages.
   const id = createMemo(() => props.chat.id);
   const [messages] = createResource(
@@ -172,7 +208,12 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   });
 
   return (
-    <section aria-label={props.chat.name} class="flex h-full min-w-0 flex-col">
+    <section
+      ref={pane}
+      aria-label={props.chat.name}
+      class="flex h-full min-w-0 flex-col"
+      classList={{ "ring-2 ring-accent ring-inset": dropHover() !== null && dropHover() === pane }}
+    >
       <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
         <ShowSidebarButton />
         <WhatsAppAvatar chat={props.chat} size={26} />
@@ -196,7 +237,7 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       <p aria-live="polite" class="h-5 shrink-0 truncate px-4 text-xs text-muted italic">
         {whatsappTypingLabel(props.chat) ?? ""}
       </p>
-      <Composer chat={id()} />
+      <Composer chat={id()} dropTarget={() => pane} />
     </section>
   );
 }

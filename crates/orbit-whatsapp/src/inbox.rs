@@ -1,8 +1,12 @@
 //! The chat list. WhatsApp keeps none on its servers: the phone sends its recent history once,
 //! at pairing, and live messages move it along. Only the list itself (names, unread counts,
 //! mute, last activity) is saved, so it survives a restart; message text stays in memory.
+//!
+//! A chat is named, in order, by the phone's address book, its group subject (or the name the
+//! phone's history gave it), the person's push name (what they call themselves on WhatsApp),
+//! else its number. The address book arrives once, at pairing: it is saved with the list.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +19,10 @@ const MESSAGE_LIMIT: usize = 50;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Saved {
     id: String,
-    /// The group's subject or the name the phone gave, else the contact's.
+    /// The group's subject or the name the phone's history gave.
     name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    push_name: Option<String>,
     unread: u32,
     mute_until: i64,
     at: i64,
@@ -35,6 +41,7 @@ impl Entry {
             saved: Saved {
                 id: id.to_owned(),
                 name: None,
+                push_name: None,
                 unread: 0,
                 mute_until: 0,
                 at: 0,
@@ -74,20 +81,49 @@ pub enum Update {
     Changed(Option<String>),
     /// A new received message that deserves a notification.
     Notify(Message),
+    /// Nothing to show, but the saved list changed (a name for a chat not in it yet).
+    Remembered,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedList {
+    chats: Vec<Saved>,
+    /// The phone's address book: names only.
+    #[serde(default)]
+    contacts: BTreeMap<String, String>,
+}
+
+/// The file before the address book was kept: the chats alone.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedFile {
+    Chats(Vec<Saved>),
+    List(SavedList),
 }
 
 #[derive(Debug, Default)]
 pub struct Inbox {
     chats: HashMap<String, Entry>,
-    /// WhatsApp and address-book names by JID.
-    names: HashMap<String, String>,
+    /// Address-book names by JID.
+    contacts: HashMap<String, String>,
+    /// Group subjects by JID, for groups not in the list yet.
+    subjects: HashMap<String, String>,
+    /// Push names by JID.
+    push_names: HashMap<String, String>,
 }
 
 impl Inbox {
     /// The list as [`Inbox::save`] wrote it.
     pub fn restore(saved: &str) -> Result<Inbox, serde_json::Error> {
-        let saved: Vec<Saved> = serde_json::from_str(saved)?;
-        let chats = saved
+        let (chats, contacts) = match serde_json::from_str(saved)? {
+            SavedFile::List(list) => (list.chats, list.contacts),
+            SavedFile::Chats(chats) => (chats, BTreeMap::new()),
+        };
+        let push_names = chats
+            .iter()
+            .filter_map(|saved| Some((saved.id.clone(), saved.push_name.clone()?)))
+            .collect();
+        let chats = chats
             .into_iter()
             .map(|saved| {
                 let entry = Entry {
@@ -99,20 +135,45 @@ impl Inbox {
             .collect();
         Ok(Inbox {
             chats,
-            names: HashMap::new(),
+            contacts: contacts.into_iter().collect(),
+            subjects: HashMap::new(),
+            push_names,
         })
     }
 
     pub fn save(&self) -> Result<String, serde_json::Error> {
-        let mut saved: Vec<&Saved> = self.chats.values().map(|entry| &entry.saved).collect();
-        saved.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.id.cmp(&b.id)));
-        serde_json::to_string(&saved)
+        let mut chats: Vec<Saved> = self
+            .chats
+            .values()
+            .map(|entry| {
+                let id = &entry.saved.id;
+                Saved {
+                    name: entry
+                        .saved
+                        .name
+                        .clone()
+                        .or_else(|| self.subjects.get(id).cloned()),
+                    push_name: self.push_names.get(id).cloned(),
+                    ..entry.saved.clone()
+                }
+            })
+            .collect();
+        chats.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.id.cmp(&b.id)));
+        serde_json::to_string(&SavedList {
+            chats,
+            contacts: self.contacts.clone().into_iter().collect(),
+        })
+    }
+
+    /// No address-book name is known: the list predates them, or the pairing sent none.
+    pub fn knows_no_contact(&self) -> bool {
+        self.contacts.is_empty()
     }
 
     pub fn apply(&mut self, event: WhatsAppEvent, now: i64) -> Update {
         match event {
             WhatsAppEvent::History { chats, names } => {
-                self.names.extend(names);
+                self.push_names.extend(names);
                 for chat in chats {
                     self.merge(chat);
                 }
@@ -121,14 +182,28 @@ impl Inbox {
             }
             WhatsAppEvent::Message(message) => self.record(message, now),
             WhatsAppEvent::Name { id, name } => {
+                if self.contacts.get(&id) == Some(&name) {
+                    return Update::Nothing;
+                }
                 let known = self.chats.contains_key(&id);
-                self.names.insert(id, name);
+                self.contacts.insert(id, name);
                 if known {
                     Update::Changed(None)
                 } else {
-                    Update::Nothing
+                    Update::Remembered
                 }
             }
+            WhatsAppEvent::Subject { chat, subject } => match self.chats.get_mut(&chat) {
+                Some(entry) if entry.saved.name.as_ref() != Some(&subject) => {
+                    entry.saved.name = Some(subject);
+                    Update::Changed(None)
+                }
+                Some(_) => Update::Nothing,
+                None => {
+                    self.subjects.insert(chat, subject);
+                    Update::Nothing
+                }
+            },
             WhatsAppEvent::Read { chat, read } => match self.chats.get_mut(&chat) {
                 Some(entry) => {
                     entry.saved.unread = if read { 0 } else { entry.saved.unread.max(1) };
@@ -177,9 +252,7 @@ impl Inbox {
         if !message.outgoing {
             if let Some(sender) = &message.sender {
                 let author = message.sender_id.as_ref().unwrap_or(&message.chat);
-                self.names
-                    .entry(author.clone())
-                    .or_insert_with(|| sender.clone());
+                self.push_names.insert(author.clone(), sender.clone());
             }
         }
         let chat = message.chat.clone();
@@ -264,16 +337,25 @@ impl Inbox {
     }
 
     pub fn name(&self, id: &str) -> String {
-        self.chats
+        self.contacts
             .get(id)
-            .and_then(|entry| entry.saved.name.clone())
-            .or_else(|| self.names.get(id).cloned())
+            .or_else(|| {
+                self.chats
+                    .get(id)
+                    .and_then(|entry| entry.saved.name.as_ref())
+            })
+            .or_else(|| self.subjects.get(id))
+            .or_else(|| self.push_names.get(id))
+            .cloned()
             .unwrap_or_else(|| fallback_name(id))
     }
 
     /// Who is typing in a group, when Orbit knows their name.
     pub fn sender_name(&self, id: &str) -> Option<String> {
-        self.names.get(id).cloned()
+        self.contacts
+            .get(id)
+            .or_else(|| self.push_names.get(id))
+            .cloned()
     }
 }
 
@@ -440,6 +522,95 @@ mod tests {
             Some("Ben")
         );
         assert_eq!(inbox.name(CLUB), "Climbing club");
+    }
+
+    #[test]
+    fn the_address_book_wins_then_the_subject_then_the_push_name() {
+        let mut inbox = inbox();
+        let ben = "33600000002@s.whatsapp.net";
+        inbox.apply(WhatsAppEvent::Message(message(ben, "b1", NOW, false)), NOW);
+        assert_eq!(inbox.name(ben), "Ana");
+        let named = WhatsAppEvent::Name {
+            id: ben.into(),
+            name: "Ben Martin".into(),
+        };
+        assert_eq!(inbox.apply(named.clone(), NOW), Update::Changed(None));
+        assert_eq!(inbox.apply(named, NOW), Update::Nothing);
+        assert_eq!(inbox.name(ben), "Ben Martin");
+        assert_eq!(inbox.name(ANA), "Ana Lima");
+        inbox.apply(
+            WhatsAppEvent::Name {
+                id: ANA.into(),
+                name: "Ana (work)".into(),
+            },
+            NOW,
+        );
+        assert_eq!(inbox.name(ANA), "Ana (work)");
+    }
+
+    #[test]
+    fn names_learnt_before_their_chat_name_it_when_it_comes() {
+        let mut inbox = Inbox::default();
+        let later = "33600000003@s.whatsapp.net";
+        let named = WhatsAppEvent::Name {
+            id: later.into(),
+            name: "Chloé".into(),
+        };
+        assert_eq!(inbox.apply(named, NOW), Update::Remembered);
+        let subject = WhatsAppEvent::Subject {
+            chat: "120363000000002@g.us".into(),
+            subject: "Book club".into(),
+        };
+        assert_eq!(inbox.apply(subject, NOW), Update::Nothing);
+        inbox.apply(
+            WhatsAppEvent::Message(message(later, "l1", NOW, false)),
+            NOW,
+        );
+        assert_eq!(inbox.name(later), "Chloé");
+        assert_eq!(inbox.name("120363000000002@g.us"), "Book club");
+    }
+
+    #[test]
+    fn a_renamed_group_shows_its_new_subject() {
+        let mut inbox = inbox();
+        let renamed = WhatsAppEvent::Subject {
+            chat: CLUB.into(),
+            subject: "Bouldering".into(),
+        };
+        assert_eq!(inbox.apply(renamed, NOW), Update::Changed(None));
+        assert_eq!(inbox.name(CLUB), "Bouldering");
+    }
+
+    #[test]
+    fn names_are_saved_without_messages_and_come_back() {
+        let mut inbox = inbox();
+        let stranger = "33600000009@s.whatsapp.net";
+        inbox.apply(
+            WhatsAppEvent::Message(message(stranger, "s1", NOW, false)),
+            NOW,
+        );
+        inbox.apply(
+            WhatsAppEvent::Name {
+                id: "33600000004@s.whatsapp.net".into(),
+                name: "Dan".into(),
+            },
+            NOW,
+        );
+        assert!(!inbox.knows_no_contact());
+        let saved = inbox.save().unwrap();
+        assert!(!saved.contains("message s1"));
+        let restored = Inbox::restore(&saved).unwrap();
+        assert_eq!(restored.name(stranger), "Ana");
+        assert_eq!(restored.name("33600000004@s.whatsapp.net"), "Dan");
+        assert_eq!(restored.name(CLUB), "Climbing club");
+    }
+
+    #[test]
+    fn a_list_saved_before_names_were_kept_still_reads() {
+        let old = r#"[{"id":"120363000000001@g.us","name":"Climbing club","unread":1,"mute_until":0,"at":5}]"#;
+        let restored = Inbox::restore(old).unwrap();
+        assert_eq!(restored.name(CLUB), "Climbing club");
+        assert!(restored.knows_no_contact());
     }
 
     #[test]
