@@ -217,6 +217,50 @@ describe("Forges module", () => {
     );
   });
 
+  it("deletes a remote branch on the server after a confirmation", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls, undefined, {
+      ...refs,
+      branches: [
+        ...refs.branches,
+        {
+          name: "origin/feature/x",
+          current: false,
+          remote: true,
+          upstream: null,
+          commit: "bbbb222",
+        },
+        { name: "origin/HEAD", current: false, remote: true, upstream: null, commit: "aaaa111" },
+      ],
+    });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await screen.findByText("feature/x");
+    fireEvent.click(screen.getByText("feature/x"));
+    fireEvent.keyDown(sidebar, { key: "Enter" });
+    fireEvent.click(await screen.findByText("Delete on origin…"));
+    expect(await screen.findByText(/for everyone/)).toBeTruthy();
+    expect(calls.some((call) => (call as [string])[0] === "git_operation")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_operation",
+        { repo: "/r/orbit", action: { kind: "delete_remote_branch", name: "origin/feature/x" } },
+      ]),
+    );
+  });
+
+  it("removes a repo from Orbit from its sidebar row", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls);
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    const row = (await within(sidebar).findByText("site")).closest("[role=option]") as HTMLElement;
+    fireEvent.contextMenu(row);
+    fireEvent.click(await screen.findByText("Remove from Orbit"));
+    await waitFor(() => expect(calls).toContainEqual(["remove_git_repo", { path: "/r/site" }]));
+  });
+
   it("creates a branch with the name typed in the prompt", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);

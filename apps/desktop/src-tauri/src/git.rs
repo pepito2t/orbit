@@ -915,6 +915,10 @@ pub enum OperationAction {
     },
     Continue,
     Abort,
+    /// `origin/feature`: removes the branch on the server, for everyone.
+    DeleteRemoteBranch {
+        name: String,
+    },
 }
 
 #[derive(Debug, Serialize, specta::Type)]
@@ -940,6 +944,9 @@ pub async fn git_operation(
         OperationAction::Revert { commit } => repo.revert(&commit),
         OperationAction::Continue => repo.continue_operation(),
         OperationAction::Abort => repo.abort_operation().map(|()| Outcome::Done),
+        OperationAction::DeleteRemoteBranch { name } => {
+            repo.delete_remote_branch(&name).map(|()| Outcome::Done)
+        }
     })
     .await?;
     Ok(match outcome {

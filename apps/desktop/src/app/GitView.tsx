@@ -19,7 +19,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { commands, type RemoteAction, type RepoEntry } from "../bindings";
+import { commands, type RemoteAction } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher } from "../ui/AccountSwitcher";
 import { Spinner } from "../ui/Feedback";
@@ -37,6 +37,7 @@ import { GitRemoteDialog } from "./GitRemoteDialog";
 import { GIT_SIDEBAR_LABEL } from "./GitSidebar";
 import { GitStash } from "./GitStash";
 import {
+  closeRepo,
   gitBusy,
   gitPlace,
   gitRepo,
@@ -65,7 +66,10 @@ const OPERATION: Record<string, string> = {
 
 /** The Forges module: the forge inbox and the Git client, one tab per repo. */
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
-  const [repos, { refetch: refetchRepos }] = createResource(() => commands.gitRepos());
+  const [repos, { refetch: refetchRepos }] = createResource(
+    () => [gitVersion()] as const,
+    () => commands.gitRepos(),
+  );
   const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const forgeSwitchable = () => switchableForges(ready(forgeAccounts) ?? []);
   const [clusterWidth, setClusterWidth] = createSignal(0);
@@ -124,15 +128,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     if (how === "ssh") setRemoteOpen(true);
     else void addRepo();
   });
-  const closeRepo = async (entry: RepoEntry) => {
-    try {
-      await commands.removeGitRepo(entry.path);
-      await refetchRepos();
-      showToast(t("{name} closed: the folder stays on your disk.", { name: entry.name }));
-    } catch (failure) {
-      showToast(errorMessage(failure, t("Couldn't close the repo.")), "error");
-    }
-  };
   const cycleRepo = (step: number) => {
     const known = ready(repos) ?? [];
     const at = known.findIndex((entry) => entry.path === active());

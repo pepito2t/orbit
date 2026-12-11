@@ -10,6 +10,7 @@ import Inbox from "lucide-solid/icons/inbox";
 import Server from "lucide-solid/icons/server";
 import Tag from "lucide-solid/icons/tag";
 import Workflow from "lucide-solid/icons/workflow";
+import X from "lucide-solid/icons/x";
 import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import fourchetteIcon from "../assets/fourchette.svg";
 import {
@@ -26,6 +27,7 @@ import { openExternal } from "./ForgeView";
 import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
 import {
   branchActions,
+  closeRepo,
   type GitPlace,
   gitRepo,
   gitVersion,
@@ -241,13 +243,21 @@ export function GitSidebar(): JSX.Element {
     else if (entry.kind === "repo") showRepo(entry.repo.path);
     else requestRepoAdd(entry.how);
   };
+  const showRepoActions = (repo: RepoEntry) =>
+    showActions(repo.name, [
+      { label: t("Remove from Orbit"), danger: true, run: () => void closeRepo(repo) },
+    ]);
   const open = (index: number) => {
     const entry = entries()[index];
+    if (entry?.kind === "repo") return showRepoActions(entry.repo);
     if (entry && acts(entry)) return act(entry);
     const path = gitRepo();
     if (!entry || !path) return;
     if (entry.kind === "branch")
-      showActions(entry.branch.name, branchActions(path, entry.branch, current()));
+      showActions(
+        entry.branch.name,
+        branchActions(path, entry.branch, current(), ready(refs)?.remotes),
+      );
     else if (entry.kind === "tag")
       showActions(entry.tag.name, tagActions(path, entry.tag, current()));
     else if (entry.kind === "stash")
@@ -286,7 +296,8 @@ export function GitSidebar(): JSX.Element {
           sectionOf={(entry) => entry.section}
           onRowMenu={(index) => {
             const kind = entries()[index]?.kind;
-            if (kind === "branch" || kind === "tag" || kind === "stash") open(index);
+            if (kind === "branch" || kind === "tag" || kind === "stash" || kind === "repo")
+              open(index);
           }}
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
@@ -299,7 +310,7 @@ export function GitSidebar(): JSX.Element {
 function SidebarRow(props: { entry: Entry }): JSX.Element {
   const icon = "shrink-0 text-muted";
   return (
-    <div class="flex w-full min-w-0 items-center gap-2 text-sm">
+    <div class="group/row flex w-full min-w-0 items-center gap-2 text-sm">
       <Switch>
         <Match when={props.entry.kind === "inbox" && props.entry}>
           {(entry) => (
@@ -345,6 +356,19 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
               <span class="truncate" classList={{ "font-semibold": entry().active }}>
                 {entry().repo.name}
               </span>
+              <button
+                type="button"
+                tabindex="-1"
+                aria-label={t("Remove {name} from Orbit", { name: entry().repo.name })}
+                title={t("Remove from Orbit: the folder stays")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void closeRepo(entry().repo);
+                }}
+                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text group-hover/row:flex"
+              >
+                <X size={12} />
+              </button>
             </>
           )}
         </Match>

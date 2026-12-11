@@ -1872,7 +1872,9 @@ export type OperationAction =
 /**  Into the current branch. */
 { kind: "merge"; branch: string } | 
 /**  The current branch, on top of `onto`. */
-{ kind: "rebase"; onto: string } | { kind: "cherry_pick"; commit: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" };
+{ kind: "rebase"; onto: string } | { kind: "cherry_pick"; commit: string } | { kind: "revert"; commit: string } | { kind: "continue" } | { kind: "abort" } | 
+/**  `origin/feature`: removes the branch on the server, for everyone. */
+{ kind: "delete_remote_branch"; name: string };
 
 export type OrbitUser = OrbitUser_Serialize | OrbitUser_Deserialize;
 

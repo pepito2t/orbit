@@ -1,5 +1,13 @@
 /** French texts of the actions on a pull request or issue (merge, close, CI, draft). */
 export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
+  "Remove from Orbit": "Retirer d'Orbit",
+  "Remove {name} from Orbit": "Retirer {name} d'Orbit",
+  "Remove from Orbit: the folder stays": "Retirer d'Orbit : le dossier reste",
+  "Delete on {remote}…": "Supprimer sur {remote}…",
+  "Delete on {remote}": "Suppression sur {remote}",
+  "Delete {name} on {remote}?": "Supprimer {name} sur {remote} ?",
+  "This deletes the branch on the server, for everyone who uses it.":
+    "Cela supprime la branche sur le serveur, pour tous ceux qui l'utilisent.",
   "Merge the pull request": "Fusionner la pull request",
   "Mark as draft / ready for review": "Passer en brouillon / prête pour relecture",
   "Re-run failed CI": "Relancer la CI en échec",
