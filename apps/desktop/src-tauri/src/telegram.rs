@@ -501,7 +501,8 @@ fn prepare_attachment(
 }
 
 /// Sends a file the user picked or dropped: a small image as a photo, anything else as a
-/// document; `caption` is the composer's text. A JPEG or PNG goes without its metadata.
+/// document; `caption` is the composer's text. A JPEG, PNG, HEIC or WebP goes without its
+/// metadata.
 #[tauri::command]
 #[specta::specta]
 pub async fn telegram_send_file(
@@ -515,15 +516,36 @@ pub async fn telegram_send_file(
     let chat = chat_id(chat);
     let (path, name, attachment) = prepare_attachment(&dropped, &path)?;
     let client = state.signed_in_client().map_err(failed)?;
-    let file = match attachments::cleaned_picture(&path).await? {
-        Some(bytes) => Upload::Bytes { name: &name, bytes },
-        None => Upload::File(&path),
-    };
-    let sent = client
-        .send_file(chat, file, caption.trim(), attachment)
-        .await
-        .map_err(failed)?;
+    let sent = send_prepared(
+        client.as_ref(),
+        chat,
+        &path,
+        &name,
+        attachment,
+        caption.trim(),
+    )
+    .await?;
     Ok(record_sent(&app, &state, chat, sent))
+}
+
+/// Uploads the file at `path`: a picture Orbit cleans as bytes without its metadata, anything
+/// else streamed from disk.
+async fn send_prepared(
+    client: &dyn TelegramApi,
+    chat: i64,
+    path: &Path,
+    name: &str,
+    attachment: Attachment,
+    caption: &str,
+) -> Result<Message, CommandError> {
+    let file = match attachments::cleaned_picture(path).await? {
+        Some(bytes) => Upload::Bytes { name, bytes },
+        None => Upload::File(path),
+    };
+    client
+        .send_file(chat, file, caption, attachment)
+        .await
+        .map_err(failed)
 }
 
 #[tauri::command]
@@ -613,6 +635,8 @@ mod tests {
     struct Fake {
         password: Option<&'static str>,
         reachable: bool,
+        /// What `send_file` was handed: the uploaded bytes, or `None` for a file read from disk.
+        uploads: Mutex<Vec<Option<Vec<u8>>>>,
     }
 
     impl TelegramApi for Fake {
@@ -659,12 +683,27 @@ mod tests {
         }
         fn send_file<'a>(
             &'a self,
-            _: i64,
-            _: Upload<'a>,
-            _: &'a str,
+            chat: i64,
+            upload: Upload<'a>,
+            caption: &'a str,
             _: Attachment,
         ) -> BoxFuture<'a, Result<Message, TelegramError>> {
-            Box::pin(async { Err(TelegramError::UnknownChat) })
+            let uploaded = match upload {
+                Upload::Bytes { bytes, .. } => Some(bytes),
+                Upload::File(_) => None,
+            };
+            lock(&self.uploads).push(uploaded);
+            Box::pin(async move {
+                Ok(Message {
+                    id: 1,
+                    chat,
+                    outgoing: true,
+                    sender: None,
+                    text: caption.to_owned(),
+                    media: None,
+                    at: 0,
+                })
+            })
         }
         fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
@@ -705,12 +744,46 @@ mod tests {
         std::fs::remove_dir_all(&folder).ok();
     }
 
+    #[tokio::test]
+    async fn a_jpeg_is_uploaded_as_bytes_without_its_metadata() {
+        let dir = std::env::temp_dir().join(format!("orbit-tg-clean-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("summit.jpg");
+        let original = [
+            0xFF, 0xD8, 0xFF, 0xFE, 0, 5, b'G', b'P', b'S', 0xFF, 0xDA, 0, 2, 0xFF, 0xD9,
+        ];
+        std::fs::write(&photo, original).unwrap();
+        let notes = dir.join("notes.txt");
+        std::fs::write(&notes, b"GPS").unwrap();
+        let fake = Fake {
+            password: None,
+            reachable: true,
+            uploads: Mutex::default(),
+        };
+
+        let sent = send_prepared(&fake, 7, &photo, "summit.jpg", Attachment::Photo, "Top")
+            .await
+            .unwrap();
+        send_prepared(&fake, 7, &notes, "notes.txt", Attachment::Document, "")
+            .await
+            .unwrap();
+
+        assert_eq!(sent.text, "Top");
+        assert_eq!(
+            *lock(&fake.uploads),
+            [Some(vec![0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]), None]
+        );
+        assert_eq!(std::fs::read(&photo).unwrap(), original);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     fn signing_in(password: Option<&'static str>, reachable: bool) -> TelegramState {
         let state = TelegramState::default();
         state.start(
             Arc::new(Fake {
                 password,
                 reachable,
+                uploads: Mutex::default(),
             }),
             false,
         );
