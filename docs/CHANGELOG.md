@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Close a split with the mouse.** Hovering a split shows a small × at its top; it closes that split (⌘Esc and Ctrl+W q still work).
 - **Commit, comparison and stash diffs show one file at a time.** A resizable file column (directory dimmed, file name bold, +added −removed per file, a "N files · +N −M" header) sits beside the picked file's diff; click a file, or use the arrow keys, to switch. A single-file diff shows no column, and a narrow pane puts the list above the diff.
 - **Forges: remove a repo from the sidebar, delete a remote branch.** A repo row in the Repositories section has a hover × and a right-click / `a` menu with "Remove from Orbit" (same as the tab's ×; the folder is never touched, SSH repos included). A remote branch's menu gains "Delete on origin…": after a confirmation it runs `git push <remote> --delete <branch>` (remote and branch split by the repo's known remotes, branch name validated) and drops the local remote-tracking ref; the server's refusal (protected branch, no rights) shows in a toast.
 - **Lighter diffs.** Changed lines get a faint tint and a thin coloured bar beside their numbers instead of a full-strength fill, line numbers and hunk headers are dimmer, and word changes are softer.
