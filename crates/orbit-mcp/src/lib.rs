@@ -68,7 +68,7 @@ pub struct SearchArgs {
     /// Words from the title; accents and case are ignored. Empty: most recent blocks.
     #[serde(default)]
     pub query: String,
-    /// Only this kind: doc, task, mail_thread, mail, agent_chat, file, person.
+    /// Only this kind: doc, task, file, person, issue, pull_request.
     pub kind: Option<String>,
     /// Maximum results (default 20, at most 100).
     pub limit: Option<u32>,
@@ -199,7 +199,7 @@ fn parse_choice<T: std::str::FromStr>(field: &str, text: &str, allowed: &str) ->
         .map_err(|_| format!("invalid {field} `{text}`; use one of: {allowed}"))
 }
 
-const KINDS: &str = "doc, task, mail_thread, mail, agent_chat, file, person";
+const KINDS: &str = "doc, task, file, person, issue, pull_request";
 const STATUSES: &str = "todo, in_progress, done, cancelled";
 const PRIORITIES: &str = "low, medium, high, urgent";
 
