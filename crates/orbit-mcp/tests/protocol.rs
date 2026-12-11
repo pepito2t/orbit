@@ -386,3 +386,47 @@ async fn docs_claude_creates_are_files_of_the_notes_folder() {
     );
     std::fs::remove_dir_all(folder).ok();
 }
+
+/// `crates/orbit-store/tests/fixtures/base.loro`: a Loro doc reading "Plan".
+const BASE_LORO: &str = "bG9ybwAAAAAAAAAAAAAAADjOUDgAA4QAAABMT1JPAAAEAAQBEAEBAAAAAAAAAAEBAAAAAAAFAQAAAQAGAQQBAgAABQR0ZXh0AA4BBAIBAAIBAAIBBQIBBAAFBFBsYW4AAgBmcgEBBgACAHZ2AQEIAABAAEgAAwCFobxCAQAAAAUAAAAMAAAAAAAAAAABAAAAAAACAHZ2lijVh2EAAABPAAAATE9STwACAQAEUGxhbgEBAAAAAAAAAAMEAgEAAgEAAgEAAgEIAAAAAAEAI49a6AEAAAAFAAAABgCCBHRleHQABgCCBHRleHRlND5vLgAAAAAAAAA=";
+
+#[tokio::test]
+async fn appending_waits_until_a_body_merged_from_another_device_is_rendered() {
+    use orbit_core::ports::{BlockRepository, DocRepository};
+    use orbit_core::{Block, BlockKind, OffsetDateTime};
+    use orbit_store::sync::{Fields, RemoteRecord};
+    let store = Store::in_memory().await.unwrap();
+    let task = Block::new(BlockKind::Task, "Plan", OffsetDateTime::now_utc());
+    store.blocks().insert(&task).await.unwrap();
+    let mut data = Fields::new();
+    data.insert("snapshot".into(), json!(BASE_LORO));
+    data.insert("markdown".into(), json!("Plan"));
+    let record = RemoteRecord {
+        entity: "doc".into(),
+        key: task.id.to_string(),
+        data: Some(data),
+        seq: 1,
+    };
+    store.sync().apply(&[record]).await.unwrap();
+    assert!(
+        store
+            .docs()
+            .render_state(task.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .stale
+    );
+
+    let mut client = connect_to(store.clone()).await;
+    let error = client
+        .call(
+            "append_to_doc",
+            json!({"id": task.id.to_string(), "markdown": "Mardi"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.contains("open it in Orbit"), "{error}");
+    let content = store.docs().get(task.id).await.unwrap().unwrap();
+    assert!(content.snapshot.is_some(), "the merged doc is untouched");
+}

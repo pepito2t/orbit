@@ -615,6 +615,21 @@ impl OrbitServer {
                 .map_err(fail)?;
             workspace::touch(&self.store, id).await.map_err(fail)?;
         } else {
+            // Merged from another device, not rendered yet: its Markdown predates the merge, and
+            // saving it plus the addition would make the app drop the other device's edits.
+            let stale = self
+                .store
+                .docs()
+                .render_state(id)
+                .await
+                .map_err(fail)?
+                .is_some_and(|state| state.stale);
+            if stale {
+                return Err(format!(
+                    "{id} changed on another device and is not up to date here yet; open it in \
+                     Orbit, then append again"
+                ));
+            }
             let current = self.markdown_of(id).await?;
             let updated = if current.trim().is_empty() {
                 addition.to_owned()
