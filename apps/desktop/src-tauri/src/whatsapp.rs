@@ -1,7 +1,8 @@
 //! WhatsApp for the user's own account, linked as a device of the phone: pairing from
 //! Settings, the chat list kept up to date by live messages, and a notification for each new
 //! one. The device's keys live in a store file in the app data folder (the keychain is too small
-//! for them); the chat list is saved beside it without any message; messages stay in memory.
+//! for them); the chat list and the messages are saved beside it. Once connected, older messages
+//! are asked from the phone for the most recent chats, and for any chat scrolled to its top.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -12,9 +13,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use orbit_store::Store;
-use orbit_whatsapp::inbox::{Inbox, Update};
+use orbit_whatsapp::history::{History, Older};
+use orbit_whatsapp::inbox::{Inbox, Update, MESSAGE_LIMIT};
 use orbit_whatsapp::link::{Link, Pairing};
 use orbit_whatsapp::live::LiveWhatsApp;
+use orbit_whatsapp::store::MessageStore;
 use orbit_whatsapp::{
     Attachment, Chat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent, FILE_LIMIT,
 };
@@ -33,6 +36,14 @@ pub const WHATSAPP_EVENT: &str = "orbit://whatsapp";
 pub const WHATSAPP_TYPING_EVENT: &str = "orbit://whatsapp/typing";
 const DEVICE_FILE: &str = "device.db";
 const CHATS_FILE: &str = "chats.json";
+const MESSAGES_FILE: &str = "messages.db";
+/// How long the phone has to send older messages before it counts as offline.
+const HISTORY_TIMEOUT: Duration = Duration::from_secs(30);
+/// At launch, older messages are asked for this many of the most recent chats…
+const BACKFILL_CHATS: usize = 30;
+/// …with at most this many requests, this far apart; scrolling up asks for more.
+const BACKFILL_REQUESTS: u32 = 60;
+const BACKFILL_PAUSE: Duration = Duration::from_secs(3);
 /// A profile photo is asked again after this long; each lookup is one more request WhatsApp sees.
 const PHOTO_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 const SIGN_OUT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -44,6 +55,10 @@ pub struct WhatsAppState {
     client: Mutex<Option<Arc<dyn WhatsAppApi>>>,
     link: Mutex<Link>,
     inbox: Mutex<Inbox>,
+    /// The messages on disk and the requests for older ones; `None` when the file can't open.
+    history: Mutex<Option<Arc<History>>>,
+    /// Older messages are still to be asked at the next connection: once per launch.
+    backfill_due: AtomicBool,
     /// Bumped at each sign-in and sign-out, so a listener of an older connection stops.
     generation: AtomicU64,
     /// A save of the chat list is already scheduled.
@@ -75,6 +90,8 @@ enum Outcome {
     },
     Typing(Typing),
     Notify(Message),
+    /// Connected for the first time this launch: time to ask for older messages.
+    Backfill,
     /// Only the saved list changed.
     Save,
     SignedOut,
@@ -93,18 +110,35 @@ impl WhatsAppState {
         }
     }
 
-    fn start(&self, client: Arc<dyn WhatsAppApi>, link: Link, inbox: Inbox) -> u64 {
+    fn start(
+        &self,
+        client: Arc<dyn WhatsAppApi>,
+        link: Link,
+        inbox: Inbox,
+        history: Option<Arc<History>>,
+    ) -> u64 {
+        // A resumed device asks for older messages once connected; a new pairing gets its
+        // history from the phone anyway.
+        let resumed = link.is_on();
         *lock(&self.client) = Some(client);
         *lock(&self.link) = link;
         *lock(&self.inbox) = inbox;
+        *lock(&self.history) = history;
+        self.backfill_due.store(resumed, Ordering::SeqCst);
         self.generation.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    fn clear(&self) -> Option<Arc<dyn WhatsAppApi>> {
+    /// Ends the session; the caller closes what it returns.
+    fn clear(&self) -> (Option<Arc<dyn WhatsAppApi>>, Option<Arc<History>>) {
         self.generation.fetch_add(1, Ordering::SeqCst);
         *lock(&self.link) = Link::Off;
         *lock(&self.inbox) = Inbox::default();
-        lock(&self.client).take()
+        let history = lock(&self.history).take();
+        (lock(&self.client).take(), history)
+    }
+
+    fn history(&self) -> Option<Arc<History>> {
+        lock(&self.history).clone()
     }
 
     fn status(&self) -> WhatsAppStatus {
@@ -136,6 +170,13 @@ impl WhatsAppState {
         {
             let who = sender.and_then(|sender| lock(&self.inbox).sender_name(&sender));
             return Outcome::Typing(Typing { chat, who, typing });
+        }
+        if event == WhatsAppEvent::Connected {
+            return if self.backfill_due.swap(false, Ordering::SeqCst) {
+                Outcome::Backfill
+            } else {
+                Outcome::Nothing
+            };
         }
         let linked = lock(&self.link).apply(&event);
         match event {
@@ -201,6 +242,80 @@ async fn forget(folder: &Path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => tracing::error!(%error, "cannot remove the WhatsApp device"),
     }
+}
+
+/// Opens the messages file; without it WhatsApp still works, with messages in memory only.
+async fn open_history(folder: &Path, client: &Arc<dyn WhatsAppApi>) -> Option<Arc<History>> {
+    match MessageStore::open(&folder.join(MESSAGES_FILE)).await {
+        Ok(store) => Some(Arc::new(History::new(
+            Arc::clone(client),
+            store,
+            HISTORY_TIMEOUT,
+        ))),
+        Err(error) => {
+            tracing::error!(%error, "cannot open the WhatsApp messages file");
+            None
+        }
+    }
+}
+
+/// Closes the session's connection and messages file.
+async fn close(client: Option<Arc<dyn WhatsAppApi>>, history: Option<Arc<History>>) {
+    if let Some(client) = client {
+        client.close().await;
+    }
+    if let Some(history) = history {
+        history.store().close().await;
+    }
+}
+
+/// Keeps the event's messages on disk; the phone's older ones also wake whoever asked for them.
+async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
+    let Some(history) = state.history() else {
+        return;
+    };
+    let kept = match event {
+        WhatsAppEvent::Message(message) => {
+            history.store().insert(std::slice::from_ref(message)).await
+        }
+        WhatsAppEvent::History { chats, .. } => {
+            let messages: Vec<Message> = chats
+                .iter()
+                .flat_map(|chat| chat.messages.iter().cloned())
+                .collect();
+            history.store().insert(&messages).await
+        }
+        WhatsAppEvent::Older { request, messages } => {
+            history.receive(request.as_deref(), messages).await
+        }
+        _ => Ok(0),
+    };
+    if let Err(error) = kept {
+        tracing::warn!(%error, "WhatsApp messages not kept on disk");
+    }
+}
+
+/// Asks the phone for older messages of the most recent chats, in the background.
+fn backfill(app: &AppHandle, generation: u64) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<WhatsAppState>();
+        let Some(history) = state.history() else {
+            return;
+        };
+        let chats: Vec<String> = lock(&state.inbox)
+            .chat_ids()
+            .into_iter()
+            .take(BACKFILL_CHATS)
+            .collect();
+        let current = || state.generation.load(Ordering::SeqCst) == generation;
+        // Lets the messages received while offline come first.
+        tokio::time::sleep(BACKFILL_PAUSE).await;
+        let made = history
+            .backfill(chats, BACKFILL_REQUESTS, BACKFILL_PAUSE, current)
+            .await;
+        tracing::info!(made, "older WhatsApp messages asked");
+    });
 }
 
 async fn save(state: &WhatsAppState, folder: &Path) {
@@ -293,9 +408,8 @@ fn save_soon(app: &AppHandle, folder: &Path) {
 /// Unlinked from the phone, or refused by WhatsApp: back to signed out, the device forgotten.
 async fn revoked(app: &AppHandle) {
     tracing::warn!("WhatsApp device unlinked");
-    if let Some(client) = app.state::<WhatsAppState>().clear() {
-        client.close().await;
-    }
+    let (client, history) = app.state::<WhatsAppState>().clear();
+    close(client, history).await;
     if let Ok(folder) = folder(app) {
         forget(&folder).await;
     }
@@ -318,8 +432,10 @@ fn listen(app: &AppHandle, generation: u64, client: Arc<dyn WhatsAppApi>, folder
                 tracing::info!("WhatsApp connection closed");
                 return;
             };
+            keep(&state, &event).await;
             match state.handle(event, now()) {
                 Outcome::Nothing => {}
+                Outcome::Backfill => backfill(&app, generation),
                 Outcome::Typing(typing) => {
                     if let Err(error) = app.emit(WHATSAPP_TYPING_EVENT, typing) {
                         tracing::warn!(%error, "cannot tell the window about WhatsApp");
@@ -360,7 +476,7 @@ pub fn start(app: &AppHandle) {
         if !tokio::fs::try_exists(&device).await.unwrap_or(false) {
             return;
         }
-        let inbox = match tokio::fs::read_to_string(folder.join(CHATS_FILE)).await {
+        let mut inbox = match tokio::fs::read_to_string(folder.join(CHATS_FILE)).await {
             Ok(saved) => Inbox::restore(&saved).unwrap_or_else(|error| {
                 tracing::warn!(%error, "WhatsApp chat list unreadable");
                 Inbox::default()
@@ -380,9 +496,19 @@ pub fn start(app: &AppHandle) {
             return;
         }
         let client: Arc<dyn WhatsAppApi> = Arc::new(client);
-        let generation = app
-            .state::<WhatsAppState>()
-            .start(Arc::clone(&client), Link::On, inbox);
+        let history = open_history(&folder, &client).await;
+        if let Some(history) = &history {
+            for chat in inbox.chat_ids() {
+                let limit = u32::try_from(MESSAGE_LIMIT).unwrap_or(u32::MAX);
+                match history.store().latest(&chat, limit).await {
+                    Ok(messages) => inbox.restore_messages(&chat, messages),
+                    Err(error) => tracing::warn!(%error, "WhatsApp messages not read"),
+                }
+            }
+        }
+        let generation =
+            app.state::<WhatsAppState>()
+                .start(Arc::clone(&client), Link::On, inbox, history);
         changed(&app, None);
         listen(&app, generation, client, folder);
     });
@@ -415,9 +541,8 @@ pub async fn whatsapp_sign_in(
     app: AppHandle,
     state: State<'_, WhatsAppState>,
 ) -> Result<(), CommandError> {
-    if let Some(previous) = state.clear() {
-        previous.close().await;
-    }
+    let (previous, history) = state.clear();
+    close(previous, history).await;
     let folder = folder(&app).map_err(failed)?;
     forget(&folder).await;
     private_folder(&folder).await.map_err(|error| {
@@ -429,7 +554,13 @@ pub async fn whatsapp_sign_in(
             .await
             .map_err(failed)?,
     );
-    let generation = state.start(Arc::clone(&client), Link::pairing(), Inbox::default());
+    let history = open_history(&folder, &client).await;
+    let generation = state.start(
+        Arc::clone(&client),
+        Link::pairing(),
+        Inbox::default(),
+        history,
+    );
     changed(&app, None);
     listen(&app, generation, client, folder);
     Ok(())
@@ -459,7 +590,8 @@ pub async fn whatsapp_sign_out(
     state: State<'_, WhatsAppState>,
 ) -> Result<(), CommandError> {
     let linked = lock(&state.link).is_on();
-    if let Some(client) = state.clear() {
+    let (client, history) = state.clear();
+    if let Some(client) = &client {
         if linked {
             match tokio::time::timeout(SIGN_OUT_TIMEOUT, client.sign_out()).await {
                 Ok(Ok(())) => {}
@@ -467,8 +599,8 @@ pub async fn whatsapp_sign_out(
                 Err(_) => tracing::warn!("WhatsApp did not answer the sign-out"),
             }
         }
-        client.close().await;
     }
+    close(client, history).await;
     forget(&folder(&app).map_err(failed)?).await;
     changed(&app, None);
     Ok(())
@@ -490,6 +622,30 @@ pub fn whatsapp_messages(
     Ok(lock(&state.inbox).messages(&chat))
 }
 
+/// Messages before `before` (the oldest one shown): from the disk, else asked from the phone,
+/// which can take up to half a minute.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_older(
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    before: Option<String>,
+) -> Result<Older, CommandError> {
+    state.signed_in_client().map_err(failed)?;
+    let Some(history) = state.history() else {
+        return Err(CommandError::invalid(
+            "Older messages can't be kept on this computer.",
+        ));
+    };
+    history
+        .older(&chat, before.as_deref())
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "older WhatsApp messages not read");
+            CommandError::invalid("Couldn't load older messages.")
+        })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn whatsapp_send(
@@ -504,7 +660,9 @@ pub async fn whatsapp_send(
     }
     let client = state.signed_in_client().map_err(failed)?;
     let sent = client.send(&chat, text).await.map_err(failed)?;
-    lock(&state.inbox).apply(WhatsAppEvent::Message(sent.clone()), now());
+    let event = WhatsAppEvent::Message(sent.clone());
+    keep(&state, &event).await;
+    lock(&state.inbox).apply(event, now());
     changed(&app, Some(&chat));
     Ok(sent)
 }
@@ -555,7 +713,9 @@ pub async fn whatsapp_send_file(
         .send_file(&chat, file, caption.trim())
         .await
         .map_err(failed)?;
-    lock(&state.inbox).apply(WhatsAppEvent::Message(sent.clone()), now());
+    let event = WhatsAppEvent::Message(sent.clone());
+    keep(&state, &event).await;
+    lock(&state.inbox).apply(event, now());
     changed(&app, Some(&chat));
     Ok(sent)
 }
@@ -730,6 +890,14 @@ mod tests {
         fn watch<'a>(&'a self, _: Option<&'a str>) -> BoxFuture<'a, Result<(), WhatsAppError>> {
             Box::pin(async { Ok(()) })
         }
+        fn fetch_older<'a>(
+            &'a self,
+            _: &'a str,
+            _: Option<&'a Message>,
+            _: u32,
+        ) -> BoxFuture<'a, Result<String, WhatsAppError>> {
+            Box::pin(async { Err(WhatsAppError::Unreachable) })
+        }
         fn next_event(&self) -> BoxFuture<'_, Result<WhatsAppEvent, WhatsAppError>> {
             Box::pin(std::future::pending())
         }
@@ -757,7 +925,7 @@ mod tests {
     fn pairing() -> (WhatsAppState, Arc<Fake>) {
         let state = WhatsAppState::default();
         let fake = Arc::new(Fake::default());
-        state.start(fake.clone(), Link::pairing(), Inbox::default());
+        state.start(fake.clone(), Link::pairing(), Inbox::default(), None);
         (state, fake)
     }
 
@@ -882,6 +1050,74 @@ mod tests {
                 typing: true
             })
         );
+    }
+
+    #[test]
+    fn older_messages_from_the_phone_neither_count_nor_notify() {
+        let (state, _) = signed_in();
+        state.handle(WhatsAppEvent::Message(message(ANA, "m2", "Hi", false)), NOW);
+        let chats = state.chats().unwrap();
+        let mut old = message(ANA, "m1", "Last year", false);
+        old.at = NOW - 365 * 24 * 3600;
+        let older = state.handle(
+            WhatsAppEvent::Older {
+                request: Some("r1".into()),
+                messages: vec![old],
+            },
+            NOW,
+        );
+        assert_eq!(
+            older,
+            Outcome::Changed {
+                chat: Some(ANA.into()),
+                save: true
+            }
+        );
+        assert_eq!(state.chats().unwrap(), chats);
+        assert_eq!(state.unread(), 1);
+    }
+
+    #[test]
+    fn a_resumed_device_asks_for_older_messages_at_its_first_connection_only() {
+        let (state, _) = signed_in();
+        assert_eq!(
+            state.handle(WhatsAppEvent::Connected, NOW),
+            Outcome::Nothing
+        );
+
+        let resumed = WhatsAppState::default();
+        resumed.start(Arc::new(Fake::default()), Link::On, Inbox::default(), None);
+        assert_eq!(
+            resumed.handle(WhatsAppEvent::Connected, NOW),
+            Outcome::Backfill
+        );
+        assert_eq!(
+            resumed.handle(WhatsAppEvent::Connected, NOW),
+            Outcome::Nothing
+        );
+    }
+
+    #[tokio::test]
+    async fn signing_out_deletes_the_stored_messages() {
+        let dir = std::env::temp_dir().join(format!("orbit-whatsapp-out-{}", uuid::Uuid::now_v7()));
+        private_folder(&dir).await.unwrap();
+        let client: Arc<dyn WhatsAppApi> = Arc::new(Fake::default());
+        let history = open_history(&dir, &client).await.unwrap();
+        history
+            .store()
+            .insert(&[message(ANA, "m1", "Secret", false)])
+            .await
+            .unwrap();
+        let state = WhatsAppState::default();
+        state.start(client, Link::On, Inbox::default(), Some(history));
+
+        let (client, history) = state.clear();
+        assert!(state.history().is_none());
+        close(client, history).await;
+        forget(&dir).await;
+
+        assert!(!dir.join(MESSAGES_FILE).exists());
+        assert!(!dir.exists());
     }
 
     #[test]

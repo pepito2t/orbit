@@ -1,6 +1,7 @@
-//! The chat list. WhatsApp keeps none on its servers: the phone sends its recent history once,
-//! at pairing, and live messages move it along. Only the list itself (names, unread counts,
-//! mute, last activity) is saved, so it survives a restart; message text stays in memory.
+//! The chat list. WhatsApp keeps none on its servers: the phone sends its recent history at
+//! pairing, and live messages move it along. The list itself (names, unread counts, mute, last
+//! activity) is saved as JSON; messages go to [`crate::store`], and each chat keeps its latest
+//! ones in memory, for the list's preview and the open chat.
 //!
 //! A chat is named, in order, by the phone's address book, its group subject (or the name the
 //! phone's history gave it), the person's push name (what they call themselves on WhatsApp),
@@ -13,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::{fallback_name, is_group, Chat, HistoryChat, Message, WhatsAppEvent};
 
 const CHAT_LIMIT: usize = 200;
-const MESSAGE_LIMIT: usize = 50;
+/// A chat's latest messages kept in memory; older ones are read from the disk on demand.
+pub const MESSAGE_LIMIT: usize = 200;
 
 /// What the chat list file keeps of a chat: no message.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +72,18 @@ impl Entry {
             self.messages.pop_front();
         }
         true
+    }
+
+    /// Adds known older messages: neither the chat's place in the list nor its unread count
+    /// moves.
+    fn add_older(&mut self, messages: impl IntoIterator<Item = Message>) -> bool {
+        let at = self.saved.at;
+        let mut added = false;
+        for message in messages {
+            added |= self.add(message);
+        }
+        self.saved.at = at;
+        added
     }
 }
 
@@ -181,6 +195,19 @@ impl Inbox {
                 Update::Changed(None)
             }
             WhatsAppEvent::Message(message) => self.record(message, now),
+            WhatsAppEvent::Older { messages, .. } => {
+                let mut changed = None;
+                for message in messages {
+                    let Some(entry) = self.chats.get_mut(&message.chat) else {
+                        continue;
+                    };
+                    let chat = message.chat.clone();
+                    if entry.add_older([message]) {
+                        changed = Some(chat);
+                    }
+                }
+                changed.map_or(Update::Nothing, |chat| Update::Changed(Some(chat)))
+            }
             WhatsAppEvent::Name { id, name } => {
                 if self.contacts.get(&id) == Some(&name) {
                     return Update::Nothing;
@@ -300,7 +327,19 @@ impl Inbox {
             .collect()
     }
 
-    /// The chat's messages seen since Orbit started (or sent at pairing), oldest first.
+    /// The listed chats, most recently active first.
+    pub fn chat_ids(&self) -> Vec<String> {
+        self.chats(0).into_iter().map(|chat| chat.id).collect()
+    }
+
+    /// Fills a listed chat with its messages read from the disk at launch.
+    pub fn restore_messages(&mut self, chat: &str, messages: Vec<Message>) {
+        if let Some(entry) = self.chats.get_mut(chat) {
+            entry.add_older(messages);
+        }
+    }
+
+    /// The chat's latest messages, oldest first.
     pub fn messages(&self, chat: &str) -> Vec<Message> {
         self.chats
             .get(chat)
@@ -627,9 +666,10 @@ mod tests {
     }
 
     #[test]
-    fn a_chat_keeps_its_last_fifty_messages_in_order() {
+    fn a_chat_keeps_its_latest_messages_in_order() {
         let mut inbox = Inbox::default();
-        for index in (0..60).rev() {
+        let sent = i64::try_from(MESSAGE_LIMIT).unwrap() + 10;
+        for index in (0..sent).rev() {
             let id = format!("m{index}");
             inbox.apply(
                 WhatsAppEvent::Message(message(ANA, &id, NOW + index, true)),
@@ -638,7 +678,56 @@ mod tests {
         }
         let messages = inbox.messages(ANA);
         assert_eq!(messages.len(), MESSAGE_LIMIT);
-        assert_eq!(messages.last().map(|m| m.id.as_str()), Some("m59"));
+        let last = format!("m{}", sent - 1);
+        assert_eq!(messages.last().map(|m| m.id.as_str()), Some(last.as_str()));
         assert!(messages.windows(2).all(|pair| pair[0].at <= pair[1].at));
+    }
+
+    #[test]
+    fn older_messages_slot_in_without_moving_the_list_counting_or_notifying() {
+        let mut inbox = inbox();
+        let before = inbox.chats(NOW);
+        let older = WhatsAppEvent::Older {
+            request: Some("r1".into()),
+            messages: vec![
+                message(ANA, "a0", NOW - 300, false),
+                message(ANA, "a2", NOW - 100, false),
+                message(ANA, "a-1", NOW - 400, false),
+                message("33600000099@s.whatsapp.net", "x1", NOW, false),
+            ],
+        };
+        assert_eq!(inbox.apply(older, NOW), Update::Changed(Some(ANA.into())));
+        let ids: Vec<String> = inbox.messages(ANA).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["a-1", "a0", "a1", "a2"]);
+        assert_eq!(inbox.chats(NOW), before);
+        assert_eq!(inbox.unread(NOW), 2);
+
+        let again = WhatsAppEvent::Older {
+            request: None,
+            messages: vec![message(ANA, "a0", NOW - 300, false)],
+        };
+        assert_eq!(inbox.apply(again, NOW), Update::Nothing);
+    }
+
+    #[test]
+    fn a_restored_list_gets_its_messages_back_from_the_disk() {
+        let saved = inbox().save().unwrap();
+        let mut restored = Inbox::restore(&saved).unwrap();
+        assert_eq!(restored.chat_ids(), [CLUB, ANA]);
+        restored.restore_messages(
+            ANA,
+            vec![
+                message(ANA, "a1", NOW - 200, true),
+                message(ANA, "a2", NOW - 100, false),
+            ],
+        );
+        restored.restore_messages(
+            "unknown@s.whatsapp.net",
+            vec![message(ANA, "z", NOW, false)],
+        );
+        let chats = restored.chats(NOW);
+        assert_eq!(chats[1].last.as_ref().map(|m| m.id.as_str()), Some("a2"));
+        assert_eq!(chats[1].unread, 2);
+        assert_eq!(chats.len(), 2);
     }
 }

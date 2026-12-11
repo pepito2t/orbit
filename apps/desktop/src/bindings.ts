@@ -403,6 +403,11 @@ export const commands = {
 	whatsappSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_sign_out", undefined, options),
 	whatsappChats: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppChat_Serialize[]>("whatsapp_chats", undefined, options),
 	whatsappMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize[]>("whatsapp_messages", { chat }, options),
+	/**
+	 *  Messages before `before` (the oldest one shown): from the disk, else asked from the phone,
+	 *  which can take up to half a minute.
+	 */
+	whatsappOlder: (chat: string, before: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppOlder_Serialize>("whatsapp_older", { chat, before }, options),
 	whatsappSend: (chat: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text }, options),
 	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
 	whatsappSendFile: (chat: string, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_file", { chat, path, caption }, options),
@@ -2613,6 +2618,13 @@ export type WhatsAppChat_Serialize = {
 	muted: boolean,
 };
 
+/**  Why a page of older messages came back empty. */
+export type WhatsAppHistoryEnd = 
+/**  The phone has nothing older: this is the start of the conversation. */
+"start" | 
+/**  The phone didn't answer in time. */
+"offline";
+
 /**  What a message holds besides its text. The media itself is never downloaded. */
 export type WhatsAppMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll";
 
@@ -2644,6 +2656,22 @@ export type WhatsAppMessage_Serialize = {
 	media: WhatsAppMedia | null,
 	/**  Unix seconds. */
 	at: number | null,
+};
+
+export type WhatsAppOlder = WhatsAppOlder_Serialize | WhatsAppOlder_Deserialize;
+
+export type WhatsAppOlder_Deserialize = {
+	/**  Oldest first, all before the message asked about. */
+	messages: WhatsAppMessage_Deserialize[],
+	/**  Set when there is nothing more to show for now. */
+	end?: WhatsAppHistoryEnd | null,
+};
+
+export type WhatsAppOlder_Serialize = {
+	/**  Oldest first, all before the message asked about. */
+	messages: WhatsAppMessage_Serialize[],
+	/**  Set when there is nothing more to show for now. */
+	end: WhatsAppHistoryEnd | null,
 };
 
 export type WhatsAppPairing = WhatsAppPairing_Serialize | WhatsAppPairing_Deserialize;

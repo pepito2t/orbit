@@ -3,23 +3,26 @@
 //!
 //! [`WhatsAppApi`] is the port the app talks to; [`live::LiveWhatsApp`] implements it with the
 //! unofficial whatsapp-rust client, and tests use a fake. WhatsApp has no chat list on its
-//! servers: [`inbox::Inbox`] builds one from the history the phone sends once at pairing and from
-//! live messages. Message text stays in memory.
+//! servers: [`inbox::Inbox`] builds one from the history the phone sends at pairing and from
+//! live messages. [`store::MessageStore`] keeps the messages on disk, and [`history::History`]
+//! asks the phone for older ones.
 
+pub mod history;
 pub mod inbox;
 pub mod link;
 pub mod live;
+pub mod store;
 
 use std::future::Future;
 use std::pin::Pin;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// A boxed future, so the port can be used as `dyn WhatsAppApi`.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// What a message holds besides its text. The media itself is never downloaded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppMedia")]
 #[serde(rename_all = "snake_case")]
@@ -99,6 +102,15 @@ pub enum WhatsAppEvent {
         /// Push names (what people call themselves on WhatsApp) by JID.
         names: Vec<(String, String)>,
     },
+    /// The phone's answer to [`WhatsAppApi::fetch_older`]: older messages, which change neither
+    /// the chat list's order nor its unread counts.
+    Older {
+        /// The request it answers, when WhatsApp says.
+        request: Option<String>,
+        messages: Vec<Message>,
+    },
+    /// Connected to WhatsApp (again).
+    Connected,
     Message(Message),
     /// A contact's name, from the phone's address book.
     Name {
@@ -204,6 +216,14 @@ pub trait WhatsAppApi: Send + Sync {
     /// Online in this chat, to be told when someone types in it; `None` goes offline again so
     /// the phone keeps its notifications.
     fn watch<'a>(&'a self, chat: Option<&'a str>) -> BoxFuture<'a, Result<(), WhatsAppError>>;
+    /// Asks the phone for up to `count` messages of the chat older than `oldest` (or its latest,
+    /// without one). The answer comes later as [`WhatsAppEvent::Older`]; returns the request's id.
+    fn fetch_older<'a>(
+        &'a self,
+        chat: &'a str,
+        oldest: Option<&'a Message>,
+        count: u32,
+    ) -> BoxFuture<'a, Result<String, WhatsAppError>>;
     /// Waits for the next event; `SignedOut` once the connection is closed.
     fn next_event(&self) -> BoxFuture<'_, Result<WhatsAppEvent, WhatsAppError>>;
     /// Unlinks this device from the account.
