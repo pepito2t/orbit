@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TelegramChat, TelegramMessage } from "../bindings";
+import { handleDrop } from "./drop";
 import { setSidebarOpen, sidebarOpen } from "./state";
 import { TelegramSidebar } from "./TelegramSidebar";
 import { TelegramView } from "./TelegramView";
@@ -75,7 +76,14 @@ function mockTelegram(signedIn = true) {
       case "telegram_photo":
         return "data:image/jpeg;base64,AAAA";
       case "pick_files":
-        return [{ path: "/home/me/cat.png", name: "cat.png", size: 3 }];
+        return [{ path: "/home/me/cat.png", name: "cat.png", size: 3, keeps_metadata: false }];
+      case "dropped_files":
+        return (args as { paths: string[] }).paths.map((path) => ({
+          path,
+          name: path.split("/").pop(),
+          size: 2048,
+          keeps_metadata: path.endsWith(".mov"),
+        }));
       case "telegram_send_file":
         return message(7, 5, { media: "photo", outgoing: true });
       case "telegram_send":
@@ -123,13 +131,23 @@ describe("TelegramView", () => {
     await waitFor(() => expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes" }]));
   });
 
-  it("sends a picked file with the composer text as its caption", async () => {
+  it("sends a picked file with the composer text as its caption once the preview is confirmed", async () => {
     const calls = mockTelegram();
     renderModule();
     fireEvent.click(await screen.findByText("Ana Lima"));
     const chat = await screen.findByRole("region", { name: "Ana Lima" });
     fireEvent.input(within(chat).getByLabelText("Message"), { target: { value: "Look" } });
     fireEvent.click(within(chat).getByRole("button", { name: "Attach a file" }));
+    const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
+    within(preview).getByText("cat.png");
+    within(preview).getByText("Look");
+    within(preview).getByText(
+      "Location and camera details are removed from JPEG, PNG, HEIC and WebP pictures. Videos, TIFF pictures and other files are sent as they are.",
+    );
+    expect(within(preview).queryByText("Keeps its location and camera details")).toBeNull();
+    expect(calls.map(([command]) => command)).not.toContain("telegram_send_file");
+
+    fireEvent.click(within(preview).getByRole("button", { name: "Send" }));
     await waitFor(() =>
       expect(calls).toContainEqual([
         "telegram_send_file",
@@ -139,6 +157,27 @@ describe("TelegramView", () => {
     await waitFor(() =>
       expect((within(chat).getByLabelText("Message") as HTMLTextAreaElement).value).toBe(""),
     );
+  });
+
+  it("previews dropped files and sends nothing until Send, nor after Cancel", async () => {
+    const calls = mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    const field = within(chat).getByLabelText("Message");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => field });
+    handleDrop(["/home/me/trip.jpg", "/home/me/clip.mov"], 10, 10);
+    Reflect.deleteProperty(document, "elementFromPoint");
+
+    const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
+    within(preview).getByText("trip.jpg");
+    const warning = within(preview).getByText("Keeps its location and camera details");
+    expect(warning.closest("li")?.textContent).toContain("clip.mov");
+    expect(within(preview).getAllByText("Keeps its location and camera details")).toHaveLength(1);
+    expect(within(preview).getByRole("button", { name: "Send" })).toBe(document.activeElement);
+    fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.map(([command]) => command)).not.toContain("telegram_send_file");
   });
 
   it("loads a chat once and marks it read once, however often the list reloads", async () => {

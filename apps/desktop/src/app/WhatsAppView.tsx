@@ -17,6 +17,7 @@ import { commands, type HandedFile, type WhatsAppChat, type WhatsAppMessage } fr
 import { intlLocale, t } from "../i18n";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
+import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -74,16 +75,22 @@ function Bubble(props: { message: WhatsAppMessage; group: boolean }): JSX.Elemen
   );
 }
 
-function Composer(props: { chat: string; dropTarget: () => HTMLElement | undefined }): JSX.Element {
+function Composer(props: {
+  chat: string;
+  name: string;
+  dropTarget: () => HTMLElement | undefined;
+}): JSX.Element {
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  const files = createPendingFiles();
   /** Each file goes in turn; the composer's text is the first one's caption. */
-  const sendFiles = async (handed: Promise<HandedFile[]>) => {
+  const sendFiles = async (handed: HandedFile[]) => {
+    files.close();
     if (sending()) return;
     setSending(true);
     try {
       let caption = text().trim();
-      for (const file of await handed) {
+      for (const file of handed) {
         await commands.whatsappSendFile(props.chat, file.path, caption);
         if (caption) {
           caption = "";
@@ -98,7 +105,7 @@ function Composer(props: { chat: string; dropTarget: () => HTMLElement | undefin
   };
   onMount(() => {
     const target = props.dropTarget();
-    if (target) dropZone(target, (paths) => void sendFiles(commands.droppedFiles(paths)));
+    if (target) dropZone(target, (paths) => void files.review(commands.droppedFiles(paths)));
   });
   const send = async () => {
     const message = text().trim();
@@ -120,7 +127,7 @@ function Composer(props: { chat: string; dropTarget: () => HTMLElement | undefin
         aria-label={t("Send a photo or file")}
         title={t("Send a photo or file")}
         disabled={sending()}
-        onClick={() => void sendFiles(commands.pickFiles())}
+        onClick={() => void files.review(commands.pickFiles())}
         class={`${iconButton} size-8 shrink-0`}
       >
         <Paperclip size={15} />
@@ -150,6 +157,13 @@ function Composer(props: { chat: string; dropTarget: () => HTMLElement | undefin
       >
         <SendHorizontal size={15} />
       </button>
+      <AttachmentPreview
+        files={files.pending()}
+        chatName={props.name}
+        caption={text().trim()}
+        onSend={(handed) => void sendFiles(handed)}
+        onCancel={files.close}
+      />
     </div>
   );
 }
@@ -237,7 +251,7 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       <p aria-live="polite" class="h-5 shrink-0 truncate px-4 text-xs text-muted italic">
         {whatsappTypingLabel(props.chat) ?? ""}
       </p>
-      <Composer chat={id()} dropTarget={() => pane} />
+      <Composer chat={id()} name={props.chat.name} dropTarget={() => pane} />
     </section>
   );
 }

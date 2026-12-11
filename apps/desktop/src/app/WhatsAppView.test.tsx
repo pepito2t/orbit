@@ -75,8 +75,8 @@ function mockWhatsApp({ signedIn = true, messages = true } = {}) {
         return message(ANA, "a4", { text: "Yes", outgoing: true });
       case "pick_files":
         return [
-          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3 },
-          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5 },
+          { path: "/tmp/summit.jpg", name: "summit.jpg", size: 3, keeps_metadata: false },
+          { path: "/tmp/plan.pdf", name: "plan.pdf", size: 5, keeps_metadata: false },
         ];
       case "whatsapp_send_file":
         return message(ANA, "a5", { media: "photo", outgoing: true });
@@ -138,6 +138,10 @@ describe("WhatsAppView", () => {
     fireEvent.input(field, { target: { value: "Summit!" } });
 
     fireEvent.click(within(chat).getByRole("button", { name: "Send a photo or file" }));
+    const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
+    within(preview).getByText("summit.jpg");
+    within(preview).getByText("plan.pdf");
+    fireEvent.click(within(preview).getByRole("button", { name: "Send" }));
 
     await waitFor(() =>
       expect(calls.filter(([command]) => command === "whatsapp_send_file")).toEqual([
@@ -146,6 +150,18 @@ describe("WhatsAppView", () => {
       ]),
     );
     expect(field.value).toBe("");
+  });
+
+  it("sends nothing when the file preview is cancelled", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(within(chat).getByRole("button", { name: "Send a photo or file" }));
+    const preview = await screen.findByRole("dialog", { name: "Send to Ana Lima" });
+    fireEvent.keyDown(preview, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(calls.map(([command]) => command)).not.toContain("whatsapp_send_file");
   });
 
   it("loads a chat once however often the list reloads", async () => {

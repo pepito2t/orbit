@@ -171,6 +171,13 @@ impl Attachment {
     }
 }
 
+/// What to upload: a file read from disk as is, or bytes the app prepared (a cleaned picture).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Upload<'a> {
+    File(&'a std::path::Path),
+    Bytes { name: &'a str, bytes: Vec<u8> },
+}
+
 /// Telegram as Orbit uses it. One instance is one connection with one session.
 pub trait TelegramApi: Send + Sync {
     /// Sends a login code to the account's Telegram apps (or by SMS).
@@ -188,11 +195,11 @@ pub trait TelegramApi: Send + Sync {
         chat: i64,
         text: &'a str,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
-    /// Uploads the file at `path` and sends it to the chat, `caption` being the message text.
+    /// Uploads the file and sends it to the chat, `caption` being the message text.
     fn send_file<'a>(
         &'a self,
         chat: i64,
-        path: &'a std::path::Path,
+        file: Upload<'a>,
         caption: &'a str,
         attachment: Attachment,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;

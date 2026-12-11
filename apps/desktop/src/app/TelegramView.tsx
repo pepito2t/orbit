@@ -13,10 +13,11 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { commands, type TelegramChat, type TelegramMessage } from "../bindings";
+import { commands, type HandedFile, type TelegramChat, type TelegramMessage } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
+import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { ready } from "./blocks";
 import { dropZone } from "./drop";
 import { errorMessage } from "./errors";
@@ -74,17 +75,18 @@ function Bubble(props: { message: TelegramMessage; group: boolean }): JSX.Elemen
   );
 }
 
-function Composer(props: { chat: number }): JSX.Element {
+function Composer(props: { chat: number; name: string }): JSX.Element {
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  const files = createPendingFiles();
   // The composer's text goes as the caption of the first file only.
-  const sendFiles = async (handed: Promise<{ path: string }[]>) => {
+  const sendFiles = async (handed: HandedFile[]) => {
+    files.close();
     if (sending()) return;
     setSending(true);
     try {
-      const files = await handed;
       const caption = text().trim();
-      for (const [index, file] of files.entries()) {
+      for (const [index, file] of handed.entries()) {
         await commands.telegramSendFile(props.chat, file.path, index === 0 ? caption : "");
         if (index === 0) setText("");
       }
@@ -94,7 +96,7 @@ function Composer(props: { chat: number }): JSX.Element {
       setSending(false);
     }
   };
-  const attachDropped = (paths: string[]) => void sendFiles(commands.droppedFiles(paths));
+  const attachDropped = (paths: string[]) => void files.review(commands.droppedFiles(paths));
   const send = async () => {
     const message = text().trim();
     if (!message || sending()) return;
@@ -118,7 +120,7 @@ function Composer(props: { chat: number }): JSX.Element {
         aria-label={t("Attach a file")}
         title={t("Attach a file")}
         disabled={sending()}
-        onClick={() => void sendFiles(commands.pickFiles())}
+        onClick={() => void files.review(commands.pickFiles())}
         class={`${iconButton} size-8 shrink-0`}
       >
         <Paperclip size={15} />
@@ -148,6 +150,13 @@ function Composer(props: { chat: number }): JSX.Element {
       >
         <SendHorizontal size={15} />
       </button>
+      <AttachmentPreview
+        files={files.pending()}
+        chatName={props.name}
+        caption={text().trim()}
+        onSend={(handed) => void sendFiles(handed)}
+        onCancel={files.close}
+      />
     </div>
   );
 }
@@ -215,7 +224,7 @@ function ChatPane(props: { chat: TelegramChat }): JSX.Element {
       <p aria-live="polite" class="h-5 shrink-0 truncate px-4 text-xs text-muted italic">
         {typingLabel(props.chat) ?? ""}
       </p>
-      <Composer chat={id()} />
+      <Composer chat={id()} name={props.chat.name} />
     </section>
   );
 }

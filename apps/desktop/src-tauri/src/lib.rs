@@ -3,6 +3,7 @@ mod account;
 mod agent;
 mod agent_files;
 mod app_icon;
+mod attachments;
 mod calendar;
 mod changes;
 mod code;

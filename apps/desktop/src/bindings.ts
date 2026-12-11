@@ -373,7 +373,8 @@ export const commands = {
 	telegramSend: (chat: number | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text }, options),
 	/**
 	 *  Sends a file the user picked or dropped: a small image as a photo, anything else as a
-	 *  document; `caption` is the composer's text.
+	 *  document; `caption` is the composer's text. A JPEG, PNG, HEIC or WebP goes without its
+	 *  metadata.
 	 */
 	telegramSendFile: (chat: number | null, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send_file", { chat, path, caption }, options),
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
@@ -1380,6 +1381,8 @@ export type HandedFile = {
 	path: string,
 	name: string,
 	size: number | null,
+	/**  A TIFF picture or a video, sent to chats with its location and camera details. */
+	keeps_metadata: boolean,
 };
 
 /**  Text ranges are in UTF-16 code units, the unit JavaScript strings use. */
