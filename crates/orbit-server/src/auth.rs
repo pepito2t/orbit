@@ -230,8 +230,27 @@ struct StoredRefresh {
     revoked_at: Option<OffsetDateTime>,
 }
 
+/// A used token presented again within 30 s, before any newer token of its sign-in was used:
+/// the answer to its first use was lost on the way (network drop), so it is not theft.
+async fn lost_answer(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    id: Uuid,
+) -> Result<bool, ApiError> {
+    let (lost,): (bool,) = sqlx::query_as(
+        "SELECT t.used_at > now() - interval '30 seconds'
+                AND NOT EXISTS (SELECT 1 FROM refresh_tokens n
+                                WHERE n.family = t.family AND n.used_at > t.used_at)
+         FROM refresh_tokens t WHERE t.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&mut **transaction)
+    .await?;
+    Ok(lost)
+}
+
 /// Trades a refresh token for a new session. Each token works once: a second use means it
-/// was stolen, and every token of that sign-in is revoked.
+/// was stolen, and every token of that sign-in is revoked, unless it is a retry right after
+/// a lost answer (`lost_answer`).
 pub async fn refresh(
     State(state): State<AppState>,
     Json(request): Json<RefreshRequest>,
@@ -255,7 +274,19 @@ pub async fn refresh(
     else {
         return Err(ApiError::Unauthorized);
     };
-    if used_at.is_some() || revoked_at.is_some() {
+    let retry =
+        used_at.is_some() && revoked_at.is_none() && lost_answer(&mut transaction, id).await?;
+    if retry {
+        // The token the first use issued never reached the client: it stops working, so the
+        // sign-in keeps one live token.
+        sqlx::query(
+            "UPDATE refresh_tokens SET revoked_at = now()
+             WHERE family = $1 AND used_at IS NULL AND revoked_at IS NULL",
+        )
+        .bind(family)
+        .execute(&mut *transaction)
+        .await?;
+    } else if used_at.is_some() || revoked_at.is_some() {
         sqlx::query(
             "UPDATE refresh_tokens SET revoked_at = now() WHERE family = $1 AND revoked_at IS NULL",
         )
@@ -279,7 +310,8 @@ pub async fn refresh(
     if started.is_none_or(|started| started + state.config.refresh_ttl <= now) {
         return Err(ApiError::Unauthorized);
     }
-    sqlx::query("UPDATE refresh_tokens SET used_at = now() WHERE id = $1")
+    // A retry keeps the first use's time: retrying again cannot stretch the grace window.
+    sqlx::query("UPDATE refresh_tokens SET used_at = coalesce(used_at, now()) WHERE id = $1")
         .bind(id)
         .execute(&mut *transaction)
         .await?;

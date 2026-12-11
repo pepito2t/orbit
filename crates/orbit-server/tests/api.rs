@@ -209,8 +209,16 @@ async fn refresh_tokens_rotate_and_a_reused_one_ends_the_session() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_ne!(second["refresh_token"], first["refresh_token"]);
+    let (status, third) = server
+        .post(
+            "/auth/refresh",
+            None,
+            json!({ "refresh_token": second["refresh_token"] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
 
-    // The old token again: stolen. Both it and the new one stop working.
+    // The old token again once a newer one was used: stolen. The live one stops working too.
     let (status, _) = server
         .post(
             "/auth/refresh",
@@ -223,7 +231,7 @@ async fn refresh_tokens_rotate_and_a_reused_one_ends_the_session() {
         .post(
             "/auth/refresh",
             None,
-            json!({ "refresh_token": second["refresh_token"] }),
+            json!({ "refresh_token": third["refresh_token"] }),
         )
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
@@ -245,6 +253,59 @@ async fn refresh_tokens_rotate_and_a_reused_one_ends_the_session() {
             json!({ "refresh_token": fresh["refresh_token"] }),
         )
         .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+async fn refresh(server: &TestServer, token: &Value) -> (StatusCode, Value) {
+    server
+        .post("/auth/refresh", None, json!({ "refresh_token": token }))
+        .await
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_refresh_retried_after_its_answer_was_lost_keeps_the_sign_in() {
+    let (server, alice, _) = start().await;
+    let first = server.sign_in(&alice).await;
+    let (status, lost) = refresh(&server, &first["refresh_token"]).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, retried) = refresh(&server, &first["refresh_token"]).await;
+    assert_eq!(status, StatusCode::OK, "a retry right after is not theft");
+    let (status, next) = refresh(&server, &retried["refresh_token"]).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The token that never arrived must not open a second way in.
+    let (status, _) = refresh(&server, &lost["refresh_token"]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = refresh(&server, &next["refresh_token"]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn a_refresh_token_reused_after_the_grace_window_ends_the_sign_in() {
+    let (server, alice, _) = start().await;
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect(&database_url())
+        .await
+        .unwrap();
+    let first = server.sign_in(&alice).await;
+    let (status, second) = refresh(&server, &first["refresh_token"]).await;
+    assert_eq!(status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE refresh_tokens SET used_at = now() - interval '1 minute'
+         WHERE token_hash = sha256(convert_to($1, 'UTF8'))",
+    )
+    .bind(first["refresh_token"].as_str().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, _) = refresh(&server, &first["refresh_token"]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = refresh(&server, &second["refresh_token"]).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
