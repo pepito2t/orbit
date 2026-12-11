@@ -279,6 +279,59 @@ exit 0
     }));
 }
 
+#[tokio::test]
+async fn codex_accept_edits_lets_edits_through_but_asks_for_commands() {
+    let dir = temp();
+    let program = script(
+        &dir,
+        "codex",
+        r#"read -r line; printf '%s\n' "$line" >> "$DIR/requests"
+printf '{"id":0,"result":{"userAgent":"fake"}}\n'
+read -r line; read -r line; printf '%s\n' "$line" >> "$DIR/requests"
+printf '{"id":1,"result":{"thread":{"id":"thr_1"}}}\n'
+read -r line
+printf '{"id":"srv-1","method":"item/fileChange/requestApproval","params":{"itemId":"item_1","reason":"edit src"}}\n'
+read -r line; printf '%s\n' "$line" > "$DIR/edit"
+printf '{"id":"srv-2","method":"item/commandExecution/requestApproval","params":{"itemId":"item_2","command":"rm -rf src"}}\n'
+read -r line; printf '%s\n' "$line" > "$DIR/command"
+printf '{"method":"turn/completed","params":{"turn":{"status":"completed"}}}\n'
+read -r line
+exit 0
+"#,
+    );
+    let codex = launch(Agent::Codex, program, &dir, Mode::AcceptEdits);
+    let (result, _, items) = collect(&codex, "Fix it", false).await;
+    result.unwrap();
+    let read = |name: &str| -> Value {
+        serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap()
+    };
+    let requests: Vec<Value> = std::fs::read_to_string(dir.join("requests"))
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(requests[1]["params"]["approvalPolicy"], "untrusted");
+    assert_eq!(
+        read("edit"),
+        json!({ "id": "srv-1", "result": { "decision": "accept" } })
+    );
+    assert_eq!(
+        read("command"),
+        json!({ "id": "srv-2", "result": { "decision": "decline" } })
+    );
+    let asked: Vec<&Item> = items
+        .iter()
+        .filter(|item| matches!(item, Item::Denied { .. }))
+        .collect();
+    assert_eq!(
+        asked,
+        [&Item::Denied {
+            name: "command".into(),
+            input: "rm -rf src".into()
+        }]
+    );
+}
+
 #[derive(Clone, Default)]
 struct Recorded {
     requests: Arc<Mutex<Vec<(String, Value, String)>>>,

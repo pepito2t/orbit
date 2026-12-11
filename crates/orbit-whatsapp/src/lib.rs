@@ -108,6 +108,9 @@ pub enum WhatsAppEvent {
         /// The request it answers, when WhatsApp says.
         request: Option<String>,
         messages: Vec<Message>,
+        /// How many messages the phone sent, before reactions, edits and notices were dropped:
+        /// 0 means it has nothing older.
+        sent: usize,
     },
     /// Connected to WhatsApp (again).
     Connected,

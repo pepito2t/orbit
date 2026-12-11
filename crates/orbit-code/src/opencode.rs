@@ -9,7 +9,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use orbit_ai::sse::SseReader;
 use serde_json::{json, Value};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 use tokio::sync::{mpsc, oneshot, watch, Notify};
 
 use crate::claude::pretty;
@@ -238,8 +238,8 @@ pub(crate) async fn run(
 fn announced_url(stdout: tokio::process::ChildStdout) -> watch::Receiver<Option<String>> {
     let (sender, receiver) = watch::channel(None);
     tokio::spawn(async move {
-        let mut lines = BufReader::new(stdout).lines();
-        while let Ok(Some(line)) = lines.next_line().await {
+        let mut stdout = BufReader::new(stdout);
+        while let Some(line) = process::next_line_lossy(&mut stdout, process::LINE_CAP).await {
             let Some((_, url)) = line.split_once("listening on ") else {
                 continue;
             };

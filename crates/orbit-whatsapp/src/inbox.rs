@@ -695,6 +695,7 @@ mod tests {
                 message(ANA, "a-1", NOW - 400, false),
                 message("33600000099@s.whatsapp.net", "x1", NOW, false),
             ],
+            sent: 4,
         };
         assert_eq!(inbox.apply(older, NOW), Update::Changed(Some(ANA.into())));
         let ids: Vec<String> = inbox.messages(ANA).into_iter().map(|m| m.id).collect();
@@ -705,6 +706,7 @@ mod tests {
         let again = WhatsAppEvent::Older {
             request: None,
             messages: vec![message(ANA, "a0", NOW - 300, false)],
+            sent: 1,
         };
         assert_eq!(inbox.apply(again, NOW), Update::Nothing);
     }

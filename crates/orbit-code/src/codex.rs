@@ -14,11 +14,11 @@ const INITIALIZE: u64 = 0;
 const THREAD: u64 = 1;
 const TURN: u64 = 2;
 
-/// Codex's `approvalPolicy`; the workspace sandbox stays on in every mode.
+/// Codex's `approvalPolicy`; the workspace sandbox stays on in every mode. Codex has no
+/// "edits only" policy: accept edits asks for everything and Orbit accepts the edits itself.
 fn approval_policy(mode: Mode) -> &'static str {
     match mode {
-        Mode::Ask => "untrusted",
-        Mode::AcceptEdits => "on-request",
+        Mode::Ask | Mode::AcceptEdits => "untrusted",
         Mode::Auto => "never",
     }
 }
@@ -243,6 +243,9 @@ pub(crate) async fn run(
                     (Some(id), true) => {
                         let id = id.clone();
                         match approval_question(&message) {
+                            Some((name, _)) if name == "edit" && launch.mode == Mode::AcceptEdits => {
+                                let _ = sender.send(line(&json!({ "id": id, "result": { "decision": "accept" } })));
+                            }
                             Some((name, input)) => {
                                 let (reply, answer) = oneshot::channel();
                                 let _ = events.send(Event::Ask(Ask { name, input, reply }));
@@ -336,7 +339,7 @@ mod tests {
         };
         for (mode, policy) in [
             (Mode::Ask, "untrusted"),
-            (Mode::AcceptEdits, "on-request"),
+            (Mode::AcceptEdits, "untrusted"),
             (Mode::Auto, "never"),
         ] {
             let [_, thread, turn] = opening(&launch(mode), "Fix it", None);

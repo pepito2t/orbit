@@ -224,12 +224,18 @@ impl LiveWhatsApp {
                 Some(sync)
                     if lazy.sync_type() == wa::message::HistorySyncType::ON_DEMAND as i32 =>
                 {
+                    let sent = sync
+                        .conversations
+                        .iter()
+                        .map(|conversation| conversation.messages.len())
+                        .sum();
                     let WhatsAppEvent::History { chats, .. } = self.history(sync).await else {
                         return Vec::new();
                     };
                     vec![WhatsAppEvent::Older {
                         request: lazy.peer_data_request_session_id().map(str::to_owned),
                         messages: chats.into_iter().flat_map(|chat| chat.messages).collect(),
+                        sent,
                     }]
                 }
                 Some(sync) => vec![self.history(sync).await],

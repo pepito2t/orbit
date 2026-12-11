@@ -144,7 +144,8 @@ pub(crate) async fn send(
     Ok(response)
 }
 
-/// https only, except a server on this machine (Ollama, LM Studio).
+/// https only, except a server on this machine (Ollama, LM Studio). Also checks forge
+/// addresses: one check for every place a token is sent.
 pub fn checked_base(url: &str) -> Result<String, AiError> {
     let url = url.trim().trim_end_matches('/');
     let parsed = reqwest::Url::parse(url).map_err(|_| AiError::InsecureUrl)?;
