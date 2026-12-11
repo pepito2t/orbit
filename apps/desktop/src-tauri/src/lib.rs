@@ -473,10 +473,8 @@ pub fn run() -> anyhow::Result<()> {
             };
             let icon = settings_file::tray_choice(&settings);
             let app_icon = settings_file::app_icon_choice(&settings);
-            if app_icon != app_icon::AppIconChoice::default() {
-                if let Err(error) = app_icon::show(app.handle(), app_icon) {
-                    tracing::warn!(%error, "cannot show the app icon");
-                }
+            if let Err(error) = app_icon::show(app.handle(), app_icon) {
+                tracing::warn!(%error, "cannot show the app icon");
             }
             if glass {
                 if let Some(window) = app.get_window("main") {
