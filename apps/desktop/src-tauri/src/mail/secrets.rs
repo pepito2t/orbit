@@ -1,10 +1,12 @@
 //! Secrets (mail passwords, Google refresh tokens and client secret): the OS keychain in the
 //! app, memory in tests and scripted runs. Keys: an account id, or a fixed name.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 const SERVICE: &str = "dev.orbit.workspace.mail";
+/// The keychain item holding every secret on macOS (ADR 0048); no per-secret key looks like it.
+const VAULT_KEY: &str = "orbit:vault";
 
 #[derive(Debug, thiserror::Error)]
 #[error("keychain: {0}")]
@@ -130,11 +132,140 @@ impl Secrets for MemorySecrets {
     }
 }
 
+/// Every secret in one keychain item, a JSON map, read once on first use (ADR 0048). An ad-hoc
+/// signed update is a new app for macOS, which asks once per item it reads: one item, one prompt.
+/// Secrets still in their own item from older versions move in the first time they are read.
+pub struct Vault<S> {
+    keychain: S,
+    state: Mutex<VaultState>,
+}
+
+#[derive(Default)]
+struct VaultState {
+    /// `None` until the item is read: a refused read is asked again, never taken for empty.
+    secrets: Option<HashMap<String, String>>,
+    /// Keys known to have no item of their own, so a missing secret is looked up once.
+    no_legacy_item: HashSet<String>,
+}
+
+impl<S: Secrets> Vault<S> {
+    pub fn new(keychain: S) -> Self {
+        Self {
+            keychain,
+            state: Mutex::new(VaultState::default()),
+        }
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, VaultState>, SecretError> {
+        self.state
+            .lock()
+            .map_err(|_| SecretError("secret vault poisoned".into()))
+    }
+
+    /// The map, read from the keychain the first time. Takes the field rather than the whole
+    /// state so the caller can still borrow `no_legacy_item` mutably beside it.
+    fn loaded<'a>(
+        &self,
+        slot: &'a mut Option<HashMap<String, String>>,
+    ) -> Result<&'a mut HashMap<String, String>, SecretError> {
+        let secrets = match slot.take() {
+            Some(secrets) => secrets,
+            None => match self.keychain.get(VAULT_KEY)? {
+                Some(json) => serde_json::from_str(&json)
+                    .map_err(|error| SecretError(format!("unreadable secret vault: {error}")))?,
+                None => HashMap::new(),
+            },
+        };
+        Ok(slot.insert(secrets))
+    }
+
+    /// Writes `next` and only then makes it the map in memory, so a failed write changes nothing.
+    fn save(
+        &self,
+        secrets: &mut HashMap<String, String>,
+        next: HashMap<String, String>,
+    ) -> Result<(), SecretError> {
+        let json = serde_json::to_string(&next)
+            .map_err(|error| SecretError(format!("cannot encode the secret vault: {error}")))?;
+        self.keychain.set(VAULT_KEY, &json)?;
+        *secrets = next;
+        Ok(())
+    }
+}
+
+impl<S: Secrets> Secrets for Vault<S> {
+    fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+        // The lock is held across keychain reads: two syncs starting together must not each
+        // raise the same password prompt.
+        let mut state = self.lock()?;
+        let VaultState {
+            secrets,
+            no_legacy_item,
+        } = &mut *state;
+        let secrets = self.loaded(secrets)?;
+        if let Some(secret) = secrets.get(key) {
+            return Ok(Some(secret.clone()));
+        }
+        if no_legacy_item.contains(key) {
+            return Ok(None);
+        }
+        // A refused read returns the error and keeps the old item, to be asked again.
+        let Some(secret) = self.keychain.get(key)? else {
+            no_legacy_item.insert(key.to_owned());
+            return Ok(None);
+        };
+        let mut next = secrets.clone();
+        next.insert(key.to_owned(), secret.clone());
+        match self.save(secrets, next) {
+            // The old item goes only once the vault holds its secret.
+            Ok(()) => {
+                if let Err(error) = self.keychain.delete(key) {
+                    tracing::warn!(%error, "cannot remove a secret's old keychain item");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "secret kept in its old keychain item, moved next time");
+            }
+        }
+        Ok(Some(secret))
+    }
+
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        let mut state = self.lock()?;
+        let secrets = self.loaded(&mut state.secrets)?;
+        let mut next = secrets.clone();
+        next.insert(key.to_owned(), secret.to_owned());
+        self.save(secrets, next)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), SecretError> {
+        let mut state = self.lock()?;
+        let VaultState {
+            secrets,
+            no_legacy_item,
+        } = &mut *state;
+        let secrets = self.loaded(secrets)?;
+        // An old item left behind would bring the secret back on the next read.
+        self.keychain.delete(key)?;
+        no_legacy_item.insert(key.to_owned());
+        if !secrets.contains_key(key) {
+            return Ok(());
+        }
+        let mut next = secrets.clone();
+        next.remove(key);
+        self.save(secrets, next)
+    }
+}
+
 pub fn from_env() -> Box<dyn Secrets> {
     if std::env::var("ORBIT_SECRETS").is_ok_and(|value| value == "memory") {
         tracing::info!("mail passwords kept in memory (ORBIT_SECRETS=memory)");
         Box::new(MemorySecrets::default())
+    } else if cfg!(target_os = "macos") {
+        Box::new(Vault::new(Keychain))
     } else {
+        // Windows caps a credential at 2560 bytes, too small for every secret together, and
+        // neither Windows nor Linux asks again per item after an update (ADR 0048).
         Box::new(CachedSecrets::new(Keychain))
     }
 }
@@ -196,6 +327,162 @@ mod tests {
         assert_eq!(secrets.get("account").unwrap(), None);
 
         assert_eq!(secrets.inner.reads.load(Ordering::SeqCst), 0);
+    }
+
+    /// A keychain that refuses reads or writes of the keys put in `refused`.
+    #[derive(Default)]
+    struct FakeKeychain {
+        store: MemorySecrets,
+        refused: Mutex<HashSet<String>>,
+    }
+
+    impl FakeKeychain {
+        fn refuse(&self, key: &str, refused: bool) {
+            let mut keys = self.refused.lock().unwrap();
+            if refused {
+                keys.insert(key.to_owned());
+            } else {
+                keys.remove(key);
+            }
+        }
+
+        fn check(&self, key: &str) -> Result<(), SecretError> {
+            if self.refused.lock().unwrap().contains(key) {
+                return Err(SecretError("denied".into()));
+            }
+            Ok(())
+        }
+
+        fn vault(&self) -> HashMap<String, String> {
+            self.store
+                .get(VAULT_KEY)
+                .unwrap()
+                .map(|json| serde_json::from_str(&json).unwrap())
+                .unwrap_or_default()
+        }
+    }
+
+    impl Secrets for FakeKeychain {
+        fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+            self.check(key)?;
+            self.store.get(key)
+        }
+
+        fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+            self.check(key)?;
+            self.store.set(key, secret)
+        }
+
+        fn delete(&self, key: &str) -> Result<(), SecretError> {
+            self.check(key)?;
+            self.store.delete(key)
+        }
+    }
+
+    #[test]
+    fn the_vault_keeps_every_secret_in_one_item() {
+        let vault = Vault::new(FakeKeychain::default());
+
+        vault.set("a", "1").unwrap();
+        vault.set("b", "2").unwrap();
+        vault.delete("a").unwrap();
+
+        assert_eq!(vault.get("a").unwrap(), None);
+        assert_eq!(vault.get("b").unwrap().as_deref(), Some("2"));
+        assert_eq!(vault.keychain.store.get("b").unwrap(), None);
+        let stored = vault.keychain.vault();
+        assert_eq!(stored, HashMap::from([("b".into(), "2".into())]));
+
+        let reopened = Vault::new(vault.keychain);
+        assert_eq!(reopened.get("b").unwrap().as_deref(), Some("2"));
+    }
+
+    #[test]
+    fn an_old_item_moves_into_the_vault_then_is_removed() {
+        let keychain = FakeKeychain::default();
+        keychain.store.set("account", "hunter2").unwrap();
+        let vault = Vault::new(keychain);
+
+        assert_eq!(vault.get("account").unwrap().as_deref(), Some("hunter2"));
+
+        assert_eq!(vault.keychain.vault()["account"], "hunter2");
+        assert_eq!(vault.keychain.store.get("account").unwrap(), None);
+    }
+
+    #[test]
+    fn an_old_item_stays_when_it_or_the_vault_cannot_be_read() {
+        let keychain = FakeKeychain::default();
+        keychain.store.set("account", "hunter2").unwrap();
+        keychain.refuse("account", true);
+        let vault = Vault::new(keychain);
+
+        assert!(vault.get("account").is_err());
+        assert_eq!(
+            vault.keychain.store.get("account").unwrap().as_deref(),
+            Some("hunter2")
+        );
+
+        vault.keychain.refuse("account", false);
+        vault.keychain.refuse(VAULT_KEY, true);
+        let vault = Vault::new(vault.keychain);
+        assert!(
+            vault.get("account").is_err(),
+            "the vault itself is unreadable"
+        );
+        assert_eq!(
+            vault.keychain.store.get("account").unwrap().as_deref(),
+            Some("hunter2")
+        );
+    }
+
+    #[test]
+    fn a_failed_vault_write_keeps_the_old_item_and_the_next_read_moves_it() {
+        let keychain = FakeKeychain::default();
+        keychain.store.set("account", "hunter2").unwrap();
+        let vault = Vault::new(keychain);
+        vault.get("missing").unwrap();
+
+        vault.keychain.refuse(VAULT_KEY, true);
+        assert_eq!(vault.get("account").unwrap().as_deref(), Some("hunter2"));
+        vault.keychain.refuse(VAULT_KEY, false);
+        assert_eq!(
+            vault.keychain.store.get("account").unwrap().as_deref(),
+            Some("hunter2")
+        );
+        assert!(vault.keychain.vault().is_empty());
+
+        assert_eq!(vault.get("account").unwrap().as_deref(), Some("hunter2"));
+        assert_eq!(vault.keychain.vault()["account"], "hunter2");
+        assert_eq!(vault.keychain.store.get("account").unwrap(), None);
+    }
+
+    #[test]
+    fn a_deleted_secret_does_not_come_back_from_its_old_item() {
+        let keychain = FakeKeychain::default();
+        keychain.store.set("account", "hunter2").unwrap();
+        let vault = Vault::new(keychain);
+
+        vault.delete("account").unwrap();
+
+        assert_eq!(vault.get("account").unwrap(), None);
+        assert_eq!(Vault::new(vault.keychain).get("account").unwrap(), None);
+    }
+
+    #[test]
+    fn concurrent_writes_lose_no_key() {
+        let vault = std::sync::Arc::new(Vault::new(FakeKeychain::default()));
+
+        let writers: Vec<_> = (0..16)
+            .map(|index| {
+                let vault = vault.clone();
+                std::thread::spawn(move || vault.set(&format!("key{index}"), "secret").unwrap())
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+
+        assert_eq!(vault.keychain.vault().len(), 16);
     }
 
     #[test]
