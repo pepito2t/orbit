@@ -212,10 +212,10 @@ pub async fn finish_github_sign_in(
         .await?
         .ok_or_else(|| CommandError::invalid("GitHub Client ID missing."))?;
     let endpoints = Endpoints::github();
-    let token = github_state
+    let granted = github_state
         .wait_token(ForgeKind::Github, &endpoints, &client_id)
-        .await?
-        .access_token;
+        .await?;
+    let (token, expires_in) = (granted.access_token, granted.expires_in);
     let profile = device_flow::fetch_user(&endpoints, &token)
         .await
         .map_err(|error| sign_in_error(ForgeKind::Github, error))?;
@@ -235,7 +235,7 @@ pub async fn finish_github_sign_in(
         avatar,
     };
     store.set_setting(USER_SETTING, &Some(&user)).await?;
-    tracing::info!(login = %user.login, "signed in with GitHub");
+    tracing::info!(login = %user.login, ?expires_in, "signed in with GitHub");
     Ok(user)
 }
 
