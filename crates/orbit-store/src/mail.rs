@@ -1046,7 +1046,7 @@ impl SqliteMail {
     /// Message-ID.
     pub async fn set_mail(&self, account: &MailAccount) -> Result<(), StoreError> {
         let id = account.id.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let previous: Option<(String, i64, String)> =
             sqlx::query_as("SELECT imap_host, imap_port, username FROM mail_accounts WHERE id = ?")
                 .bind(&id)
@@ -1143,7 +1143,7 @@ impl SqliteMail {
 
     /// Removes the account with its threads (blocks included) and messages.
     pub async fn remove_account(&self, id: Uuid) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query(
             "DELETE FROM blocks WHERE id IN (SELECT block_id FROM mail_threads WHERE account_id = ?)",
         )
@@ -1224,7 +1224,7 @@ impl SqliteMail {
             return Ok(());
         }
         let account = account.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         // Roles are unique per account: clear them first, in case one moved to another folder.
         sqlx::query("UPDATE mail_folders SET role = NULL WHERE account_id = ?")
             .bind(&account)
@@ -1315,7 +1315,7 @@ impl SqliteMail {
         found: &[(u32, String)],
     ) -> Result<(), StoreError> {
         let account = account.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query(
             "UPDATE mail_memberships SET uid = NULL
              WHERE account_id = ? AND folder = ? AND via_label = 0",
@@ -1357,7 +1357,7 @@ impl SqliteMail {
         folder: &str,
         found: &[(u32, String)],
     ) -> Result<Vec<Attached>, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let (known, touched) =
             attach(&mut transaction, &account.to_string(), folder, found).await?;
         refresh_threads(&mut transaction, &touched).await?;
@@ -1390,7 +1390,7 @@ impl SqliteMail {
     /// (except those where the user wrote, which stay Signal).
     pub async fn set_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
         let address = address.to_lowercase();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query(
             "INSERT INTO mail_sender_rules (address, category) VALUES (?, ?)
              ON CONFLICT (address) DO UPDATE SET category = excluded.category",
@@ -1408,7 +1408,7 @@ impl SqliteMail {
     /// already stored back under `category`.
     pub async fn clear_sender_rule(&self, address: &str, category: &str) -> Result<(), StoreError> {
         let address = address.to_lowercase();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query("DELETE FROM mail_sender_rules WHERE address = ?")
             .bind(&address)
             .execute(&mut *transaction)
@@ -1426,7 +1426,7 @@ impl SqliteMail {
         account: Uuid,
         mail: &IncomingMail,
     ) -> Result<Option<Ingested>, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let account_text = account.to_string();
         if let Some(message_id) = &mail.message_id {
             let existing: Option<(String, String, bool)> = sqlx::query_as(
@@ -1624,7 +1624,7 @@ impl SqliteMail {
         let server: HashMap<u32, &ServerState> =
             listed.iter().map(|state| (state.uid, state)).collect();
         let account_text = account.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let labels = LabelFolders::load(&mut transaction, &account_text).await?;
         let local: Vec<(String, i64, bool, String, bool, String)> = sqlx::query_as(
             "SELECT ms.message_id, ms.uid, m.seen, m.thread_id, m.flagged, m.labels_json
@@ -1958,7 +1958,7 @@ impl SqliteMail {
     /// Here at once, on the server at the next sync. Returns how many messages changed.
     pub async fn set_thread_seen(&self, thread: Uuid, seen: bool) -> Result<u32, StoreError> {
         let thread_text = thread.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let targets: Vec<(String,)> = if seen {
             sqlx::query_as(
                 "SELECT id FROM mail_messages WHERE thread_id = ? AND seen = 0 AND outgoing = 0",
@@ -2001,7 +2001,7 @@ impl SqliteMail {
     pub async fn set_thread_starred(&self, thread: Uuid, starred: bool) -> Result<(), StoreError> {
         let thread_text = thread.to_string();
         let now = to_millis(OffsetDateTime::now_utc());
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let targets: Vec<(String,)> = if starred {
             sqlx::query_as(
                 "SELECT id FROM mail_messages WHERE thread_id = ?
@@ -2035,7 +2035,7 @@ impl SqliteMail {
 
     /// The message was answered: \Answered goes to the server at the next sync.
     pub async fn mark_answered(&self, message: Uuid) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         queue_flag(
             &mut transaction,
             &message.to_string(),
@@ -2077,7 +2077,7 @@ impl SqliteMail {
         to: Place<'_>,
     ) -> Result<u32, StoreError> {
         let thread_text = thread.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let account: Option<(String,)> =
             sqlx::query_as("SELECT account_id FROM mail_threads WHERE block_id = ?")
                 .bind(&thread_text)
@@ -2141,7 +2141,7 @@ impl SqliteMail {
         to: Place<'_>,
     ) -> Result<(), StoreError> {
         let message = message.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let found: Option<(String, String)> =
             sqlx::query_as("SELECT account_id, thread_id FROM mail_messages WHERE id = ?")
                 .bind(&message)
@@ -2272,7 +2272,7 @@ impl SqliteMail {
         after: i64,
         limit: i64,
     ) -> Result<Vec<PendingAction>, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let rows: Vec<PendingRow> = sqlx::query_as(
             "SELECT p.id, p.message_id AS message, p.action, p.source, p.target,
                     m.message_id AS header_id
@@ -2323,7 +2323,7 @@ impl SqliteMail {
         outcome: Outcome,
     ) -> Result<(), StoreError> {
         let message = action.message.to_string();
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         if action.action == ACTION_MOVE {
             let current: Option<(Option<String>,)> =
                 sqlx::query_as("SELECT target FROM mail_pending WHERE id = ?")

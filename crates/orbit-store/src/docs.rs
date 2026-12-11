@@ -163,7 +163,7 @@ impl SqliteDocs {
         markdown: &str,
         links: &[Link],
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         quiet(&mut transaction, true).await?;
         sqlx::query("UPDATE doc_contents SET markdown = ?, markdown_stale = 0 WHERE block_id = ?")
             .bind(markdown)
@@ -200,7 +200,7 @@ impl SqliteDocs {
         file_edit: Option<(&str, Option<&str>)>,
         markdown_only: Option<(&DocContent, &[Link])>,
     ) -> Result<bool, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let still_read = sqlx::query(
             "UPDATE vault_files SET modified_ms = ? WHERE block_id = ? AND modified_ms = ?",
         )
@@ -259,7 +259,7 @@ impl SqliteDocs {
         value: Option<&str>,
         block: Uuid,
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         quiet(&mut transaction, true).await?;
         sqlx::query(sqlx::AssertSqlSafe(statement))
             .bind(value)
@@ -280,7 +280,7 @@ impl SqliteDocs {
         links: &[Link],
         expected: Option<i64>,
     ) -> Result<bool, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let written = sqlx::query(concat!(
             upsert_doc!(),
             " WHERE doc_contents.updated_at IS ?5"
@@ -303,7 +303,7 @@ impl SqliteDocs {
 
     /// Rewrites the links a doc makes without touching its body (a vault target appeared).
     pub async fn replace_links(&self, source: Uuid, links: &[Link]) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         write_links(&mut transaction, source, links).await?;
         transaction.commit().await?;
         Ok(())
@@ -383,7 +383,7 @@ impl DocRepository for SqliteDocs {
     }
 
     async fn save(&self, content: &DocContent, links: &[Link]) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         upsert(&mut transaction, content, links).await?;
         transaction.commit().await?;
         Ok(())

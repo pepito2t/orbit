@@ -115,7 +115,7 @@ impl SqliteCode {
     }
 
     pub async fn save_items(&self, id: Uuid, items: &[Value]) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query("UPDATE code_sessions SET items = ? WHERE block_id = ?")
             .bind(serde_json::to_string(items)?)
             .bind(id.to_string())

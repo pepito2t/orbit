@@ -74,7 +74,7 @@ pub(crate) async fn backfill_search_titles(pool: &SqlitePool) -> Result<(), Stor
     if rows.is_empty() {
         return Ok(());
     }
-    let mut transaction = pool.begin().await?;
+    let mut transaction = crate::begin_write(pool).await?;
     for (id, title) in rows {
         sqlx::query("UPDATE blocks SET search_title = ? WHERE id = ?")
             .bind(fold(&title))

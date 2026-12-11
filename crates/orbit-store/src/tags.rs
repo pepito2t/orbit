@@ -90,7 +90,7 @@ impl TagRepository for SqliteTags {
     }
 
     async fn set_block_tags(&self, block: Uuid, tags: &[Uuid]) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         sqlx::query("DELETE FROM block_tags WHERE block_id = ?")
             .bind(block.to_string())
             .execute(&mut *transaction)

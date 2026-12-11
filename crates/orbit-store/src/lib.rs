@@ -37,6 +37,15 @@ pub use properties::SqliteProperties;
 pub use tags::SqliteTags;
 pub use vaults::SqliteVaults;
 
+/// Every write transaction takes the write lock at `BEGIN`. A deferred one that reads first
+/// fails at its first write with SQLITE_BUSY, busy_timeout or not, when another connection
+/// wrote since its read (WAL cannot move its snapshot forward): this one waits its turn.
+pub(crate) async fn begin_write(
+    pool: &SqlitePool,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}
+
 fn latest_known(migrator: &sqlx::migrate::Migrator) -> i64 {
     migrator
         .iter()
@@ -248,7 +257,7 @@ impl Store {
 
     /// Takes up to `limit` ids from the search index queue (filled by triggers).
     pub async fn take_index_queue(&self, limit: u32) -> Result<Vec<orbit_core::Uuid>, StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let ids: Vec<(String,)> = sqlx::query_as("SELECT block_id FROM index_queue LIMIT ?")
             .bind(limit)
             .fetch_all(&mut *transaction)
@@ -384,6 +393,41 @@ impl Store {
 
     pub fn vaults(&self) -> SqliteVaults {
         SqliteVaults::new(self.pool.clone())
+    }
+}
+
+#[cfg(test)]
+mod write_lock_tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_transaction_that_reads_then_writes_waits_for_another_writer_instead_of_failing() {
+        let path =
+            std::env::temp_dir().join(format!("orbit-busy-{}.db", orbit_core::Uuid::new_v4()));
+        let here = Store::open(&path).await.unwrap();
+        let elsewhere = Store::open(&path).await.unwrap();
+
+        let mut transaction = begin_write(&here.pool).await.unwrap();
+        sqlx::query("SELECT count(*) FROM index_queue")
+            .fetch_one(&mut *transaction)
+            .await
+            .unwrap();
+        let other = tokio::spawn(async move { elsewhere.set_setting("other", &1).await });
+        // Leaves the other connection time to commit if nothing holds it back.
+        std::thread::sleep(Duration::from_millis(300));
+        sqlx::query("DELETE FROM index_queue")
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+        other.await.unwrap().unwrap();
+
+        here.pool.close().await;
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = path.as_os_str().to_owned();
+            name.push(suffix);
+            let _ = std::fs::remove_file(name);
+        }
     }
 }
 

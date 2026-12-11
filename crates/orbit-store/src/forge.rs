@@ -232,7 +232,7 @@ impl SqliteForge {
         items: &[ItemRecord],
         inbox: bool,
     ) -> Result<(), StoreError> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = crate::begin_write(&self.pool).await?;
         let account_text = account.to_string();
         if inbox {
             sqlx::query("UPDATE forge_items SET in_inbox = 0 WHERE account_id = ?")
