@@ -102,11 +102,10 @@ impl SettingsFile {
         })
     }
 
-    /// Writes through a temporary file, so an editor or a crash never sees half a file.
+    /// Writes through a temporary file of its own, so an editor, a crash or another write never
+    /// sees half a file.
     fn write(&self, text: &str) -> std::io::Result<()> {
-        let temporary = self.path.with_extension("json.tmp");
-        std::fs::write(&temporary, text)?;
-        std::fs::rename(&temporary, &self.path)?;
+        orbit_docs::write_atomic(&self.path, text)?;
         if let Ok(mut written) = self.written.lock() {
             *written = Some(text.to_owned());
         }
@@ -287,6 +286,7 @@ pub async fn write_settings(
     text: String,
 ) -> Result<(), CommandError> {
     let settings = parse(&text).map_err(CommandError::invalid)?;
+    let _editing = file.editing.lock().map_err(CommandError::internal)?;
     file.write(&text).map_err(|error| {
         tracing::warn!(%error, "cannot write settings.json");
         CommandError::invalid("Couldn't save the settings.")
@@ -460,6 +460,28 @@ mod tests {
         std::fs::write(&file.path, "{ oops").unwrap();
         assert!(file.set_at("/sync", json!({ "url": null })).is_err());
         assert_eq!(std::fs::read_to_string(&file.path).unwrap(), "{ oops");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn concurrent_writes_never_leave_a_mixed_file() {
+        let dir = scratch();
+        let file = Arc::new(SettingsFile::open(&dir, &json!({})));
+        let writers: Vec<_> = (0..8)
+            .map(|writer| {
+                let file = file.clone();
+                std::thread::spawn(move || {
+                    let text = pretty(&json!({ "writer": writer, "pad": "x".repeat(4096) }));
+                    for _ in 0..50 {
+                        file.write(&text).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert!(parse(&file.read_text()).is_ok());
         std::fs::remove_dir_all(dir).ok();
     }
 
