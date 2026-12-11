@@ -246,6 +246,10 @@ export const commands = {
 	 *  matched against the user's local days `[from_day, to_day)` (`YYYY-MM-DD`).
 	 */
 	events: (from: string, to: string, fromDay: string, toDay: string, account: string | null, options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events", { from, to, fromDay, toDay, account }, options),
+	/**  The invitations the Calendar badge counts, from every account and however far ahead. */
+	pendingInvitations: (options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("pending_invitations", undefined, options),
+	/**  The events behind the Calendar badge's dot: timed ones starting within its 15 minutes. */
+	eventsStartingSoon: (options?: InvokeOptions) => __TAURI_INVOKE<EventView_Serialize[]>("events_starting_soon", undefined, options),
 	syncCalendarNow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("sync_calendar_now", undefined, options),
 	createEvent: (calendar: string, draft: EventDraft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("create_event", { calendar, draft }, options),
 	updateEvent: (calendar: string, id: string, draft: EventDraft_Deserialize, scope: EventScope, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_event", { calendar, id, draft, scope }, options),

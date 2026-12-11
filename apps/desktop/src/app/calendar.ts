@@ -192,18 +192,6 @@ export function busyDays(events: readonly EventView[], from: string, to: string)
   return days;
 }
 
-/** Invitations still waiting for an answer, a series listed once, as the rail badge counts them. */
-export function pendingInvitations(events: readonly EventView[]): EventView[] {
-  const seen = new Set<string>();
-  return events.filter((event) => {
-    if (event.response !== "needsAction") return false;
-    const key = event.series_id ?? event.id;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 export function dayLabel(day: string, now: Date): string {
   const today = localDay(now);
   const tomorrow = addDays(today, 1);

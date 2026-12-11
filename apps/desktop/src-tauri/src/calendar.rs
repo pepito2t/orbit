@@ -534,6 +534,38 @@ pub async fn events(
         .collect())
 }
 
+/// The invitations the Calendar badge counts, from every account and however far ahead.
+#[tauri::command]
+#[specta::specta]
+pub async fn pending_invitations(store: State<'_, Store>) -> Result<Vec<EventView>, CommandError> {
+    let caldav = caldav_accounts(&store).await?;
+    Ok(store
+        .calendar()
+        .pending_invitations(millis(OffsetDateTime::now_utc()))
+        .await?
+        .into_iter()
+        .map(|stored| view_of(stored, &caldav))
+        .collect())
+}
+
+/// The events behind the Calendar badge's dot: timed ones starting within its 15 minutes.
+#[tauri::command]
+#[specta::specta]
+pub async fn events_starting_soon(store: State<'_, Store>) -> Result<Vec<EventView>, CommandError> {
+    let caldav = caldav_accounts(&store).await?;
+    let now = OffsetDateTime::now_utc();
+    Ok(store
+        .calendar()
+        .starting_between(
+            millis(now),
+            millis(now + crate::notifications::badges::SOON),
+        )
+        .await?
+        .into_iter()
+        .map(|stored| view_of(stored, &caldav))
+        .collect())
+}
+
 fn view_of(stored: StoredEvent, caldav: &[Uuid]) -> EventView {
     let dav = caldav.contains(&stored.account_id);
     let account = stored.account_id;

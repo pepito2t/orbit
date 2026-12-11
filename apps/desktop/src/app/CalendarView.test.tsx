@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
-import { editingEvent, setEditingEvent } from "./calendar";
+import { editingEvent, setEditingEvent, setInvitationsOnly } from "./calendar";
 import { toast } from "./state";
 
 afterEach(() => {
   clearMocks();
   setEditingEvent(null);
+  setInvitationsOnly(false);
+  localStorage.removeItem("orbit.calendar.view");
 });
 
 const now = new Date();
@@ -379,5 +381,82 @@ describe("CalendarView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "New meeting" }));
     await waitFor(() => expect(toast()?.message).toMatch(/Meeting (link copied|ready)/));
+  });
+
+  it("lists the invitations the badge counts, from the agenda and the week, and clears as they are answered", async () => {
+    const far = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 90, 10).toISOString();
+    let pending = [
+      { ...event("i1", "Offsite", false), start: far, end: far },
+      { ...event("i2", "Board review", false), start: far, end: far },
+    ];
+    mockIPC((command, args) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      if (command === "events") return [event("e1", "Point budget", true)];
+      if (command === "badge_counts") return { invitations: pending.length, event_soon: false };
+      if (command === "pending_invitations") return pending;
+      if (command === "respond_event") {
+        const { id } = args as { id: string };
+        pending = pending.filter((entry) => entry.id !== id);
+      }
+      return null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const user = userEvent.setup();
+
+    for (const view of ["Agenda", "Week"]) {
+      await user.click(await screen.findByRole("button", { name: view }));
+      await user.click(
+        await screen.findByRole("button", { name: `Invitations waiting: ${pending.length}` }),
+      );
+      const list = await screen.findByRole("listbox", { name: "Agenda" });
+      await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(2));
+      expect(list.textContent).toContain("Offsite");
+      expect(list.textContent).toContain("Board review");
+      expect(list.textContent).not.toContain("Point budget");
+    }
+
+    fireEvent.keyDown(await screen.findByRole("listbox", { name: "Agenda" }), { key: "y" });
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("listbox", { name: "Agenda" })).getAllByRole("option"),
+      ).toHaveLength(1),
+    );
+    await user.click(screen.getByRole("button", { name: /^Invitations/ }));
+    expect(await screen.findByRole("button", { name: "Invitations waiting: 1" })).toBeTruthy();
+  });
+
+  it("shows the event behind the badge's dot and opens it, even outside the loaded account", async () => {
+    const soon = { ...event("s1", "Standup", true), account_id: "other", calendar_id: "cal2" };
+    mockIPC((command) => {
+      if (command === "calendar_accounts")
+        return [
+          {
+            account_id: "a1",
+            name: "T",
+            email: "me@gmail.com",
+            avatar: null,
+            enabled: true,
+            error: null,
+          },
+        ];
+      if (command === "events") return [event("e1", "Point budget", true)];
+      if (command === "events_starting_soon") return [soon];
+      return null;
+    });
+    render(() => <CalendarView paneIndex={0} focused={false} />);
+    const chipButton = await screen.findByRole("button", { name: /Starting soon: Standup at/ });
+    await userEvent.setup().click(chipButton);
+    const details = await screen.findByRole("complementary", { name: "Details" });
+    expect(details.textContent).toContain("Standup");
   });
 });

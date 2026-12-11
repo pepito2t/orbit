@@ -182,6 +182,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             calendar::set_calendar_shown,
             calendar::show_only_calendar,
             calendar::events,
+            calendar::pending_invitations,
+            calendar::events_starting_soon,
             calendar::sync_calendar_now,
             calendar::create_event,
             calendar::update_event,
