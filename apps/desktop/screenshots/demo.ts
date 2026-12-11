@@ -1906,6 +1906,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_watch: () => null,
   whatsapp_mark_read: () => null,
   whatsapp_send: () => null,
+  whatsapp_send_file: () => null,
   whatsapp_sign_in: () => null,
   whatsapp_pair_phone: () => null,
   whatsapp_sign_out: () => null,

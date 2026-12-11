@@ -392,6 +392,8 @@ export const commands = {
 	whatsappChats: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppChat_Serialize[]>("whatsapp_chats", undefined, options),
 	whatsappMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize[]>("whatsapp_messages", { chat }, options),
 	whatsappSend: (chat: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text }, options),
+	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
+	whatsappSendFile: (chat: string, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_file", { chat, path, caption }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
 	/**  Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus. */
 	whatsappWatch: (chat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_watch", { chat }, options),

@@ -41,4 +41,9 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
     "Session WhatsApp illisible : lie à nouveau Orbit.",
   "WhatsApp refused the request.": "WhatsApp a refusé la demande.",
   "No cache folder for WhatsApp photos.": "Pas de dossier de cache pour les photos WhatsApp.",
+  "Send a photo or file": "Envoyer une photo ou un fichier",
+  "Couldn't send the file.": "Impossible d'envoyer le fichier.",
+  "Files up to 100 MB can be sent.": "Les fichiers jusqu'à 100 Mo peuvent être envoyés.",
+  "Only files can be sent, not folders.":
+    "Seuls les fichiers peuvent être envoyés, pas les dossiers.",
 };

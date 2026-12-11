@@ -96,7 +96,7 @@ pub enum WhatsAppEvent {
     LoggedOut,
     History {
         chats: Vec<HistoryChat>,
-        /// WhatsApp names by JID.
+        /// Push names (what people call themselves on WhatsApp) by JID.
         names: Vec<(String, String)>,
     },
     Message(Message),
@@ -104,6 +104,11 @@ pub enum WhatsAppEvent {
     Name {
         id: String,
         name: String,
+    },
+    /// A group's subject.
+    Subject {
+        chat: String,
+        subject: String,
     },
     /// A chat read (or marked unread) on another device.
     Read {
@@ -140,6 +145,33 @@ pub enum WhatsAppError {
     Session,
     #[error("WhatsApp refused the request.")]
     Refused,
+    #[error("Files up to 100 MB can be sent.")]
+    TooLarge,
+}
+
+/// The largest file Orbit sends; it is read whole into memory to be encrypted.
+pub const FILE_LIMIT: u64 = 100 * 1024 * 1024;
+/// Larger pictures go as files, as WhatsApp itself does.
+const PHOTO_LIMIT: usize = 16 * 1024 * 1024;
+
+/// A file to send, read by the app from a path the user handed over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub name: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+impl Attachment {
+    /// JPEG and PNG pictures go as photos; anything else as a file.
+    pub fn kind(&self) -> MediaKind {
+        let picture = matches!(self.mime.as_str(), "image/jpeg" | "image/png");
+        if picture && self.bytes.len() <= PHOTO_LIMIT {
+            MediaKind::Photo
+        } else {
+            MediaKind::File
+        }
+    }
 }
 
 /// WhatsApp as Orbit uses it. One instance is one connection with one linked device.
@@ -153,6 +185,13 @@ pub trait WhatsAppApi: Send + Sync {
         &'a self,
         chat: &'a str,
         text: &'a str,
+    ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
+    /// A photo (with `caption`) or a file, as [`Attachment::kind`] decides.
+    fn send_file<'a>(
+        &'a self,
+        chat: &'a str,
+        file: Attachment,
+        caption: &'a str,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
     /// Read receipts for these received messages, and the chat marked read on the phone.
     fn mark_read<'a>(
@@ -196,5 +235,19 @@ mod tests {
         assert_eq!(fallback_name("1203630@g.us"), "1203630");
         assert!(is_group("1203630@g.us"));
         assert!(!is_group("33612345678@s.whatsapp.net"));
+    }
+
+    #[test]
+    fn jpeg_and_png_pictures_go_as_photos_and_the_rest_as_files() {
+        let file = |mime: &str, size: usize| Attachment {
+            name: "f".into(),
+            mime: mime.into(),
+            bytes: vec![0; size],
+        };
+        assert_eq!(file("image/jpeg", 10).kind(), MediaKind::Photo);
+        assert_eq!(file("image/png", 10).kind(), MediaKind::Photo);
+        assert_eq!(file("image/gif", 10).kind(), MediaKind::File);
+        assert_eq!(file("application/pdf", 10).kind(), MediaKind::File);
+        assert_eq!(file("image/jpeg", PHOTO_LIMIT + 1).kind(), MediaKind::File);
     }
 }

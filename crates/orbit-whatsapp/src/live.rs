@@ -4,11 +4,13 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use whatsapp_rust::async_channel::Receiver;
 use whatsapp_rust::http::HttpRequest;
+use whatsapp_rust::media::{document_message, image_message, DocumentOptions, ImageOptions};
 use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
 use whatsapp_rust::prelude::{
     Bot, BotHandle, Client, Event, InboundMessage, Jid, MessageExt, Server, SqliteStore,
@@ -16,15 +18,18 @@ use whatsapp_rust::prelude::{
 use whatsapp_rust::types::events::{ChannelEventHandler, Subscription};
 use whatsapp_rust::types::message::MessageSource;
 use whatsapp_rust::types::presence::{ChatActivity, ReceiptType};
+use whatsapp_rust::wacore::download::MediaType;
+use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
-    PresencePolicy, ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget,
-    ProfilePictureType,
+    AppStateResyncMode, PresencePolicy, ProfilePictureLookup, ProfilePictureRequest,
+    ProfilePictureTarget, ProfilePictureType, UploadOptions, WAPatchName,
 };
 
 use crate::{
-    BoxFuture, HistoryChat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent,
+    Attachment, BoxFuture, HistoryChat, MediaKind, Message, WhatsAppApi, WhatsAppError,
+    WhatsAppEvent,
 };
 
 pub struct LiveWhatsApp {
@@ -33,6 +38,10 @@ pub struct LiveWhatsApp {
     events: Receiver<Arc<Event>>,
     /// One protocol event can stand for several of ours (a batch of messages).
     pending: Mutex<VecDeque<WhatsAppEvent>>,
+    /// Group subjects are asked once per launch, at the first connection.
+    groups_listed: AtomicBool,
+    /// Ask WhatsApp again for the whole address book at the first connection.
+    resync_contacts: AtomicBool,
     _subscription: Subscription,
 }
 
@@ -53,7 +62,9 @@ fn now() -> i64 {
 impl LiveWhatsApp {
     /// Opens the device store at `store` (created when missing) and connects. A fresh store
     /// starts a pairing: WhatsApp then sends QR codes as events. Must run on a Tokio runtime.
-    pub async fn connect(store: &Path) -> Result<Self, WhatsAppError> {
+    /// `resync_contacts` asks for the address book again once connected: it comes by itself only
+    /// at pairing, so a chat list that lost it (or never kept it) gets it back this way.
+    pub async fn connect(store: &Path, resync_contacts: bool) -> Result<Self, WhatsAppError> {
         let path = store.to_str().ok_or(WhatsAppError::Session)?;
         let backend = SqliteStore::open(path).await.map_err(|error| {
             tracing::error!(%error, "cannot open the WhatsApp store");
@@ -80,6 +91,8 @@ impl LiveWhatsApp {
             handle: tokio::sync::Mutex::new(Some(handle)),
             events,
             pending: Mutex::new(VecDeque::new()),
+            groups_listed: AtomicBool::new(false),
+            resync_contacts: AtomicBool::new(resync_contacts),
             _subscription: subscription,
         })
     }
@@ -164,12 +177,18 @@ impl LiveWhatsApp {
                 messages,
             });
         }
-        let names: HashMap<String, String> = sync
-            .pushnames
-            .iter()
-            .filter_map(|entry| Some((entry.id.clone()?, entry.pushname.clone()?)))
-            .filter(|(_, name)| !name.is_empty())
-            .collect();
+        let mut names: HashMap<String, String> = HashMap::new();
+        for entry in &sync.pushnames {
+            let (Some(id), Some(name)) = (entry.id.as_deref(), entry.pushname.as_ref()) else {
+                continue;
+            };
+            let Ok(jid) = id.parse::<Jid>() else {
+                continue;
+            };
+            if !name.is_empty() {
+                names.insert(self.canonical(&jid).await, name.clone());
+            }
+        }
         WhatsAppEvent::History {
             chats,
             names: names.into_iter().collect(),
@@ -207,6 +226,7 @@ impl LiveWhatsApp {
                     Vec::new()
                 }
             },
+            Event::Connected(_) => self.connected().await,
             Event::ContactUpdate(update) => {
                 let action = &update.action;
                 let name = action
@@ -214,14 +234,36 @@ impl LiveWhatsApp {
                     .clone()
                     .or_else(|| action.first_name.clone())
                     .filter(|name| !name.is_empty());
-                match name {
-                    Some(name) => vec![WhatsAppEvent::Name {
-                        id: self.canonical(&update.jid).await,
-                        name,
-                    }],
-                    None => Vec::new(),
+                let Some(name) = name else {
+                    return Vec::new();
+                };
+                let mut ids = vec![self.canonical(&update.jid).await];
+                // The action may name the person's other id too: a chat addressed either way
+                // gets the name.
+                for other in [&action.pn_jid, &action.lid_jid].into_iter().flatten() {
+                    if let Ok(jid) = other.parse::<Jid>() {
+                        ids.push(self.canonical(&jid).await);
+                        ids.push(jid.to_non_ad().to_string());
+                    }
                 }
+                ids.sort();
+                ids.dedup();
+                ids.into_iter()
+                    .map(|id| WhatsAppEvent::Name {
+                        id,
+                        name: name.clone(),
+                    })
+                    .collect()
             }
+            Event::GroupUpdate(update) => match &*update.action {
+                GroupNotificationAction::Subject { subject, .. } => {
+                    vec![WhatsAppEvent::Subject {
+                        chat: update.group_jid.to_non_ad().to_string(),
+                        subject: subject.clone(),
+                    }]
+                }
+                _ => Vec::new(),
+            },
             Event::MuteUpdate(update) => {
                 let action = &update.action;
                 let until = match (action.muted, mute_until(action.mute_end_timestamp)) {
@@ -259,6 +301,47 @@ impl LiveWhatsApp {
                 None => Vec::new(),
             },
             _ => Vec::new(),
+        }
+    }
+
+    /// At the first connection of a launch: the address book again if asked, and every group's
+    /// subject (one request), since groups joined later aren't in the pairing's history.
+    async fn connected(&self) -> Vec<WhatsAppEvent> {
+        if self.resync_contacts.swap(false, Ordering::SeqCst) {
+            let client = Arc::clone(&self.client);
+            // Its contacts arrive as events while this listener goes on.
+            tokio::spawn(async move {
+                match client
+                    .resync_app_state(
+                        [WAPatchName::CriticalUnblockLow],
+                        AppStateResyncMode::Snapshot,
+                    )
+                    .await
+                {
+                    Ok(report) if report.all_synced() => {}
+                    Ok(_) => tracing::warn!("WhatsApp address book only partly synced"),
+                    Err(error) => tracing::warn!(%error, "WhatsApp address book not synced"),
+                }
+            });
+        }
+        if self.groups_listed.swap(true, Ordering::SeqCst) {
+            return Vec::new();
+        }
+        match self.client.groups().list_participating().await {
+            Ok(groups) => groups
+                .into_iter()
+                .filter_map(|group| {
+                    Some(WhatsAppEvent::Subject {
+                        chat: group.id.to_non_ad().to_string(),
+                        subject: group.subject.filter(|subject| !subject.is_empty())?,
+                    })
+                })
+                .collect(),
+            Err(error) => {
+                tracing::warn!(%error, "WhatsApp groups not listed");
+                self.groups_listed.store(false, Ordering::SeqCst);
+                Vec::new()
+            }
         }
     }
 
@@ -410,6 +493,62 @@ impl WhatsAppApi for LiveWhatsApp {
                 sender_id: None,
                 text: text.to_owned(),
                 media: None,
+                at: now(),
+            })
+        })
+    }
+
+    fn send_file<'a>(
+        &'a self,
+        chat: &'a str,
+        file: Attachment,
+        text: &'a str,
+    ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let kind = file.kind();
+            let media_type = match kind {
+                MediaKind::Photo => MediaType::Image,
+                _ => MediaType::Document,
+            };
+            let upload = self
+                .client
+                .upload(file.bytes, media_type, UploadOptions::default())
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp file not uploaded");
+                    WhatsAppError::Unreachable
+                })?;
+            let caption = (!text.is_empty()).then(|| text.to_owned());
+            let content = if kind == MediaKind::Photo {
+                let mut options = ImageOptions::default();
+                options.caption = caption;
+                options.mimetype = Some(file.mime);
+                image_message(upload, options)
+            } else {
+                let mut options = DocumentOptions::default();
+                options.caption = caption;
+                options.mimetype = Some(file.mime);
+                options.title = Some(file.name.clone());
+                options.file_name = Some(file.name);
+                document_message(upload, options)
+            };
+            let sent = self
+                .client
+                .send_message(jid, content)
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp file not sent");
+                    WhatsAppError::Unreachable
+                })?;
+            Ok(Message {
+                id: sent.message_id.to_string(),
+                chat: chat.to_owned(),
+                outgoing: true,
+                sender: None,
+                sender_id: None,
+                text: text.to_owned(),
+                media: Some(kind),
                 at: now(),
             })
         })

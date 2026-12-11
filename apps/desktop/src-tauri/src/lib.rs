@@ -260,6 +260,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_chats,
             whatsapp::whatsapp_messages,
             whatsapp::whatsapp_send,
+            whatsapp::whatsapp_send_file,
             whatsapp::whatsapp_mark_read,
             whatsapp::whatsapp_watch,
             whatsapp::whatsapp_photo,
