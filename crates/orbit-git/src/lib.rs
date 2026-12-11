@@ -492,8 +492,26 @@ impl Repo {
         if status.upstream.is_some() {
             self.network(&["push"])
         } else {
-            self.network(&["push", "--set-upstream", "origin", &branch])
+            let remote = self.push_remote()?;
+            self.network(&["push", "--set-upstream", &remote, &branch])
         }
+    }
+
+    /// Where a new branch goes: the only remote, else `remote.pushDefault`, else `origin`.
+    fn push_remote(&self) -> Result<String, GitError> {
+        if let [only] = self.remotes()?.as_slice() {
+            return Ok(only.clone());
+        }
+        Ok(self
+            .git(&[
+                "config",
+                "--default",
+                "origin",
+                "--get",
+                "remote.pushDefault",
+            ])?
+            .trim()
+            .to_owned())
     }
 }
 

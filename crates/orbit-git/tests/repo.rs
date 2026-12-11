@@ -158,6 +158,26 @@ fn history_branches_and_the_graph() {
 }
 
 #[test]
+fn the_first_push_goes_to_the_only_remote_whatever_its_name() {
+    let remote = temp("upstream");
+    sh(
+        &remote,
+        &["init", "--quiet", "--bare", "--initial-branch=main"],
+    );
+    let dir = repo();
+    sh(
+        &dir,
+        &["remote", "add", "upstream", remote.to_str().unwrap()],
+    );
+    let git = Repo::open(&dir).unwrap();
+    git.push().unwrap();
+    assert_eq!(
+        git.status().unwrap().upstream.as_deref(),
+        Some("upstream/main")
+    );
+}
+
+#[test]
 fn pushes_to_a_remote_and_pulls_fast_forward_only() {
     let remote = temp("remote");
     sh(
