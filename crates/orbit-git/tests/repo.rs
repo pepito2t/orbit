@@ -324,6 +324,27 @@ fn checking_out_a_remote_branch_creates_a_tracking_branch() {
 }
 
 #[test]
+fn deletes_a_branch_on_the_remote_and_its_tracking_ref() {
+    let remote = temp("remote");
+    sh(
+        &remote,
+        &["init", "--quiet", "--bare", "--initial-branch=main"],
+    );
+    let dir = repo();
+    sh(&dir, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    sh(
+        &dir,
+        &["push", "--quiet", "origin", "main:main", "main:feature/x"],
+    );
+    let git = Repo::open(&dir).unwrap();
+    git.fetch().unwrap();
+    git.delete_remote_branch("origin/feature/x").unwrap();
+    assert!(!sh(&remote, &["branch"]).contains("feature/x"));
+    assert!(!sh(&dir, &["branch", "-r"]).contains("feature/x"));
+    assert!(git.delete_remote_branch("origin/feature/x").is_err());
+}
+
+#[test]
 fn discards_tracked_and_untracked_changes_but_keeps_the_index() {
     let dir = repo();
     let git = Repo::open(&dir).unwrap();

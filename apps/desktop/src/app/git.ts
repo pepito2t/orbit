@@ -4,6 +4,7 @@ import {
   type CommitView,
   commands,
   type OperationAction,
+  type RepoEntry,
   type StashView,
   type TagView,
 } from "../bindings";
@@ -142,6 +143,17 @@ export async function runGit(
   }
 }
 
+/** Orbit forgets the repo (its tab and sidebar row); the folder stays on disk. */
+export async function closeRepo(entry: RepoEntry): Promise<void> {
+  try {
+    await commands.removeGitRepo(entry.path);
+    refreshGit();
+    showToast(t("{name} closed: the folder stays on your disk.", { name: entry.name }));
+  } catch (failure) {
+    showToast(errorMessage(failure, t("Couldn't close the repo.")), "error");
+  }
+}
+
 /** Merge, rebase, cherry-pick, revert, continue: they may stop on conflicts. */
 export function runOperation(path: string, label: string, action: OperationAction): void {
   void runGit(label, async () => {
@@ -223,6 +235,7 @@ export function branchActions(
   path: string,
   branch: BranchView,
   current: string | null,
+  remotes: readonly string[] = [],
 ): GitAction[] {
   const name = branch.name;
   const actions: GitAction[] = [];
@@ -249,6 +262,30 @@ export function branchActions(
         run: () => runOperation(path, t("Rebase"), { kind: "rebase", onto: name }),
       },
     );
+  }
+  // Longest match: a remote's own name may hold a slash.
+  const remote = branch.remote
+    ? ([...remotes]
+        .sort((a, b) => b.length - a.length)
+        .find((candidate) => name.startsWith(`${candidate}/`)) ?? name.split("/")[0])
+    : null;
+  if (remote && !branch.name.endsWith("/HEAD")) {
+    actions.push({
+      label: t("Delete on {remote}…", { remote }),
+      danger: true,
+      run: () =>
+        setGitAsk({
+          title: t("Delete {name} on {remote}?", { name, remote }),
+          body: t("This deletes the branch on the server, for everyone who uses it."),
+          confirm: t("Delete"),
+          danger: true,
+          run: () =>
+            runOperation(path, t("Delete on {remote}", { remote }), {
+              kind: "delete_remote_branch",
+              name,
+            }),
+        }),
+    });
   }
   if (!branch.remote) {
     actions.push({

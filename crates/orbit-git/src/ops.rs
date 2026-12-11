@@ -7,6 +7,34 @@ use std::path::Path;
 
 use crate::{parse_diff, parse_log, Commit, FileDiff, GitError, Repo, LOG_FORMAT};
 
+/// Splits `origin/feature/x` by the longest known remote name that prefixes it (remote names
+/// may hold slashes) and refuses a branch git or a shell could take for anything but a name.
+pub fn split_remote_branch<'a>(
+    remotes: &'a [String],
+    remote_branch: &'a str,
+) -> Result<(&'a str, &'a str), GitError> {
+    let invalid = |message: &str| GitError::Failed {
+        message: message.into(),
+    };
+    let (remote, branch) = remotes
+        .iter()
+        .filter_map(|remote| {
+            let branch = remote_branch
+                .strip_prefix(remote.as_str())?
+                .strip_prefix('/')?;
+            Some((remote.as_str(), branch))
+        })
+        .max_by_key(|(remote, _)| remote.len())
+        .ok_or_else(|| invalid("Unknown remote."))?;
+    if branch.is_empty() || branch == "HEAD" {
+        return Err(invalid("Not a branch."));
+    }
+    if branch.starts_with('-') || branch.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(invalid("Invalid branch name."));
+    }
+    Ok((remote, branch))
+}
+
 /// A merge, rebase, cherry-pick or revert that stopped and waits for the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operation {
@@ -245,6 +273,20 @@ impl Repo {
             message: "Invalid folder name.".into(),
         })?;
         self.git(&["worktree", "remove", "--", path]).map(drop)
+    }
+
+    /// Deletes `origin/feature/x`-style `remote_branch` on its server, then its local tracking ref.
+    pub fn delete_remote_branch(&self, remote_branch: &str) -> Result<(), GitError> {
+        let remotes = self.remotes()?;
+        let (remote, branch) = split_remote_branch(&remotes, remote_branch)?;
+        self.network(&["push", remote, "--delete", branch])?;
+        // `update-ref -d` is a no-op when the push already removed it.
+        self.git(&[
+            "update-ref",
+            "-d",
+            &format!("refs/remotes/{remote}/{branch}"),
+        ])
+        .map(drop)
     }
 
     pub fn remotes(&self) -> Result<Vec<String>, GitError> {
@@ -583,6 +625,37 @@ fn nothing_in_progress() -> GitError {
 
 #[cfg(test)]
 mod tests {
+    use super::split_remote_branch;
+
+    #[test]
+    fn splits_on_the_longest_known_remote_not_the_first_slash() {
+        let remotes = ["origin".to_owned(), "origin/fork".to_owned()];
+        assert_eq!(
+            split_remote_branch(&remotes, "origin/feature/x").unwrap(),
+            ("origin", "feature/x")
+        );
+        assert_eq!(
+            split_remote_branch(&remotes, "origin/fork/x").unwrap(),
+            ("origin/fork", "x")
+        );
+    }
+
+    #[test]
+    fn refuses_unknown_remotes_and_unsafe_branches() {
+        let remotes = ["origin".to_owned()];
+        for bad in [
+            "upstream/x",
+            "origin",
+            "origin/",
+            "origin/HEAD",
+            "origin/-f",
+            "origin/a b",
+            "origin/a\nb",
+            "originx/y",
+        ] {
+            assert!(split_remote_branch(&remotes, bad).is_err(), "{bad}");
+        }
+    }
     use super::*;
 
     #[test]
