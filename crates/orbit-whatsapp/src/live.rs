@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine;
 use whatsapp_rust::async_channel::Receiver;
 use whatsapp_rust::http::HttpRequest;
 use whatsapp_rust::media::{document_message, image_message, DocumentOptions, ImageOptions};
@@ -29,8 +30,8 @@ use whatsapp_rust::{
 };
 
 use crate::{
-    Attachment, BoxFuture, HistoryChat, MediaKind, Message, WhatsAppApi, WhatsAppError,
-    WhatsAppEvent,
+    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, Message, WhatsAppApi,
+    WhatsAppError, WhatsAppEvent,
 };
 
 pub struct LiveWhatsApp {
@@ -437,6 +438,7 @@ pub fn message(
     content: &wa::Message,
 ) -> Option<Message> {
     let (text, media) = content_of(content)?;
+    let preview = link_preview(content);
     Some(Message {
         id,
         chat,
@@ -445,8 +447,33 @@ pub fn message(
         sender_id,
         text,
         media,
+        preview,
         at,
     })
+}
+
+fn link_preview(content: &wa::Message) -> Option<Box<LinkPreview>> {
+    let extended = content.extended_text_message.as_option()?;
+    let url = extended
+        .matched_text
+        .clone()
+        .filter(|url| !url.is_empty())?;
+    let title = extended.title.clone().filter(|title| !title.is_empty());
+    let description = extended.description.clone().filter(|text| !text.is_empty());
+    let thumbnail = extended
+        .jpeg_thumbnail
+        .as_ref()
+        .filter(|bytes| !bytes.is_empty())
+        .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes));
+    if title.is_none() && description.is_none() && thumbnail.is_none() {
+        return None;
+    }
+    Some(Box::new(LinkPreview {
+        url,
+        title,
+        description,
+        thumbnail,
+    }))
 }
 
 fn content_of(content: &wa::Message) -> Option<(String, Option<MediaKind>)> {
@@ -531,6 +558,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 sender_id: None,
                 text: text.to_owned(),
                 media: None,
+                preview: None,
                 at: now(),
             })
         })
@@ -587,6 +615,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 sender_id: None,
                 text: text.to_owned(),
                 media: Some(kind),
+                preview: None,
                 at: now(),
             })
         })
@@ -777,6 +806,35 @@ mod tests {
         .unwrap();
         assert_eq!(mapped.text, "On my way");
         assert_eq!(mapped.media, None);
+    }
+
+    #[test]
+    fn a_link_message_keeps_the_preview_the_phone_made() {
+        let mut extended = wa::message::ExtendedTextMessage::default();
+        extended.text = Some("look https://example.org/a".into());
+        extended.matched_text = Some("https://example.org/a".into());
+        extended.title = Some("Example".into());
+        extended.description = Some("A page".into());
+        extended.jpeg_thumbnail = Some(vec![1, 2, 3]);
+        let mut content = wa::Message::default();
+        content.extended_text_message = MessageField::some(extended);
+        let mapped = message("id".into(), "chat".into(), false, None, None, 7, &content).unwrap();
+        assert_eq!(mapped.text, "look https://example.org/a");
+        assert_eq!(
+            mapped.preview,
+            Some(Box::new(LinkPreview {
+                url: "https://example.org/a".into(),
+                title: Some("Example".into()),
+                description: Some("A page".into()),
+                thumbnail: Some("AQID".into()),
+            }))
+        );
+        assert_eq!(
+            message("i".into(), "c".into(), false, None, None, 7, &text("hi"))
+                .unwrap()
+                .preview,
+            None
+        );
     }
 
     #[test]

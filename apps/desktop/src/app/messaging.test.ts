@@ -3,6 +3,7 @@ import {
   chatTime,
   dayLabel,
   draft,
+  linkParts,
   previewPrefix,
   saveDraft,
   type ThreadMessage,
@@ -91,5 +92,23 @@ describe("drafts", () => {
     expect(draft("telegram:2")).toBe("");
     saveDraft("telegram:1", "  ");
     expect(draft("telegram:1")).toBe("");
+  });
+});
+
+describe("linkParts", () => {
+  it("splits links from text, trims trailing punctuation and completes bare www links", () => {
+    expect(linkParts("see https://a.test/x?y=1, and (www.b.test).")).toEqual([
+      { text: "see " },
+      { text: "https://a.test/x?y=1", href: "https://a.test/x?y=1" },
+      { text: ", and (" },
+      { text: "www.b.test", href: "https://www.b.test" },
+      { text: ")." },
+    ]);
+  });
+
+  it("leaves text without a link whole and never makes a javascript: link", () => {
+    expect(linkParts("no link here")).toEqual([{ text: "no link here" }]);
+    expect(linkParts("javascript:alert(1) www.")).toEqual([{ text: "javascript:alert(1) www." }]);
+    expect(linkParts("")).toEqual([]);
   });
 });

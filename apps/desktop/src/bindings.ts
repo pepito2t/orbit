@@ -2625,6 +2625,27 @@ export type WhatsAppHistoryEnd =
 /**  The phone didn't answer in time. */
 "offline";
 
+/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+export type WhatsAppLinkPreview = WhatsAppLinkPreview_Serialize | WhatsAppLinkPreview_Deserialize;
+
+/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+export type WhatsAppLinkPreview_Deserialize = {
+	url: string,
+	title?: string | null,
+	description?: string | null,
+	/**  A small JPEG, base64. */
+	thumbnail?: string | null,
+};
+
+/**  The card the sender's phone made for a link: Orbit never fetches the page itself. */
+export type WhatsAppLinkPreview_Serialize = {
+	url: string,
+	title: string | null,
+	description: string | null,
+	/**  A small JPEG, base64. */
+	thumbnail: string | null,
+};
+
 /**  What a message holds besides its text. The media itself is never downloaded. */
 export type WhatsAppMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll";
 
@@ -2640,6 +2661,8 @@ export type WhatsAppMessage_Deserialize = {
 	/**  The text, or a media's caption. */
 	text: string,
 	media?: WhatsAppMedia | null,
+	/**  Boxed: most messages have none, and `Message` is passed around by value. */
+	preview?: WhatsAppLinkPreview_Deserialize | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2654,6 +2677,8 @@ export type WhatsAppMessage_Serialize = {
 	/**  The text, or a media's caption. */
 	text: string,
 	media: WhatsAppMedia | null,
+	/**  Boxed: most messages have none, and `Message` is passed around by value. */
+	preview: WhatsAppLinkPreview_Serialize | null,
 	/**  Unix seconds. */
 	at: number | null,
 };

@@ -31,10 +31,13 @@ import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
 import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
+import { openExternal } from "./links";
 import {
   chatTime,
   clockTime,
   draft,
+  type LinkPreview,
+  linkParts,
   previewPrefix,
   saveDraft,
   type ThreadItem,
@@ -116,6 +119,62 @@ function MediaChip(props: { media: TelegramMedia }): JSX.Element {
   );
 }
 
+function MessageText(props: { text: string }): JSX.Element {
+  return (
+    <p class="break-words whitespace-pre-wrap">
+      <For each={linkParts(props.text)}>
+        {(part) =>
+          "href" in part ? (
+            <a
+              href={part.href}
+              class="underline"
+              onClick={(event) => {
+                event.preventDefault();
+                openExternal(part.href);
+              }}
+            >
+              {part.text}
+            </a>
+          ) : (
+            part.text
+          )
+        }
+      </For>
+    </p>
+  );
+}
+
+function PreviewCard(props: { preview: LinkPreview }): JSX.Element {
+  return (
+    <a
+      href={props.preview.url}
+      onClick={(event) => {
+        event.preventDefault();
+        openExternal(props.preview.url);
+      }}
+      class="flex flex-col gap-0.5 overflow-hidden rounded-lg bg-black/10 text-sm no-underline"
+    >
+      <Show when={props.preview.thumbnail}>
+        {(thumbnail) => (
+          <img
+            src={`data:image/jpeg;base64,${thumbnail()}`}
+            alt=""
+            class="max-h-40 w-full object-cover"
+          />
+        )}
+      </Show>
+      <span class="flex flex-col gap-0.5 px-2 py-1.5">
+        <Show when={props.preview.title}>
+          {(title) => <span class="line-clamp-2 font-medium">{title()}</span>}
+        </Show>
+        <Show when={props.preview.description}>
+          {(description) => <span class="line-clamp-3 text-xs opacity-80">{description()}</span>}
+        </Show>
+      </span>
+    </a>
+  );
+}
+
 function Bubble(props: {
   item: Extract<ThreadItem<ThreadMessage>, { kind: "message" }>;
   group: boolean;
@@ -180,8 +239,9 @@ function Bubble(props: {
           >
             <Show when={message().media}>{(media) => <MediaChip media={media()} />}</Show>
             <Show when={message().text}>
-              <p class="break-words whitespace-pre-wrap">{message().text}</p>
+              <MessageText text={message().text} />
             </Show>
+            <Show when={message().preview}>{(preview) => <PreviewCard preview={preview()} />}</Show>
           </div>
           <Show when={props.item.last}>
             <time class="mt-0.5 px-1 text-[0.6875rem] text-muted">

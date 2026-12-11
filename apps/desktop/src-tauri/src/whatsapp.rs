@@ -973,6 +973,7 @@ mod tests {
             sender_id: None,
             text: text.into(),
             media: None,
+            preview: None,
             at: NOW,
         }
     }

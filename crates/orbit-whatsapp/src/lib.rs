@@ -38,6 +38,18 @@ pub enum MediaKind {
     Poll,
 }
 
+/// The card the sender's phone made for a link: Orbit never fetches the page itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppLinkPreview")]
+pub struct LinkPreview {
+    pub url: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    /// A small JPEG, base64.
+    pub thumbnail: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppMessage")]
@@ -54,6 +66,8 @@ pub struct Message {
     /// The text, or a media's caption.
     pub text: String,
     pub media: Option<MediaKind>,
+    /// Boxed: most messages have none, and `Message` is passed around by value.
+    pub preview: Option<Box<LinkPreview>>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
