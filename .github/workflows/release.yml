@@ -1,6 +1,6 @@
 name: Release
 
-# A tag vX.Y.Z builds Orbit for macOS (universal), Windows and Linux, publishes the GitHub
+# A tag vX.Y.Z builds Orbit for macOS (universal; Windows and Linux are paused), publishes the GitHub
 # Release with the in-app updater's latest.json, then updates the Homebrew cask. Never on
 # pull_request: it uses the signing secrets. Last, it retakes the README screenshots
 # (readme-assets release). See docs/RELEASING.md.
@@ -107,14 +107,16 @@ jobs:
             runner: '"macos-15-intel"'
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             args: --target universal-apple-darwin --bundles app,dmg
-          - platform: windows
-            runner: '"windows-latest"'
-            rust-targets: ""
-            args: --bundles nsis
-          - platform: linux
-            runner: '"ubuntu-22.04"'
-            rust-targets: ""
-            args: --bundles appimage,deb
+          # shortcut: Windows and Linux paused until macOS is stable; to resume, uncomment them
+          # and add windows-x86_64 linux-x86_64 back to the latest.json check in publish.
+          # - platform: windows
+          #   runner: '"windows-latest"'
+          #   rust-targets: ""
+          #   args: --bundles nsis
+          # - platform: linux
+          #   runner: '"ubuntu-22.04"'
+          #   rust-targets: ""
+          #   args: --bundles appimage,deb
     name: build (${{ matrix.platform }})
     runs-on: ${{ fromJSON(matrix.runner) }}
     timeout-minutes: 90
@@ -185,7 +187,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir /tmp/release
-          for platform in darwin-aarch64 darwin-x86_64 windows-x86_64 linux-x86_64; do
+          for platform in darwin-aarch64 darwin-x86_64; do
             if ! jq -e --arg p "$platform" '.platforms[$p].url' /tmp/release/latest.json > /dev/null; then
               echo "::error::latest.json has no $platform: re-run the failed build job"
               exit 1
