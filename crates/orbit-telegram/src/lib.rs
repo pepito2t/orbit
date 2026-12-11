@@ -131,10 +131,44 @@ pub enum TelegramError {
     Unreachable,
     #[error("Unknown chat.")]
     UnknownChat,
+    #[error("This file is too large: Telegram accepts files up to 2 GB.")]
+    FileTooLarge,
+    #[error("This file can't be read: check that it still exists.")]
+    FileUnreadable,
     #[error("Telegram session unreadable: sign in again.")]
     Session,
     #[error("Telegram refused the request. ({0})")]
     Refused(String),
+}
+
+/// Telegram's limit for a document.
+pub const MAX_DOCUMENT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// Above this, an image goes as a document: Telegram refuses large photos.
+pub const MAX_PHOTO_BYTES: u64 = 10 * 1024 * 1024;
+
+/// How a file is sent: as a photo (compressed, shown inline) or as a document (kept as is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attachment {
+    Photo,
+    Document,
+}
+
+impl Attachment {
+    /// A small JPEG or PNG goes as a photo; any other file, or a large image, as a document.
+    pub fn choose(file_name: &str, size: u64) -> Result<Self, TelegramError> {
+        if size > MAX_DOCUMENT_BYTES {
+            return Err(TelegramError::FileTooLarge);
+        }
+        let extension = file_name
+            .rsplit_once('.')
+            .map(|(_, ext)| ext.to_lowercase());
+        let is_image = matches!(extension.as_deref(), Some("jpg" | "jpeg" | "png"));
+        Ok(if is_image && size <= MAX_PHOTO_BYTES {
+            Self::Photo
+        } else {
+            Self::Document
+        })
+    }
 }
 
 /// Telegram as Orbit uses it. One instance is one connection with one session.
@@ -154,6 +188,14 @@ pub trait TelegramApi: Send + Sync {
         chat: i64,
         text: &'a str,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
+    /// Uploads the file at `path` and sends it to the chat, `caption` being the message text.
+    fn send_file<'a>(
+        &'a self,
+        chat: i64,
+        path: &'a std::path::Path,
+        caption: &'a str,
+        attachment: Attachment,
+    ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     fn mark_read(&self, chat: i64) -> BoxFuture<'_, Result<(), TelegramError>>;
     /// The small (160 px) JPEG of a chat's profile photo, `photo` being [`Chat::photo`].
     fn photo(&self, chat: i64, photo: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>>;
@@ -161,4 +203,28 @@ pub trait TelegramApi: Send + Sync {
     /// typing change.
     fn next_event(&self) -> BoxFuture<'_, Result<TelegramEvent, TelegramError>>;
     fn sign_out(&self) -> BoxFuture<'_, Result<(), TelegramError>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_images_go_as_photos_and_the_rest_as_documents() {
+        let choose = |name: &str, size| Attachment::choose(name, size).unwrap();
+        assert_eq!(choose("cat.JPG", 1024), Attachment::Photo);
+        assert_eq!(choose("cat.png", MAX_PHOTO_BYTES), Attachment::Photo);
+        assert_eq!(choose("cat.png", MAX_PHOTO_BYTES + 1), Attachment::Document);
+        assert_eq!(choose("anim.gif", 10), Attachment::Document);
+        assert_eq!(choose("notes", 10), Attachment::Document);
+        assert_eq!(choose("film.mp4", MAX_DOCUMENT_BYTES), Attachment::Document);
+    }
+
+    #[test]
+    fn a_file_over_two_gigabytes_is_refused() {
+        assert!(matches!(
+            Attachment::choose("film.mp4", MAX_DOCUMENT_BYTES + 1),
+            Err(TelegramError::FileTooLarge)
+        ));
+    }
 }

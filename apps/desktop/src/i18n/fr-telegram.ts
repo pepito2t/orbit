@@ -23,6 +23,8 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Pick a chat to read it.": "Choisis une conversation pour la lire.",
   "Write a message…": "Écris un message…",
   "Couldn't send the message.": "Impossible d'envoyer le message.",
+  "Attach a file": "Joindre un fichier",
+  "Couldn't send the file.": "Impossible d'envoyer le fichier.",
   "Couldn't load the messages.": "Impossible de charger les messages.",
   Photo: "Photo",
   "Voice message": "Message vocal",

@@ -74,6 +74,10 @@ function mockTelegram(signedIn = true) {
         ];
       case "telegram_photo":
         return "data:image/jpeg;base64,AAAA";
+      case "pick_files":
+        return [{ path: "/home/me/cat.png", name: "cat.png", size: 3 }];
+      case "telegram_send_file":
+        return message(7, 5, { media: "photo", outgoing: true });
       case "telegram_send":
         return message(7, 4, { text: "Yes", outgoing: true });
       default:
@@ -117,6 +121,24 @@ describe("TelegramView", () => {
     fireEvent.input(field, { target: { value: "Yes" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() => expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes" }]));
+  });
+
+  it("sends a picked file with the composer text as its caption", async () => {
+    const calls = mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.input(within(chat).getByLabelText("Message"), { target: { value: "Look" } });
+    fireEvent.click(within(chat).getByRole("button", { name: "Attach a file" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "telegram_send_file",
+        { chat: 7, path: "/home/me/cat.png", caption: "Look" },
+      ]),
+    );
+    await waitFor(() =>
+      expect((within(chat).getByLabelText("Message") as HTMLTextAreaElement).value).toBe(""),
+    );
   });
 
   it("loads a chat once and marks it read once, however often the list reloads", async () => {
