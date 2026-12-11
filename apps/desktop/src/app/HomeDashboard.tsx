@@ -34,7 +34,6 @@ import { iconButton, menuContent, menuItem, smallButton } from "../ui/inputs";
 import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle } from "./blocks";
 import {
-  addDays,
   agendaOrder,
   eventColor,
   eventDay,
@@ -171,25 +170,21 @@ function cardResource<S, T>(
   return () => (value.error ? undefined : value());
 }
 
-/** Overdue and due today, most pressing first; and how many more fall later this week. */
+/** Overdue and due today, most pressing first; then the other open tasks, soonest first. */
 export function taskGlance(
   tasks: readonly BlockSummary_Serialize[],
   today: string,
-): { due: BlockSummary_Serialize[]; laterThisWeek: number } {
-  const open = tasks.filter(
-    (task) => task.due && task.status !== "done" && task.status !== "cancelled",
-  );
+): { due: BlockSummary_Serialize[]; next: BlockSummary_Serialize[] } {
+  const open = tasks.filter((task) => task.status !== "done" && task.status !== "cancelled");
   const rank = (task: BlockSummary_Serialize) =>
     task.priority ? PRIORITY_RANK[task.priority] : Object.keys(PRIORITY_RANK).length;
-  const due = open
-    .filter((task) => (task.due ?? "") <= today)
-    .sort((a, b) => (a.due ?? "").localeCompare(b.due ?? "") || rank(a) - rank(b));
-  const sunday = addDays(today, (7 - parseDay(today).getDay()) % 7);
-  const laterThisWeek = open.filter((task) => {
-    const day = task.due ?? "";
-    return day > today && day <= sunday;
-  }).length;
-  return { due, laterThisWeek };
+  // Undated tasks sort after every dated one.
+  const day = (task: BlockSummary_Serialize) => task.due ?? "9999-12-31";
+  const sorted = [...open].sort((a, b) => day(a).localeCompare(day(b)) || rank(a) - rank(b));
+  return {
+    due: sorted.filter((task) => task.due && task.due <= today),
+    next: sorted.filter((task) => !task.due || task.due > today),
+  };
 }
 
 function greeting(now: Date): string {
@@ -960,50 +955,48 @@ function TasksCard(props: {
   onTitle: () => void;
 }): JSX.Element {
   const glance = createMemo(() => taskGlance(props.tasks, props.today));
-  const shown = () => glance().due.slice(0, MAX_TASKS);
-  const later = () => glance().laterThisWeek + glance().due.length - shown().length;
-  const laterLabel = () =>
-    later() === 1 ? t("1 more this week") : t("{count} more this week", { count: later() });
+  const due = () => glance().due.slice(0, MAX_TASKS);
+  const next = () => glance().next.slice(0, Math.max(0, MAX_TASKS - due().length));
+  const more = () => glance().due.length + glance().next.length - due().length - next().length;
+  const taskRow = (task: BlockSummary_Serialize) => {
+    const when = () =>
+      task.due ? formatDue(task.due, parseDay(props.today)) : { label: "", overdue: false };
+    return (
+      <button type="button" class={row} onClick={(event) => props.onOpen(task.block.id, event)}>
+        <PriorityIcon priority={task.priority} size={14} />
+        <StatusIcon status={task.status} size={14} />
+        <span class="min-w-0 flex-1 truncate">{displayTitle(task.block)}</span>
+        <span
+          class="w-12 shrink-0 text-right text-xs"
+          classList={{ "text-danger": when().overdue, "text-muted": !when().overdue }}
+        >
+          {task.due === props.today ? t("Today") : when().label}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <Card
       id="tasks"
       count={glance().due.length}
-      quiet={
-        glance().due.length === 0 &&
-        (later() > 0 ? `${t("Nothing due today")} · ${laterLabel()}` : t("Nothing due today"))
-      }
+      quiet={glance().due.length === 0 && glance().next.length === 0 && t("No open tasks")}
       onTitle={props.onTitle}
     >
-      <For each={shown()}>
-        {(task) => {
-          const due = () => formatDue(task.due ?? props.today, parseDay(props.today));
-          return (
-            <button
-              type="button"
-              class={row}
-              onClick={(event) => props.onOpen(task.block.id, event)}
-            >
-              <PriorityIcon priority={task.priority} size={14} />
-              <StatusIcon status={task.status} size={14} />
-              <span class="min-w-0 flex-1 truncate">{displayTitle(task.block)}</span>
-              <span
-                class="w-12 shrink-0 text-right text-xs"
-                classList={{ "text-danger": due().overdue, "text-muted": !due().overdue }}
-              >
-                {due().overdue ? due().label : t("Today")}
-              </span>
-            </button>
-          );
-        }}
-      </For>
-      <Show when={later() > 0}>
+      <For each={due()}>{taskRow}</For>
+      <Show when={next().length > 0}>
+        <p class={subheading}>
+          {glance().due.length === 0 ? t("Nothing due today") : t("Up next")}
+        </p>
+        <For each={next()}>{taskRow}</For>
+      </Show>
+      <Show when={more() > 0}>
         <button
           type="button"
           class={`${row} text-xs text-muted hover:text-text`}
           onClick={props.onTitle}
         >
-          {laterLabel()}
+          {t("{count} more", { count: more() })}
         </button>
       </Show>
     </Card>
