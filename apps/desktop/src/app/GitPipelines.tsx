@@ -21,7 +21,7 @@ import { iconButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { loadState, ready } from "./blocks";
 import { errorMessage } from "./errors";
-import { openExternal } from "./ForgeView";
+import { openExternal } from "./links";
 import { clock, relativeTime } from "./time-groups";
 
 const PIPELINES_LABEL = "Pipelines";

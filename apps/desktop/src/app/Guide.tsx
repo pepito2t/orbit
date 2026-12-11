@@ -7,9 +7,9 @@ import { createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { copyText } from "../ui/clipboard";
 import { Dialog } from "../ui/Dialog";
-import { openExternal } from "./ForgeView";
 import { GuideScene } from "./GuideScene";
 import { GUIDES } from "./guides";
+import { openExternal } from "./links";
 
 const [guideId, setGuideId] = createSignal<string | null>(null);
 const [stepIndex, setStepIndex] = createSignal(0);

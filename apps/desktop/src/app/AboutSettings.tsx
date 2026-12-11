@@ -6,7 +6,7 @@ import { Avatar } from "../ui/Avatar";
 import { SkeletonRows, Spinner } from "../ui/Feedback";
 import { APP_ICON_IMAGES } from "./AppearanceSettings";
 import { ready } from "./blocks";
-import { openExternal } from "./ForgeView";
+import { openExternal } from "./links";
 import { checkForUpdates, installUpdate, type UpdateState, updateState } from "./updates";
 
 const REPOSITORY = "https://github.com/pepito2t/orbit";

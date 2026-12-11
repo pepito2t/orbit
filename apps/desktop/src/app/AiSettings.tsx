@@ -9,8 +9,8 @@ import { AI_PRESETS, type AiPreset, CLAUDE_CODE, lookOf, presetOf } from "./ai-p
 import { ready } from "./blocks";
 import { AGENT_NAMES } from "./code";
 import { errorMessage } from "./errors";
-import { openExternal } from "./ForgeView";
 import { GuideLauncher } from "./Guide";
+import { openExternal } from "./links";
 import { checkLocalServer, type LocalServer } from "./local-server";
 import { showToast } from "./state";
 

@@ -53,7 +53,7 @@ import {
   timeRange,
 } from "./calendar";
 import { errorMessage } from "./errors";
-import { openExternal } from "./ForgeView";
+import { openExternal } from "./links";
 import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
 import { joinMeeting, startInstantMeeting } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
