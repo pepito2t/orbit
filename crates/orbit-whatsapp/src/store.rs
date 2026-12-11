@@ -131,6 +131,19 @@ impl MessageStore {
         Ok(oldest_first(rows))
     }
 
+    /// Each chat's latest message, in one query: the chat list's previews.
+    pub async fn last_of_each(&self) -> Result<Vec<Message>, StoreError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM (
+                 SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC) AS newest
+                 FROM messages
+             ) WHERE newest = 1",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(message).collect())
+    }
+
     /// Up to `limit` messages just before the message `id`, oldest first; none when it isn't
     /// stored.
     pub async fn before(
@@ -261,6 +274,27 @@ pub(crate) mod tests {
             .await
             .unwrap()
             .is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn each_chat_gives_its_latest_message() {
+        let dir = folder();
+        let store = MessageStore::open(&dir.join("messages.db")).await.unwrap();
+        let other = "33600000002@s.whatsapp.net";
+        store
+            .insert(&[
+                message(ANA, "a2", 20),
+                message(ANA, "a1", 10),
+                message(other, "o1", 5),
+            ])
+            .await
+            .unwrap();
+
+        let mut last = store.last_of_each().await.unwrap();
+        last.sort_by(|a, b| a.chat.cmp(&b.chat));
+        assert_eq!(ids(&last), ["a2", "o1"]);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }

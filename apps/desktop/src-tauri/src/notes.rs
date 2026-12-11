@@ -17,7 +17,6 @@ use orbit_docs::{
 use orbit_store::sync::{frontiers_of, note_version_of};
 use orbit_store::{workspace, Store};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_dialog::DialogExt;
 
 use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
@@ -836,7 +835,9 @@ pub async fn move_notes_folder(
     store: State<'_, Store>,
     watchers: State<'_, VaultWatchers>,
 ) -> Result<Option<String>, CommandError> {
-    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+    let Some(picked) =
+        crate::drop::file_dialog(&app, |dialog| dialog.blocking_pick_folder()).await?
+    else {
         return Ok(None);
     };
     let parent = picked.into_path().map_err(CommandError::internal)?;
