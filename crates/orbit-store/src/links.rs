@@ -61,15 +61,6 @@ impl LinkRepository for SqliteLinks {
         Ok(())
     }
 
-    async fn remove(&self, source: Uuid, target: Uuid) -> Result<(), StoreError> {
-        sqlx::query("DELETE FROM links WHERE source_block = ? AND target_block = ?")
-            .bind(source.to_string())
-            .bind(target.to_string())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     async fn outgoing(&self, source: Uuid) -> Result<Vec<Link>, StoreError> {
         self.fetch(
             "SELECT source_block, target_block, context, created_at

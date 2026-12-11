@@ -199,7 +199,7 @@ async fn writes_queue_blocks_for_indexing_and_skip_archived_ones() {
     use orbit_store::workspace::take_index_batch;
     let store = Store::in_memory().await.unwrap();
     let doc = block(&store, BlockKind::Doc, "Plan").await;
-    let mut gone = block(&store, BlockKind::Doc, "Archivé").await;
+    let gone = block(&store, BlockKind::Doc, "Archivé").await;
     let tag = Tag::new("work", "#0000ff").unwrap();
     store.tags().insert(&tag).await.unwrap();
     store
@@ -212,8 +212,11 @@ async fn writes_queue_blocks_for_indexing_and_skip_archived_ones() {
         .save(&content(&doc, "Corps du plan", None), &[])
         .await
         .unwrap();
-    gone.archive(now());
-    store.blocks().update(&gone).await.unwrap();
+    store
+        .blocks()
+        .set_archived(gone.id, true, now())
+        .await
+        .unwrap();
 
     let (sources, removed) = take_index_batch(&store, 100).await.unwrap();
     assert_eq!(sources.len(), 1);

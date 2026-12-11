@@ -62,15 +62,6 @@ impl TagRepository for SqliteTags {
         Ok(())
     }
 
-    async fn detach(&self, block: Uuid, tag: Uuid) -> Result<(), StoreError> {
-        sqlx::query("DELETE FROM block_tags WHERE block_id = ? AND tag_id = ?")
-            .bind(block.to_string())
-            .bind(tag.to_string())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     async fn tags_for_blocks(&self, blocks: &[Uuid]) -> Result<Vec<(Uuid, Tag)>, StoreError> {
         let rows: Vec<(String, String, String, String)> = sqlx::query_as(
             "SELECT bt.block_id, t.id, t.name, t.color

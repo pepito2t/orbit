@@ -215,12 +215,16 @@ async fn two_devices_edit_offline_and_converge() {
     // Offline: both edit the doc, A renames the task, B archives it, A adds a task.
     write_doc(&a.store, plan.id, fixture("doc-a.loro")).await;
     write_doc(&b.store, plan.id, fixture("doc-b.loro")).await;
-    let mut on_a = a.store.blocks().get(call.id).await.unwrap().unwrap();
-    on_a.rename("Appeler Camille (budget)", now());
-    a.store.blocks().update(&on_a).await.unwrap();
-    let mut on_b = b.store.blocks().get(call.id).await.unwrap().unwrap();
-    on_b.archive(now());
-    b.store.blocks().update(&on_b).await.unwrap();
+    a.store
+        .blocks()
+        .set_title(call.id, "Appeler Camille (budget)", now())
+        .await
+        .unwrap();
+    b.store
+        .blocks()
+        .set_archived(call.id, true, now())
+        .await
+        .unwrap();
     a.store
         .blocks()
         .insert(&Block::new(BlockKind::Task, "Relire", now()))
@@ -409,9 +413,11 @@ async fn moving_to_an_empty_server_sends_everything_again() {
     let task = Block::new(BlockKind::Task, "Préparer le budget", now());
     a.store.blocks().insert(&task).await.unwrap();
     sync(&a, &first).await;
-    let mut renamed = a.store.blocks().get(task.id).await.unwrap().unwrap();
-    renamed.rename("Préparer le budget Q1", now());
-    a.store.blocks().update(&renamed).await.unwrap();
+    a.store
+        .blocks()
+        .set_title(task.id, "Préparer le budget Q1", now())
+        .await
+        .unwrap();
 
     // Same device, another (empty) server: its records must arrive whole, not as diffs.
     let (second, token_a2, token_b2) = start_on(&fresh_database().await).await;

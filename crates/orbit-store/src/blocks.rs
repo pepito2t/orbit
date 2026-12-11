@@ -174,27 +174,6 @@ impl BlockRepository for SqliteBlocks {
         rows.into_iter().map(BlockRow::into_block).collect()
     }
 
-    async fn update(&self, block: &Block) -> Result<(), StoreError> {
-        let result = sqlx::query(
-            "UPDATE blocks
-             SET kind = ?, title = ?, search_title = ?, updated_at = ?, archived_at = ?, done_at = ?
-             WHERE id = ?",
-        )
-        .bind(block.kind.as_str())
-        .bind(&block.title)
-        .bind(fold(&block.title))
-        .bind(to_millis(block.updated_at))
-        .bind(block.archived_at.map(to_millis))
-        .bind(block.done_at.map(to_millis))
-        .bind(block.id.to_string())
-        .execute(&self.pool)
-        .await?;
-        if result.rows_affected() == 0 {
-            return Err(StoreError::NotFound(format!("block {}", block.id)));
-        }
-        Ok(())
-    }
-
     async fn delete(&self, id: Uuid) -> Result<(), StoreError> {
         sqlx::query("DELETE FROM blocks WHERE id = ?")
             .bind(id.to_string())
