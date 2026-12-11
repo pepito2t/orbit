@@ -1,0 +1,286 @@
+//! The messages kept on disk: one SQLite file per linked account, beside its chat list, read only
+//! by the user (0600 on unix). Text, sender, time, id and the media's kind; never the media.
+
+use std::path::Path;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
+
+use crate::{MediaKind, Message};
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("WhatsApp message store: {0}")]
+    Sql(#[from] sqlx::Error),
+    #[error("WhatsApp message store file: {0}")]
+    File(#[from] std::io::Error),
+}
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS messages (
+    chat TEXT NOT NULL,
+    id TEXT NOT NULL,
+    outgoing INTEGER NOT NULL,
+    sender TEXT,
+    sender_id TEXT,
+    text TEXT NOT NULL,
+    media TEXT,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (chat, id)
+);
+CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
+CREATE TABLE IF NOT EXISTS complete (chat TEXT PRIMARY KEY);
+";
+
+type Row = (
+    String,
+    String,
+    bool,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    i64,
+);
+
+fn message(row: Row) -> Message {
+    let (id, chat, outgoing, sender, sender_id, text, media, at) = row;
+    Message {
+        id,
+        chat,
+        outgoing,
+        sender,
+        sender_id,
+        text,
+        media: media.and_then(|media| serde_json::from_str::<MediaKind>(&media).ok()),
+        at,
+    }
+}
+
+fn media_text(media: Option<MediaKind>) -> Option<String> {
+    media.and_then(|media| serde_json::to_string(&media).ok())
+}
+
+/// Rows come newest first, so `LIMIT` keeps the newest; they are shown oldest first.
+fn oldest_first(rows: Vec<Row>) -> Vec<Message> {
+    rows.into_iter().rev().map(message).collect()
+}
+
+#[derive(Debug, Clone)]
+pub struct MessageStore {
+    pool: SqlitePool,
+}
+
+impl MessageStore {
+    /// Opens the file, created when missing.
+    pub async fn open(path: &Path) -> Result<MessageStore, StoreError> {
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true);
+        // One connection: writes come one at a time anyway, and SQLite then needs no WAL files.
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        }
+        sqlx::raw_sql(SCHEMA).execute(&pool).await?;
+        Ok(MessageStore { pool })
+    }
+
+    /// Keeps the messages not stored yet; returns how many were new.
+    pub async fn insert(&self, messages: &[Message]) -> Result<u64, StoreError> {
+        if messages.is_empty() {
+            return Ok(0);
+        }
+        let mut transaction = self.pool.begin().await?;
+        let mut added = 0;
+        for message in messages {
+            added += sqlx::query(
+                "INSERT OR IGNORE INTO messages (chat, id, outgoing, sender, sender_id, text, media, at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&message.chat)
+            .bind(&message.id)
+            .bind(message.outgoing)
+            .bind(&message.sender)
+            .bind(&message.sender_id)
+            .bind(&message.text)
+            .bind(media_text(message.media))
+            .bind(message.at)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+        }
+        transaction.commit().await?;
+        Ok(added)
+    }
+
+    /// The chat's latest messages, oldest first.
+    pub async fn latest(&self, chat: &str, limit: u32) -> Result<Vec<Message>, StoreError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+             WHERE chat = ? ORDER BY at DESC, id DESC LIMIT ?",
+        )
+        .bind(chat)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(oldest_first(rows))
+    }
+
+    /// Up to `limit` messages just before the message `id`, oldest first; none when it isn't
+    /// stored.
+    pub async fn before(
+        &self,
+        chat: &str,
+        id: &str,
+        limit: u32,
+    ) -> Result<Vec<Message>, StoreError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+             WHERE chat = ?1 AND (at, id) < (SELECT at, id FROM messages WHERE chat = ?1 AND id = ?2)
+             ORDER BY at DESC, id DESC LIMIT ?3",
+        )
+        .bind(chat)
+        .bind(id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(oldest_first(rows))
+    }
+
+    pub async fn oldest(&self, chat: &str) -> Result<Option<Message>, StoreError> {
+        let row: Option<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at FROM messages
+             WHERE chat = ? ORDER BY at ASC, id ASC LIMIT 1",
+        )
+        .bind(chat)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.map(message))
+    }
+
+    /// The phone said it has nothing older than what is stored.
+    pub async fn mark_complete(&self, chat: &str) -> Result<(), StoreError> {
+        sqlx::query("INSERT OR IGNORE INTO complete (chat) VALUES (?)")
+            .bind(chat)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn is_complete(&self, chat: &str) -> Result<bool, StoreError> {
+        let row: Option<(String,)> = sqlx::query_as("SELECT chat FROM complete WHERE chat = ?")
+            .bind(chat)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    /// Lets go of the file, so its folder can be deleted.
+    pub async fn close(&self) {
+        self.pool.close().await;
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    pub const ANA: &str = "33600000001@s.whatsapp.net";
+
+    pub fn message(chat: &str, id: &str, at: i64) -> Message {
+        Message {
+            id: id.into(),
+            chat: chat.into(),
+            outgoing: false,
+            sender: Some("Ana".into()),
+            sender_id: None,
+            text: format!("message {id}"),
+            media: None,
+            at,
+        }
+    }
+
+    /// A fresh folder per test, under the system's temporary folder.
+    pub fn folder() -> PathBuf {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "orbit-whatsapp-store-{}-{nanos}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn ids(messages: &[Message]) -> Vec<&str> {
+        messages.iter().map(|message| message.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn messages_are_kept_once_in_time_order_across_a_reopen() {
+        let dir = folder();
+        let file = dir.join("messages.db");
+        let store = MessageStore::open(&file).await.unwrap();
+        let mut photo = message(ANA, "m2", 20);
+        photo.media = Some(MediaKind::Photo);
+        photo.sender_id = Some("33600000002@s.whatsapp.net".into());
+        let batch = [
+            message(ANA, "m3", 30),
+            photo.clone(),
+            message(ANA, "m1", 10),
+        ];
+        assert_eq!(store.insert(&batch).await.unwrap(), 3);
+        assert_eq!(store.insert(&batch[..2]).await.unwrap(), 0);
+        store.close().await;
+
+        let store = MessageStore::open(&file).await.unwrap();
+        let latest = store.latest(ANA, 2).await.unwrap();
+        assert_eq!(ids(&latest), ["m2", "m3"]);
+        assert_eq!(latest[0], photo);
+        assert_eq!(
+            ids(&store.before(ANA, "m3", 10).await.unwrap()),
+            ["m1", "m2"]
+        );
+        assert!(store.before(ANA, "m1", 10).await.unwrap().is_empty());
+        assert!(store.before(ANA, "unknown", 10).await.unwrap().is_empty());
+        assert_eq!(store.oldest(ANA).await.unwrap().unwrap().id, "m1");
+        assert!(store
+            .latest("other@s.whatsapp.net", 5)
+            .await
+            .unwrap()
+            .is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_file_is_the_users_alone_and_remembers_complete_chats() {
+        let dir = folder();
+        let file = dir.join("messages.db");
+        let store = MessageStore::open(&file).await.unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        assert!(!store.is_complete(ANA).await.unwrap());
+        store.mark_complete(ANA).await.unwrap();
+        store.mark_complete(ANA).await.unwrap();
+        assert!(store.is_complete(ANA).await.unwrap());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

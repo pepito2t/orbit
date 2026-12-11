@@ -1,7 +1,7 @@
 /** French texts for WhatsApp: Settings › Apps, the WhatsApp view and its errors from Rust. */
 export const FR_WHATSAPP: Readonly<Record<string, string>> = {
-  "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages stay on this computer, in memory only.":
-    "Tes conversations, lues et répondues depuis Orbit, qui se lie à ton téléphone comme WhatsApp Web. Les messages restent sur cet ordinateur, en mémoire seulement.",
+  "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages are kept on this computer only, and deleted when you sign out.":
+    "Tes conversations, lues et répondues depuis Orbit, qui se lie à ton téléphone comme WhatsApp Web. Les messages sont gardés sur cet ordinateur seulement, et effacés quand tu te déconnectes.",
   "Orbit uses an unofficial WhatsApp client: WhatsApp may restrict or ban accounts that use one.":
     "Orbit utilise un client WhatsApp non officiel : WhatsApp peut restreindre ou bannir les comptes qui en utilisent un.",
   "Linked to WhatsApp": "Lié à WhatsApp",
@@ -23,8 +23,15 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Type this code on your phone:": "Tape ce code sur ton téléphone :",
   "Link your WhatsApp account to read and answer your chats here.":
     "Lie ton compte WhatsApp pour lire et répondre à tes conversations ici.",
-  "Earlier messages stay on your phone; new ones show here.":
-    "Les messages plus anciens restent sur ton téléphone ; les nouveaux s'affichent ici.",
+  "No messages on this computer yet.": "Pas encore de message sur cet ordinateur.",
+  "Load older messages": "Charger les messages plus anciens",
+  "Loading older messages…": "Chargement des messages plus anciens…",
+  "Your phone needs to be online to fetch older messages.":
+    "Ton téléphone doit être en ligne pour récupérer les messages plus anciens.",
+  "Start of the conversation": "Début de la conversation",
+  "Couldn't load older messages.": "Impossible de charger les messages plus anciens.",
+  "Older messages can't be kept on this computer.":
+    "Les messages plus anciens ne peuvent pas être gardés sur cet ordinateur.",
   "A message in a chat you haven't muted in WhatsApp.":
     "Un message dans une conversation que tu n'as pas mise en sourdine dans WhatsApp.",
   "Link a device": "Connecter un appareil",

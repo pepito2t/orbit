@@ -149,7 +149,7 @@ export function WhatsAppSettings(): JSX.Element {
     <section class="flex flex-col gap-4">
       <p class="text-muted">
         {t(
-          "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages stay on this computer, in memory only.",
+          "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages are kept on this computer only, and deleted when you sign out.",
         )}
       </p>
       <p role="note" class="rounded-md border border-danger px-3 py-2 text-xs">

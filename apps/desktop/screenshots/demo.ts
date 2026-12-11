@@ -1979,6 +1979,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_status: () => ({ signed_in: false, pairing: null, unread: 0 }),
   whatsapp_chats: () => [],
   whatsapp_messages: () => [],
+  whatsapp_older: () => ({ messages: [], end: "start" }),
   whatsapp_photo: () => null,
   whatsapp_watch: () => null,
   whatsapp_mark_read: () => null,

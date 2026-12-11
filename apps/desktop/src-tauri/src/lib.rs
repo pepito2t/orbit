@@ -267,6 +267,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_sign_out,
             whatsapp::whatsapp_chats,
             whatsapp::whatsapp_messages,
+            whatsapp::whatsapp_older,
             whatsapp::whatsapp_send,
             whatsapp::whatsapp_send_file,
             whatsapp::whatsapp_mark_read,

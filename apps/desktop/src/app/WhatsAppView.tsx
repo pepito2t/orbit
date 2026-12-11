@@ -2,18 +2,27 @@ import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
 import SendHorizontal from "lucide-solid/icons/send-horizontal";
 import {
+  batch,
   createEffect,
   createMemo,
   createResource,
   createSignal,
   For,
   type JSX,
+  Match,
   on,
   onCleanup,
   onMount,
   Show,
+  Switch,
 } from "solid-js";
-import { commands, type HandedFile, type WhatsAppChat, type WhatsAppMessage } from "../bindings";
+import {
+  commands,
+  type HandedFile,
+  type WhatsAppChat,
+  type WhatsAppHistoryEnd,
+  type WhatsAppMessage,
+} from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { iconButton, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
@@ -168,6 +177,37 @@ function Composer(props: {
   );
 }
 
+/** How close to the top, in pixels, scrolling starts loading older messages. */
+const OLDER_THRESHOLD = 40;
+
+/** The top of a chat: loading older messages, why there are none, or a button to ask. */
+function OlderRow(props: {
+  loading: boolean;
+  end: WhatsAppHistoryEnd | null;
+  onLoad: () => void;
+}): JSX.Element {
+  return (
+    <div class="flex flex-col items-center gap-1 py-1 text-xs text-muted">
+      <Switch>
+        <Match when={props.loading}>
+          <span role="status">{t("Loading older messages…")}</span>
+        </Match>
+        <Match when={props.end === "start"}>
+          <span>{t("Start of the conversation")}</span>
+        </Match>
+        <Match when={true}>
+          <Show when={props.end === "offline"}>
+            <span role="status">{t("Your phone needs to be online to fetch older messages.")}</span>
+          </Show>
+          <button type="button" class={smallButton} onClick={() => props.onLoad()}>
+            {t("Load older messages")}
+          </button>
+        </Match>
+      </Switch>
+    </div>
+  );
+}
+
 function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
   let pane: HTMLElement | undefined;
@@ -177,6 +217,49 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
     () => ({ chat: id(), version: whatsappMessagesVersion() }),
     ({ chat }) => commands.whatsappMessages(chat),
   );
+  /** Where the reader is, from the bottom; null while they follow the latest messages. */
+  let fromBottom: number | null = null;
+  const [older, setOlder] = createSignal<WhatsAppMessage[]>([]);
+  const [loadingOlder, setLoadingOlder] = createSignal(false);
+  const [end, setEnd] = createSignal<WhatsAppHistoryEnd | null>(null);
+  createEffect(
+    on(
+      id,
+      () => {
+        fromBottom = null;
+        setOlder([]);
+        setEnd(null);
+      },
+      { defer: true },
+    ),
+  );
+  /** Older pages, then the latest messages; a message in both shows once. */
+  const shown = createMemo(() => {
+    const latest = ready(messages) ?? [];
+    const known = new Set(latest.map((message) => message.id));
+    return [...older().filter((message) => !known.has(message.id)), ...latest];
+  });
+  const loadOlder = async () => {
+    if (loadingOlder() || end() === "start") return;
+    const chat = id();
+    setLoadingOlder(true);
+    try {
+      const page = await commands.whatsappOlder(chat, shown()[0]?.id ?? null);
+      if (chat !== id()) return;
+      // Kept from the bottom: what was on screen stays put while older messages go above it.
+      const kept = scroller ? scroller.scrollHeight - scroller.scrollTop : 0;
+      batch(() => {
+        setOlder((current) => [...page.messages, ...current]);
+        setEnd(page.end);
+        setLoadingOlder(false);
+      });
+      if (scroller) scroller.scrollTop = scroller.scrollHeight - kept;
+    } catch (failure) {
+      showError(failure, t("Couldn't load older messages."));
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   const group = () => props.chat.group;
   // Read only while the user can see it: WhatsApp tells the sender.
   const [windowFocused, setWindowFocused] = createSignal(document.hasFocus());
@@ -197,7 +280,9 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       (loaded) => {
         if (loaded) {
           queueMicrotask(() => {
-            if (scroller) scroller.scrollTop = scroller.scrollHeight;
+            if (!scroller) return;
+            scroller.scrollTop =
+              fromBottom === null ? scroller.scrollHeight : scroller.scrollHeight - fromBottom;
           });
         }
       },
@@ -233,20 +318,28 @@ function ChatPane(props: { chat: WhatsAppChat }): JSX.Element {
         <WhatsAppAvatar chat={props.chat} size={26} />
         <h2 class="truncate font-medium">{props.chat.name}</h2>
       </header>
-      <div ref={scroller} class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-4">
+      <div
+        ref={scroller}
+        onScroll={(event) => {
+          const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
+          const following = scrollHeight - scrollTop - clientHeight <= OLDER_THRESHOLD;
+          fromBottom = following ? null : scrollHeight - scrollTop;
+          if (ready(messages) && scrollTop <= OLDER_THRESHOLD) void loadOlder();
+        }}
+        class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto p-4"
+      >
         <Show when={messages.error}>
           <p role="alert" class="m-auto text-muted">
             {errorMessage(messages.error, t("Couldn't load the messages."))}
           </p>
         </Show>
-        <Show when={ready(messages)?.length === 0}>
-          <p class="m-auto text-center text-muted">
-            {t("Earlier messages stay on your phone; new ones show here.")}
-          </p>
+        <Show when={ready(messages)}>
+          <OlderRow loading={loadingOlder()} end={end()} onLoad={() => void loadOlder()} />
         </Show>
-        <For each={ready(messages)}>
-          {(message) => <Bubble message={message} group={group()} />}
-        </For>
+        <Show when={ready(messages) && shown().length === 0 && !loadingOlder()}>
+          <p class="m-auto text-center text-muted">{t("No messages on this computer yet.")}</p>
+        </Show>
+        <For each={shown()}>{(message) => <Bubble message={message} group={group()} />}</For>
       </div>
       <p aria-live="polite" class="h-5 shrink-0 truncate px-4 text-xs text-muted italic">
         {whatsappTypingLabel(props.chat) ?? ""}

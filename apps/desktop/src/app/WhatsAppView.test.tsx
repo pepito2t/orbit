@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { WhatsAppChat, WhatsAppMessage } from "../bindings";
+import type { WhatsAppChat, WhatsAppMessage, WhatsAppOlder } from "../bindings";
 import { TYPING_LAPSE_MS } from "./telegram";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 import { WhatsAppView } from "./WhatsAppView";
@@ -46,7 +46,7 @@ const CHATS: WhatsAppChat[] = [
   },
 ];
 
-function mockWhatsApp({ signedIn = true, messages = true } = {}) {
+function mockWhatsApp({ signedIn = true, messages = true, older = [] as WhatsAppOlder[] } = {}) {
   const calls: [string, unknown][] = [];
   const read = new Set<string>();
   mockIPC((command, args) => {
@@ -69,6 +69,8 @@ function mockWhatsApp({ signedIn = true, messages = true } = {}) {
               message(ANA, "a3", { text: "See you at 7?" }),
             ]
           : [];
+      case "whatsapp_older":
+        return older.shift() ?? { messages: [], end: "start" };
       case "whatsapp_photo":
         return (args as { chat: string }).chat === ANA ? null : "data:image/jpeg;base64,AAAA";
       case "whatsapp_send":
@@ -178,11 +180,54 @@ describe("WhatsAppView", () => {
     expect(count("whatsapp_mark_read")).toBe(1);
   });
 
-  it("says earlier messages stay on the phone when none is known", async () => {
+  it("says when no message is on this computer yet", async () => {
     mockWhatsApp({ messages: false });
     renderModule();
     fireEvent.click(await screen.findByText("Ana Lima"));
-    expect(await screen.findByText(/Earlier messages stay on your phone/)).toBeTruthy();
+    expect(await screen.findByText("No messages on this computer yet.")).toBeTruthy();
+  });
+
+  it("loads older messages above when scrolled to the top, until the start", async () => {
+    const calls = mockWhatsApp({
+      older: [
+        { messages: [message(ANA, "a0", { text: "Last week", at: NOW - 7 * 86400 })], end: null },
+      ],
+    });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    await within(chat).findByText("Hi!");
+    const scroller = chat.querySelector(".overflow-y-auto") as HTMLElement;
+
+    fireEvent.scroll(scroller);
+    const oldest = await within(chat).findByText("Last week");
+    expect(calls).toContainEqual(["whatsapp_older", { chat: ANA, before: "a1" }]);
+    expect(
+      oldest.compareDocumentPosition(within(chat).getByText("Hi!")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.scroll(scroller);
+    expect(await within(chat).findByText("Start of the conversation")).toBeTruthy();
+    expect(calls).toContainEqual(["whatsapp_older", { chat: ANA, before: "a0" }]);
+    fireEvent.scroll(scroller);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(calls.filter(([command]) => command === "whatsapp_older")).toHaveLength(2);
+  });
+
+  it("says the phone must be online when it doesn't answer, and asks again on a click", async () => {
+    const calls = mockWhatsApp({ older: [{ messages: [], end: "offline" }] });
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(await within(chat).findByRole("button", { name: "Load older messages" }));
+    expect(
+      await within(chat).findByText("Your phone needs to be online to fetch older messages."),
+    ).toBeTruthy();
+
+    fireEvent.click(within(chat).getByRole("button", { name: "Load older messages" }));
+    expect(await within(chat).findByText("Start of the conversation")).toBeTruthy();
+    expect(calls.filter(([command]) => command === "whatsapp_older")).toHaveLength(2);
   });
 
   it("says who is typing until it stops or lapses", async () => {

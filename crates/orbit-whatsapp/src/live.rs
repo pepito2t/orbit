@@ -20,6 +20,7 @@ use whatsapp_rust::types::message::MessageSource;
 use whatsapp_rust::types::presence::{ChatActivity, ReceiptType};
 use whatsapp_rust::wacore::download::MediaType;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
+use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
@@ -75,7 +76,7 @@ impl LiveWhatsApp {
             // Online only while a chat is on screen: an always-online device stops the phone's
             // notifications.
             .with_presence_policy(PresencePolicy::Manual)
-            .with_device_props(DevicePropsOverride::new().with_os("Orbit"))
+            .with_device_props(device_props())
             .build()
             .await
             .map_err(|error| {
@@ -220,6 +221,17 @@ impl LiveWhatsApp {
                 messages
             }
             Event::HistorySync(lazy) => match lazy.get() {
+                Some(sync)
+                    if lazy.sync_type() == wa::message::HistorySyncType::ON_DEMAND as i32 =>
+                {
+                    let WhatsAppEvent::History { chats, .. } = self.history(sync).await else {
+                        return Vec::new();
+                    };
+                    vec![WhatsAppEvent::Older {
+                        request: lazy.peer_data_request_session_id().map(str::to_owned),
+                        messages: chats.into_iter().flat_map(|chat| chat.messages).collect(),
+                    }]
+                }
                 Some(sync) => vec![self.history(sync).await],
                 None => {
                     tracing::warn!("unreadable WhatsApp history sync");
@@ -304,9 +316,15 @@ impl LiveWhatsApp {
         }
     }
 
+    async fn connected(&self) -> Vec<WhatsAppEvent> {
+        let mut events = vec![WhatsAppEvent::Connected];
+        events.extend(self.first_connection().await);
+        events
+    }
+
     /// At the first connection of a launch: the address book again if asked, and every group's
     /// subject (one request), since groups joined later aren't in the pairing's history.
-    async fn connected(&self) -> Vec<WhatsAppEvent> {
+    async fn first_connection(&self) -> Vec<WhatsAppEvent> {
         if self.resync_contacts.swap(false, Ordering::SeqCst) {
             let client = Arc::clone(&self.client);
             // Its contacts arrive as events while this listener goes on.
@@ -362,6 +380,20 @@ fn mute_until(end: Option<i64>) -> i64 {
         Some(end) if end > 100_000_000_000 => end / 1000,
         Some(end) => end,
     }
+}
+
+/// Asks, at pairing only, for a year of history and to be answered for older messages later:
+/// the library's documented "full sync" row, which has to name the Windows desktop app.
+fn device_props() -> DevicePropsOverride {
+    let mut history = default_history_sync_config();
+    history.full_sync_days_limit = Some(365);
+    history.on_demand_ready = Some(true);
+    history.complete_on_demand_ready = Some(true);
+    DevicePropsOverride::new()
+        .with_os("Orbit")
+        .with_platform_type(wa::device_props::PlatformType::UWP)
+        .with_require_full_sync(true)
+        .with_history_sync_config(history)
 }
 
 /// One-to-one chats and groups; not status updates, channels or broadcast lists.
@@ -647,6 +679,34 @@ impl WhatsAppApi for LiveWhatsApp {
                 tracing::warn!(%error, "WhatsApp presence not updated");
                 WhatsAppError::Unreachable
             })
+        })
+    }
+
+    fn fetch_older<'a>(
+        &'a self,
+        chat: &'a str,
+        oldest: Option<&'a Message>,
+        count: u32,
+    ) -> BoxFuture<'a, Result<String, WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            // No message known: anchored at the current time, the phone may send its latest ones.
+            let (id, from_me, at) = oldest.map_or((String::new(), false, now()), |oldest| {
+                (oldest.id.clone(), oldest.outgoing, oldest.at)
+            });
+            self.client
+                .fetch_message_history(
+                    &jid,
+                    &id,
+                    from_me,
+                    at.saturating_mul(1000),
+                    i32::try_from(count).unwrap_or(i32::MAX),
+                )
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "older WhatsApp messages not asked");
+                    WhatsAppError::Unreachable
+                })
         })
     }
 
