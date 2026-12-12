@@ -188,37 +188,37 @@ function CalendarMenu(props: {
     <span class="ml-auto flex shrink-0" onClick={(event) => event.stopPropagation()}>
       {/* Non-modal: picking an entry re-renders the rows under it; a modal menu left the app aria-hidden. */}
       <DropdownMenu modal={false}>
-      <DropdownMenu.Trigger
-        tabIndex={-1}
-        aria-label={t("Options for {name}", { name: props.calendar.name })}
-        title={t("More options")}
-        class={`${iconButton} size-5`}
-      >
-        <ChevronDown size={13} />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content class={menuContent}>
-          <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(props.calendar.id)}>
-            {t("Show only this one")}
-          </DropdownMenu.Item>
-          <Show when={props.someHidden}>
-            <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(null)}>
-              {t("Show all")}
+        <DropdownMenu.Trigger
+          tabIndex={-1}
+          aria-label={t("Options for {name}", { name: props.calendar.name })}
+          title={t("More options")}
+          class={`${iconButton} size-5`}
+        >
+          <ChevronDown size={13} />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content class={menuContent}>
+            <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(props.calendar.id)}>
+              {t("Show only this one")}
             </DropdownMenu.Item>
-          </Show>
-          <Show when={props.multiAccount}>
-            <DropdownMenu.Item
-              class={menuItem}
-              onSelect={() => filterAccount(props.calendar.account_id)}
-            >
-              {calendarAccount() === props.calendar.account_id
-                ? t("Show every account")
-                : t("Only this account")}
-            </DropdownMenu.Item>
-          </Show>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu>
+            <Show when={props.someHidden}>
+              <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(null)}>
+                {t("Show all")}
+              </DropdownMenu.Item>
+            </Show>
+            <Show when={props.multiAccount}>
+              <DropdownMenu.Item
+                class={menuItem}
+                onSelect={() => filterAccount(props.calendar.account_id)}
+              >
+                {calendarAccount() === props.calendar.account_id
+                  ? t("Show every account")
+                  : t("Only this account")}
+              </DropdownMenu.Item>
+            </Show>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
     </span>
   );
 }

@@ -122,7 +122,9 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   // Search results come in Drive's relevance order: only a sort by name changes it.
   const items = createMemo(() => {
     const files = ready(listing)?.files ?? [];
-    return query() && !folder() && driveSort() === "modified" ? files : sortFiles(files, driveSort());
+    return query() && !folder() && driveSort() === "modified"
+      ? files
+      : sortFiles(files, driveSort());
   });
   const problems = () => ready(listing)?.problems ?? [];
 
