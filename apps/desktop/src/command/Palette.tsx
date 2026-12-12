@@ -1,17 +1,21 @@
 import CornerDownLeft from "lucide-solid/icons/corner-down-left";
 import Search from "lucide-solid/icons/search";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
-import { type Block, displayTitle } from "../app/blocks";
+import { type Block, displayTitle, KIND_META } from "../app/blocks";
 import { DriveIcon } from "../app/DriveView";
 import { createDebounced, driveKey, setDriveRequest } from "../app/drive";
 import { navigate } from "../app/layout";
 import { updateLayout } from "../app/state";
 import { RowIcon } from "../app/tasks";
+import { relativeTime } from "../app/time-groups";
 import { type DriveFileView, commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { listRow, NO_TEXT_ASSIST } from "../ui/inputs";
+import { Kbd } from "../ui/Kbd";
+import { SectionHeader } from "../ui/SectionHeader";
+import { Shortcut } from "../ui/Shortcut";
 import { fuzzyFilter } from "./fuzzy";
 
 const BLOCK_LIMIT = 20;
@@ -24,6 +28,20 @@ type Item =
   | { type: "command"; command: Command }
   | { type: "block"; block: Block }
   | { type: "drive"; file: DriveFileView };
+
+/** Groups blocks by kind, in the order kinds first rank, keeping the rank inside a kind. */
+export function groupByKind(blocks: Block[]): Block[] {
+  const kinds = [...new Set(blocks.map((block) => block.kind))];
+  return kinds.flatMap((kind) => blocks.filter((block) => block.kind === kind));
+}
+
+/** The group title over an item, when it starts a new group. */
+function groupTitle(item: Item, previous: Item | undefined): string | null {
+  if (item.type === "command") return previous ? null : t("Commands");
+  if (item.type === "drive") return previous?.type === "drive" ? null : t("Google Drive");
+  if (previous?.type === "block" && previous.block.kind === item.block.kind) return null;
+  return KIND_META[item.block.kind].label;
+}
 
 interface PaletteProps {
   open: boolean;
@@ -50,7 +68,7 @@ export function Palette(props: PaletteProps): JSX.Element {
 
   const items = (): Item[] => [
     ...visibleCommands().map((command): Item => ({ type: "command", command })),
-    ...blocks().map((block): Item => ({ type: "block", block })),
+    ...groupByKind(blocks()).map((block): Item => ({ type: "block", block })),
     ...driveFiles().map((file): Item => ({ type: "drive", file })),
   ];
 
@@ -136,8 +154,8 @@ export function Palette(props: PaletteProps): JSX.Element {
       bare
       class="max-w-xl overflow-hidden"
     >
-      <div class="flex items-center gap-2 border-b border-border px-3">
-        <Search size={16} class="text-muted" />
+      <div class="flex items-center gap-2.5 border-b border-border px-4">
+        <Search size={16} class="shrink-0 text-muted" />
         <input
           {...NO_TEXT_ASSIST}
           autofocus
@@ -150,8 +168,11 @@ export function Palette(props: PaletteProps): JSX.Element {
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
-          class="h-12 flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
+          class="h-13 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-muted focus:outline-none"
         />
+        <button type="button" aria-label={t("Close")} onClick={close} class="shrink-0">
+          <Kbd>{t("Esc")}</Kbd>
+        </button>
       </div>
       <div
         id={listId}
@@ -166,8 +187,10 @@ export function Palette(props: PaletteProps): JSX.Element {
           <For each={items()}>
             {(item, index) => (
               <>
-                <Show when={item.type === "drive" && items()[index() - 1]?.type !== "drive"}>
-                  <p class="px-2.5 pt-2 pb-1 text-xs font-medium text-muted">{t("Google Drive")}</p>
+                <Show when={groupTitle(item, items()[index() - 1])}>
+                  {(title) => (
+                    <SectionHeader plain as="div" title={title()} class="px-2.5 pt-2.5 pb-1" />
+                  )}
                 </Show>
                 {/* biome-ignore lint/a11y: options stay unfocusable; the combobox owns focus and keys */}
                 <div
@@ -176,34 +199,59 @@ export function Palette(props: PaletteProps): JSX.Element {
                   aria-selected={index() === active()}
                   onMouseMove={() => setActive(index())}
                   onClick={(event) => choose(item, event.shiftKey)}
-                  class="flex h-9 cursor-default items-center gap-2.5 rounded-md px-2.5 aria-selected:bg-elev-2"
+                  class={`${listRow} h-9 px-2.5 text-text`}
                 >
                   {item.type === "drive" ? (
                     <>
                       <DriveIcon mimeType={item.file.mime_type} />
-                      <span class="truncate">{item.file.name}</span>
+                      <span class="min-w-0 flex-1 truncate">{item.file.name}</span>
                       <Show when={item.file.owner}>
-                        {(owner) => (
-                          <span class="ml-auto shrink-0 text-xs text-muted">{owner()}</span>
-                        )}
+                        {(owner) => <span class="shrink-0 text-meta text-muted">{owner()}</span>}
                       </Show>
                     </>
                   ) : item.type === "command" ? (
                     <>
-                      <CornerDownLeft size={15} class="shrink-0 text-muted" />
-                      <span class="truncate">{item.command.title}</span>
+                      <CornerDownLeft size={15} class="shrink-0 text-faint" />
+                      <span class="min-w-0 flex-1 truncate">{item.command.title}</span>
+                      <Show when={item.command.keys?.[0]}>
+                        {(keys) => (
+                          <span class="shrink-0">
+                            <Shortcut keys={keys()} />
+                          </span>
+                        )}
+                      </Show>
                     </>
                   ) : (
                     <>
                       <RowIcon id={item.block.id} kind={item.block.kind} />
-                      <span class="truncate">{displayTitle(item.block)}</span>
+                      <span class="min-w-0 flex-1 truncate">{displayTitle(item.block)}</span>
+                      <span class="shrink-0 font-mono text-mono text-muted">
+                        {relativeTime(new Date(item.block.updated_at))}
+                      </span>
                     </>
                   )}
+                  <Show when={index() === active()}>
+                    <Kbd>↵</Kbd>
+                  </Show>
                 </div>
               </>
             )}
           </For>
         </Show>
+      </div>
+      <div class="flex h-9 items-center gap-4 border-t border-border px-4 text-meta text-muted">
+        <span class="flex items-center gap-1.5">
+          <Kbd>↑↓</Kbd>
+          {t("navigate")}
+        </span>
+        <span class="flex items-center gap-1.5">
+          <Kbd>↵</Kbd>
+          {t("open")}
+        </span>
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys="shift+enter" />
+          {t("open in a split")}
+        </span>
       </div>
     </Dialog>
   );

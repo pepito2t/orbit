@@ -2,13 +2,13 @@ import Plus from "lucide-solid/icons/plus";
 import { createSignal, type JSX, type Resource, Show } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
-import { field } from "../ui/inputs";
+import { field, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { RowMenu } from "../ui/RowMenu";
-import { displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
+import { BlockIcon, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
-import { chatGroup } from "./time-groups";
+import { chatGroup, relativeTime } from "./time-groups";
 
 /** The panel's past conversations (or code sessions) by date: a click opens one. */
 export function AgentHistory(props: {
@@ -41,13 +41,9 @@ export function AgentHistory(props: {
 
   return (
     <div class="flex h-full min-h-0 flex-col gap-1">
-      <button
-        type="button"
-        onClick={() => props.onOpen(null)}
-        class="flex h-8 shrink-0 items-center gap-2 rounded-md border border-border bg-elev-2 px-2 text-sm text-text hover:border-muted"
-      >
-        <Plus size={15} class="text-muted" />
-        <span class="flex-1 truncate text-left">{props.newLabel}</span>
+      <button type="button" onClick={() => props.onOpen(null)} class={`${primaryButton} w-full`}>
+        <Plus size={15} />
+        <span class="truncate">{props.newLabel}</span>
       </button>
       <RowMenu
         class="-mx-3 min-h-0 flex-1"
@@ -57,7 +53,7 @@ export function AgentHistory(props: {
           items={list()}
           {...loadState(props.entries, props.onRetry)}
           label={props.label}
-          rowHeight={30}
+          rowHeight={44}
           selectedIndex={selected() ?? list().findIndex((entry) => entry.id === props.current)}
           onSelect={setSelected}
           onRowClick={open}
@@ -65,10 +61,23 @@ export function AgentHistory(props: {
           sectionOf={(entry) => chatGroup(new Date(entry.updated_at))}
           empty={<p class="px-4 py-2 text-xs text-muted">{t("No conversations.")}</p>}
           renderRow={(entry) => (
-            <div data-row-key={entry.id} class="flex h-full w-full min-w-0 items-center">
+            <div
+              data-row-key={entry.id}
+              class="flex h-full w-full min-w-0 items-start gap-2 py-1.5"
+            >
+              <span class="mt-0.5">
+                <BlockIcon kind={entry.kind} size={14} />
+              </span>
               <Show
                 when={renaming() === entry.id}
-                fallback={<span class="truncate text-sm">{displayTitle(entry)}</span>}
+                fallback={
+                  <span class="flex min-w-0 flex-col">
+                    <span class="truncate text-row text-text">{displayTitle(entry)}</span>
+                    <span class="truncate text-meta text-muted">
+                      {relativeTime(new Date(entry.updated_at))}
+                    </span>
+                  </span>
+                }
               >
                 <input
                   ref={(input) =>
@@ -79,7 +88,7 @@ export function AgentHistory(props: {
                   }
                   aria-label={t("Title")}
                   value={entry.title}
-                  class={`${field} h-6 w-full text-sm`}
+                  class={`${field} h-6 w-full text-row`}
                   onClick={(event) => event.stopPropagation()}
                   onKeyDown={(event) => {
                     // The list's own keys (j, k, Enter…) must not fire while typing.

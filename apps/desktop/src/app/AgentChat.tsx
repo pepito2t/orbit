@@ -1,9 +1,13 @@
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
+import Wrench from "lucide-solid/icons/wrench";
 import { createEffect, createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, commands, type PendingCall } from "../bindings";
 import { t } from "../i18n";
+import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
+import { OrbitRing } from "../ui/OrbitRing";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
 import { agentVersion, clock, describeCall, streams } from "./agents";
 import { ready } from "./blocks";
@@ -114,20 +118,22 @@ export function AgentChat(props: {
           <Show when={ready(chat)}>
             {(view) => (
               <>
-                <div class="flex items-center gap-2 text-xs text-muted">
-                  <span class="min-w-0 flex-1 truncate">
-                    {[view().provider, view().model].filter(Boolean).join(" · ")}
-                    {view().orchestrator === "auto"
-                      ? ` · ${t("Orchestrator, automatic")}`
-                      : view().orchestrator
-                        ? ` · ${t("Orchestrator")}`
-                        : ""}
+                <div class="flex items-center gap-2 text-meta text-muted">
+                  <span class="flex min-w-0 flex-1">
+                    <Chip>
+                      {[view().provider, view().model].filter(Boolean).join(" · ")}
+                      {view().orchestrator === "auto"
+                        ? ` · ${t("Orchestrator, automatic")}`
+                        : view().orchestrator
+                          ? ` · ${t("Orchestrator")}`
+                          : ""}
+                    </Chip>
                   </span>
                   <Show when={props.onContinue && !view().orchestrator}>
                     <button
                       type="button"
                       onClick={() => props.onContinue?.(props.id)}
-                      class="shrink-0 rounded px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                      class="shrink-0 rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
                     >
                       {t("Continue with another model")}
                     </button>
@@ -138,6 +144,7 @@ export function AgentChat(props: {
                     {(entry, index) => (
                       <Entry
                         entry={entry}
+                        opensTurn={opensTurn(view().entries, index())}
                         busy={view().running}
                         last={index() === lastAnswer()}
                         onBranch={() => void branch(entry.at)}
@@ -146,23 +153,24 @@ export function AgentChat(props: {
                     )}
                   </For>
                   <Show when={live()}>
-                    <li class="whitespace-pre-wrap leading-relaxed">{live()}</li>
+                    <li class="whitespace-pre-wrap text-body text-text">{live()}</li>
                   </Show>
                 </ol>
                 <Show when={view().orchestrator}>
                   <CodeChildren chatId={props.id} onOpen={props.onOpenSession} />
                 </Show>
                 <For each={view().pending}>
-                  {(call) => (
+                  {(call, index) => (
                     <ConfirmCard
                       title={describeCall(call.name, call.input, call.target)}
                       input={call.input}
+                      keys={index() === 0}
                       onAnswer={(approve) => void answer(call, approve)}
                     />
                   )}
                 </For>
                 <Show when={view().running}>
-                  <p class="flex items-center gap-1.5 text-xs text-muted">
+                  <p class="flex items-center gap-1.5 text-meta text-muted">
                     <Spinner /> {t("The agent is working…")}
                   </p>
                 </Show>
@@ -191,11 +199,22 @@ export function AgentChat(props: {
   );
 }
 
+/** The agent's first words since the user last spoke, tool calls aside. */
+function opensTurn(entries: ChatEntry[], index: number): boolean {
+  const previous = entries
+    .slice(0, index)
+    .reverse()
+    .find((entry) => entry.role !== "tool");
+  return previous?.role !== "assistant";
+}
+
 const entryAction =
-  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted opacity-0 hover:bg-hover hover:text-text focus-visible:opacity-100 group-hover:opacity-100";
+  "inline-flex items-center gap-1 rounded-key px-1.5 py-0.5 text-meta text-muted opacity-0 hover:bg-hover hover:text-text focus-visible:opacity-100 group-hover:opacity-100";
 
 function Entry(props: {
   entry: ChatEntry;
+  /** The first answer after the user's message: it carries the agent's name. */
+  opensTurn: boolean;
   busy: boolean;
   last: boolean;
   onBranch: () => void;
@@ -206,14 +225,27 @@ function Entry(props: {
       when={props.entry.role !== "tool"}
       fallback={
         <li>
-          <details class="text-xs text-muted">
-            <summary class="cursor-default" classList={{ "text-danger": props.entry.error }}>
-              {props.entry.tool}
-              {props.entry.error ? t(" — declined or failed") : ""}
+          <details class="group/tool rounded-tile border border-border bg-elev-2 text-meta text-muted">
+            <summary class="flex cursor-default items-center gap-2 px-3 py-2">
+              <Wrench size={13} class="shrink-0 text-faint" aria-hidden="true" />
+              <span
+                class="min-w-0 flex-1 truncate font-mono"
+                classList={{ "text-danger": props.entry.error, "text-text": !props.entry.error }}
+              >
+                {props.entry.tool}
+                {props.entry.error ? t(" — declined or failed") : ""}
+              </span>
+              <ChevronRight
+                size={13}
+                class="shrink-0 text-faint group-open/tool:rotate-90"
+                aria-hidden="true"
+              />
             </summary>
-            <pre class="mt-1 max-h-48 overflow-auto rounded bg-hover p-2">{props.entry.input}</pre>
+            <pre class="max-h-48 overflow-auto border-t border-border px-3 py-2 font-mono text-code">
+              {props.entry.input}
+            </pre>
             <Show when={props.entry.text}>
-              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
+              <pre class="max-h-48 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-code">
                 {props.entry.text}
               </pre>
             </Show>
@@ -222,12 +254,18 @@ function Entry(props: {
       }
     >
       <li
-        class="group flex flex-col gap-1"
+        class="group flex flex-col gap-1.5"
         classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
       >
+        <Show when={props.entry.role === "assistant" && props.opensTurn}>
+          <p class="flex items-center gap-1.5 font-semibold text-row text-text">
+            <OrbitRing size={14} tint="agent" />
+            {t("Agent")}
+          </p>
+        </Show>
         <p
-          class="whitespace-pre-wrap leading-relaxed"
-          classList={{ "rounded-card bg-hover px-4 py-2.5": props.entry.role === "user" }}
+          class="whitespace-pre-wrap text-body text-text"
+          classList={{ "rounded-card bg-accent-soft px-3.5 py-2": props.entry.role === "user" }}
         >
           {props.entry.text}
         </p>

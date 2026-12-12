@@ -18,6 +18,7 @@ import { FR_MOUSE } from "./fr-mouse";
 import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PIPELINES } from "./fr-pipelines";
 import { FR_PROVIDERS } from "./fr-providers";
+import { FR_REDESIGN_AGENT } from "./fr-redesign-agent";
 import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
 import { FR_TELEGRAM } from "./fr-telegram";
@@ -43,6 +44,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_MOUSE,
   ...FR_NOTIFICATIONS,
   ...FR_PROVIDERS,
+  ...FR_REDESIGN_AGENT,
   ...FR_CONNECTIONS,
   ...FR_GITLAB_SIGN_IN,
   ...FR_HOME,

@@ -1,5 +1,8 @@
-import type { JSX } from "solid-js";
+import Pencil from "lucide-solid/icons/pencil";
+import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
+import { primaryButton, secondaryButton } from "../ui/inputs";
+import { Kbd } from "../ui/Kbd";
 
 /** An action the agent waits on: what it does, its exact input, and the user's answer. */
 export function ConfirmCard(props: {
@@ -13,28 +16,33 @@ export function ConfirmCard(props: {
     <div
       role="alertdialog"
       aria-label={t("Action to confirm")}
-      class="flex flex-col gap-2 rounded-lg border border-accent/50 bg-accent/5 p-3"
+      class="flex flex-col overflow-hidden rounded-card border border-border bg-elev-2"
     >
-      <p class="font-medium">{props.title}</p>
-      <pre class="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-hover p-2 text-xs">
+      <p class="flex items-center gap-2 border-b border-border bg-warning-soft px-3.5 py-2.5 font-semibold text-row">
+        <Pencil size={14} class="shrink-0 text-warning" aria-hidden="true" />
+        <span class="min-w-0 flex-1">{props.title}</span>
+      </p>
+      <pre class="max-h-60 overflow-auto whitespace-pre-wrap bg-elev-1 px-3.5 py-2.5 font-mono text-code text-text">
         {props.input}
       </pre>
-      <div class="flex gap-2">
+      <div class="flex items-center gap-2 border-t border-border px-3 py-2.5">
         <button
           type="button"
           autofocus={props.keys !== false}
           onClick={() => props.onAnswer(true)}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-3 text-xs text-accent-contrast"
+          class={primaryButton}
         >
           {t("Accept")}
         </button>
-        <button
-          type="button"
-          onClick={() => props.onAnswer(false)}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
-        >
+        <button type="button" onClick={() => props.onAnswer(false)} class={secondaryButton}>
           {t("Decline")}
         </button>
+        <Show when={props.keys !== false}>
+          <span class="ml-auto flex items-center gap-1" aria-hidden="true">
+            <Kbd>Y</Kbd>
+            <Kbd>N</Kbd>
+          </span>
+        </Show>
       </div>
     </div>
   );

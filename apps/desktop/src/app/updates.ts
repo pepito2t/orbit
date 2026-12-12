@@ -1,5 +1,6 @@
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
+import Download from "lucide-solid/icons/download";
 import { createSignal } from "solid-js";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
@@ -60,9 +61,11 @@ function offer(version: string): void {
     })
     .catch((error: unknown) => console.warn("cannot post the update notification", error));
   showToast(t("Orbit {version} is available.", { version }), "info", {
+    detail: t("Restart takes a few seconds. Nothing is lost."),
+    icon: Download,
     actions: [
-      { label: t("Update"), run: () => void installUpdate() },
-      { label: t("Dismiss"), run: () => dismissUpdate(version) },
+      { label: t("Update"), run: () => void installUpdate(), primary: true },
+      { label: t("Later"), run: () => dismissUpdate(version) },
     ],
   });
 }

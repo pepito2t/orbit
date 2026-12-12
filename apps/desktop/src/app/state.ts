@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { type Component, createSignal } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import type { BlockKind } from "../bindings";
 import { t } from "../i18n";
@@ -63,6 +63,8 @@ export const [paletteOpen, setPaletteOpen] = createSignal(false);
 export interface ToastAction {
   label: string;
   run: () => void;
+  /** The accent button; the toast's other actions then turn quiet. */
+  primary?: boolean;
 }
 
 export interface Toast {
@@ -72,6 +74,10 @@ export interface Toast {
   actions?: ToastAction[];
   /** Work in progress: a spinner (and the percent when known) instead of the icon; it stays. */
   progress?: number | null;
+  /** A second, quieter line under the message. */
+  detail?: string;
+  /** Drawn in a round accent tile instead of the tone's icon. */
+  icon?: Component<{ size?: number }>;
 }
 const [toast, setToast] = createSignal<Toast | null>(null);
 
@@ -84,7 +90,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined;
 export function showToast(
   message: string,
   tone: Toast["tone"] = "info",
-  extra: Pick<Toast, "actions" | "progress"> & { closeAfterMs?: number } = {},
+  extra: Pick<Toast, "actions" | "progress" | "detail" | "icon"> & { closeAfterMs?: number } = {},
 ): void {
   const { closeAfterMs, ...shown } = extra;
   clearTimeout(toastTimer);

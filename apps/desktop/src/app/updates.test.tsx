@@ -44,13 +44,13 @@ afterEach(() => {
 });
 
 describe("updates", () => {
-  it("offers a new version with Update and Dismiss; dismissing stops the startup nag", async () => {
+  it("offers a new version with Update and Later; dismissing stops the startup nag", async () => {
     plugin.check.mockResolvedValue(fakeUpdate(async () => {}));
     const app = await load();
     await app.checkForUpdates({ quiet: true });
     expect(app.toast()?.message).toBe("Orbit 0.2.0 is available.");
     const actions = app.toast()?.actions ?? [];
-    expect(actions.map((action) => action.label)).toEqual(["Update", "Dismiss"]);
+    expect(actions.map((action) => action.label)).toEqual(["Update", "Later"]);
 
     actions[1]?.run();
     expect(app.toast()).toBeNull();

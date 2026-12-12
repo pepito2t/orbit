@@ -1,6 +1,7 @@
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Agent, commands, type Mode } from "../bindings";
 import { t } from "../i18n";
+import { checkbox } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ModeChip, PromptBox } from "./CodeSession";
@@ -14,7 +15,7 @@ const AGENT_KEY = "orbit.code.agent";
 const MODES: Mode[] = ["ask", "accept_edits", "auto"];
 
 const select =
-  "h-7 min-w-0 rounded-md border border-border bg-bg px-2 text-xs text-text focus:border-accent focus:outline-none";
+  "h-7 min-w-0 rounded-tile border border-border bg-elev-2 px-2 text-meta text-text focus:border-accent focus:outline-none";
 
 function remembered(key: string): string | null {
   try {
@@ -74,7 +75,7 @@ export function CodeComposer(props: { onStarted: (id: string) => void }): JSX.El
         <Show
           when={(ready(repos) ?? []).length > 0}
           fallback={
-            <p class="text-xs text-muted">
+            <p class="text-meta text-muted">
               {t("Add a repository in the Git client first: code sessions work in one.")}
             </p>
           }
@@ -85,7 +86,7 @@ export function CodeComposer(props: { onStarted: (id: string) => void }): JSX.El
               <button
                 type="button"
                 onClick={() => openApps("ai")}
-                class="self-start text-left text-xs text-accent hover:underline"
+                class="self-start text-left text-meta text-accent hover:underline"
               >
                 {t(
                   "No coding agent found. Install Claude Code, Codex or opencode, or give its path in Settings › AI.",
@@ -131,16 +132,17 @@ export function CodeComposer(props: { onStarted: (id: string) => void }): JSX.El
                 </For>
               </select>
             </div>
-            <label class="flex items-center gap-1.5 text-xs text-muted">
+            <label class="flex items-center gap-1.5 text-meta text-muted">
               <input
                 type="checkbox"
+                class={checkbox}
                 checked={worktree()}
                 onChange={(event) => setWorktree(event.currentTarget.checked)}
               />
               {t("In a separate copy (its own branch)")}
             </label>
             <Show when={mode() === "auto"}>
-              <div class="flex items-center gap-2 text-xs text-danger">
+              <div class="flex items-center gap-2 text-meta text-danger">
                 <ModeChip mode="auto" />
                 <span>{t("The agent edits files and runs commands without asking.")}</span>
               </div>
