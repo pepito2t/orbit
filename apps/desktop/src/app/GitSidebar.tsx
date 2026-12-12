@@ -3,13 +3,13 @@ import AtSign from "lucide-solid/icons/at-sign";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import CircleUser from "lucide-solid/icons/circle-user";
 import Eye from "lucide-solid/icons/eye";
-import FileDiff from "lucide-solid/icons/file-diff";
 import Folder from "lucide-solid/icons/folder";
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import GitBranch from "lucide-solid/icons/git-branch";
-import History from "lucide-solid/icons/git-commit-vertical";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
+import Plus from "lucide-solid/icons/plus";
+import History from "lucide-solid/icons/rotate-ccw-clock";
 import Server from "lucide-solid/icons/server";
 import Tag from "lucide-solid/icons/tag";
 import Workflow from "lucide-solid/icons/workflow";
@@ -24,11 +24,13 @@ import {
   type ForgeItemView,
   type RepoEntry,
   type StashView,
+  type StatusView,
   type TagView,
 } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
+import { openApps } from "./AppsSettings";
 import { dataVersion, ready } from "./blocks";
 import {
   activeForgeAccount,
@@ -62,19 +64,24 @@ import { focusPaneElement } from "./state";
 /** The sidebar list's label: `b` in the Forges module focuses it. */
 export const GIT_SIDEBAR_LABEL = "Forges and repos";
 
-type Entry = { key: string; section: string } & (
+/** "Git" over a local repo's views, "Forges" over the inbox and a repo over SSH. */
+export const gitSidebarTitle = (): string =>
+  gitRepo() && inRepoTab(shownPlace()) ? t("Git") : t("Forges");
+
+/** `section` undefined: a row above every heading (the module's own places). */
+type Entry = { key: string; section?: string } & (
   | { kind: "inbox"; involvement?: string; label: string; count: number }
   | { kind: "pulls"; repos: readonly string[]; count: number }
-  | { kind: "changes" }
+  | { kind: "changes"; count: number }
   | { kind: "pipelines" }
   | { kind: "history" }
+  | { kind: "branches"; branch: BranchView }
   | { kind: "branch"; branch: BranchView; label: string; nested?: boolean }
   | { kind: "remote"; name: string; open: boolean; count: number }
   | { kind: "tag"; tag: TagView }
   | { kind: "stash"; stash: StashView }
-  | { kind: "repo"; repo: RepoEntry; active: boolean }
-  /** `account` null: every account. */
-  | { kind: "account"; account: ForgeAccountView | null; count: number; active: boolean }
+  | { kind: "repo"; repo: RepoEntry; active: boolean; status?: StatusView | null }
+  | { kind: "account"; account: ForgeAccountView; count: number; repos: number; active: boolean }
   | { kind: "forgeRepo"; account: string; repo: string; count: number }
   | { kind: "add"; how: "local" | "ssh" }
 );
@@ -102,6 +109,8 @@ function placeKey(place: GitPlace): string {
       return `stash:${place.index}`;
     case "history":
       return place.ref ?? "history";
+    case "overview":
+      return `repo:${gitRepo() ?? ""}`;
   }
 }
 
@@ -119,6 +128,8 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
       return { kind: "pipelines" };
     case "history":
       return { kind: "history" };
+    case "branches":
+      return { kind: "history", commit: entry.branch.commit, ref: `branch:${entry.branch.name}` };
     case "branch":
       return { kind: "history", commit: entry.branch.commit, ref: entry.key };
     case "tag":
@@ -160,8 +171,24 @@ export function GitSidebar(): JSX.Element {
     () => [gitVersion(), gitRepo()] as const,
     () => commands.gitRepos(),
   );
+  // Local repos only: each status over SSH would cost a round trip to the server.
+  const [statuses] = createResource(
+    () => ({ known: (ready(repos) ?? []).filter((repo) => !remoteHost(repo.path)) }),
+    ({ known }) =>
+      Promise.all(
+        known.map((repo) =>
+          commands.gitStatus(repo.path).then(
+            (status): [string, StatusView | null] => [repo.path, status],
+            (failure: unknown): [string, StatusView | null] => {
+              console.warn("git status failed for the sidebar", failure);
+              return [repo.path, null];
+            },
+          ),
+        ),
+      ).then((pairs) => new Map(pairs)),
+  );
   const current = () =>
-    ready(refs)?.branches.find((branch) => branch.current && !branch.remote)?.name ?? null;
+    ready(refs)?.branches.find((branch) => branch.current && !branch.remote) ?? null;
   const repoEntries = (): Entry[] => {
     const local = t("Repositories");
     const ssh = t("Repos over SSH");
@@ -170,14 +197,22 @@ export function GitSidebar(): JSX.Element {
       section,
       kind: "repo",
       repo,
-      active: repo.path === gitRepo() && !inInbox(shownPlace()),
+      active: repo.path === gitRepo(),
+      status: ready(statuses)?.get(repo.path),
     });
     const known = ready(repos) ?? [];
+    const locals = known.filter((repo) => !remoteHost(repo.path));
+    const remotes = known.filter((repo) => remoteHost(repo.path));
+    // A section's `+` adds more; while it is empty, a row says how.
     return [
-      ...known.filter((repo) => !remoteHost(repo.path)).map((repo) => entry(repo, local)),
-      { key: "add:local", section: local, kind: "add", how: "local" },
-      ...known.filter((repo) => remoteHost(repo.path)).map((repo) => entry(repo, ssh)),
-      { key: "add:ssh", section: ssh, kind: "add", how: "ssh" },
+      ...locals.map((repo) => entry(repo, local)),
+      ...(locals.length === 0
+        ? [{ key: "add:local", section: local, kind: "add", how: "local" } as const]
+        : []),
+      ...remotes.map((repo) => entry(repo, ssh)),
+      ...(remotes.length === 0
+        ? [{ key: "add:ssh", section: ssh, kind: "add", how: "ssh" } as const]
+        : []),
     ];
   };
   /** Each linked account, then the repos where it has items: picking one narrows the inbox. */
@@ -188,15 +223,6 @@ export function GitSidebar(): JSX.Element {
     const active = activeForgeAccount(switchableForges(linked));
     const byAccount = reposByAccount(items);
     const list: Entry[] = [];
-    if (linked.length > 1)
-      list.push({
-        key: "account:",
-        section,
-        kind: "account",
-        account: null,
-        count: items.length,
-        active: active === null,
-      });
     for (const account of linked) {
       const repos = byAccount.get(account.id) ?? [];
       list.push({
@@ -205,6 +231,7 @@ export function GitSidebar(): JSX.Element {
         kind: "account",
         account,
         count: repos.reduce((sum, entry) => sum + entry.count, 0),
+        repos: repos.length,
         active: active === account.id,
       });
       for (const { repo, count } of repos)
@@ -222,35 +249,37 @@ export function GitSidebar(): JSX.Element {
 
   const entries = createMemo<Entry[]>(() => {
     const items = ready(inbox) ?? [];
-    const section = t(INBOX_LABEL);
     const inboxEntries: Entry[] = [
-      { key: "inbox:", section, kind: "inbox", label: "All", count: items.length },
+      { key: "inbox:", kind: "inbox", label: "All", count: items.length },
     ];
     for (const [involvement, label] of Object.entries(INVOLVEMENT_LABELS)) {
-      const count = items.filter((item) => item.involvement === involvement).length;
-      if (count > 0)
-        inboxEntries.push({
-          key: `inbox:${involvement}`,
-          section,
-          kind: "inbox",
-          involvement,
-          label,
-          count,
-        });
+      inboxEntries.push({
+        key: `inbox:${involvement}`,
+        kind: "inbox",
+        involvement,
+        label,
+        count: items.filter((item) => item.involvement === involvement).length,
+      });
     }
     const path = gitRepo();
     const loaded = ready(refs);
     if (!path || inInbox(shownPlace()))
       return [...inboxEntries, ...accountEntries(items), ...repoEntries()];
-    const name = path.split(/[\\/]/).pop() ?? path;
-    const list: Entry[] = [{ key: "changes", section: name, kind: "changes" }];
-    const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
-    const pulls = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
-    if (pulls > 0) list.push({ key: "pulls", section: name, kind: "pulls", repos, count: pulls });
-    if (repos.length > 0) list.push({ key: "pipelines", section: name, kind: "pipelines" });
-    list.push({ key: "history", section: name, kind: "history" });
+    const changed = (ready(statuses)?.get(path)?.files ?? []).length;
+    const list: Entry[] = [{ key: "changes", kind: "changes", count: changed }];
+    list.push({ key: "history", kind: "history" });
+    const head = current();
+    if (head) list.push({ key: `branch:${head.name}`, kind: "branches", branch: head });
+    const forgeRepos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
+    const pulls = items.filter((item) => forgeRepos.includes(item.repo.toLowerCase())).length;
+    if (pulls > 0) list.push({ key: "pulls", kind: "pulls", repos: forgeRepos, count: pulls });
+    if (forgeRepos.length > 0) list.push({ key: "pipelines", kind: "pipelines" });
+    list.push({ key: "inbox:", kind: "inbox", label: "Forges inbox", count: items.length });
+    if (shownPlace().kind === "changes") return [...list, ...repoEntries()];
     if (!loaded) return list;
     for (const branch of loaded.branches.filter((entry) => !entry.remote)) {
+      // The current branch's row is the Branches entry above.
+      if (branch.current) continue;
       list.push({
         key: `branch:${branch.name}`,
         section: t("Branches"),
@@ -293,7 +322,7 @@ export function GitSidebar(): JSX.Element {
     for (const stash of loaded.stashes) {
       list.push({ key: `stash:${stash.index}`, section: t("Stashes"), kind: "stash", stash });
     }
-    return [...list, ...repoEntries()];
+    return list;
   });
   // A remote folder, a repo or an add row is no place of its own: the cursor rests on it.
   const [folderCursor, setFolderCursor] = createSignal<string | null>(null);
@@ -316,7 +345,7 @@ export function GitSidebar(): JSX.Element {
     if (entry.kind === "remote") toggleRemote(entry.name);
     else if (entry.kind === "repo") showRepo(entry.repo.path);
     else if (entry.kind === "account") {
-      setForgeAccount(entry.account?.id ?? null);
+      setForgeAccount(entry.account.id);
       setGitPlace({ kind: "inbox" });
     } else requestRepoAdd(entry.how);
   };
@@ -330,16 +359,51 @@ export function GitSidebar(): JSX.Element {
     if (entry && acts(entry)) return act(entry);
     const path = gitRepo();
     if (!entry || !path) return;
-    if (entry.kind === "branch")
+    if (entry.kind === "branch" || entry.kind === "branches")
       showActions(
         entry.branch.name,
-        branchActions(path, entry.branch, current(), ready(refs)?.remotes),
+        branchActions(path, entry.branch, current()?.name ?? null, ready(refs)?.remotes),
       );
     else if (entry.kind === "tag")
-      showActions(entry.tag.name, tagActions(path, entry.tag, current()));
+      showActions(entry.tag.name, tagActions(path, entry.tag, current()?.name ?? null));
     else if (entry.kind === "stash")
       showActions(entry.stash.message, stashActions(path, entry.stash));
     else focusPaneElement();
+  };
+
+  /** A heading, and on the accounts and repo sections a `+` that adds one more. */
+  const SectionTitle = (props: { section: string }) => {
+    const add = (): { label: string; run: () => void } | null => {
+      if (props.section === t("Accounts"))
+        return { label: t("Link GitHub or GitLab in Apps"), run: () => openApps("github") };
+      if (props.section === t("Repositories"))
+        return { label: t("Add a local folder…"), run: () => requestRepoAdd("local") };
+      if (props.section === t("Repos over SSH"))
+        return { label: t("Add a remote folder (SSH)…"), run: () => requestRepoAdd("ssh") };
+      return null;
+    };
+    return (
+      <span class="flex w-full items-center gap-1.5">
+        {props.section}
+        <Show when={props.section === t("Accounts") && (ready(accounts) ?? []).length > 1}>
+          <span class="font-mono text-mono normal-case">{(ready(accounts) ?? []).length}</span>
+        </Show>
+        <Show when={add()}>
+          {(action) => (
+            <button
+              type="button"
+              tabindex="-1"
+              aria-label={action().label}
+              title={action().label}
+              onClick={() => action().run()}
+              class="pointer-events-auto ml-auto flex size-5 items-center justify-center rounded-key text-accent hover:bg-hover"
+            >
+              <Plus size={13} />
+            </button>
+          )}
+        </Show>
+      </span>
+    );
   };
 
   return (
@@ -356,7 +420,8 @@ export function GitSidebar(): JSX.Element {
         <List
           items={entries()}
           label={t(GIT_SIDEBAR_LABEL)}
-          rowHeight={30}
+          rowHeight={32}
+          rowHeightOf={(entry) => (entry.kind === "repo" ? 44 : undefined)}
           selectedIndex={selected()}
           onSelect={(index) => {
             const entry = entries()[index];
@@ -372,9 +437,16 @@ export function GitSidebar(): JSX.Element {
           }}
           onOpen={open}
           sectionOf={(entry) => entry.section}
+          renderSection={(section) => <SectionTitle section={section} />}
           onRowMenu={(index) => {
             const kind = entries()[index]?.kind;
-            if (kind === "branch" || kind === "tag" || kind === "stash" || kind === "repo")
+            if (
+              kind === "branch" ||
+              kind === "branches" ||
+              kind === "tag" ||
+              kind === "stash" ||
+              kind === "repo"
+            )
               open(index);
           }}
           renderRow={(entry) => <SidebarRow entry={entry} />}
@@ -412,9 +484,14 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
             </>
           )}
         </Match>
-        <Match when={props.entry.kind === "changes"}>
-          <FileDiff size={14} class={icon} />
-          <span class="truncate">{t("Changes")}</span>
+        <Match when={props.entry.kind === "changes" && props.entry}>
+          {(entry) => (
+            <>
+              <GitPullRequest size={14} class={icon} />
+              <span class="truncate">{t("Changes")}</span>
+              <Count value={entry().count} />
+            </>
+          )}
         </Match>
         <Match when={props.entry.kind === "pipelines"}>
           <Workflow size={14} class={icon} />
@@ -424,66 +501,30 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
           <History size={14} class={icon} />
           <span class="truncate">{t("History")}</span>
         </Match>
+        <Match when={props.entry.kind === "branches"}>
+          <GitBranch size={14} class={icon} />
+          <span class="truncate">{t("Branches")}</span>
+        </Match>
         <Match when={props.entry.kind === "repo" && props.entry}>
-          {(entry) => (
-            <>
-              <Show
-                when={remoteHost(entry().repo.path)}
-                fallback={<Folder size={14} class={icon} />}
-              >
-                <span role="img" aria-label={t("Remote")} title={t("Remote")} class="flex">
-                  <Server size={14} class={icon} />
-                </span>
-              </Show>
-              <span class="truncate" classList={{ "font-semibold": entry().active }}>
-                {entry().repo.name}
-              </span>
-              <button
-                type="button"
-                tabindex="-1"
-                aria-label={t("Remove {name} from Orbit", { name: entry().repo.name })}
-                title={t("Remove from Orbit: the folder stays")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void closeRepo(entry().repo);
-                }}
-                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text group-hover/row:flex"
-              >
-                <X size={12} />
-              </button>
-            </>
-          )}
+          {(entry) => <RepoRow repo={entry().repo} status={entry().status} />}
         </Match>
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
-            <Show
-              when={entry().account}
-              fallback={
-                <>
-                  <Inbox size={14} class={icon} />
-                  <span class="truncate" classList={{ "font-semibold": entry().active }}>
-                    {t("All accounts")}
-                  </span>
-                  <Count value={entry().count} />
-                </>
-              }
-            >
-              {(account) => (
-                <>
-                  <Avatar name={account().login} src={account().avatar} size={16} />
-                  <span class="truncate" classList={{ "font-semibold": entry().active }}>
-                    @{account().login}
-                  </span>
-                  <Count value={entry().count} />
-                </>
-              )}
-            </Show>
+            <>
+              <Avatar name={entry().account.login} src={entry().account.avatar} size={16} />
+              <span class="truncate font-medium" classList={{ "font-semibold": entry().active }}>
+                @{entry().account.login}
+              </span>
+              <span class="ml-auto shrink-0 text-meta text-muted">
+                {entry().repos === 1 ? t("1 repo") : t("{count} repos", { count: entry().repos })}
+              </span>
+            </>
           )}
         </Match>
         <Match when={props.entry.kind === "forgeRepo" && props.entry}>
           {(entry) => (
             <>
-              <span class="w-4 shrink-0" />
+              <span class="w-3 shrink-0" />
               <GitBranch size={14} class={icon} />
               <span class="truncate font-mono text-mono">{entry().repo}</span>
               <Count value={entry().count} />
@@ -524,17 +565,7 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
                 <span class="w-5 shrink-0" />
               </Show>
               <GitBranch size={14} class={icon} />
-              <span class="truncate" classList={{ "font-semibold": entry().branch.current }}>
-                {entry().label}
-              </span>
-              <Show when={entry().branch.current}>
-                <span
-                  role="img"
-                  aria-label={t("Current branch")}
-                  title={t("Current branch")}
-                  class="ml-auto size-1.5 shrink-0 rounded-full bg-accent"
-                />
-              </Show>
+              <span class="truncate font-mono text-mono">{entry().label}</span>
             </>
           )}
         </Match>
@@ -560,6 +591,84 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
         </Match>
       </Switch>
     </div>
+  );
+}
+
+/** A repo on two lines: its name and branch, then how it stands (or, over SSH, its host). */
+function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.Element {
+  const host = () => remoteHost(props.repo.path);
+  const name = () => (host() ? props.repo.path.split("/").filter(Boolean).pop() : props.repo.name);
+  const standing = () => {
+    const status = props.status;
+    if (!status) return null;
+    if (status.behind > 0) return t("{count} commits behind", { count: status.behind });
+    if (status.ahead > 0) return t("{count} commits ahead", { count: status.ahead });
+    return t("up to date");
+  };
+  return (
+    <>
+      <Show
+        when={host()}
+        fallback={<GitBranch size={14} class="shrink-0 self-start mt-0.5 text-muted" />}
+      >
+        <Server size={14} class="mt-0.5 shrink-0 self-start text-muted" />
+      </Show>
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate" classList={{ "font-mono text-mono": Boolean(host()) }}>
+            {name()}
+          </span>
+          <Show
+            when={host()}
+            fallback={
+              <span class="ml-auto shrink-0 truncate font-mono text-mono text-muted">
+                {props.status?.branch ?? ""}
+              </span>
+            }
+          >
+            <span class="ml-auto shrink-0 rounded-full bg-hover px-1.5 font-mono text-mono text-muted">
+              git
+            </span>
+          </Show>
+        </span>
+        <span class="flex min-w-0 items-center gap-1 text-meta text-muted">
+          <Show
+            when={host()}
+            fallback={
+              <Show when={standing()}>
+                {(text) => (
+                  <>
+                    <span
+                      class="size-1.5 shrink-0 rounded-full"
+                      classList={{
+                        "bg-success": (props.status?.behind ?? 0) === 0,
+                        "bg-warning": (props.status?.behind ?? 0) > 0,
+                      }}
+                    />
+                    <span class="truncate">{text()}</span>
+                  </>
+                )}
+              </Show>
+            }
+          >
+            {(sshHost) => <span class="truncate">{sshHost()}</span>}
+          </Show>
+        </span>
+      </span>
+      <button
+        type="button"
+        tabindex="-1"
+        aria-label={t("Remove {name} from Orbit", { name: props.repo.name })}
+        title={t("Remove from Orbit: the folder stays")}
+        onClick={(event) => {
+          event.stopPropagation();
+          void closeRepo(props.repo);
+        }}
+        class="hidden size-5 shrink-0 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text group-hover/row:flex"
+      >
+        <X size={12} />
+      </button>
+    </>
   );
 }
 

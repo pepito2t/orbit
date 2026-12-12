@@ -147,10 +147,9 @@ describe("Sidebar", () => {
     });
     render(() => <Sidebar module="forges" />);
     const list = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await waitFor(() => expect(list.textContent).toContain("app · devbox"));
+    await waitFor(() => expect(list.textContent).toContain("appgitdevbox"));
     expect(list.textContent).toContain("Repositories");
-    expect(within(list).getByRole("img", { name: "Remote" })).toBeTruthy();
-    fireEvent.click(within(list).getByText("Add a remote folder (SSH)…"));
+    fireEvent.click(within(list).getByRole("button", { name: "Add a remote folder (SSH)…" }));
     expect(repoAddRequest()).toBe("ssh");
     requestRepoAdd(null);
   });

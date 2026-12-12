@@ -66,13 +66,16 @@ impl From<Reviewer> for ReviewerView {
     }
 }
 
-/// A comment, or a review's summary when `review` is set. `body` is the forge's Markdown.
+/// A comment, a review's summary when `review` is set, or a comment on the code at `path`
+/// with the diff above its line. `body` is the forge's Markdown.
 #[derive(Debug, Serialize, specta::Type)]
 pub struct TimelineEntryView {
     pub author: PersonView,
     pub body: String,
     pub created_at: String,
     pub review: Option<ReviewStateView>,
+    pub path: Option<String>,
+    pub diff_hunk: Option<String>,
 }
 
 impl From<TimelineEntry> for TimelineEntryView {
@@ -82,6 +85,8 @@ impl From<TimelineEntry> for TimelineEntryView {
             body: entry.body,
             created_at: rfc3339(entry.created_at),
             review: entry.review.map(Into::into),
+            path: entry.path,
+            diff_hunk: entry.diff_hunk,
         }
     }
 }
@@ -101,6 +106,8 @@ pub struct ItemDetailView {
     pub milestone: Option<String>,
     pub source_branch: Option<String>,
     pub target_branch: Option<String>,
+    pub commits: Option<u32>,
+    pub changed_files: Option<u32>,
     pub timeline: Vec<TimelineEntryView>,
 }
 
@@ -120,6 +127,8 @@ impl From<ItemDetail> for ItemDetailView {
             milestone: detail.milestone,
             source_branch: detail.source_branch,
             target_branch: detail.target_branch,
+            commits: detail.commits,
+            changed_files: detail.changed_files,
             timeline: detail.timeline.into_iter().map(Into::into).collect(),
         }
     }

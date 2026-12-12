@@ -13,7 +13,7 @@ import { AgentSidebar } from "./AgentView";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
-import { GitSidebar } from "./GitSidebar";
+import { GitSidebar, gitSidebarTitle } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { isNotes, moduleMeta } from "./modules";
@@ -49,7 +49,12 @@ const isOpen = (task: BlockSummary) => task.status !== "done" && task.status !==
 
 export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const meta = () => moduleMeta(props.module);
-  const title = () => (isNotes(props.module) ? t("Notes") : meta().label);
+  const title = () =>
+    isNotes(props.module)
+      ? t("Notes")
+      : props.module === "forges"
+        ? gitSidebarTitle()
+        : meta().label;
   const [moduleWidth, setModuleWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
   const [chatWidth, setChatWidth] = createColumnWidth("sidebar.chats", CHAT_SIDEBAR_WIDTH);
   const width = () => (isChats(props.module) ? chatWidth() : moduleWidth());

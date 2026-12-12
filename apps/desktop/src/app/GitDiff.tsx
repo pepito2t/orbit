@@ -1,3 +1,4 @@
+import FileIcon from "lucide-solid/icons/file";
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import type { DiffView, LineView } from "../bindings";
 import { t } from "../i18n";
@@ -35,8 +36,8 @@ export interface LineRef {
 }
 
 const rowTint: Record<string, string> = {
-  added: "bg-diff-added/[0.06]",
-  removed: "bg-danger/[0.06]",
+  added: "bg-success-soft",
+  removed: "bg-danger-soft",
 };
 // A thin bar in the gutter marks the change; the row itself stays barely tinted.
 const gutterTint: Record<string, string> = {
@@ -193,7 +194,7 @@ export function GitDiff(props: {
       tabIndex={-1}
       data-git-diff
       onKeyDown={onKeyDown}
-      class="group h-full overflow-auto font-mono text-xs leading-5 text-text outline-none"
+      class="group h-full overflow-auto font-mono text-xs leading-[22px] text-text outline-none"
     >
       <Show
         when={props.diff}
@@ -204,35 +205,28 @@ export function GitDiff(props: {
             when={!diff().binary}
             fallback={<p class="p-6 font-sans text-sm text-muted">{t("Binary file.")}</p>}
           >
-            <header class="flex items-center gap-3 bg-elev-1 px-3 py-1.5">
-              <span class="min-w-0 truncate font-sans font-medium text-text">
+            <header class="sticky top-0 z-[2] flex h-11 items-center gap-2 border-b border-border bg-bg px-3.5 font-sans">
+              <FileIcon size={14} class="shrink-0 text-muted" />
+              <span class="min-w-0 truncate text-row font-medium text-text">
                 <Show when={diff().old_path}>{(old) => `${old()} → `}</Show>
                 {diff().path}
               </span>
-              <span class="shrink-0 text-diff-added">+{countChanges(diff(), "added")}</span>
-              <span class="-ml-1.5 shrink-0 text-danger">−{countChanges(diff(), "removed")}</span>
-              <fieldset
-                aria-label={t("Diff layout")}
-                class="ml-auto flex shrink-0 gap-px rounded-md border border-border p-px font-sans"
+              <button
+                type="button"
+                aria-pressed={split()}
+                title={
+                  split()
+                    ? t("Old and new lines in one column")
+                    : t("Old version left, new version right")
+                }
+                onClick={() => setSplit(!split())}
+                class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text aria-pressed:bg-selected aria-pressed:text-text"
               >
-                <For each={[false, true]}>
-                  {(side) => (
-                    <button
-                      type="button"
-                      aria-pressed={split() === side}
-                      title={
-                        side
-                          ? t("Old version left, new version right")
-                          : t("Old and new lines in one column")
-                      }
-                      onClick={() => setSplit(side)}
-                      class="h-5 rounded px-1.5 text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text"
-                    >
-                      {side ? t("Split") : t("Unified")}
-                    </button>
-                  )}
-                </For>
-              </fieldset>
+                {t("Split")}
+              </button>
+              <span class="ml-auto shrink-0 font-mono text-mono text-muted">
+                +{countChanges(diff(), "added")} −{countChanges(diff(), "removed")}
+              </span>
             </header>
             <Show when={diff().hunks.length === 0}>
               <p class="p-6 font-sans text-sm text-muted">{t("No content changes.")}</p>
@@ -248,9 +242,11 @@ export function GitDiff(props: {
             <For each={folded() ? [] : diff().hunks}>
               {(hunk, h) => (
                 <section>
-                  <header class="sticky top-0 z-[1] flex items-center gap-2 border-b border-border/60 bg-elev-1 px-3 text-muted/80">
-                    <span class="py-1">@@ {hunk.range} @@</span>
-                    <span class="min-w-0 flex-1 truncate py-1 text-muted">{hunk.section}</span>
+                  <header
+                    title={`@@ ${hunk.range} @@ ${hunk.section}`}
+                    class="group/hunk flex h-[22px] items-center gap-2 px-3 text-muted"
+                  >
+                    <span class="min-w-0 flex-1" />
                     <Show when={props.onApply}>
                       <button
                         type="button"
@@ -260,7 +256,7 @@ export function GitDiff(props: {
                             : t("Stage the selected lines, or the whole hunk")
                         }
                         onClick={() => apply(!props.staged, h())}
-                        class={`${smallButton} h-5 shrink-0 font-sans`}
+                        class={`${smallButton} h-5 shrink-0 font-sans opacity-0 group-hover/hunk:opacity-100 focus-visible:opacity-100`}
                       >
                         {props.staged ? t("Unstage") : t("Stage")}
                       </button>
@@ -331,6 +327,7 @@ export function GitDiff(props: {
                             </Show>
                             <span
                               class={`w-5 shrink-0 select-none text-center ${line.kind === "added" ? "text-diff-added" : "text-danger"}`}
+                              classList={{ "ml-5": props.numbers === false }}
                             >
                               {sign[line.kind]}
                             </span>
