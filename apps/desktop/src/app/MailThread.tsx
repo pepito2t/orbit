@@ -34,7 +34,14 @@ import { linkify } from "./linkify";
 import { openExternal } from "./links";
 import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
-import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
+import {
+  personName,
+  replyTarget,
+  replyTo,
+  setComposing,
+  setSnoozing,
+  threadMessages,
+} from "./mail";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
@@ -102,7 +109,7 @@ export function MailThread(props: {
 }): JSX.Element {
   const [messages] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
-    ({ id }) => commands.mailThread(id),
+    ({ id }) => threadMessages(id),
   );
 
   let opened: string | null = null;

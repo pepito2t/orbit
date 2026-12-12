@@ -7,15 +7,15 @@ use orbit_core::{OffsetDateTime, Uuid};
 use orbit_mail::{
     append_message, batches, classify, connect, features, fetch_batch, find_by_message_id,
     find_folders, gmail_copies, gmail_noise, list_changes, message_ids, normalize_subject,
-    parse_message, set_flag, thread_key, transfer, uid_validity, Category, Credential, Features,
-    FetchedMessage, FolderRole, FolderState, ImapSession, MailError, MailFlag, RemoteMessage,
-    Removed, Security, ServerConfig,
+    parse_message, refetch, set_flag, thread_key, transfer, uid_validity, Category, Credential,
+    Features, FetchedMessage, FolderRole, FolderState, ImapSession, MailError, MailFlag,
+    RemoteMessage, Removed, Security, ServerConfig,
 };
 use orbit_store::mail::{
     Attached, Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder,
-    Outcome, PendingAction, ServerState, ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
-    ACTION_UNSEEN, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT,
-    ROLE_TRASH,
+    MissingBody, Outcome, PendingAction, ServerState, ACTION_ANSWERED, ACTION_MOVE, ACTION_SEEN,
+    ACTION_STAR, ACTION_UNSEEN, ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK,
+    ROLE_SENT, ROLE_TRASH,
 };
 use orbit_store::{Store, StoreError};
 
@@ -713,6 +713,48 @@ async fn store_message(
     }))
 }
 
+/// Downloads once more the messages stored before Orbit kept HTML bodies, and records what
+/// they hold. Each is looked for once: one gone from the server is recorded as having none.
+pub async fn fetch_missing_bodies(
+    store: &Store,
+    account: &MailAccount,
+    credential: &Credential,
+    missing: &[MissingBody],
+) -> Result<(), SyncError> {
+    let mut by_folder: std::collections::BTreeMap<&str, Vec<(u32, Uuid)>> = Default::default();
+    for body in missing {
+        match &body.place {
+            Some((folder, uid)) => by_folder
+                .entry(folder.as_str())
+                .or_default()
+                .push((*uid, body.message)),
+            None => store.mail().set_body(body.message, "", "").await?,
+        }
+    }
+    if by_folder.is_empty() {
+        return Ok(());
+    }
+    let mut session = connect(&server_config(&account.imap, &account.username, credential)).await?;
+    for (folder, wanted) in by_folder {
+        let uids: Vec<u32> = wanted.iter().map(|(uid, _)| *uid).collect();
+        let fetched = refetch(&mut session, folder, &uids).await?;
+        for (uid, message) in wanted {
+            let parsed = fetched
+                .iter()
+                .find(|fetched| fetched.uid == uid)
+                .and_then(|fetched| parse_message(&fetched.raw));
+            let (text, html) = parsed
+                .map(|parsed| (parsed.text, parsed.html.unwrap_or_default()))
+                .unwrap_or_default();
+            store.mail().set_body(message, &text, &html).await?;
+        }
+    }
+    if let Err(error) = session.logout().await {
+        tracing::debug!(%error, "IMAP logout failed");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     //! Against a local GreenMail server, see `crates/orbit-mail/tests/greenmail.rs`.
@@ -1060,7 +1102,10 @@ mod fake_server_tests {
     const ME: &str = "me@orbit.test";
 
     async fn account_on(server: &FakeServer) -> (Store, MailAccount) {
-        let store = Store::in_memory().await.unwrap();
+        account_in(Store::in_memory().await.unwrap(), server).await
+    }
+
+    async fn account_in(store: Store, server: &FakeServer) -> (Store, MailAccount) {
         let local = Endpoint {
             host: "127.0.0.1".into(),
             port: server.port,
@@ -1129,6 +1174,89 @@ mod fake_server_tests {
             server.add_folder(name, attributes);
         }
         server
+    }
+
+    #[tokio::test]
+    async fn mail_stored_before_html_bodies_gets_its_html_once() {
+        let server = dovecot().await;
+        let raw = "From: Weekly <weekly@news.example>\r\nTo: me@orbit.test\r\nSubject: Weekly\r\n\
+            Message-ID: <weekly@news.example>\r\nMIME-Version: 1.0\r\n\
+            Content-Type: multipart/alternative; boundary=\"b\"\r\n\r\n\
+            --b\r\nContent-Type: text/plain\r\n\r\n \r\n\
+            --b\r\nContent-Type: text/html\r\n\r\n<table><tr><td>Shipped</td></tr></table>\r\n--b--\r\n";
+        server.deliver("INBOX", raw.as_bytes(), &[], &[]);
+        let dir = std::env::temp_dir().join(format!("orbit-bodies-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("orbit.db");
+        let (store, account) = account_in(Store::open(&path).await.unwrap(), &server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .threads("signal", false, None, 10)
+            .await
+            .unwrap()[0]
+            .id;
+
+        // As Orbit stored it before it kept HTML bodies.
+        let pool = sqlx::SqlitePool::connect(&format!("sqlite://{}", path.display()))
+            .await
+            .unwrap();
+        sqlx::query("UPDATE mail_messages SET html = NULL, body = '' WHERE thread_id = ?")
+            .bind(thread.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+
+        let missing = store.mail().missing_bodies(thread).await.unwrap();
+        assert_eq!(missing.len(), 1);
+        server.clear_commands();
+        fetch_missing_bodies(&store, &account, &secret(), &missing)
+            .await
+            .unwrap();
+        assert_eq!(downloads(&server), 1);
+        let message = &store.mail().thread_messages(thread).await.unwrap()[0];
+        assert!(message
+            .html
+            .as_deref()
+            .unwrap()
+            .contains("<td>Shipped</td>"));
+        assert_eq!(message.body, "Shipped");
+        assert!(store
+            .mail()
+            .missing_bodies(thread)
+            .await
+            .unwrap()
+            .is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_message_gone_from_the_server_is_not_looked_for_again() {
+        let server = dovecot().await;
+        let uid = server.deliver("INBOX", &mail("g@x", "camille@x.ch", "Gone"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+        let thread = store
+            .mail()
+            .threads("signal", false, None, 10)
+            .await
+            .unwrap()[0]
+            .id;
+        let message = store.mail().thread_messages(thread).await.unwrap()[0].id;
+        server.expunge("INBOX", uid);
+
+        let missing = [MissingBody {
+            message,
+            account: account.id,
+            place: Some(("INBOX".into(), uid)),
+        }];
+        fetch_missing_bodies(&store, &account, &secret(), &missing)
+            .await
+            .unwrap();
+        let stored = &store.mail().thread_messages(thread).await.unwrap()[0];
+        assert_eq!(stored.html.as_deref(), Some(""));
+        assert_eq!(stored.body, "About Gone.");
     }
 
     #[tokio::test]

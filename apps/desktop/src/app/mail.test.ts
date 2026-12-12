@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MailAccountView, MailFolderRole, MailFolderView, MailView } from "../bindings";
-import { type MailEntry, mailEntries, placeTarget, replyTo } from "./mail";
+import { type MailEntry, mailEntries, placeTarget, replyTo, threadMessages } from "./mail";
 
 const message = (overrides: Partial<MailView>): MailView => ({
   id: "m1",
@@ -212,5 +213,44 @@ describe("placeTarget", () => {
     expect(placeTarget({ account: null, mailbox: "signal" })).toEqual({ role: "inbox" });
     expect(placeTarget({ account: "a", mailbox: "spam" })).toEqual({ role: "spam" });
     expect(placeTarget({ account: "a", mailbox: "folder", folder: "X" })).toEqual({ folder: "X" });
+  });
+});
+
+describe("threadMessages", () => {
+  afterEach(() => clearMocks());
+
+  function serve(stored: MailView[], loaded: () => MailView[]): string[] {
+    const calls: string[] = [];
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "mail_thread") return stored;
+      if (command === "load_mail_bodies") return loaded();
+      return null;
+    });
+    return calls;
+  }
+
+  it("downloads the bodies of old messages once, then shows them", async () => {
+    const fetched = message({ html: "<p>Hi</p>" });
+    const calls = serve([message({})], () => [fetched]);
+    expect(await threadMessages("t-old")).toEqual([fetched]);
+    expect(await threadMessages("t-old")).toEqual([message({})]);
+    expect(calls.filter((call) => call === "load_mail_bodies")).toHaveLength(1);
+  });
+
+  it("leaves messages that already have their body, or are too large, alone", async () => {
+    const calls = serve([message({ html: "" }), message({ truncated: true })], () => []);
+    await threadMessages("t-new");
+    expect(calls).toEqual(["mail_thread"]);
+  });
+
+  it("keeps the stored text when the download fails", async () => {
+    serve([message({})], () => {
+      throw new Error("offline");
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await threadMessages("t-offline")).toEqual([message({})]);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
   });
 });
