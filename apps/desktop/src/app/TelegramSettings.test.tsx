@@ -90,7 +90,7 @@ describe("TelegramSettings", () => {
     await screen.findByLabelText(/code Telegram just sent/);
     fill(/code Telegram just sent/, "12345");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(calls).toContain("telegram_sign_out"));
     expect(await screen.findByLabelText(/phone number/)).toBeTruthy();
   });

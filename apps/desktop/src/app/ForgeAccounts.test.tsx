@@ -46,7 +46,7 @@ describe("ForgeAccounts", () => {
     expect(screen.getByLabelText("Token").closest("details")).toBeTruthy();
     expect(screen.getByText("Step-by-step guide").closest("details")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
     expect((await screen.findByLabelText("GitHub code")).textContent).toBe("WDJB-MJHT");
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("WDJB-MJHT"));
     writeText.mockRejectedValueOnce(new Error("no focus"));
@@ -57,7 +57,7 @@ describe("ForgeAccounts", () => {
     );
     await waitFor(() => expect(approve).toBeDefined());
     approve?.();
-    expect(await screen.findByText("camille")).toBeTruthy();
+    expect(await screen.findByText("@camille")).toBeTruthy();
     expect(screen.queryByLabelText("GitHub code")).toBeNull();
   });
 
@@ -76,7 +76,7 @@ describe("ForgeAccounts", () => {
     });
     render(() => <ForgeAccounts only="github" />);
     await screen.findByText(/full access to your repositories/);
-    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
     expect((await screen.findByRole("alert")).textContent).toContain("(device_flow_disabled)");
     expect(screen.getByRole("button", { name: "Connect GitHub" })).toBeTruthy();
   });
@@ -93,7 +93,7 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="github" />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitHub account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
     const token = await screen.findByLabelText("Token");
     expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(token));
@@ -142,13 +142,13 @@ describe("ForgeAccounts", () => {
 
     expect(await screen.findByText(/the “api” scope/)).toBeTruthy();
     expect(screen.getByText("Advanced: connect with a token (self-managed GitLab)")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
     expect((await screen.findByLabelText("GitLab code")).textContent).toBe("0A44L90H");
     expect(screen.getByText("Waiting for you to approve on GitLab…")).toBeTruthy();
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("0A44L90H"));
     await waitFor(() => expect(approve).toBeDefined());
     approve?.();
-    expect(await screen.findByText("thomas")).toBeTruthy();
+    expect(await screen.findByText("@thomas")).toBeTruthy();
     expect(screen.queryByLabelText("GitLab code")).toBeNull();
 
     const token = screen.getByLabelText("Token");
@@ -176,7 +176,7 @@ describe("ForgeAccounts", () => {
     });
     render(() => <ForgeAccounts only="gitlab" />);
     await screen.findByText(/the “api” scope/);
-    fireEvent.click(screen.getByRole("button", { name: "+ GitLab account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
     expect((await screen.findByRole("alert")).textContent).toContain("(invalid_client)");
     expect(screen.getByRole("button", { name: "Connect GitLab" })).toBeTruthy();
   });
@@ -188,7 +188,7 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="gitlab" />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitLab account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
     const token = await screen.findByLabelText("Token");
     expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(token));
@@ -244,7 +244,7 @@ describe("ForgeAccounts", () => {
       return null;
     });
     render(() => <ForgeAccounts only="github" />);
-    expect(await screen.findByText("enterprise")).toBeTruthy();
+    expect(await screen.findByText("@enterprise")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Reconnect" })).toBeNull();
   });
 
@@ -262,7 +262,7 @@ describe("ForgeAccounts", () => {
     });
     const { unmount } = render(() => <ForgeAccounts only="github" />);
     await screen.findByText(/full access to your repositories/);
-    fireEvent.click(screen.getByRole("button", { name: "+ GitHub account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add account" }));
     await screen.findByLabelText("GitHub code");
     expect(calls).not.toContain("cancel_forge_github_sign_in");
     unmount();

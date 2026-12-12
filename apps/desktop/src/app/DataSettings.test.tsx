@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServiceStorage } from "../bindings";
-import { MoveDataCard, StorageCard } from "./DataSettings";
+import { DataSettings } from "./DataSettings";
 
 afterEach(() => clearMocks());
 
@@ -22,7 +22,7 @@ describe("Settings › Data", () => {
       }
       return null;
     });
-    render(() => <StorageCard />);
+    render(() => <DataSettings />);
 
     expect(await screen.findByText("Mail")).toBeTruthy();
     expect(screen.queryByText("Agent")).toBeNull();
@@ -39,9 +39,9 @@ describe("Settings › Data", () => {
       calls.push(command);
       return command === "import_settings" ? true : null;
     });
-    render(() => <MoveDataCard />);
+    render(() => <DataSettings />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Import…" }));
+    fireEvent.click(screen.getByRole("button", { name: /Import settings/ }));
     expect(calls).not.toContain("import_settings");
     fireEvent.click(await screen.findByRole("button", { name: "Choose a file…" }));
     await waitFor(() => expect(calls).toContain("import_settings"));

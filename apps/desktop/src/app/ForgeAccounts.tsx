@@ -1,10 +1,20 @@
-import Trash from "lucide-solid/icons/trash";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Ellipsis from "lucide-solid/icons/ellipsis";
+import Plus from "lucide-solid/icons/plus";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type ForgeKind } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
-import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import {
+  field,
+  iconButton,
+  menuContent,
+  menuItem,
+  NO_TEXT_ASSIST,
+  secondaryButton,
+  smallButton,
+} from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { createDeviceSignIn, DeviceCodePanel, type DeviceSignIn } from "./DeviceCode";
 import { errorMessage } from "./errors";
@@ -180,29 +190,65 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     </form>
   );
 
+  const lastSync = () =>
+    accounts()
+      .map((account) => account.last_sync_at)
+      .filter((at): at is string => !!at)
+      .sort()
+      .at(-1);
+  const [syncing, setSyncing] = createSignal(false);
+  const syncNow = async () => {
+    setSyncing(true);
+    try {
+      await commands.syncForgesNow();
+      notifyDataChanged();
+    } catch (failure) {
+      console.error("sync_forges_now failed", failure);
+      setError(t("Couldn't sync."));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
-    <section class="flex flex-col gap-3">
+    <section class="flex flex-1 flex-col gap-3">
+      <div class="-mb-1 flex items-center gap-2">
+        <h4 class="text-label text-muted uppercase">{t("Accounts")}</h4>
+        <span class="font-mono text-mono text-muted tabular-nums">{accounts().length}</span>
+        <span class="flex-1" />
+        <For each={shown()}>
+          {(choice) => (
+            <button
+              type="button"
+              class="flex shrink-0 items-center gap-1 rounded-key px-1 text-meta font-medium text-accent hover:underline"
+              onClick={() => open(choice)}
+            >
+              <Plus size={13} aria-hidden="true" />
+              {props.only ? t("Add account") : ONE_CLICK[choice].name}
+            </button>
+          )}
+        </For>
+      </div>
       <Show
         when={accounts().length > 0}
         fallback={<p class="text-muted">{t("No work account connected.")}</p>}
       >
-        <ul class="flex flex-col gap-1">
+        <ul class="flex flex-col gap-1.5">
           <For each={accounts()}>
             {(account) => (
-              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
-                <Avatar name={account.name ?? account.login} src={account.avatar} size={28} />
+              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 py-1 pr-1.5 pl-2.5">
+                <Avatar name={account.name ?? account.login} src={account.avatar} size={26} />
                 <div class="flex min-w-0 flex-1 flex-col">
-                  <span class="truncate">
-                    {account.login} <span class="text-meta text-muted">· {account.host}</span>
-                  </span>
+                  <span class="truncate font-medium">{`@${account.login}`}</span>
                   <span
-                    class="text-meta"
+                    class="truncate text-meta"
                     classList={{
                       "text-danger": !!account.last_error,
                       "text-muted": !account.last_error,
                     }}
                   >
-                    {(account.last_error && t(account.last_error)) ??
+                    {account.host} ·{" "}
+                    {(account.last_error && t(account.last_error)) ||
                       (account.last_sync_at
                         ? t("Synced {time}", { time: relativeTime(new Date(account.last_sync_at)) })
                         : t("First sync…"))}
@@ -213,34 +259,32 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                     {t("Reconnect")}
                   </button>
                 </Show>
-                <button
-                  type="button"
-                  aria-label={t("Remove {login} ({host})", {
-                    login: account.login,
-                    host: account.host,
-                  })}
-                  onClick={() => void remove(account.id)}
-                  class="flex size-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
-                >
-                  <Trash size={14} />
-                </button>
+                <DropdownMenu>
+                  <DropdownMenu.Trigger
+                    aria-label={t("More for {login}", { login: account.login })}
+                    class={`${iconButton} size-7`}
+                  >
+                    <Ellipsis size={14} aria-hidden="true" />
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content class={menuContent}>
+                      <DropdownMenu.Item
+                        class={`${menuItem} text-danger`}
+                        onSelect={() => void remove(account.id)}
+                      >
+                        {t("Remove {login} ({host})", {
+                          login: account.login,
+                          host: account.host,
+                        })}
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu>
               </li>
             )}
           </For>
         </ul>
       </Show>
-      <div class="flex gap-2">
-        <Show when={props.only !== "gitlab"}>
-          <button type="button" class={smallButton} onClick={() => open("github")}>
-            {t("+ GitHub account")}
-          </button>
-        </Show>
-        <Show when={props.only !== "github"}>
-          <button type="button" class={smallButton} onClick={() => open("gitlab")}>
-            {t("+ GitLab account")}
-          </button>
-        </Show>
-      </div>
       <Show when={kind()}>
         {(chosen) => (
           <Show when={oneClick(chosen())} fallback={tokenForm(chosen())}>
@@ -311,6 +355,24 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
           "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.",
         )}
       </p>
+      <Show when={accounts().length > 0}>
+        <footer class="mt-auto flex items-center gap-2 border-t border-border pt-4">
+          <span class="flex-1 truncate text-meta text-muted">
+            {lastSync()
+              ? t("Synced {time}", { time: relativeTime(new Date(lastSync() as string)) })
+              : t("First sync…")}
+          </span>
+          <button
+            type="button"
+            class={secondaryButton}
+            disabled={syncing()}
+            onClick={() => void syncNow()}
+          >
+            {syncing() ? <Spinner /> : null}
+            {t("Sync now")}
+          </button>
+        </footer>
+      </Show>
     </section>
   );
 }

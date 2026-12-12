@@ -35,7 +35,7 @@ describe("AppsSettings guides", () => {
     mockApps();
     setOpenedApp("gitlab");
     render(() => <AppsSettings />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ GitLab account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
     await screen.findByLabelText("Token");
     expect(screen.getByText("Step-by-step guide").closest("form")).toBeTruthy();
   });

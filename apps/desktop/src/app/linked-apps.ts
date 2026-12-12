@@ -1,5 +1,4 @@
 import { commands } from "../bindings";
-import { AI_PRESETS, lookOf } from "./ai-presets";
 
 /** Linked accounts per app id, counts only. */
 export async function linkedCounts(): Promise<Record<string, number>> {
@@ -21,16 +20,7 @@ export async function linkedCounts(): Promise<Record<string, number>> {
     drive: drives.filter((account) => account.enabled).length,
     github: forges.filter((account) => account.kind === "github").length,
     gitlab: forges.filter((account) => account.kind === "gitlab").length,
-    ...Object.fromEntries(
-      AI_PRESETS.map((preset) => [
-        `ai-${preset.id}`,
-        providers.filter((entry) =>
-          preset.id === "custom"
-            ? lookOf(entry.config) === undefined
-            : lookOf(entry.config)?.id === preset.id,
-        ).length,
-      ]),
-    ),
+    ai: providers.length,
     vaults: vaults.length,
     telegram: telegram.signed_in ? 1 : 0,
     whatsapp: whatsapp.signed_in ? 1 : 0,
