@@ -6,6 +6,7 @@ import FilePen from "lucide-solid/icons/file-pen";
 import Folder from "lucide-solid/icons/folder";
 import Inbox from "lucide-solid/icons/inbox";
 import Megaphone from "lucide-solid/icons/megaphone";
+import Plus from "lucide-solid/icons/plus";
 import Send from "lucide-solid/icons/send";
 import ShieldAlert from "lucide-solid/icons/shield-exclamation-point";
 import Star from "lucide-solid/icons/star";
@@ -23,10 +24,12 @@ import {
 import { commands, type Mailbox } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
 import {
   collapsedRows,
+  composeNew,
   type Fold,
   MAIL_SIDEBAR_LABEL,
   type MailEntry,
@@ -125,36 +128,46 @@ export function MailSidebar(): JSX.Element {
   };
 
   return (
-    // biome-ignore lint/a11y: the listbox inside owns focus; ←/→ bubble up from it
-    <div ref={container} class="-mx-2 min-h-0 flex-1" onKeyDown={onKeyDown}>
-      <List
-        items={entries()}
-        label={t(MAIL_SIDEBAR_LABEL)}
-        rowHeight={28}
-        selectedIndex={selected()}
-        followSelection
-        onSelect={select}
-        onOpen={open}
-        sectionOf={(entry) =>
-          entry.kind === "mailbox" && entry.all ? t("All accounts") : t("Accounts")
-        }
-        renderRow={(entry) => (
-          // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
-          <div
-            class="w-full min-w-0"
-            onClick={() => entry.kind === "mailbox" && focusPaneElement()}
-          >
-            <SidebarRow entry={entry} />
-          </div>
-        )}
-      />
-    </div>
+    <>
+      <button
+        type="button"
+        onClick={() => composeNew(mailPlace().account ?? undefined)}
+        class={`${primaryButton} w-full`}
+      >
+        <Plus size={15} />
+        <span>{t("New message")}</span>
+      </button>
+      {/* biome-ignore lint/a11y: the listbox inside owns focus; ←/→ bubble up from it */}
+      <div ref={container} class="-mx-2 min-h-0 flex-1" onKeyDown={onKeyDown}>
+        <List
+          items={entries()}
+          label={t(MAIL_SIDEBAR_LABEL)}
+          rowHeight={28}
+          selectedIndex={selected()}
+          followSelection
+          onSelect={select}
+          onOpen={open}
+          sectionOf={(entry) =>
+            entry.kind === "mailbox" && entry.all ? t("All accounts") : t("Accounts")
+          }
+          renderRow={(entry) => (
+            // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
+            <div
+              class="w-full min-w-0"
+              onClick={() => entry.kind === "mailbox" && focusPaneElement()}
+            >
+              <SidebarRow entry={entry} />
+            </div>
+          )}
+        />
+      </div>
+    </>
   );
 }
 
 function SidebarRow(props: { entry: MailEntry }): JSX.Element {
   return (
-    <div class="flex w-full min-w-0 items-center gap-2 text-sm">
+    <div class="flex w-full min-w-0 items-center gap-2 text-row">
       <Switch>
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
@@ -174,8 +187,13 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
                 </Show>
               </button>
               <Avatar name={entry().account.name} src={entry().account.avatar} size={18} />
-              <span class="truncate font-medium" title={entry().account.email}>
-                {entry().account.email}
+              <span class="flex min-w-0 items-baseline gap-1.5" title={entry().account.email}>
+                <Show when={entry().account.name}>
+                  <span class="max-w-[55%] shrink-0 truncate font-medium">
+                    {entry().account.name}
+                  </span>
+                </Show>
+                <span class="truncate text-meta text-muted">{entry().account.email}</span>
               </span>
               <Count value={entry().unread} />
             </>
@@ -240,7 +258,9 @@ function Indent(props: { depth: number; fold?: Fold }): JSX.Element {
 function Count(props: { value: number }): JSX.Element {
   return (
     <Show when={props.value > 0}>
-      <span class="ml-auto shrink-0 text-xs text-muted tabular-nums">{props.value}</span>
+      <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
+        {props.value}
+      </span>
     </Show>
   );
 }

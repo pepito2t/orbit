@@ -5,8 +5,8 @@ import { eventColor, eventTitle, localDay, localTime } from "./calendar";
 import { clock } from "./time-groups";
 
 const HOUR = 44;
-const dayName = (day: Date) =>
-  new Intl.DateTimeFormat(intlLocale(), { weekday: "short", day: "numeric" }).format(day);
+const weekday = (day: Date) =>
+  new Intl.DateTimeFormat(intlLocale(), { weekday: "short" }).format(day);
 
 /** Monday of the week containing `day`, local midnight. */
 export function weekStart(day: Date): Date {
@@ -102,7 +102,13 @@ export function CalendarWeek(props: {
     if (scroller) scroller.scrollTop = HOUR * hour;
   });
 
-  const eventButton = (event: EventView, style: JSX.CSSProperties, compact: boolean) => (
+  /** `tall`: room for a two-line title above the time. */
+  const eventButton = (
+    event: EventView,
+    style: JSX.CSSProperties,
+    compact: boolean,
+    tall = false,
+  ) => (
     <button
       type="button"
       data-row-key={props.keyOf(event)}
@@ -113,11 +119,29 @@ export function CalendarWeek(props: {
       }}
       onDblClick={() => props.onOpen(event)}
       title={eventTitle(event)}
-      style={{ ...style, "border-color": eventColor(event) }}
-      class="overflow-hidden rounded border-l-4 bg-elev-2 px-1.5 text-left text-xs leading-tight aria-pressed:ring-2 aria-pressed:ring-accent"
-      classList={{ "opacity-50 line-through": event.declined }}
+      style={style}
+      class="flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-1.5 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft"
+      classList={{ "opacity-50 line-through": event.declined, "pt-1": !compact }}
     >
-      <span class="font-medium">{eventTitle(event)}</span>
+      <Show when={!compact}>
+        <span
+          aria-hidden="true"
+          class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
+          style={{ background: eventColor(event) }}
+        />
+      </Show>
+      <span class="flex min-w-0 items-center gap-1 font-semibold">
+        <Show when={compact}>
+          <span
+            aria-hidden="true"
+            class="size-1.5 shrink-0 rounded-full"
+            style={{ background: eventColor(event) }}
+          />
+        </Show>
+        <span class="min-w-0" classList={{ truncate: !tall, "line-clamp-2 break-words": tall }}>
+          {eventTitle(event)}
+        </span>
+      </span>
       <Show when={!compact && event.start}>
         {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
       </Show>
@@ -132,24 +156,27 @@ export function CalendarWeek(props: {
       aria-label={t("Week")}
       class="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
     >
-      <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-xs">
+      <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-meta">
         <span />
         <For each={days()}>
           {(day) => (
-            <div
-              class="flex min-w-0 flex-col gap-0.5 border-l border-border p-1"
-              classList={{ "bg-accent/5": isToday(day) }}
-            >
+            <div class="flex min-w-0 flex-col gap-0.5 p-1">
               <span
                 aria-current={isToday(day) ? "date" : undefined}
-                class="flex items-center gap-1"
-                classList={{ "font-semibold text-accent": isToday(day) }}
+                class="flex flex-col items-center gap-0.5 pb-1"
               >
-                <Show when={isToday(day)} fallback={dayName(day)}>
-                  <span class="rounded-full bg-accent px-1.5 text-accent-contrast">
-                    {dayName(day)}
-                  </span>
-                </Show>
+                <span
+                  class="text-label"
+                  classList={{ "text-accent": isToday(day), "text-muted": !isToday(day) }}
+                >
+                  {weekday(day)}
+                </span>
+                <span
+                  class="flex size-6 items-center justify-center rounded-full text-row font-semibold tabular-nums"
+                  classList={{ "bg-accent text-accent-contrast": isToday(day) }}
+                >
+                  {day.getDate()}
+                </span>
               </span>
               <For each={allDayOn(props.events, localDay(day))}>
                 {(event) => eventButton(event, { height: "18px" }, true)}
@@ -164,7 +191,7 @@ export function CalendarWeek(props: {
             <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
               {(hour) => (
                 <span
-                  class="absolute right-1 text-[0.625rem] text-muted"
+                  class="absolute right-1.5 font-mono text-[0.625rem] text-muted"
                   style={{ top: `${hour * HOUR - 6}px` }}
                 >
                   {hour === 0 ? "" : `${hour}:00`}
@@ -178,7 +205,6 @@ export function CalendarWeek(props: {
               // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users create with `c` from the agenda.
               <div
                 class="relative border-l border-border bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_43px,var(--border)_43px,var(--border)_44px)]"
-                classList={{ "bg-accent/5": isToday(day) }}
                 onClick={(click) => {
                   const offset = click.offsetY;
                   const minutes = Math.floor((offset / HOUR) * 2) * 30;
@@ -190,10 +216,10 @@ export function CalendarWeek(props: {
                   <div
                     role="presentation"
                     data-now-line
-                    class="pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-danger"
+                    class="pointer-events-none absolute inset-x-0 z-10 h-px bg-danger"
                     style={{ top: `${(nowMinutes() / 60) * HOUR}px` }}
                   >
-                    <span class="absolute -top-1 -left-1 size-2.5 rounded-full bg-danger" />
+                    <span class="absolute -top-[3px] -left-1 size-[7px] rounded-full bg-danger" />
                   </div>
                 </Show>
                 <For each={placeDay(props.events, day)}>
@@ -208,6 +234,7 @@ export function CalendarWeek(props: {
                         right: "2px",
                       },
                       placed.height < 34,
+                      placed.height >= 60,
                     )
                   }
                 </For>

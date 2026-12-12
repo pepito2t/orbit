@@ -1,5 +1,9 @@
+import CalendarDays from "lucide-solid/icons/calendar-days";
+import ChevronLeft from "lucide-solid/icons/chevron-left";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
 import ExternalLink from "lucide-solid/icons/external-link";
+import ListIcon from "lucide-solid/icons/list";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
 import MapPin from "lucide-solid/icons/map-pin";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
@@ -22,12 +26,21 @@ import {
 import { commands, type EventScope, type EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
+import { Avatar } from "../ui/Avatar";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
-import { iconButton, smallButton } from "../ui/inputs";
+import {
+  dangerFillButton,
+  ghostButton,
+  iconButton,
+  primaryButton,
+  secondaryButton,
+  smallButton,
+} from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
+import { SectionHeader } from "../ui/SectionHeader";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CALENDAR_LIST_LABEL, focusCalendarSidebar, MINI_MONTH_LABEL } from "./CalendarSidebar";
@@ -70,7 +83,17 @@ const RESPONSE_LABELS: Record<string, string> = {
 const DAYS_AHEAD = 30;
 
 const chip =
-  "flex h-6 items-center gap-1.5 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
+  "flex h-6 items-center gap-1.5 rounded-full border border-border px-2 text-meta text-muted hover:bg-hover hover:text-text aria-pressed:border-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent";
+const segment =
+  "flex h-6 items-center gap-1.5 rounded-key px-2 text-meta text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text";
+
+/** "8 – 14 December 2026", in the user's language. */
+const weekRange = (start: Date): string =>
+  new Intl.DateTimeFormat(intlLocale(), {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).formatRange(start, new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6));
 
 export function CalendarView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.calendarAccounts());
@@ -388,7 +411,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
         <div
           role="toolbar"
           aria-label={t("Calendar view")}
-          class="flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"
+          class="flex min-h-11 flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5"
         >
           <Show when={!sidebarOpen()}>
             <button
@@ -396,7 +419,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               aria-label={t("Show the sidebar")}
               title={t("Show the sidebar")}
               onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
-              class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
+              class={`${iconButton} size-6`}
             >
               <PanelLeftOpen size={13} />
             </button>
@@ -423,49 +446,60 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               {t("Invitations")} <X size={11} />
             </button>
           </Show>
+          <Show when={view() === "week"}>
+            <button
+              type="button"
+              onClick={() => setWeek(weekStart(new Date()))}
+              class={secondaryButton}
+            >
+              {t("Today")}
+            </button>
+            <button
+              type="button"
+              aria-label={t("Previous week")}
+              title={t("Previous week")}
+              disabled={!canMoveWeek(-1)}
+              onClick={() => moveWeek(-1)}
+              class={`${iconButton} size-7`}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("Next week")}
+              title={t("Next week")}
+              disabled={!canMoveWeek(1)}
+              onClick={() => moveWeek(1)}
+              class={`${iconButton} size-7`}
+            >
+              <ChevronRight size={15} />
+            </button>
+            <h2 class="truncate text-body font-semibold">{weekRange(week())}</h2>
+          </Show>
           <div class="ml-auto flex items-center gap-1">
-            <Show when={view() === "week"}>
-              <Show when={!canMoveWeek(-1) || !canMoveWeek(1)}>
-                <span class="text-xs text-muted">{t("Synced from 7 days back to 60 ahead")}</span>
-              </Show>
-              <button
-                type="button"
-                aria-label={t("Previous week")}
-                disabled={!canMoveWeek(-1)}
-                onClick={() => moveWeek(-1)}
-                class={`${chip} disabled:opacity-40`}
-              >
-                ←
-              </button>
-              <button type="button" onClick={() => setWeek(weekStart(new Date()))} class={chip}>
-                {t("Today")}
-              </button>
-              <button
-                type="button"
-                aria-label={t("Next week")}
-                disabled={!canMoveWeek(1)}
-                onClick={() => moveWeek(1)}
-                class={`${chip} disabled:opacity-40`}
-              >
-                →
-              </button>
+            <Show when={view() === "week" && (!canMoveWeek(-1) || !canMoveWeek(1))}>
+              <span class="text-meta text-muted">{t("Synced from 7 days back to 60 ahead")}</span>
             </Show>
-            <button
-              type="button"
-              aria-pressed={view() === "agenda"}
-              onClick={() => setView("agenda")}
-              class={chip}
-            >
-              {t("Agenda")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={view() === "week"}
-              onClick={() => setView("week")}
-              class={chip}
-            >
-              {t("Week")}
-            </button>
+            <div class="flex rounded-tile border border-border bg-elev-2 p-0.5">
+              <button
+                type="button"
+                aria-pressed={view() === "agenda"}
+                onClick={() => setView("agenda")}
+                class={segment}
+              >
+                <ListIcon size={13} />
+                {t("Agenda")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={view() === "week"}
+                onClick={() => setView("week")}
+                class={segment}
+              >
+                <CalendarDays size={13} />
+                {t("Week")}
+              </button>
+            </div>
           </div>
           <Show when={enabled().length > 0}>
             <button
@@ -499,7 +533,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                 .then(() => showToast(t("Sync started")))
                 .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
             }
-            class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
+            class={`${iconButton} size-6`}
           >
             <RefreshCw size={13} />
           </button>
@@ -585,7 +619,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                           <button
                             type="button"
                             onClick={() => openApps("calendar")}
-                            class="h-8 rounded-md border border-border px-3 hover:text-text"
+                            class={secondaryButton}
                           >
                             {t("Open Calendar in Apps")}
                           </button>
@@ -654,7 +688,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               setScopeAsk(null);
               ask?.then("occurrence");
             }}
-            class="h-8 rounded-md border border-border px-3 hover:text-text"
+            class={secondaryButton}
           >
             {t("This occurrence")}
           </button>
@@ -665,7 +699,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               setScopeAsk(null);
               ask?.then("series");
             }}
-            class="h-8 rounded-md bg-accent px-3 text-accent-contrast"
+            class={primaryButton}
           >
             {t("Whole series")}
           </button>
@@ -713,11 +747,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
           </label>
         </Show>
         <div class="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={() => setToDelete(null)}
-            class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
-          >
+          <button type="button" onClick={() => setToDelete(null)} class={secondaryButton}>
             {t("Cancel")}
           </button>
           <button
@@ -727,7 +757,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               const event = toDelete();
               if (event) void remove(event);
             }}
-            class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
+            class={dangerFillButton}
           >
             {t("Delete")}
           </button>
@@ -794,7 +824,7 @@ function EventRow(props: { event: EventView; rowKey: string; onClick: () => void
             {eventTitle(props.event)}
           </span>
           <Show when={timing() === "now"}>
-            <span class="shrink-0 rounded-full bg-danger/10 px-1.5 text-[0.625rem] font-medium text-danger">
+            <span class="shrink-0 rounded-full bg-danger-soft px-1.5 text-[0.625rem] font-medium text-danger">
               {t("Now")}
             </span>
           </Show>
@@ -815,7 +845,7 @@ function EventRow(props: { event: EventView; rowKey: string; onClick: () => void
                 title: eventTitle(props.event),
               }).catch((failure: unknown) => showError(failure, t("Couldn't open the link.")));
             }}
-            class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-xs font-medium text-accent-contrast"
+            class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-key bg-accent px-2 text-meta font-medium text-accent-contrast hover:bg-accent-hover"
           >
             <Video size={13} />
             {t("Join")}
@@ -835,7 +865,7 @@ function EventDetails(props: {
 }): JSX.Element {
   return (
     <>
-      <header class="flex items-center gap-2 border-b border-border px-4 py-2 text-xs text-muted">
+      <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-5 text-meta text-muted">
         <span
           class="size-2 shrink-0 rounded-full"
           style={{ background: props.event.color ?? "var(--accent)" }}
@@ -851,7 +881,7 @@ function EventDetails(props: {
           <X size={14} />
         </button>
       </header>
-      <div class="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-8">
+      <div class="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
         <Show
           when={
             props.event.recurring ||
@@ -860,7 +890,7 @@ function EventDetails(props: {
             props.event.declined
           }
         >
-          <p class="text-xs text-muted">
+          <p class="text-meta text-muted">
             {[
               props.event.recurring && t("recurring"),
               !props.event.busy && t("free"),
@@ -871,12 +901,16 @@ function EventDetails(props: {
               .join(" · ")}
           </p>
         </Show>
-        <h2 class="text-xl font-semibold tracking-tight">{eventTitle(props.event)}</h2>
-        <p class="text-sm">
-          {dayLabel(eventDay(props.event), new Date())} · {timeRange(props.event)}
+        <h2 class="text-title font-semibold">{eventTitle(props.event)}</h2>
+        <p
+          class="flex flex-col border-l-2 pl-2.5"
+          style={{ "border-color": eventColor(props.event) }}
+        >
+          <span class="font-medium">{dayLabel(eventDay(props.event), new Date())}</span>
+          <span class="font-mono text-mono text-muted">{timeRange(props.event)}</span>
         </p>
         <Show when={props.event.location}>
-          <p class="flex items-center gap-1.5 text-sm text-muted">
+          <p class="flex items-center gap-1.5 text-muted">
             <MapPin size={13} /> {props.event.location}
           </p>
         </Show>
@@ -892,16 +926,12 @@ function EventDetails(props: {
                     title: eventTitle(props.event),
                   }).catch((failure: unknown) => showError(failure, t("Couldn't open the link.")))
                 }
-                class="inline-flex h-8 w-fit items-center gap-2 rounded-md bg-accent px-3 text-sm text-accent-contrast"
+                class={primaryButton}
               >
                 <Video size={14} /> {t("Join Google Meet")}
               </button>
-              <button
-                type="button"
-                onClick={() => openExternal(meet())}
-                class="inline-flex items-center gap-1.5 text-xs text-muted hover:text-text"
-              >
-                <ExternalLink size={12} /> {t("Open in browser")}
+              <button type="button" onClick={() => openExternal(meet())} class={ghostButton}>
+                <ExternalLink size={13} /> {t("Open in browser")}
               </button>
             </div>
           )}
@@ -909,7 +939,7 @@ function EventDetails(props: {
         <Show when={props.event.can_respond && props.event.response}>
           {(response) => (
             <fieldset class="flex flex-wrap items-center gap-1.5">
-              <legend class="mb-1 text-xs text-muted">{t("Are you going?")}</legend>
+              <legend class="mb-1 text-meta text-muted">{t("Are you going?")}</legend>
               <For each={["accepted", "tentative", "declined"]}>
                 {(answer) => (
                   <button
@@ -926,21 +956,24 @@ function EventDetails(props: {
           )}
         </Show>
         <Show when={props.event.attendees.length > 0}>
-          <div class="flex flex-col gap-1 text-sm">
-            <p class="text-xs text-muted">
-              {t("{count} guests", { count: props.event.attendees.length })}
-            </p>
+          <div class="flex flex-col gap-1.5">
+            <SectionHeader
+              plain
+              as="div"
+              title={t("{count} guests", { count: props.event.attendees.length })}
+            />
             <For each={props.event.attendees}>
               {(person) => (
-                <p class="flex items-center gap-2">
+                <p class="flex h-8 items-center gap-2">
+                  <Avatar name={person.name ?? person.email} size={22} />
                   <span class="truncate">{person.name ?? person.email}</span>
                   <Show when={person.organizer}>
-                    <span class="text-xs text-muted">{t("organizer")}</span>
+                    <span class="text-meta text-muted">{t("organizer")}</span>
                   </Show>
                   <span
-                    class="ml-auto shrink-0 text-xs"
+                    class="ml-auto shrink-0 text-meta"
                     classList={{
-                      "text-accent": person.response === "accepted",
+                      "text-success": person.response === "accepted",
                       "text-danger": person.response === "declined",
                       "text-muted":
                         person.response !== "accepted" && person.response !== "declined",
@@ -954,11 +987,11 @@ function EventDetails(props: {
           </div>
         </Show>
         <Show when={props.event.description}>
-          <p class="whitespace-pre-wrap leading-relaxed">
+          <p class="whitespace-pre-wrap text-muted leading-relaxed">
             {descriptionText(props.event.description ?? "")}
           </p>
         </Show>
-        <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted">
+        <div class="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-4 text-meta text-muted">
           <Show when={props.event.editable}>
             <button
               type="button"

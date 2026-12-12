@@ -11,8 +11,10 @@ import { commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { iconButton } from "../ui/inputs";
+import { card, iconButton } from "../ui/inputs";
+import { TINT_TEXT } from "../ui/OrbitRing";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
@@ -121,6 +123,14 @@ export function MailThread(props: {
   };
 
   const starred = () => (ready(messages) ?? []).some((message) => message.starred);
+  /** Everyone who wrote in the thread, once each, in order of appearance. */
+  const people = () => {
+    const seen = new Map<string, MailView["from"]>();
+    for (const message of ready(messages) ?? []) {
+      seen.set(message.from.address.toLowerCase(), message.from);
+    }
+    return [...seen.values()];
+  };
   const labels = () => [...new Set((ready(messages) ?? []).flatMap((message) => message.labels))];
 
   const toggleStar = async () => {
@@ -185,47 +195,65 @@ export function MailThread(props: {
 
   return (
     <section ref={section} aria-label={t("Thread")} class="flex flex-col gap-4">
-      <div role="toolbar" aria-label={t("Actions")} class="flex items-center gap-1 self-end">
-        <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
-          <Reply size={15} />
-        </ToolbarButton>
-        <ToolbarButton label={t("Reply all")} onClick={() => reply(true)}>
-          <ReplyAll size={15} />
-        </ToolbarButton>
-        <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
-        <ToolbarButton
-          label={props.archived ? t("Move back to inbox") : t("Archive")}
-          onClick={() => void archive()}
-        >
-          <Archive size={15} />
-        </ToolbarButton>
-        <Show when={!props.trashed}>
-          <ToolbarButton label={t("Trash")} onClick={() => void trash()}>
-            <Trash size={15} />
-          </ToolbarButton>
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <Show when={people().length > 0}>
+          <span class="flex shrink-0 -space-x-1.5">
+            <For each={people().slice(0, 3)}>
+              {(person) => (
+                <span class="rounded-full ring-2 ring-[var(--bg)]">
+                  <Avatar name={personName(person)} src={senderPhoto(person.address)} size={20} />
+                </span>
+              )}
+            </For>
+          </span>
+          <span class="min-w-0 flex-1 truncate text-meta text-muted">
+            {people().map(personName).join(", ")}
+          </span>
         </Show>
-        <ToolbarButton
-          label={t("Snooze…")}
-          onClick={() => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil })}
-        >
-          <AlarmClock size={15} />
-        </ToolbarButton>
-        <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
-        <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
-          <SquareCheck size={15} />
-        </ToolbarButton>
-        <ToolbarButton
-          label={starred() ? t("Remove star") : t("Star")}
-          onClick={() => void toggleStar()}
-        >
-          <Star size={15} classList={{ "fill-current text-[#e5a50a]": starred() }} />
-        </ToolbarButton>
+        <div role="toolbar" aria-label={t("Actions")} class="ml-auto flex items-center gap-1">
+          <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
+            <Reply size={15} />
+          </ToolbarButton>
+          <ToolbarButton label={t("Reply all")} onClick={() => reply(true)}>
+            <ReplyAll size={15} />
+          </ToolbarButton>
+          <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
+          <ToolbarButton
+            label={props.archived ? t("Move back to inbox") : t("Archive")}
+            onClick={() => void archive()}
+          >
+            <Archive size={15} />
+          </ToolbarButton>
+          <Show when={!props.trashed}>
+            <ToolbarButton label={t("Trash")} onClick={() => void trash()}>
+              <Trash size={15} />
+            </ToolbarButton>
+          </Show>
+          <ToolbarButton
+            label={t("Snooze…")}
+            onClick={() => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil })}
+          >
+            <AlarmClock size={15} />
+          </ToolbarButton>
+          <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
+          <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
+            <SquareCheck size={15} />
+          </ToolbarButton>
+          <ToolbarButton
+            label={starred() ? t("Remove star") : t("Star")}
+            onClick={() => void toggleStar()}
+          >
+            <Star size={15} classList={{ "fill-current text-warning": starred() }} />
+          </ToolbarButton>
+        </div>
       </div>
       <Show when={labels().length > 0}>
         <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
           <For each={labels()}>
             {(label) => (
-              <li class="rounded-full bg-hover px-2 py-0.5 text-xs text-muted">{label}</li>
+              <li>
+                <Chip>{label}</Chip>
+              </li>
             )}
           </For>
         </ul>
@@ -248,56 +276,58 @@ function MailMessage(props: { message: MailView }): JSX.Element {
   const recipients = () =>
     [...props.message.to, ...props.message.cc].map(personName).join(", ") || "—";
   return (
-    <article
-      class="flex flex-col gap-3 rounded-lg border border-border p-4"
-      classList={{ "bg-elev-1": props.message.outgoing }}
-    >
-      <header class="flex items-center gap-2">
+    <article class="flex flex-col gap-2">
+      <header class="flex min-w-0 items-center gap-2">
         <Avatar
           name={personName(props.message.from)}
           src={senderPhoto(props.message.from.address)}
           size={24}
         />
-        <span class="font-medium" title={props.message.from.address}>
+        <span class="shrink-0 font-semibold" title={props.message.from.address}>
           {props.message.outgoing ? t("Me") : personName(props.message.from)}
         </span>
         <Show when={props.message.draft}>
-          <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
-            {t("Draft")}
-          </span>
+          <Chip>{t("Draft")}</Chip>
         </Show>
-        <span class="truncate text-xs text-muted">
+        <span class="truncate text-meta text-muted">
           {t("to {recipients}", { recipients: recipients() })}
         </span>
         <time
-          class="ml-auto shrink-0 text-xs text-muted"
+          class="ml-auto shrink-0 font-mono text-mono text-muted"
           datetime={props.message.sent_at}
           title={new Date(props.message.sent_at).toLocaleString(intlLocale())}
         >
           {relativeTime(new Date(props.message.sent_at))}
         </time>
       </header>
-      <Show
-        when={!props.message.truncated}
-        fallback={
-          <p class="text-muted">
-            {t("Message too large to download here: open it in your mail client.")}
-          </p>
-        }
+      <div
+        class={`flex flex-col gap-3 p-4 ${
+          props.message.outgoing ? "rounded-card bg-accent-soft" : card
+        }`}
       >
-        <div class="whitespace-pre-wrap break-words leading-relaxed">{props.message.body}</div>
-      </Show>
-      <Show when={props.message.attachments.length > 0}>
-        <ul class="flex flex-wrap gap-2 text-xs text-muted">
-          <For each={props.message.attachments}>
-            {(name) => (
-              <li class="flex items-center gap-1 rounded border border-border px-1.5 py-0.5">
-                <Paperclip size={11} /> {name}
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
+        <Show
+          when={!props.message.truncated}
+          fallback={
+            <p class="text-muted">
+              {t("Message too large to download here: open it in your mail client.")}
+            </p>
+          }
+        >
+          <div class="whitespace-pre-wrap break-words leading-relaxed">{props.message.body}</div>
+        </Show>
+        <Show when={props.message.attachments.length > 0}>
+          <ul class="flex flex-wrap gap-2">
+            <For each={props.message.attachments}>
+              {(name) => (
+                <li class="flex h-10 max-w-64 items-center gap-2 rounded-tile border border-border bg-elev-2 px-2.5 text-meta">
+                  <Paperclip size={14} class={`shrink-0 ${TINT_TEXT.file}`} />
+                  <span class="truncate">{name}</span>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </div>
     </article>
   );
 }

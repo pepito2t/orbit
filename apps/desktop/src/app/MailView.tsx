@@ -24,7 +24,9 @@ import {
 import { t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
+import { EmptyState } from "../ui/Feedback";
 import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
@@ -37,6 +39,7 @@ import { MailScheduled } from "./MailScheduled";
 import { MailThread, replyToThread, threadToTask } from "./MailThread";
 import {
   collapsedRows,
+  composeNew,
   folderLabel,
   formatAddress,
   MAILBOX_LABELS,
@@ -50,6 +53,7 @@ import {
   setSidebarFocusWanted,
   setSnoozing,
 } from "./mail";
+import { chatTime } from "./messaging";
 import { formatWhen } from "./reminders";
 import { senderPhoto } from "./sender-photos";
 import {
@@ -60,7 +64,7 @@ import {
   showToast,
   sidebarOpen,
 } from "./state";
-import { relativeTime, timeGroup } from "./time-groups";
+import { timeGroup } from "./time-groups";
 
 const LIST_MIN_REM = 18;
 
@@ -449,14 +453,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     ];
   };
 
-  const compose = () =>
-    setComposing({
-      accountId: activeAccount() ?? undefined,
-      to: "",
-      cc: "",
-      subject: "",
-      replyTo: null,
-    });
+  const compose = () => composeNew(activeAccount() ?? undefined);
 
   /** Keys of the list and of the reader: they act on the selected thread, or the opened one. */
   const onKeyDown = (event: KeyboardEvent) => {
@@ -538,10 +535,10 @@ export function MailView(props: MailViewProps): JSX.Element {
         ref={section}
         aria-label={t("Mail")}
         onKeyDown={onKeyDown}
-        class="relative flex min-w-0 flex-1 flex-col"
+        class="relative flex min-w-0 flex-1 flex-col bg-elev-1"
         classList={{ "border-r border-border": openedId() !== null }}
       >
-        <div class="flex h-10 items-center gap-2 border-b border-border px-3">
+        <div class="flex h-11 items-center gap-2 border-b border-border px-3">
           <Show when={!sidebarOpen()}>
             <button
               type="button"
@@ -553,9 +550,9 @@ export function MailView(props: MailViewProps): JSX.Element {
               <PanelLeftOpen size={13} />
             </button>
           </Show>
-          <h2 class="truncate text-sm font-semibold">{title()}</h2>
+          <h2 class="truncate text-body font-semibold">{title()}</h2>
           <Show when={accountEmail()}>
-            {(email) => <span class="truncate text-xs text-muted">{email()}</span>}
+            {(email) => <span class="truncate font-mono text-mono text-muted">{email()}</span>}
           </Show>
           <button
             type="button"
@@ -590,7 +587,7 @@ export function MailView(props: MailViewProps): JSX.Element {
               items={items()}
               {...loadState(threads, refetchThreads)}
               label={title()}
-              rowHeight={56}
+              rowHeight={72}
               selectedIndex={selected()}
               onSelect={(index) => setSelectedId(items()[index]?.id ?? null)}
               onOpen={(index, inNewPane) => {
@@ -600,38 +597,34 @@ export function MailView(props: MailViewProps): JSX.Element {
               sectionOf={(thread) => timeGroup(new Date(thread.last_at))}
               empty={
                 <Show when={threads.state === "ready" && accounts.state === "ready"}>
-                  <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                    <Show
-                      when={(ready(accounts) ?? []).length > 0}
-                      fallback={
-                        <>
-                          <p>{t("No mail account connected.")}</p>
-                          <button
-                            type="button"
-                            onClick={() => openApps("mail")}
-                            class="h-8 rounded-md border border-border px-3 hover:text-text"
-                          >
-                            {t("Connect an account")}
-                          </button>
-                        </>
-                      }
+                  <Show
+                    when={(ready(accounts) ?? []).length > 0}
+                    fallback={
+                      <EmptyState
+                        tint="mail"
+                        title={t("No mail account connected.")}
+                        action={{ label: t("Connect an account"), run: () => openApps("mail") }}
+                      />
+                    }
+                  >
+                    {/* Focusable even when empty, so the mailbox keys keep working. */}
+                    <div
+                      role="listbox"
+                      tabIndex={0}
+                      data-autofocus
+                      aria-label={title()}
+                      class="h-full outline-none"
                     >
-                      {/* Focusable even when empty, so the mailbox keys keep working. */}
-                      <div
-                        role="listbox"
-                        tabIndex={0}
-                        data-autofocus
-                        aria-label={title()}
-                        class="outline-none"
-                      >
-                        <p>
-                          {box() === "signal" || box() === "inbox"
+                      <EmptyState
+                        tint="mail"
+                        title={
+                          box() === "signal" || box() === "inbox"
                             ? t("Inbox zero. Nothing to process.")
-                            : t("Nothing here.")}
-                        </p>
-                      </div>
-                    </Show>
-                  </div>
+                            : t("Nothing here.")
+                        }
+                      />
+                    </div>
+                  </Show>
                 </Show>
               }
               renderRow={(thread) => (
@@ -699,12 +692,10 @@ export function MailView(props: MailViewProps): JSX.Element {
               ref={reader}
               tabIndex={-1}
               aria-label={thread().subject}
-              class="flex w-full flex-col gap-4 overflow-y-auto p-8 outline-none"
+              class="flex w-full flex-col gap-4 overflow-y-auto px-6 py-5 outline-none"
             >
               <div class="flex items-start gap-2">
-                <h2 class="min-w-0 flex-1 text-xl font-semibold tracking-tight">
-                  {thread().subject}
-                </h2>
+                <h2 class="min-w-0 flex-1 text-title font-semibold">{thread().subject}</h2>
                 <button
                   type="button"
                   aria-label={t("Back to list")}
@@ -751,77 +742,56 @@ function ThreadRow(props: {
   account?: MailAccountView;
 }): JSX.Element {
   const unread = () => props.thread.unread > 0;
-  const who = () => props.thread.people[0] ?? t("Me");
   return (
-    <div class="flex w-full min-w-0 items-start gap-2.5 py-1">
-      <Show when={unread()} fallback={<span aria-hidden="true" class="mt-2 size-2 shrink-0" />}>
-        <span
-          role="img"
-          aria-label={t("Unread")}
-          class="mt-2 size-2 shrink-0 rounded-full bg-accent"
+    <div class="flex w-full min-w-0 flex-col py-2">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <Show when={unread()} fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}>
+          <span
+            role="img"
+            aria-label={t("Unread")}
+            class="size-1.5 shrink-0 rounded-full bg-accent"
+          />
+        </Show>
+        <Avatar
+          name={props.thread.people[0] ?? t("Me")}
+          src={senderPhoto(props.thread.sender)}
+          size={16}
         />
-      </Show>
-      <span class="relative shrink-0">
-        <Avatar name={who()} src={senderPhoto(props.thread.sender)} size={28} />
+        <span class="truncate" classList={{ "font-semibold": unread() }}>
+          {props.thread.people.join(", ") || t("Me")}
+        </span>
+        <Show when={props.thread.messages > 1}>
+          <span class="shrink-0 font-mono text-mono text-muted">{props.thread.messages}</span>
+        </Show>
         <Show when={props.account}>
           {(account) => (
-            <span class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-[var(--bg)]">
-              <Avatar name={account().name} src={account().avatar} size={14} />
+            <span title={account().email} class="max-w-32 shrink-0 truncate text-meta text-muted">
+              {account().name || account().email}
             </span>
           )}
         </Show>
-      </span>
-      <div class="flex min-w-0 flex-1 flex-col">
-        <div class="flex min-w-0 items-baseline gap-2">
-          <span
-            class="truncate"
-            classList={{ "font-semibold text-text": unread(), "text-muted": !unread() }}
-          >
-            {props.thread.people.join(", ") || t("Me")}
-          </span>
-          <Show when={props.thread.messages > 1}>
-            <span class="shrink-0 text-xs text-muted">{props.thread.messages}</span>
-          </Show>
-          <For each={props.thread.labels.slice(0, 2)}>
-            {(label) => (
-              <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
-                {label}
-              </span>
-            )}
-          </For>
-          <Show when={props.starred}>
-            <Star
-              size={12}
-              role="img"
-              aria-label={t("Star")}
-              class="shrink-0 fill-current text-[#e5a50a]"
-            />
-          </Show>
-          <span class="ml-auto shrink-0 text-xs text-muted">
-            {props.thread.snoozed_until
-              ? formatWhen(props.thread.snoozed_until)
-              : relativeTime(new Date(props.thread.last_at))}
-          </span>
-        </div>
-        <div class="flex min-w-0 items-baseline gap-1.5 text-xs text-muted">
-          <Show when={props.account}>
-            {(account) => (
-              <span
-                class="max-w-32 shrink-0 truncate rounded border border-border px-1 text-[0.625rem]"
-                title={account().email}
-              >
-                {account().name || account().email}
-              </span>
-            )}
-          </Show>
-          <span class="min-w-0 truncate">
-            <span classList={{ "font-semibold text-text": unread(), "text-muted": !unread() }}>
-              {props.thread.subject}
-            </span>{" "}
-            — {props.thread.snippet}
-          </span>
-        </div>
+        <For each={props.thread.labels.slice(0, 2)}>{(label) => <Chip>{label}</Chip>}</For>
+        <Show when={props.starred}>
+          <Star
+            size={12}
+            role="img"
+            aria-label={t("Star")}
+            class="shrink-0 fill-current text-warning"
+          />
+        </Show>
+        <span
+          class="ml-auto shrink-0 pl-2 font-mono text-mono"
+          classList={{ "text-accent": unread(), "text-muted": !unread() }}
+        >
+          {props.thread.snoozed_until
+            ? formatWhen(props.thread.snoozed_until)
+            : chatTime(new Date(props.thread.last_at))}
+        </span>
       </div>
+      <span class="truncate" classList={{ "font-medium": unread() }}>
+        {props.thread.subject}
+      </span>
+      <span class="truncate text-meta text-muted">{props.thread.snippet}</span>
     </div>
   );
 }
