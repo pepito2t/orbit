@@ -365,6 +365,31 @@ async fn an_unreadable_folder_is_skipped_and_its_notes_are_not_deleted() {
 }
 
 #[tokio::test]
+async fn an_edit_that_keeps_the_modification_time_is_still_sent() {
+    let (client, server) = start().await;
+    let store = Store::in_memory().await.unwrap();
+    let notes = vault("Notes");
+    let plan = notes.root.join("Plan.md");
+    write(&notes.root, "Plan.md", "plan");
+    let first_time = std::fs::metadata(&plan).unwrap().modified().unwrap();
+    sync(&store, &client, std::slice::from_ref(&notes)).await;
+
+    // An edit in the same clock tick as the sync's read leaves the time unchanged.
+    write(&notes.root, "Plan.md", "plan, edited");
+    std::fs::File::options()
+        .write(true)
+        .open(&plan)
+        .unwrap()
+        .set_modified(first_time)
+        .unwrap();
+    sync(&store, &client, std::slice::from_ref(&notes)).await;
+    assert_eq!(
+        on_server(&server, "Notes", "Plan.md"),
+        Some(Some("plan, edited".into()))
+    );
+}
+
+#[tokio::test]
 async fn vaults_sharing_a_name_are_left_out_of_sync() {
     let (client, server) = start().await;
     let store = Store::in_memory().await.unwrap();
