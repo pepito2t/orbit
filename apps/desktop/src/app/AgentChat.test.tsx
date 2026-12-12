@@ -60,6 +60,53 @@ describe("AgentChat", () => {
     await waitFor(() => expect(answers).toEqual([{ chatId: "c1", callId: "t2", approve: true }]));
   });
 
+  it("shows what a write sets, and Adjust refuses it and hands over the composer", async () => {
+    const answers: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "agent_chat") return view;
+      if (command === "agent_skills") return [];
+      if (command === "answer_agent_call") answers.push(args);
+      return null;
+    });
+    render(() => <AgentChat id="c1" />);
+    const changes = await screen.findByRole("list", { name: "Changes" });
+    expect(changes.textContent).toContain("Title: Valider le budget");
+
+    fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
+    await waitFor(() => expect(answers).toEqual([{ chatId: "c1", callId: "t2", approve: false }]));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to the agent" }));
+  });
+
+  it("sums up a run of tool calls in one card naming what they read", async () => {
+    const tool = (name: string, text: string) => ({
+      role: "tool",
+      text,
+      tool: name,
+      input: "{}",
+      error: false,
+      at: 1,
+    });
+    mockIPC((command) => {
+      if (command === "agent_chat")
+        return {
+          ...view,
+          pending: [],
+          entries: [
+            view.entries[0],
+            tool("list_tasks", '[{"title":"Not a document read"}]'),
+            tool("mcp__orbit__read_block", '{"id":"a","kind":"doc","title":"Plan","markdown":"…'),
+            tool("read_block", '{"id":"b","title":"Deck \\"v2\\""}'),
+            view.entries[1],
+          ],
+        };
+      if (command === "agent_skills") return [];
+      return null;
+    });
+    render(() => <AgentChat id="c1" />);
+    const card = await screen.findByText("Listed the tasks · Read 2 documents");
+    expect(card.closest("summary")?.textContent).toContain('Plan · Deck "v2"');
+  });
+
   it("speaks French when the language is switched", async () => {
     mockIPC((command) =>
       command === "agent_chat" ? view : command === "agent_skills" ? [] : null,

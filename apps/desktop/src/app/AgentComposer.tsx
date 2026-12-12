@@ -1,5 +1,7 @@
 import ArrowUp from "lucide-solid/icons/arrow-up";
+import AtSign from "lucide-solid/icons/at-sign";
 import File from "lucide-solid/icons/file";
+import Paperclip from "lucide-solid/icons/paperclip";
 import Plus from "lucide-solid/icons/plus";
 import Square from "lucide-solid/icons/square";
 import X from "lucide-solid/icons/x";
@@ -14,8 +16,9 @@ import {
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { Shortcut } from "../ui/Shortcut";
 import { openApps } from "./AppsSettings";
-import { agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
+import { addAgentFiles, agentFiles, lastProvider, rememberProvider, setAgentFiles } from "./agents";
 import { lookOf } from "./ai-presets";
 import { displayTitle, ready } from "./blocks";
 import { DriveIcon } from "./DriveView";
@@ -191,6 +194,24 @@ export function AgentComposer(props: {
       );
     } else setSkill(option.id);
     setPicker(null);
+  };
+
+  const mention = () => {
+    if (!field) return;
+    const caret = field.selectionStart;
+    const before = field.value.slice(0, caret);
+    const insert = before && !/\s$/.test(before) ? " @" : "@";
+    write(before + insert + field.value.slice(caret));
+    field.focus();
+    field.setSelectionRange(caret + insert.length, caret + insert.length);
+    detect();
+  };
+  const attach = async () => {
+    try {
+      addAgentFiles(await commands.pickFiles());
+    } catch (failure) {
+      showToast(errorMessage(failure, t("Couldn't attach the file.")), "error");
+    }
   };
 
   const send = async () => {
@@ -420,10 +441,30 @@ export function AgentComposer(props: {
           onKeyDown={onKeyDown}
           class="block w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-body text-text placeholder:text-muted focus:outline-none"
         />
-        <div class="flex items-end gap-2 px-2 pb-2">
+        <div class="flex items-center gap-1.5 px-2.5 pb-2.5">
+          <button type="button" onClick={mention} class={`${chip} shrink-0`}>
+            <AtSign size={12} aria-hidden="true" />
+            {t("Context")}
+          </button>
+          <Show when={props.acceptFiles}>
+            <button
+              type="button"
+              aria-label={t("Attach a file")}
+              title={t("Attach a file")}
+              onClick={() => void attach()}
+              class={`${chip} shrink-0`}
+            >
+              <Paperclip size={12} />
+            </button>
+          </Show>
           <div class="min-w-0 flex-1">
             <Show when={props.chooseProvider}>{providerBar()}</Show>
           </div>
+          <Show when={!props.chooseProvider}>
+            <span class="shrink-0" aria-hidden="true">
+              <Shortcut keys="mod+enter" />
+            </span>
+          </Show>
           <Show
             when={props.busy && props.onStop}
             fallback={
@@ -433,9 +474,9 @@ export function AgentComposer(props: {
                 title={t("Send")}
                 disabled={!text().trim() || props.busy}
                 onClick={() => void send()}
-                class="flex size-7 shrink-0 items-center justify-center rounded-key bg-accent text-accent-contrast hover:bg-accent-hover disabled:bg-hover disabled:text-muted"
+                class="flex size-6 shrink-0 items-center justify-center rounded-key bg-accent text-accent-contrast hover:bg-accent-hover"
               >
-                <ArrowUp size={15} />
+                <ArrowUp size={14} />
               </button>
             }
           >
@@ -444,7 +485,7 @@ export function AgentComposer(props: {
               aria-label={t("Stop")}
               title={t("Stop")}
               onClick={() => props.onStop?.()}
-              class="flex size-7 shrink-0 items-center justify-center rounded-key bg-text text-bg"
+              class="flex size-6 shrink-0 items-center justify-center rounded-key bg-text text-bg"
             >
               <Square size={10} fill="currentColor" />
             </button>

@@ -16,6 +16,7 @@ import { Chip } from "../ui/Chip";
 import { Dialog } from "../ui/Dialog";
 import { listRow, NO_TEXT_ASSIST } from "../ui/inputs";
 import { Kbd } from "../ui/Kbd";
+import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Shortcut } from "../ui/Shortcut";
 import { fuzzyFilter } from "./fuzzy";
@@ -46,6 +47,37 @@ function groupLabel(kind: BlockKind): string {
     pull_request: () => t("Pull requests"),
   };
   return labels[kind]();
+}
+
+const KIND_TINT: Record<BlockKind, Tint> = {
+  doc: "doc",
+  task: "task",
+  mail_thread: "mail",
+  mail: "mail",
+  agent_chat: "agent",
+  code_session: "agent",
+  file: "file",
+  person: "person",
+  issue: "forge",
+  pull_request: "forge",
+};
+
+/** The tinted square a result's icon sits in. */
+function IconTile(props: { tint: Tint; children: JSX.Element }): JSX.Element {
+  return (
+    <span
+      class={`flex size-6.5 shrink-0 items-center justify-center rounded-key bg-current/12 ${TINT_TEXT[props.tint]}`}
+    >
+      {props.children}
+    </span>
+  );
+}
+
+/** Filter chips use the short names of the long group titles. */
+function chipLabel(group: string): string {
+  if (group === t("Documents")) return t("Docs");
+  if (group === t("Pull requests")) return t("PRs");
+  return group;
 }
 
 /** Groups blocks by group title, in the order groups first rank, keeping the rank inside one. */
@@ -208,7 +240,7 @@ export function Palette(props: PaletteProps): JSX.Element {
       onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}
       title={t("Command palette")}
       bare
-      class="max-w-xl overflow-hidden"
+      class="mt-3 max-w-[40.5rem] overflow-hidden"
     >
       <div class="flex items-center gap-2.5 border-b border-border px-4">
         <Search size={16} class="shrink-0 text-muted" />
@@ -224,7 +256,7 @@ export function Palette(props: PaletteProps): JSX.Element {
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={onKeyDown}
-          class="h-13 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-muted focus:outline-none"
+          class="h-13 min-w-0 flex-1 bg-transparent text-[0.9375rem] text-text placeholder:text-muted focus:outline-none"
         />
         <button type="button" aria-label={t("Close")} onClick={close} class="shrink-0">
           <Kbd>{t("Esc")}</Kbd>
@@ -249,7 +281,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                 count={entry.count}
                 onClick={() => pickFilter(entry.group)}
               >
-                {entry.group}
+                {chipLabel(entry.group)}
               </Chip>
             )}
           </For>
@@ -284,7 +316,9 @@ export function Palette(props: PaletteProps): JSX.Element {
                 >
                   {item.type === "drive" ? (
                     <>
-                      <DriveIcon mimeType={item.file.mime_type} />
+                      <IconTile tint="doc">
+                        <DriveIcon mimeType={item.file.mime_type} size={14} />
+                      </IconTile>
                       <span class="min-w-0 flex-1 truncate">{item.file.name}</span>
                       <Show when={item.file.owner}>
                         {(owner) => <span class="shrink-0 text-meta text-muted">{owner()}</span>}
@@ -292,7 +326,9 @@ export function Palette(props: PaletteProps): JSX.Element {
                     </>
                   ) : item.type === "command" ? (
                     <>
-                      <SquareTerminal size={15} class="shrink-0 text-faint" />
+                      <IconTile tint="muted">
+                        <SquareTerminal size={14} class="shrink-0 text-muted" />
+                      </IconTile>
                       <span class="min-w-0 flex-1 truncate">{item.command.title}</span>
                       <Show when={item.command.keys?.[0]}>
                         {(keys) => (
@@ -304,7 +340,9 @@ export function Palette(props: PaletteProps): JSX.Element {
                     </>
                   ) : (
                     <>
-                      <RowIcon id={item.block.id} kind={item.block.kind} />
+                      <IconTile tint={KIND_TINT[item.block.kind]}>
+                        <RowIcon id={item.block.id} kind={item.block.kind} size={14} />
+                      </IconTile>
                       <span class="min-w-0 flex-1 truncate">{displayTitle(item.block)}</span>
                       <span class="shrink-0 font-mono text-mono text-muted">
                         {shortTime(new Date(item.block.updated_at))}
@@ -330,8 +368,8 @@ export function Palette(props: PaletteProps): JSX.Element {
           {t("open")}
         </span>
         <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <Shortcut keys="shift+enter" />
-          {t("open in a split")}
+          <Shortcut keys="mod+enter" />
+          {t("ask agent")}
         </span>
         <button
           type="button"
@@ -343,7 +381,6 @@ export function Palette(props: PaletteProps): JSX.Element {
               ? t("Ask the agent about “{text}”", { text: query().trim() })
               : t("Ask the agent")}
           </span>
-          <Shortcut keys="mod+enter" />
         </button>
       </div>
     </Dialog>

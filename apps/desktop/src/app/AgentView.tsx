@@ -1,8 +1,10 @@
-import Trash from "lucide-solid/icons/trash";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import { createResource, createSignal, type JSX, Show } from "solid-js";
-import { type Block_Serialize, commands } from "../bindings";
+import { type Block_Serialize, type ChatView, commands } from "../bindings";
 import { t } from "../i18n";
-import { iconButton } from "../ui/inputs";
+import { copyText } from "../ui/clipboard";
+import { ghostButton, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { OrbitRing } from "../ui/OrbitRing";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer } from "./AgentComposer";
@@ -13,6 +15,7 @@ import { dataVersion, displayTitle, ready } from "./blocks";
 import { CodeSession } from "./CodeSession";
 import { codeVersion } from "./code";
 import { openGitAt } from "./git";
+import { showToast } from "./state";
 import { chatGroup } from "./time-groups";
 
 const HISTORY_LIMIT = 1000;
@@ -35,7 +38,7 @@ export function AgentSidebar(): JSX.Element {
     <div class="flex min-h-0 flex-1 flex-col">
       <AgentHistory
         label={t("Conversations")}
-        newLabel={t("New conversation")}
+        newLabel={t("New session")}
         entries={entries}
         onRetry={refetch}
         current={agentItem()?.id ?? null}
@@ -136,35 +139,91 @@ function ChatPage(props: { id: string; onContinue: (chat: Block_Serialize) => vo
     ({ id }) => commands.getBlock(id),
   );
   const [deleting, setDeleting] = createSignal<string | null>(null);
+  const title = () => {
+    const chat = ready(block);
+    return chat ? displayTitle(chat) : "";
+  };
+  const share = async (view: ChatView) => {
+    const copied = await copyText(chatMarkdown(title(), view));
+    if (copied) showToast(t("Copied as Markdown."), "info");
+    else showToast(t("Couldn't copy."), "error");
+  };
+  const continueChat = () => {
+    const chat = ready(block);
+    if (chat) props.onContinue(chat);
+  };
   return (
     <>
-      <header class="-mx-4 flex items-center gap-2 border-b border-border px-4 py-2.5">
-        <OrbitRing size={18} tint="agent" />
-        <h1 class="min-w-0 flex-1 truncate font-semibold text-body">
-          <Show when={ready(block)}>{(chat) => displayTitle(chat())}</Show>
-        </h1>
-        <button
-          type="button"
-          aria-label={t("Delete the conversation")}
-          title={t("Delete the conversation")}
-          class={`${iconButton} size-7`}
-          onClick={() => setDeleting(props.id)}
-        >
-          <Trash size={15} />
-        </button>
-      </header>
       <div class="min-h-0 flex-1">
         <AgentChat
           id={props.id}
           onOpenChat={openChat}
           onOpenSession={(id) => setAgentItem({ kind: "code_session", id })}
-          onContinue={() => {
-            const chat = ready(block);
-            if (chat) props.onContinue(chat);
-          }}
+          onContinue={continueChat}
+          header={(view) => (
+            <header class="-mx-4 flex items-center gap-2 border-b border-border px-4 py-2.5">
+              <OrbitRing size={18} tint="agent" />
+              <h1 class="min-w-0 truncate font-semibold text-body">{title()}</h1>
+              <span class="min-w-0 max-w-60 truncate rounded-full border border-border px-2 py-0.5 text-meta text-muted">
+                {modelLabel(view)}
+              </span>
+              <span class="flex-1" />
+              <button
+                type="button"
+                title={t("Copy the conversation as Markdown")}
+                onClick={() => void share(view)}
+                class={ghostButton}
+              >
+                {t("Share")}
+              </button>
+              <DropdownMenu>
+                <DropdownMenu.Trigger
+                  aria-label={t("More actions")}
+                  title={t("More actions")}
+                  class={`${iconButton} size-7`}
+                >
+                  <Ellipsis size={15} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class={menuContent}>
+                    <Show when={!view.orchestrator}>
+                      <DropdownMenu.Item class={menuItem} onSelect={continueChat}>
+                        {t("Continue with another model")}
+                      </DropdownMenu.Item>
+                    </Show>
+                    <DropdownMenu.Item
+                      class={`${menuItem} text-danger`}
+                      onSelect={() => setDeleting(props.id)}
+                    >
+                      {t("Delete the conversation")}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu>
+            </header>
+          )}
         />
       </div>
       <DeleteChatDialog id={deleting()} onClose={() => setDeleting(null)} />
     </>
   );
+}
+
+/** "Anthropic · claude-opus-5-5", with the orchestrator mode when the chat runs code sessions. */
+function modelLabel(view: ChatView): string {
+  const orchestrator =
+    view.orchestrator === "auto"
+      ? t("Orchestrator, automatic")
+      : view.orchestrator
+        ? t("Orchestrator")
+        : "";
+  return [view.provider, view.model, orchestrator].filter(Boolean).join(" · ");
+}
+
+/** The conversation's words as Markdown; tool calls are left out. */
+export function chatMarkdown(title: string, view: ChatView): string {
+  const turns = view.entries
+    .filter((entry) => entry.role !== "tool" && entry.text.trim())
+    .map((entry) => `**${entry.role === "user" ? t("You") : t("Agent")}:** ${entry.text}`);
+  return [`# ${title}`, ...turns].join("\n\n");
 }

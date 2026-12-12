@@ -1310,22 +1310,14 @@ const CHAT: ChatView_Serialize = {
       error: false,
       at: 0,
     },
-    {
+    ...["Lumen 2.0 launch plan", "Launch deck", "Support rota", "Pricing model"].map((title) => ({
       role: "tool",
-      text: "4 open tasks",
-      tool: "list_tasks",
-      input: '{"status":"todo"}',
-      error: false,
-      at: 1,
-    },
-    {
-      role: "tool",
-      text: "Lumen 2.0 launch plan",
+      text: JSON.stringify({ id: PLAN, kind: "doc", title, markdown: "…" }),
       tool: "read_block",
       input: `{"id":"${PLAN}"}`,
       error: false,
       at: 1,
-    },
+    })),
     {
       role: "assistant",
       text: "Here is launch week:\n\n• Tue: pricing workshop, then lock the tiers (due today).\n• Wed: launch rehearsal at 15:00 with the whole team.\n• Thu: release freeze; customer call with Fernway.\n• Fri: sprint demo and retro.\n\nThe plan names two people on the support inbox, but nothing prepares their saved replies. I'd add a task for that.",
