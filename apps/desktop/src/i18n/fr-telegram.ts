@@ -124,4 +124,14 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "{count} people": "{count} personnes",
   "Send a photo or video": "Envoyer une photo ou une vidéo",
   "Account settings…": "Réglages du compte…",
+  "New chat": "Nouvelle conversation",
+  "Phone number": "Numéro de téléphone",
+  "Username or phone number": "Nom d'utilisateur ou numéro de téléphone",
+  "With its country code, like +41 79 123 45 67.":
+    "Avec l'indicatif du pays, par exemple +41 79 123 45 67.",
+  "A @username, or a phone number with its country code.":
+    "Un @nom d'utilisateur, ou un numéro de téléphone avec l'indicatif du pays.",
+  "Couldn't start the chat.": "Impossible de démarrer la conversation.",
+  "Start chat": "Démarrer",
+  "Search or start a chat": "Rechercher ou démarrer une conversation",
 };

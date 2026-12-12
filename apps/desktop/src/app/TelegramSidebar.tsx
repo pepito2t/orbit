@@ -5,6 +5,7 @@ import { List } from "../ui/List";
 import { loadState, ready } from "./blocks";
 import { ChatListRow, ChatListSearch } from "./MessageThread";
 import { chatMatches } from "./messaging";
+import { NewChatDialog } from "./NewChatDialog";
 import { TelegramAvatar } from "./TelegramAvatar";
 import {
   messagePreview,
@@ -37,7 +38,8 @@ export function TelegramSidebar(): JSX.Element {
   const select = (index: number) => setTelegramChat(items()[index]?.id ?? null);
   return (
     <Show when={signedIn()}>
-      <ChatListSearch value={query()} onInput={setQuery} />
+      <ChatListSearch value={query()} onInput={setQuery} placeholder={t("Search")} />
+      <NewChatDialog messenger="telegram" />
       <div class="-mx-2 min-h-0 flex-1">
         <List
           items={items()}
