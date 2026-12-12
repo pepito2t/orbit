@@ -12,7 +12,7 @@ import { type Component, createResource, createSignal, For, type JSX, Show } fro
 import { Dynamic } from "solid-js/web";
 import {
   type BadgeStyle,
-  type BadgeStyles,
+  type BadgeStyles_Serialize as BadgeStyles,
   type Delivery_Serialize as Delivery,
   commands as ipc,
   type KindRule_Serialize as KindRule,
