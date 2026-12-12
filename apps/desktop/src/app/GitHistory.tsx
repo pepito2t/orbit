@@ -1,4 +1,3 @@
-import Search from "lucide-solid/icons/search";
 import X from "lucide-solid/icons/x";
 import {
   createEffect,
@@ -22,7 +21,7 @@ import { errorMessage } from "./errors";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
-import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
+import { PaneHeader, SidebarButton } from "./GitHeader";
 import { commitActions, gitPlace, gitVersion, showActions } from "./git";
 import { focusPaneIfIdle } from "./state";
 import { shortTime } from "./time-groups";
@@ -184,6 +183,10 @@ export function GitHistory(props: {
     const commit = selected();
     setMarked(marked()?.id === commit?.id ? null : (commit ?? null));
   };
+  const openSearch = () => {
+    setSearchOpen(true);
+    queueMicrotask(() => document.querySelector<HTMLInputElement>("#git-search")?.focus());
+  };
   const actions = () => {
     const commit = selected();
     if (!commit) return;
@@ -198,14 +201,14 @@ export function GitHistory(props: {
         run: toggleMark,
       },
       ...commitActions(props.path, commit, props.branch, files, (file) => setBlame(file)),
+      { label: t("Search commits…"), run: openSearch },
     ]);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "f") {
       event.preventDefault();
-      setSearchOpen(true);
-      queueMicrotask(() => document.querySelector<HTMLInputElement>("#git-search")?.focus());
+      openSearch();
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -221,7 +224,7 @@ export function GitHistory(props: {
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list and the diff inside
     <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <section
-        class="flex min-w-0 flex-1 flex-col"
+        class="flex min-w-0 flex-1 flex-col overflow-hidden"
         classList={{ "border-r border-border": opened() || comparing() !== null || !!blame() }}
       >
         <PaneHeader>
@@ -229,7 +232,7 @@ export function GitHistory(props: {
           <h2 class="shrink-0 text-body font-semibold text-text">{t("History")}</h2>
           <Show when={props.branch}>
             {(branch) => (
-              <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 font-mono text-mono text-muted">
+              <span class="flex h-6 shrink-0 items-center rounded-full bg-hover px-2.5 text-meta text-muted">
                 {branch()}
               </span>
             )}
@@ -239,25 +242,18 @@ export function GitHistory(props: {
               {(commits) => t("{count} commits", { count: commits().length })}
             </Show>
           </span>
-          <button
-            type="button"
-            aria-label={t("Search commits")}
-            title={t("Search commits")}
-            aria-pressed={searchOpen()}
-            onClick={() => {
-              if (searchOpen()) return closeSearch();
-              setSearchOpen(true);
-              queueMicrotask(() =>
-                document.querySelector<HTMLInputElement>("#git-search")?.focus(),
-              );
-            }}
-            class={`${iconButton} size-6`}
-          >
-            <Show when={searchOpen()} fallback={<Search size={13} />}>
+          {/* Opened from a commit's right-click menu or ⌘F: the header keeps only the count. */}
+          <Show when={searchOpen()}>
+            <button
+              type="button"
+              aria-label={t("Close the search")}
+              title={t("Close the search")}
+              onClick={closeSearch}
+              class={`${iconButton} size-6`}
+            >
               <X size={13} />
-            </Show>
-          </button>
-          <RepoMenu path={props.path} status={props.status} />
+            </button>
+          </Show>
         </PaneHeader>
         <Show when={searchOpen()}>
           <form
@@ -287,7 +283,8 @@ export function GitHistory(props: {
             />
           </form>
         </Show>
-        <div class="min-h-0 flex-1">
+        {/* Full bleed: the selected row spans the pane, as in the mockup. */}
+        <div class="-mx-2 min-h-0 flex-1">
           <List
             items={items()}
             {...(searching() ? loadState(found, refetchFound) : loadState(log, refetch))}
@@ -318,7 +315,7 @@ export function GitHistory(props: {
                   {(ref) => (
                     <span
                       title={ref.replace("HEAD -> ", "")}
-                      class="max-w-48 min-w-0 shrink truncate rounded-full px-2 font-mono text-mono"
+                      class="max-w-48 min-w-0 shrink truncate rounded-sm px-1.5 text-meta"
                       classList={{
                         "bg-accent-soft text-accent": !ref.startsWith("tag: "),
                         "bg-hover text-muted": ref.startsWith("tag: "),
@@ -330,7 +327,7 @@ export function GitHistory(props: {
                 </For>
                 <span class="flex w-24 shrink-0 items-center gap-1.5 text-meta text-muted">
                   <Avatar name={commit.author} size={20} />
-                  <span class="truncate text-row text-text">{commit.author.split(" ")[0]}</span>
+                  <span class="truncate text-row text-muted">{commit.author.split(" ")[0]}</span>
                 </span>
                 <span class="w-14 shrink-0 font-mono text-mono text-muted">{commit.short}</span>
                 <span class="w-20 shrink-0 truncate text-right font-mono text-mono text-muted">

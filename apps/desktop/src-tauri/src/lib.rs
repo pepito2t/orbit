@@ -260,6 +260,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             git::remove_git_repo,
             git::git_status,
             git::git_diff,
+            git::git_line_counts,
             git::git_stage,
             git::git_stage_lines,
             git::git_commit,

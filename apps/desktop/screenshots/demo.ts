@@ -2283,6 +2283,13 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
           "  return remote;",
           "}",
         ]),
+  git_line_counts: (args) =>
+    args.staged
+      ? [{ path: "src/sync/queue.ts", added: 17, removed: 4 }]
+      : [
+          { path: "src/sync/conflicts.ts", added: 12, removed: 5 },
+          { path: "docs/offline.md", added: 8, removed: 2 },
+        ],
   git_log: () => COMMITS,
   git_search: (args) =>
     COMMITS.filter((commit) =>
