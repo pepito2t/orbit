@@ -405,7 +405,7 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Orbit is up to date.": "Orbit est à jour.",
   Repository: "Dépôt",
   "Releases and changelog": "Versions et nouveautés",
-  "Report an issue": "Signaler un problème",
+  "Report a bug": "Signaler un bug",
   "License (AGPL-3.0)": "Licence (AGPL-3.0)",
   Contributors: "Contributeurs",
   "Couldn't load the contributors.": "Impossible de charger les contributeurs.",

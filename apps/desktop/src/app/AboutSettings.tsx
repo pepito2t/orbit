@@ -15,16 +15,25 @@ import { listRow, secondaryButton } from "../ui/inputs";
 import { SectionHeader } from "../ui/SectionHeader";
 import { APP_ICON_IMAGES } from "./AppearanceSettings";
 import { ready } from "./blocks";
+import { reportBug } from "./bug-report";
 import { openExternal } from "./links";
 import { checkForUpdates, installUpdate, type UpdateState, updateState } from "./updates";
 
 const REPOSITORY = "https://github.com/pepito2t/orbit";
 
 const LINKS = [
-  { label: "Repository", url: REPOSITORY, icon: FolderGit2 },
-  { label: "Releases and changelog", url: `${REPOSITORY}/releases`, icon: Sparkles },
-  { label: "Report an issue", url: `${REPOSITORY}/issues/new`, icon: Bug },
-  { label: "License (AGPL-3.0)", url: `${REPOSITORY}/blob/main/LICENSE`, icon: FileText },
+  { label: "Repository", open: () => openExternal(REPOSITORY), icon: FolderGit2 },
+  {
+    label: "Releases and changelog",
+    open: () => openExternal(`${REPOSITORY}/releases`),
+    icon: Sparkles,
+  },
+  { label: "Report a bug", open: reportBug, icon: Bug },
+  {
+    label: "License (AGPL-3.0)",
+    open: () => openExternal(`${REPOSITORY}/blob/main/LICENSE`),
+    icon: FileText,
+  },
 ] as const;
 
 const button = `${secondaryButton} disabled:opacity-60`;
@@ -71,7 +80,7 @@ export function AboutSettings(): JSX.Element {
                 <li>
                   <button
                     type="button"
-                    onClick={() => openExternal(link.url)}
+                    onClick={() => void link.open()}
                     class={`${listRow} h-8 px-2 text-text`}
                   >
                     <Dynamic
