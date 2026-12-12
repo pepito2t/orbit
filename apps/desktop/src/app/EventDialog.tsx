@@ -29,6 +29,7 @@ import {
   toDraft,
 } from "./calendar";
 import { errorMessage } from "./errors";
+import { videoProvider } from "./meetings";
 import { showToast } from "./state";
 
 const row = "flex items-center gap-2.5";
@@ -278,7 +279,7 @@ export function EventDialog(): JSX.Element {
             >
               {(meet) => (
                 <p class="truncate px-2 text-xs text-muted">
-                  {t("Google Meet: {link}", { link: meet() })}
+                  {t("{provider}: {link}", { provider: videoProvider(meet()), link: meet() })}
                 </p>
               )}
             </Show>

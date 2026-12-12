@@ -3,6 +3,7 @@ import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
 import ExternalLink from "lucide-solid/icons/external-link";
+import LinkIcon from "lucide-solid/icons/link";
 import ListIcon from "lucide-solid/icons/list";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
 import MapPin from "lucide-solid/icons/map-pin";
@@ -27,6 +28,8 @@ import { commands, type EventScope, type EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
+import { copyText } from "../ui/clipboard";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { Dialog } from "../ui/Dialog";
 import {
@@ -44,7 +47,7 @@ import { SectionHeader } from "../ui/SectionHeader";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { CALENDAR_LIST_LABEL, focusCalendarSidebar, MINI_MONTH_LABEL } from "./CalendarSidebar";
-import { CalendarWeek, weekIsSynced, weekStart } from "./CalendarWeek";
+import { CalendarWeek, isoWeek, weekIsSynced, weekStart } from "./CalendarWeek";
 import {
   addDays,
   agendaOrder,
@@ -68,7 +71,7 @@ import {
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
 import { MEETING_NOTES_KEY, MeetingNotesButton, openEventNotes } from "./MeetingNotesButton";
-import { joinMeeting, startInstantMeeting } from "./meetings";
+import { joinMeeting, startInstantMeeting, videoProvider } from "./meetings";
 import { focusPaneIfIdle, showError, showToast, sidebarOpen } from "./state";
 import { clock } from "./time-groups";
 
@@ -475,6 +478,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               <ChevronRight size={15} />
             </button>
             <h2 class="truncate text-body font-semibold">{weekRange(week())}</h2>
+            <Chip>{t("Week {number}", { number: isoWeek(week()) })}</Chip>
           </Show>
           <div class="ml-auto flex items-center gap-1">
             <Show when={view() === "week" && (!canMoveWeek(-1) || !canMoveWeek(1))}>
@@ -928,10 +932,23 @@ function EventDetails(props: {
                 }
                 class={primaryButton}
               >
-                <Video size={14} /> {t("Join Google Meet")}
+                <Video size={14} /> {t("Join {provider}", { provider: videoProvider(meet()) })}
               </button>
               <button type="button" onClick={() => openExternal(meet())} class={ghostButton}>
                 <ExternalLink size={13} /> {t("Open in browser")}
+              </button>
+              <button
+                type="button"
+                aria-label={t("Copy the meeting link")}
+                title={t("Copy the meeting link")}
+                onClick={() =>
+                  void copyText(meet()).then((copied) =>
+                    showToast(copied ? t("Meeting link copied") : t("Couldn't copy")),
+                  )
+                }
+                class={`${iconButton} size-7`}
+              >
+                <LinkIcon size={13} />
               </button>
             </div>
           )}

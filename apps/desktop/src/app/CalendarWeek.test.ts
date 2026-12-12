@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
-import { placeDay, weekIsSynced, weekStart } from "./CalendarWeek";
+import { isoWeek, placeDay, weekIsSynced, weekStart } from "./CalendarWeek";
 
 const timed = (start: Date, end: Date) =>
   ({ id: "e", all_day: false, start: start.toISOString(), end: end.toISOString() }) as EventView;
@@ -15,6 +15,15 @@ describe("week view", () => {
     const [wednesday] = placeDay([late], new Date(2026, 11, 9));
     expect(wednesday?.top).toBe(0);
     expect(placeDay([late], new Date(2026, 11, 10))).toEqual([]);
+  });
+});
+
+describe("ISO week numbers", () => {
+  it("follows ISO 8601 around year boundaries", () => {
+    expect(isoWeek(new Date(2025, 11, 8))).toBe(50);
+    expect(isoWeek(new Date(2026, 0, 1))).toBe(1);
+    expect(isoWeek(new Date(2027, 0, 1))).toBe(53); // Friday: still 2026's last week
+    expect(isoWeek(new Date(2024, 11, 30))).toBe(1); // Monday of 2025's week 1
   });
 });
 

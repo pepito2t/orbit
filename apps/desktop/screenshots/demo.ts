@@ -823,7 +823,7 @@ const EVENTS: EventView_Serialize[] = [
   event("lunch", "Lunch with Jordan", 2, [12, 30], [13, 30], { location: "Northside Deli" }),
   event("rehearsal", "Launch rehearsal", 2, [15, 0], [16, 30], {
     team: true,
-    meet: "https://meet.example.com/lumen-launch",
+    meet: "https://lumen.zoom.us/j/123456789",
     description: "Walk through the launch checklist end to end.",
     attendees: guests("Priya Shah", "Daniel Okafor", "Mei Lin", "Sofia Alvarez"),
   }),

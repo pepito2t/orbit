@@ -336,7 +336,7 @@ fn event_of(
         .filter_map(|alarm| minutes_before(alarm.property_value("TRIGGER")?))
         .collect();
     let class = vevent.property_value("CLASS").map(str::to_ascii_uppercase);
-    let meet = crate::meet_link_in([vevent.get_location(), vevent.get_description()]);
+    let meet = crate::video_link_in([vevent.get_location(), vevent.get_description()]);
     Ok(Some(Event {
         id,
         title: vevent.get_summary().unwrap_or_default().to_owned(),

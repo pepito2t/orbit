@@ -23,6 +23,20 @@ export const setMeetingsInOrbit = (inOrbit: boolean): void =>
 export const IN_APP_MEETINGS =
   typeof navigator !== "undefined" && !/Linux/.test(navigator.userAgent);
 
+/** The service behind a video-call link, for its label. */
+export function videoProvider(url: string): string {
+  const host = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return "";
+    }
+  })();
+  if (host === "zoom.us" || host.endsWith(".zoom.us")) return "Zoom";
+  if (host === "teams.microsoft.com" || host === "teams.live.com") return "Microsoft Teams";
+  return "Google Meet";
+}
+
 /** A meeting to join, with what is known about its event (notes can hang off it). */
 export interface Meeting {
   url: string;

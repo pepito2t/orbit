@@ -7,6 +7,7 @@ import {
   setMeetingsInOrbit,
   startInstantMeeting,
   toggleMeetingFloat,
+  videoProvider,
 } from "./meetings";
 import { dismissToast, toast } from "./state";
 
@@ -61,5 +62,13 @@ describe("meetings", () => {
     });
     toggleMeetingFloat();
     await vi.waitFor(() => expect(calls).toContain("toggle_meeting_float"));
+  });
+});
+
+describe("video providers", () => {
+  it("names the service behind a link", () => {
+    expect(videoProvider(LINK)).toBe("Google Meet");
+    expect(videoProvider("https://acme.zoom.us/j/123")).toBe("Zoom");
+    expect(videoProvider("https://teams.microsoft.com/l/meetup-join/x")).toBe("Microsoft Teams");
   });
 });
