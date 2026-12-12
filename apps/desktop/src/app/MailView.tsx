@@ -3,6 +3,7 @@ import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Inbox from "lucide-solid/icons/inbox";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
+import Paperclip from "lucide-solid/icons/paperclip";
 import Search from "lucide-solid/icons/search";
 import Star from "lucide-solid/icons/star";
 import X from "lucide-solid/icons/x";
@@ -965,6 +966,14 @@ function ThreadRow(props: {
         <For each={props.thread.labels.slice(0, 2)}>
           {(label) => <Chip dot="accent">{label}</Chip>}
         </For>
+        <Show when={props.thread.has_attachments}>
+          <Paperclip
+            size={13}
+            role="img"
+            aria-label={t("Has attachments")}
+            class="mt-0.5 shrink-0 text-muted"
+          />
+        </Show>
       </div>
     </div>
   );

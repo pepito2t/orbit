@@ -181,6 +181,8 @@ export const commands = {
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
+	/**  Saves an attachment to Downloads and shows it in the file manager. */
+	downloadMailAttachment: (message: string, index: number, options?: InvokeOptions) => __TAURI_INVOKE<string>("download_mail_attachment", { message, index }, options),
 	archiveMailThread: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("archive_mail_thread", { id, archived }, options),
 	/**
 	 *  "Always Signal / always Noise" for this sender, existing threads included. Returns the
@@ -2975,6 +2977,8 @@ export type ThreadView_Deserialize = {
 	messages: number,
 	unread: number,
 	starred: boolean,
+	/**  One of its messages carries a file. */
+	has_attachments: boolean,
 	labels: string[],
 	/**  When a snoozed conversation comes back. */
 	snoozed_until?: string | null,
@@ -2993,6 +2997,8 @@ export type ThreadView_Serialize = {
 	messages: number,
 	unread: number,
 	starred: boolean,
+	/**  One of its messages carries a file. */
+	has_attachments: boolean,
 	labels: string[],
 	/**  When a snoozed conversation comes back. */
 	snoozed_until: string | null,

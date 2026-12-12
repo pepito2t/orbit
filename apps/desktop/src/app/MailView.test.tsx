@@ -43,6 +43,7 @@ const thread = (id: string, subject: string, category: ThreadView["category"]): 
   messages: 2,
   unread: 1,
   starred: false,
+  has_attachments: false,
   labels: [],
 });
 

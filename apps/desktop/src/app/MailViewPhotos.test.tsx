@@ -44,6 +44,7 @@ const thread = (id: string, subject: string, person: string, sender: string): Th
   messages: 1,
   unread: 0,
   starred: false,
+  has_attachments: false,
   labels: [],
 });
 

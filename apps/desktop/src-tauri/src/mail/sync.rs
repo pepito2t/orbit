@@ -1130,6 +1130,68 @@ mod fake_server_tests {
     }
 
     #[tokio::test]
+    async fn an_attachment_is_flagged_on_its_thread_and_downloads_into_a_free_name() {
+        let server = dovecot().await;
+        let outgoing = orbit_mail::Outgoing {
+            from: orbit_mail::Address {
+                name: None,
+                address: "ana@x.ch".into(),
+            },
+            to: vec![orbit_mail::Address {
+                name: None,
+                address: ME.into(),
+            }],
+            cc: Vec::new(),
+            subject: "Pricing".into(),
+            text: "The sheet.".into(),
+            in_reply_to: None,
+            references: Vec::new(),
+            attachments: vec![orbit_mail::OutgoingFile {
+                name: "pricing.xlsx".into(),
+                data: b"cells".to_vec(),
+            }],
+        };
+        let (_, raw) = orbit_mail::build_message(&outgoing).unwrap();
+        server.deliver("INBOX", &raw, &[], &[]);
+        server.deliver("INBOX", &mail("b@x", "leo@x.ch", "Plain"), &[], &[]);
+        let (store, account) = account_on(&server).await;
+        sync_account(&store, &account, &secret()).await.unwrap();
+
+        let threads = store
+            .mail()
+            .mailbox_threads(Mailbox::Inbox, None, None, 50)
+            .await
+            .unwrap();
+        let flagged = |subject: &str| {
+            threads
+                .iter()
+                .find(|thread| thread.subject == subject)
+                .unwrap()
+                .has_attachments
+        };
+        assert!(flagged("Pricing"));
+        assert!(!flagged("Plain"));
+
+        let pricing = threads.iter().find(|t| t.subject == "Pricing").unwrap();
+        let message = store.mail().thread_messages(pricing.id).await.unwrap()[0].id;
+        let dir = std::env::temp_dir().join(format!("orbit-attachment-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pricing.xlsx"), b"older").unwrap();
+        let saved = crate::mail::attachments::save_attachment(&store, &secret(), message, 0, &dir)
+            .await
+            .unwrap();
+        assert_eq!(saved, dir.join("pricing (2).xlsx"));
+        assert_eq!(std::fs::read(&saved).unwrap(), b"cells");
+        assert!(
+            crate::mail::attachments::save_attachment(&store, &secret(), message, 1, &dir)
+                .await
+                .is_err(),
+            "no second attachment"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn every_folder_syncs_without_pulling_mail_into_the_inbox() {
         let server = dovecot().await;
         let budget = server.deliver("INBOX", &mail("a@x", "camille@x.ch", "Budget"), &[], &[]);

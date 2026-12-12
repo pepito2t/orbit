@@ -159,6 +159,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::mail_unread_counts,
             mail::mail_thread,
             mail::open_mail_thread,
+            mail::attachments::download_mail_attachment,
             mail::archive_mail_thread,
             mail::set_sender_category,
             mail::clear_sender_category,

@@ -1,0 +1,70 @@
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, describe, expect, it } from "vitest";
+import type { MailView } from "../bindings";
+import { attachmentKind, MailThread } from "./MailThread";
+import { dismissToast, toast } from "./state";
+
+afterEach(() => {
+  clearMocks();
+  dismissToast();
+});
+
+const message: MailView = {
+  id: "m1",
+  account_id: "acc",
+  subject: "Pricing",
+  from: { name: "Maya", address: "maya@x.ch" },
+  reply_to: [],
+  to: [{ name: null, address: "me@orbit.test" }],
+  cc: [],
+  sent_at: new Date().toISOString(),
+  body: "The sheet.",
+  attachments: [
+    { name: "notes.txt", size: 10 },
+    { name: "pricing.xlsx", size: 38_000 },
+  ],
+  truncated: false,
+  outgoing: false,
+  draft: false,
+  starred: false,
+  labels: [],
+};
+
+function setup(download: () => unknown) {
+  const asked: unknown[] = [];
+  mockIPC((command, args) => {
+    if (command === "mail_thread") return [message];
+    if (command === "mail_accounts") return [];
+    if (command === "download_mail_attachment") {
+      asked.push(args);
+      return download();
+    }
+    return null;
+  });
+  render(() => <MailThread id="t1" archived={false} />);
+  return asked;
+}
+
+describe("MailThread attachments", () => {
+  it("downloads the clicked attachment by its place in the message", async () => {
+    const asked = setup(() => "/Downloads/pricing.xlsx");
+    fireEvent.click(await screen.findByRole("button", { name: "Download pricing.xlsx" }));
+    await waitFor(() => expect(toast()?.message).toBe("Saved to Downloads"));
+    expect(asked).toEqual([{ message: "m1", index: 1 }]);
+  });
+
+  it("says so when the download fails", async () => {
+    setup(() => {
+      throw { kind: "invalid", message: "This message is no longer on the server." };
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Download notes.txt" }));
+    await waitFor(() => expect(toast()?.tone).toBe("error"));
+  });
+
+  it("names a file's kind from its extension", () => {
+    expect(attachmentKind("Q1.XLSX")).toBe("sheet");
+    expect(attachmentKind("scan.pdf")).toBe("pdf");
+    expect(attachmentKind("README")).toBe("other");
+  });
+});

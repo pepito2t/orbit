@@ -41,4 +41,9 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Show another account": "Afficher un autre compte",
   "More actions": "Plus d'actions",
   "Sending in {seconds} s": "Envoi dans {seconds} s",
+  "Saved to Downloads": "Enregistré dans Téléchargements",
+  "Couldn't download the attachment.": "Impossible de télécharger la pièce jointe.",
+  "Download {name}": "Télécharger {name}",
+  Download: "Télécharger",
+  "Has attachments": "Contient des pièces jointes",
 };

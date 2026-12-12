@@ -1,5 +1,6 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Clock from "lucide-solid/icons/clock";
+import Download from "lucide-solid/icons/download";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import Printer from "lucide-solid/icons/printer";
 import Reply from "lucide-solid/icons/reply";
@@ -33,7 +34,7 @@ import { MailInlineReply } from "./MailInlineReply";
 import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
 import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
-import { openBlock, pushUndo, showToast, updateLayout } from "./state";
+import { openBlock, pushUndo, showError, showToast, updateLayout } from "./state";
 
 /** Replies to the thread's last received message, or its last one. */
 export async function replyToThread(id: string, all: boolean): Promise<void> {
@@ -471,7 +472,13 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         <Show when={props.message.attachments.length > 0}>
           <ul aria-label={t("Attachments")} class="flex flex-wrap gap-2">
             <For each={props.message.attachments}>
-              {(attachment) => <AttachmentCard attachment={attachment} />}
+              {(attachment, index) => (
+                <AttachmentCard
+                  attachment={attachment}
+                  messageId={props.message.id}
+                  index={index()}
+                />
+              )}
             </For>
           </ul>
         </Show>
@@ -495,8 +502,24 @@ function MailLink(props: { text: string; href?: string }): JSX.Element {
   );
 }
 
-function AttachmentCard(props: { attachment: AttachmentView }): JSX.Element {
+function AttachmentCard(props: {
+  attachment: AttachmentView;
+  messageId: string;
+  index: number;
+}): JSX.Element {
   const kind = () => DRIVE_KINDS[attachmentKind(props.attachment.name)];
+  const [saving, setSaving] = createSignal(false);
+  const download = async () => {
+    setSaving(true);
+    try {
+      await commands.downloadMailAttachment(props.messageId, props.index);
+      showToast(t("Saved to Downloads"), "success");
+    } catch (failure) {
+      showError(failure, t("Couldn't download the attachment."));
+    } finally {
+      setSaving(false);
+    }
+  };
   const meta = () =>
     [props.attachment.size != null ? fileSize(props.attachment.size) : null, t(kind().label)]
       .filter(Boolean)
@@ -508,6 +531,16 @@ function AttachmentCard(props: { attachment: AttachmentView }): JSX.Element {
         <span class="truncate text-meta font-medium">{props.attachment.name}</span>
         <span class="truncate text-[0.6875rem] text-muted">{meta()}</span>
       </span>
+      <button
+        type="button"
+        aria-label={t("Download {name}", { name: props.attachment.name })}
+        title={t("Download")}
+        disabled={saving()}
+        onClick={() => void download()}
+        class={`${iconButton} ml-auto size-7 shrink-0`}
+      >
+        <Download size={14} />
+      </button>
     </li>
   );
 }
