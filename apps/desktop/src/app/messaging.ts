@@ -11,6 +11,22 @@ export interface LinkPreview {
   thumbnail?: string | null;
 }
 
+/** The message a reply answers, as the reply carries it. */
+export interface ThreadQuote {
+  id: string | number;
+  mine: boolean;
+  sender?: string | null;
+  text: string;
+  media?: TelegramMedia | null;
+}
+
+/** An emoji people reacted with, how many, and whether the user did. */
+export interface ThreadReaction {
+  emoji: string;
+  count: number;
+  mine: boolean;
+}
+
 /** What the shared thread needs of a Telegram or WhatsApp message. */
 export interface ThreadMessage {
   id: string | number;
@@ -19,7 +35,33 @@ export interface ThreadMessage {
   text: string;
   media?: TelegramMedia | null;
   preview?: LinkPreview | null;
+  reply?: ThreadQuote | null;
+  reactions?: readonly ThreadReaction[];
   at: number | null;
+}
+
+/** The reactions offered on every message: both networks accept these. */
+export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+
+/** The reaction to send for `emoji`: the user's own again takes it back, else it replaces theirs. */
+export function nextReaction(message: ThreadMessage, emoji: string): string {
+  return message.reactions?.some((reaction) => reaction.mine && reaction.emoji === emoji)
+    ? ""
+    : emoji;
+}
+
+/**
+ * Who wrote a quoted message: the user, the sender of the answered message when it is loaded
+ * or the quote names one, else the other person of a one-to-one chat.
+ */
+export function quoteAuthor(
+  quote: ThreadQuote,
+  original: ThreadMessage | undefined,
+  chatName: string,
+  group: boolean,
+): string | null {
+  if (quote.mine || original?.outgoing) return t("You");
+  return quote.sender ?? original?.sender ?? (group ? null : chatName);
 }
 
 export type TextPart = { text: string } | { text: string; href: string };

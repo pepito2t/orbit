@@ -30,6 +30,9 @@ const message = (chat: string, id: string, fields: Partial<WhatsAppMessage>): Wh
   sender: null,
   text: "",
   media: null,
+  preview: null,
+  reply: null,
+  reactions: [],
   at: NOW - 60,
   ...fields,
 });
@@ -147,7 +150,7 @@ describe("WhatsAppView", () => {
     fireEvent.input(field, { target: { value: "Yes" } });
     fireEvent.keyDown(field, { key: "Enter" });
     await waitFor(() =>
-      expect(calls).toContainEqual(["whatsapp_send", { chat: ANA, text: "Yes" }]),
+      expect(calls).toContainEqual(["whatsapp_send", { chat: ANA, text: "Yes", replyTo: null }]),
     );
   });
 

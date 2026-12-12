@@ -28,6 +28,8 @@ const message = (chat: number, id: number, fields: Partial<TelegramMessage>): Te
   sender: null,
   text: "",
   media: null,
+  reply: null,
+  reactions: [],
   at: NOW - 60,
   ...fields,
 });
@@ -129,7 +131,9 @@ describe("TelegramView", () => {
     const field = within(chat).getByLabelText("Message");
     fireEvent.input(field, { target: { value: "Yes" } });
     fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes" }]));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes", replyTo: null }]),
+    );
   });
 
   it("sends a picked file with the composer text as its caption once the preview is confirmed", async () => {

@@ -43,8 +43,11 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       error={messages.error}
       empty={t("No messages yet.")}
       attachLabel={t("Attach a file")}
-      onSend={(text) => commands.telegramSend(id(), text)}
+      onSend={(text, replyTo) =>
+        commands.telegramSend(id(), text, replyTo === null ? null : Number(replyTo))
+      }
       onSendFile={(path, caption) => commands.telegramSendFile(id(), path, caption)}
+      onReact={(message, emoji) => commands.telegramReact(id(), Number(message.id), emoji)}
     />
   );
 }

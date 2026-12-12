@@ -20,9 +20,11 @@ use whatsapp_rust::types::events::{ChannelEventHandler, Subscription};
 use whatsapp_rust::types::message::MessageSource;
 use whatsapp_rust::types::presence::{ChatActivity, ReceiptType};
 use whatsapp_rust::wacore::download::MediaType;
+use whatsapp_rust::wacore::proto_helpers::build_quote_context;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
 use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
+use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{
     AppStateResyncMode, PresencePolicy, ProfilePictureLookup, ProfilePictureRequest,
@@ -30,7 +32,7 @@ use whatsapp_rust::{
 };
 
 use crate::{
-    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, Message, WhatsAppApi,
+    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, Message, Quote, WhatsAppApi,
     WhatsAppError, WhatsAppEvent,
 };
 
@@ -116,6 +118,40 @@ impl LiveWhatsApp {
         jid.to_string()
     }
 
+    /// The user's own JIDs (phone number and LID): a quote or a reaction naming one is theirs.
+    fn own_ids(&self) -> Vec<String> {
+        [self.client.pn(), self.client.lid()]
+            .into_iter()
+            .flatten()
+            .map(|jid| jid.to_non_ad().to_string())
+            .collect()
+    }
+
+    /// The JID that stands for the user as an author, in replies and reactions.
+    fn own_id(&self) -> Result<String, WhatsAppError> {
+        self.client
+            .pn()
+            .map(|jid| jid.to_non_ad().to_string())
+            .ok_or(WhatsAppError::SignedOut)
+    }
+
+    /// A reaction in a live batch: the chat, the message it targets, and who reacted.
+    async fn reaction(&self, inbound: &InboundMessage) -> Option<WhatsAppEvent> {
+        let reaction = inbound
+            .message
+            .get_base_message()
+            .reaction_message
+            .as_option()?;
+        let source = &inbound.info.source;
+        let message = reaction.key.as_option()?.id.clone()?;
+        Some(WhatsAppEvent::Reaction {
+            chat: self.chat_of(source).await?,
+            message,
+            sender: (!source.is_from_me).then(|| source.sender.to_non_ad().to_string()),
+            emoji: reaction.text.clone().unwrap_or_default(),
+        })
+    }
+
     async fn chat_of(&self, source: &MessageSource) -> Option<String> {
         if !kept(&source.chat) {
             return None;
@@ -139,10 +175,12 @@ impl LiveWhatsApp {
             sender_id,
             info.timestamp.as_secs(),
             &inbound.message,
+            &self.own_ids(),
         )
     }
 
     async fn history(&self, sync: &wa::HistorySync) -> WhatsAppEvent {
+        let own = self.own_ids();
         let mut chats = Vec::new();
         for conversation in &sync.conversations {
             let Ok(jid) = conversation.id.parse::<Jid>() else {
@@ -159,7 +197,7 @@ impl LiveWhatsApp {
                 .messages
                 .iter()
                 .filter_map(|entry| entry.message.as_option())
-                .filter_map(|info| history_message(&id, info))
+                .filter_map(|info| history_message(&id, info, &own))
                 .collect();
             chats.push(HistoryChat {
                 name: conversation
@@ -215,7 +253,9 @@ impl LiveWhatsApp {
             Event::Messages(batch) => {
                 let mut messages = Vec::new();
                 for inbound in batch.messages.iter() {
-                    if let Some(message) = self.inbound(inbound).await {
+                    if let Some(reaction) = self.reaction(inbound).await {
+                        messages.push(reaction);
+                    } else if let Some(message) = self.inbound(inbound).await {
                         messages.push(WhatsAppEvent::Message(message));
                     }
                 }
@@ -408,7 +448,7 @@ fn kept(jid: &Jid) -> bool {
     matches!(jid.server, Server::Pn | Server::Lid | Server::Group)
 }
 
-fn history_message(chat: &str, info: &wa::WebMessageInfo) -> Option<Message> {
+fn history_message(chat: &str, info: &wa::WebMessageInfo, own: &[String]) -> Option<Message> {
     let key = info.key.as_option()?;
     let outgoing = key.from_me.unwrap_or(false);
     let sender_id = if crate::is_group(chat) && !outgoing {
@@ -416,7 +456,7 @@ fn history_message(chat: &str, info: &wa::WebMessageInfo) -> Option<Message> {
     } else {
         None
     };
-    message(
+    let mut message = message(
         key.id.clone()?,
         chat.to_owned(),
         outgoing,
@@ -424,10 +464,33 @@ fn history_message(chat: &str, info: &wa::WebMessageInfo) -> Option<Message> {
         sender_id,
         saturating_i64(info.message_timestamp.unwrap_or(0)),
         info.message.as_option()?,
-    )
+        own,
+    )?;
+    for reaction in &info.reactions {
+        let Some(key) = reaction.key.as_option() else {
+            continue;
+        };
+        let sender = if key.from_me.unwrap_or(false) {
+            None
+        } else {
+            Some(
+                key.participant
+                    .clone()
+                    .or_else(|| key.remote_jid.clone())
+                    .unwrap_or_else(|| chat.to_owned()),
+            )
+        };
+        message.react(
+            sender.as_deref(),
+            reaction.text.as_deref().unwrap_or_default(),
+        );
+    }
+    Some(message)
 }
 
 /// A message Orbit shows, or `None` for what it doesn't (reactions, edits, protocol messages).
+/// `own` holds the user's JIDs, to tell a quote of their own message.
+#[allow(clippy::too_many_arguments)]
 pub fn message(
     id: String,
     chat: String,
@@ -436,6 +499,7 @@ pub fn message(
     sender_id: Option<String>,
     at: i64,
     content: &wa::Message,
+    own: &[String],
 ) -> Option<Message> {
     let (text, media) = content_of(content)?;
     let preview = link_preview(content);
@@ -448,8 +512,39 @@ pub fn message(
         text,
         media,
         preview,
+        reply: quote(content, own),
+        reactions: Vec::new(),
         at,
     })
+}
+
+/// The message a reply quotes, from the copy the reply carries.
+fn quote(content: &wa::Message, own: &[String]) -> Option<Box<Quote>> {
+    let context = content.context_info()?;
+    let id = context.stanza_id.clone().filter(|id| !id.is_empty())?;
+    let author = context
+        .participant
+        .as_deref()
+        .and_then(|participant| participant.parse::<Jid>().ok())
+        .map(|jid| jid.to_non_ad().to_string());
+    let (text, media) = context
+        .quoted_message
+        .as_option()
+        .and_then(content_of)
+        .unwrap_or_default();
+    Some(Box::new(Quote {
+        id,
+        mine: author.is_some_and(|author| own.contains(&author)),
+        text,
+        media,
+    }))
+}
+
+/// What a reply carries of the message it quotes: its text, as WhatsApp's own clients show it.
+fn quoted_copy(quoted: &Message) -> wa::Message {
+    let mut copy = wa::Message::default();
+    copy.conversation = Some(quoted.text.clone());
+    copy
 }
 
 fn link_preview(content: &wa::Message) -> Option<Box<LinkPreview>> {
@@ -543,10 +638,27 @@ impl WhatsAppApi for LiveWhatsApp {
         &'a self,
         chat: &'a str,
         text: &'a str,
+        reply: Option<&'a Message>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
         Box::pin(async move {
             let jid = Self::jid(chat)?;
-            let sent = self.client.send_text(jid, text).await.map_err(|error| {
+            let sent = match reply {
+                None => self.client.send_text(jid, text).await,
+                Some(quoted) => {
+                    let author = quoted.author(&self.own_id()?);
+                    let mut extended = wa::message::ExtendedTextMessage::default();
+                    extended.text = Some(text.to_owned());
+                    extended.context_info = MessageField::some(build_quote_context(
+                        quoted.id.clone(),
+                        author,
+                        &quoted_copy(quoted),
+                    ));
+                    let mut content = wa::Message::default();
+                    content.extended_text_message = MessageField::some(extended);
+                    self.client.send_message(jid, content).await
+                }
+            }
+            .map_err(|error| {
                 tracing::warn!(%error, "WhatsApp message not sent");
                 WhatsAppError::Unreachable
             })?;
@@ -559,8 +671,43 @@ impl WhatsAppApi for LiveWhatsApp {
                 text: text.to_owned(),
                 media: None,
                 preview: None,
+                reply: reply.map(|quoted| {
+                    Box::new(Quote {
+                        id: quoted.id.clone(),
+                        mine: quoted.outgoing,
+                        text: quoted.text.clone(),
+                        media: quoted.media,
+                    })
+                }),
+                reactions: Vec::new(),
                 at: now(),
             })
+        })
+    }
+
+    fn react<'a>(
+        &'a self,
+        message: &'a Message,
+        emoji: &'a str,
+    ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(&message.chat)?;
+            let mut key = wa::MessageKey::default();
+            key.remote_jid = Some(message.chat.clone());
+            key.from_me = Some(message.outgoing);
+            key.id = Some(message.id.clone());
+            // A group's reactions name the author of the message they target.
+            if jid.server == Server::Group {
+                key.participant = Some(message.author(&self.own_id()?));
+            }
+            self.client
+                .send_reaction_raw(jid, key, emoji)
+                .await
+                .map(|_| ())
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp reaction not sent");
+                    WhatsAppError::Unreachable
+                })
         })
     }
 
@@ -616,6 +763,8 @@ impl WhatsAppApi for LiveWhatsApp {
                 text: text.to_owned(),
                 media: Some(kind),
                 preview: None,
+                reply: None,
+                reactions: Vec::new(),
                 at: now(),
             })
         })
@@ -782,8 +931,6 @@ impl WhatsAppApi for LiveWhatsApp {
 
 #[cfg(test)]
 mod tests {
-    use whatsapp_rust::waproto::protobuf::MessageField;
-
     use super::*;
 
     fn text(text: &str) -> wa::Message {
@@ -802,6 +949,7 @@ mod tests {
             None,
             7,
             &text("On my way"),
+            &[],
         )
         .unwrap();
         assert_eq!(mapped.text, "On my way");
@@ -818,7 +966,17 @@ mod tests {
         extended.jpeg_thumbnail = Some(vec![1, 2, 3]);
         let mut content = wa::Message::default();
         content.extended_text_message = MessageField::some(extended);
-        let mapped = message("id".into(), "chat".into(), false, None, None, 7, &content).unwrap();
+        let mapped = message(
+            "id".into(),
+            "chat".into(),
+            false,
+            None,
+            None,
+            7,
+            &content,
+            &[],
+        )
+        .unwrap();
         assert_eq!(mapped.text, "look https://example.org/a");
         assert_eq!(
             mapped.preview,
@@ -830,10 +988,88 @@ mod tests {
             }))
         );
         assert_eq!(
-            message("i".into(), "c".into(), false, None, None, 7, &text("hi"))
-                .unwrap()
-                .preview,
+            message(
+                "i".into(),
+                "c".into(),
+                false,
+                None,
+                None,
+                7,
+                &text("hi"),
+                &[]
+            )
+            .unwrap()
+            .preview,
             None
+        );
+    }
+
+    #[test]
+    fn a_reply_keeps_the_quoted_text_and_knows_a_quote_of_the_users_own_message() {
+        let own = "33600000009@s.whatsapp.net";
+        let reply = |participant: &str| {
+            let mut extended = wa::message::ExtendedTextMessage::default();
+            extended.text = Some("Yes!".into());
+            extended.context_info = MessageField::some(build_quote_context(
+                "q1",
+                participant,
+                &text("Coming Saturday?"),
+            ));
+            let mut content = wa::Message::default();
+            content.extended_text_message = MessageField::some(extended);
+            message(
+                "id".into(),
+                "chat".into(),
+                false,
+                None,
+                None,
+                7,
+                &content,
+                &[own.to_owned()],
+            )
+            .unwrap()
+        };
+        let mine = reply("33600000009:3@s.whatsapp.net");
+        assert_eq!(mine.text, "Yes!");
+        assert_eq!(
+            mine.reply,
+            Some(Box::new(Quote {
+                id: "q1".into(),
+                mine: true,
+                text: "Coming Saturday?".into(),
+                media: None,
+            }))
+        );
+        assert!(!reply("33600000001@s.whatsapp.net").reply.unwrap().mine);
+    }
+
+    #[test]
+    fn a_history_message_carries_its_reactions() {
+        let mut info = wa::WebMessageInfo::default();
+        let mut key = wa::MessageKey::default();
+        key.id = Some("m1".into());
+        info.key = MessageField::some(key);
+        info.message = MessageField::some(text("Summit!"));
+        for (from_me, participant, emoji) in [
+            (false, "33600000001@s.whatsapp.net", "👍"),
+            (true, "", "👍"),
+            (false, "33600000002@s.whatsapp.net", "❤️"),
+        ] {
+            let mut key = wa::MessageKey::default();
+            key.from_me = Some(from_me);
+            key.participant = (!participant.is_empty()).then(|| participant.to_owned());
+            let mut reaction = wa::Reaction::default();
+            reaction.key = MessageField::some(key);
+            reaction.text = Some(emoji.into());
+            info.reactions.push(reaction);
+        }
+        let mapped = history_message("120363000000001@g.us", &info, &[]).unwrap();
+        assert_eq!(
+            crate::reaction_counts(&mapped.reactions)
+                .into_iter()
+                .map(|count| (count.emoji, count.count, count.mine))
+                .collect::<Vec<_>>(),
+            [("👍".to_owned(), 2, true), ("❤️".to_owned(), 1, false)]
         );
     }
 

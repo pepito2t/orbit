@@ -4,7 +4,9 @@ import {
   dayLabel,
   draft,
   linkParts,
+  nextReaction,
   previewPrefix,
+  quoteAuthor,
   saveDraft,
   type ThreadMessage,
   threadItems,
@@ -110,5 +112,28 @@ describe("linkParts", () => {
     expect(linkParts("no link here")).toEqual([{ text: "no link here" }]);
     expect(linkParts("javascript:alert(1) www.")).toEqual([{ text: "javascript:alert(1) www." }]);
     expect(linkParts("")).toEqual([]);
+  });
+});
+
+describe("reactions and quotes", () => {
+  it("takes the user's own reaction back and otherwise sets the chosen one", () => {
+    const reacted = message(1, 5, {
+      reactions: [
+        { emoji: "👍", count: 2, mine: true },
+        { emoji: "😂", count: 1, mine: false },
+      ],
+    });
+    expect(nextReaction(reacted, "👍")).toBe("");
+    expect(nextReaction(reacted, "😂")).toBe("😂");
+    expect(nextReaction(message(2, 5), "❤️")).toBe("❤️");
+  });
+
+  it("names a quote after the user, its sender, or the person of a one-to-one chat", () => {
+    const quote = { id: 1, mine: false, text: "Hi" };
+    expect(quoteAuthor({ ...quote, mine: true }, undefined, "Lea", false)).toBe("You");
+    expect(quoteAuthor(quote, message(1, 5, { sender: "Tomas" }), "Crew", true)).toBe("Tomas");
+    expect(quoteAuthor({ ...quote, sender: "Ana" }, undefined, "Crew", true)).toBe("Ana");
+    expect(quoteAuthor(quote, undefined, "Lea", false)).toBe("Lea");
+    expect(quoteAuthor(quote, undefined, "Crew", true)).toBeNull();
   });
 });

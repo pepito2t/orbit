@@ -28,20 +28,26 @@ import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar, avatarColor } from "../ui/Avatar";
 import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
+import { MessageActions, QuoteCard, ReactionRow, ReplyBar } from "./MessageActions";
 import {
   chatTime,
   clockTime,
   draft,
   type LinkPreview,
   linkParts,
+  nextReaction,
   previewPrefix,
+  QUICK_REACTIONS,
+  quoteAuthor,
   saveDraft,
   type ThreadItem,
   type ThreadMessage,
+  type ThreadQuote,
   threadItems,
 } from "./messaging";
 import { setSidebarOpen, showError, sidebarOpen } from "./state";
@@ -49,6 +55,16 @@ import { at, mediaLabel } from "./telegram";
 
 /** Within this many pixels of an end, the thread counts as being there. */
 const EDGE_PX = 40;
+/** How long an answered message stays marked after a click on its quote. */
+const HIGHLIGHT_MS = 1500;
+
+const asQuote = (message: ThreadMessage): ThreadQuote => ({
+  id: message.id,
+  mine: message.outgoing,
+  sender: message.sender,
+  text: message.text,
+  media: message.media,
+});
 
 const MEDIA_ICONS: Partial<Record<TelegramMedia, typeof File>> = {
   photo: Image,
@@ -178,6 +194,11 @@ function PreviewCard(props: { preview: LinkPreview }): JSX.Element {
 function Bubble(props: {
   item: Extract<ThreadItem<ThreadMessage>, { kind: "message" }>;
   group: boolean;
+  quoteAuthor: string | null;
+  highlighted: boolean;
+  onShowQuote?: () => void;
+  onReply: () => void;
+  onReact: (emoji: string) => void;
 }): JSX.Element {
   const message = () => props.item.message;
   const mine = () => message().outgoing;
@@ -197,7 +218,8 @@ function Bubble(props: {
       }
     >
       <div
-        class="flex items-end gap-2"
+        data-row-key={String(message().id)}
+        class="group flex items-end gap-2"
         classList={{
           "justify-end pl-10": mine(),
           "pr-10": !mine(),
@@ -211,6 +233,9 @@ function Bubble(props: {
               <Avatar name={sender()} size={28} />
             </Show>
           </div>
+        </Show>
+        <Show when={mine()}>
+          <MessageActions onReply={props.onReply} onReact={props.onReact} />
         </Show>
         <div
           class="flex min-w-0 max-w-[min(36rem,100%)] flex-col"
@@ -235,20 +260,32 @@ function Bubble(props: {
               "rounded-br-md": mine() && !props.item.last,
               "rounded-tl-md": !mine() && !props.item.first,
               "rounded-bl-md": !mine() && !props.item.last,
+              "ring-2 ring-accent ring-offset-2 ring-offset-bg": props.highlighted,
             }}
           >
+            <Show when={message().reply}>
+              {(quote) => (
+                <QuoteCard quote={quote()} author={props.quoteAuthor} onShow={props.onShowQuote} />
+              )}
+            </Show>
             <Show when={message().media}>{(media) => <MediaChip media={media()} />}</Show>
             <Show when={message().text}>
               <MessageText text={message().text} />
             </Show>
             <Show when={message().preview}>{(preview) => <PreviewCard preview={preview()} />}</Show>
           </div>
+          <Show when={message().reactions?.length}>
+            <ReactionRow reactions={message().reactions ?? []} onToggle={props.onReact} />
+          </Show>
           <Show when={props.item.last}>
             <time class="mt-0.5 px-1 text-[0.6875rem] text-muted">
               {clockTime(at(message().at))}
             </time>
           </Show>
         </div>
+        <Show when={!mine()}>
+          <MessageActions onReply={props.onReply} onReact={props.onReact} />
+        </Show>
       </div>
     </Show>
   );
@@ -279,12 +316,15 @@ function ThreadSkeleton(): JSX.Element {
  */
 function Thread(props: {
   chatKey: string;
+  chatName: string;
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
   group: boolean;
   empty: string;
   top?: JSX.Element;
   onNearTop?: () => void;
+  onReply: (message: ThreadMessage) => void;
+  onReact: (message: ThreadMessage, emoji: string) => void;
 }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
   /** Where the reader is, from the bottom; null while they follow the latest messages. */
@@ -297,6 +337,31 @@ function Thread(props: {
   // and remounting a bubble would drop the reader's text selection.
   const byKey = createMemo(() => new Map(items().map((item) => [item.key, item])));
   const keys = createMemo(() => items().map((item) => item.key));
+  const byId = createMemo(
+    () => new Map((props.messages ?? []).map((message) => [String(message.id), message])),
+  );
+  const [highlighted, setHighlighted] = createSignal<string | null>(null);
+
+  /** Scrolls to a loaded message and marks it for a moment. */
+  const show = (id: string) => {
+    const rows = scroller?.querySelectorAll<HTMLElement>("[data-row-key]") ?? [];
+    const row = [...rows].find((element) => element.dataset.rowKey === id);
+    row?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    setHighlighted(id);
+    setTimeout(() => setHighlighted((current) => (current === id ? null : current)), HIGHLIGHT_MS);
+  };
+
+  const menuFor = (key: string): RowMenuItem[][] => {
+    const message = byId().get(key);
+    if (!message || message.media === "service") return [];
+    return [
+      [{ label: t("Reply"), run: () => props.onReply(message) }],
+      QUICK_REACTIONS.map((emoji) => ({
+        label: t("React with {emoji}", { emoji }),
+        run: () => props.onReact(message, emoji),
+      })),
+    ];
+  };
   const unseen = createMemo(() => {
     const list = props.messages ?? [];
     const index = list.findIndex((message) => message.id === seen());
@@ -360,7 +425,7 @@ function Thread(props: {
             <Show when={props.messages?.length === 0}>
               <p class="m-auto text-center text-muted">{props.empty}</p>
             </Show>
-            <div class="mt-auto flex flex-col">
+            <RowMenu itemsFor={menuFor} class="mt-auto flex flex-col">
               <For each={keys()}>
                 {(key) => {
                   const item = () => byKey().get(key);
@@ -384,13 +449,38 @@ function Thread(props: {
                         )}
                       </Show>
                       <Show when={bubble()}>
-                        {(current) => <Bubble item={current()} group={props.group} />}
+                        {(current) => {
+                          const message = () => current().message;
+                          const original = () => {
+                            const quote = message().reply;
+                            return quote ? byId().get(String(quote.id)) : undefined;
+                          };
+                          const author = () => {
+                            const quote = message().reply;
+                            return quote
+                              ? quoteAuthor(quote, original(), props.chatName, props.group)
+                              : null;
+                          };
+                          return (
+                            <Bubble
+                              item={current()}
+                              group={props.group}
+                              quoteAuthor={author()}
+                              highlighted={highlighted() === key}
+                              onShowQuote={
+                                original() ? () => show(String(original()?.id)) : undefined
+                              }
+                              onReply={() => props.onReply(message())}
+                              onReact={(emoji) => props.onReact(message(), emoji)}
+                            />
+                          );
+                        }}
                       </Show>
                     </>
                   );
                 }}
               </For>
-            </div>
+            </RowMenu>
           </Show>
         </div>
       </div>
@@ -419,6 +509,9 @@ function Composer(props: {
   chatName: string;
   attachLabel: string;
   dropTarget: () => HTMLElement | undefined;
+  reply: ThreadQuote | null;
+  replyAuthor: string | null;
+  onCancelReply: () => void;
   onSend: (text: string) => Promise<unknown>;
   onSendFile: (path: string, caption: string) => Promise<unknown>;
 }): JSX.Element {
@@ -441,6 +534,14 @@ function Composer(props: {
     ),
   );
   onCleanup(() => saveDraft(current, text()));
+  createEffect(
+    on(
+      () => props.reply,
+      (reply) => {
+        if (reply) field?.focus();
+      },
+    ),
+  );
   createEffect(() => {
     text();
     if (!field) return;
@@ -490,43 +591,54 @@ function Composer(props: {
 
   return (
     <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3">
-      <div class="flex items-end gap-1 rounded-xl border border-border bg-elev-1 p-1 focus-within:border-accent">
-        <button
-          type="button"
-          aria-label={props.attachLabel}
-          title={props.attachLabel}
-          disabled={sending()}
-          onClick={() => void files.review(commands.pickFiles())}
-          class={`${iconButton} size-8 shrink-0`}
-        >
-          <Paperclip size={16} />
-        </button>
-        <textarea
-          {...NO_TEXT_ASSIST}
-          ref={field}
-          aria-label={t("Message")}
-          placeholder={t("Write a message…")}
-          rows={1}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          class="block max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-text placeholder:text-muted focus:outline-none"
-        />
-        <button
-          type="button"
-          aria-label={t("Send")}
-          title={t("Send")}
-          disabled={!text().trim() || sending()}
-          onClick={() => void send()}
-          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast disabled:bg-transparent disabled:text-muted"
-        >
-          <Send size={16} />
-        </button>
+      <div class="flex flex-col rounded-xl border border-border bg-elev-1 p-1 focus-within:border-accent">
+        <Show when={props.reply}>
+          {(reply) => (
+            <ReplyBar quote={reply()} author={props.replyAuthor} onCancel={props.onCancelReply} />
+          )}
+        </Show>
+        <div class="flex items-end gap-1">
+          <button
+            type="button"
+            aria-label={props.attachLabel}
+            title={props.attachLabel}
+            disabled={sending()}
+            onClick={() => void files.review(commands.pickFiles())}
+            class={`${iconButton} size-8 shrink-0`}
+          >
+            <Paperclip size={16} />
+          </button>
+          <textarea
+            {...NO_TEXT_ASSIST}
+            ref={field}
+            aria-label={t("Message")}
+            placeholder={t("Write a message…")}
+            rows={1}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                void send();
+              } else if (event.key === "Escape" && props.reply) {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onCancelReply();
+              }
+            }}
+            class="block max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-text placeholder:text-muted focus:outline-none"
+          />
+          <button
+            type="button"
+            aria-label={t("Send")}
+            title={t("Send")}
+            disabled={!text().trim() || sending()}
+            onClick={() => void send()}
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast disabled:bg-transparent disabled:text-muted"
+          >
+            <Send size={16} />
+          </button>
+        </div>
       </div>
       <AttachmentPreview
         files={files.pending()}
@@ -552,10 +664,36 @@ export function ChatPane(props: {
   top?: JSX.Element;
   onNearTop?: () => void;
   attachLabel: string;
-  onSend: (text: string) => Promise<unknown>;
+  /** `replyTo` is the answered message's id. */
+  onSend: (text: string, replyTo: string | number | null) => Promise<unknown>;
   onSendFile: (path: string, caption: string) => Promise<unknown>;
+  /** An empty `emoji` takes the user's reaction back. */
+  onReact: (message: ThreadMessage, emoji: string) => Promise<unknown>;
 }): JSX.Element {
   let pane: HTMLElement | undefined;
+  const [replying, setReplying] = createSignal<ThreadQuote | null>(null);
+  createEffect(
+    on(
+      () => props.chatKey,
+      () => setReplying(null),
+      { defer: true },
+    ),
+  );
+  const replyAuthor = () => {
+    const quote = replying();
+    if (!quote) return null;
+    const original = props.messages?.find((message) => message.id === quote.id);
+    return quoteAuthor(quote, original, props.name, props.group);
+  };
+  const send = async (text: string) => {
+    await props.onSend(text, replying()?.id ?? null);
+    setReplying(null);
+  };
+  const react = (message: ThreadMessage, emoji: string) => {
+    props
+      .onReact(message, nextReaction(message, emoji))
+      .catch((failure: unknown) => showError(failure, t("Couldn't react to the message.")));
+  };
   return (
     <section
       ref={pane}
@@ -577,19 +715,25 @@ export function ChatPane(props: {
       </header>
       <Thread
         chatKey={props.chatKey}
+        chatName={props.name}
         messages={props.messages}
         error={props.error}
         group={props.group}
         empty={props.empty}
         top={props.top}
         onNearTop={props.onNearTop}
+        onReply={(message) => setReplying(asQuote(message))}
+        onReact={react}
       />
       <Composer
         chatKey={props.chatKey}
         chatName={props.name}
         attachLabel={props.attachLabel}
         dropTarget={() => pane}
-        onSend={props.onSend}
+        reply={replying()}
+        replyAuthor={replyAuthor()}
+        onCancelReply={() => setReplying(null)}
+        onSend={send}
         onSendFile={props.onSendFile}
       />
     </section>

@@ -342,6 +342,16 @@ async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
             messages,
             sent,
         } => history.receive(request.as_deref(), messages, *sent).await,
+        WhatsAppEvent::Reaction {
+            chat,
+            message,
+            sender,
+            emoji,
+        } => history
+            .store()
+            .react(chat, message, sender.as_deref(), emoji)
+            .await
+            .map(|()| 0),
         _ => Ok(0),
     };
     if let Err(error) = kept {
@@ -701,6 +711,55 @@ pub async fn whatsapp_older(
         })
 }
 
+/// A message of the chat, from memory or else from the disk.
+async fn find_message(state: &WhatsAppState, chat: &str, id: &str) -> Option<Message> {
+    let known = lock(&state.inbox)
+        .messages(chat)
+        .into_iter()
+        .find(|message| message.id == id);
+    if known.is_some() {
+        return known;
+    }
+    state
+        .history()?
+        .store()
+        .message_by_id(chat, id)
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "WhatsApp message not read"))
+        .ok()
+        .flatten()
+}
+
+/// Sends `text`, as a reply to the message `reply_to` when given.
+async fn send(
+    state: &WhatsAppState,
+    chat: &str,
+    text: &str,
+    reply_to: Option<&str>,
+) -> Result<Message, CommandError> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(CommandError::invalid("Write a message first."));
+    }
+    let client = state.signed_in_client().map_err(failed)?;
+    let quoted = match reply_to {
+        Some(id) => Some(
+            find_message(state, chat, id)
+                .await
+                .ok_or_else(|| CommandError::invalid("The message to answer is gone."))?,
+        ),
+        None => None,
+    };
+    let sent = client
+        .send(chat, text, quoted.as_ref())
+        .await
+        .map_err(failed)?;
+    let event = WhatsAppEvent::Message(sent.clone());
+    keep(state, &event).await;
+    lock(&state.inbox).apply(event, now());
+    Ok(sent)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn whatsapp_send(
@@ -708,18 +767,48 @@ pub async fn whatsapp_send(
     state: State<'_, WhatsAppState>,
     chat: String,
     text: String,
+    reply_to: Option<String>,
 ) -> Result<Message, CommandError> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Err(CommandError::invalid("Write a message first."));
-    }
-    let client = state.signed_in_client().map_err(failed)?;
-    let sent = client.send(&chat, text).await.map_err(failed)?;
-    let event = WhatsAppEvent::Message(sent.clone());
-    keep(&state, &event).await;
-    lock(&state.inbox).apply(event, now());
+    let sent = send(&state, &chat, &text, reply_to.as_deref()).await?;
     changed(&app, Some(&chat));
     Ok(sent)
+}
+
+/// The user's reaction to a message; an empty `emoji` takes it back.
+async fn react(
+    state: &WhatsAppState,
+    chat: &str,
+    message: &str,
+    emoji: &str,
+) -> Result<(), CommandError> {
+    let client = state.signed_in_client().map_err(failed)?;
+    let target = find_message(state, chat, message)
+        .await
+        .ok_or_else(|| CommandError::invalid("The message is gone."))?;
+    client.react(&target, emoji).await.map_err(failed)?;
+    let event = WhatsAppEvent::Reaction {
+        chat: chat.to_owned(),
+        message: message.to_owned(),
+        sender: None,
+        emoji: emoji.to_owned(),
+    };
+    keep(state, &event).await;
+    lock(&state.inbox).apply(event, now());
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_react(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    message: String,
+    emoji: String,
+) -> Result<(), CommandError> {
+    react(&state, &chat, &message, emoji.trim()).await?;
+    changed(&app, Some(&chat));
+    Ok(())
 }
 
 /// A file the user handed over, read whole: a regular file under the size limit, a JPEG or PNG
@@ -940,10 +1029,13 @@ mod tests {
     const CLUB: &str = "120363000000001@g.us";
     const NOW: i64 = 1_800_000_000;
 
-    /// WhatsApp as the tests script it; it remembers the read receipts it was asked to send.
+    /// WhatsApp as the tests script it; it remembers the read receipts, quotes and reactions it
+    /// was asked to send.
     #[derive(Default)]
     struct Fake {
         receipts: StdMutex<Vec<String>>,
+        quoted: StdMutex<Vec<String>>,
+        reactions: StdMutex<Vec<(String, String)>>,
     }
 
     impl WhatsAppApi for Fake {
@@ -963,8 +1055,20 @@ mod tests {
             &'a self,
             chat: &'a str,
             text: &'a str,
+            reply: Option<&'a Message>,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+            if let Some(quoted) = reply {
+                lock(&self.quoted).push(quoted.id.clone());
+            }
             Box::pin(async move { Ok(message(chat, "sent", text, true)) })
+        }
+        fn react<'a>(
+            &'a self,
+            message: &'a Message,
+            emoji: &'a str,
+        ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
+            lock(&self.reactions).push((message.id.clone(), emoji.to_owned()));
+            Box::pin(async { Ok(()) })
         }
         fn send_file<'a>(
             &'a self,
@@ -1026,6 +1130,8 @@ mod tests {
             text: text.into(),
             media: None,
             preview: None,
+            reply: None,
+            reactions: Vec::new(),
             at: NOW,
         }
     }
@@ -1134,6 +1240,53 @@ mod tests {
 
         assert_eq!(*lock(&fake.receipts), ["m1", "m2"]);
         assert_eq!(state.unread(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_reply_quotes_a_message_from_memory_or_the_disk() {
+        let dir =
+            std::env::temp_dir().join(format!("orbit-whatsapp-reply-{}", uuid::Uuid::now_v7()));
+        private_folder(&dir).await.unwrap();
+        let fake = Arc::new(Fake::default());
+        let client: Arc<dyn WhatsAppApi> = fake.clone();
+        let history = open_history(&dir, &client).await.unwrap();
+        history
+            .store()
+            .insert(&[message(ANA, "old", "Last year", false)])
+            .await
+            .unwrap();
+        let state = WhatsAppState::default();
+        state.start(client, Link::On, Inbox::default(), Some(history));
+        state.handle(WhatsAppEvent::Message(message(ANA, "m1", "Hi", false)), NOW);
+
+        send(&state, ANA, "Hello", Some("m1")).await.unwrap();
+        send(&state, ANA, "Yes", Some("old")).await.unwrap();
+        assert!(send(&state, ANA, "?", Some("unknown")).await.is_err());
+        assert_eq!(*lock(&fake.quoted), ["m1", "old"]);
+
+        let (client, history) = state.clear();
+        close(client, history).await;
+        forget(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn my_reaction_is_sent_and_shows_on_the_message() {
+        let (state, fake) = signed_in();
+        state.handle(WhatsAppEvent::Message(message(ANA, "m1", "Hi", false)), NOW);
+
+        react(&state, ANA, "m1", "👍").await.unwrap();
+        let shown = lock(&state.inbox).messages(ANA);
+        assert!(orbit_whatsapp::reaction_counts(&shown[0].reactions)[0].mine);
+        react(&state, ANA, "m1", "").await.unwrap();
+        assert!(lock(&state.inbox).messages(ANA)[0].reactions.is_empty());
+        assert!(react(&state, ANA, "unknown", "👍").await.is_err());
+        assert_eq!(
+            *lock(&fake.reactions),
+            [
+                ("m1".to_owned(), "👍".to_owned()),
+                ("m1".to_owned(), String::new())
+            ]
+        );
     }
 
     #[test]

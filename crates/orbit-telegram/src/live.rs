@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
 use grammers_client::media::{Downloadable, Media};
-use grammers_client::message::{InputMessage, Message as RawMessage};
+use grammers_client::message::{InputMessage, InputReactions, Message as RawMessage};
 use grammers_client::peer::{Dialog, Peer};
 use grammers_client::sender::UpdatesConfiguration;
 use grammers_client::update::Update;
@@ -18,8 +18,8 @@ use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    session, Attachment, BoxFuture, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi,
-    TelegramError, TelegramEvent, Upload,
+    session, Attachment, BoxFuture, Chat, Incoming, MediaKind, Message, Quote, Reaction,
+    SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -209,7 +209,65 @@ fn message(raw: &RawMessage) -> Message {
             .filter(|name| !name.is_empty()),
         text,
         media,
+        reply: None,
+        reactions: match &raw.raw {
+            tl::enums::Message::Message(fields) => reactions(fields.reactions.as_ref()),
+            _ => Vec::new(),
+        },
         at: raw.date().as_second(),
+    }
+}
+
+/// The emoji reactions on a message, the user's marked.
+fn reactions(reactions: Option<&tl::enums::MessageReactions>) -> Vec<Reaction> {
+    let Some(tl::enums::MessageReactions::Reactions(reactions)) = reactions else {
+        return Vec::new();
+    };
+    reactions
+        .results
+        .iter()
+        .filter_map(|result| {
+            let tl::enums::ReactionCount::Count(result) = result;
+            let tl::enums::Reaction::Emoji(emoji) = &result.reaction else {
+                return None;
+            };
+            Some(Reaction {
+                emoji: emoji.emoticon.clone(),
+                count: u32::try_from(result.count).unwrap_or(0),
+                mine: result.chosen_order.is_some(),
+            })
+        })
+        .collect()
+}
+
+/// The message this one answers, when it is in the same chat.
+fn reply_target(raw: &tl::enums::Message) -> Option<i32> {
+    match raw {
+        tl::enums::Message::Message(tl::types::Message {
+            reply_to: Some(tl::enums::MessageReplyHeader::Header(header)),
+            ..
+        }) if header.reply_to_peer_id.is_none() => header.reply_to_msg_id,
+        _ => None,
+    }
+}
+
+fn quote(message: &Message) -> Box<Quote> {
+    Box::new(Quote {
+        id: message.id,
+        mine: message.outgoing,
+        sender: message.sender.clone(),
+        text: message.text.clone(),
+        media: message.media,
+    })
+}
+
+/// A chat whose messages' reactions changed.
+fn reactions_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
+    match update {
+        tl::enums::Update::MessageReactions(update) => Some(TelegramEvent::Reactions {
+            chat: PeerId::from(&update.peer).bot_api_dialog_id_unchecked(),
+        }),
+        _ => None,
     }
 }
 
@@ -392,8 +450,38 @@ impl TelegramApi for LiveTelegram {
             let peer = self.peer(chat).await?;
             let mut iter = self.client.iter_messages(peer).limit(MESSAGE_LIMIT);
             let mut messages = Vec::new();
+            let mut targets = Vec::new();
             while let Some(raw) = iter.next().await.map_err(invocation)? {
+                targets.push(reply_target(&raw.raw));
                 messages.push(self.remember(&raw));
+            }
+            let mut answered: HashMap<i32, Message> = messages
+                .iter()
+                .map(|message| (message.id, message.clone()))
+                .collect();
+            let mut missing: Vec<i32> = targets
+                .iter()
+                .flatten()
+                .filter(|id| !answered.contains_key(id))
+                .copied()
+                .collect();
+            missing.sort_unstable();
+            missing.dedup();
+            if !missing.is_empty() {
+                // One request for the answered messages older than the page; a failure only
+                // leaves their quotes out.
+                match self.client.get_messages_by_id(peer, &missing).await {
+                    Ok(found) => answered.extend(
+                        found
+                            .into_iter()
+                            .flatten()
+                            .map(|raw| (raw.id(), message(&raw))),
+                    ),
+                    Err(error) => tracing::warn!(%error, "answered Telegram messages not fetched"),
+                }
+            }
+            for (message, target) in messages.iter_mut().zip(targets) {
+                message.reply = target.and_then(|id| answered.get(&id)).map(quote);
             }
             messages.reverse();
             Ok(messages)
@@ -404,15 +492,36 @@ impl TelegramApi for LiveTelegram {
         &'a self,
         chat: i64,
         text: &'a str,
+        reply_to: Option<i32>,
     ) -> BoxFuture<'a, Result<Message, TelegramError>> {
         Box::pin(async move {
             let peer = self.peer(chat).await?;
             let sent = self
                 .client
-                .send_message(peer, text)
+                .send_message(peer, InputMessage::new().text(text).reply_to(reply_to))
                 .await
                 .map_err(invocation)?;
             Ok(message(&sent))
+        })
+    }
+
+    fn react<'a>(
+        &'a self,
+        chat: i64,
+        message: i32,
+        emoji: &'a str,
+    ) -> BoxFuture<'a, Result<(), TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let reactions = if emoji.is_empty() {
+                InputReactions::remove()
+            } else {
+                InputReactions::emoticon(emoji).add_to_recent()
+            };
+            self.client
+                .send_reactions(peer, message, reactions)
+                .await
+                .map_err(invocation)
         })
     }
 
@@ -511,6 +620,9 @@ impl TelegramApi for LiveTelegram {
                     Update::Raw(raw) => {
                         if let Some(read) = read_event(&raw.raw) {
                             return Ok(read);
+                        }
+                        if let Some(reactions) = reactions_event(&raw.raw) {
+                            return Ok(reactions);
                         }
                         if let Some((chat, from, typing)) = typing_event(&raw.raw) {
                             let who = from.and_then(|from| lock(&self.names).get(&from).cloned());
@@ -631,6 +743,56 @@ mod tests {
                 unread: 0
             })
         );
+    }
+
+    #[test]
+    fn emoji_reactions_are_counted_and_the_users_own_marked() {
+        let count = |reaction, count, chosen_order| {
+            tl::enums::ReactionCount::Count(tl::types::ReactionCount {
+                chosen_order,
+                reaction,
+                count,
+            })
+        };
+        let emoji = |emoticon: &str| {
+            tl::enums::Reaction::Emoji(tl::types::ReactionEmoji {
+                emoticon: emoticon.into(),
+            })
+        };
+        let raw = tl::enums::MessageReactions::Reactions(tl::types::MessageReactions {
+            min: false,
+            can_see_list: false,
+            reactions_as_tags: false,
+            results: vec![
+                count(emoji("👍"), 3, Some(0)),
+                count(emoji("🔥"), 1, None),
+                count(
+                    tl::enums::Reaction::CustomEmoji(tl::types::ReactionCustomEmoji {
+                        document_id: 1,
+                    }),
+                    2,
+                    None,
+                ),
+            ],
+            recent_reactions: None,
+            top_reactors: None,
+        });
+        assert_eq!(
+            reactions(Some(&raw)),
+            [
+                Reaction {
+                    emoji: "👍".into(),
+                    count: 3,
+                    mine: true
+                },
+                Reaction {
+                    emoji: "🔥".into(),
+                    count: 1,
+                    mine: false
+                }
+            ]
+        );
+        assert!(reactions(None).is_empty());
     }
 
     #[test]

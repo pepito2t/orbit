@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { openExternal } from "./links";
@@ -19,7 +19,14 @@ const message = (id: number, fields: Partial<ThreadMessage> = {}): ThreadMessage
   ...fields,
 });
 
-function renderPane(messages: ThreadMessage[], group = true) {
+function renderPane(
+  messages: ThreadMessage[],
+  group = true,
+  handlers: {
+    onSend?: (text: string, replyTo: string | number | null) => Promise<unknown>;
+    onReact?: (message: ThreadMessage, emoji: string) => Promise<unknown>;
+  } = {},
+) {
   const [list, setList] = createSignal(messages);
   const [chat, setChat] = createSignal("chat:1");
   render(() => (
@@ -33,8 +40,9 @@ function renderPane(messages: ThreadMessage[], group = true) {
       error={null}
       empty="Nothing yet"
       attachLabel="Attach a file"
-      onSend={async () => null}
+      onSend={handlers.onSend ?? (async () => null)}
       onSendFile={async () => null}
+      onReact={handlers.onReact ?? (async () => null)}
     />
   ));
   return { setList, setChat };
@@ -112,6 +120,59 @@ describe("ChatPane", () => {
     expect(screen.getByText("Message 1")).toBe(bubble);
     expect(screen.getByRole("heading", { name: "Today" })).toBe(day);
     expect(screen.getByText("Message 3")).toBeTruthy();
+  });
+
+  it("answers a message as a reply, cancelled with Escape", async () => {
+    const onSend = vi.fn(async () => null);
+    renderPane([message(1, { text: "Crag on Saturday?" })], false, { onSend });
+    const field = screen.getByLabelText("Message") as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    expect(screen.getByText("Replying to Lea")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByText("Replying to Lea")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.input(field, { target: { value: "Yes!" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith("Yes!", 1));
+    await waitFor(() => expect(screen.queryByText("Replying to Lea")).toBeNull());
+  });
+
+  it("shows the quoted message above a reply, named after its sender", () => {
+    renderPane([
+      message(1, { sender: "Tomas", text: "Who drives?" }),
+      message(2, { reply: { id: 1, mine: false, text: "Who drives?" }, text: "Me" }),
+      message(3, { reply: { id: 9, mine: true, text: "Gone from here" }, text: "Right" }),
+    ]);
+    const reply = screen.getByText("Me").closest("[title]") as HTMLElement;
+    const quote = within(reply).getByRole("button");
+    expect(quote.textContent).toBe("TomasWho drives?");
+    expect((quote as HTMLButtonElement).disabled).toBe(false);
+    const unloaded = within(screen.getByText("Right").closest("[title]") as HTMLElement);
+    expect(unloaded.getByRole("button").textContent).toBe("YouGone from here");
+    expect((unloaded.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows reactions and takes the user's own back on a click", () => {
+    const onReact = vi.fn(async (_message: ThreadMessage, _emoji: string) => null);
+    renderPane(
+      [
+        message(1, {
+          reactions: [
+            { emoji: "👍", count: 2, mine: true },
+            { emoji: "😂", count: 1, mine: false },
+          ],
+        }),
+      ],
+      true,
+      { onReact },
+    );
+    const mine = screen.getByRole("button", { pressed: true });
+    expect(mine.textContent).toBe("👍2");
+    fireEvent.click(mine);
+    fireEvent.click(screen.getByRole("button", { pressed: false, name: /😂/ }));
+    expect(onReact.mock.calls.map(([, emoji]) => emoji)).toEqual(["", "😂"]);
   });
 
   it("keeps a draft per chat", () => {
