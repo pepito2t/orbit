@@ -301,6 +301,7 @@ export function AppsSettings(): JSX.Element {
       </div>
       <Show
         when={opened()}
+        keyed
         fallback={
           <div class={`${card} min-h-0`}>
             <EmptyState
@@ -314,35 +315,33 @@ export function AppsSettings(): JSX.Element {
       >
         {(app) => (
           <section
-            aria-label={t(app().name)}
+            aria-label={t(app.name)}
             class={`${card} flex min-h-0 flex-col gap-4 overflow-y-auto px-4.5 pt-4 pb-4.5`}
           >
             <div class="flex items-center gap-3">
-              <Tile app={app()} size={36} />
+              <Tile app={app} size={36} />
               <div class="min-w-0 flex-1">
-                <h3 class="truncate text-[0.9375rem] font-semibold">{t(app().name)}</h3>
+                <h3 class="truncate text-[0.9375rem] font-semibold">{t(app.name)}</h3>
                 <p class="truncate text-meta text-muted">
-                  {linkedCount(app().id) > 0
+                  {linkedCount(app.id) > 0
                     ? t("{linked} on this device", {
-                        linked: linkedLabel(app(), linkedCount(app().id)),
+                        linked: linkedLabel(app, linkedCount(app.id)),
                       })
-                    : t(app().tagline)}
+                    : t(app.tagline)}
                 </p>
               </div>
               <span class="inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
-                {t(app().method)}
+                {t(app.method)}
               </span>
             </div>
-            <AppPanel id={app().id} />
+            <AppPanel id={app.id} />
             {/* Forge and AI panels keep their guide inside "Advanced"; the others place it themselves. */}
             <Show
               when={
-                !FORGE_APPS.includes(app().id) &&
-                app().id !== "ai" &&
-                !GUIDE_INSIDE.includes(app().id)
+                !FORGE_APPS.includes(app.id) && app.id !== "ai" && !GUIDE_INSIDE.includes(app.id)
               }
             >
-              <GuideLauncher id={app().id} />
+              <GuideLauncher id={app.id} />
             </Show>
           </section>
         )}
