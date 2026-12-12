@@ -1,9 +1,19 @@
+import { listen } from "@tauri-apps/api/event";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
 import Send from "lucide-solid/icons/send";
 import X from "lucide-solid/icons/x";
-import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 import { commands, type HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
@@ -13,8 +23,29 @@ import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
-import { composing, setComposing } from "./mail";
-import { openBlock, showToast } from "./state";
+import { type ComposeInit, composing, setComposing, undoSendSeconds } from "./mail";
+import { dismissToast, openBlock, showError, showToast } from "./state";
+
+/** A held message (undo send) went out, or could not. */
+const OUTBOX_EVENT = "orbit://mail-outbox";
+interface OutboxEvent {
+  id: string;
+  error: string | null;
+}
+
+/** What the composer held when a message was queued, to reopen it as it was. */
+interface Held {
+  init: ComposeInit;
+  accountId: string;
+  to: string;
+  cc: string;
+  subject: string;
+  text: string;
+  attachments: HandedFile[];
+}
+
+/** Messages this window queued and has not seen go yet. */
+const held = new Map<string, Held>();
 
 const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
 
@@ -83,6 +114,57 @@ export function MailCompose(): JSX.Element {
     );
   };
 
+  const restore = (kept: Held) => {
+    setComposing(kept.init);
+    setAccountId(kept.accountId);
+    setTo(kept.to);
+    setCc(kept.cc);
+    setSubject(kept.subject);
+    setText(kept.text);
+    setAttachments(kept.attachments);
+  };
+
+  /** Undo send, or editing a message that could not go: it leaves the outbox and reopens. */
+  const takeBack = async (id: string) => {
+    dismissToast();
+    const kept = held.get(id);
+    if (!kept) return;
+    if (composing()) {
+      showToast(t("Finish the message you are writing first."));
+      return;
+    }
+    try {
+      if (!(await commands.unsendMail(id))) {
+        showToast(t("Too late: the message is already sent."));
+        return;
+      }
+      held.delete(id);
+      restore(kept);
+    } catch (failure) {
+      showError(failure, t("Couldn't undo."));
+    }
+  };
+
+  onMount(() => {
+    const stop = listen<OutboxEvent>(OUTBOX_EVENT, ({ payload }) => {
+      if (!held.has(payload.id)) return;
+      if (payload.error === null) {
+        held.delete(payload.id);
+        notifyDataChanged();
+        showToast(t("Message sent"), "success");
+        return;
+      }
+      showToast(t("Couldn't send: {error}", { error: t(payload.error) }), "error", {
+        actions: [{ label: t("Edit"), run: () => void takeBack(payload.id) }],
+      });
+    });
+    onCleanup(() => {
+      stop
+        .then((unlisten) => unlisten())
+        .catch((error: unknown) => console.warn("outbox listener not removed", error));
+    });
+  });
+
   const requestClose = () => {
     if (edited()) setAskingDiscard(true);
     else close();
@@ -96,17 +178,38 @@ export function MailCompose(): JSX.Element {
       return;
     }
     setSending(true);
+    const draft = {
+      account_id: accountId(),
+      to: to(),
+      cc: cc(),
+      subject: subject(),
+      text: text(),
+      reply_to: init.replyTo,
+      attachments: attachments().map((file) => file.path),
+      from_draft: init.fromDraft ?? null,
+    };
+    const delay = undoSendSeconds();
     try {
-      const thread = await commands.sendMail({
-        account_id: accountId(),
-        to: to(),
-        cc: cc(),
-        subject: subject(),
-        text: text(),
-        reply_to: init.replyTo,
-        attachments: attachments().map((file) => file.path),
-        from_draft: init.fromDraft ?? null,
-      });
+      if (delay > 0) {
+        const sendAt = new Date(Date.now() + delay * 1000).toISOString();
+        const id = await commands.queueMail(draft, sendAt);
+        held.set(id, {
+          init,
+          accountId: accountId(),
+          to: to(),
+          cc: cc(),
+          subject: subject(),
+          text: text(),
+          attachments: attachments(),
+        });
+        close();
+        showToast(t("Sending…"), "info", {
+          actions: [{ label: t("Undo"), run: () => void takeBack(id) }],
+          closeAfterMs: delay * 1000,
+        });
+        return;
+      }
+      const thread = await commands.sendMail(draft);
       close();
       notifyDataChanged();
       showToast(t("Message sent"), "success");
