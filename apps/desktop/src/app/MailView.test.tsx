@@ -215,7 +215,7 @@ describe("MailView", () => {
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [account];
       if (command === "mail_threads") {
-        return (args as { mailbox: string }).mailbox === "sent"
+        return (args as { mailbox: string }).mailbox === "snoozed"
           ? []
           : [thread("t1", "Budget Q1", "signal")];
       }
@@ -225,10 +225,12 @@ describe("MailView", () => {
     render(() => <MailView paneIndex={0} focused={false} />);
     fireEvent.keyDown(await screen.findByRole("listbox", { name: "Other" }), { key: "]" });
     await waitFor(() =>
-      expect(screen.getByRole("listbox", { name: "Sent" }).textContent).toContain("Nothing here."),
+      expect(screen.getByRole("listbox", { name: "Snoozed" }).textContent).toContain(
+        "Nothing here.",
+      ),
     );
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Sent" }), { key: "]" });
-    expect(await screen.findByRole("listbox", { name: "Archived" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Snoozed" }), { key: "]" });
+    expect(await screen.findByRole("listbox", { name: "Sent" })).toBeTruthy();
   });
 
   it("b shows the hidden sidebar and focuses it once its mailboxes load", async () => {

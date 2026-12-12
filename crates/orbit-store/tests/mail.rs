@@ -1152,6 +1152,119 @@ async fn listing(store: &Store, mailbox: Mailbox, folder: Option<&str>) -> Vec<S
 }
 
 #[tokio::test]
+async fn a_snoozed_thread_waits_out_of_the_inbox_then_comes_back_on_top_unread() {
+    let (store, account) = setup().await;
+    let mut read = mail(1, "a@x", "a@x", "camille@x.com", 0);
+    read.seen = true;
+    let snoozed = store
+        .mail()
+        .ingest(account, &read)
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    store
+        .mail()
+        .ingest(account, &mail(2, "b@x", "b@x", "ana@x.com", 10))
+        .await
+        .unwrap();
+    let due = OffsetDateTime::from_unix_timestamp(1_796_640_000).unwrap();
+    store
+        .mail()
+        .snooze_thread(snoozed, Some(due))
+        .await
+        .unwrap();
+
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await, ["message b@x"]);
+    assert_eq!(
+        listing(&store, Mailbox::Snoozed, None).await,
+        ["message a@x"]
+    );
+    assert_eq!(store.mail().next_snooze_at().await.unwrap(), Some(due));
+    let home = home_feed(&store, ReadFilter::All, &[], 10).await.unwrap();
+    assert!(home.iter().all(|(summary, _)| summary.block.id != snoozed));
+
+    assert!(store
+        .mail()
+        .wake_snoozed(due - time::Duration::minutes(1))
+        .await
+        .unwrap()
+        .is_empty());
+    let woken = store.mail().wake_snoozed(due).await.unwrap();
+    assert_eq!(woken, [(snoozed, "Budget".to_owned())]);
+    assert_eq!(
+        listing(&store, Mailbox::Inbox, None).await,
+        ["message a@x", "message b@x"],
+        "back on top"
+    );
+    assert!(listing(&store, Mailbox::Snoozed, None).await.is_empty());
+    let inbox = store
+        .mail()
+        .mailbox_threads(Mailbox::Inbox, None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(inbox[0].unread, 1);
+    assert_eq!(store.mail().unread_threads("signal").await.unwrap(), 2);
+    assert_eq!(store.mail().next_snooze_at().await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_new_answer_wakes_a_snoozed_thread_and_unsnoozing_brings_it_back() {
+    let (store, account) = setup().await;
+    let thread = store
+        .mail()
+        .ingest(account, &mail(1, "a@x", "a@x", "camille@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap()
+        .thread_id;
+    let later = OffsetDateTime::from_unix_timestamp(1_900_000_000).unwrap();
+    store
+        .mail()
+        .snooze_thread(thread, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.mail().unread_threads("signal").await.unwrap(),
+        0,
+        "not on the badge while snoozed"
+    );
+    let mut reply = mail(2, "b@x", "a@x", "camille@x.com", 5);
+    reply.references = vec!["a@x".into()];
+    store.mail().ingest(account, &reply).await.unwrap();
+    assert_eq!(listing(&store, Mailbox::Snoozed, None).await.len(), 0);
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await.len(), 1);
+
+    store
+        .mail()
+        .snooze_thread(thread, Some(later))
+        .await
+        .unwrap();
+    store.mail().snooze_thread(thread, None).await.unwrap();
+    assert_eq!(listing(&store, Mailbox::Inbox, None).await.len(), 1);
+
+    store
+        .mail()
+        .snooze_thread(thread, Some(later))
+        .await
+        .unwrap();
+    store
+        .mail()
+        .set_thread_archived(thread, true)
+        .await
+        .unwrap();
+    assert!(
+        listing(&store, Mailbox::Snoozed, None).await.is_empty(),
+        "archiving ends the snooze"
+    );
+    assert!(store
+        .mail()
+        .snooze_thread(Uuid::now_v7(), None)
+        .await
+        .is_err());
+}
+
+#[tokio::test]
 async fn spam_and_trash_stay_out_of_the_inbox_home_and_the_badge() {
     let (store, account) = setup().await;
     let spam = store

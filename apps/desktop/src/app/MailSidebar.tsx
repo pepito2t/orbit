@@ -1,3 +1,4 @@
+import AlarmClock from "lucide-solid/icons/alarm-clock";
 import Archive from "lucide-solid/icons/archive";
 import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronRight from "lucide-solid/icons/chevron-right";
@@ -50,6 +51,7 @@ const ICONS: Record<Mailbox, typeof Inbox> = {
   spam: ShieldAlert,
   trash: Trash,
   folder: Folder,
+  snoozed: AlarmClock,
 };
 
 /** ← / h collapse the row under the cursor, → / l expand it. */

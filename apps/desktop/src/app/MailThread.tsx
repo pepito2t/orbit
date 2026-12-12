@@ -1,3 +1,4 @@
+import AlarmClock from "lucide-solid/icons/alarm-clock";
 import Archive from "lucide-solid/icons/archive";
 import Paperclip from "lucide-solid/icons/paperclip";
 import Reply from "lucide-solid/icons/reply";
@@ -15,7 +16,7 @@ import { iconButton } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
-import { personName, replyTo, setComposing } from "./mail";
+import { personName, replyTo, setComposing, setSnoozing } from "./mail";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
@@ -73,6 +74,8 @@ function ToolbarButton(props: {
  */
 export function MailThread(props: {
   id: string;
+  /** When the conversation is snoozed until, if it is. */
+  snoozedUntil?: string | null;
   archived: boolean;
   trashed?: boolean;
   onGone?: () => void;
@@ -162,6 +165,7 @@ export function MailThread(props: {
       s: () => void toggleStar(),
       t: () => void toTask(),
       e: () => void archive(),
+      z: () => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil }),
       ...(props.trashed ? {} : { "#": () => void trash(), Backspace: () => void trash() }),
     };
     const handler = run[event.key];
@@ -200,6 +204,12 @@ export function MailThread(props: {
             <Trash size={15} />
           </ToolbarButton>
         </Show>
+        <ToolbarButton
+          label={t("Snooze…")}
+          onClick={() => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil })}
+        >
+          <AlarmClock size={15} />
+        </ToolbarButton>
         <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
         <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
           <SquareCheck size={15} />

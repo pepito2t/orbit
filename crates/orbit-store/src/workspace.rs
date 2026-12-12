@@ -306,9 +306,10 @@ pub async fn home_feed(
                 (r.read_at IS NULL OR r.read_at < b.updated_at) AS unread
          FROM blocks b LEFT JOIN block_reads r ON r.block_id = b.id
          WHERE b.archived_at IS NULL AND b.done_at IS NULL
-           -- Noise mail (newsletters, receipts) stays in the Mail module.
+           -- Noise mail (newsletters, receipts) stays in the Mail module; snoozed mail waits.
            AND NOT EXISTS (SELECT 1 FROM mail_threads t
-                           WHERE t.block_id = b.id AND t.category = 'noise')
+                           WHERE t.block_id = b.id
+                             AND (t.category = 'noise' OR t.snoozed_until IS NOT NULL))
            AND (?1 = '[]' OR b.kind IN (SELECT value FROM json_each(?1)))
            AND (?2 = 'all'
                 OR (?2 = 'unread') = (r.read_at IS NULL OR r.read_at < b.updated_at))

@@ -160,6 +160,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::mail_folders,
             mail::move_mail_thread,
             mail::set_mail_thread_seen,
+            mail::snooze_mail_thread,
             mail::credentials::google_client_settings,
             mail::credentials::set_google_client,
             mail::credentials::connect_google,

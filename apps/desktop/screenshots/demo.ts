@@ -457,6 +457,7 @@ function thread(
       unread: options.unread ?? 0,
       starred: options.starred ?? false,
       labels: options.labels ?? [],
+      snoozed_until: null,
     },
     messages,
     accountId: account.id,
@@ -1988,6 +1989,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   scheduled_mail_files: () => [],
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
+  snooze_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),
   detect_mail_servers: () => null,
 

@@ -200,6 +200,11 @@ export const commands = {
 	moveMailThread: (id: string, from: MailTarget | null, to: MailTarget, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_mail_thread", { id, from, to }, options),
 	/**  Read or unread: here at once, on the server at the next pass. */
 	setMailThreadSeen: (id: string, seen: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_mail_thread_seen", { id, seen }, options),
+	/**
+	 *  Snoozes a conversation until `until` (RFC 3339), or brings it back now (`None`). Local to
+	 *  this device: the server keeps it in the inbox (ADR 0052).
+	 */
+	snoozeMailThread: (id: string, until: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("snooze_mail_thread", { id, until }, options),
 	googleClientSettings: (options?: InvokeOptions) => __TAURI_INVOKE<GoogleClientView>("google_client_settings", undefined, options),
 	/**
 	 *  Stores the user's Google Cloud "Desktop app" client. The secret goes to the keychain;
@@ -1768,7 +1773,7 @@ export type MailView_Serialize = {
  *  A list of the Mail sidebar: the inbox (whole, or one category), a special folder, or one
  *  of the user's folders (named apart).
  */
-export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder";
+export type Mailbox = "inbox" | "signal" | "noise" | "archive" | "sent" | "drafts" | "spam" | "trash" | "folder" | "snoozed";
 
 export type MentionInput = {
 	target: string,
@@ -1874,7 +1879,7 @@ export type NoticeData_Serialize = {
 };
 
 /**  Every kind of notification Orbit makes. The serialized name is also the stored `source`. */
-export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
+export type NotificationKind = "mail.important" | "mail.direct" | "mail.vip" | "mail.other" | "mail.snoozed" | "calendar.reminder" | "calendar.invite" | "calendar.changed" | "calendar.rsvp" | "task.due" | "task.overdue" | "task.reminder" | "forge.review_requested" | "forge.ci_failed" | "forge.mentioned" | "forge.assigned" | "forge.merged" | "telegram.message" | "whatsapp.message" | "agent.confirm" | "agent.done" | "system.update" | "system.sync_error" | "system.reconnect";
 
 export type NotificationSettings = NotificationSettings_Serialize | NotificationSettings_Deserialize;
 
@@ -2631,6 +2636,8 @@ export type ThreadView_Deserialize = {
 	unread: number,
 	starred: boolean,
 	labels: string[],
+	/**  When a snoozed conversation comes back. */
+	snoozed_until?: string | null,
 };
 
 export type ThreadView_Serialize = {
@@ -2647,6 +2654,8 @@ export type ThreadView_Serialize = {
 	unread: number,
 	starred: boolean,
 	labels: string[],
+	/**  When a snoozed conversation comes back. */
+	snoozed_until: string | null,
 };
 
 /**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */

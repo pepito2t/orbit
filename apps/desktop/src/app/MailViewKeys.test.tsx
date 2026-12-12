@@ -297,6 +297,7 @@ describe("Mail row menu", () => {
       "Trash",
       "Star",
       "Mark as read",
+      "Snooze…",
       "Move to…",
       "Mark as spam",
       "Move sender to Other",

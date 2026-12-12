@@ -45,6 +45,7 @@ import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
 import { openGitAt } from "./git";
 import { MailCompose } from "./MailCompose";
+import { MailSnoozeDialog } from "./MailSnoozeDialog";
 import { moduleForKind } from "./modules";
 import { useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
@@ -284,6 +285,7 @@ export function App(): JSX.Element {
       <SettingsDialog commands={commands()} />
       <CreateDialog />
       <MailCompose />
+      <MailSnoozeDialog />
       <EventDialog />
       <RequestChangesDialog />
     </div>

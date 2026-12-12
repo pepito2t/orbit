@@ -31,6 +31,10 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
   },
   "mail.vip": { title: "VIP mail", hint: "Mail from your VIP list, wherever it is sorted." },
   "mail.other": { title: "Mail in Other", hint: "Mail sorted in Other. Off, it only counts." },
+  "mail.snoozed": {
+    title: "Snoozed mail back",
+    hint: "A conversation you snoozed comes back to the inbox.",
+  },
   "calendar.reminder": {
     title: "Event reminders",
     hint: "At the event's reminder times, else 10 minutes before.",

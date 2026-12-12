@@ -48,7 +48,9 @@ import {
   setComposing,
   setMailPlace,
   setSidebarFocusWanted,
+  setSnoozing,
 } from "./mail";
+import { formatWhen } from "./reminders";
 import { senderPhoto } from "./sender-photos";
 import {
   focusPaneIfIdle,
@@ -425,6 +427,9 @@ export function MailView(props: MailViewProps): JSX.Element {
         },
       ],
       [
+        ...(mailbox === "drafts"
+          ? []
+          : [{ label: t("Snooze…"), key: "z", run: () => setSnoozing(thread) }]),
         { label: t("Move to…"), key: "v", run: () => setMoving(thread) },
         {
           label: mailbox === "spam" ? t("Not spam") : t("Mark as spam"),
@@ -715,6 +720,7 @@ export function MailView(props: MailViewProps): JSX.Element {
               </div>
               <MailThread
                 id={thread().id}
+                snoozedUntil={thread().snoozed_until}
                 archived={["archive", "spam", "trash"].includes(box())}
                 trashed={box() === "trash"}
                 onArchive={() => {
@@ -792,7 +798,9 @@ function ThreadRow(props: {
             />
           </Show>
           <span class="ml-auto shrink-0 text-xs text-muted">
-            {relativeTime(new Date(props.thread.last_at))}
+            {props.thread.snoozed_until
+              ? formatWhen(props.thread.snoozed_until)
+              : relativeTime(new Date(props.thread.last_at))}
           </span>
         </div>
         <div class="flex min-w-0 items-baseline gap-1.5 text-xs text-muted">

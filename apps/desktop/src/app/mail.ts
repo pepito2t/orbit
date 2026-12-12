@@ -108,6 +108,7 @@ export const MAILBOX_LABELS: Record<Mailbox, string> = {
   spam: "Spam",
   trash: "Trash",
   folder: "Folder",
+  snoozed: "Snoozed",
 };
 
 const MAILBOXES = new Set(Object.keys(MAILBOX_LABELS));
@@ -147,6 +148,14 @@ export { mailPlace };
 
 /** Set to ask the sidebar for the focus once it has rows (it may still be loading). */
 export const [sidebarFocusWanted, setSidebarFocusWanted] = createSignal(false);
+
+/** A conversation to snooze; `null` keeps the snooze dialog closed. */
+export interface Snoozable {
+  id: string;
+  snoozed_until?: string | null;
+}
+
+export const [snoozing, setSnoozing] = createSignal<Snoozable | null>(null);
 
 export function setMailPlace(place: MailPlace): void {
   setPlaceSignal(place);
@@ -215,6 +224,7 @@ export function placeTarget(place: MailPlace): MailTarget {
     case "inbox":
     case "signal":
     case "noise":
+    case "snoozed":
       return { role: "inbox" };
     case "folder":
       return place.folder ? { folder: place.folder } : { role: "inbox" };
@@ -292,7 +302,7 @@ function folderEntries(
   return entries;
 }
 
-const UNIFIED: Mailbox[] = ["inbox", "signal", "noise", "archive"];
+const UNIFIED: Mailbox[] = ["inbox", "signal", "noise", "snoozed", "archive"];
 const PER_ACCOUNT: Mailbox[] = ["inbox", "drafts", "sent", "archive", "spam", "trash"];
 /** Before an account's first sync, its folders are unknown. */
 const PER_ACCOUNT_UNKNOWN: Mailbox[] = ["inbox", "sent", "archive", "trash"];
@@ -340,7 +350,7 @@ export function mailEntries(
         ? PER_ACCOUNT_UNKNOWN
         : PER_ACCOUNT.filter((box) => own.some((folder) => folder.role === box));
     const boxes: Mailbox[] = single
-      ? ["inbox", "signal", "noise", ...special.filter((box) => box !== "inbox")]
+      ? ["inbox", "signal", "noise", "snoozed", ...special.filter((box) => box !== "inbox")]
       : special;
     for (const box of boxes) entries.push(mailbox(single ? null : account.id, box, false));
     entries.push(...folderEntries(account.id, own, counts, collapsed));
