@@ -125,7 +125,7 @@ describe("Settings › About", () => {
     plugin.check.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const { AboutSettings } = await import("./AboutSettings");
     render(() => <AboutSettings />);
-    expect(await screen.findByText("Version 0.1.0")).toBeTruthy();
+    expect(await screen.findByText("Orbit 0.1.0")).toBeTruthy();
     expect(await screen.findByRole("button", { name: "pepito2t" })).toBeTruthy();
 
     const user = userEvent.setup();

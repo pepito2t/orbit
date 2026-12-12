@@ -331,7 +331,6 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Calendar events": "Événements du calendrier",
   "Couldn't save these settings.": "Impossible d'enregistrer ces réglages.",
   "The test notification failed.": "La notification de test a échoué.",
-  "Send a test notification": "Envoyer une notification de test",
   "Couldn't read settings.": "Impossible de lire les réglages.",
   "Couldn't save tags.": "Impossible d'enregistrer les tags.",
   "Couldn't create the tag.": "Impossible de créer le tag.",

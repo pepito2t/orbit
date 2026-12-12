@@ -398,7 +398,7 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Apps");
-      await visible(page.getByText("1 linked").first());
+      await visible(page.getByRole("button", { name: /^GitHub.*accounts?/ }));
       await page.getByRole("button", { name: /^GitHub/ }).click();
       await visible(page.getByRole("region", { name: "GitHub" }));
     },
@@ -534,7 +534,7 @@ const SHOTS: Shot[] = [
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "About");
       await visible(page.getByText("pepito2t"));
-      await visible(page.getByText("Check for updates"));
+      await visible(page.getByRole("button", { name: "Check for updates" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
@@ -634,7 +634,39 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Shortcuts");
-      await visible(page.getByText("Reset all").first());
+      await visible(page.getByText(/Shortcuts show up/).first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-telegram",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    storage: { "orbit.demo.telegram": "signed-out" },
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Telegram/ }).click();
+      const panel = page.getByRole("region", { name: "Telegram" });
+      await panel.getByLabel(/phone number/).fill("+33 6 12 34 56 78");
+      await panel.getByRole("button", { name: "Send code" }).click();
+      await panel.getByLabel(/code Telegram just sent/).fill("12345");
+      await panel.getByRole("button", { name: "Sign in", exact: true }).click();
+      await visible(page.getByText("The code expired: ask for a new one."));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-vault",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Apps");
+      await page.getByRole("button", { name: /^Markdown vaults/ }).click();
+      await visible(page.getByRole("region", { name: "Markdown vaults" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },

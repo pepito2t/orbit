@@ -24,6 +24,7 @@ import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
 import { FR_SETTINGS } from "./fr-settings";
 import { FR_SETTINGS_DATA } from "./fr-settings-data";
+import { FR_SETTINGS_MATCH } from "./fr-settings-match";
 import { FR_SETTINGS_NOTIFY } from "./fr-settings-notify";
 import { FR_SETTINGS_PROFILE } from "./fr-settings-profile";
 import { FR_TELEGRAM } from "./fr-telegram";
@@ -36,6 +37,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_SETTINGS_DATA,
   ...FR_SETTINGS_NOTIFY,
   ...FR_SETTINGS_PROFILE,
+  ...FR_SETTINGS_MATCH,
   ...FR_RUST,
   ...FR_AI_AGENTS,
   ...FR_CALENDAR,

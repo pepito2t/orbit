@@ -2250,7 +2250,11 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   message_media_open: () => null,
   message_media_save: () => false,
   telegram_send_code: () => null,
-  telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
+  telegram_sign_in: (args) => {
+    if (args.code === "12345")
+      throw { kind: "Invalid", message: "The code expired: ask for a new one." };
+    return { step: "password", hint: "first bike" };
+  },
   telegram_check_password: () => null,
 
   whatsapp_status: () => ({ signed_in: whatsappLinked(), pairing: null, unread: 3 }),
