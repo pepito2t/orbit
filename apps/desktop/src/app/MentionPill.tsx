@@ -43,7 +43,11 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
           >
             <Switch fallback={<BlockIcon kind={current().block.kind} size={12} />}>
               <Match when={current().block.kind === "task"}>
-                <StatusIcon status={current().status} size={12} />
+                <StatusIcon
+                  status={current().status}
+                  size={12}
+                  colorClass={KIND_META.task.colorClass}
+                />
               </Match>
               <Match when={current().block.kind === "person"}>
                 <Avatar name={displayTitle(current().block)} size={14} />
