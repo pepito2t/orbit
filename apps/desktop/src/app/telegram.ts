@@ -5,10 +5,12 @@ import { t } from "../i18n";
 import type { Badge } from "./badges";
 import { ready } from "./blocks";
 import { navigate } from "./layout";
+import type { Presence } from "./messaging";
 import { updateLayout } from "./state";
 
 const TELEGRAM_EVENT = "orbit://telegram";
 const TELEGRAM_TYPING_EVENT = "orbit://telegram/typing";
+const TELEGRAM_PRESENCE_EVENT = "orbit://telegram/presence";
 /** Telegram clients repeat the typing update every few seconds; without one it has stopped. */
 export const TYPING_LAPSE_MS = 6000;
 
@@ -76,6 +78,15 @@ export function typingLabel(chat: TelegramChat): string | null {
   return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
 }
 
+const [presences, setPresences] = createSignal<ReadonlyMap<number, Presence | null>>(new Map());
+
+/** The other person's presence: the latest live update, else what the chat list said. */
+export function telegramPresence(chat: TelegramChat): Presence | null {
+  const id = chat.id ?? 0;
+  const live = presences();
+  return live.has(id) ? (live.get(id) ?? null) : (chat.presence ?? null);
+}
+
 export const PHOTO_RETRY_MS = 10 * 60 * 1000;
 const photos = new Map<string, Promise<string | null>>();
 const photoFailures = new Map<string, number>();
@@ -118,9 +129,18 @@ export function useTelegramStatus() {
       console.warn("cannot listen to Telegram typing", error);
       return () => {};
     });
+    const stopPresence = listen<{ chat: number; presence: Presence | null }>(
+      TELEGRAM_PRESENCE_EVENT,
+      (event) =>
+        setPresences((current) => new Map(current).set(event.payload.chat, event.payload.presence)),
+    ).catch((error: unknown) => {
+      console.warn("cannot listen to Telegram presence", error);
+      return () => {};
+    });
     onCleanup(() => {
       void stop.then((unlisten) => unlisten());
       void stopTypingEvents.then((unlisten) => unlisten());
+      void stopPresence.then((unlisten) => unlisten());
     });
   });
   const [status] = createResource(version, () => commands.telegramStatus());

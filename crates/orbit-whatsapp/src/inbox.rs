@@ -256,6 +256,31 @@ impl Inbox {
                     None => Update::Nothing,
                 }
             }
+            WhatsAppEvent::Status {
+                chat,
+                messages,
+                status,
+            } => {
+                let Some(entry) = self.chats.get_mut(&chat) else {
+                    return Update::Nothing;
+                };
+                let mut moved = false;
+                for known in entry
+                    .messages
+                    .iter_mut()
+                    .filter(|known| known.outgoing && messages.contains(&known.id))
+                {
+                    if known.status < Some(status) {
+                        known.status = Some(status);
+                        moved = true;
+                    }
+                }
+                if moved {
+                    Update::Changed(Some(chat))
+                } else {
+                    Update::Nothing
+                }
+            }
             WhatsAppEvent::Muted { chat, until } => match self.chats.get_mut(&chat) {
                 Some(entry) => {
                     entry.saved.mute_until = until;
@@ -419,6 +444,7 @@ impl Inbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Delivery;
 
     const NOW: i64 = 1_800_000_000;
     const ANA: &str = "33600000001@s.whatsapp.net";
@@ -438,6 +464,7 @@ mod tests {
             thumbnail: None,
             media_ref: None,
             reactions: Vec::new(),
+            status: outgoing.then_some(Delivery::Sent),
             at,
         }
     }
@@ -537,6 +564,28 @@ mod tests {
         inbox.apply(react("a1", ""), NOW);
         assert!(inbox.messages(ANA)[0].reactions.is_empty());
         assert_eq!(inbox.unread(NOW), 2);
+    }
+
+    #[test]
+    fn a_receipt_moves_the_users_messages_forward_only() {
+        let mut inbox = inbox();
+        let status = |status| WhatsAppEvent::Status {
+            chat: ANA.into(),
+            messages: vec!["a1".into(), "a2".into()],
+            status,
+        };
+        assert_eq!(
+            inbox.apply(status(Delivery::Read), NOW),
+            Update::Changed(Some(ANA.into()))
+        );
+        assert_eq!(
+            inbox.apply(status(Delivery::Delivered), NOW),
+            Update::Nothing
+        );
+        let messages = inbox.messages(ANA);
+        let of = |id: &str| messages.iter().find(|known| known.id == id).unwrap().status;
+        assert_eq!(of("a1"), Some(Delivery::Read));
+        assert_eq!(of("a2"), None);
     }
 
     #[test]

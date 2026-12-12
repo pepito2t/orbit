@@ -1,7 +1,7 @@
 //! The chat list kept in memory: loaded once, then moved along by live messages, so the window
 //! can ask for it as often as it likes without asking Telegram again.
 
-use crate::{Chat, Incoming};
+use crate::{Chat, Incoming, Presence};
 
 #[derive(Debug, Default)]
 pub struct Inbox {
@@ -31,6 +31,8 @@ impl Inbox {
                 unread: 0,
                 muted: false,
                 photo: None,
+                read_outbox: 0,
+                presence: None,
             },
         };
         let fresh = chat.last.as_ref().is_none_or(|last| message.id > last.id);
@@ -49,6 +51,19 @@ impl Inbox {
     pub fn set_unread(&mut self, chat: i64, unread: u32) {
         if let Some(chat) = self.chats.iter_mut().find(|entry| entry.id == chat) {
             chat.unread = unread;
+        }
+    }
+
+    /// The other side read the user's messages up to `max_id`; an older read changes nothing.
+    pub fn set_read_outbox(&mut self, chat: i64, max_id: i32) {
+        if let Some(chat) = self.chats.iter_mut().find(|entry| entry.id == chat) {
+            chat.read_outbox = chat.read_outbox.max(max_id);
+        }
+    }
+
+    pub fn set_presence(&mut self, chat: i64, presence: Option<Presence>) {
+        if let Some(chat) = self.chats.iter_mut().find(|entry| entry.id == chat) {
+            chat.presence = presence;
         }
     }
 
@@ -96,6 +111,8 @@ mod tests {
             unread,
             muted,
             photo: None,
+            read_outbox: 0,
+            presence: None,
         }
     }
 
@@ -154,6 +171,15 @@ mod tests {
         let chats = inbox.chats();
         assert_eq!((chats[0].id, chats[0].name.as_str()), (9, "Someone new"));
         assert_eq!(inbox.name(9).as_deref(), Some("Someone new"));
+    }
+
+    #[test]
+    fn a_read_on_the_other_side_only_moves_forward() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        inbox.set_read_outbox(1, 8);
+        inbox.set_read_outbox(1, 5);
+        assert_eq!(inbox.chats()[0].read_outbox, 8);
     }
 
     #[test]

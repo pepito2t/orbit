@@ -4,7 +4,9 @@ import {
   dayLabel,
   draft,
   linkParts,
+  matchParts,
   nextReaction,
+  presenceLabel,
   previewPrefix,
   quoteAuthor,
   saveDraft,
@@ -135,5 +137,32 @@ describe("reactions and quotes", () => {
     expect(quoteAuthor({ ...quote, sender: "Ana" }, undefined, "Crew", true)).toBe("Ana");
     expect(quoteAuthor(quote, undefined, "Lea", false)).toBe("Lea");
     expect(quoteAuthor(quote, undefined, "Crew", true)).toBeNull();
+  });
+});
+
+describe("presenceLabel", () => {
+  it("says online, then how long ago, then the day", () => {
+    const seen = (date: Date) => presenceLabel({ online: false, last_seen: seconds(date) }, NOW);
+    expect(presenceLabel({ online: true, last_seen: null }, NOW)).toBe("online");
+    expect(presenceLabel({ online: false, last_seen: null }, NOW)).toBe("last seen recently");
+    expect(seen(new Date(2026, 11, 8, 10, 19))).toBe("last seen 5 minutes ago");
+    expect(seen(new Date(2026, 11, 8, 8, 2))).toMatch(/^last seen today at 08:02/);
+    expect(seen(new Date(2026, 11, 7, 22, 0))).toMatch(/^last seen yesterday at 22:00/);
+    expect(seen(new Date(2026, 10, 20))).toBe("last seen on 20 Nov");
+  });
+});
+
+describe("matchParts", () => {
+  it("marks the first match, any case, and leaves text without one whole", () => {
+    expect(matchParts("See you at 7?", "you")).toEqual([
+      { text: "See ", match: false },
+      { text: "you", match: true },
+      { text: " at 7?", match: false },
+    ]);
+    expect(matchParts("Crag", "CR")).toEqual([
+      { text: "Cr", match: true },
+      { text: "ag", match: false },
+    ]);
+    expect(matchParts("Crag", "rope")).toEqual([{ text: "Crag", match: false }]);
   });
 });

@@ -153,9 +153,22 @@ pub struct Message {
     #[serde(serialize_with = "serialize_reactions")]
     #[cfg_attr(feature = "specta", specta(type = Vec<ReactionCount>))]
     pub reactions: Vec<Reaction>,
+    /// How far one of the user's messages got; `None` for received ones.
+    pub status: Option<Delivery>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
+}
+
+/// How far a sent message got, in order: a later step never goes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppDelivery")]
+#[serde(rename_all = "snake_case")]
+pub enum Delivery {
+    Sent,
+    Delivered,
+    Read,
 }
 
 impl Message {
@@ -271,6 +284,18 @@ pub enum WhatsAppEvent {
         chat: String,
         sender: Option<String>,
         typing: bool,
+    },
+    /// The user's messages got that far.
+    Status {
+        chat: String,
+        messages: Vec<String>,
+        status: Delivery,
+    },
+    /// A person went online or offline; `last_seen` is `None` when they hide it.
+    Presence {
+        chat: String,
+        online: bool,
+        last_seen: Option<i64>,
     },
 }
 
@@ -422,6 +447,7 @@ mod tests {
             thumbnail: None,
             media_ref: None,
             reactions: Vec::new(),
+            status: None,
             at: 0,
         };
         message.react(Some("ana"), "👍");

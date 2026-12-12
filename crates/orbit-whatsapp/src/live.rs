@@ -19,7 +19,7 @@ use whatsapp_rust::prelude::{
 };
 use whatsapp_rust::types::events::{ChannelEventHandler, Subscription};
 use whatsapp_rust::types::message::MessageSource;
-use whatsapp_rust::types::presence::{ChatActivity, ReceiptType};
+use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus, ReceiptType};
 use whatsapp_rust::wacore::download::MediaType;
 use whatsapp_rust::wacore::proto_helpers::build_quote_context;
 use whatsapp_rust::wacore::stanza::groups::GroupNotificationAction;
@@ -33,7 +33,7 @@ use whatsapp_rust::{
 };
 
 use crate::{
-    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, MediaRef, Message, Quote,
+    Attachment, BoxFuture, Delivery, HistoryChat, LinkPreview, MediaKind, MediaRef, Message, Quote,
     WhatsAppApi, WhatsAppError, WhatsAppEvent,
 };
 
@@ -346,6 +346,29 @@ impl LiveWhatsApp {
                     None => Vec::new(),
                 }
             }
+            Event::Receipt(receipt) => match delivery(&receipt.r#type) {
+                // A group's receipts come one member at a time: its ticks stay at "sent".
+                Some(status) if !receipt.source.is_group && !receipt.source.is_from_me => {
+                    match self.chat_of(&receipt.source).await {
+                        Some(chat) => vec![WhatsAppEvent::Status {
+                            chat,
+                            messages: receipt
+                                .message_ids
+                                .iter()
+                                .map(ToString::to_string)
+                                .collect(),
+                            status,
+                        }],
+                        None => Vec::new(),
+                    }
+                }
+                _ => Vec::new(),
+            },
+            Event::Presence(update) => vec![WhatsAppEvent::Presence {
+                chat: self.canonical(&update.from).await,
+                online: update.status == PresenceStatus::Available,
+                last_seen: update.last_seen.map(|at| at.as_secs()),
+            }],
             Event::ChatPresence(update) => match self.chat_of(&update.source).await {
                 Some(chat) => vec![WhatsAppEvent::Typing {
                     chat,
@@ -444,6 +467,25 @@ fn device_props() -> DevicePropsOverride {
         .with_history_sync_config(history)
 }
 
+/// What a receipt from the other side says of the user's messages.
+fn delivery(receipt: &ReceiptType) -> Option<Delivery> {
+    match receipt {
+        ReceiptType::Delivered => Some(Delivery::Delivered),
+        ReceiptType::Read | ReceiptType::Played => Some(Delivery::Read),
+        _ => None,
+    }
+}
+
+/// How far a message of the phone's history got, for the user's own.
+fn history_status(status: Option<wa::web_message_info::Status>) -> Option<Delivery> {
+    use wa::web_message_info::Status;
+    match status? {
+        Status::DELIVERY_ACK => Some(Delivery::Delivered),
+        Status::READ | Status::PLAYED => Some(Delivery::Read),
+        _ => Some(Delivery::Sent),
+    }
+}
+
 /// One-to-one chats and groups; not status updates, channels or broadcast lists.
 fn kept(jid: &Jid) -> bool {
     matches!(jid.server, Server::Pn | Server::Lid | Server::Group)
@@ -467,6 +509,9 @@ fn history_message(chat: &str, info: &wa::WebMessageInfo, own: &[String]) -> Opt
         info.message.as_option()?,
         own,
     )?;
+    if outgoing {
+        message.status = history_status(info.status).or(Some(Delivery::Sent));
+    }
     for reaction in &info.reactions {
         let Some(key) = reaction.key.as_option() else {
             continue;
@@ -517,6 +562,7 @@ pub fn message(
         thumbnail: thumbnail(content),
         media_ref: media_ref(content),
         reactions: Vec::new(),
+        status: outgoing.then_some(Delivery::Sent),
         at,
     })
 }
@@ -751,6 +797,7 @@ impl WhatsAppApi for LiveWhatsApp {
                     })
                 }),
                 reactions: Vec::new(),
+                status: Some(Delivery::Sent),
                 at: now(),
             })
         })
@@ -872,6 +919,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 thumbnail: None,
                 media_ref,
                 reactions: Vec::new(),
+                status: Some(Delivery::Sent),
                 at: now(),
             })
         })

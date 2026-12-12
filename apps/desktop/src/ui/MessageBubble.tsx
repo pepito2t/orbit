@@ -16,6 +16,8 @@ export function MessageBubble(props: {
   highlighted?: boolean;
   /** Under the bubble, before the time: reactions and the like. */
   below?: JSX.Element;
+  /** Beside the time: a sent message's delivery ticks. */
+  status?: JSX.Element;
   children: JSX.Element;
 }): JSX.Element {
   const first = () => props.first ?? true;
@@ -42,7 +44,10 @@ export function MessageBubble(props: {
       </div>
       {props.below}
       <Show when={last() && props.time}>
-        <time class="mt-0.5 px-1 font-mono text-mono text-muted">{props.time}</time>
+        <span class="mt-0.5 flex items-center gap-1 px-1">
+          <time class="font-mono text-mono text-muted">{props.time}</time>
+          {props.status}
+        </span>
       </Show>
     </div>
   );

@@ -17,6 +17,8 @@ const chat = (id: number, photo: string | null): TelegramChat => ({
   unread: 0,
   muted: false,
   photo,
+  read_outbox: 0,
+  presence: null,
 });
 
 const PHOTO = "data:image/jpeg;base64,AAAA";

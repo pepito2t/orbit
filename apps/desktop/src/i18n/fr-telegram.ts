@@ -95,4 +95,17 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "This message has no media to show.": "Ce message n'a pas de média à afficher.",
   "This media is too large to open here: open it in Telegram.":
     "Ce média est trop lourd pour être ouvert ici : ouvre-le dans Telegram.",
+  online: "en ligne",
+  "last seen recently": "vu récemment",
+  "last seen {when}": "vu {when}",
+  "last seen today at {time}": "vu aujourd'hui à {time}",
+  "last seen yesterday at {time}": "vu hier à {time}",
+  "last seen on {date}": "vu le {date}",
+  "Message delivered": "Message distribué",
+  "Message read": "Message lu",
+  "Search in this chat": "Rechercher dans cette conversation",
+  "Close the search": "Fermer la recherche",
+  "Searching…": "Recherche…",
+  "No message matches.": "Aucun message ne correspond.",
+  "Couldn't search the chat.": "Impossible de rechercher dans la conversation.",
 };

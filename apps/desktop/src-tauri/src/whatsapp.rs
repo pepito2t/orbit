@@ -38,6 +38,8 @@ use crate::search::{found, snippet_of, SearchResult, SearchTarget};
 pub const WHATSAPP_EVENT: &str = "orbit://whatsapp";
 /// Someone started or stopped typing; the window lets it lapse after a few seconds.
 pub const WHATSAPP_TYPING_EVENT: &str = "orbit://whatsapp/typing";
+/// A person went online or offline.
+pub const WHATSAPP_PRESENCE_EVENT: &str = "orbit://whatsapp/presence";
 const DEVICE_FILE: &str = "device.db";
 const CHATS_FILE: &str = "chats.json";
 const MESSAGES_FILE: &str = "messages.db";
@@ -97,6 +99,7 @@ enum Outcome {
         save: bool,
     },
     Typing(Typing),
+    Presence(PresenceChange),
     Notify(Message),
     /// Connected for the first time this launch: time to ask for older messages.
     Backfill,
@@ -195,6 +198,17 @@ impl WhatsAppState {
         {
             let who = sender.and_then(|sender| lock(&self.inbox).sender_name(&sender));
             return Outcome::Typing(Typing { chat, who, typing });
+        }
+        if let WhatsAppEvent::Presence {
+            chat,
+            online,
+            last_seen,
+        } = event
+        {
+            return Outcome::Presence(PresenceChange {
+                chat,
+                presence: Some(PresenceState { online, last_seen }),
+            });
         }
         if event == WhatsAppEvent::Connected {
             return if self.backfill_due.swap(false, Ordering::SeqCst) {
@@ -353,6 +367,15 @@ async fn keep(state: &WhatsAppState, event: &WhatsAppEvent) {
             .react(chat, message, sender.as_deref(), emoji)
             .await
             .map(|()| 0),
+        WhatsAppEvent::Status {
+            chat,
+            messages,
+            status,
+        } => history
+            .store()
+            .set_status(chat, messages, *status)
+            .await
+            .map(|()| 0),
         _ => Ok(0),
     };
     if let Err(error) = kept {
@@ -457,6 +480,19 @@ struct Typing {
     typing: bool,
 }
 
+/// The same shape as Telegram's, so the window reads both alike.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct PresenceState {
+    online: bool,
+    last_seen: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct PresenceChange {
+    chat: String,
+    presence: Option<PresenceState>,
+}
+
 /// Saves the chat list in a moment, once for a burst of changes.
 fn save_soon(app: &AppHandle, folder: &Path) {
     if app
@@ -510,6 +546,11 @@ fn listen(app: &AppHandle, generation: u64, client: Arc<dyn WhatsAppApi>, folder
                 Outcome::Backfill => backfill(&app, generation),
                 Outcome::Typing(typing) => {
                     if let Err(error) = app.emit(WHATSAPP_TYPING_EVENT, typing) {
+                        tracing::warn!(%error, "cannot tell the window about WhatsApp");
+                    }
+                }
+                Outcome::Presence(presence) => {
+                    if let Err(error) = app.emit(WHATSAPP_PRESENCE_EVENT, presence) {
                         tracing::warn!(%error, "cannot tell the window about WhatsApp");
                     }
                 }
@@ -688,6 +729,34 @@ pub async fn whatsapp_messages(
     state.signed_in_client().map_err(failed)?;
     state.fill(&chat).await;
     Ok(lock(&state.inbox).messages(&chat))
+}
+
+/// How many messages a search inside a chat shows.
+const CHAT_SEARCH_LIMIT: u32 = 50;
+
+/// The chat's messages kept on this computer that hold `query`, newest first.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_search(
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    query: String,
+) -> Result<Vec<Message>, CommandError> {
+    state.signed_in_client().map_err(failed)?;
+    let query = query.trim();
+    let Some(history) = state.history().filter(|_| !query.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut found = history
+        .store()
+        .find(Some(&chat), Some(query), None, None, CHAT_SEARCH_LIMIT)
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "WhatsApp chat not searched");
+            CommandError::invalid("Couldn't search the chat.")
+        })?;
+    found.reverse();
+    Ok(found)
 }
 
 /// Messages before `before` (the oldest one shown): from the disk, else asked from the phone,
@@ -1184,6 +1253,7 @@ mod tests {
             thumbnail: None,
             media_ref: None,
             reactions: Vec::new(),
+            status: None,
             at: NOW,
         }
     }

@@ -42,6 +42,8 @@ const CHATS: TelegramChat[] = [
     unread: 2,
     muted: false,
     photo: null,
+    read_outbox: 1,
+    presence: { online: false, last_seen: null },
   },
   {
     id: -1001,
@@ -50,6 +52,8 @@ const CHATS: TelegramChat[] = [
     unread: 0,
     muted: true,
     photo: "555",
+    read_outbox: 0,
+    presence: null,
   },
 ];
 
@@ -91,6 +95,11 @@ function mockTelegram(signedIn = true, pendingChat: number | null = null) {
         return message(7, 5, { media: "photo", outgoing: true });
       case "telegram_send":
         return message(7, 4, { text: "Yes", outgoing: true });
+      case "telegram_search":
+        return [
+          message(7, 3, { text: "See you at 7?" }),
+          message(7, 0, { text: "Hi! From last year", outgoing: true, at: NOW - 400 * 86_400 }),
+        ];
       default:
         return null;
     }
@@ -134,6 +143,36 @@ describe("TelegramView", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["telegram_send", { chat: 7, text: "Yes", replyTo: null }]),
     );
+  });
+
+  it("shows the other person's presence and ticks on the user's read messages", async () => {
+    mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    expect(await within(chat).findByText("last seen recently")).toBeTruthy();
+    expect(await within(chat).findByRole("img", { name: "Message read" })).toBeTruthy();
+  });
+
+  it("searches the chat and jumps to a result already in the thread", async () => {
+    const calls = mockTelegram();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    await within(chat).findByText("Hi!");
+    fireEvent.click(within(chat).getByRole("button", { name: "Search in this chat" }));
+    fireEvent.input(within(chat).getByRole("searchbox", { name: "Search in this chat" }), {
+      target: { value: "see" },
+    });
+    const results = await within(chat).findByRole("list", { name: "Search results" });
+    await waitFor(() =>
+      expect(calls).toContainEqual(["telegram_search", { chat: 7, query: "see" }]),
+    );
+    // Only the result in the thread is a button; the older one is read where it is.
+    expect(within(results).getAllByRole("button")).toHaveLength(1);
+    expect(within(results).getByText("Hi! From last year")).toBeTruthy();
+    fireEvent.click(within(results).getByRole("button"));
+    expect(within(chat).queryByRole("list", { name: "Search results" })).toBeNull();
   });
 
   it("sends a picked file with the composer text as its caption once the preview is confirmed", async () => {
