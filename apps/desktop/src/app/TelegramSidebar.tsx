@@ -17,7 +17,7 @@ function ChatRow(props: { chat: TelegramChat }): JSX.Element {
   return (
     <ChatListRow
       name={props.chat.name}
-      avatar={<TelegramAvatar chat={props.chat} size={36} />}
+      avatar={<TelegramAvatar chat={props.chat} size={32} />}
       last={props.chat.last}
       preview={props.chat.last ? messagePreview(props.chat.last) : ""}
       group={(props.chat.id ?? 0) < 0}
@@ -40,7 +40,7 @@ export function TelegramSidebar(): JSX.Element {
           items={items()}
           {...loadState(chats, refetch)}
           label={t("Chats")}
-          rowHeight={56}
+          rowHeight={52}
           selectedIndex={items().findIndex((chat) => chat.id === telegramChat())}
           onSelect={select}
           onOpen={select}

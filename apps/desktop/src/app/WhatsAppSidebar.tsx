@@ -17,7 +17,7 @@ function ChatRow(props: { chat: WhatsAppChat }): JSX.Element {
   return (
     <ChatListRow
       name={props.chat.name}
-      avatar={<WhatsAppAvatar chat={props.chat} size={36} />}
+      avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
       last={props.chat.last}
       preview={props.chat.last ? whatsappPreview(props.chat.last) : ""}
       group={props.chat.group}
@@ -40,7 +40,7 @@ export function WhatsAppSidebar(): JSX.Element {
           items={items()}
           {...loadState(chats, refetch)}
           label={t("Chats")}
-          rowHeight={56}
+          rowHeight={52}
           selectedIndex={items().findIndex((chat) => chat.id === whatsappChat())}
           onSelect={select}
           onOpen={select}

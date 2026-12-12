@@ -38,7 +38,7 @@ function OlderRow(props: {
   onLoad: () => void;
 }): JSX.Element {
   return (
-    <div class="flex flex-col items-center gap-1.5 py-2 text-xs text-muted">
+    <div class="flex flex-col items-center gap-1.5 py-2 text-meta text-muted">
       <Switch>
         <Match when={props.loading}>
           <span role="status">{t("Loading older messages…")}</span>
@@ -146,7 +146,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
     <ChatPane
       chatKey={`whatsapp:${id()}`}
       name={props.chat.name}
-      avatar={<WhatsAppAvatar chat={props.chat} size={30} />}
+      avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
       typing={whatsappTypingLabel(props.chat)}
       group={props.chat.group}
       messages={latest() ? shown() : undefined}
@@ -181,23 +181,14 @@ export function WhatsAppView(props: { paneIndex: number; focused: boolean }): JS
       when={signedIn()}
       fallback={
         <Show when={status.state === "ready"}>
-          <ChatPlaceholder>
-            <p>{t("Link your WhatsApp account to read and answer your chats here.")}</p>
-            <button type="button" class={smallButton} onClick={() => openApps("whatsapp")}>
-              {t("Link WhatsApp")}
-            </button>
-          </ChatPlaceholder>
+          <ChatPlaceholder
+            title={t("Link your WhatsApp account to read and answer your chats here.")}
+            action={{ label: t("Link WhatsApp"), run: () => openApps("whatsapp") }}
+          />
         </Show>
       }
     >
-      <Show
-        when={open()}
-        fallback={
-          <ChatPlaceholder>
-            <p>{t("Pick a chat to read it.")}</p>
-          </ChatPlaceholder>
-        }
-      >
+      <Show when={open()} fallback={<ChatPlaceholder title={t("Pick a chat to read it.")} />}>
         {(chat) => <WhatsAppChatPane chat={chat()} />}
       </Show>
     </Show>

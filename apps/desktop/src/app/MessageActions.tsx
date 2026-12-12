@@ -33,7 +33,7 @@ export function MessageActions(props: {
           <HeartPlus size={14} />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="z-50 flex gap-0.5 rounded-full border border-border bg-elev-1 p-1 shadow-lg data-[expanded]:animate-pop-in">
+          <Popover.Content class="z-50 flex gap-0.5 rounded-full border border-border bg-elev-2 p-1 shadow-menu data-[expanded]:animate-pop-in">
             <For each={QUICK_REACTIONS}>
               {(emoji) => (
                 <button
@@ -71,15 +71,15 @@ export function ReactionRow(props: {
             aria-pressed={reaction.mine}
             title={t("React with {emoji}", { emoji: reaction.emoji })}
             onClick={() => props.onToggle(reaction.emoji)}
-            class="flex h-6 items-center gap-1 rounded-full border px-1.5 text-xs"
+            class="flex h-5.5 items-center gap-1 rounded-full border px-1.5 text-meta"
             classList={{
-              "border-accent bg-elev-1 text-text": reaction.mine,
-              "border-border bg-elev-1 text-muted hover:text-text": !reaction.mine,
+              "border-accent bg-accent-soft text-text": reaction.mine,
+              "border-border bg-elev-2 text-muted hover:bg-hover hover:text-text": !reaction.mine,
             }}
           >
             <span>{reaction.emoji}</span>
             <Show when={reaction.count > 1}>
-              <span>{reaction.count}</span>
+              <span class="font-mono text-mono">{reaction.count}</span>
             </Show>
           </button>
         )}
@@ -102,12 +102,12 @@ export function QuoteCard(props: {
       type="button"
       disabled={!props.onShow}
       onClick={() => props.onShow?.()}
-      class="flex min-w-0 flex-col rounded-lg border-l-2 border-current bg-black/10 px-2 py-1 text-left text-sm"
+      class="flex min-w-0 flex-col rounded-key border-l-2 border-accent bg-accent-soft px-2 py-1 text-left text-meta text-accent"
     >
       <Show when={props.author}>
-        {(author) => <span class="truncate text-xs font-medium">{author()}</span>}
+        {(author) => <span class="truncate font-semibold">{author()}</span>}
       </Show>
-      <span class="line-clamp-2 opacity-80">{quoteText(props.quote)}</span>
+      <span class="line-clamp-2">{quoteText(props.quote)}</span>
     </button>
   );
 }
@@ -119,10 +119,10 @@ export function ReplyBar(props: {
   onCancel: () => void;
 }): JSX.Element {
   return (
-    <div class="flex items-center gap-2 px-2 pt-1 pb-0.5 text-sm">
+    <div class="flex items-center gap-2 px-1.5 pt-0.5 pb-1 text-row">
       <Reply size={14} aria-hidden="true" class="shrink-0 text-accent" />
-      <div class="flex min-w-0 flex-1 flex-col border-l-2 border-accent pl-2">
-        <span class="truncate text-xs font-medium text-accent">
+      <div class="flex min-w-0 flex-1 flex-col rounded-key border-l-2 border-accent bg-accent-soft px-2 py-1">
+        <span class="truncate text-meta font-semibold text-accent">
           {t("Replying to {name}", { name: props.author ?? t("a message") })}
         </span>
         <span class="truncate text-muted">{quoteText(props.quote)}</span>
