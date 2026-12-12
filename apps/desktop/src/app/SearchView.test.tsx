@@ -33,8 +33,7 @@ describe("SearchView", () => {
         calls.push(args);
         return [
           {
-            id: "doc-1",
-            kind: "doc",
+            target: { type: "block", id: "doc-1", kind: "doc" },
             title: "Réunion équipe",
             snippet: "Ordre du jour : budget et recrutement.",
             highlights: [{ start: 16, end: 22 }],
@@ -51,15 +50,23 @@ describe("SearchView", () => {
     fireEvent.input(input, { target: { value: "budg" } });
     const mark = await screen.findByText("budget");
     expect(mark.tagName).toBe("MARK");
-    expect(calls.at(-1)).toMatchObject({ query: "budg", kinds: [], tags: [], allTags: false });
+    expect(calls.at(-1)).toMatchObject({
+      query: "budg",
+      filter: { kinds: [], sources: [], tags: [], all_tags: false },
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Task" }));
-    await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
+    await waitFor(() => expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task"] } }));
     // Mail is indexed as threads: the filter must ask for that kind.
     fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
-    await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task", "mail_thread"] }));
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task", "mail_thread"] } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Mail thread" }));
-    await waitFor(() => expect(calls.at(-1)).toMatchObject({ kinds: ["task"] }));
+    fireEvent.click(screen.getByRole("button", { name: "WhatsApp" }));
+    await waitFor(() =>
+      expect(calls.at(-1)).toMatchObject({ filter: { kinds: ["task"], sources: ["whatsapp"] } }),
+    );
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
     const list = screen.getByRole("listbox", { name: "Search results" });
@@ -74,5 +81,52 @@ describe("SearchView", () => {
     await screen.findByText("Corps complet");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByText("Corps complet")).toBeNull());
+  });
+
+  it("opens a message result in its chat and an event on its day", async () => {
+    mockIPC((command) => {
+      if (command === "search")
+        return [
+          {
+            target: { type: "whatsapp", chat: "ana@s.whatsapp.net" },
+            title: "Ana",
+            snippet: "See you at the budget meeting",
+            highlights: [{ start: 18, end: 24 }],
+          },
+          {
+            target: { type: "event", id: "ev-1" },
+            title: "Budget review",
+            snippet: "",
+            highlights: [],
+          },
+        ];
+      if (command === "calendar_event")
+        return { id: "ev-1", all_day: true, start_date: "2026-12-20", start: null };
+      return [];
+    });
+    const { layout } = await import("./state");
+    const { whatsappChat } = await import("./whatsapp");
+    const { pickedDay } = await import("./calendar");
+    render(() => <SearchView paneIndex={0} />);
+    fireEvent.input(screen.getByRole("textbox", { name: "Search" }), {
+      target: { value: "budget" },
+    });
+    const list = await screen.findByRole("listbox", { name: "Search results" });
+    await screen.findByText("Ana");
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(whatsappChat()).toBe("ana@s.whatsapp.net");
+    const current = () => layout.panes[layout.focused];
+    expect(current()?.history[current()?.index ?? 0]).toEqual({
+      type: "module",
+      module: "whatsapp",
+    });
+
+    fireEvent.click(screen.getByText("Budget review"));
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(pickedDay()).toBe("2026-12-20"));
+    expect(current()?.history[current()?.index ?? 0]).toEqual({
+      type: "module",
+      module: "calendar",
+    });
   });
 });

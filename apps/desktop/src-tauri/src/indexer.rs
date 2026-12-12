@@ -1,17 +1,14 @@
-//! Keeps the search index in step with the database, and answers searches.
+//! Keeps the search index in step with the database.
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orbit_core::{BlockKind, Uuid};
-use orbit_search::{IndexedBlock, SearchError, SearchIndex, SearchQuery};
+use orbit_core::Uuid;
+use orbit_search::{IndexedBlock, SearchError, SearchIndex};
 use orbit_store::{workspace, Store};
-use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
-
-use crate::error::CommandError;
 
 const BATCH: u32 = 500;
 /// Writes from another process (MCP) land in the queue too; this is how soon they show up.
@@ -124,72 +121,6 @@ async fn drain(store: &Store, index: &SharedIndex) -> Result<(), String> {
     }
 }
 
-/// Text ranges are in UTF-16 code units, the unit JavaScript strings use.
-#[derive(Debug, Serialize, specta::Type, PartialEq)]
-pub struct Highlight {
-    pub start: u32,
-    pub end: u32,
-}
-
-#[derive(Debug, Serialize, specta::Type)]
-pub struct SearchResult {
-    pub id: Uuid,
-    pub kind: BlockKind,
-    pub title: String,
-    pub snippet: String,
-    pub highlights: Vec<Highlight>,
-}
-
-fn utf16_offset(text: &str, byte: usize) -> u32 {
-    let byte = byte.min(text.len());
-    let boundary = (0..=byte)
-        .rev()
-        .find(|at| text.is_char_boundary(*at))
-        .unwrap_or(0);
-    u32::try_from(text[..boundary].encode_utf16().count()).unwrap_or(u32::MAX)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub async fn search(
-    index: State<'_, SharedIndex>,
-    query: String,
-    kinds: Vec<BlockKind>,
-    tags: Vec<String>,
-    all_tags: bool,
-    limit: u32,
-) -> Result<Vec<SearchResult>, CommandError> {
-    let index = index.inner().clone();
-    let request = SearchQuery {
-        text: query,
-        kinds,
-        tags,
-        all_tags,
-        limit: limit as usize,
-    };
-    let hits = tokio::task::spawn_blocking(move || index.search(&request))
-        .await
-        .map_err(CommandError::internal)?
-        .map_err(CommandError::internal)?;
-    Ok(hits
-        .into_iter()
-        .map(|hit| SearchResult {
-            highlights: hit
-                .highlights
-                .iter()
-                .map(|&(start, end)| Highlight {
-                    start: utf16_offset(&hit.snippet, start),
-                    end: utf16_offset(&hit.snippet, end),
-                })
-                .collect(),
-            id: hit.id,
-            kind: hit.kind,
-            title: hit.title,
-            snippet: hit.snippet,
-        })
-        .collect())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,15 +136,5 @@ mod tests {
         live.apply(&[], &[]).unwrap();
         assert!(dir.exists(), "the live index was not deleted");
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn byte_offsets_become_utf16_offsets() {
-        let text = "Réunion équipe";
-        let byte = text.find("équipe").unwrap();
-        assert_eq!(byte, 9, "é takes two bytes");
-        assert_eq!(utf16_offset(text, byte), 8);
-        assert_eq!(utf16_offset(text, text.len()), 14);
-        assert_eq!(utf16_offset(text, 2), 1, "inside a character: round down");
     }
 }

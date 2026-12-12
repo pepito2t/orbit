@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use orbit_search::match_text;
 use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
@@ -26,6 +27,7 @@ use crate::error::CommandError;
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
+use crate::search::{found, snippet_of, SearchResult, SearchTarget};
 
 /// One account for now; a second would get its own key.
 const SESSION_KEY: &str = "telegram:session";
@@ -622,6 +624,34 @@ pub async fn telegram_photo(
             CommandError::invalid(error.to_string())
         })?;
     Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes)))
+}
+
+/// Chats whose name or last message holds `query`, from the chat list in memory: Telegram
+/// messages aren't kept on this computer, and asking Telegram would send the query away.
+pub(crate) fn search(state: &TelegramState, query: &str, limit: usize) -> Vec<SearchResult> {
+    let chats = lock(&state.inbox)
+        .as_ref()
+        .map(Inbox::chats)
+        .unwrap_or_default();
+    chats
+        .into_iter()
+        .filter_map(|chat| {
+            let last = chat.last.map(|message| message.text).unwrap_or_default();
+            let matched = match match_text(query, &last) {
+                Some(matched) => matched,
+                None if match_text(query, &chat.name).is_some() => snippet_of(query, &last),
+                None => return None,
+            };
+            Some(found(
+                SearchTarget::Telegram {
+                    chat: chat.id as f64,
+                },
+                chat.name,
+                matched,
+            ))
+        })
+        .take(limit)
+        .collect()
 }
 
 #[cfg(test)]

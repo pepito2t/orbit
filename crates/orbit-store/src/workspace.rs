@@ -243,6 +243,22 @@ async fn index_sources(
             store.agents().chat_text(block.id).await?
         } else if block.kind == BlockKind::CodeSession {
             store.code().session_text(block.id).await?
+        } else if matches!(block.kind, BlockKind::Issue | BlockKind::PullRequest) {
+            store
+                .forge()
+                .item(block.id)
+                .await?
+                .map(|stored| {
+                    let item = stored.item;
+                    format!(
+                        "{} #{} {} {}",
+                        item.repo,
+                        item.number,
+                        item.author,
+                        item.labels.join(" ")
+                    )
+                })
+                .unwrap_or_default()
         } else {
             store
                 .docs()

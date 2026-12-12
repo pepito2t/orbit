@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use orbit_search::match_text;
 use orbit_store::Store;
 use orbit_whatsapp::history::{History, Older};
 use orbit_whatsapp::inbox::{Inbox, Update, MESSAGE_LIMIT};
@@ -29,6 +30,7 @@ use crate::attachments;
 use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
+use crate::search::{found, snippet_of, SearchResult, SearchTarget};
 
 /// Something changed: the sign-in, the chat list, or a chat's messages. Carries the chat id, if
 /// one.
@@ -874,6 +876,56 @@ pub async fn whatsapp_photo(
         .await
         .map_err(failed)?;
     Ok(photo.map(|bytes| format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes))))
+}
+
+/// Chats whose name holds `query`, then the stored messages that do, newest first. Nothing when
+/// signed out.
+pub(crate) async fn search(state: &WhatsAppState, query: &str, limit: usize) -> Vec<SearchResult> {
+    let Ok(chats) = state.chats() else {
+        return Vec::new();
+    };
+    let mut results: Vec<SearchResult> = chats
+        .into_iter()
+        .filter(|chat| match_text(query, &chat.name).is_some())
+        .take(limit)
+        .map(|chat| {
+            let last = chat.last.map(|message| message.text).unwrap_or_default();
+            found(
+                SearchTarget::Whatsapp { chat: chat.id },
+                chat.name,
+                snippet_of(query, &last),
+            )
+        })
+        .collect();
+    let Some(history) = state.history() else {
+        return results;
+    };
+    // The store matches every word as a prefix; whole words and phrases are checked here.
+    let candidates = u32::try_from(limit * 4).unwrap_or(u32::MAX);
+    let messages = match history.store().search(query, candidates).await {
+        Ok(messages) => messages,
+        Err(error) => {
+            tracing::warn!(%error, "WhatsApp messages not searched");
+            return results;
+        }
+    };
+    let inbox = lock(&state.inbox);
+    results.extend(
+        messages
+            .into_iter()
+            .filter_map(|message| {
+                let matched = match_text(query, &message.text)?;
+                Some(found(
+                    SearchTarget::Whatsapp {
+                        chat: message.chat.clone(),
+                    },
+                    inbox.name(&message.chat),
+                    matched,
+                ))
+            })
+            .take(limit),
+    );
+    results
 }
 
 #[cfg(test)]

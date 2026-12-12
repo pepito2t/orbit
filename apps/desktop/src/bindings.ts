@@ -115,7 +115,11 @@ export const commands = {
 	notesFolderAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_available", undefined, options),
 	/**  Looks for the notes folder again now. Returns whether it is available. */
 	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
-	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
+	/**
+	 *  Blocks first, by relevance; then events, closest to now; then chats and messages, newest
+	 *  first. Each part holds up to `limit` results.
+	 */
+	search: (query: string, filter: SearchFilter, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, filter, limit }, options),
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
 	setLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_locale", { locale }, options),
@@ -2288,13 +2292,33 @@ export type ReviewerView_Serialize = {
 
 export type RunStatusView = "success" | "failed" | "running" | "pending" | "canceled" | "skipped" | "manual";
 
+/**
+ *  With no kind and no source, everything; else only those picked. Tags only apply to blocks,
+ *  so picking one leaves the other sources out.
+ */
+export type SearchFilter = {
+	kinds: BlockKind[],
+	sources: SearchSource[],
+	tags: string[],
+	all_tags: boolean,
+};
+
 export type SearchResult = {
-	id: string,
-	kind: BlockKind,
+	target: SearchTarget,
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
 };
+
+/**  What is searched besides blocks. */
+export type SearchSource = "event" | "whatsapp" | "telegram";
+
+/**  Where a result leads. */
+export type SearchTarget = { type: "block"; id: string; kind: BlockKind } | 
+/**  An event (an occurrence, for a recurring one) by its id. */
+{ type: "event"; id: string } | { type: "whatsapp"; chat: string } | 
+/**  Chat ids cross IPC as JS numbers; every Telegram id fits one exactly. */
+{ type: "telegram"; chat: number | null };
 
 /**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
 export type SettingsEvent = SettingsEvent_Serialize | SettingsEvent_Deserialize;
