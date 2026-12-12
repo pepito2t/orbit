@@ -98,8 +98,7 @@ describe("GitDiff", () => {
       ],
     };
     const { container } = render(() => <GitDiff diff={modified} staged label="Diff" />);
-    expect(screen.getByText("+1")).toBeTruthy();
-    expect(screen.getByText("−1")).toBeTruthy();
+    expect(screen.getByText("+1 −1")).toBeTruthy();
     const marks = [...container.querySelectorAll("mark")].map((mark) => mark.textContent);
     expect(marks).toEqual(["1", "2"]);
   });
@@ -111,7 +110,10 @@ describe("GitDiff", () => {
     const region = screen.getByRole("region", { name: "Diff" });
     const rows = [...region.querySelectorAll(".grid-cols-2")].map((row) => row.textContent);
     expect(rows).toEqual(["1un1un", "2deux2DEUX", "3trois", "3quatre4quatre"]);
-    fireEvent.click(screen.getByRole("button", { name: "Unified" }));
+    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    expect(screen.getByRole("button", { name: "Split" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
     unmount();
 
     const big: DiffView = {

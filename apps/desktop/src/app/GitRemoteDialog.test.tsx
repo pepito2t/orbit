@@ -1,10 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RepoEntry } from "../bindings";
 import { GitView } from "./GitView";
-import { remoteHost, setGitPlace, setGitRepo } from "./git";
+import { gitRepo, remoteHost, requestRepoAdd, setGitPlace, setGitRepo } from "./git";
 
 afterEach(() => {
   clearMocks();
@@ -35,9 +34,10 @@ function mockRepos(addRemote: (args: { host: string; path: string }) => RepoEntr
   return calls;
 }
 
+// The sidebar's "Add a remote folder (SSH)…" asks the Forges view for the dialog.
 const openRemoteDialog = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "Add a repo" }));
-  await userEvent.click(await screen.findByText("Add a remote folder (SSH)…"));
+  await screen.findByRole("region", { name: "Forges" });
+  requestRepoAdd("ssh");
   return screen.findByRole("dialog", { name: "Remote repo over SSH" });
 };
 
@@ -64,13 +64,9 @@ describe("Remote repos over SSH", () => {
     fireEvent.input(screen.getByLabelText("Host"), { target: { value: " devbox " } });
     fireEvent.input(screen.getByLabelText("Path on that host"), { target: { value: "~/build" } });
     fireEvent.click(add);
-    const tab = await screen.findByRole("tab", { name: /build · devbox/ });
+    expect(await screen.findByText("Over SSH")).toBeTruthy();
     expect(calls).toContainEqual(["add_remote_git_repo", { host: "devbox", path: "~/build" }]);
-    await waitFor(() => expect(tab.getAttribute("aria-selected")).toBe("true"));
-    expect(tab.querySelector('[aria-label="Remote"]')).not.toBeNull();
-    expect(screen.getByRole("tab", { name: "orbit" }).querySelector('[aria-label="Remote"]')).toBe(
-      null,
-    );
+    expect(gitRepo()).toBe(REMOTE.path);
     expect(screen.queryByRole("dialog", { name: "Remote repo over SSH" })).toBeNull();
   });
 

@@ -1,3 +1,5 @@
+import Search from "lucide-solid/icons/search";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createResource,
@@ -8,11 +10,11 @@ import {
   type Resource,
   Show,
 } from "solid-js";
-import { type CommitView, commands, type DiffView } from "../bindings";
+import { type CommitView, commands, type DiffView, type StatusView } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { field } from "../ui/inputs";
+import { field, iconButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
@@ -20,6 +22,7 @@ import { errorMessage } from "./errors";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
+import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
 import { commitActions, gitPlace, gitVersion, showActions } from "./git";
 import { focusPaneIfIdle } from "./state";
 import { shortTime } from "./time-groups";
@@ -109,10 +112,12 @@ export function DiffFiles(props: { files: Resource<DiffView[]>; label: string })
   );
 }
 
-/** The commits of every branch, searchable; one commit's diff, or two commits compared. */
+/** The commits of every branch, searchable; a commit opened (double-click, Enter) shows its diff
+ * beside the list, or two commits compared. */
 export function GitHistory(props: {
   path: string;
   branch: string | null;
+  status?: StatusView;
   paneIndex: number;
 }): JSX.Element {
   const [log, { refetch }] = createResource(
@@ -131,6 +136,13 @@ export function GitHistory(props: {
   const selected = () => items()[Math.min(index(), Math.max(0, items().length - 1))];
   const [marked, setMarked] = createSignal<CommitView | null>(null);
   const [blame, setBlame] = createSignal<string | null>(null);
+  const [opened, setOpened] = createSignal(false);
+  const [searchOpen, setSearchOpen] = createSignal(false);
+  const closeSearch = () => {
+    setDraft("");
+    setQuery("");
+    setSearchOpen(false);
+  };
 
   createEffect(() => {
     if (log.state === "ready") queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
@@ -153,7 +165,9 @@ export function GitHistory(props: {
   const [diff] = createResource(
     () => {
       const commit = selected();
-      return commit && !comparing() ? { repo: props.path, id: commit.id } : false;
+      return commit && !comparing() && (opened() || blame())
+        ? { repo: props.path, id: commit.id }
+        : false;
     },
     ({ repo, id }) => commands.gitCommitDiff(repo, id),
   );
@@ -192,13 +206,15 @@ export function GitHistory(props: {
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "f") {
       event.preventDefault();
-      document.querySelector<HTMLInputElement>("#git-search")?.focus();
+      setSearchOpen(true);
+      queueMicrotask(() => document.querySelector<HTMLInputElement>("#git-search")?.focus());
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if ((event.target as HTMLElement).getAttribute("role") !== "listbox") return;
     if (event.key === "a") actions();
     else if (event.key === "m") toggleMark();
+    else if (event.key === "Escape" && opened()) setOpened(false);
     else return;
     event.preventDefault();
   };
@@ -206,42 +222,82 @@ export function GitHistory(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list and the diff inside
     <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
-      <section class="flex min-w-0 flex-1 flex-col border-r border-border">
-        <form
-          class="border-b border-border px-3 py-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setQuery(draft().trim());
-            setIndex(0);
-            focusList();
-          }}
-        >
-          <input
-            id="git-search"
-            type="search"
+      <section
+        class="flex min-w-0 flex-1 flex-col"
+        classList={{ "border-r border-border": opened() || comparing() !== null || !!blame() }}
+      >
+        <PaneHeader>
+          <SidebarButton />
+          <h2 class="shrink-0 text-body font-semibold text-text">{t("History")}</h2>
+          <Show when={props.branch}>
+            {(branch) => (
+              <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 font-mono text-mono text-muted">
+                {branch()}
+              </span>
+            )}
+          </Show>
+          <span class="ml-auto shrink-0 font-mono text-mono text-muted">
+            <Show when={!searching() && ready(log)}>
+              {(commits) => t("{count} commits", { count: commits().length })}
+            </Show>
+          </span>
+          <button
+            type="button"
             aria-label={t("Search commits")}
-            placeholder={t("Search commits: message, author or id")}
-            value={draft()}
-            onInput={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
+            title={t("Search commits")}
+            aria-pressed={searchOpen()}
+            onClick={() => {
+              if (searchOpen()) return closeSearch();
+              setSearchOpen(true);
+              queueMicrotask(() =>
+                document.querySelector<HTMLInputElement>("#git-search")?.focus(),
+              );
+            }}
+            class={`${iconButton} size-6`}
+          >
+            <Show when={searchOpen()} fallback={<Search size={13} />}>
+              <X size={13} />
+            </Show>
+          </button>
+          <RepoMenu path={props.path} status={props.status} />
+        </PaneHeader>
+        <Show when={searchOpen()}>
+          <form
+            class="border-b border-border px-3 py-2"
+            onSubmit={(event) => {
               event.preventDefault();
-              event.stopPropagation();
-              setDraft("");
-              setQuery("");
+              setQuery(draft().trim());
+              setIndex(0);
               focusList();
             }}
-            class={`${field} w-full`}
-          />
-        </form>
+          >
+            <input
+              id="git-search"
+              type="search"
+              aria-label={t("Search commits")}
+              placeholder={t("Search commits: message, author or id")}
+              value={draft()}
+              onInput={(event) => setDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return;
+                event.preventDefault();
+                event.stopPropagation();
+                closeSearch();
+                focusList();
+              }}
+              class={`${field} w-full`}
+            />
+          </form>
+        </Show>
         <div class="min-h-0 flex-1">
           <List
             items={items()}
             {...(searching() ? loadState(found, refetchFound) : loadState(log, refetch))}
             label={t(HISTORY_LABEL)}
+            rowHeight={38}
             selectedIndex={index()}
             onSelect={setIndex}
-            onOpen={actions}
+            onOpen={() => setOpened(true)}
             followSelection
             empty={
               <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
@@ -250,7 +306,7 @@ export function GitHistory(props: {
             }
             onRowMenu={actions}
             renderRow={(commit) => (
-              <div class="flex w-full min-w-0 items-center gap-2">
+              <div class="flex h-full w-full min-w-0 items-center gap-3">
                 <Show when={!searching()}>
                   <GraphCell commit={commit} width={graphWidth()} />
                 </Show>
@@ -262,17 +318,24 @@ export function GitHistory(props: {
                 <span class="min-w-32 flex-1 truncate text-text">{commit.subject}</span>
                 <For each={commit.refs.slice(0, 2)}>
                   {(ref) => (
-                    <span class="max-w-40 min-w-0 shrink truncate rounded-full bg-accent-soft px-2 font-mono text-mono text-accent">
+                    <span
+                      title={ref.replace("HEAD -> ", "")}
+                      class="max-w-48 min-w-0 shrink truncate rounded-full px-2 font-mono text-mono"
+                      classList={{
+                        "bg-accent-soft text-accent": !ref.startsWith("tag: "),
+                        "bg-hover text-muted": ref.startsWith("tag: "),
+                      }}
+                    >
                       {ref.replace("HEAD -> ", "")}
                     </span>
                   )}
                 </For>
-                <span class="flex w-26 shrink-0 items-center gap-1.5 text-meta text-muted">
-                  <Avatar name={commit.author} size={18} />
-                  <span class="truncate">{commit.author}</span>
+                <span class="flex w-24 shrink-0 items-center gap-1.5 text-meta text-muted">
+                  <Avatar name={commit.author} size={20} />
+                  <span class="truncate text-row text-text">{commit.author.split(" ")[0]}</span>
                 </span>
                 <span class="w-14 shrink-0 font-mono text-mono text-muted">{commit.short}</span>
-                <span class="w-24 shrink-0 truncate text-right font-mono text-mono text-muted">
+                <span class="w-20 shrink-0 truncate text-right font-mono text-mono text-muted">
                   {shortTime(new Date((commit.at ?? 0) * 1000))}
                 </span>
               </div>
@@ -280,50 +343,69 @@ export function GitHistory(props: {
           />
         </div>
       </section>
-      <section class="flex min-w-0 flex-1 flex-col">
-        <Show
-          when={blame()}
-          keyed
-          fallback={
-            <>
-              <Show when={comparing()}>
-                {(pair) => (
-                  <p class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
-                    {t("Comparing {from} → {to}", { from: pair().from.short, to: pair().to.short })}
-                    <button
-                      type="button"
-                      onClick={() => setMarked(null)}
-                      class="ml-auto text-muted hover:text-text"
-                    >
-                      {t("Stop comparing")}
-                    </button>
-                  </p>
-                )}
-              </Show>
-              <div class="min-h-0 flex-1">
-                <Show
-                  when={comparing()}
-                  fallback={<DiffFiles files={diff} label={t("Commit diff")} />}
-                >
-                  <DiffFiles files={comparison} label={t("Comparison")} />
+      <Show when={opened() || comparing() !== null || blame()}>
+        <section aria-label={t("Commit diff")} class="flex min-w-0 flex-1 flex-col">
+          <Show when={!comparing() && !blame()}>
+            <p class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3.5 text-row">
+              <span class="min-w-0 truncate font-medium text-text">{selected()?.subject}</span>
+              <button
+                type="button"
+                aria-label={t("Close the diff")}
+                title={t("Close the diff")}
+                onClick={() => setOpened(false)}
+                class={`${iconButton} ml-auto size-6`}
+              >
+                <X size={13} />
+              </button>
+            </p>
+          </Show>
+          <Show
+            when={blame()}
+            keyed
+            fallback={
+              <>
+                <Show when={comparing()}>
+                  {(pair) => (
+                    <p class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
+                      {t("Comparing {from} → {to}", {
+                        from: pair().from.short,
+                        to: pair().to.short,
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setMarked(null)}
+                        class="ml-auto text-muted hover:text-text"
+                      >
+                        {t("Stop comparing")}
+                      </button>
+                    </p>
+                  )}
                 </Show>
-              </div>
-            </>
-          }
-        >
-          {(file) => (
-            <GitBlame
-              path={props.path}
-              file={file}
-              commit={selected()?.id}
-              onLeave={() => {
-                setBlame(null);
-                focusList();
-              }}
-            />
-          )}
-        </Show>
-      </section>
+                <div class="min-h-0 flex-1">
+                  <Show
+                    when={comparing()}
+                    fallback={<DiffFiles files={diff} label={t("Commit diff")} />}
+                  >
+                    <DiffFiles files={comparison} label={t("Comparison")} />
+                  </Show>
+                </div>
+              </>
+            }
+          >
+            {(file) => (
+              <GitBlame
+                path={props.path}
+                file={file}
+                commit={selected()?.id}
+                onLeave={() => {
+                  setBlame(null);
+                  focusList();
+                }}
+              />
+            )}
+          </Show>
+        </section>
+      </Show>
     </div>
   );
 }

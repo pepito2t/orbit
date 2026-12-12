@@ -114,18 +114,28 @@ describe("ForgeItemDetail", () => {
     await waitFor(() => expect(comments.textContent).toContain("One question about the"));
     expect(within(comments).getByText("retry").tagName).toBe("EM");
 
-    const checks = screen.getByRole("region", { name: "Checks" });
+    fireEvent.click(await screen.findByRole("button", { name: /Checks failed: 1/ }));
+    expect(onTab).toHaveBeenCalledWith("checks");
+
+    expect(screen.getByText("lea", { selector: "dd *" })).toBeTruthy();
+    expect(screen.getByText("Approved")).toBeTruthy();
+    expect(screen.getByText(/wants to merge into/).textContent).toMatch(
+      /wants to merge into main from feat\/sync/,
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Files changed" }));
+    expect(onTab).toHaveBeenCalledWith("files");
+  });
+
+  it("lists the checks on their tab, each opening on the web", async () => {
+    const calls: string[] = [];
+    mockForge(pull, calls);
+    render(() => <ForgeItemDetail id="b12" tab="checks" onTab={() => {}} onLeave={() => {}} />);
+    const checks = await screen.findByRole("region", { name: "Checks" });
     await waitFor(() => expect(checks.textContent).toContain("test"));
     expect(within(checks).getByRole("img", { name: "Failed" })).toBeTruthy();
     fireEvent.click(within(checks).getByRole("button"));
     expect(calls).toContain(`open ${check.url}`);
-
-    expect(screen.getByText("lea", { selector: "dd *" })).toBeTruthy();
-    expect(screen.getByText("Approved")).toBeTruthy();
-    expect(screen.getByText("feat/sync → main")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: "Files" }));
-    expect(onTab).toHaveBeenCalledWith("files");
   });
 
   it("merges from the header of an open pull request", async () => {
