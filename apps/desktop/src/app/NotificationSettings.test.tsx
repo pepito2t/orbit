@@ -56,7 +56,7 @@ describe("notification settings", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0] as HTMLElement);
     await waitFor(() => expect(saved.at(-1)?.vip).toEqual(["boss@x.ch"]));
 
-    fireEvent.click(screen.getAllByRole("checkbox", { name: "Quiet hours" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("switch", { name: "Quiet hours" })[0] as HTMLElement);
     await waitFor(() => expect(saved.at(-1)?.quiet_hours.enabled).toBe(true));
   });
 

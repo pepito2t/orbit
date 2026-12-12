@@ -49,3 +49,5 @@ export const menuItem =
 /** Native checkbox or radio drawn in Orbit's style (see `.orbit-check` in styles.css). */
 export const checkbox = "orbit-check";
 export const radio = "orbit-check orbit-radio";
+/** On/off setting: a native checkbox drawn as a switch; give it `role="switch"`. */
+export const switchInput = "orbit-switch";

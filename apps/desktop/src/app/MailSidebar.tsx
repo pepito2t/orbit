@@ -6,7 +6,6 @@ import FilePen from "lucide-solid/icons/file-pen";
 import Folder from "lucide-solid/icons/folder";
 import Inbox from "lucide-solid/icons/inbox";
 import Megaphone from "lucide-solid/icons/megaphone";
-import Plus from "lucide-solid/icons/plus";
 import Send from "lucide-solid/icons/send";
 import ShieldAlert from "lucide-solid/icons/shield-exclamation-point";
 import Star from "lucide-solid/icons/star";
@@ -134,7 +133,6 @@ export function MailSidebar(): JSX.Element {
         onClick={() => composeNew(mailPlace().account ?? undefined)}
         class={`${primaryButton} w-full`}
       >
-        <Plus size={15} />
         <span>{t("New message")}</span>
       </button>
       {/* biome-ignore lint/a11y: the listbox inside owns focus; ←/→ bubble up from it */}

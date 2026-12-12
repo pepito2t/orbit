@@ -140,7 +140,7 @@ describe("CalendarAccounts", () => {
     expect(settingAt("calendar.meetingNotes.folder")).toBe("/Users/me/Obsidian/Work/Meetings");
     fireEvent.click(screen.getByRole("button", { name: "Use the notes folder" }));
     expect(settingAt("calendar.meetingNotes.folder")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Create meeting notes when I join" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Create meeting notes when I join" }));
     expect(settingAt("calendar.meetingNotes.enabled")).toBe(false);
     expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
   });

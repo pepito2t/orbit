@@ -58,7 +58,7 @@ export function AccountSettings(): JSX.Element {
       class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start gap-5"
     >
       <Card class="flex flex-col gap-4 p-4">
-        <SectionHeader title={t("Your Orbit account")} tint="person" />
+        <SectionHeader plain title={t("Your Orbit account")} />
         <Show when={ready(user)}>
           {(current) => (
             <div class="flex items-center gap-3.5">
@@ -177,7 +177,7 @@ function SyncSettings(): JSX.Element {
 
   return (
     <Card class="flex flex-col gap-3 p-4 text-row">
-      <SectionHeader title={t("Sync between devices")} />
+      <SectionHeader plain title={t("Sync between devices")} />
       <form onSubmit={save} class="flex gap-2">
         <input
           {...NO_TEXT_ASSIST}

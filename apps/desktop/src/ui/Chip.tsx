@@ -1,5 +1,6 @@
 import { type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { mutedColor } from "../theme/tag-colors";
 import { TINT_BG, type Tint } from "./OrbitRing";
 
 /**
@@ -34,7 +35,7 @@ export function Chip(props: {
         <span
           aria-hidden="true"
           class={`size-1.5 shrink-0 rounded-full ${props.dot ? TINT_BG[props.dot] : ""}`}
-          style={props.color ? { background: props.color } : undefined}
+          style={props.color ? { background: mutedColor(props.color) } : undefined}
         />
       </Show>
       <span class="truncate">{props.children}</span>

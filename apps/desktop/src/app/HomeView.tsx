@@ -6,7 +6,6 @@ import {
   createSignal,
   For,
   type JSX,
-  onCleanup,
   Show,
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
@@ -102,11 +101,6 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   };
   const [kinds, setKinds] = createSignal<BlockKind[]>([]);
   const [filtersOpen, setFiltersOpen] = createSignal(false);
-  // The feed takes focus on load; its outline waits for a key, as :focus-visible would.
-  const [keyboardUsed, setKeyboardUsed] = createSignal(false);
-  const noteKeyboard = () => setKeyboardUsed(true);
-  window.addEventListener("keydown", noteKeyboard, { once: true });
-  onCleanup(() => window.removeEventListener("keydown", noteKeyboard));
   /** Closing the filters goes back to every activity. */
   const showFilters = (open: boolean) => {
     setFiltersOpen(open);
@@ -300,10 +294,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 </For>
               </div>
             </Show>
-            <RowMenu
-              class={`-mx-2 min-h-0 flex-1 ${keyboardUsed() ? "" : "[&_[role=option]]:outline-none!"}`}
-              itemsFor={rowMenu}
-            >
+            <RowMenu class="-mx-2 min-h-0 flex-1" itemsFor={rowMenu}>
               <List
                 items={items()}
                 {...loadState(feed, refetchFeed)}

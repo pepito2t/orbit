@@ -1,4 +1,3 @@
-import Bot from "lucide-solid/icons/bot";
 import Calendar from "lucide-solid/icons/calendar";
 import FileText from "lucide-solid/icons/file-text";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
@@ -6,9 +5,9 @@ import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
-import NotebookPen from "lucide-solid/icons/notebook-pen";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
+import Sparkles from "lucide-solid/icons/sparkles";
 import SquareCheck from "lucide-solid/icons/square-check";
 import type { JSX } from "solid-js";
 import type { BlockKind } from "../bindings";
@@ -68,10 +67,10 @@ export const MODULES: ModuleMeta[] = [
     },
   },
   {
-    id: "telegram",
-    label: "Telegram",
-    icon: Send,
-    goKeys: "g e",
+    id: "whatsapp",
+    label: "WhatsApp",
+    icon: MessageCircle,
+    goKeys: "g w",
     kind: null,
     creates: null,
     get emptyHint() {
@@ -79,10 +78,10 @@ export const MODULES: ModuleMeta[] = [
     },
   },
   {
-    id: "whatsapp",
-    label: "WhatsApp",
-    icon: MessageCircle,
-    goKeys: "g w",
+    id: "telegram",
+    label: "Telegram",
+    icon: Send,
+    goKeys: "g e",
     kind: null,
     creates: null,
     get emptyHint() {
@@ -159,7 +158,7 @@ export const MODULES: ModuleMeta[] = [
     get label() {
       return t("Agent");
     },
-    icon: Bot,
+    icon: Sparkles,
     goKeys: "g a",
     kind: "agent_chat",
     creates: null,
@@ -178,7 +177,7 @@ const NOTES: Pick<ModuleMeta, "id" | "label" | "icon" | "goKeys"> = {
   get label() {
     return t("Notes");
   },
-  icon: NotebookPen,
+  icon: FileText,
   goKeys: "g t",
 };
 

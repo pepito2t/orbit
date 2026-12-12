@@ -1,4 +1,3 @@
-import Plus from "lucide-solid/icons/plus";
 import { createSignal, type JSX, type Resource, Show } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
@@ -10,7 +9,7 @@ import { forgetChat } from "./agents";
 import { BlockIcon, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
-import { chatGroup, relativeTime } from "./time-groups";
+import { chatGroup, shortTime } from "./time-groups";
 
 /** Deletes a conversation for good; false when it failed (the toast says why). */
 export async function deleteChat(id: string): Promise<boolean> {
@@ -79,7 +78,6 @@ export function AgentHistory(props: {
   return (
     <div class="flex h-full min-h-0 flex-col gap-1">
       <button type="button" onClick={() => props.onOpen(null)} class={`${primaryButton} w-full`}>
-        <Plus size={15} />
         <span class="truncate">{props.newLabel}</span>
       </button>
       <RowMenu
@@ -116,7 +114,7 @@ export function AgentHistory(props: {
                   <span class="flex min-w-0 flex-col">
                     <span class="truncate text-row text-text">{displayTitle(entry)}</span>
                     <span class="truncate text-meta text-muted">
-                      {relativeTime(new Date(entry.updated_at))}
+                      {shortTime(new Date(entry.updated_at))}
                     </span>
                   </span>
                 }

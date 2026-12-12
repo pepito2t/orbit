@@ -4,7 +4,7 @@ import { formatBinding, IS_MAC } from "../keymap/keymap";
 import { Kbd } from "./Kbd";
 
 /** One keycap per chord ("⌘K", "Ctrl+K"); a sequence such as "g h" reads "G then H". */
-export function Shortcut(props: { keys: string; isMac?: boolean }): JSX.Element {
+export function Shortcut(props: { keys: string; isMac?: boolean; filled?: boolean }): JSX.Element {
   const isMac = () => props.isMac ?? IS_MAC;
   return (
     <span class="inline-flex items-center gap-0.5">
@@ -14,7 +14,7 @@ export function Shortcut(props: { keys: string; isMac?: boolean }): JSX.Element 
             <Show when={index() > 0}>
               <span class="px-0.5 text-[0.625rem] text-muted">{t("then")}</span>
             </Show>
-            <Kbd>{chord.join(isMac() ? "" : "+")}</Kbd>
+            <Kbd filled={props.filled}>{chord.join(isMac() ? "" : "+")}</Kbd>
           </>
         )}
       </For>

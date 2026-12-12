@@ -48,7 +48,7 @@ import {
 import { openItem, openReview } from "./git";
 import { openExternal } from "./links";
 import { focusPaneIfIdle, openBlock, showToast } from "./state";
-import { relativeTime } from "./time-groups";
+import { shortTime } from "./time-groups";
 
 export function CiBadge(props: { ci?: string | null }): JSX.Element {
   const tone = () =>
@@ -389,7 +389,7 @@ function ForgeRow(props: {
         <span class="flex min-w-0 items-baseline gap-2">
           <span class="min-w-0 flex-1 truncate font-medium text-text">{props.item.title}</span>
           <span class="shrink-0 font-mono text-mono text-muted">
-            {relativeTime(new Date(props.item.updated_at))}
+            {shortTime(new Date(props.item.updated_at))}
           </span>
         </span>
         <span class="flex min-w-0 items-center gap-2 text-meta text-muted">

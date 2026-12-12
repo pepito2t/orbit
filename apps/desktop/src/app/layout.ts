@@ -101,6 +101,14 @@ export function back(layout: Layout): Layout {
   return updateFocused(layout, (pane) => ({ ...pane, index: Math.max(0, pane.index - 1) }));
 }
 
+/** Jumps to one entry of the focused pane's history, as the rail's History menu does. */
+export function goToHistory(layout: Layout, index: number): Layout {
+  return updateFocused(layout, (pane) => ({
+    ...pane,
+    index: Math.max(0, Math.min(pane.history.length - 1, index)),
+  }));
+}
+
 export function forward(layout: Layout): Layout {
   return updateFocused(layout, (pane) => ({
     ...pane,

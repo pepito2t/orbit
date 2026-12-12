@@ -285,6 +285,44 @@
     border-radius: 999px;
   }
 
+  /* A native checkbox drawn as Toggle's switch, for on/off settings. */
+  .orbit-switch {
+    appearance: none;
+    position: relative;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--text-muted);
+    transition: background-color var(--dur) var(--ease);
+  }
+
+  .orbit-switch::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 0.875rem;
+    height: 0.875rem;
+    border-radius: 999px;
+    background: var(--bg-elev-2);
+    box-shadow: var(--shadow-1);
+    transition: transform var(--dur) var(--ease);
+  }
+
+  .orbit-switch:checked {
+    background: var(--accent);
+  }
+
+  .orbit-switch:checked::before {
+    background: var(--accent-contrast);
+    transform: translateX(1rem);
+  }
+
+  .orbit-switch:disabled {
+    opacity: 0.5;
+  }
+
   /* Orbit's mark as a loader: the two orbits turn opposite ways, the core breathes. */
   .orbit-spin {
     transform-box: view-box;

@@ -8,7 +8,7 @@ import { createDebounced, driveKey, setDriveRequest } from "../app/drive";
 import { navigate } from "../app/layout";
 import { updateLayout } from "../app/state";
 import { RowIcon } from "../app/tasks";
-import { relativeTime } from "../app/time-groups";
+import { shortTime } from "../app/time-groups";
 import { type BlockKind, type DriveFileView, commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
@@ -307,7 +307,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                       <RowIcon id={item.block.id} kind={item.block.kind} />
                       <span class="min-w-0 flex-1 truncate">{displayTitle(item.block)}</span>
                       <span class="shrink-0 font-mono text-mono text-muted">
-                        {relativeTime(new Date(item.block.updated_at))}
+                        {shortTime(new Date(item.block.updated_at))}
                       </span>
                     </>
                   )}

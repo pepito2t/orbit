@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { type EventDraft, type EventScope, type EventView, ICLOUD_DOMAINS } from "../bindings";
 import { intlLocale, t } from "../i18n";
+import { mutedColor } from "../theme/tag-colors";
 
 /** What the event window opens with; `null` keeps it closed. */
 export interface EventEditing {
@@ -39,7 +40,9 @@ export const eventTitle = (event: EventView): string => event.title.trim() || t(
 
 /** An event's own color, else its calendar's. */
 export function eventColor(event: EventView): string {
-  return (event.color_id && EVENT_COLORS[event.color_id]?.hex) || event.color || "var(--accent)";
+  return mutedColor(
+    (event.color_id && EVENT_COLORS[event.color_id]?.hex) || event.color || "var(--accent)",
+  );
 }
 
 export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "custom";

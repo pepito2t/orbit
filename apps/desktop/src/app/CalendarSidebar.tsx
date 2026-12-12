@@ -2,7 +2,6 @@ import Check from "lucide-solid/icons/check";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
-import Plus from "lucide-solid/icons/plus";
 import {
   createEffect,
   createMemo,
@@ -17,6 +16,7 @@ import {
 } from "solid-js";
 import { type CalendarAccountView, type CalendarView, commands } from "../bindings";
 import { intlLocale, t } from "../i18n";
+import { mutedColor } from "../theme/tag-colors";
 import { Avatar } from "../ui/Avatar";
 import { iconButton, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
@@ -173,7 +173,6 @@ export function CalendarSidebar(): JSX.Element {
           }
           class={`${primaryButton} w-full`}
         >
-          <Plus size={15} />
           <span>{t("New event")}</span>
         </button>
       </Show>
@@ -301,9 +300,9 @@ function SidebarRow(props: {
                 title={t("Option-click: show only this one")}
                 class="ml-4 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border-2"
                 style={{
-                  "border-color": entry().calendar.color ?? "var(--accent)",
+                  "border-color": mutedColor(entry().calendar.color ?? "var(--accent)"),
                   background: entry().calendar.selected
-                    ? (entry().calendar.color ?? "var(--accent)")
+                    ? mutedColor(entry().calendar.color ?? "var(--accent)")
                     : "transparent",
                   color: "var(--on-color)",
                 }}
