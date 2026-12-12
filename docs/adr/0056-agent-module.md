@@ -1,4 +1,4 @@
-# 0055 — The agent gets its own module again
+# 0056 — The agent gets its own module again
 
 - Status: accepted
 - Date: 2026-12-12
