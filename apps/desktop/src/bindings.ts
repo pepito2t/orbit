@@ -168,6 +168,14 @@ export const commands = {
 	queueMail: (draft: Draft_Deserialize, sendAt: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("queue_mail", { draft, sendAt }, options),
 	/**  Undo send. `false` when it is too late: the message is gone or going. */
 	unsendMail: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("unsend_mail", { id }, options),
+	scheduledMail: (options?: InvokeOptions) => __TAURI_INVOKE<ScheduledMail_Serialize[]>("scheduled_mail", undefined, options),
+	/**  "Send now" in the Scheduled list. `false` when it is already going. */
+	sendScheduledNow: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("send_scheduled_now", { id }, options),
+	/**
+	 *  The attachments of a scheduled message, to edit it: allowed again for sending, as the
+	 *  composer shows them. Files that are gone are left out.
+	 */
+	scheduledMailFiles: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("scheduled_mail_files", { id }, options),
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),
@@ -2294,6 +2302,27 @@ export type ReviewerView_Serialize = {
 };
 
 export type RunStatusView = "success" | "failed" | "running" | "pending" | "canceled" | "skipped" | "manual";
+
+/**  A message waiting in the outbox, as the Scheduled list shows it. */
+export type ScheduledMail = ScheduledMail_Serialize | ScheduledMail_Deserialize;
+
+/**  A message waiting in the outbox, as the Scheduled list shows it. */
+export type ScheduledMail_Deserialize = {
+	id: string,
+	draft: Draft_Deserialize,
+	send_at: string,
+	/**  Why the last try failed; it is tried again. */
+	error?: string | null,
+};
+
+/**  A message waiting in the outbox, as the Scheduled list shows it. */
+export type ScheduledMail_Serialize = {
+	id: string,
+	draft: Draft_Serialize,
+	send_at: string,
+	/**  Why the last try failed; it is tried again. */
+	error: string | null,
+};
 
 export type SearchResult = {
 	id: string,

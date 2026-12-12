@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import type {
   AddressView,
+  HandedFile,
   MailAccountView,
   Mailbox,
   MailFolderView,
@@ -23,9 +24,16 @@ export interface ComposeInit {
   byAgent?: boolean;
   /** The server draft this continues: sending it moves that draft to the trash. */
   fromDraft?: string;
+  /** Files already attached (a scheduled message being edited). */
+  attachments?: HandedFile[];
+  /** The scheduled message this edits: it leaves the outbox when this one is sent. */
+  replacing?: string;
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
+
+/** A held message (undo send, send later) went out, or could not. */
+export const OUTBOX_EVENT = "orbit://mail-outbox";
 
 export const UNDO_SEND = "mail.undoSendSeconds";
 export const UNDO_SEND_CHOICES = [0, 5, 10, 20] as const;
