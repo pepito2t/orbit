@@ -182,13 +182,17 @@ function CalendarMenu(props: {
   multiAccount: boolean;
 }): JSX.Element {
   return (
-    <DropdownMenu>
+    // The row's own click would show or hide the calendar.
+    // biome-ignore lint/a11y/noStaticElementInteractions: stops the click reaching the row
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the button inside has the keys
+    <span class="ml-auto flex shrink-0" onClick={(event) => event.stopPropagation()}>
+    // Non-modal: picking an entry re-renders the rows under it, and a modal menu left the rest of the app aria-hidden.
+    <DropdownMenu modal={false}>
       <DropdownMenu.Trigger
         tabIndex={-1}
         aria-label={t("Options for {name}", { name: props.calendar.name })}
         title={t("More options")}
-        onClick={(event: MouseEvent) => event.stopPropagation()}
-        class={`${iconButton} ml-auto size-5 shrink-0`}
+        class={`${iconButton} size-5`}
       >
         <ChevronDown size={13} />
       </DropdownMenu.Trigger>
@@ -215,6 +219,7 @@ function CalendarMenu(props: {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu>
+    </span>
   );
 }
 

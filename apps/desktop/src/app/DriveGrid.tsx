@@ -70,7 +70,9 @@ export function DriveGrid<T>(props: {
               const section = () => props.sectionOf?.(item);
               const opensSection = () => {
                 const before = props.items[index() - 1];
-                return section() !== undefined && (!before || props.sectionOf?.(before) !== section());
+                return (
+                  section() !== undefined && (!before || props.sectionOf?.(before) !== section())
+                );
               };
               return (
                 <>

@@ -1,5 +1,5 @@
-import CalendarDays from "lucide-solid/icons/calendar-days";
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import CalendarDays from "lucide-solid/icons/calendar-days";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
@@ -526,10 +526,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                   </DropdownMenu.Item>
                 </Show>
                 <Show when={enabled().some((entry) => entry.provider === "google")}>
-                  <DropdownMenu.Item
-                    class={menuItem}
-                    onSelect={() => void startInstantMeeting()}
-                  >
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void startInstantMeeting()}>
                     {t("New meeting")}
                   </DropdownMenu.Item>
                 </Show>

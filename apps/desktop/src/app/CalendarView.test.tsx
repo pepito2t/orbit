@@ -147,10 +147,12 @@ describe("CalendarView", () => {
     );
   });
 
-  it("New event in the toolbar opens the editor", async () => {
+  it("New event in the toolbar menu opens the editor", async () => {
     mockCalendar();
     render(() => <CalendarView paneIndex={0} focused={false} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New event" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "More options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New event" }));
     expect(editingEvent()).not.toBeNull();
   });
 

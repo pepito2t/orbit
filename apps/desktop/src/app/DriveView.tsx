@@ -311,7 +311,9 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
             <nav aria-label={t("Folder path")} class="flex min-w-0 flex-1 items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setFolders((stack) => (stack[0]?.id === DRIVE_ROOT ? stack.slice(0, 1) : []))}
+                onClick={() =>
+                  setFolders((stack) => (stack[0]?.id === DRIVE_ROOT ? stack.slice(0, 1) : []))
+                }
                 class="shrink-0 text-body font-semibold text-text hover:underline"
               >
                 {rootLabel()}
@@ -414,7 +416,10 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.Content class={menuContent}>
-                    <DropdownMenu.Item class={menuItem} onSelect={() => void pickAndUpload("files")}>
+                    <DropdownMenu.Item
+                      class={menuItem}
+                      onSelect={() => void pickAndUpload("files")}
+                    >
                       {t("Upload files…")}
                     </DropdownMenu.Item>
                     <DropdownMenu.Item
@@ -444,7 +449,11 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Escape") closeSearch();
-                  if (event.key === "Escape" || event.key === "Enter" || event.key === "ArrowDown") {
+                  if (
+                    event.key === "Escape" ||
+                    event.key === "Enter" ||
+                    event.key === "ArrowDown"
+                  ) {
                     event.preventDefault();
                     event.stopPropagation();
                     focusList();

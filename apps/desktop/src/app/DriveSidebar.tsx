@@ -1,6 +1,6 @@
+import Clock from "lucide-solid/icons/clock";
 import Folder from "lucide-solid/icons/folder";
 import HardDrive from "lucide-solid/icons/hard-drive";
-import History from "lucide-solid/icons/history";
 import Star from "lucide-solid/icons/star";
 import Users from "lucide-solid/icons/users";
 import {
@@ -44,7 +44,7 @@ type Place = "mydrive" | DriveSectionName;
 const PLACES: { place: Place; label: string; icon: Icon }[] = [
   { place: "mydrive", label: "My Drive", icon: HardDrive },
   { place: "shared", label: "Shared with me", icon: Users },
-  { place: "recent", label: "Recent", icon: History },
+  { place: "recent", label: "Recent", icon: Clock },
   { place: "starred", label: "Starred", icon: Star },
 ];
 
@@ -118,8 +118,7 @@ export function DriveSidebar(): JSX.Element {
   createEffect(() => {
     dataVersion();
     for (const account of enabled())
-      if (!untrack(subfolders).has(account.account_id))
-        void loadTopFolders(account.account_id);
+      if (!untrack(subfolders).has(account.account_id)) void loadTopFolders(account.account_id);
   });
 
   const entries = createMemo<Entry[]>(() => {
@@ -165,7 +164,10 @@ export function DriveSidebar(): JSX.Element {
 
   return (
     <>
-      <div class="-mx-2 shrink-0" style={{ height: `${scaledPixels(ROW_HEIGHT) * PLACES.length}px` }}>
+      <div
+        class="-mx-2 shrink-0"
+        style={{ height: `${scaledPixels(ROW_HEIGHT) * PLACES.length}px` }}
+      >
         <List
           items={PLACES}
           label={t("Drive places")}
@@ -302,7 +304,11 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
               <Show when={entry().account}>
                 {(account) => (
                   <span title={account().email} class="shrink-0">
-                    <Avatar name={account().name || account().email} src={account().avatar} size={14} />
+                    <Avatar
+                      name={account().name || account().email}
+                      src={account().avatar}
+                      size={14}
+                    />
                   </span>
                 )}
               </Show>

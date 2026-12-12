@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { Show } from "solid-js";
 import userEvent from "@testing-library/user-event";
+import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
 import { CalendarView } from "./CalendarView";
@@ -119,6 +119,7 @@ describe("CalendarSidebar", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Only this account" }));
     expect(calendarAccount()).toBe("a1");
     expect(calls).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Options for Home" }));
     await user.click(await screen.findByRole("menuitem", { name: "Show only this one" }));

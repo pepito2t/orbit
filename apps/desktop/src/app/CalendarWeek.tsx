@@ -1,7 +1,7 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 import type { EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { eventColor, eventTitle, localDay, localTime } from "./calendar";
+import { eventColor, eventTitle, localDay } from "./calendar";
 import { videoProvider } from "./meetings";
 import { clock } from "./time-groups";
 
