@@ -134,10 +134,12 @@ export function ForgeView(props: {
   const activeAccount = () => activeForgeAccount(switchable());
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
-  const showsAccount = () => switchable().length > 1 && activeAccount() === null;
+  const showsAccount = () =>
+    !props.filter?.forgeRepo && switchable().length > 1 && activeAccount() === null;
 
   const [inbox, { refetch: refetchInbox }] = createResource(
-    () => ({ account: activeAccount(), version: dataVersion() }),
+    // One repo's list holds every account's items there: the repo already narrows it.
+    () => ({ account: props.filter?.forgeRepo ? null : activeAccount(), version: dataVersion() }),
     ({ account }) => commands.forgeInbox(account),
   );
   const items = createMemo(() =>
@@ -257,7 +259,7 @@ export function ForgeView(props: {
               else openItem(item.block_id);
             }}
             sectionOf={(item) =>
-              props.filter?.involvement
+              props.filter?.involvement || props.filter?.forgeRepo
                 ? undefined
                 : t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")
             }
