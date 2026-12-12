@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatGroup, relativeTime, timeGroup } from "./time-groups";
+import { chatGroup, relativeTime, shortTime, timeGroup } from "./time-groups";
 
 const now = new Date(2026, 11, 7, 20, 0);
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
@@ -48,5 +48,16 @@ describe("relativeTime", () => {
     expect(relativeTime(at(6, 7), now)).toBe("yesterday");
     expect(relativeTime(at(5, 23), morning)).toBe("2 days ago");
     expect(relativeTime(at(4, 9), morning)).toBe("3 days ago");
+  });
+});
+
+describe("shortTime", () => {
+  it("shortens minutes and hours, then names the weekday, then the date", () => {
+    expect(shortTime(at(7, 19, 48), now)).toBe("12m");
+    expect(shortTime(at(7, 19, 59), now)).toBe("1m");
+    expect(shortTime(at(7, 17), now)).toBe("3h");
+    // 2026-12-01 is a Tuesday.
+    expect(shortTime(at(1, 9), now)).toBe("Tue");
+    expect(shortTime(at(1, 9), new Date(2026, 11, 20))).toBe("1 Dec");
   });
 });

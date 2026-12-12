@@ -8,7 +8,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Locator, type Page, webkit } from "playwright";
 import { build, preview } from "vite";
-import { COLUMNS, GAP } from "../src/app/home-layout.ts";
 
 type Theme = "light" | "dark";
 interface Rect {
@@ -83,46 +82,6 @@ const openSettings = async (page: Page, section: string) => {
   await page.getByRole("tab", { name: section }).click();
 };
 
-const homeCard = (page: Page, id: string) => page.locator(`[data-home-card="${id}"]`);
-const homeReady = (page: Page) =>
-  visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
-/** Presses on `handle` and moves the mouse in small steps, as a hand would; releases unless told. */
-async function dragBy(page: Page, handle: Locator, dx: number, dy: number, release = true) {
-  const box = await handle.boundingBox();
-  if (!box) throw new Error("nothing to drag");
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y + dy, { steps: 16 });
-  if (release) await page.mouse.up();
-}
-/** One grid column and one row, gap included, in CSS pixels. */
-async function gridPitch(page: Page): Promise<{ column: number; row: number }> {
-  const box = await page.locator("[data-home-grid]").boundingBox();
-  if (!box) throw new Error("no Home grid");
-  const rowHeight = await page
-    .locator("[data-home-grid]")
-    .evaluate((grid) => Number.parseFloat((grid as HTMLElement).style.gridAutoRows));
-  return { column: (box.width + GAP) / COLUMNS, row: rowHeight + GAP };
-}
-/** Fails the shot unless the card sits in `cells` ("x,y,w,h" on the grid). */
-async function expectCells(page: Page, id: string, cells: string) {
-  const actual = await homeCard(page, id).getAttribute("data-cells");
-  if (actual !== cells) throw new Error(`${id} is at ${actual}, expected ${cells}`);
-}
-/** A pointer drag must neither select text nor start the browser's own drag and drop. */
-async function watchForNativeDrag(page: Page) {
-  await page.evaluate(() => {
-    document.addEventListener("dragstart", () => document.body.setAttribute("data-dragstart", ""));
-  });
-}
-async function expectCleanDrag(page: Page) {
-  const selection = await page.evaluate(() => String(getSelection()));
-  if (selection) throw new Error(`the drag selected "${selection}"`);
-  if (await page.locator("body[data-dragstart]").count()) throw new Error("a native drag started");
-}
-
 // What the system blur would show through a glass window: a soft, out-of-focus wallpaper.
 const BLURRED_WALLPAPER = `html[data-glass] {
   background:
@@ -139,7 +98,7 @@ const SHOTS: Shot[] = [
     portfolio: "home",
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
-      await visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
+      await visible(page.getByRole("region", { name: "Drive" }).getByText("Lumen roadmap 2027"));
     },
     crops: [{ name: "feed", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
@@ -162,43 +121,22 @@ const SHOTS: Shot[] = [
     ],
   },
   {
-    // Mid-drag: the card follows the pointer, its landing cells are outlined, the others make room.
-    name: "home-drag",
+    // An existing user's Home: the old grid with every card kept, now in the designed columns.
+    name: "home-custom",
     route: { type: "module", module: "home" },
     onDemand: true,
-    full: false,
-    prepare: async (page) => {
-      await homeReady(page);
-      const { row } = await gridPitch(page);
-      await dragBy(page, homeCard(page, "drive").locator("header"), 40, -9 * row, false);
-      await visible(page.locator("[data-home-placeholder]"));
+    storage: {
+      "orbit.home.layout": JSON.stringify({
+        version: 2,
+        cards: ["today", "mail", "tasks", "forges", "activity", "drive", "agents", "notes"].map(
+          (id) => ({ id, x: 0, y: 0, w: 2, h: 4, hidden: false }),
+        ),
+      }),
     },
-    crops: [{ name: "grid", target: (page) => page.locator("main"), margin: 0 }],
-  },
-  {
-    // Activity made narrower by its corner, then Drive dropped into the room that left under Tasks.
-    name: "home-resize",
-    route: { type: "module", module: "home" },
-    onDemand: true,
-    full: false,
     prepare: async (page) => {
-      await homeReady(page);
-      await watchForNativeDrag(page);
-      const { column, row } = await gridPitch(page);
-      const scroller = page.locator("[data-home-grid]").locator("xpath=../../..");
-      // Activity's corner sits below the fold.
-      await scroller.evaluate((element) => element.scrollTo(0, 320));
-      const corner = homeCard(page, "activity").locator("[data-resize-handle]");
-      await dragBy(page, corner, -2 * column, 0);
-      await expectCells(page, "activity", "2,4,2,9");
-      await dragBy(page, homeCard(page, "drive").locator("header"), 4 * column, -5 * row);
-      await expectCells(page, "drive", "4,4,2,4");
-      await expectCleanDrag(page);
-      await visible(page.getByRole("listbox", { name: "Home" }));
-      await scroller.evaluate((element) => element.scrollTo(0, 0));
-      await page.mouse.move(0, 0);
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await visible(page.getByRole("region", { name: "Agents" }).getByText("New conversation"));
     },
-    crops: [{ name: "grid", target: (page) => page.locator("main"), margin: 0 }],
   },
   {
     name: "doc",

@@ -1,10 +1,12 @@
 import {
+  batch,
   createEffect,
   createMemo,
   createResource,
   createSignal,
   For,
   type JSX,
+  onCleanup,
   Show,
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
@@ -12,7 +14,9 @@ import { t } from "../i18n";
 import { Chip } from "../ui/Chip";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { EmptyState } from "../ui/Feedback";
+import { ghostButton } from "../ui/inputs";
 import { List } from "../ui/List";
+import type { Tint } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
 import { reportSelection } from "./agents";
@@ -28,8 +32,8 @@ import {
 import { HomeDashboard } from "./HomeDashboard";
 import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
-import { StatusIcon } from "./tasks";
-import { relativeTime, timeGroup } from "./time-groups";
+import { statusMeta } from "./tasks";
+import { shortTime, timeGroup } from "./time-groups";
 
 const READ_STATES: { value: ReadState; label: string }[] = [
   {
@@ -54,6 +58,34 @@ const READ_STATES: { value: ReadState; label: string }[] = [
 const FOCUS_KEY = "orbit.home.focus";
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
+const FEED_ROW_HEIGHT = 46;
+const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
+
+/** A kind colour as a tile: a tinted fill and edge, never a solid one (README rule 3). */
+const TILE: Record<string, string> = {
+  "text-kind-doc": "border-kind-doc/25 bg-kind-doc/12",
+  "text-kind-task": "border-kind-task/25 bg-kind-task/12",
+  "text-kind-mail": "border-kind-mail/25 bg-kind-mail/12",
+  "text-kind-agent": "border-kind-agent/25 bg-kind-agent/12",
+  "text-kind-file": "border-kind-file/25 bg-kind-file/12",
+  "text-kind-person": "border-kind-person/25 bg-kind-person/12",
+  "text-kind-forge": "border-kind-forge/25 bg-kind-forge/12",
+};
+
+const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
+const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
+
+/** A feed row's second line: what it is, a task's status, its first tag. */
+function feedDetail(item: FeedItem): string {
+  const { block, status, tags } = item.summary;
+  return [
+    kindLabel(block.kind),
+    block.kind === "task" ? statusMeta(status).label : null,
+    tags[0]?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 interface HomeViewProps {
   paneIndex: number;
@@ -69,6 +101,21 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     localStorage.setItem(FOCUS_KEY, focus() ? "on" : "off");
   };
   const [kinds, setKinds] = createSignal<BlockKind[]>([]);
+  const [filtersOpen, setFiltersOpen] = createSignal(false);
+  // The feed takes focus on load; its outline waits for a key, as :focus-visible would.
+  const [keyboardUsed, setKeyboardUsed] = createSignal(false);
+  const noteKeyboard = () => setKeyboardUsed(true);
+  window.addEventListener("keydown", noteKeyboard, { once: true });
+  onCleanup(() => window.removeEventListener("keydown", noteKeyboard));
+  /** Closing the filters goes back to every activity. */
+  const showFilters = (open: boolean) => {
+    setFiltersOpen(open);
+    if (open) return;
+    batch(() => {
+      setReadState("all");
+      setKinds([]);
+    });
+  };
   /** Items done or archived here, hidden before the backend confirms (optimistic). */
   const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -85,6 +132,11 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     return index === -1 ? 0 : index;
   });
   const current = () => items()[selected()];
+  const sections = createMemo(() => [...new Set(items().map(sectionOf))]);
+  const updates = (section: string) => {
+    const count = items().filter((item) => sectionOf(item) === section).length;
+    return count === 1 ? t("1 update") : t("{count} updates", { count });
+  };
   const [shown, setShown] = createSignal(false);
   reportSelection(
     () => props.focused,
@@ -165,6 +217,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
       }
     } else if (event.key === "f") {
       event.preventDefault();
+      setFiltersOpen(true);
       filters?.querySelector<HTMLElement>("button[aria-pressed='true']")?.focus();
     }
   };
@@ -204,45 +257,58 @@ export function HomeView(props: HomeViewProps): JSX.Element {
         paneIndex={props.paneIndex}
         focus={focus()}
         onToggleFocus={toggleFocus}
-        activity={
-          <section
-            aria-label={t("Home")}
-            onKeyDown={onKeyDown}
-            class="relative flex min-h-0 flex-1 flex-col"
+        activityAction={
+          <button
+            type="button"
+            aria-expanded={filtersOpen()}
+            onClick={() => showFilters(!filtersOpen())}
+            class={`${ghostButton} -mr-2 font-normal aria-expanded:text-text`}
           >
-            <div
-              ref={filters}
-              role="toolbar"
-              aria-label={t("Filters")}
-              class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3.5 pb-2.5"
+            {t("All activity")}
+          </button>
+        }
+        activity={
+          // biome-ignore lint/a11y/noStaticElementInteractions: e and f bubble up from the list
+          <div onKeyDown={onKeyDown} class="relative flex min-h-0 flex-1 flex-col">
+            <Show when={filtersOpen()}>
+              <div
+                ref={filters}
+                role="toolbar"
+                aria-label={t("Filters")}
+                class="flex shrink-0 items-center gap-1 overflow-x-auto pb-2.5"
+              >
+                <For each={READ_STATES}>
+                  {(state) => (
+                    <Chip
+                      pressed={(focus() ? "unread" : readState()) === state.value}
+                      onClick={() => {
+                        setReadState(state.value);
+                        if (focus()) toggleFocus();
+                      }}
+                    >
+                      {state.label}
+                    </Chip>
+                  )}
+                </For>
+                <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+                <For each={KIND_FILTERS}>
+                  {(kind) => (
+                    <Chip pressed={kinds().includes(kind)} onClick={() => toggleKind(kind)}>
+                      {kindLabel(kind)}
+                    </Chip>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <RowMenu
+              class={`-mx-2 min-h-0 flex-1 ${keyboardUsed() ? "" : "[&_[role=option]]:outline-none!"}`}
+              itemsFor={rowMenu}
             >
-              <For each={READ_STATES}>
-                {(state) => (
-                  <Chip
-                    pressed={(focus() ? "unread" : readState()) === state.value}
-                    onClick={() => {
-                      setReadState(state.value);
-                      if (focus()) toggleFocus();
-                    }}
-                  >
-                    {state.label}
-                  </Chip>
-                )}
-              </For>
-              <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
-              <For each={KIND_FILTERS}>
-                {(kind) => (
-                  <Chip pressed={kinds().includes(kind)} onClick={() => toggleKind(kind)}>
-                    {t(SHORT_LABELS[kind] ?? KIND_META[kind].label)}
-                  </Chip>
-                )}
-              </For>
-            </div>
-            <RowMenu class="min-h-0 flex-1" itemsFor={rowMenu}>
               <List
                 items={items()}
                 {...loadState(feed, refetchFeed)}
                 label={t("Home")}
+                rowHeight={FEED_ROW_HEIGHT}
                 selectedIndex={selected()}
                 onSelect={(index) => setSelectedId(items()[index]?.summary.block.id ?? null)}
                 onRowClick={() => setShown(true)}
@@ -253,8 +319,20 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     openBlock(item.summary.block.id, inNewPane, props.paneIndex);
                   else setShown(true);
                 }}
-                sectionOf={(item) => timeGroup(new Date(item.summary.block.updated_at))}
-                renderSection={(label) => <SectionHeader as="div" title={label} class="flex-1" />}
+                sectionOf={sectionOf}
+                renderSection={(label) => (
+                  <SectionHeader
+                    as="div"
+                    title={label}
+                    tint={SECTION_TINTS[sections().indexOf(label) % SECTION_TINTS.length]}
+                    action={
+                      <span class="text-meta font-normal tracking-normal text-muted normal-case">
+                        {updates(label)}
+                      </span>
+                    }
+                    class="-mx-2 flex-1"
+                  />
+                )}
                 empty={
                   <Show when={feed.state === "ready"}>
                     <EmptyState title={t("All caught up. Nothing new here.")} />
@@ -265,33 +343,28 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     data-row-key={item.summary.block.id}
                     class="flex w-full min-w-0 items-center gap-2.5"
                   >
-                    <Show
-                      when={item.unread}
-                      fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}
+                    <span
+                      class={`flex size-6.5 shrink-0 items-center justify-center rounded-tile border ${TILE[KIND_META[item.summary.block.kind].colorClass] ?? "border-border bg-elev-2"}`}
                     >
-                      <span
-                        role="img"
-                        aria-label={t("Unread")}
-                        class="size-1.5 shrink-0 rounded-full bg-accent"
-                      />
-                    </Show>
-                    <Show
-                      when={item.summary.block.kind === "task"}
-                      fallback={<BlockIcon kind={item.summary.block.kind} />}
-                    >
-                      <StatusIcon status={item.summary.status} />
-                    </Show>
-                    <span class="truncate" classList={{ "font-medium": item.unread }}>
-                      {displayTitle(item.summary.block)}
+                      <BlockIcon kind={item.summary.block.kind} size={14} />
                     </span>
-                    <span class="ml-auto shrink-0 text-meta text-muted">
-                      {relativeTime(new Date(item.summary.block.updated_at))}
+                    <span class="flex min-w-0 flex-1 flex-col">
+                      <span class="truncate" classList={{ "font-medium": item.unread }}>
+                        {displayTitle(item.summary.block)}
+                        <Show when={item.unread}>
+                          <span class="sr-only">, {t("Unread")}</span>
+                        </Show>
+                      </span>
+                      <span class="truncate text-meta text-muted">{feedDetail(item)}</span>
+                    </span>
+                    <span class="shrink-0 font-mono text-mono text-muted tabular-nums">
+                      {shortTime(new Date(item.summary.block.updated_at))}
                     </span>
                   </div>
                 )}
               />
             </RowMenu>
-          </section>
+          </div>
         }
       />
       <Show when={shown() && current()}>

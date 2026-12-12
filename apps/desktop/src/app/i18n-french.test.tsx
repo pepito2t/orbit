@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLanguage } from "../i18n";
@@ -16,6 +16,8 @@ describe("French interface", () => {
     mockIPC((command) => (command === "home_feed" ? [] : null));
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Tout est traité. Rien de neuf ici.");
+    expect(screen.getByText("Ce qui a changé")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Toute l'activité" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Non lu" })).toBeTruthy());
   });
 
