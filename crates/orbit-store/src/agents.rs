@@ -2,7 +2,7 @@
 //! provider-native history lives here and is replayed as is. Never synced, never shared with
 //! MCP: tool results quote mail.
 
-use orbit_core::{BlockKind, OffsetDateTime, Uuid};
+use orbit_core::{Block, BlockKind, OffsetDateTime, Uuid};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -18,6 +18,8 @@ pub struct AgentChat {
     /// Fixed for the chat's life, like the model: it decides the tool list.
     pub reads_mail: bool,
     pub reads_calendar: bool,
+    /// WhatsApp and Telegram messages.
+    pub reads_messages: bool,
     /// `ask` or `auto` for an orchestrator chat (it starts code sessions); fixed at creation.
     pub orchestrator: Option<String>,
     pub history: Vec<Value>,
@@ -30,6 +32,7 @@ struct ChatRow {
     model: String,
     reads_mail: i64,
     reads_calendar: i64,
+    reads_messages: i64,
     orchestrator: Option<String>,
     history: String,
     created_at: i64,
@@ -47,7 +50,7 @@ impl SqliteAgents {
 
     pub async fn chat(&self, id: Uuid) -> Result<Option<AgentChat>, StoreError> {
         let row: Option<ChatRow> = sqlx::query_as(
-            "SELECT provider_id, model, reads_mail, reads_calendar, orchestrator, history, created_at FROM agent_chats WHERE block_id = ?",
+            "SELECT provider_id, model, reads_mail, reads_calendar, reads_messages, orchestrator, history, created_at FROM agent_chats WHERE block_id = ?",
         )
         .bind(id.to_string())
         .fetch_optional(&self.pool)
@@ -59,6 +62,7 @@ impl SqliteAgents {
                 model: row.model,
                 reads_mail: row.reads_mail != 0,
                 reads_calendar: row.reads_calendar != 0,
+                reads_messages: row.reads_messages != 0,
                 orchestrator: row.orchestrator,
                 history: serde_json::from_str(&row.history)?,
                 created_at: from_millis(row.created_at)?,
@@ -96,23 +100,24 @@ impl SqliteAgents {
 
     async fn insert(
         &self,
-        id: Uuid,
+        block: &Block,
         provider_id: &str,
         model: &str,
         reads_mail: bool,
         reads_calendar: bool,
-        created_at: OffsetDateTime,
+        reads_messages: bool,
     ) -> Result<(), StoreError> {
         sqlx::query(
-            "INSERT INTO agent_chats (block_id, provider_id, model, reads_mail, reads_calendar, history, created_at)
-             VALUES (?, ?, ?, ?, ?, '[]', ?)",
+            "INSERT INTO agent_chats (block_id, provider_id, model, reads_mail, reads_calendar, reads_messages, history, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, '[]', ?)",
         )
-        .bind(id.to_string())
+        .bind(block.id.to_string())
         .bind(provider_id)
         .bind(model)
         .bind(reads_mail)
         .bind(reads_calendar)
-        .bind(to_millis(created_at))
+        .bind(reads_messages)
+        .bind(to_millis(block.created_at))
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -136,17 +141,18 @@ pub async fn create_chat(
     model: &str,
     reads_mail: bool,
     reads_calendar: bool,
+    reads_messages: bool,
 ) -> Result<Uuid, StoreError> {
     let block = workspace::create_block(store, BlockKind::AgentChat, title).await?;
     store
         .agents()
         .insert(
-            block.id,
+            &block,
             provider_id,
             model,
             reads_mail,
             reads_calendar,
-            block.created_at,
+            reads_messages,
         )
         .await?;
     Ok(block.id)

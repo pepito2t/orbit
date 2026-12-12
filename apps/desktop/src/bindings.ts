@@ -2098,6 +2098,8 @@ export type ProviderConfig_Deserialize = {
 	reads_mail: boolean,
 	/**  Same for calendar events. */
 	reads_calendar?: boolean,
+	/**  Same for WhatsApp and Telegram messages. */
+	reads_messages?: boolean,
 };
 
 export type ProviderConfig_Serialize = {
@@ -2110,6 +2112,8 @@ export type ProviderConfig_Serialize = {
 	reads_mail: boolean,
 	/**  Same for calendar events. */
 	reads_calendar: boolean,
+	/**  Same for WhatsApp and Telegram messages. */
+	reads_messages: boolean,
 };
 
 export type ProviderKind = "anthropic" | 

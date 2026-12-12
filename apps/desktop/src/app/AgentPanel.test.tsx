@@ -28,6 +28,7 @@ const PROVIDER = {
     model: "m",
     reads_mail: false,
     reads_calendar: false,
+    reads_messages: false,
   },
   has_key: true,
 };
@@ -78,6 +79,7 @@ describe("AgentPanel", () => {
               model: "m",
               reads_mail: false,
               reads_calendar: false,
+              reads_messages: false,
             },
             has_key: true,
           },

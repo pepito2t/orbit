@@ -13,6 +13,7 @@ const config: ProviderConfig = {
   model: "",
   reads_mail: false,
   reads_calendar: false,
+  reads_messages: false,
 };
 
 describe("checkLocalServer", () => {

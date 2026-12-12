@@ -49,7 +49,7 @@ async fn a_session_keeps_its_items_and_its_words_are_searchable_but_not_tool_out
 #[tokio::test]
 async fn sessions_are_listed_under_their_orchestrator_and_never_shown_to_mcp() {
     let store = Store::in_memory().await.unwrap();
-    let chat = orbit_store::agents::create_chat(&store, "Plan", "p", "m", false, false)
+    let chat = orbit_store::agents::create_chat(&store, "Plan", "p", "m", false, false, false)
         .await
         .unwrap();
     store.agents().set_orchestrator(chat, "ask").await.unwrap();

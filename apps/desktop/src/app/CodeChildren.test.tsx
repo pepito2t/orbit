@@ -66,6 +66,7 @@ describe("CodeChildren", () => {
               model: "m",
               reads_mail: true,
               reads_calendar: true,
+              reads_messages: true,
             },
             has_key: true,
           },

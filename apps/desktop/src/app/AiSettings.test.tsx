@@ -45,6 +45,7 @@ describe("AiSettings detected assistants", () => {
     model: "",
     reads_mail: false,
     reads_calendar: false,
+    reads_messages: false,
   };
 
   it("offers the installed Claude Code first and keeps API keys under Advanced", async () => {

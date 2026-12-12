@@ -72,6 +72,7 @@ export const PART2: Readonly<Record<string, string>> = {
     "Les agents appellent le fournisseur choisi depuis cet ordinateur ; les clés restent dans le trousseau du système. Ce que l'agent lit (docs, tâches, et mails si tu l'autorises) est envoyé à ce fournisseur.",
   "reads mail": "lit les mails",
   "reads calendar": "lit l'agenda",
+  "reads messages": "lit les messages",
   "no key": "pas de clé",
   Edit: "Modifier",
   "Delete {name}": "Supprimer {name}",
@@ -92,6 +93,10 @@ export const PART2: Readonly<Record<string, string>> = {
   "Allow reading my calendar": "Autoriser la lecture de mon agenda",
   "Events the agent looks at are sent to this provider. Without this box, the agent has no calendar tool.":
     "Les événements que l'agent consulte sont envoyés à ce fournisseur. Sans cette case, l'agent n'a pas d'outil agenda.",
+  "Allow reading my WhatsApp and Telegram messages":
+    "Autoriser la lecture de mes messages WhatsApp et Telegram",
+  "Messages the agent lists or reads are sent to this provider. Without this box, the agent has no messages tool.":
+    "Les messages que l'agent liste ou lit sont envoyés à ce fournisseur. Sans cette case, l'agent n'a pas d'outil messages.",
   Cancel: "Annuler",
   "Skills saved": "Compétences enregistrées",
   "Saved instructions, added to a message with":

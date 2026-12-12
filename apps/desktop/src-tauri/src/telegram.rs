@@ -67,7 +67,7 @@ impl TelegramState {
         lock(&self.client).clone().ok_or(TelegramError::NoSignIn)
     }
 
-    fn signed_in_client(&self) -> Result<Arc<dyn TelegramApi>, TelegramError> {
+    pub(crate) fn signed_in_client(&self) -> Result<Arc<dyn TelegramApi>, TelegramError> {
         if *lock(&self.signed_in) {
             self.client()
         } else {
@@ -93,7 +93,7 @@ impl TelegramState {
         lock(&self.inbox).as_ref().map_or(0, Inbox::unread)
     }
 
-    async fn chats(&self) -> Result<Vec<Chat>, TelegramError> {
+    pub(crate) async fn chats(&self) -> Result<Vec<Chat>, TelegramError> {
         if let Some(inbox) = lock(&self.inbox).as_ref() {
             return Ok(inbox.chats());
         }

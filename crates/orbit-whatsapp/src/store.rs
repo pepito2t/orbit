@@ -221,6 +221,34 @@ impl MessageStore {
         Ok(oldest_first(rows))
     }
 
+    /// The newest `limit` messages, oldest first, of one chat or all, sent from `since` and
+    /// before `until` (Unix seconds), whose text holds `words` (any case).
+    pub async fn find(
+        &self,
+        chat: Option<&str>,
+        words: Option<&str>,
+        since: Option<i64>,
+        until: Option<i64>,
+        limit: u32,
+    ) -> Result<Vec<Message>, StoreError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
+             WHERE (?1 IS NULL OR chat = ?1)
+               AND (?2 IS NULL OR instr(lower(text), lower(?2)) > 0)
+               AND (?3 IS NULL OR at >= ?3)
+               AND (?4 IS NULL OR at < ?4)
+             ORDER BY at DESC, id DESC LIMIT ?5",
+        )
+        .bind(chat)
+        .bind(words)
+        .bind(since)
+        .bind(until)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(oldest_first(rows))
+    }
+
     pub async fn oldest(&self, chat: &str) -> Result<Option<Message>, StoreError> {
         let row: Option<Row> = sqlx::query_as(
             "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
@@ -398,6 +426,46 @@ pub(crate) mod tests {
             ["new"]
         );
         assert!(store.search("\" ?!", 10).await.unwrap().is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn find_keeps_the_newest_matches_of_a_period_in_one_chat_or_all() {
+        let dir = folder();
+        let store = MessageStore::open(&dir.join("messages.db")).await.unwrap();
+        let club = "120363000000001@g.us";
+        let mut lunch = message(club, "c1", 25);
+        lunch.text = "Lunch at NOON?".into();
+        store
+            .insert(&[
+                message(ANA, "m1", 10),
+                message(ANA, "m2", 20),
+                message(ANA, "m3", 30),
+                lunch,
+            ])
+            .await
+            .unwrap();
+        let found = |chat, words, since, until, limit| {
+            let store = store.clone();
+            async move {
+                let found = store.find(chat, words, since, until, limit).await.unwrap();
+                found.iter().map(|m| m.id.clone()).collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(
+            found(Some(ANA), None, Some(20), None, 10).await,
+            ["m2", "m3"]
+        );
+        assert_eq!(found(Some(ANA), None, None, Some(30), 1).await, ["m2"]);
+        assert_eq!(
+            found(None, None, None, None, 10).await,
+            ["m1", "m2", "c1", "m3"]
+        );
+        assert_eq!(found(None, Some("noon"), None, None, 10).await, ["c1"]);
+        assert!(found(Some(ANA), Some("noon"), None, None, 10)
+            .await
+            .is_empty());
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }
