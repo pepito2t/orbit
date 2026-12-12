@@ -17,6 +17,7 @@ async fn a_chat_keeps_its_history_verbatim_and_its_words_are_searchable() {
         "claude-opus-5-5",
         true,
         false,
+        false,
     )
     .await
     .unwrap();

@@ -142,6 +142,7 @@ const CLAUDE_CODE = {
     model: "",
     reads_mail: false,
     reads_calendar: false,
+    reads_messages: false,
   },
   has_key: false,
 };

@@ -145,7 +145,7 @@ impl WhatsAppState {
         (lock(&self.client).take(), history)
     }
 
-    fn history(&self) -> Option<Arc<History>> {
+    pub(crate) fn history(&self) -> Option<Arc<History>> {
         lock(&self.history).clone()
     }
 
@@ -225,7 +225,7 @@ impl WhatsAppState {
         }
     }
 
-    fn chats(&self) -> Result<Vec<Chat>, WhatsAppError> {
+    pub(crate) fn chats(&self) -> Result<Vec<Chat>, WhatsAppError> {
         self.signed_in_client()?;
         Ok(lock(&self.inbox).chats(now()))
     }

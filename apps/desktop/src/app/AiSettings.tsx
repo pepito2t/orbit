@@ -25,6 +25,7 @@ const blank = (preset: AiPreset): ProviderConfig => ({
   model: preset.model,
   reads_mail: false,
   reads_calendar: false,
+  reads_messages: false,
 });
 
 interface Detected {
@@ -225,6 +226,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                   : `${entry.config.model} · ${entry.config.base_url}`}
                 {entry.config.reads_mail ? ` · ${t("reads mail")}` : ""}
                 {entry.config.reads_calendar ? ` · ${t("reads calendar")}` : ""}
+                {entry.config.reads_messages ? ` · ${t("reads messages")}` : ""}
                 {entry.has_key || lookOf(entry.config)?.needsKey === false
                   ? ""
                   : ` · ${t("no key")}`}
@@ -436,6 +438,22 @@ function Providers(props: { preset?: string }): JSX.Element {
                 <span class="block text-xs text-muted">
                   {t(
                     "Events the agent looks at are sent to this provider. Without this box, the agent has no calendar tool.",
+                  )}
+                </span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                class="mt-1"
+                checked={current().reads_messages ?? false}
+                onChange={(event) => update({ reads_messages: event.currentTarget.checked })}
+              />
+              <span>
+                {t("Allow reading my WhatsApp and Telegram messages")}
+                <span class="block text-xs text-muted">
+                  {t(
+                    "Messages the agent lists or reads are sent to this provider. Without this box, the agent has no messages tool.",
                   )}
                 </span>
               </span>

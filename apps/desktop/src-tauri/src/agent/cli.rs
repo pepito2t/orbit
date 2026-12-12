@@ -498,9 +498,17 @@ mod tests {
 
     async fn setup(reads_mail: bool) -> (tauri::App<tauri::test::MockRuntime>, Store, Uuid) {
         let store = Store::in_memory().await.unwrap();
-        let chat = create_chat(&store, "Budget", "claude-code", "", reads_mail, false)
-            .await
-            .unwrap();
+        let chat = create_chat(
+            &store,
+            "Budget",
+            "claude-code",
+            "",
+            reads_mail,
+            false,
+            false,
+        )
+        .await
+        .unwrap();
         let app = tauri::test::mock_builder()
             .manage(store.clone())
             .manage(AgentState::default())
@@ -523,6 +531,7 @@ mod tests {
             chat,
             reads_mail,
             reads_calendar: false,
+            reads_messages: false,
             offset: UtcOffset::UTC,
             cancel,
             orchestrator: None,
