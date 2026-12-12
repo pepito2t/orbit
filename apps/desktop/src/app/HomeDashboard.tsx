@@ -71,7 +71,7 @@ import { senderPhoto } from "./sender-photos";
 import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } from "./state";
 import { TagPill } from "./tags";
 import { formatDue, StatusIcon } from "./tasks";
-import { clock, relativeTime } from "./time-groups";
+import { clock, relativeTime, unit } from "./time-groups";
 
 const MAX_ALL_DAY_CHIPS = 2;
 const MAX_EVENTS = 8;
@@ -201,13 +201,6 @@ function longDate(now: Date): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
-const minutes = (value: number) =>
-  new Intl.NumberFormat(intlLocale(), {
-    style: "unit",
-    unit: "minute",
-    unitDisplay: "short",
-  }).format(value);
-
 /** What a Today row says on its right: where, or with whom, else how long. */
 function eventPlace(event: EventView): string {
   const guests = event.attendees
@@ -219,7 +212,7 @@ function eventPlace(event: EventView): string {
   ].filter(Boolean);
   if (parts.length > 0 || event.meet) return parts.join(" · ");
   const length = (Date.parse(event.end ?? "") - Date.parse(event.start ?? "")) / 60_000;
-  return length > 0 && length < 120 ? minutes(length) : "";
+  return length > 0 && length < 120 ? unit(length, "minute", "short") : "";
 }
 
 const DRIVE_SHORT: Record<DriveKind, string> = {
@@ -278,7 +271,7 @@ function Subheading(props: { title: string }): JSX.Element {
 const CardMenuContext = createContext<(id: CardId) => RowMenuItem[][]>(() => []);
 
 /** The header every card shares; right-click it to arrange the cards. */
-export function CardHeader(props: {
+function CardHeader(props: {
   id: CardId;
   title?: string;
   count?: number;

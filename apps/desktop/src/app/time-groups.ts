@@ -56,8 +56,13 @@ export function relativeTime(at: Date, now: Date = clock()): string {
   return relativeFormat().format(days, "day");
 }
 
-const unit = (value: number, name: "minute" | "hour") =>
-  new Intl.NumberFormat(intlLocale(), { style: "unit", unit: name, unitDisplay: "narrow" }).format(
+/** "12m" narrow, "12 min" short, in the user's language. */
+export const unit = (
+  value: number,
+  name: "minute" | "hour",
+  display: "narrow" | "short" = "narrow",
+): string =>
+  new Intl.NumberFormat(intlLocale(), { style: "unit", unit: name, unitDisplay: display }).format(
     value,
   );
 
