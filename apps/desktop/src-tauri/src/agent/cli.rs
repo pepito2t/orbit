@@ -574,7 +574,7 @@ JSON
             Outcome::Answered("Nothing about the budget.".into())
         );
 
-        let shown = super::super::entries(&history);
+        let shown = super::super::entries(&history, &[]);
         let texts: Vec<&str> = shown.iter().map(|entry| entry.text.as_str()).collect();
         assert!(texts.contains(&"Nothing about the budget."), "{texts:?}");
         let call = shown.iter().find(|entry| entry.role == "tool").unwrap();
@@ -639,7 +639,7 @@ JSON
         let last = history.last().unwrap();
         assert_eq!(last["content"][0]["tool_use_id"], "toolu_9");
         assert_eq!(last["content"][0]["is_error"], true);
-        let shown = super::super::entries(&history);
+        let shown = super::super::entries(&history, &[]);
         let call = shown.iter().find(|entry| entry.role == "tool").unwrap();
         assert!(
             call.error && call.text.contains("interrupted"),
@@ -956,7 +956,7 @@ sleep 30
         assert_eq!(outcome.unwrap(), Outcome::Refused);
         assert!(gone(&dir), "the fake CLI was stopped");
         assert_eq!(tasks(&store).await, 1);
-        let shown = super::super::entries(&history);
+        let shown = super::super::entries(&history, &[]);
         let calls: Vec<_> = shown.iter().filter(|entry| entry.role == "tool").collect();
         assert_eq!(calls.len(), 2, "{shown:?}");
         assert!(

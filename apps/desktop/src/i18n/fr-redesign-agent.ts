@@ -43,4 +43,6 @@ export const FR_REDESIGN_AGENT: Readonly<Record<string, string>> = {
   "More actions": "Plus d'actions",
   "New session": "Nouvelle session",
   Context: "Contexte",
+  "1 message": "1 message",
+  "{count} messages": "{count} messages",
 };

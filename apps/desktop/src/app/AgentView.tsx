@@ -34,12 +34,17 @@ export function AgentSidebar(): JSX.Element {
       return [...chats, ...sessions];
     },
   );
+  const [counts] = createResource(
+    () => ({ data: dataVersion(), agents: agentVersion() }),
+    () => commands.agentMessageCounts(),
+  );
   return (
     <div class="flex min-h-0 flex-1 flex-col">
       <AgentHistory
         label={t("Conversations")}
         newLabel={t("New session")}
         entries={entries}
+        counts={ready(counts)}
         onRetry={refetch}
         current={agentItem()?.id ?? null}
         onOpen={(id) => {

@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ChatView } from "../bindings";
 import { setLanguage } from "../i18n";
-import { AgentChat } from "./AgentChat";
+import { AgentChat, duration } from "./AgentChat";
 import { describeCall, handleAgentEvent } from "./agents";
 import { composing, setComposing } from "./mail";
 
@@ -107,6 +107,13 @@ describe("AgentChat", () => {
     render(() => <AgentChat id="c1" />);
     const card = await screen.findByText("Listed the tasks · Read 2 documents");
     expect(card.closest("summary")?.textContent).toContain('Plan · Deck "v2"');
+  });
+
+  it("says how long a step took, shortest form first", () => {
+    expect(duration(1_200)).toBe("1.2s");
+    expect(duration(14_400)).toBe("14s");
+    expect(duration(59_700)).toBe("1m 0s");
+    expect(duration(125_000)).toBe("2m 5s");
   });
 
   it("speaks French when the language is switched", async () => {

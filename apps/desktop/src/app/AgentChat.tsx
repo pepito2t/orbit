@@ -4,7 +4,7 @@ import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, type ChatView, commands, type PendingCall } from "../bindings";
-import { t } from "../i18n";
+import { intlLocale, t } from "../i18n";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { OrbitRing } from "../ui/OrbitRing";
@@ -234,6 +234,11 @@ function groupSteps(entries: ChatEntry[]): Step[] {
 /** A run of tool calls as one card; opened, it shows each call's input and result. */
 function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
   const summary = () => summarizeTools(props.calls);
+  const took = () => {
+    const started = props.calls[0]?.time;
+    const finished = props.calls.at(-1)?.finished;
+    return started != null && finished != null ? duration(finished - started) : null;
+  };
   const failed = () => props.calls.some((call) => call.error);
   return (
     <li>
@@ -251,6 +256,9 @@ function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
               <span class="truncate text-meta text-muted">{summary().items.join(" · ")}</span>
             </Show>
           </span>
+          <Show when={took()}>
+            {(text) => <span class="mt-0.5 shrink-0 font-mono text-mono text-muted">{text()}</span>}
+          </Show>
           <ChevronRight
             size={13}
             class="mt-0.5 shrink-0 text-faint group-open/tool:rotate-90"
@@ -272,6 +280,19 @@ function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
     </li>
   );
 }
+
+/** "1.2s", "14s", "2m 5s". */
+export function duration(milliseconds: number): string {
+  const seconds = Math.max(0, milliseconds) / 1000;
+  if (seconds < 10) return `${seconds.toFixed(1)}s`;
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole}s`;
+  return `${Math.floor(whole / 60)}m ${whole % 60}s`;
+}
+
+/** "10:02", in the user's locale. */
+const timeOfDay = (milliseconds: number): string =>
+  new Date(milliseconds).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" });
 
 /** The agent's first words since the user last spoke, tool calls aside. */
 function opensTurn(entries: ChatEntry[], index: number): boolean {
@@ -303,6 +324,11 @@ function Entry(props: {
         <p class="flex items-center gap-1.5 font-semibold text-row text-text">
           <OrbitRing size={14} tint="agent" />
           {t("Agent")}
+          <Show when={props.entry.time}>
+            {(time) => (
+              <span class="font-mono font-normal text-mono text-muted">{timeOfDay(time())}</span>
+            )}
+          </Show>
         </p>
       </Show>
       <p
@@ -311,6 +337,9 @@ function Entry(props: {
       >
         {props.entry.text}
       </p>
+      <Show when={props.entry.role === "user" && props.entry.time}>
+        {(time) => <span class="self-end font-mono text-mono text-muted">{timeOfDay(time())}</span>}
+      </Show>
       <Show when={props.entry.role === "assistant" && !props.busy}>
         <div class="flex gap-1">
           <button type="button" class={entryAction} onClick={() => props.onBranch()}>
