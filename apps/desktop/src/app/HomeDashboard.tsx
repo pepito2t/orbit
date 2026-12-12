@@ -1,11 +1,8 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Bot from "lucide-solid/icons/bot";
-import Ellipsis from "lucide-solid/icons/ellipsis";
+import File from "lucide-solid/icons/file";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
-import GripHorizontal from "lucide-solid/icons/grip-horizontal";
 import Plus from "lucide-solid/icons/plus";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Video from "lucide-solid/icons/video";
 import {
   createContext,
   createMemo,
@@ -13,8 +10,6 @@ import {
   createSignal,
   For,
   type JSX,
-  onCleanup,
-  onMount,
   Show,
   useContext,
 } from "solid-js";
@@ -31,16 +26,16 @@ import {
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { Chip } from "../ui/Chip";
 import {
   card as cardSurface,
-  iconButton,
+  ghostButton,
   listRow,
   menuContent,
   menuItem,
-  smallButton,
+  secondaryButton,
 } from "../ui/inputs";
 import { OrbitRing, type Tint } from "../ui/OrbitRing";
+import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
 import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle, notifyDataChanged } from "./blocks";
@@ -53,30 +48,20 @@ import {
   localTime,
   parseDay,
 } from "./calendar";
-import { DriveIcon } from "./DriveView";
-import { driveKey, driveKind, setDriveRequest } from "./drive";
+import { type DriveKind, driveKey, driveKind, setDriveRequest } from "./drive";
 import { CiBadge } from "./ForgeView";
 import {
   type CardId,
-  type CardLayout,
-  COLUMNS,
-  cardHeight,
-  compact,
+  type Column,
+  columnOf,
   DEFAULT_LAYOUT,
-  fitRowHeight,
-  GAP,
+  type HomeLayout,
   hideCard,
   loadLayout,
-  MIN_ROW_HEIGHT,
-  mergeCards,
   moveCard,
-  pack,
-  readingOrder,
-  resizeCard,
-  rowsUsed,
   saveLayout,
   showCard,
-  WIDE_MIN,
+  switchColumn,
 } from "./home-layout";
 import { focusPane, type ModuleId, navigate } from "./layout";
 import { setMailPlace, unreadIn } from "./mail";
@@ -84,18 +69,19 @@ import { joinMeeting } from "./meetings";
 import { moduleMeta } from "./modules";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, setOpenedApp, setSettingsOpen, showError, updateLayout } from "./state";
-import { formatDue, PriorityIcon, StatusIcon } from "./tasks";
+import { TagPill } from "./tags";
+import { formatDue, StatusIcon } from "./tasks";
 import { clock, relativeTime } from "./time-groups";
 
-// Enough to fill a card the user made tall; a shorter card scrolls.
-const MAX_EVENTS = 16;
 const MAX_ALL_DAY_CHIPS = 2;
-const MAX_TASKS = 16;
+const MAX_EVENTS = 8;
+const MAX_TASKS = 4;
 const MAX_PULLS = 6;
+/** The inbox card keeps every unread thread, and tops up with read ones to this many rows. */
+const MIN_INBOX = 4;
 const MAX_MAILS = 12;
-const MAX_FILES = 12;
-const MAX_NOTES = 12;
-const DRAG_THRESHOLD = 6;
+const MAX_FILES = 3;
+const MAX_NOTES = 5;
 
 const PRIORITY_RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
 
@@ -138,7 +124,9 @@ async function loadMail(): Promise<Connected<MailGlance>> {
   if (withMail.length === 0) return null;
   return {
     unread: unreadIn({ account: null, mailbox: "inbox" }, counts),
-    threads: threads.filter((thread) => thread.unread > 0).slice(0, MAX_MAILS),
+    threads: threads
+      .filter((thread, index) => thread.unread > 0 || index < MIN_INBOX)
+      .slice(0, MAX_MAILS),
     accounts: withMail.length > 1 ? withMail : null,
   };
 }
@@ -213,6 +201,37 @@ function longDate(now: Date): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+const minutes = (value: number) =>
+  new Intl.NumberFormat(intlLocale(), {
+    style: "unit",
+    unit: "minute",
+    unitDisplay: "short",
+  }).format(value);
+
+/** What a Today row says on its right: where, or with whom, else how long. */
+function eventPlace(event: EventView): string {
+  const guests = event.attendees
+    .filter((guest) => !guest.is_self)
+    .map((guest) => (guest.name ?? guest.email).split(/[ @]/)[0]);
+  const parts = [
+    event.meet ? null : event.location,
+    guests.length > 0 ? t("with {names}", { names: guests.join(", ") }) : null,
+  ].filter(Boolean);
+  if (parts.length > 0 || event.meet) return parts.join(" · ");
+  const length = (Date.parse(event.end ?? "") - Date.parse(event.start ?? "")) / 60_000;
+  return length > 0 && length < 120 ? minutes(length) : "";
+}
+
+const DRIVE_SHORT: Record<DriveKind, string> = {
+  doc: "Doc",
+  sheet: "Sheet",
+  slides: "Slides",
+  pdf: "PDF",
+  image: "Image",
+  folder: "Folder",
+  other: "File",
+};
+
 /** The app a card opens from its title; the agent card opens the agent panel instead. */
 const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   today: "calendar",
@@ -240,13 +259,14 @@ const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE
 function cardTitle(id: CardId): string {
   if (id === "agents") return t("Agents");
   if (id === "today") return t("Today");
-  if (id === "mail") return t("All inboxes");
-  if (id === "activity") return t("Activity");
+  if (id === "mail") return t("Inbox");
+  if (id === "tasks") return t("Due today");
+  if (id === "activity") return t("What changed");
   if (id === "notes") return t("Recent docs");
   return moduleMeta(CARD_MODULE[id]).label;
 }
 
-const row = `${listRow} h-8 px-2`;
+const row = `${listRow} h-10 px-2`;
 const meta = "shrink-0 text-meta text-muted";
 const time = "shrink-0 font-mono text-mono text-muted tabular-nums";
 
@@ -254,164 +274,87 @@ function Subheading(props: { title: string }): JSX.Element {
   return <SectionHeader plain as="div" title={props.title} class="px-2 pt-2 pb-1" />;
 }
 
-/** Grid placement applies only once the grid is WIDE_MIN wide; narrower, the cards stack. */
-const gridCells = "@min-[720px]:[grid-column:var(--col)] @min-[720px]:[grid-row:var(--row)]";
+/** A card's right-click menu: move, switch column, hide. */
+const CardMenuContext = createContext<(id: CardId) => RowMenuItem[][]>(() => []);
 
-function cells(card: CardLayout, rowHeight: number): JSX.CSSProperties {
-  return {
-    "--col": `${card.x + 1} / span ${card.w}`,
-    "--row": `${card.y + 1} / span ${card.h}`,
-    height: `${cardHeight(card.h, rowHeight)}px`,
-  };
-}
-
-type DragMode = "move" | "resize";
-
-interface Drag {
+/** The header every card shares; right-click it to arrange the cards. */
+export function CardHeader(props: {
   id: CardId;
-  mode: DragMode;
-  /** The card's cells when the drag began: a moved card stays there, offset by the pointer. */
-  start: CardLayout;
-  dx: number;
-  dy: number;
-}
-
-interface Board {
-  /** The cells a card shows in, the drag's preview included. */
-  place: (id: CardId) => CardLayout;
-  drag: () => Drag | null;
-  rowHeight: () => number;
-  hide: (id: CardId) => void;
-  /** True right after a drop, so the click that ends a drag doesn't also open the card. */
-  justDropped: () => boolean;
-  press: (id: CardId, mode: DragMode, event: PointerEvent) => void;
-}
-
-const BoardContext = createContext<Board>();
-
-function useBoard(): Board {
-  const board = useContext(BoardContext);
-  if (!board) throw new Error("Home cards render inside the dashboard");
-  return board;
+  title?: string;
+  count?: number;
+  onTitle?: () => void;
+  action?: JSX.Element;
+  class?: string;
+  children?: JSX.Element;
+}): JSX.Element {
+  const menu = useContext(CardMenuContext);
+  return (
+    <RowMenu itemsFor={() => menu(props.id)} class={`shrink-0 ${props.class ?? ""}`}>
+      <header data-row-key={props.id} class="flex min-w-0 items-center">
+        {props.children ?? (
+          <SectionHeader
+            as="h2"
+            title={props.title ?? cardTitle(props.id)}
+            tint={CARD_TINT[props.id]}
+            count={props.count || undefined}
+            onTitle={props.onTitle}
+            action={props.action}
+            class="h-7 flex-1 px-2"
+          />
+        )}
+      </header>
+    </RowMenu>
+  );
 }
 
 interface CardProps {
   id: CardId;
+  title?: string;
   count?: number;
   /** The card's whole body when it has nothing to list. */
   quiet?: string | false;
   /** Opens the card's app from its title. */
   onTitle?: () => void;
-  /** The body scrolls itself (the feed), so the card doesn't. */
-  scrollsItself?: boolean;
   children?: JSX.Element;
 }
 
 function Card(props: CardProps): JSX.Element {
-  const board = useBoard();
-  const place = () => board.place(props.id);
-  const moving = () => {
-    const drag = board.drag();
-    return drag?.id === props.id && drag.mode === "move" ? drag : null;
-  };
   return (
     <section
       aria-label={cardTitle(props.id)}
       data-home-card={props.id}
-      data-cells={`${place().x},${place().y},${place().w},${place().h}`}
-      class={`group/card relative flex min-w-0 flex-col ${cardSurface} ${gridCells}`}
-      classList={{ "z-20 shadow-menu": Boolean(moving()) }}
-      style={{
-        ...cells(place(), board.rowHeight()),
-        translate: moving() ? `${moving()?.dx}px ${moving()?.dy}px` : undefined,
-      }}
+      class={`flex min-w-0 shrink-0 flex-col px-1.5 pt-1.5 pb-2 ${cardSurface}`}
     >
-      <header
-        onPointerDown={(event) => board.press(props.id, "move", event)}
-        class="relative flex h-10 shrink-0 touch-none items-center pr-1.5 pl-3.5 select-none @min-[720px]:cursor-grab @min-[720px]:active:cursor-grabbing"
-      >
-        <GripHorizontal
-          aria-hidden="true"
-          size={14}
-          class="pointer-events-none absolute top-0.5 left-1/2 hidden -translate-x-1/2 text-faint opacity-0 group-hover/card:opacity-100 @min-[720px]:block"
-        />
-        <SectionHeader
-          as="h2"
-          title={cardTitle(props.id)}
-          tint={CARD_TINT[props.id]}
-          count={props.quiet ? undefined : props.count || undefined}
-          onTitle={
-            props.onTitle
-              ? () => {
-                  if (!board.justDropped()) props.onTitle?.();
-                }
-              : undefined
-          }
-          action={<CardMenu id={props.id} />}
-          class="flex-1"
-        />
-      </header>
-      <div
-        class="flex min-h-0 flex-1 flex-col"
-        classList={{ "overflow-y-auto px-1.5 pb-2": !props.scrollsItself }}
-      >
-        <Show when={props.quiet} fallback={props.children}>
-          {(quiet) => (
-            <p class="flex flex-1 items-center justify-center px-4 pt-2 pb-6 text-row text-muted">
-              {quiet()}
-            </p>
-          )}
-        </Show>
-      </div>
-      <span
-        aria-hidden="true"
-        data-resize-handle
-        onPointerDown={(event) => board.press(props.id, "resize", event)}
-        class="absolute right-0 bottom-0 hidden size-5 cursor-nwse-resize touch-none @min-[720px]:block"
-      >
-        <span class="absolute right-1.5 bottom-1.5 size-2 rounded-br-[3px] border-r-2 border-b-2 border-faint opacity-0 group-hover/card:opacity-100" />
-      </span>
+      <CardHeader
+        id={props.id}
+        title={props.title}
+        count={props.quiet ? undefined : props.count}
+        onTitle={props.onTitle}
+      />
+      <Show when={props.quiet} fallback={props.children}>
+        {(quiet) => <p class="flex h-10 items-center px-2 text-row text-muted">{quiet()}</p>}
+      </Show>
     </section>
-  );
-}
-
-function CardMenu(props: { id: CardId }): JSX.Element {
-  const board = useBoard();
-  return (
-    <DropdownMenu>
-      <DropdownMenu.Trigger
-        data-card-menu
-        aria-label={t("{card} options", { card: cardTitle(props.id) })}
-        class={`${iconButton} size-7 cursor-default`}
-      >
-        <Ellipsis size={15} />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content class={menuContent}>
-          <DropdownMenu.Item class={menuItem} onSelect={() => board.hide(props.id)}>
-            {t("Hide")}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu>
   );
 }
 
 interface HomeDashboardProps {
   paneIndex: number;
-  /** The feed, shown in the Activity card. */
+  /** The feed, under "What changed". */
   activity: JSX.Element;
+  /** Beside "What changed": the way to every activity and its filters. */
+  activityAction: JSX.Element;
   /** "Only what matters": the tasks card keeps what is due. */
   focus: boolean;
   onToggleFocus: () => void;
 }
 
-/** Home: cards the user arranges; each loads on its own and hides when its app is off. */
+/** Home: cards in two columns, each loading on its own and hidden while its app is off. */
 export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const [saved, setSaved] = createSignal(loadLayout());
-  const layout = () => saved() ?? DEFAULT_LAYOUT;
+  const layout = (): HomeLayout => saved() ?? DEFAULT_LAYOUT;
   const today = createMemo(() => localDay(clock()));
-  const hidden = (id: CardId) => layout().find((card) => card.id === id)?.hidden ?? false;
+  const hidden = (id: CardId) => layout().hidden.includes(id);
   // A hidden card asks for nothing.
   const when =
     <S,>(id: CardId, source: () => S) =>
@@ -441,7 +384,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     (tasks() ? taskGlance(tasks() ?? [], today()).due.length : 0) +
     (mail()?.unread ?? 0) +
     (forges()?.review.length ?? 0);
-  const nothingConnected = () => agenda() === null && mail() === null && forges() === null;
+  const nothingConnected = () => agenda() === null && mail() === null;
 
   const go = (module: ModuleId) =>
     updateLayout((current) =>
@@ -464,7 +407,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
         {(glance) => (
           <Card
             id="mail"
-            count={glance().unread}
+            title={
+              glance().unread > 0
+                ? t("Inbox · {count} unread", { count: glance().unread })
+                : t("Inbox")
+            }
             quiet={glance().threads.length === 0 && t("Inbox zero")}
             onTitle={() => {
               setMailPlace({ account: null, mailbox: "inbox" });
@@ -473,12 +420,16 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
           >
             <For each={glance().threads}>
               {(thread) => (
-                <button type="button" class={row} onClick={(event) => open(thread.id, event)}>
+                <button
+                  type="button"
+                  class={`${listRow} h-10.5 gap-3 px-2`}
+                  onClick={(event) => open(thread.id, event)}
+                >
                   <span class="relative shrink-0">
                     <Avatar
                       name={thread.people[0] ?? t("Me")}
                       src={senderPhoto(thread.sender)}
-                      size={18}
+                      size={20}
                     />
                     <Show
                       when={glance().accounts?.find((account) => account.id === thread.account_id)}
@@ -493,11 +444,24 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                       )}
                     </Show>
                   </span>
-                  <span class="w-28 shrink-0 truncate font-medium">
+                  <span
+                    class="w-28 shrink-0 truncate"
+                    classList={{ "font-semibold": thread.unread > 0 }}
+                  >
                     {thread.people[0] ?? t("Me")}
                   </span>
                   <span class="min-w-0 flex-1 truncate text-muted">{thread.subject}</span>
                   <span class={time}>{localTime(new Date(thread.last_at))}</span>
+                  <Show
+                    when={thread.unread > 0}
+                    fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}
+                  >
+                    <span
+                      role="img"
+                      aria-label={t("Unread")}
+                      class="size-1.5 shrink-0 rounded-full bg-accent"
+                    />
+                  </Show>
                 </button>
               )}
             </For>
@@ -524,9 +488,19 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
       </Show>
     ),
     activity: () => (
-      <Card id="activity" scrollsItself>
+      <section
+        aria-label={cardTitle("activity")}
+        data-home-card="activity"
+        class="flex min-h-72 min-w-0 flex-1 flex-col @min-[720px]:min-h-48"
+      >
+        <CardHeader id="activity" class="mb-1.5">
+          <h2 class="flex h-9 min-w-0 flex-1 items-center text-base font-semibold">
+            {cardTitle("activity")}
+          </h2>
+          {props.activityAction}
+        </CardHeader>
         {props.activity}
-      </Card>
+      </section>
     ),
     drive: () => (
       <Show when={drive()}>
@@ -540,17 +514,22 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
               {(file) => (
                 <button
                   type="button"
-                  class={row}
+                  class={`${listRow} h-9.5 px-2`}
                   onClick={() => {
                     setDriveRequest({ query: file.name, key: driveKey(file) });
                     go("drive");
                   }}
                 >
-                  <DriveIcon mimeType={file.mime_type} size={14} />
+                  <File size={14} class="shrink-0 text-kind-file" aria-hidden="true" />
                   <span class="min-w-0 flex-1 truncate">{file.name}</span>
-                  <Show when={file.modified_at}>
-                    {(at) => <span class={meta}>{relativeTime(new Date(at()))}</span>}
-                  </Show>
+                  <span class={meta}>
+                    {[
+                      t(DRIVE_SHORT[driveKind(file.mime_type)]),
+                      file.modified_at ? relativeTime(new Date(file.modified_at)) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </button>
               )}
             </For>
@@ -619,159 +598,45 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   };
   const shown = (id: CardId) => !hidden(id) && rendered[id]();
 
-  const commit = (next: CardLayout[] | null) => {
+  const commit = (next: HomeLayout | null) => {
     setSaved(next);
     saveLayout(next);
   };
 
-  /** The cards on screen, packed upward: a hidden or unconnected card leaves no hole. */
-  const placed = createMemo(() => {
-    const cards = layout().filter((card) => shown(card.id));
-    return saved() ? compact(cards) : pack(cards);
-  });
-  /** The layout with the cards on screen where they show, the base of every change. */
-  const current = () => mergeCards(layout(), placed());
+  const menuFor = (id: CardId): RowMenuItem[][] => {
+    const current = layout();
+    const up = moveCard(current, id, -1, shown);
+    const down = moveCard(current, id, 1, shown);
+    const other: Column = columnOf(current, id) === "left" ? "right" : "left";
+    return [
+      [
+        ...(up === current ? [] : [{ label: t("Move up"), run: () => commit(up) }]),
+        ...(down === current ? [] : [{ label: t("Move down"), run: () => commit(down) }]),
+        {
+          label: other === "left" ? t("Move to the left column") : t("Move to the right column"),
+          run: () => commit(switchColumn(current, id)),
+        },
+      ],
+      [{ label: t("Hide"), run: () => commit(hideCard(current, id)) }],
+    ];
+  };
 
-  const [drag, setDrag] = createSignal<Drag | null>(null);
-  /** Where every card would go if the pointer were released now. */
-  const [preview, setPreview] = createSignal<CardLayout[] | null>(null);
-  const [justDropped, setJustDropped] = createSignal(false);
-  let grid: HTMLDivElement | undefined;
-  let scroller: HTMLDivElement | undefined;
-  let page: HTMLDivElement | undefined;
-  const [available, setAvailable] = createSignal(0);
-  const [wide, setWide] = createSignal(false);
-  const rowHeight = createMemo(() =>
-    wide() ? fitRowHeight(available(), rowsUsed(placed())) : MIN_ROW_HEIGHT,
+  const column = (name: Column) => (
+    // Keyed by id: a card keeps its state when another moves.
+    <For each={layout()[name].filter(shown)}>{(id) => CARDS[id]()}</For>
   );
-  const measure = () => {
-    if (!scroller || !grid || !page) return;
-    setWide(grid.getBoundingClientRect().width >= WIDE_MIN);
-    // What surrounds the grid (greeting, footer, paddings) is the page minus the grid.
-    setAvailable(scroller.clientHeight - (page.offsetHeight - grid.offsetHeight));
-  };
-  onMount(() => {
-    measure();
-    const observer = new ResizeObserver(measure);
-    if (scroller) observer.observe(scroller);
-    if (page) observer.observe(page);
-    onCleanup(() => observer.disconnect());
-  });
-  let pressed: {
-    id: CardId;
-    mode: DragMode;
-    /** The press point in the grid's own coordinates, so scrolling mid-drag doesn't throw it off. */
-    x: number;
-    y: number;
-    /** The cards as they were on press: every preview starts over from them. */
-    start: CardLayout[];
-    columnWidth: number;
-  } | null = null;
-
-  const onPointerMove = (event: PointerEvent) => {
-    if (!pressed || !grid) return;
-    const box = grid.getBoundingClientRect();
-    const dx = event.clientX - box.left - pressed.x;
-    const dy = event.clientY - box.top - pressed.y;
-    if (!drag() && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
-    event.preventDefault();
-    const { id, mode, start, columnWidth } = pressed;
-    const card = start.find((entry) => entry.id === id);
-    if (!card) return;
-    const columns = Math.round(dx / columnWidth);
-    const rows = Math.round(dy / (rowHeight() + GAP));
-    setPreview(
-      mode === "move"
-        ? moveCard(start, id, card.x + columns, card.y + rows)
-        : resizeCard(start, id, card.w + columns, card.h + rows),
-    );
-    setDrag({ id, mode, start: card, dx, dy });
-  };
-  const stopListening = () => {
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-    window.removeEventListener("pointercancel", onPointerCancel);
-    window.removeEventListener("keydown", onKeyDown, true);
-  };
-  const endDrag = (drop: boolean) => {
-    stopListening();
-    pressed = null;
-    const next = preview();
-    setPreview(null);
-    if (!drag()) return;
-    setDrag(null);
-    if (drop && next) commit(mergeCards(current(), next));
-    setJustDropped(true);
-    setTimeout(() => setJustDropped(false));
-  };
-  const onPointerUp = () => endDrag(true);
-  const onPointerCancel = () => endDrag(false);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !drag()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    endDrag(false);
-  };
-  onCleanup(stopListening);
-
-  const placeOf = (cards: readonly CardLayout[], id: CardId) =>
-    cards.find((card) => card.id === id) ??
-    (DEFAULT_LAYOUT.find((card) => card.id === id) as CardLayout);
-
-  const board: Board = {
-    place: (id) => {
-      const active = drag();
-      if (active?.id === id && active.mode === "move") return active.start;
-      return placeOf(preview() ?? placed(), id);
-    },
-    drag,
-    rowHeight,
-    hide: (id) => commit(hideCard(current(), id)),
-    justDropped,
-    press: (id, mode, event) => {
-      if (event.button !== 0 || !grid) return;
-      if (event.target instanceof Element && event.target.closest("[data-card-menu]")) return;
-      const box = grid.getBoundingClientRect();
-      // One column: the cards stack in their saved order and stay put.
-      if (box.width < WIDE_MIN) return;
-      // No text selection and no native drag image while the card follows the pointer.
-      event.preventDefault();
-      pressed = {
-        id,
-        mode,
-        x: event.clientX - box.left,
-        y: event.clientY - box.top,
-        start: placed(),
-        columnWidth: (box.width + GAP) / COLUMNS,
-      };
-      window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onPointerCancel);
-      window.addEventListener("keydown", onKeyDown, true);
-    },
-  };
-
-  const hiddenCards = () => layout().filter((card) => card.hidden);
-  // DOM order only changes on drop, never mid-drag, so the pressed header stays in place.
-  const visibleIds = createMemo(() => readingOrder(placed()).map((card) => card.id), undefined, {
-    equals: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
-  });
-  const placeholder = () => {
-    const current = drag();
-    return current?.mode === "move" ? placeOf(preview() ?? placed(), current.id) : null;
-  };
 
   return (
-    <BoardContext.Provider value={board}>
-      <div ref={scroller} class="@container h-full min-w-0 flex-1 overflow-y-auto">
-        <div ref={page} class="flex flex-col gap-5 px-4 pt-5 pb-8 @2xl:px-6 @2xl:pt-7">
-          <header class="flex items-start justify-between gap-3 px-1">
-            <div class="flex min-w-0 flex-col gap-1">
+    <CardMenuContext.Provider value={menuFor}>
+      <div class="@container h-full min-w-0 flex-1 overflow-y-auto">
+        <div class="flex flex-col gap-5 px-7 pt-6 pb-6 @min-[720px]:h-full">
+          <header class="flex shrink-0 items-center justify-between gap-3">
+            <div class="flex min-w-0 flex-col gap-0.5">
               <div class="flex items-center gap-2.5">
                 <OrbitRing size={24} />
                 <h1 class="text-display">{greeting(clock())}</h1>
               </div>
-              <p class="flex flex-wrap items-baseline gap-x-1.5 text-row text-muted">
+              <p class="flex flex-wrap items-baseline gap-x-1 text-row text-muted">
                 <span>{longDate(clock())}</span>
                 <Show when={needsYou() > 0}>
                   <span aria-hidden="true">·</span>
@@ -793,75 +658,69 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-2">
-              <Chip pressed={props.focus} onClick={props.onToggleFocus}>
+              <button
+                type="button"
+                aria-pressed={props.focus}
+                onClick={props.onToggleFocus}
+                class={`${ghostButton} font-normal aria-pressed:bg-selected aria-pressed:text-text`}
+              >
                 {t("Only what matters")}
-              </Chip>
-              <button type="button" class={smallButton} onClick={notifyDataChanged}>
-                <RefreshCw size={13} />
+              </button>
+              <button type="button" class={secondaryButton} onClick={notifyDataChanged}>
                 {t("Refresh")}
               </button>
             </div>
           </header>
-          <div class="@container">
-            <div
-              ref={grid}
-              data-home-grid
-              class="relative flex flex-col @min-[720px]:grid"
-              style={{
-                gap: `${GAP}px`,
-                "grid-template-columns": `repeat(${COLUMNS}, minmax(0, 1fr))`,
-                "grid-auto-rows": `${rowHeight()}px`,
-              }}
-            >
-              {/* Keyed by id: a card keeps its state and focus when it moves or resizes. */}
-              <For each={visibleIds()}>{(id) => CARDS[id]()}</For>
-              <Show when={placeholder()}>
-                {(spot) => (
-                  <div
-                    aria-hidden="true"
-                    data-home-placeholder
-                    class={`rounded-card border-2 border-dashed border-accent bg-accent-soft ${gridCells}`}
-                    style={cells(spot(), rowHeight())}
-                  />
-                )}
-              </Show>
-            </div>
-          </div>
-          <div class="flex justify-center">
-            <DropdownMenu>
-              <DropdownMenu.Trigger class={`${smallButton} border-dashed`}>
-                <Plus size={13} />
-                {t("Add card")}
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content class={menuContent}>
-                  <For
-                    each={hiddenCards()}
-                    fallback={
-                      <p class="px-2 py-1.5 text-meta text-muted">{t("Every card is shown.")}</p>
-                    }
+          <div
+            data-home-grid
+            class="flex min-h-0 flex-1 flex-col gap-5 @min-[720px]:grid @min-[720px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]"
+          >
+            <div class="flex min-h-0 flex-col gap-3.5 @min-[720px]:overflow-y-auto">
+              {column("left")}
+              <div class="flex">
+                <DropdownMenu>
+                  <DropdownMenu.Trigger
+                    class={`${ghostButton} h-7 gap-1.5 px-2 text-meta font-normal`}
                   >
-                    {(card) => (
-                      <DropdownMenu.Item
-                        class={menuItem}
-                        onSelect={() => commit(showCard(current(), card.id))}
+                    <Plus size={13} />
+                    {t("Add card")}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content class={menuContent}>
+                      <For
+                        each={layout().hidden}
+                        fallback={
+                          <p class="px-2 py-1.5 text-meta text-muted">
+                            {t("Every card is shown.")}
+                          </p>
+                        }
                       >
-                        <Dynamic component={cardIcon(card.id)} size={14} class="text-muted" />
-                        {cardTitle(card.id)}
+                        {(id) => (
+                          <DropdownMenu.Item
+                            class={menuItem}
+                            onSelect={() => commit(showCard(layout(), id))}
+                          >
+                            <Dynamic component={cardIcon(id)} size={14} class="text-muted" />
+                            {cardTitle(id)}
+                          </DropdownMenu.Item>
+                        )}
+                      </For>
+                      <DropdownMenu.Separator class="my-1 border-border" />
+                      <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
+                        {t("Reset layout")}
                       </DropdownMenu.Item>
-                    )}
-                  </For>
-                  <DropdownMenu.Separator class="my-1 border-border" />
-                  <DropdownMenu.Item class={menuItem} onSelect={() => commit(null)}>
-                    {t("Reset layout")}
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu>
+              </div>
+            </div>
+            <div class="flex min-h-0 flex-col gap-5 @min-[720px]:overflow-y-auto">
+              {column("right")}
+            </div>
           </div>
         </div>
       </div>
-    </BoardContext.Provider>
+    </CardMenuContext.Provider>
   );
 }
 
@@ -880,15 +739,17 @@ function TodayCard(props: {
       .filter((event) => !event.all_day && Date.parse(event.end ?? "") > now)
       .slice(0, MAX_EVENTS);
   });
-  /** The meeting under way, else the next one: the row worth a glance. */
-  const focus = () => timed()[0];
-  const isNow = (event: EventView) => Date.parse(event.start ?? "") <= clock().getTime();
-  const firstTomorrow = () => timed().find((event) => eventDay(event) > props.today);
+  const todays = () => timed().filter((event) => eventDay(event) <= props.today);
+  const tomorrows = () => timed().filter((event) => eventDay(event) > props.today);
+  const join = (event: EventView, url: string) =>
+    joinMeeting({ url, eventId: event.id, title: eventTitle(event) }).catch((failure: unknown) =>
+      showError(failure, t("Couldn't open the link.")),
+    );
 
   return (
     <Card
       id="today"
-      count={timed().filter((event) => eventDay(event) <= props.today).length + allDay().length}
+      count={todays().length + allDay().length}
       quiet={timed().length === 0 && allDay().length === 0 && t("Nothing else today")}
       onTitle={props.onTitle}
     >
@@ -899,7 +760,7 @@ function TodayCard(props: {
           title={allDay().map(eventTitle).join(", ")}
           onClick={props.onTitle}
         >
-          <span class="min-w-11 shrink-0 text-meta text-muted">{t("All day")}</span>
+          <span class="min-w-10 shrink-0 text-meta text-muted">{t("All day")}</span>
           <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
             <For each={allDay().slice(0, MAX_ALL_DAY_CHIPS)}>
               {(event) => (
@@ -919,64 +780,65 @@ function TodayCard(props: {
           </span>
         </button>
       </Show>
-      <For each={timed()}>
-        {(event) => {
-          const highlighted = () => event === focus();
-          return (
-            <>
-              <Show when={event === firstTomorrow()}>
-                <Subheading title={t("Tomorrow morning")} />
-              </Show>
-              <div
-                class="flex min-w-0 items-center rounded-key"
-                classList={{ "bg-accent-soft": highlighted() }}
-              >
-                <button type="button" class={row} onClick={props.onTitle}>
-                  <span class={`min-w-11 ${time}`}>
-                    {event.start ? localTime(new Date(event.start)) : ""}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    class="size-2 shrink-0 rounded-full"
-                    style={{ background: eventColor(event) }}
-                  />
-                  <span
-                    class="min-w-0 flex-1 truncate"
-                    classList={{ "font-medium": highlighted() }}
+      <For each={todays()}>
+        {(event) => (
+          // The title button covers the row; the Meet link sits above it.
+          <div class={`relative h-10 px-2 ${listRow}`}>
+            <span class={`min-w-10 ${time}`}>
+              {event.start ? localTime(new Date(event.start)) : ""}
+            </span>
+            <span
+              aria-hidden="true"
+              class="size-1.5 shrink-0 rounded-full"
+              style={{ background: eventColor(event) }}
+            />
+            <button
+              type="button"
+              onClick={props.onTitle}
+              class="min-w-0 flex-1 truncate text-left after:absolute after:inset-0 after:rounded-key focus-visible:outline-none focus-visible:after:outline-[1.5px] focus-visible:after:outline-accent"
+            >
+              {eventTitle(event)}
+            </button>
+            <span class={`max-w-[55%] truncate ${meta}`}>
+              <Show when={event.meet}>
+                {(url) => (
+                  <button
+                    type="button"
+                    title={t("Join")}
+                    aria-label={t("Join {title}", { title: eventTitle(event) })}
+                    onClick={() => void join(event, url())}
+                    class="relative z-10 rounded-key hover:text-accent hover:underline"
                   >
-                    {eventTitle(event)}
-                  </span>
-                  <Show when={highlighted()}>
-                    <span class="shrink-0 text-[0.6875rem] font-medium text-accent">
-                      {isNow(event) ? t("Now") : t("Up next")}
-                    </span>
-                  </Show>
-                </button>
-                <Show when={highlighted() && event.meet}>
-                  {(url) => (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        joinMeeting({
-                          url: url(),
-                          eventId: event.id,
-                          title: eventTitle(event),
-                        }).catch((failure: unknown) =>
-                          showError(failure, t("Couldn't open the link.")),
-                        )
-                      }
-                      class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-key bg-accent px-2 text-meta font-medium text-accent-contrast hover:bg-accent-hover"
-                    >
-                      <Video size={13} />
-                      {t("Join")}
-                    </button>
-                  )}
-                </Show>
-              </div>
-            </>
-          );
-        }}
+                    {t("Meet")}
+                  </button>
+                )}
+              </Show>
+              {event.meet && eventPlace(event) ? " · " : ""}
+              {eventPlace(event)}
+            </span>
+          </div>
+        )}
       </For>
+      <Show when={tomorrows().length > 0}>
+        <div aria-hidden="true" class="mx-2 mt-1 border-t border-border" />
+        <For each={tomorrows()}>
+          {(event) => (
+            <button
+              type="button"
+              class={`${row} text-muted`}
+              title={t("Tomorrow morning")}
+              onClick={props.onTitle}
+            >
+              <span class={`min-w-10 ${time}`}>
+                {event.start ? localTime(new Date(event.start)) : ""}
+              </span>
+              <span class="min-w-0 flex-1 truncate">
+                {[eventTitle(event), event.location].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+          )}
+        </For>
+      </Show>
     </Card>
   );
 }
@@ -990,7 +852,8 @@ function TasksCard(props: {
 }): JSX.Element {
   const glance = createMemo(() => taskGlance(props.tasks, props.today));
   const due = () => glance().due.slice(0, MAX_TASKS);
-  const nextTasks = () => (props.focus ? [] : glance().next);
+  // Up next only fills the card on a day with nothing due.
+  const nextTasks = () => (props.focus || glance().due.length > 0 ? [] : glance().next);
   const next = () => nextTasks().slice(0, Math.max(0, MAX_TASKS - due().length));
   const more = () => glance().due.length + nextTasks().length - due().length - next().length;
   const taskRow = (task: BlockSummary_Serialize) => {
@@ -998,11 +861,11 @@ function TasksCard(props: {
       task.due ? formatDue(task.due, parseDay(props.today)) : { label: "", overdue: false };
     return (
       <button type="button" class={row} onClick={(event) => props.onOpen(task.block.id, event)}>
-        <PriorityIcon priority={task.priority} size={14} />
         <StatusIcon status={task.status} size={14} />
         <span class="min-w-0 flex-1 truncate">{displayTitle(task.block)}</span>
+        <Show when={task.tags[0]}>{(tag) => <TagPill tag={tag()} />}</Show>
         <span
-          class="w-12 shrink-0 text-right text-meta"
+          class="shrink-0 text-meta"
           classList={{ "text-danger": when().overdue, "text-muted": !when().overdue }}
         >
           {task.due === props.today ? t("Today") : when().label}
@@ -1024,7 +887,7 @@ function TasksCard(props: {
     >
       <For each={due()}>{taskRow}</For>
       <Show when={next().length > 0}>
-        <Subheading title={glance().due.length === 0 ? t("Nothing due today") : t("Up next")} />
+        <Subheading title={t("Nothing due today")} />
         <For each={next()}>{taskRow}</For>
       </Show>
       <Show when={more() > 0}>

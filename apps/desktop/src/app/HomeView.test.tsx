@@ -128,7 +128,7 @@ describe("HomeView", () => {
     expectResizable(await screen.findByRole("complementary", { name: "Preview" }));
   });
 
-  it("filters by read state", async () => {
+  it("filters by read state from All activity", async () => {
     const reads: unknown[] = [];
     mockIPC((command, args) => {
       if (command === "home_feed") reads.push((args as { read: string }).read);
@@ -136,7 +136,12 @@ describe("HomeView", () => {
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await waitFor(() => expect(reads).toEqual(["all"]));
+    expect(screen.queryByRole("button", { name: "Unread" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "All activity" }));
     fireEvent.click(screen.getByRole("button", { name: "Unread" }));
     await waitFor(() => expect(reads).toEqual(["all", "unread"]));
+    // Closing the filters shows every activity again.
+    fireEvent.click(screen.getByRole("button", { name: "All activity" }));
+    await waitFor(() => expect(reads).toEqual(["all", "unread", "all"]));
   });
 });

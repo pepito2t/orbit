@@ -55,3 +55,20 @@ export function relativeTime(at: Date, now: Date = clock()): string {
   const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY_MS);
   return relativeFormat().format(days, "day");
 }
+
+const unit = (value: number, name: "minute" | "hour") =>
+  new Intl.NumberFormat(intlLocale(), { style: "unit", unit: name, unitDisplay: "narrow" }).format(
+    value,
+  );
+
+/** A feed time in a few characters: 12m, 3h, then the weekday within a week, then the date. */
+export function shortTime(at: Date, now: Date = clock()): string {
+  const minutes = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60_000));
+  if (minutes < 60) return unit(Math.max(1, minutes), "minute");
+  if (minutes < 24 * 60) return unit(Math.round(minutes / 60), "hour");
+  const days = (startOfDay(now) - startOfDay(at)) / DAY_MS;
+  return new Intl.DateTimeFormat(
+    intlLocale(),
+    days < 7 ? { weekday: "short" } : { day: "numeric", month: "short" },
+  ).format(at);
+}
