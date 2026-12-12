@@ -16,6 +16,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { commands as ipc } from "../bindings";
 import { Palette } from "../command/Palette";
 import { locale, t } from "../i18n";
@@ -24,6 +25,7 @@ import { withOverrides } from "../keymap/overrides";
 import { useNativeAppearance } from "../theme/appearance";
 import { RESTORE_FOCUS_EVENT } from "../ui/Dialog";
 import { Spinner } from "../ui/Feedback";
+import { ghostButton, primaryButton } from "../ui/inputs";
 import { AgentPanel } from "./AgentPanel";
 import { useAgentNotices } from "./agent-notices";
 import {
@@ -222,8 +224,10 @@ export function App(): JSX.Element {
           <div
             role={current().tone === "error" ? "alert" : "status"}
             aria-live={current().tone === "error" ? "assertive" : "polite"}
-            class="fixed bottom-4 left-1/2 z-50 flex max-w-md -translate-x-1/2 animate-pop-in items-center gap-2.5 rounded-card border bg-elev-2 px-3.5 py-2.5 text-row shadow-menu"
+            class="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 animate-pop-in items-center gap-2.5 rounded-card border bg-elev-2 px-3.5 py-2.5 text-row shadow-menu"
             classList={{
+              "max-w-md": !current().detail,
+              "max-w-xl": !!current().detail,
               "border-danger/60": current().tone === "error",
               "border-border": current().tone !== "error",
             }}
@@ -238,11 +242,31 @@ export function App(): JSX.Element {
               <Match when={current().tone === "error"}>
                 <CircleX size={14} class="shrink-0 text-danger" aria-hidden="true" />
               </Match>
+              <Match when={current().icon}>
+                {(icon) => (
+                  <span
+                    aria-hidden="true"
+                    class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent"
+                  >
+                    <Dynamic component={icon()} size={15} />
+                  </span>
+                )}
+              </Match>
               <Match when={current().tone === "info"}>
                 <Info size={14} class="shrink-0 text-muted" aria-hidden="true" />
               </Match>
             </Switch>
-            <span class="text-text">{current().message}</span>
+            <Show
+              when={current().detail}
+              fallback={<span class="text-text">{current().message}</span>}
+            >
+              {(detail) => (
+                <span class="mr-3 flex min-w-0 flex-col">
+                  <span class="font-semibold text-body text-text">{current().message}</span>
+                  <span class="text-meta text-muted">{detail()}</span>
+                </span>
+              )}
+            </Show>
             <Show when={current().progress ?? undefined}>
               {(percent) => (
                 <span aria-hidden="true" class="shrink-0 text-muted tabular-nums">
@@ -255,7 +279,13 @@ export function App(): JSX.Element {
                 <button
                   type="button"
                   onClick={action.run}
-                  class="-my-0.5 shrink-0 rounded-key px-2 py-0.5 font-medium text-accent hover:bg-accent-soft"
+                  class={
+                    action.primary
+                      ? primaryButton
+                      : current().actions?.some((other) => other.primary)
+                        ? ghostButton
+                        : "-my-0.5 shrink-0 rounded-key px-2 py-0.5 font-medium text-accent hover:bg-accent-soft"
+                  }
                 >
                   {action.label}
                 </button>

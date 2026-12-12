@@ -3,7 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { driveRequest } from "../app/drive";
 import type { Block_Serialize } from "../bindings";
-import { Palette } from "./Palette";
+import { groupByKind, Palette } from "./Palette";
 
 const block = (id: string, title: string): Block_Serialize => ({
   id,
@@ -20,6 +20,18 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 afterEach(() => clearMocks());
 
 describe("Palette", () => {
+  it("groups results by kind without reordering inside a kind", () => {
+    const task = (id: string): Block_Serialize => ({ ...block(id, id), kind: "task" });
+    const ranked = [block("d1", "a"), task("t1"), block("d2", "b"), task("t2")];
+    expect(groupByKind(ranked).map((entry) => entry.id)).toEqual(["d1", "d2", "t1", "t2"]);
+    const mail = (id: string, kind: "mail" | "mail_thread"): Block_Serialize => ({
+      ...block(id, id),
+      kind,
+    });
+    const mixed = [mail("m1", "mail"), block("d1", "a"), mail("m2", "mail_thread")];
+    expect(groupByKind(mixed).map((entry) => entry.id)).toEqual(["m1", "m2", "d1"]);
+  });
+
   it("keeps the results of the latest query when an older search answers last", async () => {
     mockIPC(async (command, args) => {
       if (command === "list_blocks") return [];

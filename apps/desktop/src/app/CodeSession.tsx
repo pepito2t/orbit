@@ -1,10 +1,12 @@
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileDiff from "lucide-solid/icons/file-diff";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
+import Wrench from "lucide-solid/icons/wrench";
 import { createResource, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { commands, type Item, type Mode, type PendingCall } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { card, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { repoName } from "./CodeChildren";
 import { answerKeys, ConfirmCard } from "./ConfirmCard";
@@ -13,7 +15,7 @@ import { errorMessage } from "./errors";
 import { openGitAt } from "./git";
 import { showToast } from "./state";
 
-const chip = "inline-flex h-5 items-center gap-1 rounded-full border px-2 text-xs";
+const chip = "inline-flex h-5.5 items-center gap-1 rounded-full border px-2 text-meta";
 
 /** The permission mode, with a warning when nothing is asked. */
 export function ModeChip(props: { mode: Mode }): JSX.Element {
@@ -66,7 +68,7 @@ export function PromptBox(props: {
           void send();
         }
       }}
-      class="w-full resize-y rounded-md border border-border bg-bg p-2.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+      class="w-full resize-y rounded-card border border-border bg-elev-2 px-3.5 py-3 text-body text-text placeholder:text-muted focus:border-accent focus:outline-none"
     />
   );
 }
@@ -131,8 +133,8 @@ export function CodeSession(props: {
       <Show when={ready(session)}>
         {(view) => (
           <>
-            <div class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-              <span class="font-medium text-text">{AGENT_NAMES[view().agent]}</span>
+            <div class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
+              <span class="font-semibold text-text">{AGENT_NAMES[view().agent]}</span>
               <span>·</span>
               <span class="truncate" title={view().folder}>
                 {repoName(view().repo)}
@@ -140,14 +142,10 @@ export function CodeSession(props: {
               </span>
               <ModeChip mode={view().mode} />
             </div>
-            <div class="flex flex-col gap-1 rounded-lg border border-border p-2.5 text-xs">
+            <div class={`flex flex-col gap-1 ${card} p-3 text-meta`}>
               <div class="flex items-center gap-2">
-                <span class="flex-1 font-medium">{t("Edited files")}</span>
-                <button
-                  type="button"
-                  onClick={() => review(view().folder)}
-                  class="inline-flex items-center gap-1 rounded border border-border px-2 py-0.5 text-muted hover:text-text"
-                >
+                <span class="flex-1 font-semibold text-row text-text">{t("Edited files")}</span>
+                <button type="button" onClick={() => review(view().folder)} class={smallButton}>
                   <FileDiff size={12} /> {t("Review changes")}
                 </button>
               </div>
@@ -163,12 +161,13 @@ export function CodeSession(props: {
             <ol class="flex flex-col gap-3">
               <For each={view().items}>{(item) => <SessionItem item={item} />}</For>
               <Show when={live()}>
-                <li class="whitespace-pre-wrap leading-relaxed">{live()}</li>
+                <li class="whitespace-pre-wrap text-body text-text">{live()}</li>
               </Show>
             </ol>
             <For each={view().pending}>
-              {(call) => (
+              {(call, index) => (
                 <ConfirmCard
+                  keys={index() === 0}
                   title={t("{agent} asks to use {tool}", {
                     agent: AGENT_NAMES[view().agent],
                     tool: call.name,
@@ -179,39 +178,35 @@ export function CodeSession(props: {
               )}
             </For>
             <Show when={view().running}>
-              <div class="flex items-center gap-2 text-xs text-muted">
+              <div class="flex items-center gap-2 text-meta text-muted">
                 <span class="flex items-center gap-1.5">
                   <Spinner /> {t("The agent is working…")}
                 </span>
                 <button
                   type="button"
                   onClick={() => void commands.stopCodeSession(props.id)}
-                  class="rounded border border-border px-2 py-0.5 hover:text-text"
+                  class={smallButton}
                 >
                   {t("Stop")}
                 </button>
               </div>
             </Show>
             <PromptBox placeholder={t("Reply…")} busy={view().running} onSend={send} />
-            <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <div class="flex flex-wrap items-center gap-2 text-meta text-muted">
               <Show
                 when={deleting()}
                 fallback={
                   <button
                     type="button"
                     onClick={() => setDeleting(true)}
-                    class="rounded px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                    class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
                   >
                     {t("Delete session")}
                   </button>
                 }
               >
                 <span>{t("Delete this session?")}</span>
-                <button
-                  type="button"
-                  onClick={() => void remove(false)}
-                  class="rounded border border-border px-2 py-0.5 hover:text-text"
-                >
+                <button type="button" onClick={() => void remove(false)} class={smallButton}>
                   {t("Delete")}
                 </button>
                 <Show when={view().branch}>
@@ -220,7 +215,7 @@ export function CodeSession(props: {
                       type="button"
                       onClick={() => void remove(true)}
                       title={t("The {branch} branch is kept.", { branch: branch() })}
-                      class="rounded border border-danger/60 px-2 py-0.5 text-danger"
+                      class="rounded-key border border-danger/60 px-2 py-0.5 text-danger hover:bg-danger-soft"
                     >
                       {t("Delete and remove the separate copy")}
                     </button>
@@ -229,7 +224,7 @@ export function CodeSession(props: {
                 <button
                   type="button"
                   onClick={() => setDeleting(false)}
-                  class="rounded px-1.5 py-0.5 hover:text-text"
+                  class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
                 >
                   {t("Cancel")}
                 </button>
@@ -261,28 +256,41 @@ function SessionItem(props: { item: Item }): JSX.Element {
     <Switch>
       <Match when={props.item.type === "user" && props.item}>
         {(item) => (
-          <li class="self-end max-w-[85%] whitespace-pre-wrap rounded-card bg-hover px-3 py-2 leading-relaxed">
+          <li class="self-end max-w-[85%] whitespace-pre-wrap rounded-card bg-accent-soft px-3.5 py-2 text-body text-text">
             {item().text}
           </li>
         )}
       </Match>
       <Match when={props.item.type === "text" && props.item}>
-        {(item) => <li class="whitespace-pre-wrap leading-relaxed">{item().text}</li>}
+        {(item) => <li class="whitespace-pre-wrap text-body text-text">{item().text}</li>}
       </Match>
       <Match when={props.item.type === "tool" && props.item}>
         {(item) => (
           <li>
-            <details class="text-xs text-muted">
-              <summary class="cursor-default truncate" classList={{ "text-danger": item().error }}>
-                <span class="font-medium">{item().name}</span>{" "}
-                <span class="font-mono">{inputLine(item().input)}</span>
-                <Show when={item().output === null}> …</Show>
+            <details class="group/tool rounded-tile border border-border bg-elev-2 text-meta text-muted">
+              <summary
+                class="flex cursor-default items-center gap-2 px-3 py-2"
+                classList={{ "text-danger": item().error }}
+              >
+                <Wrench size={13} class="shrink-0 text-faint" aria-hidden="true" />
+                <span class="min-w-0 flex-1 truncate">
+                  <span class="font-medium" classList={{ "text-text": !item().error }}>
+                    {item().name}
+                  </span>{" "}
+                  <span class="font-mono">{inputLine(item().input)}</span>
+                  <Show when={item().output === null}> …</Show>
+                </span>
+                <ChevronRight
+                  size={13}
+                  class="shrink-0 text-faint group-open/tool:rotate-90"
+                  aria-hidden="true"
+                />
               </summary>
-              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
+              <pre class="max-h-48 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-code">
                 {item().input}
               </pre>
               <Show when={item().output}>
-                <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
+                <pre class="max-h-48 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-code">
                   {item().output}
                 </pre>
               </Show>
@@ -292,15 +300,15 @@ function SessionItem(props: { item: Item }): JSX.Element {
       </Match>
       <Match when={props.item.type === "file_edit" && props.item}>
         {(item) => (
-          <li class="flex items-center gap-1.5 text-xs text-muted">
-            <FileDiff size={12} />
+          <li class="flex items-center gap-1.5 text-meta text-muted">
+            <FileDiff size={12} class="text-faint" />
             <span class="font-mono">{item().path}</span>
           </li>
         )}
       </Match>
       <Match when={props.item.type === "denied" && props.item}>
         {(item) => (
-          <li class="text-xs text-danger">
+          <li class="text-meta text-danger">
             {t("Declined: {name}", { name: item().name })}{" "}
             <span class="font-mono text-muted">{inputLine(item().input)}</span>
           </li>
@@ -308,7 +316,10 @@ function SessionItem(props: { item: Item }): JSX.Element {
       </Match>
       <Match when={props.item.type === "error" && props.item}>
         {(item) => (
-          <li role="alert" class="rounded-md border border-danger/50 p-2 text-xs">
+          <li
+            role="alert"
+            class="rounded-tile border border-danger/50 bg-danger-soft p-2.5 text-meta"
+          >
             <p class="text-danger">{t(item().text)}</p>
             <Show when={item().detail}>
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-muted">

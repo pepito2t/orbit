@@ -8,8 +8,8 @@ import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
-import { iconButton } from "../ui/inputs";
-import { OrbitMark } from "../ui/OrbitMark";
+import { checkbox, iconButton } from "../ui/inputs";
+import { OrbitRing } from "../ui/OrbitRing";
 import { AgentChat } from "./AgentChat";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
 import { AgentHistory } from "./AgentHistory";
@@ -61,7 +61,7 @@ async function startChat(
 }
 
 const segment =
-  "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-selected aria-pressed:text-text hover:text-text";
+  "rounded-key px-2 py-0.5 text-meta text-muted aria-pressed:bg-selected aria-pressed:text-text hover:text-text";
 
 function Toggle<T extends string>(props: {
   label: string;
@@ -70,7 +70,7 @@ function Toggle<T extends string>(props: {
   onChange: (value: T) => void;
 }): JSX.Element {
   return (
-    <fieldset class="flex items-center gap-0.5 rounded-md border border-border p-0.5">
+    <fieldset class="flex items-center gap-0.5 rounded-tile border border-border p-0.5">
       <legend class="sr-only">{props.label}</legend>
       <For each={props.options}>
         {(option) => (
@@ -192,13 +192,13 @@ export function AgentPanel(props: {
         class="flex items-center gap-1 border-b border-border px-2 py-1.5"
         data-tauri-drag-region={props.floating ? "" : undefined}
       >
-        <OrbitMark size={16} class="mx-1 text-text" />
+        <OrbitRing size={16} tint="agent" class="mx-1" />
         <button
           type="button"
           aria-expanded={browsing()}
           title={t("History")}
           onClick={() => setBrowsing(!browsing())}
-          class="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-medium hover:bg-hover"
+          class="flex min-w-0 flex-1 items-center gap-1 rounded-key px-1.5 py-1 text-left font-semibold text-body hover:bg-hover"
         >
           <span class="truncate">{title()}</span>
           <ChevronDown
@@ -274,7 +274,7 @@ export function AgentPanel(props: {
       </div>
       <Show when={shown()}>
         {(current) => (
-          <div class="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs text-muted">
+          <div class="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-meta text-muted">
             <Eye size={12} class="shrink-0" />
             <span class="shrink-0">{t("On screen:")}</span>
             <span class="truncate text-text">{current().title || t("(untitled)")}</span>
@@ -283,7 +283,7 @@ export function AgentPanel(props: {
               aria-label={t("Don't send what's on screen")}
               title={t("Don't send it to the agent")}
               onClick={() => setDismissed(current().id)}
-              class="ml-auto shrink-0 rounded p-0.5 hover:bg-hover hover:text-text"
+              class="ml-auto shrink-0 rounded-key p-0.5 hover:bg-hover hover:text-text"
             >
               <X size={12} />
             </button>
@@ -310,14 +310,14 @@ export function AgentPanel(props: {
                 <Show
                   when={continueFrom()}
                   fallback={
-                    <p class="text-sm text-muted">
+                    <p class="text-row text-muted">
                       {t(
                         "Ask for anything: the agent sees what is open and searches your workspace.",
                       )}
                     </p>
                   }
                 >
-                  <p class="text-sm text-muted">
+                  <p class="text-row text-muted">
                     {t(
                       "Pick another model: the conversation goes along as a reference. If it read mail or the calendar, only a provider allowed to read them too sees it (Settings › AI).",
                     )}
@@ -376,7 +376,7 @@ export function AgentPanel(props: {
             keyed
             fallback={
               <div class="flex h-full flex-col justify-end gap-3">
-                <p class="text-sm text-muted">
+                <p class="text-row text-muted">
                   {t(
                     "A coding agent works in one of your repositories. Only what you type here is sent to it.",
                   )}
@@ -394,14 +394,15 @@ export function AgentPanel(props: {
             keyed
             fallback={
               <div class="flex h-full flex-col justify-end gap-3">
-                <p class="text-sm text-muted">
+                <p class="text-row text-muted">
                   {t(
                     "The orchestrator plans the work, then runs coding agents in your repositories and reports back. It never reads your mail or calendar.",
                   )}
                 </p>
-                <label class="flex items-center gap-1.5 text-xs text-muted">
+                <label class="flex items-center gap-1.5 text-meta text-muted">
                   <input
                     type="checkbox"
+                    class={checkbox}
                     checked={automatic()}
                     onChange={(event) => setAutomatic(event.currentTarget.checked)}
                   />

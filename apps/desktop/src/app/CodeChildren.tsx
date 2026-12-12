@@ -2,6 +2,7 @@ import { createResource, For, type JSX, Show } from "solid-js";
 import { type CodeSessionView_Serialize, commands, type Item } from "../bindings";
 import { t } from "../i18n";
 import { Spinner } from "../ui/Feedback";
+import { card, smallButton } from "../ui/inputs";
 import { agentVersion } from "./agents";
 import { ready } from "./blocks";
 import { ConfirmCard } from "./ConfirmCard";
@@ -57,20 +58,18 @@ export function CodeChildren(props: {
       <ul aria-label={t("Code sessions")} class="flex flex-col gap-2">
         <For each={ready(children)}>
           {(session) => (
-            <li class="flex flex-col gap-2 rounded-lg border border-border p-2.5 text-xs">
+            <li class={`flex flex-col gap-2 ${card} p-3 text-meta`}>
               <div class="flex items-center gap-2">
                 <Show
                   when={session.running}
-                  fallback={<span class="size-2 rounded-full bg-muted" />}
+                  fallback={<span class="size-1.5 rounded-full bg-faint" />}
                 >
                   <Spinner />
                 </Show>
-                <span class="min-w-0 flex-1 truncate font-medium text-sm">{session.title}</span>
-                <button
-                  type="button"
-                  onClick={() => open(session.id)}
-                  class="shrink-0 rounded border border-border px-2 py-0.5 text-muted hover:text-text"
-                >
+                <span class="min-w-0 flex-1 truncate font-semibold text-row text-text">
+                  {session.title}
+                </span>
+                <button type="button" onClick={() => open(session.id)} class={smallButton}>
                   {t("Open")}
                 </button>
               </div>
