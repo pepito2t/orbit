@@ -757,7 +757,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
           <header class="flex flex-col gap-1 px-1">
             <div class="flex items-center gap-2.5">
               <OrbitRing size={24} />
-              <h1 class="text-display font-semibold tracking-tight">{greeting(clock())}</h1>
+              <h1 class="text-display">{greeting(clock())}</h1>
             </div>
             <p class="flex flex-wrap items-baseline gap-x-1.5 text-row text-muted">
               <span>{longDate(clock())}</span>
