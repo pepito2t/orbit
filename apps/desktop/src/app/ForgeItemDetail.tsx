@@ -1,5 +1,4 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
-import ExternalLink from "lucide-solid/icons/external-link";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import {
   createEffect,
@@ -7,8 +6,10 @@ import {
   createSignal,
   For,
   type JSX,
+  Match,
   onCleanup,
   Show,
+  Switch,
 } from "solid-js";
 import {
   commands,
@@ -22,13 +23,13 @@ import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { iconButton, primaryButton, secondaryButton } from "../ui/inputs";
+import { ghostButton, iconButton, primaryButton, secondaryButton } from "../ui/inputs";
 import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeMarkdown } from "./ForgeMarkdown";
 import { createMergeCheck, MergeDialog } from "./ForgePanel";
-import { StateIcon } from "./ForgeView";
+import { CiIcon, LineCounts, StateIcon } from "./ForgeView";
 import {
   approve,
   canReview,
@@ -44,7 +45,7 @@ import type { ItemTab } from "./git";
 import { openExternal } from "./links";
 import { PullReview } from "./PullReview";
 import { showToast } from "./state";
-import { relativeTime } from "./time-groups";
+import { relativeTime, shortTime } from "./time-groups";
 
 /** Checks are asked again this often while one of them still runs, and the view is seen. */
 const CHECKS_POLL_MS = 20_000;
@@ -68,7 +69,7 @@ const REVIEW_TONES: Record<ReviewStateView, string> = {
 const details = new Map<string, ItemDetailView>();
 
 const tabClass = (selected: boolean) =>
-  `-mb-px h-10 border-b-2 px-1 text-row ${selected ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`;
+  `-mb-px flex h-10 items-center border-b-2 px-1 text-row ${selected ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`;
 
 /** An issue or pull request in Forges: its conversation, and a pull request's files. */
 export function ForgeItemDetail(props: {
@@ -126,48 +127,58 @@ export function ForgeItemDetail(props: {
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;
     if (target.closest('textarea, input, [role="dialog"]')) return;
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    // The files tab's review handles its own Esc.
+    if (event.key !== "Escape" || event.defaultPrevented || props.tab === "files") return;
     event.preventDefault();
     props.onLeave();
   };
+  const tab = (id: ItemTab, label: string, count?: number | null) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={props.tab === id}
+      onClick={() => props.onTab(id)}
+      class={tabClass(props.tab === id)}
+    >
+      {label}
+      <Show when={count != null}>
+        {" "}
+        <span class="ml-1 font-mono text-mono text-muted">{count}</span>
+      </Show>
+    </button>
+  );
 
   return (
-    <div class="flex h-full min-h-0 flex-col">
-      <header class="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-3">
-        <button
-          type="button"
-          aria-label={t("Back to the list")}
-          title={t("Back to the list")}
-          onClick={() => props.onLeave()}
-          class={`${iconButton} size-6`}
-        >
-          <ArrowLeft size={13} />
-        </button>
-        <Show when={isPull()}>
-          <div role="tablist" aria-label={t("Pull request")} class="ml-2 flex items-center gap-4">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={props.tab === "conversation"}
-              onClick={() => props.onTab("conversation")}
-              class={tabClass(props.tab === "conversation")}
-            >
-              {t("Conversation")}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={props.tab === "files"}
-              onClick={() => props.onTab("files")}
-              class={tabClass(props.tab === "files")}
-            >
-              {t("Files")}
-            </button>
-          </div>
-        </Show>
-        <span class="ml-auto flex items-center gap-1">
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation
+    <div class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+      <header class="flex shrink-0 flex-col gap-2.5 px-5 pt-3 pb-3.5">
+        <div class="flex min-h-9 items-center gap-2">
+          <button
+            type="button"
+            aria-label={t("Back to the list")}
+            title={t("Back to the list")}
+            onClick={() => props.onLeave()}
+            class={`${iconButton} size-6 @4xl:hidden`}
+          >
+            <ArrowLeft size={13} />
+          </button>
+          <Show when={ready(item)}>
+            {(known) => (
+              <StateIcon item={{ ...known(), state: ready(detail)?.state ?? known().state }} />
+            )}
+          </Show>
+          <h1 class="min-w-0 flex-1 truncate text-title font-semibold text-text select-text">
+            {ready(detail)?.title ?? ready(item)?.title}
+          </h1>
           <Show when={detail.loading}>
             <Spinner size={12} label={t("Refreshing…")} />
+          </Show>
+          <Show when={ready(detail)?.state ?? ready(item)?.state}>
+            {(state) => (
+              <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
+                {t(STATE_PILLS[state()] ?? state())}
+              </span>
+            )}
           </Show>
           <Show when={ready(item)}>
             {(known) => (
@@ -177,7 +188,7 @@ export function ForgeItemDetail(props: {
                   disabled={forgeBusy()}
                   title={mergeCheck.blocked() ?? t("Merge the pull request")}
                   onClick={() => setMergeAsked(props.id)}
-                  class={`${primaryButton} mr-1`}
+                  class={primaryButton}
                 >
                   {t("Merge")}
                 </button>
@@ -187,105 +198,224 @@ export function ForgeItemDetail(props: {
               </Show>
             )}
           </Show>
-          <button
-            type="button"
-            aria-label={t("Refresh")}
-            title={t("Refresh")}
-            onClick={refresh}
-            class={`${iconButton} size-6`}
-          >
-            <RefreshCw size={13} />
-          </button>
-          <Show when={ready(item)?.url}>
-            {(url) => (
-              <button
-                type="button"
-                aria-label={t("Open in browser")}
-                title={t("Open in browser")}
-                onClick={() => openExternal(url())}
-                class={`${iconButton} size-6`}
-              >
-                <ExternalLink size={13} />
-              </button>
-            )}
-          </Show>
-        </span>
+        </div>
+        <Show when={ready(item)}>
+          {(known) => (
+            <p class="flex min-w-0 items-center gap-1.5 text-row text-muted">
+              <Avatar
+                name={ready(detail)?.author.login ?? known().author}
+                src={ready(detail)?.author.avatar ?? known().author_avatar}
+                size={18}
+              />
+              <span class="min-w-0 truncate">
+                <span class="text-text">{ready(detail)?.author.login ?? known().author}</span>{" "}
+                <Show
+                  when={ready(detail)?.source_branch}
+                  fallback={t("opened {when}", {
+                    when: relativeTime(new Date(ready(detail)?.created_at ?? known().updated_at)),
+                  })}
+                >
+                  {(source) => (
+                    <>
+                      <Show when={ready(detail)?.commits} fallback={t("wants to merge into")}>
+                        {(count) =>
+                          count() === 1
+                            ? t("wants to merge 1 commit into")
+                            : t("wants to merge {count} commits into", { count: count() })
+                        }
+                      </Show>{" "}
+                      <span class="font-mono text-mono text-accent">
+                        {ready(detail)?.target_branch}
+                      </span>{" "}
+                      {t("from")} <span class="font-mono text-mono text-accent">{source()}</span>
+                    </>
+                  )}
+                </Show>
+              </span>
+              <span class="ml-auto flex shrink-0 items-center gap-2">
+                <LineCounts item={known()} />
+                <button
+                  type="button"
+                  title={t("Open in browser")}
+                  onClick={() => openExternal(known().url)}
+                  class="font-mono text-mono text-muted hover:text-text hover:underline"
+                >
+                  {reference(known(), gitlab()).slice(known().repo.length)}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("Refresh")}
+                  title={t("Refresh")}
+                  onClick={refresh}
+                  class={`${iconButton} size-6`}
+                >
+                  <RefreshCw size={12} />
+                </button>
+              </span>
+            </p>
+          )}
+        </Show>
+        <Show when={isPull() && ready(checks)?.length ? ready(checks) : undefined}>
+          {(list) => <ChecksCard checks={list()} onOpen={() => props.onTab("checks")} />}
+        </Show>
       </header>
-      <Show
-        when={!(isPull() && props.tab === "files")}
+      <Show when={isPull()}>
+        <div
+          role="tablist"
+          aria-label={t("Pull request")}
+          class="flex shrink-0 items-center gap-5 border-b border-border px-5"
+        >
+          {tab("conversation", t("Conversation"))}
+          {tab("files", t("Files changed"), ready(detail)?.changed_files)}
+          {tab("checks", t("Checks"))}
+        </div>
+      </Show>
+      <Switch
         fallback={
-          <div class="min-h-0 flex-1">
-            <PullReview id={props.id} onLeave={props.onLeave} />
+          <div
+            tabIndex={-1}
+            data-autofocus
+            class="min-h-0 flex-1 overflow-y-auto border-t border-border outline-none"
+            classList={{ "border-t-0": isPull() }}
+          >
+            <Show
+              when={ready(detail)}
+              fallback={
+                <Show
+                  when={detail.error}
+                  fallback={
+                    <div class="p-5">
+                      <SkeletonText label={t("Conversation")} lines={6} />
+                    </div>
+                  }
+                >
+                  <ErrorState
+                    message={errorMessage(detail.error, t("Couldn't load it from the forge."))}
+                    onRetry={() => void refetch()}
+                  />
+                </Show>
+              }
+            >
+              {(shown) => (
+                <article class="flex flex-col gap-3 p-5">
+                  <CommentCard
+                    author={shown().author}
+                    verb={t("commented")}
+                    at={shown().created_at}
+                    label={t("Description")}
+                  >
+                    <Show
+                      when={shown().body.trim()}
+                      fallback={<p class="text-sm text-muted italic">{t("No description.")}</p>}
+                    >
+                      <ForgeMarkdown text={shown().body} label={t("Description")} />
+                    </Show>
+                  </CommentCard>
+                  <Timeline
+                    detail={shown()}
+                    onFiles={isPull() ? () => props.onTab("files") : undefined}
+                  />
+                  <Summary detail={shown()} />
+                </article>
+              )}
+            </Show>
           </div>
         }
       >
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation */}
-        <div
-          tabIndex={-1}
-          data-autofocus
-          onKeyDown={onKeyDown}
-          class="min-h-0 flex-1 overflow-y-auto outline-none"
-        >
-          <Show
-            when={ready(detail)}
-            fallback={
-              <Show
-                when={detail.error}
-                fallback={
-                  <div class="mx-auto max-w-3xl p-6">
-                    <SkeletonText label={t("Conversation")} lines={6} />
-                  </div>
-                }
-              >
-                <ErrorState
-                  message={errorMessage(detail.error, t("Couldn't load it from the forge."))}
-                  onRetry={() => void refetch()}
-                />
-              </Show>
-            }
-          >
-            {(shown) => (
-              <article class="mx-auto flex max-w-3xl flex-col gap-5 p-6">
-                <Show when={ready(item)}>
-                  {(known) => (
-                    <Summary
-                      detail={shown()}
-                      reference={reference(known(), gitlab())}
-                      stateItem={{ ...known(), state: shown().state }}
-                    />
-                  )}
-                </Show>
-                <section aria-label={t("Description")} class="flex flex-col gap-2">
-                  <Show
-                    when={shown().body.trim()}
-                    fallback={<p class="text-sm text-muted italic">{t("No description.")}</p>}
-                  >
-                    <ForgeMarkdown text={shown().body} label={t("Description")} />
-                  </Show>
-                </section>
-                <Show when={isPull()}>
-                  <Checks
-                    checks={ready(checks)}
-                    loading={checks.state === "pending"}
-                    error={checks.error}
-                    onRetry={() => void refetchChecks()}
-                  />
-                </Show>
-                <Timeline
-                  detail={shown()}
-                  onFiles={isPull() ? () => props.onTab("files") : undefined}
-                />
-                <Composer
-                  id={props.id}
-                  item={ready(item) ?? undefined}
-                  onPosted={() => void refetch()}
-                />
-              </article>
-            )}
-          </Show>
+        <Match when={isPull() && props.tab === "files"}>
+          <div class="min-h-0 flex-1">
+            <PullReview id={props.id} onLeave={props.onLeave} />
+          </div>
+        </Match>
+        <Match when={isPull() && props.tab === "checks"}>
+          <div tabIndex={-1} data-autofocus class="min-h-0 flex-1 overflow-y-auto p-5 outline-none">
+            <Checks
+              checks={ready(checks)}
+              loading={checks.state === "pending"}
+              error={checks.error}
+              onRetry={() => void refetchChecks()}
+            />
+          </div>
+        </Match>
+      </Switch>
+      <Show when={!(isPull() && props.tab === "files")}>
+        <div class="shrink-0 border-t border-border px-5 py-3.5">
+          <Composer id={props.id} item={ready(item) ?? undefined} onPosted={() => void refetch()} />
         </div>
       </Show>
     </div>
+  );
+}
+
+const STATE_PILLS: Record<string, string> = {
+  open: "Open",
+  draft: "Draft",
+  merged: "Merged",
+  closed: "Closed",
+};
+
+const CHECK_DOTS: Partial<Record<JobView["status"], string>> = {
+  success: "bg-success",
+  failed: "bg-danger",
+  running: "bg-warning",
+  pending: "bg-warning",
+};
+
+/** The checks' verdict in one line, each check a dot; a click opens the Checks tab. */
+function ChecksCard(props: { checks: JobView[]; onOpen: () => void }): JSX.Element {
+  const failed = () => props.checks.filter((check) => check.status === "failed").length;
+  const running = () =>
+    props.checks.filter((check) => check.status === "running" || check.status === "pending").length;
+  const ci = () => (failed() > 0 ? "failure" : running() > 0 ? "pending" : "success");
+  return (
+    <button
+      type="button"
+      onClick={() => props.onOpen()}
+      class="flex h-9 w-full min-w-0 items-center gap-2 rounded-card border border-border bg-elev-2 px-3 text-left text-row hover:bg-hover"
+    >
+      <CiIcon ci={ci()} />
+      <span class="shrink-0 font-medium text-text">
+        {failed() > 0
+          ? t("Checks failed: {count}", { count: failed() })
+          : running() > 0
+            ? t("Checks running")
+            : t("All checks passed")}
+      </span>
+      <span class="ml-auto flex min-w-0 items-center gap-2.5 overflow-hidden text-meta text-muted">
+        <For each={props.checks.slice(0, 6)}>
+          {(check) => (
+            <span class="flex shrink-0 items-center gap-1">
+              <span class={`size-1.5 rounded-full ${CHECK_DOTS[check.status] ?? "bg-faint"}`} />
+              {check.name}
+            </span>
+          )}
+        </For>
+      </span>
+    </button>
+  );
+}
+
+/** A comment as a card: avatar, name, what they did, when; the text under it. */
+function CommentCard(props: {
+  author: PersonView;
+  verb?: string;
+  at: string;
+  label: string;
+  children: JSX.Element;
+}): JSX.Element {
+  return (
+    <section
+      aria-label={props.label}
+      class="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-elev-2 px-3.5 py-3"
+    >
+      <p class="flex flex-wrap items-center gap-2 text-meta text-muted">
+        <Avatar name={props.author.login} src={props.author.avatar} size={20} />
+        <span class="text-row font-semibold text-text">{props.author.login}</span>
+        {props.verb}
+        <span class="ml-auto font-mono text-mono">{shortTime(new Date(props.at))}</span>
+      </p>
+      <div class="min-w-0">{props.children}</div>
+    </section>
   );
 }
 
@@ -313,37 +443,17 @@ function Field(props: { label: string; children: JSX.Element }): JSX.Element {
   );
 }
 
-function Summary(props: {
-  detail: ItemDetailView;
-  reference: string;
-  stateItem: Parameters<typeof StateIcon>[0]["item"];
-}): JSX.Element {
+/** Labels, people and milestone, when the item has any. */
+function Summary(props: { detail: ItemDetailView }): JSX.Element {
   const detail = () => props.detail;
+  const any = () =>
+    detail().labels.length > 0 ||
+    detail().assignees.length > 0 ||
+    detail().reviewers.length > 0 ||
+    detail().milestone;
   return (
-    <header class="flex flex-col gap-3">
-      <div class="flex items-start gap-2">
-        <StateIcon item={props.stateItem} />
-        <h1 class="min-w-0 text-title font-semibold text-text select-text">{detail().title}</h1>
-      </div>
-      <p class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
-        <Avatar name={detail().author.login} src={detail().author.avatar} size={18} />
-        <span class="font-medium text-text">{detail().author.login}</span>
-        <span>
-          · <span class="font-mono text-mono">{props.reference}</span> ·{" "}
-          {t("opened {when}", { when: relativeTime(new Date(detail().created_at)) })} ·{" "}
-          {t("updated {when}", { when: relativeTime(new Date(detail().updated_at)) })}
-        </span>
-      </p>
-      <dl class="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-1.5 text-row">
-        <Show when={detail().source_branch}>
-          {(source) => (
-            <Field label={t("Branches")}>
-              <span class="font-mono text-mono text-accent">
-                {source()} → {detail().target_branch}
-              </span>
-            </Field>
-          )}
-        </Show>
+    <Show when={any()}>
+      <dl class="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-1.5 px-1 pt-2 text-row">
         <Show when={detail().labels.length > 0}>
           <Field label={t("Labels")}>
             <span class="flex flex-wrap gap-1.5">
@@ -377,7 +487,7 @@ function Summary(props: {
           {(milestone) => <Field label={t("Milestone")}>{milestone()}</Field>}
         </Show>
       </dl>
-    </header>
+    </Show>
   );
 }
 
@@ -389,7 +499,7 @@ function Checks(props: {
 }): JSX.Element {
   return (
     <section aria-label={t("Checks")} class="flex flex-col gap-2">
-      <SectionHeader as="h2" title={t("Checks")} tint="forge" count={props.checks?.length} />
+      <SectionHeader as="h2" plain title={t("Checks")} count={props.checks?.length} />
       <Show
         when={props.checks}
         fallback={
@@ -436,59 +546,67 @@ function Checks(props: {
 function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.Element {
   return (
     <section aria-label={t("Comments")} class="flex flex-col gap-3">
-      <SectionHeader
-        as="h2"
-        title={t("Comments")}
-        tint="forge"
-        count={props.detail.timeline.length}
-        action={
-          <Show when={props.onFiles}>
-            {(onFiles) => (
-              <button
-                type="button"
-                onClick={() => onFiles()()}
-                class="shrink-0 text-meta text-accent hover:underline"
-              >
-                {t("Inline review comments are in Files")}
-              </button>
-            )}
-          </Show>
-        }
-      />
-      <Show
-        when={props.detail.timeline.length > 0}
-        fallback={<p class="text-meta text-muted">{t("No comments yet.")}</p>}
-      >
-        <For each={props.detail.timeline}>
-          {(entry) => (
-            <article
-              aria-label={t("Comment by {author}", { author: entry.author.login })}
-              class="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-elev-2 px-3.5 py-3"
+      <For each={props.detail.timeline}>
+        {(entry) => (
+          <>
+            <Show when={entry.diff_hunk}>
+              {(hunk) => <HunkCard hunk={hunk()} path={entry.path ?? ""} />}
+            </Show>
+            <CommentCard
+              author={entry.author}
+              verb={entry.review ? t(REVIEW_LABELS[entry.review]) : t("commented")}
+              at={entry.created_at}
+              label={t("Comment by {author}", { author: entry.author.login })}
             >
-              <p class="flex flex-wrap items-center gap-2 text-meta text-muted">
-                <Avatar name={entry.author.login} src={entry.author.avatar} size={20} />
-                <span class="text-row font-medium text-text">{entry.author.login}</span>
-                <Show when={entry.review}>
-                  {(state) => (
-                    <span class={REVIEW_TONES[state()]}>{t(REVIEW_LABELS[state()])}</span>
-                  )}
-                </Show>
-                <span class="ml-auto font-mono text-mono">
-                  {relativeTime(new Date(entry.created_at))}
-                </span>
-              </p>
-              <div class="min-w-0">
-                <Show when={entry.body.trim()}>
-                  <ForgeMarkdown
-                    text={entry.body}
-                    label={t("Comment by {author}", { author: entry.author.login })}
-                  />
-                </Show>
-              </div>
-            </article>
-          )}
-        </For>
+              <Show when={entry.body.trim()}>
+                <ForgeMarkdown
+                  text={entry.body}
+                  label={t("Comment by {author}", { author: entry.author.login })}
+                />
+              </Show>
+            </CommentCard>
+          </>
+        )}
+      </For>
+      <Show when={props.onFiles}>
+        {(onFiles) => (
+          <button
+            type="button"
+            onClick={() => onFiles()()}
+            class="self-start px-1 text-meta text-accent hover:underline"
+          >
+            {t("Inline review comments are in Files")}
+          </button>
+        )}
       </Show>
+    </section>
+  );
+}
+
+const HUNK_LINES = 4;
+const HUNK_TINTS: Record<string, string> = { "+": "bg-success-soft", "-": "bg-danger-soft" };
+
+/** The last lines of the diff a comment on code is about, down to its line. */
+function HunkCard(props: { hunk: string; path: string }): JSX.Element {
+  const lines = () =>
+    props.hunk
+      .split("\n")
+      .filter((line) => !line.startsWith("@@") && !line.startsWith("\\"))
+      .slice(-HUNK_LINES);
+  return (
+    <section
+      aria-label={props.path}
+      title={props.path}
+      class="overflow-hidden rounded-card border border-border bg-elev-2 py-1 font-mono text-mono"
+    >
+      <For each={lines()}>
+        {(line) => (
+          <div class={`flex h-[26px] items-center ${HUNK_TINTS[line.charAt(0)] ?? ""}`}>
+            <span class="w-8 shrink-0 text-center text-muted">{line.charAt(0).trim()}</span>
+            <span class="min-w-0 truncate whitespace-pre text-text">{line.slice(1)}</span>
+          </div>
+        )}
+      </For>
     </section>
   );
 }
@@ -518,11 +636,11 @@ function Composer(props: {
     }
   };
   return (
-    <div class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-3 focus-within:border-accent">
+    <div class="flex flex-col gap-2.5 rounded-card border border-border bg-elev-2 p-3 focus-within:border-accent">
       <textarea
         aria-label={t("Comment")}
-        placeholder={t("Write a comment (Markdown)…")}
-        rows={3}
+        placeholder={t("Leave a review comment…")}
+        rows={1}
         value={text()}
         onInput={(event) => setText(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -531,7 +649,7 @@ function Composer(props: {
             void send();
           }
         }}
-        class="resize-y bg-transparent px-1 text-row text-text placeholder:text-muted focus:outline-none"
+        class="max-h-48 min-h-6 resize-none bg-transparent px-1 text-row text-text [field-sizing:content] placeholder:text-muted focus:outline-none"
       />
       <div class="flex flex-wrap items-center gap-2">
         <Show when={reviewable()}>
@@ -556,13 +674,16 @@ function Composer(props: {
           type="button"
           disabled={sending() || !text().trim()}
           onClick={() => void send()}
-          class={reviewable() ? secondaryButton : primaryButton}
+          class={reviewable() ? ghostButton : primaryButton}
         >
           <Show when={sending()}>
             <Spinner size={12} />
           </Show>
           {t("Comment")}
         </button>
+        <span aria-hidden="true" class="ml-auto font-mono text-mono text-muted">
+          ⌘↵
+        </span>
       </div>
     </div>
   );
