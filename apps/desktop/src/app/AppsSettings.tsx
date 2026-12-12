@@ -1,23 +1,22 @@
 import Calendar from "lucide-solid/icons/calendar";
+import Folder from "lucide-solid/icons/folder";
+import GitBranch from "lucide-solid/icons/git-branch";
+import GitMerge from "lucide-solid/icons/git-merge";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import HardDrive from "lucide-solid/icons/hard-drive";
 import Mail from "lucide-solid/icons/mail";
-import {
-  type SimpleIcon,
-  siGit,
-  siGithub,
-  siGitlab,
-  siGoogledrive,
-  siMarkdown,
-  siModelcontextprotocol,
-  siTelegram,
-  siWhatsapp,
-} from "simple-icons";
+import MessageCircle from "lucide-solid/icons/message-circle";
+import Plug from "lucide-solid/icons/plug";
+import Send from "lucide-solid/icons/send";
+import Sparkles from "lucide-solid/icons/sparkles";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { BrandIcon } from "../ui/BrandIcon";
 import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/Feedback";
 import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
+import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { AiSettings } from "./AiSettings";
 import { AI_PRESETS, lookOf } from "./ai-presets";
@@ -37,11 +36,9 @@ export interface AppEntry {
   id: string;
   name: string;
   tagline: string;
-  /** Letter tile colour, used when the brand has no icon. */
-  color: string;
-  icon?: SimpleIcon;
-  /** A generic symbol, for what is no single brand (Mail, Calendar…). */
-  glyph?: Component<{ size?: number }>;
+  /** A neutral line icon, tinted by the kind of thing the app brings. */
+  icon: Component<{ size?: number; strokeWidth?: number }>;
+  tint: Tint;
   category: "Communication" | "Development" | "AI" | "Notes and files";
   /** Not built yet: shown greyed with "Soon". */
   soon?: boolean;
@@ -57,40 +54,40 @@ export const APPS: AppEntry[] = [
     id: "mail",
     name: "Mail",
     tagline: "Gmail, iCloud or any IMAP server",
-    color: "#2563eb",
-    glyph: Mail,
+    icon: Mail,
+    tint: "mail",
     category: "Communication",
   },
   {
     id: "calendar",
     name: "Calendar",
     tagline: "Google, iCloud or any CalDAV server",
-    color: "#e8710a",
-    glyph: Calendar,
+    icon: Calendar,
+    tint: "mail",
     category: "Communication",
   },
   {
     id: "github",
     name: "GitHub",
     tagline: "Issues, pull requests, reviews and CI",
-    color: "#24292f",
-    icon: siGithub,
+    icon: GitPullRequest,
+    tint: "forge",
     category: "Development",
   },
   {
     id: "gitlab",
     name: "GitLab",
     tagline: "Issues, merge requests and pipelines",
-    color: "#e24329",
-    icon: siGitlab,
+    icon: GitMerge,
+    tint: "forge",
     category: "Development",
   },
   {
     id: "git",
     name: "Git",
     tagline: "Your local repos: stage, commit, push",
-    color: "#f05032",
-    icon: siGit,
+    icon: GitBranch,
+    tint: "forge",
     category: "Development",
   },
   ...AI_PRESETS.map(
@@ -98,9 +95,8 @@ export const APPS: AppEntry[] = [
       id: `ai-${preset.id}`,
       name: preset.id === "custom" ? "Other AI provider" : preset.label,
       tagline: preset.needsKey ? "Models via API key" : "Models on this computer, no key",
-      color: preset.color,
-      icon: preset.icon,
-      glyph: preset.glyph,
+      icon: Sparkles,
+      tint: "agent",
       category: "AI",
       guide: "ai",
     }),
@@ -109,40 +105,40 @@ export const APPS: AppEntry[] = [
     id: "mcp",
     name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
-    color: "#8b5cf6",
-    icon: siModelcontextprotocol,
+    icon: Plug,
+    tint: "agent",
     category: "AI",
   },
   {
     id: "vaults",
     name: "Markdown vaults",
     tagline: "Obsidian and note folders",
-    color: "#7c3aed",
-    icon: siMarkdown,
+    icon: Folder,
+    tint: "doc",
     category: "Notes and files",
   },
   {
     id: "whatsapp",
     name: "WhatsApp",
     tagline: "Your chats in Orbit",
-    color: "#25d366",
-    icon: siWhatsapp,
+    icon: MessageCircle,
+    tint: "person",
     category: "Communication",
   },
   {
     id: "telegram",
     name: "Telegram",
     tagline: "Chats and channels",
-    color: "#229ed9",
-    icon: siTelegram,
+    icon: Send,
+    tint: "person",
     category: "Communication",
   },
   {
     id: "drive",
     name: "Google Drive",
     tagline: "Recent files, search and previews",
-    color: "#0f9d58",
-    icon: siGoogledrive,
+    icon: HardDrive,
+    tint: "file",
     category: "Notes and files",
   },
 ];
@@ -157,14 +153,15 @@ const CATEGORIES: AppEntry["category"][] = [
 ];
 
 function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
+  const size = () => props.size ?? 32;
   return (
-    <BrandIcon
-      icon={props.app.icon}
-      glyph={props.app.glyph}
-      name={props.app.name}
-      color={props.app.color}
-      size={props.size}
-    />
+    <span
+      aria-hidden="true"
+      class={`flex shrink-0 items-center justify-center rounded-tile border border-border bg-elev-2 ${TINT_TEXT[props.app.tint]}`}
+      style={{ width: `${size()}px`, height: `${size()}px` }}
+    >
+      <Dynamic component={props.app.icon} size={Math.round(size() * 0.5)} strokeWidth={1.75} />
+    </span>
   );
 }
 
