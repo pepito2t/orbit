@@ -30,7 +30,7 @@ import {
 } from "solid-js";
 import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { Avatar, avatarColor } from "../ui/Avatar";
+import { Avatar } from "../ui/Avatar";
 import { EmptyState } from "../ui/Feedback";
 import { iconButton, NO_TEXT_ASSIST, rowStates } from "../ui/inputs";
 import { MessageBubble } from "../ui/MessageBubble";
@@ -40,7 +40,7 @@ import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
 import { type LoadMedia, MediaContent } from "./MediaContent";
-import { MessageActions, QuoteCard, ReactionRow, ReplyBar } from "./MessageActions";
+import { MessageActions, QuoteCard, ReactionRow, ReplyLabel } from "./MessageActions";
 import {
   chatTime,
   clockTime,
@@ -53,6 +53,7 @@ import {
   previewPrefix,
   QUICK_REACTIONS,
   quoteAuthor,
+  recentSenders,
   saveDraft,
   type ThreadItem,
   type ThreadMessage,
@@ -216,7 +217,8 @@ const DELIVERY_LABELS: Record<Delivery, string> = {
   read: "Message read",
 };
 
-function DeliveryTicks(props: { status: Delivery }): JSX.Element {
+/** `plain` takes the surrounding colour, e.g. inside my accent bubble. */
+function DeliveryTicks(props: { status: Delivery; plain?: boolean }): JSX.Element {
   const label = () => t(DELIVERY_LABELS[props.status]);
   return (
     <span
@@ -224,7 +226,10 @@ function DeliveryTicks(props: { status: Delivery }): JSX.Element {
       aria-label={label()}
       title={label()}
       class="flex"
-      classList={{ "text-accent": props.status === "read", "text-muted": props.status !== "read" }}
+      classList={{
+        "text-accent": !props.plain && props.status === "read",
+        "text-muted": !props.plain && props.status !== "read",
+      }}
     >
       <Show when={props.status === "sent"} fallback={<CheckCheck size={13} aria-hidden="true" />}>
         <Check size={13} aria-hidden="true" />
@@ -233,9 +238,16 @@ function DeliveryTicks(props: { status: Delivery }): JSX.Element {
   );
 }
 
+/** How a messenger lays out its bubbles: WhatsApp quotes above, Telegram's time inside. */
+export interface BubbleStyle {
+  timeInside?: boolean;
+  quoteAbove?: boolean;
+}
+
 function Bubble(props: {
   item: Extract<ThreadItem<ThreadMessage>, { kind: "message" }>;
   group: boolean;
+  bubbleStyle: BubbleStyle;
   quoteAuthor: string | null;
   highlighted: boolean;
   onShowQuote?: () => void;
@@ -271,9 +283,9 @@ function Bubble(props: {
         }}
       >
         <Show when={theirsInGroup()}>
-          <div class="mb-5 w-6 shrink-0">
+          <div class="mb-5 w-5.5 shrink-0">
             <Show when={props.item.last}>
-              <Avatar name={sender()} size={24} />
+              <Avatar name={sender()} size={22} tint="neutral" />
             </Show>
           </div>
         </Show>
@@ -281,19 +293,29 @@ function Bubble(props: {
           <MessageActions onReply={props.onReply} onReact={props.onReact} />
         </Show>
         <div
-          class="flex min-w-0 max-w-[min(28rem,100%)] flex-col"
+          class="flex min-w-0 max-w-[min(25rem,100%)] flex-col"
           classList={{ "items-end": mine() }}
         >
           <Show when={theirsInGroup() && props.item.first && sender()}>
-            <span
-              class="mb-0.5 truncate px-1 text-meta font-semibold"
-              style={{ color: avatarColor(sender()) }}
-            >
+            <span class="mb-0.5 truncate px-1 text-meta font-semibold text-kind-person">
               {sender()}
             </span>
           </Show>
+          <Show when={props.bubbleStyle.quoteAbove && message().reply}>
+            {(quote) => (
+              <span class="mb-1 flex min-w-0 max-w-full">
+                <QuoteCard
+                  quote={quote()}
+                  author={props.quoteAuthor}
+                  neutral
+                  onShow={props.onShowQuote}
+                />
+              </span>
+            )}
+          </Show>
           <MessageBubble
             mine={mine()}
+            timeInside={props.bubbleStyle.timeInside}
             first={props.item.first}
             last={props.item.last}
             title={fullTime()}
@@ -301,7 +323,9 @@ function Bubble(props: {
             highlighted={props.highlighted}
             status={
               <Show when={mine() && message().status}>
-                {(status) => <DeliveryTicks status={status()} />}
+                {(status) => (
+                  <DeliveryTicks status={status()} plain={props.bubbleStyle.timeInside} />
+                )}
               </Show>
             }
             below={
@@ -310,7 +334,7 @@ function Bubble(props: {
               </Show>
             }
           >
-            <Show when={message().reply}>
+            <Show when={!props.bubbleStyle.quoteAbove && message().reply}>
               {(quote) => (
                 <QuoteCard quote={quote()} author={props.quoteAuthor} onShow={props.onShowQuote} />
               )}
@@ -371,6 +395,8 @@ function Thread(props: {
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
   group: boolean;
+  bubbleStyle: BubbleStyle;
+  typing: string | null;
   empty: string;
   top?: JSX.Element;
   onNearTop?: () => void;
@@ -506,7 +532,7 @@ function Thread(props: {
                       <Show when={day()}>
                         {(current) => (
                           <div class="sticky top-0 z-10 mt-3 flex justify-center py-1">
-                            <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-meta font-medium text-muted">
+                            <h3 class="rounded-full border border-border bg-elev-2 px-2.5 py-0.5 text-meta font-medium text-muted">
                               {current().label}
                             </h3>
                           </div>
@@ -529,6 +555,7 @@ function Thread(props: {
                             <Bubble
                               item={current()}
                               group={props.group}
+                              bubbleStyle={props.bubbleStyle}
                               quoteAuthor={author()}
                               highlighted={highlighted() === key}
                               onShowQuote={
@@ -547,6 +574,9 @@ function Thread(props: {
               </For>
             </RowMenu>
           </Show>
+          <p aria-live="polite" class="truncate px-1 text-meta text-muted">
+            <Show when={props.typing}>{(label) => <span class="mt-3 block">{label()}</span>}</Show>
+          </p>
         </div>
       </div>
       <Show when={!following()}>
@@ -658,11 +688,6 @@ function Composer(props: {
   return (
     <div class="w-full shrink-0 px-4 pb-4">
       <div class="flex flex-col rounded-card border border-border bg-elev-2 p-1.5 shadow-card focus-within:border-accent">
-        <Show when={props.reply}>
-          {(reply) => (
-            <ReplyBar quote={reply()} author={props.replyAuthor} onCancel={props.onCancelReply} />
-          )}
-        </Show>
         <textarea
           {...NO_TEXT_ASSIST}
           ref={field}
@@ -689,16 +714,27 @@ function Composer(props: {
             disabled={sending()}
             onSend={props.onSendVoice}
             send={
-              <button
-                type="button"
-                aria-label={t("Send")}
-                title={t("Send")}
-                disabled={!text().trim() || sending()}
-                onClick={() => void send()}
-                class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast hover:bg-accent-hover disabled:bg-hover disabled:text-muted"
-              >
-                <Send size={14} />
-              </button>
+              <span class="ml-auto flex min-w-0 items-center gap-1">
+                <Show when={props.reply}>
+                  {(reply) => (
+                    <ReplyLabel
+                      quote={reply()}
+                      author={props.replyAuthor}
+                      onCancel={props.onCancelReply}
+                    />
+                  )}
+                </Show>
+                <button
+                  type="button"
+                  aria-label={t("Send")}
+                  title={t("Send")}
+                  disabled={!text().trim() || sending()}
+                  onClick={() => void send()}
+                  class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast enabled:hover:bg-accent-hover"
+                >
+                  <Send size={14} />
+                </button>
+              </span>
             }
           >
             <button
@@ -889,9 +925,10 @@ export function ChatPane(props: {
   name: string;
   avatar: JSX.Element;
   typing: string | null;
-  /** "online", "last seen…": shown under the name when nobody types. */
+  /** "online", "last seen…": shown under the name; a group shows who wrote lately. */
   presence?: string | null;
   group: boolean;
+  bubbleStyle?: BubbleStyle;
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
   empty: string;
@@ -923,6 +960,8 @@ export function ChatPane(props: {
       { defer: true },
     ),
   );
+  const subline = () =>
+    props.presence ?? (props.group ? recentSenders(props.messages ?? []) : null);
   const replyAuthor = () => {
     const quote = replying();
     if (!quote) return null;
@@ -950,12 +989,7 @@ export function ChatPane(props: {
         {props.avatar}
         <div class="flex min-w-0 flex-col">
           <h2 class="truncate text-body leading-tight font-semibold">{props.name}</h2>
-          <div aria-live="polite">
-            <Show when={props.typing}>
-              {(label) => <p class="truncate text-meta leading-tight text-accent">{label()}</p>}
-            </Show>
-          </div>
-          <Show when={!props.typing && props.presence}>
+          <Show when={subline()}>
             {(label) => <p class="truncate text-meta leading-tight text-muted">{label()}</p>}
           </Show>
         </div>
@@ -988,6 +1022,8 @@ export function ChatPane(props: {
         messages={props.messages}
         error={props.error}
         group={props.group}
+        bubbleStyle={props.bubbleStyle ?? {}}
+        typing={props.typing}
         empty={props.empty}
         top={props.top}
         onNearTop={props.onNearTop}
@@ -1009,6 +1045,31 @@ export function ChatPane(props: {
         onSendVoice={props.onSendVoice}
       />
     </section>
+  );
+}
+
+/** The chat list's search: it keeps the chats whose name holds the text. */
+export function ChatListSearch(props: {
+  value: string;
+  onInput: (query: string) => void;
+}): JSX.Element {
+  return (
+    <div class="relative shrink-0">
+      <Search
+        size={13}
+        aria-hidden="true"
+        class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted"
+      />
+      <input
+        {...NO_TEXT_ASSIST}
+        type="search"
+        aria-label={t("Search chats")}
+        placeholder={t("Search")}
+        value={props.value}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+        class="h-7 w-full rounded-tile border border-border bg-elev-2 pr-2 pl-7.5 text-row text-text placeholder:text-muted focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+      />
+    </div>
   );
 }
 
@@ -1035,17 +1096,11 @@ export function ChatListRow(props: {
           >
             {props.name}
           </span>
-          <Show when={props.muted}>
-            <BellOff size={11} role="img" aria-label={t("Muted")} class="shrink-0 text-muted" />
-          </Show>
           <Show when={props.last}>
             {(last) => (
               <span
                 class="ml-auto shrink-0 font-mono text-mono"
-                classList={{
-                  "text-accent": unread() && !props.muted,
-                  "text-muted": !unread() || props.muted,
-                }}
+                classList={{ "text-accent": unread(), "text-muted": !unread() }}
               >
                 {chatTime(at(last().at))}
               </span>
@@ -1056,12 +1111,9 @@ export function ChatListRow(props: {
           <Show
             when={props.typing}
             fallback={
-              <span
-                class="truncate text-meta"
-                classList={{ "text-text": unread(), "text-muted": !unread() }}
-              >
+              <span class="truncate text-meta text-muted">
                 <Show when={props.last && previewPrefix(props.last, props.group)}>
-                  {(prefix) => <span class="text-muted">{prefix()} </span>}
+                  {(prefix) => <span>{prefix()} </span>}
                 </Show>
                 <span>{props.preview}</span>
               </span>
@@ -1069,17 +1121,16 @@ export function ChatListRow(props: {
           >
             {(label) => <span class="truncate text-meta text-accent">{label()}</span>}
           </Show>
-          <Show when={unread()}>
-            <span
-              class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[0.625rem] leading-4 font-medium"
-              classList={{
-                "bg-accent text-accent-contrast": !props.muted,
-                "bg-hover text-muted": props.muted,
-              }}
-            >
-              {props.unread > 99 ? "99+" : props.unread}
-            </span>
-          </Show>
+          <span class="ml-auto flex shrink-0 items-center gap-1.5">
+            <Show when={props.muted}>
+              <BellOff size={11} role="img" aria-label={t("Muted")} class="text-muted" />
+            </Show>
+            <Show when={unread()}>
+              <span class="flex min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[0.625rem] leading-4 font-medium text-accent-contrast">
+                {props.unread > 99 ? "99+" : props.unread}
+              </span>
+            </Show>
+          </span>
         </div>
       </div>
     </div>

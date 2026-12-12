@@ -224,3 +224,29 @@ export function saveDraft(chat: string, text: string): void {
   if (text.trim()) drafts.set(chat, text);
   else drafts.delete(chat);
 }
+
+/** Most chats get neutral initials; some a muted colour, always the same for the same chat. */
+const CHAT_TINTS = ["person", "mail", "doc", "task", "neutral", "neutral", "neutral"] as const;
+
+export type ChatTint = (typeof CHAT_TINTS)[number];
+
+export function chatTint(key: string): ChatTint {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
+  return CHAT_TINTS[hash % CHAT_TINTS.length] ?? "neutral";
+}
+
+/** "Lea, Tomas, Nora +3": who wrote in a group lately, newest first, first names only. */
+export function recentSenders(messages: readonly ThreadMessage[], shown = 3): string {
+  const names: string[] = [];
+  for (const message of [...messages].reverse()) {
+    const first = message.outgoing ? undefined : message.sender?.trim().split(/\s+/)[0];
+    if (first && !names.includes(first)) names.push(first);
+  }
+  const rest = names.length - shown;
+  return names.slice(0, shown).join(", ") + (rest > 0 ? ` +${rest}` : "");
+}
+
+/** Whether a chat's name holds what was typed in the chat list's search, in any case. */
+export const chatMatches = (name: string, query: string): boolean =>
+  name.toLowerCase().includes(query.trim().toLowerCase());

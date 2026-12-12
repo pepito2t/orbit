@@ -156,6 +156,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       typing={whatsappTypingLabel(props.chat)}
       presence={presence()}
       group={props.chat.group}
+      bubbleStyle={{ quoteAbove: true }}
       messages={latest() ? shown() : undefined}
       error={messages.error}
       empty={t("No messages on this computer yet.")}

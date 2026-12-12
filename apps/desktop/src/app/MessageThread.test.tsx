@@ -82,8 +82,10 @@ describe("ChatPane", () => {
     expect(theirs.dataset.mine).toBeUndefined();
     expect(mine.closest(".justify-end")).not.toBeNull();
     expect(theirs.closest(".justify-end")).toBeNull();
-    expect(screen.getAllByText("Lea")).toHaveLength(1);
+    expect(screen.getAllByText("Lea", { selector: "span" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    // Under the group's name: who wrote lately.
+    expect(screen.getByText("Lea", { selector: "header p" })).toBeTruthy();
   });
 
   it("opens a link in the text and the preview card in the system browser", () => {
@@ -157,10 +159,10 @@ describe("ChatPane", () => {
     ]);
     const reply = screen.getByText("Me").closest("[title]") as HTMLElement;
     const quote = within(reply).getByRole("button");
-    expect(quote.textContent).toBe("TomasWho drives?");
+    expect(quote.textContent).toBe("Tomas: Who drives?");
     expect((quote as HTMLButtonElement).disabled).toBe(false);
     const unloaded = within(screen.getByText("Right").closest("[title]") as HTMLElement);
-    expect(unloaded.getByRole("button").textContent).toBe("YouGone from here");
+    expect(unloaded.getByRole("button").textContent).toBe("You: Gone from here");
     expect((unloaded.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
   });
 

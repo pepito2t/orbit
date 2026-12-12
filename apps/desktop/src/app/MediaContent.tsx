@@ -212,6 +212,22 @@ export function Waveform(props: { levels: readonly number[]; progress?: number }
   );
 }
 
+/** A voice message's bars in a bubble: this many, so the waveform stays short. */
+const BUBBLE_BARS = 16;
+
+/** `levels` cut into `count` even slices, each kept as its loudest level. */
+export function compactLevels(levels: readonly number[], count: number): number[] {
+  if (levels.length <= count) return [...levels];
+  return Array.from({ length: count }, (_, index) =>
+    Math.max(
+      ...levels.slice(
+        Math.floor((index * levels.length) / count),
+        Math.floor(((index + 1) * levels.length) / count),
+      ),
+    ),
+  );
+}
+
 /** Play and pause, a position slider and the time; the audio downloads at the first play. */
 function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.Element {
   let audio: HTMLAudioElement | undefined;
@@ -223,7 +239,7 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
   const voice = () => props.message.voice;
   const bars = () => {
     const levels = voice()?.waveform;
-    return levels?.length ? levels : undefined;
+    return levels?.length ? compactLevels(levels, BUBBLE_BARS) : undefined;
   };
 
   const toggle = async () => {
@@ -248,24 +264,27 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
   };
 
   return (
-    <div class="flex min-w-52 items-center gap-2">
+    <div class="flex min-w-44 items-center gap-2">
       <button
         type="button"
         aria-label={playing() ? t("Pause") : t("Play")}
         title={playing() ? t("Pause") : t("Play")}
         disabled={loading()}
         onClick={() => void toggle()}
-        class="flex size-7 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+        class="flex size-5 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
         classList={{
           "bg-accent text-accent-contrast hover:bg-accent-hover": !props.message.outgoing,
           "bg-accent-contrast text-accent": props.message.outgoing,
         }}
       >
-        <Show when={playing()} fallback={<Play size={14} />}>
-          <Pause size={14} />
+        <Show when={playing()} fallback={<Play size={10} />}>
+          <Pause size={10} />
         </Show>
       </button>
-      <span class="relative flex min-w-0 flex-1 items-center">
+      <span
+        class="relative flex min-w-0 items-center"
+        classList={{ "flex-1": !bars(), "text-accent": !props.message.outgoing }}
+      >
         <Show when={bars()}>
           {(levels) => (
             <Waveform levels={levels()} progress={duration() ? time() / duration() : 0} />
@@ -286,7 +305,7 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
           classList={{ "absolute inset-0 opacity-0": !!bars() }}
         />
       </span>
-      <span class={`shrink-0 ${media() || voice() ? "font-mono text-mono" : "text-meta"}`}>
+      <span class={`ml-auto shrink-0 ${media() || voice() ? "font-mono text-mono" : "text-meta"}`}>
         {media()
           ? `${playTime(time())} / ${playTime(duration())}`
           : voice()
