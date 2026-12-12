@@ -1,15 +1,15 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import FileText from "lucide-solid/icons/file-text";
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Wrench from "lucide-solid/icons/wrench";
-import { createEffect, createResource, For, type JSX, Show } from "solid-js";
-import { type ChatEntry, commands, type PendingCall } from "../bindings";
-import { t } from "../i18n";
+import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
+import { type ChatEntry, type ChatView, commands, type PendingCall } from "../bindings";
+import { intlLocale, t } from "../i18n";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { OrbitRing } from "../ui/OrbitRing";
 import { AgentComposer, type AgentMessage } from "./AgentComposer";
-import { agentVersion, clock, describeCall, streams } from "./agents";
+import { agentVersion, callChanges, clock, describeCall, streams, summarizeTools } from "./agents";
 import { ready } from "./blocks";
 import { CodeChildren } from "./CodeChildren";
 import { answerKeys, ConfirmCard } from "./ConfirmCard";
@@ -29,6 +29,8 @@ export function AgentChat(props: {
   onContinue?: (id: string) => void;
   /** Shows a code session the orchestrator started. */
   onOpenSession?: (id: string) => void;
+  /** Drawn above the thread, in place of the inline model line. */
+  header?: (view: ChatView) => JSX.Element;
 }): JSX.Element {
   const openChat = (id: string) => (props.onOpenChat ? props.onOpenChat(id) : openBlock(id, false));
   const [chat, { refetch }] = createResource(
@@ -79,6 +81,12 @@ export function AgentChat(props: {
     const call = first();
     if (call) void answer(call, approve);
   });
+  const adjust = (call: PendingCall) => {
+    void answer(call, false);
+    section?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+  };
+  // Consecutive tool calls read as one step.
+  const steps = createMemo(() => groupSteps(ready(chat)?.entries ?? []));
   const lastAnswer = () => {
     const entries = ready(chat)?.entries ?? [];
     return entries.at(-1)?.role === "assistant" ? entries.length - 1 : -1;
@@ -86,6 +94,7 @@ export function AgentChat(props: {
 
   // Follows the newest message while streaming, unless the user scrolled up to read.
   let scroller: HTMLDivElement | undefined;
+  let section: HTMLElement | undefined;
   let following = true;
   const onScroll = () => {
     if (scroller) {
@@ -100,12 +109,14 @@ export function AgentChat(props: {
 
   return (
     <section
+      ref={section}
       aria-label={t("Conversation")}
       class="flex h-full min-h-0 flex-col"
       onKeyDown={onKeyDown}
     >
+      <Show when={props.header && ready(chat)}>{(view) => props.header?.(view())}</Show>
       <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
-        <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 pt-4 pb-6">
+        <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 pt-4 pb-6">
           <Show when={chat.state === "pending"}>
             <SkeletonText label={t("Conversation")} />
           </Show>
@@ -118,39 +129,45 @@ export function AgentChat(props: {
           <Show when={ready(chat)}>
             {(view) => (
               <>
-                <div class="flex items-center gap-2 text-meta text-muted">
-                  <span class="flex min-w-0 flex-1">
-                    <Chip>
-                      {[view().provider, view().model].filter(Boolean).join(" · ")}
-                      {view().orchestrator === "auto"
-                        ? ` · ${t("Orchestrator, automatic")}`
-                        : view().orchestrator
-                          ? ` · ${t("Orchestrator")}`
-                          : ""}
-                    </Chip>
-                  </span>
-                  <Show when={props.onContinue && !view().orchestrator}>
-                    <button
-                      type="button"
-                      onClick={() => props.onContinue?.(props.id)}
-                      class="shrink-0 rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                    >
-                      {t("Continue with another model")}
-                    </button>
-                  </Show>
-                </div>
+                <Show when={!props.header}>
+                  <div class="flex items-center gap-2 text-meta text-muted">
+                    <span class="flex min-w-0 flex-1">
+                      <Chip>
+                        {[view().provider, view().model].filter(Boolean).join(" · ")}
+                        {view().orchestrator === "auto"
+                          ? ` · ${t("Orchestrator, automatic")}`
+                          : view().orchestrator
+                            ? ` · ${t("Orchestrator")}`
+                            : ""}
+                      </Chip>
+                    </span>
+                    <Show when={props.onContinue && !view().orchestrator}>
+                      <button
+                        type="button"
+                        onClick={() => props.onContinue?.(props.id)}
+                        class="shrink-0 rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                      >
+                        {t("Continue with another model")}
+                      </button>
+                    </Show>
+                  </div>
+                </Show>
                 <ol class="flex flex-col gap-5">
-                  <For each={view().entries}>
-                    {(entry, index) => (
-                      <Entry
-                        entry={entry}
-                        opensTurn={opensTurn(view().entries, index())}
-                        busy={view().running}
-                        last={index() === lastAnswer()}
-                        onBranch={() => void branch(entry.at)}
-                        onRegenerate={() => void regenerate()}
-                      />
-                    )}
+                  <For each={steps()}>
+                    {(step) =>
+                      "tools" in step ? (
+                        <ToolSummary calls={step.tools} />
+                      ) : (
+                        <Entry
+                          entry={step.entry}
+                          opensTurn={opensTurn(view().entries, step.index)}
+                          busy={view().running}
+                          last={step.index === lastAnswer()}
+                          onBranch={() => void branch(step.entry.at)}
+                          onRegenerate={() => void regenerate()}
+                        />
+                      )
+                    }
                   </For>
                   <Show when={live()}>
                     <li class="whitespace-pre-wrap text-body text-text">{live()}</li>
@@ -164,8 +181,10 @@ export function AgentChat(props: {
                     <ConfirmCard
                       title={describeCall(call.name, call.input, call.target)}
                       input={call.input}
+                      changes={callChanges(call.input)}
                       keys={index() === 0}
                       onAnswer={(approve) => void answer(call, approve)}
+                      onAdjust={() => adjust(call)}
                     />
                   )}
                 </For>
@@ -181,9 +200,9 @@ export function AgentChat(props: {
       </div>
       <Show when={ready(chat)}>
         {(view) => (
-          <div class="mx-auto w-full max-w-3xl pb-3">
+          <div class="mx-auto w-full max-w-2xl pb-3">
             <AgentComposer
-              placeholder={t("Reply…")}
+              placeholder={t("Ask, or tell the agent what to change…")}
               busy={view().running}
               onStop={() => void commands.cancelAgent(props.id)}
               acceptFiles={!view().orchestrator}
@@ -198,6 +217,82 @@ export function AgentChat(props: {
     </section>
   );
 }
+
+type Step = { entry: ChatEntry; index: number } | { tools: ChatEntry[] };
+
+function groupSteps(entries: ChatEntry[]): Step[] {
+  const steps: Step[] = [];
+  entries.forEach((entry, index) => {
+    const previous = steps.at(-1);
+    if (entry.role !== "tool") steps.push({ entry, index });
+    else if (previous && "tools" in previous) previous.tools.push(entry);
+    else steps.push({ tools: [entry] });
+  });
+  return steps;
+}
+
+/** A run of tool calls as one card; opened, it shows each call's input and result. */
+function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
+  const summary = () => summarizeTools(props.calls);
+  const took = () => {
+    const started = props.calls[0]?.time;
+    const finished = props.calls.at(-1)?.finished;
+    return started != null && finished != null ? duration(finished - started) : null;
+  };
+  const failed = () => props.calls.some((call) => call.error);
+  return (
+    <li>
+      <details class="group/tool rounded-card border border-border bg-elev-2">
+        <summary class="flex cursor-default items-start gap-2.5 px-3 py-2.5">
+          <FileText size={14} class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="font-semibold text-row text-text">
+              {summary().title}
+              <Show when={failed()}>
+                <span class="font-normal text-danger">{t(" — declined or failed")}</span>
+              </Show>
+            </span>
+            <Show when={summary().items.length > 0}>
+              <span class="truncate text-meta text-muted">{summary().items.join(" · ")}</span>
+            </Show>
+          </span>
+          <Show when={took()}>
+            {(text) => <span class="mt-0.5 shrink-0 font-mono text-mono text-muted">{text()}</span>}
+          </Show>
+          <ChevronRight
+            size={13}
+            class="mt-0.5 shrink-0 text-faint group-open/tool:rotate-90"
+            aria-hidden="true"
+          />
+        </summary>
+        <For each={props.calls}>
+          {(call) => (
+            <div class="border-t border-border px-3 py-2 font-mono text-code text-muted">
+              <p classList={{ "text-danger": call.error, "text-text": !call.error }}>{call.tool}</p>
+              <pre class="max-h-48 overflow-auto whitespace-pre-wrap">{call.input}</pre>
+              <Show when={call.text}>
+                <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{call.text}</pre>
+              </Show>
+            </div>
+          )}
+        </For>
+      </details>
+    </li>
+  );
+}
+
+/** "1.2s", "14s", "2m 5s". */
+export function duration(milliseconds: number): string {
+  const seconds = Math.max(0, milliseconds) / 1000;
+  if (seconds < 10) return `${seconds.toFixed(1)}s`;
+  const whole = Math.round(seconds);
+  if (whole < 60) return `${whole}s`;
+  return `${Math.floor(whole / 60)}m ${whole % 60}s`;
+}
+
+/** "10:02", in the user's locale. */
+const timeOfDay = (milliseconds: number): string =>
+  new Date(milliseconds).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" });
 
 /** The agent's first words since the user last spoke, tool calls aside. */
 function opensTurn(entries: ChatEntry[], index: number): boolean {
@@ -221,67 +316,42 @@ function Entry(props: {
   onRegenerate: () => void;
 }): JSX.Element {
   return (
-    <Show
-      when={props.entry.role !== "tool"}
-      fallback={
-        <li>
-          <details class="group/tool rounded-tile border border-border bg-elev-2 text-meta text-muted">
-            <summary class="flex cursor-default items-center gap-2 px-3 py-2">
-              <Wrench size={13} class="shrink-0 text-faint" aria-hidden="true" />
-              <span
-                class="min-w-0 flex-1 truncate font-mono"
-                classList={{ "text-danger": props.entry.error, "text-text": !props.entry.error }}
-              >
-                {props.entry.tool}
-                {props.entry.error ? t(" — declined or failed") : ""}
-              </span>
-              <ChevronRight
-                size={13}
-                class="shrink-0 text-faint group-open/tool:rotate-90"
-                aria-hidden="true"
-              />
-            </summary>
-            <pre class="max-h-48 overflow-auto border-t border-border px-3 py-2 font-mono text-code">
-              {props.entry.input}
-            </pre>
-            <Show when={props.entry.text}>
-              <pre class="max-h-48 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2 font-mono text-code">
-                {props.entry.text}
-              </pre>
-            </Show>
-          </details>
-        </li>
-      }
+    <li
+      class="group flex flex-col gap-1.5"
+      classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
     >
-      <li
-        class="group flex flex-col gap-1.5"
-        classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
-      >
-        <Show when={props.entry.role === "assistant" && props.opensTurn}>
-          <p class="flex items-center gap-1.5 font-semibold text-row text-text">
-            <OrbitRing size={14} tint="agent" />
-            {t("Agent")}
-          </p>
-        </Show>
-        <p
-          class="whitespace-pre-wrap text-body text-text"
-          classList={{ "rounded-card bg-accent-soft px-3.5 py-2": props.entry.role === "user" }}
-        >
-          {props.entry.text}
+      <Show when={props.entry.role === "assistant" && props.opensTurn}>
+        <p class="flex items-center gap-1.5 font-semibold text-row text-text">
+          <OrbitRing size={14} tint="agent" />
+          {t("Agent")}
+          <Show when={props.entry.time}>
+            {(time) => (
+              <span class="font-mono font-normal text-mono text-muted">{timeOfDay(time())}</span>
+            )}
+          </Show>
         </p>
-        <Show when={props.entry.role === "assistant" && !props.busy}>
-          <div class="flex gap-1">
-            <button type="button" class={entryAction} onClick={() => props.onBranch()}>
-              <GitBranch size={12} /> {t("Branch from here")}
+      </Show>
+      <p
+        class="whitespace-pre-wrap text-body text-text"
+        classList={{ "rounded-card bg-accent-soft px-3.5 py-2": props.entry.role === "user" }}
+      >
+        {props.entry.text}
+      </p>
+      <Show when={props.entry.role === "user" && props.entry.time}>
+        {(time) => <span class="self-end font-mono text-mono text-muted">{timeOfDay(time())}</span>}
+      </Show>
+      <Show when={props.entry.role === "assistant" && !props.busy}>
+        <div class="flex gap-1">
+          <button type="button" class={entryAction} onClick={() => props.onBranch()}>
+            <GitBranch size={12} /> {t("Branch from here")}
+          </button>
+          <Show when={props.last}>
+            <button type="button" class={entryAction} onClick={() => props.onRegenerate()}>
+              <RefreshCw size={12} /> {t("Regenerate")}
             </button>
-            <Show when={props.last}>
-              <button type="button" class={entryAction} onClick={() => props.onRegenerate()}>
-                <RefreshCw size={12} /> {t("Regenerate")}
-              </button>
-            </Show>
-          </div>
-        </Show>
-      </li>
-    </Show>
+          </Show>
+        </div>
+      </Show>
+    </li>
   );
 }

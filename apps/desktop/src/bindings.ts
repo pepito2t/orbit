@@ -31,6 +31,8 @@ export const commands = {
 	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
 	/**  Deletes a conversation for good; refused while the agent is still answering in it. */
 	deleteAgentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_agent_chat", { id }, options),
+	/**  How many messages with words each chat holds, by chat id (one query for the whole list). */
+	agentMessageCounts: (options?: InvokeOptions) => __TAURI_INVOKE<{ [key in string]: number }>("agent_message_counts", undefined, options),
 	/**
 	 *  Answers the last message again: the history goes back to it, and it is resent as it was
 	 *  (with the date and the quoted context of that time).
@@ -840,6 +842,10 @@ export type ChatEntry_Deserialize = {
 	error: boolean,
 	/**  Index of the history message it comes from (to branch a chat there). */
 	at: number,
+	/**  When that message was saved (unix ms), if known. */
+	time?: number | null,
+	/**  A tool call: when its result was saved (unix ms), if known. */
+	finished?: number | null,
 };
 
 export type ChatEntry_Serialize = {
@@ -851,6 +857,10 @@ export type ChatEntry_Serialize = {
 	error: boolean,
 	/**  Index of the history message it comes from (to branch a chat there). */
 	at: number,
+	/**  When that message was saved (unix ms), if known. */
+	time: number | null,
+	/**  A tool call: when its result was saved (unix ms), if known. */
+	finished: number | null,
 };
 
 export type ChatView = ChatView_Serialize | ChatView_Deserialize;
