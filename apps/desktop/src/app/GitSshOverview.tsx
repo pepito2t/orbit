@@ -8,6 +8,7 @@ import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { SkeletonText } from "../ui/Feedback";
 import { card, primaryButton, secondaryButton } from "../ui/inputs";
+import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { remoteAction, SidebarButton } from "./GitHeader";
 import { type GitPlace, gitVersion, remoteHost } from "./git";
@@ -45,7 +46,7 @@ export function GitSshOverview(props: {
             <SidebarButton />
             <GitBranch size={16} class="shrink-0 text-kind-forge" />
             <h1 class="truncate text-title font-semibold text-text">{name()}</h1>
-            <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
+            <span class="flex h-6 shrink-0 items-center rounded-full bg-hover px-2.5 text-meta text-muted">
               {t("Over SSH")}
             </span>
           </div>
@@ -84,9 +85,18 @@ export function GitSshOverview(props: {
       </header>
       <p class="flex shrink-0 items-center gap-2.5 bg-accent-soft px-5 py-2.5 text-row text-text">
         <Terminal size={14} class="shrink-0 text-accent" />
-        {t(
-          "Git runs on the server: Orbit keeps no clone on this computer. Every action goes over SSH.",
-        )}
+        <span class="min-w-0 flex-1">
+          {t(
+            "Git runs on the server: Orbit keeps no clone on this computer. Every action goes over SSH.",
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => openApps("git")}
+          class="shrink-0 text-meta text-accent hover:underline"
+        >
+          {t("Git settings")}
+        </button>
       </p>
       <div class="flex min-h-0 flex-1 gap-5 overflow-y-auto p-5">
         <section aria-label={t("Recent commits")} class="flex min-w-0 flex-1 flex-col gap-1">
