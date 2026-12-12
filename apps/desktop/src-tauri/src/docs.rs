@@ -6,7 +6,7 @@ use orbit_core::{Block, DocContent, Link, OffsetDateTime, Uuid, VaultFile};
 use orbit_docs::{
     copy_linked_attachments, extract_links, modified_ms, note_file_name, write_atomic, LinkTarget,
 };
-use orbit_store::sync::frontiers_of;
+use orbit_store::sync::{apply_doc_changes, frontiers_of};
 use orbit_store::{to_millis, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -184,7 +184,7 @@ pub async fn get_doc(store: State<'_, Store>, id: Uuid) -> Result<DocPayload, Co
     })
 }
 
-// shortcut: the Loro snapshot crosses IPC as a JSON number array; switch to raw bytes if docs get big.
+/// `snapshot`: the editor's Loro edits since its last save (an update), or a full snapshot.
 #[tauri::command]
 #[specta::specta]
 pub async fn save_doc(
@@ -254,7 +254,8 @@ pub(crate) async fn write_doc(
         }
         None => {
             // Same guard for Orbit docs: an MCP write since this editor loaded wins over it.
-            let stored = store.docs().get(id).await?.map(|c| to_millis(c.updated_at));
+            let current = store.docs().get(id).await?;
+            let stored = current.as_ref().map(|c| to_millis(c.updated_at));
             // A body this editor never saw (Claude appended to a doc never saved here) is newer.
             match (stored, expected_modified_ms) {
                 (Some(stored), Some(expected)) if stored as f64 == expected => {}
@@ -262,6 +263,10 @@ pub(crate) async fn write_doc(
                 (None, _) => {}
             }
             written_ms = Some(to_millis(now) as f64);
+            let base = current.and_then(|c| c.snapshot);
+            let snapshot = snapshot
+                .map(|changes| apply_doc_changes(base.as_deref(), changes))
+                .transpose()?;
             (snapshot, stored)
         }
     };

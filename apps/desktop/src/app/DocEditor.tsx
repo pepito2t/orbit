@@ -1,5 +1,5 @@
 import { Editor, Extension } from "@tiptap/core";
-import { LoroDoc } from "loro-crdt";
+import { LoroDoc, type VersionVector } from "loro-crdt";
 import {
   createEffect,
   createMemo,
@@ -52,6 +52,11 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   let element: HTMLDivElement | undefined;
   let editor: Editor | null = null;
   let loroDoc: LoroDoc | null = null;
+  /**
+   * Loro version the stored snapshot already holds: saves send only the edits since. `null`
+   * sends a full snapshot (no stored one yet, or it was replaced from elsewhere).
+   */
+  let savedLoroVersion: VersionVector | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastSaved = props.payload.markdown;
   let lastTargets = "";
@@ -139,6 +144,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
    * not saved yet: it is merged, kept when only the version moved, or left for the user to pick.
    */
   const receive = async (payload: DocPayload_Serialize, retrySave: boolean) => {
+    savedLoroVersion = null;
     if (!editor || (await absorb(payload))) return;
     if (editor.getMarkdown() === lastSaved) {
       clearTimeout(timer);
@@ -181,17 +187,25 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     // Opening a doc replays its content into the editor; that alone is not an edit.
     if (markdown === lastSaved || readOnly()) return;
     const mentions = collectMentions(editor);
-    const snapshot = loroDoc ? Array.from(loroDoc.export({ mode: "snapshot" })) : null;
+    const from = savedLoroVersion;
+    const changes = loroDoc
+      ? Array.from(
+          from ? loroDoc.export({ mode: "update", from }) : loroDoc.export({ mode: "snapshot" }),
+        )
+      : null;
+    const sentLoroVersion = loroDoc?.oplogVersion() ?? null;
     setSaveState("saving");
     try {
       const written = await commands.saveDoc(
         props.blockId,
-        snapshot,
+        changes,
         withLineEnding(markdown, lineEnding),
         mentions,
         version,
       );
       if (written !== null) version = written;
+      // Unless a version from elsewhere replaced the stored snapshot while this save ran.
+      if (savedLoroVersion === from) savedLoroVersion = sentLoroVersion;
       lastSaved = markdown;
       setSaveState("saved");
       const targets = mentions
@@ -213,6 +227,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         return;
       }
       console.error("save_doc failed", error);
+      savedLoroVersion = null;
       setSaveState("error");
     }
   };
@@ -259,6 +274,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       loroDoc = new LoroDoc();
       const history = props.payload.snapshot ?? props.payload.base_snapshot;
       if (history) loroDoc.import(new Uint8Array(history));
+      if (props.payload.snapshot) savedLoroVersion = loroDoc.oplogVersion();
     }
     editor = new Editor({
       element,

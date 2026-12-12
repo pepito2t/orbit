@@ -85,6 +85,50 @@ describe("DocEditor", () => {
     ));
     await waitFor(() => expect(saves).toBe(1), { timeout: 1500 });
   });
+
+  it("sends only the edits since the last save, and keeps those of a failed save", async () => {
+    const source = new LoroDoc();
+    const first = new Editor({
+      element: document.createElement("div"),
+      extensions: editorExtensions({ loroDoc: source, wikiTargets: new Map() }),
+    });
+    first.commands.setContent("Plan de lancement", { contentType: "markdown" });
+    source.commit();
+    const snapshot = source.export({ mode: "snapshot" });
+    const payload = {
+      snapshot: Array.from(snapshot),
+      base_snapshot: null,
+      file_edit: null,
+      markdown: first.getMarkdown(),
+      vault: null,
+      version: 1000,
+    };
+    first.destroy();
+
+    // The backend: applies each save on top of what it stored, the first save fails.
+    const stored = LoroDoc.fromSnapshot(snapshot);
+    const sent: number[] = [];
+    mockIPC((command, args) => {
+      if (command !== "save_doc") return command === "block_summaries" ? [] : null;
+      const changes = (args as { snapshot: number[] }).snapshot;
+      sent.push(changes.length);
+      if (sent.length === 1) return Promise.reject(new Error("disk full"));
+      stored.import(new Uint8Array(changes));
+      return 1000 + sent.length;
+    });
+    render(() => <DocEditor blockId={A} payload={payload} />);
+    const editor = await mountedEditor();
+    const storedText = () => JSON.stringify(stored.toJSON());
+
+    typeAtEnd(editor, " Un");
+    await waitFor(() => expect(sent).toHaveLength(1), { timeout: 1500 });
+    typeAtEnd(editor, " Deux");
+    await waitFor(() => expect(storedText()).toContain("Deux"), { timeout: 1500 });
+    expect(storedText()).toContain("Un");
+    typeAtEnd(editor, " Trois");
+    await waitFor(() => expect(storedText()).toContain("Trois"), { timeout: 1500 });
+    expect(sent.at(-1)).toBeLessThan(snapshot.length);
+  });
 });
 
 describe("DocEditor file drops", () => {

@@ -68,6 +68,7 @@ export const commands = {
 	markRead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_read", { id }, options),
 	setArchived: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_archived", { id, archived }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
+	/**  `snapshot`: the editor's Loro edits since its last save (an update), or a full snapshot. */
 	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
 	docsToRender: (skip: string[], options?: InvokeOptions) => __TAURI_INVOKE<DocRender_Serialize[]>("docs_to_render", { skip }, options),
 	/**

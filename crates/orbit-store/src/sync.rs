@@ -150,6 +150,31 @@ pub fn merge_snapshots(local: &[u8], remote: &[u8]) -> Result<Vec<u8>, StoreErro
         .map_err(|error| StoreError::Corrupt(format!("doc export: {error}")))
 }
 
+/// What the editor saves of a doc: a full snapshot replaces the stored one as is; an update
+/// (the edits since the editor's last save) is applied on top of it.
+pub fn apply_doc_changes(stored: Option<&[u8]>, changes: Vec<u8>) -> Result<Vec<u8>, StoreError> {
+    let is_update = loro::LoroDoc::decode_import_blob_meta(&changes, false)
+        .is_ok_and(|meta| !meta.mode.is_snapshot());
+    if !is_update {
+        return Ok(changes);
+    }
+    let doc = loro::LoroDoc::new();
+    if let Some(stored) = stored {
+        doc.import(stored)
+            .map_err(|error| StoreError::Corrupt(format!("doc snapshot: {error}")))?;
+    }
+    let status = doc
+        .import(&changes)
+        .map_err(|error| StoreError::Corrupt(format!("doc update: {error}")))?;
+    if status.pending.is_some() {
+        return Err(StoreError::Corrupt(
+            "doc update builds on edits the stored doc lacks".into(),
+        ));
+    }
+    doc.export(loro::ExportMode::Snapshot)
+        .map_err(|error| StoreError::Corrupt(format!("doc export: {error}")))
+}
+
 async fn block_is_synced(
     transaction: &mut Transaction<'_, Sqlite>,
     id: &str,
