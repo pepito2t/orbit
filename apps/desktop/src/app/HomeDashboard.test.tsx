@@ -324,7 +324,7 @@ describe("Home dashboard", () => {
     const calls: [string, unknown][] = [];
     mockWorld({
       connected: true,
-      events: [{ ...event("e1", "Sync", 30, 60), meet: "https://meet.example/abc" }],
+      events: [{ ...event("e1", "Sync", -10, 60), meet: "https://meet.example/abc" }],
       threads: [thread("m1", "Priya Shah", "Launch date")],
       calls,
     });
