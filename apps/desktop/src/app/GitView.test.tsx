@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CommitView, ForgeItemView, RefsView, StatusView } from "../bindings";
-import { GitSidebar } from "./GitSidebar";
+import { GitSidebar, GitSidebarTitle } from "./GitSidebar";
 import { GitView } from "./GitView";
 import { gitRepo, openReview, setGitPlace, setGitRepo } from "./git";
 import { setSidebarOpen, sidebarOpen } from "./state";
@@ -116,10 +117,28 @@ function mockGit(
 const renderModule = () =>
   render(() => (
     <>
+      <GitSidebarTitle />
       <GitSidebar />
       <GitView paneIndex={0} focused />
     </>
   ));
+
+const TITLE = /^(Forges|Git)$/;
+
+/** Picks an item of a dropdown (the sidebar title, the repo's `···`), maybe in a submenu. */
+async function pick(menu: RegExp | string, item: string, submenu?: string): Promise<void> {
+  // A dialog left open by the test before keeps `pointer-events: none` on the body a moment.
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  await user.click(await screen.findByRole("button", { name: menu }));
+  if (submenu) {
+    (await screen.findByRole("menuitem", { name: submenu })).focus();
+    await user.keyboard("{ArrowRight}");
+    (await screen.findByRole("menuitem", { name: item })).focus();
+    await user.keyboard("{Enter}");
+  } else await user.click(await screen.findByRole("menuitem", { name: item }));
+  // The page stays inert until the menu has closed.
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+}
 
 describe("Forges module", () => {
   it("names the repo and its branch over its changes, and switches repos with ] and [", async () => {
@@ -168,20 +187,25 @@ describe("Forges module", () => {
     expect(gitRepo()).toBe("/r/site");
   });
 
-  it("lists branches, remotes, tags and stashes; a branch jumps to its commit", async () => {
-    const calls: unknown[] = [];
-    mockGit({}, calls);
+  it("lists every local branch, the current one ahead; a branch jumps to its commit", async () => {
+    mockGit({ ahead: 2 });
     setGitPlace({ kind: "history" });
     renderModule();
-    await screen.findByText("Remotes");
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await waitFor(() => expect(sidebar.textContent).toContain("main↑2"));
     expect(screen.getByRole("option", { name: "Branches" })).toBeTruthy();
-    expect(screen.getByText("v1")).toBeTruthy();
-    fireEvent.click(screen.getByText("feature"));
+    expect(sidebar.textContent).not.toContain("v1");
+    fireEvent.click(within(sidebar).getByText("feature"));
     const selected = await screen.findByRole("option", { name: /Feature/, selected: true });
     expect(selected).toBeTruthy();
+  });
 
-    fireEvent.click(screen.getByText("On main: wip"));
-    fireEvent.click(await screen.findByRole("button", { name: "Apply and keep the stash" }));
+  it("reaches a stash and what it can do from the repo menu", async () => {
+    const calls: unknown[] = [];
+    mockGit({}, calls);
+    renderModule();
+    await pick("Repo actions", "On main: wip", "Stashes");
+    fireEvent.click(await screen.findByText("Apply and keep the stash"));
     await waitFor(() =>
       expect(calls).toContainEqual([
         "git_stash",
@@ -190,11 +214,11 @@ describe("Forges module", () => {
     );
   });
 
-  it("opens the repo's CI/CD from the sidebar", async () => {
+  it("opens the repo's CI/CD from its menu", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
     renderModule();
-    fireEvent.click(await screen.findByText("CI/CD"));
+    await pick("Repo actions", "CI/CD");
     expect(await screen.findByText("No pipelines yet.")).toBeTruthy();
     expect(calls).toContainEqual(["forge_pipelines", { repo: "/r/orbit" }]);
   });
@@ -237,12 +261,8 @@ describe("Forges module", () => {
         { name: "origin/HEAD", current: false, remote: true, upstream: null, commit: "aaaa111" },
       ],
     });
-    setGitPlace({ kind: "history" });
     renderModule();
-    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await screen.findByText("feature/x");
-    fireEvent.click(screen.getByText("feature/x"));
-    fireEvent.keyDown(sidebar, { key: "Enter" });
+    await pick("Repo actions", "origin/feature/x", "Remote branches");
     fireEvent.click(await screen.findByText("Delete on origin…"));
     expect(await screen.findByText(/for everyone/)).toBeTruthy();
     expect(calls.some((call) => (call as [string])[0] === "git_operation")).toBe(false);
@@ -373,21 +393,6 @@ describe("Forges module", () => {
     expect(screen.getByRole("button", { name: "Commit 1 file" })).toBeTruthy();
   });
 
-  it("shows every remote as a folder, even unfetched, and folds it", async () => {
-    mockGit({}, [], undefined, { ...refs, remotes: ["origin", "upstream"] });
-    setGitPlace({ kind: "history" });
-    renderModule();
-    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
-    await screen.findByText("upstream");
-    const mains = () => within(sidebar).queryAllByText("main").length;
-    expect(mains()).toBe(1);
-    fireEvent.click(within(sidebar).getByText("origin"));
-    await waitFor(() => expect(mains()).toBe(0));
-    expect(sidebar.textContent).toContain("upstream");
-    fireEvent.click(within(sidebar).getByText("origin"));
-    await waitFor(() => expect(mains()).toBe(1));
-  });
-
   it("lists the repo's sections in a repo, the inbox by involvement in the inbox", async () => {
     mockGit({}, [], {
       inbox: [
@@ -402,18 +407,19 @@ describe("Forges module", () => {
     await waitFor(() => expect(sidebar.textContent).toContain("History"));
     expect(sidebar.textContent).not.toContain("To review");
 
-    fireEvent.click(await screen.findByRole("option", { name: /Pull requests & issues/ }));
+    await pick("Repo actions", "Pull requests & issues");
     const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(inbox.textContent).toContain("PR 2"));
     expect(inbox.textContent).toContain("PR 1");
     expect(inbox.textContent).not.toContain("PR 3");
+    expect(sidebar.textContent).toContain("Pull requests & issues2");
 
-    fireEvent.click(screen.getByRole("option", { name: /^Forges inbox/ }));
+    await pick(TITLE, "Forges inbox");
     await waitFor(() => expect(sidebar.textContent).toContain("To review1"));
-    expect(sidebar.textContent).toContain("All3");
+    expect(sidebar.textContent).not.toContain("All");
     expect(sidebar.textContent).toContain("My pull requests2");
     expect(sidebar.textContent).not.toContain("History");
-    fireEvent.click(screen.getByRole("option", { name: /My pull requests/ }));
+    fireEvent.click(within(sidebar).getByText("My pull requests"));
     await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
     expect(inbox.textContent).toContain("PR 3");
   });
@@ -447,23 +453,28 @@ describe("Forges module", () => {
     await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
     expect(inbox.textContent).toContain("PR 2");
 
-    fireEvent.click(screen.getByRole("option", { name: /^All/ }));
+    fireEvent.click(screen.getByRole("option", { name: /@thomas/ }));
     fireEvent.keyDown(screen.getByRole("button", { name: /Accounts shown/ }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Both accounts" }));
     await waitFor(() => expect(inbox.textContent).toContain("PR 1"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Fold thomas" }));
+    await waitFor(() => expect(sidebar.textContent).not.toContain("orbit/app"));
+    expect(sidebar.textContent).toContain("studio/site");
+    fireEvent.click(screen.getByRole("button", { name: "Unfold thomas" }));
+    await waitFor(() => expect(sidebar.textContent).toContain("orbit/app"));
   });
 
-  it("reaches the inbox from the sidebar and goes back to a repo from its row", async () => {
-    mockGit({}, [], { inbox: [pull(1, "orbit/app", "assigned")], accounts: [ACCOUNT] });
+  it("switches between the inbox and a local repo from the sidebar title", async () => {
+    mockGit({}, [], { inbox: [pull(1, "orbit/app", "review_requested")], accounts: [ACCOUNT] });
     renderModule();
     await screen.findByText("Nothing to commit.");
-    fireEvent.click(screen.getByRole("option", { name: /^Forges inbox/ }));
-    await screen.findAllByText("PR 1");
+    await pick(TITLE, "Forges inbox");
+    await screen.findByRole("listbox", { name: "Pull requests & issues" });
     expect(screen.queryByRole("button", { name: "Repo actions" })).toBeNull();
 
-    // A repo's row opens on its graph.
-    const sidebar = screen.getByRole("listbox", { name: "Forges and repos" });
-    fireEvent.click(within(sidebar).getByText("site"));
+    // A repo opens on its graph.
+    await pick(TITLE, "site");
     await screen.findByRole("listbox", { name: "History" });
     expect(gitRepo()).toBe("/r/site");
   });
@@ -495,11 +506,11 @@ describe("Forges module", () => {
     expect(screen.getAllByRole("button", { name: "Add a repo" }).length).toBe(1);
   });
 
-  it("credits Fourchette under the sidebar, linking to its repo", async () => {
+  it("credits Fourchette in the sidebar title's menu, linking to its repo", async () => {
     const calls: unknown[] = [];
     mockGit({}, calls);
     renderModule();
-    fireEvent.click(await screen.findByRole("button", { name: "Fourchette" }));
+    await pick(TITLE, "Fourchette");
     expect(calls).toContainEqual([
       "open_external",
       { url: "https://github.com/dovatgabriel/fourchette" },

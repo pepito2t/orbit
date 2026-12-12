@@ -14,7 +14,7 @@ import { AgentSidebar } from "./AgentView";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
-import { GitSidebar, gitSidebarTitle } from "./GitSidebar";
+import { GitSidebar, GitSidebarTitle, gitSidebarTitle } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { isNotes, moduleMeta } from "./modules";
@@ -83,7 +83,12 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           "-mx-2 -mt-3 h-11 shrink-0 border-b border-border px-3": Boolean(chatModule()),
         }}
       >
-        <h2 class="text-body font-semibold">{title()}</h2>
+        <Show
+          when={props.module === "forges"}
+          fallback={<h2 class="text-body font-semibold">{title()}</h2>}
+        >
+          <GitSidebarTitle />
+        </Show>
         <span class="flex items-center gap-1">
           <button
             type="button"
