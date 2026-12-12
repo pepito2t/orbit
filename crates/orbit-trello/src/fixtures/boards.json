@@ -1,0 +1,4 @@
+[
+  {"id": "b1", "name": "Launch", "url": "https://trello.com/b/b1/launch", "organization": {"id": "o1", "displayName": "Acme"}},
+  {"id": "b2", "name": "Home", "url": "https://trello.com/b/b2/home"}
+]

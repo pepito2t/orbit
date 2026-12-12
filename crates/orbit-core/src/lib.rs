@@ -3,6 +3,7 @@
 mod block;
 mod doc;
 mod error;
+mod kanban;
 mod link;
 pub mod ports;
 mod property;
@@ -13,6 +14,9 @@ mod task;
 pub use block::{Block, BlockKind};
 pub use doc::{DocContent, Vault, VaultFile};
 pub use error::CoreError;
+pub use kanban::{
+    pos_at, KanbanBoard, KanbanCard, KanbanColumn, KanbanContent, KanbanLabel, KanbanMember,
+};
 pub use link::Link;
 pub use property::{Property, PropertyValue};
 pub use summary::BlockSummary;

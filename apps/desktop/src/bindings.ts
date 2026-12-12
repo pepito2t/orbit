@@ -442,6 +442,24 @@ export const commands = {
 	 *  the note is a doc Orbit keeps in step with its file. `None` if the user cancelled.
 	 */
 	pickMeetingNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("pick_meeting_notes_folder", undefined, options),
+	trelloStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TrelloStatus_Serialize>("trello_status", undefined, options),
+	/**  Opens Trello's consent page and waits (5 minutes at most) for it to come back with a token. */
+	trelloSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<TrelloStatus_Serialize>("trello_sign_in", undefined, options),
+	trelloCancelSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<void>("trello_cancel_sign_in", undefined, options),
+	/**  Opens the Trello page that shows a token to copy, for when the redirect cannot work. */
+	trelloOpenTokenPage: (options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_open_token_page", undefined, options),
+	trelloSaveToken: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<TrelloStatus_Serialize>("trello_save_token", { token }, options),
+	trelloSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_sign_out", undefined, options),
+	trelloBoards: (options?: InvokeOptions) => __TAURI_INVOKE<KanbanBoard_Serialize[]>("trello_boards", undefined, options),
+	/**  A board's lists and cards; `refresh` skips the copy in memory. */
+	trelloBoard: (board: string, refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<KanbanContent_Serialize>("trello_board", { board, refresh }, options),
+	/**
+	 *  Moves `card` to `index` among `column`'s other cards, whose positions are `positions`;
+	 *  returns the card's new position.
+	 */
+	trelloMoveCard: (board: string, card: string, column: string, positions: (number | null)[], index: number, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("trello_move_card", { board, card, column, positions, index }, options),
+	trelloCreateCard: (board: string, column: string, title: string, options?: InvokeOptions) => __TAURI_INVOKE<KanbanCard_Serialize>("trello_create_card", { board, column, title }, options),
+	trelloSetDueComplete: (board: string, card: string, complete: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("trello_set_due_complete", { board, card, complete }, options),
 	telegramStatus: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramStatus>("telegram_status", undefined, options),
 	/**  Starts a sign-in: Telegram sends a code to the account's apps. */
 	telegramSendCode: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_send_code", { phone }, options),
@@ -1676,6 +1694,106 @@ export type JobView_Serialize = {
 	url: string,
 };
 
+export type KanbanBoard = KanbanBoard_Serialize | KanbanBoard_Deserialize;
+
+export type KanbanBoard_Deserialize = {
+	id: string,
+	name: string,
+	/**  The workspace (Trello organization) holding it; `None` for personal boards. */
+	workspace?: string | null,
+	url: string,
+};
+
+export type KanbanBoard_Serialize = {
+	id: string,
+	name: string,
+	/**  The workspace (Trello organization) holding it; `None` for personal boards. */
+	workspace: string | null,
+	url: string,
+};
+
+export type KanbanCard = KanbanCard_Serialize | KanbanCard_Deserialize;
+
+export type KanbanCard_Deserialize = {
+	id: string,
+	column_id: string,
+	title: string,
+	/**  Order inside the column, smallest first. */
+	pos: number | null,
+	url: string,
+	labels: KanbanLabel_Deserialize[],
+	members: KanbanMember_Deserialize[],
+	/**  RFC 3339. */
+	due?: string | null,
+	due_complete: boolean,
+	/**  Checked and total checklist items, when the card has any. */
+	checklist?: [number, number] | null,
+};
+
+export type KanbanCard_Serialize = {
+	id: string,
+	column_id: string,
+	title: string,
+	/**  Order inside the column, smallest first. */
+	pos: number | null,
+	url: string,
+	labels: KanbanLabel_Serialize[],
+	members: KanbanMember_Serialize[],
+	/**  RFC 3339. */
+	due: string | null,
+	due_complete: boolean,
+	/**  Checked and total checklist items, when the card has any. */
+	checklist: [number, number] | null,
+};
+
+export type KanbanColumn = {
+	id: string,
+	name: string,
+};
+
+/**  A board's open columns in order, and their cards sorted by `pos`. */
+export type KanbanContent = KanbanContent_Serialize | KanbanContent_Deserialize;
+
+/**  A board's open columns in order, and their cards sorted by `pos`. */
+export type KanbanContent_Deserialize = {
+	columns: KanbanColumn[],
+	cards: KanbanCard_Deserialize[],
+};
+
+/**  A board's open columns in order, and their cards sorted by `pos`. */
+export type KanbanContent_Serialize = {
+	columns: KanbanColumn[],
+	cards: KanbanCard_Serialize[],
+};
+
+export type KanbanLabel = KanbanLabel_Serialize | KanbanLabel_Deserialize;
+
+export type KanbanLabel_Deserialize = {
+	name: string,
+	/**  The source's colour name ("green", "sky_dark"…); `None` for a colourless label. */
+	color?: string | null,
+};
+
+export type KanbanLabel_Serialize = {
+	name: string,
+	/**  The source's colour name ("green", "sky_dark"…); `None` for a colourless label. */
+	color: string | null,
+};
+
+export type KanbanMember = KanbanMember_Serialize | KanbanMember_Deserialize;
+
+export type KanbanMember_Deserialize = {
+	id: string,
+	name: string,
+	avatar_url?: string | null,
+};
+
+export type KanbanMember_Serialize = {
+	id: string,
+	name: string,
+	avatar_url: string | null,
+};
+
 export type KindRule = KindRule_Serialize | KindRule_Deserialize;
 
 export type KindRule_Deserialize = {
@@ -2887,6 +3005,22 @@ export type TreeFile = {
 	id: string,
 	/**  Inside the folder, with `/` separators. */
 	path: string,
+};
+
+export type TrelloStatus = TrelloStatus_Serialize | TrelloStatus_Deserialize;
+
+export type TrelloStatus_Deserialize = {
+	/**  This build carries Orbit's Trello API key. */
+	available: boolean,
+	/**  The connected account's name, when connected. */
+	account?: string | null,
+};
+
+export type TrelloStatus_Serialize = {
+	/**  This build carries Orbit's Trello API key. */
+	available: boolean,
+	/**  The connected account's name, when connected. */
+	account: string | null,
 };
 
 export type UploadSource = "files" | "folder";

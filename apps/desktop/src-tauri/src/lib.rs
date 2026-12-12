@@ -41,6 +41,7 @@ mod storage;
 mod sync;
 mod telegram;
 mod tray;
+mod trello;
 mod vaults;
 mod voice_note;
 mod whatsapp;
@@ -275,6 +276,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
             meetings::toggle_meeting_float,
             calendar::start_instant_meeting,
             meetings::pick_meeting_notes_folder,
+            trello::trello_status,
+            trello::trello_sign_in,
+            trello::trello_cancel_sign_in,
+            trello::trello_open_token_page,
+            trello::trello_save_token,
+            trello::trello_sign_out,
+            trello::trello_boards,
+            trello::trello_board,
+            trello::trello_move_card,
+            trello::trello_create_card,
+            trello::trello_set_due_complete,
             telegram::telegram_status,
             telegram::telegram_send_code,
             telegram::telegram_sign_in,
@@ -474,6 +486,7 @@ pub fn run() -> anyhow::Result<()> {
         )))
         .manage(drop::DroppedPaths::default())
         .manage(telegram::TelegramState::default())
+        .manage(trello::TrelloState::default())
         .manage(mail_photos::MailPhotos::default())
         .manage(whatsapp::WhatsAppState::default())
         // With `unstable`, every webview is a window child: drops come as webview events.

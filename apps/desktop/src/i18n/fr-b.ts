@@ -341,7 +341,7 @@ export const FR_B: Readonly<Record<string, string>> = {
   "Create “{name}”": "Créer « {name} »",
   "Previous / next column": "Colonne précédente / suivante",
   "Next / previous card": "Carte suivante / précédente",
-  "Move card to another status": "Déplacer la carte vers un autre statut",
+  "Move card to another column": "Déplacer la carte vers une autre colonne",
   "Task board": "Kanban des tâches",
   "Couldn't move the task.": "Le déplacement a échoué.",
   "Status not changed.": "Statut non modifié.",

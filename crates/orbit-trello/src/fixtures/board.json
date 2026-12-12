@@ -1,0 +1,20 @@
+{
+  "id": "b1",
+  "lists": [
+    {"id": "l2", "name": "Doing", "pos": 32768},
+    {"id": "l1", "name": "To do", "pos": 16384}
+  ],
+  "cards": [
+    {"id": "c2", "name": "Ship it", "idList": "l2", "pos": 65535, "shortUrl": "https://trello.com/c/c2",
+     "labels": [], "idMembers": [], "due": null, "dueComplete": false,
+     "badges": {"checkItems": 0, "checkItemsChecked": 0, "comments": 2}},
+    {"id": "c1", "name": "Write copy", "idList": "l1", "pos": 16384, "shortUrl": "https://trello.com/c/c1",
+     "labels": [{"id": "x", "name": "copy", "color": "green"}, {"id": "y", "name": "later", "color": null}],
+     "idMembers": ["m1", "gone"], "due": "2026-12-14T09:00:00.000Z", "dueComplete": false,
+     "badges": {"checkItems": 3, "checkItemsChecked": 1}}
+  ],
+  "members": [
+    {"id": "m1", "fullName": "Ada Lovelace", "avatarUrl": "https://trello-members.s3.amazonaws.com/m1/abc"},
+    {"id": "m2", "fullName": "No Photo", "avatarUrl": null}
+  ]
+}

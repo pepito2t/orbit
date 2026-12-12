@@ -9,6 +9,7 @@ import MessageCircle from "lucide-solid/icons/message-circle";
 import Plug from "lucide-solid/icons/plug";
 import Send from "lucide-solid/icons/send";
 import Sparkles from "lucide-solid/icons/sparkles";
+import SquareKanban from "lucide-solid/icons/square-kanban";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
@@ -30,6 +31,7 @@ import { MailAccounts } from "./MailAccounts";
 import { NotesTree } from "./NotesTree";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { TelegramSettings } from "./TelegramSettings";
+import { TrelloSettings } from "./TrelloSettings";
 import { WhatsAppSettings } from "./WhatsAppSettings";
 
 export interface AppEntry {
@@ -141,6 +143,14 @@ export const APPS: AppEntry[] = [
     tint: "file",
     category: "Notes and files",
   },
+  {
+    id: "trello",
+    name: "Trello",
+    tagline: "Your boards on the Tasks kanban",
+    icon: SquareKanban,
+    tint: "task",
+    category: "Notes and files",
+  },
 ];
 
 const FORGE_APPS = ["github", "gitlab"];
@@ -194,6 +204,8 @@ function AppPanel(props: { id: string }): JSX.Element {
       return <TelegramSettings />;
     case "whatsapp":
       return <WhatsAppSettings />;
+    case "trello":
+      return <TrelloSettings />;
     case "git":
       return (
         <p class="text-muted">

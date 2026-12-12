@@ -160,6 +160,20 @@ const SHOTS: Shot[] = [
     crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
   },
   {
+    name: "tasks-trello",
+    route: { type: "module", module: "tasks" },
+    onDemand: true,
+    storage: {
+      "orbit.tasks.view": "board",
+      "orbit.tasks.board": "tb1",
+      "orbit.demo.trello": "connected",
+    },
+    prepare: async (page) => {
+      await visible(page.getByText("Onboarding emails"));
+    },
+    crops: [{ name: "board", target: (page) => page.locator("main"), margin: 0, maxHeight: 560 }],
+  },
+  {
     name: "tasks-list",
     route: { type: "module", module: "tasks" },
     onDemand: true,

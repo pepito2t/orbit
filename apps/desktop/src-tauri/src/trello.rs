@@ -1,0 +1,436 @@
+//! Trello boards in the kanban (ADR 0060): sign-in with Orbit's API key and a user token kept in
+//! the keychain, boards cached in memory, and the few writes the board makes.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use orbit_core::ports::KanbanSource;
+use orbit_core::{pos_at, KanbanBoard, KanbanCard, KanbanContent};
+use orbit_trello::{Trello, TrelloError, API};
+use serde::Serialize;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
+use tokio::net::TcpListener;
+use tokio::sync::Notify;
+
+use crate::error::CommandError;
+use crate::google::{read_path, respond, READ_TIMEOUT};
+use crate::mail::secrets::Secrets;
+use crate::mail::MailSecrets;
+
+const TOKEN_KEY: &str = "trello:token";
+/// Fixed, because Trello only redirects to an origin listed on the API key (docs/RELEASING.md).
+pub const RETURN_PORT: u16 = 47613;
+const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
+/// A board opened again within this delay is served from memory.
+const FRESH: Duration = Duration::from_secs(30);
+
+/// Orbit's Trello API key, set at build time by release builds (repository secret). Trello treats
+/// it as public: the user's token is the secret.
+fn api_key() -> Option<&'static str> {
+    option_env!("ORBIT_TRELLO_API_KEY")
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+}
+
+#[derive(Default)]
+pub struct TrelloState {
+    session: Mutex<Option<Session>>,
+    boards: Mutex<HashMap<String, (Instant, KanbanContent)>>,
+    cancel: Notify,
+}
+
+#[derive(Clone)]
+struct Session {
+    client: Trello,
+    name: Option<String>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A panic while holding the lock leaves plain data behind: keep using it.
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn failed(error: TrelloError) -> CommandError {
+    tracing::warn!(%error, "Trello command failed");
+    match error {
+        TrelloError::Unauthorized => {
+            CommandError::invalid("Trello refused the connection: reconnect it in Settings › Apps.")
+        }
+        TrelloError::RateLimited => CommandError::invalid("Trello is busy: try again in a moment."),
+        TrelloError::NotFound => CommandError::NotFound,
+        TrelloError::Network(_) => CommandError::invalid("Trello can't be reached."),
+        TrelloError::Protocol(_) => CommandError::invalid("Trello answered something unexpected."),
+    }
+}
+
+/// Trello ids are hex: anything else must not reach a URL path.
+fn checked_id(id: &str) -> Result<&str, CommandError> {
+    if !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(id)
+    } else {
+        Err(CommandError::invalid("Unknown Trello item."))
+    }
+}
+
+fn no_key() -> CommandError {
+    CommandError::invalid("Trello isn't available in this build.")
+}
+
+impl TrelloState {
+    /// The signed-in client, read from the keychain on first use.
+    fn session(&self, secrets: &dyn Secrets) -> Result<Option<Session>, CommandError> {
+        if let Some(session) = lock(&self.session).clone() {
+            return Ok(Some(session));
+        }
+        let Some(key) = api_key() else {
+            return Ok(None);
+        };
+        let Some(token) = secrets.get(TOKEN_KEY).map_err(CommandError::internal)? else {
+            return Ok(None);
+        };
+        let session = Session {
+            client: Trello::new(API, key, &token).map_err(failed)?,
+            name: None,
+        };
+        *lock(&self.session) = Some(session.clone());
+        Ok(Some(session))
+    }
+
+    fn client(&self, secrets: &dyn Secrets) -> Result<Trello, CommandError> {
+        self.session(secrets)?
+            .map(|session| session.client)
+            .ok_or_else(|| CommandError::invalid("Connect Trello in Settings › Apps."))
+    }
+
+    fn forget_board(&self, board: Option<&str>) {
+        let mut boards = lock(&self.boards);
+        match board {
+            Some(board) => {
+                boards.remove(board);
+            }
+            None => boards.clear(),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct TrelloStatus {
+    /// This build carries Orbit's Trello API key.
+    pub available: bool,
+    /// The connected account's name, when connected.
+    pub account: Option<String>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_status(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+) -> Result<TrelloStatus, CommandError> {
+    let available = api_key().is_some();
+    let Some(session) = state.session(secrets.0.as_ref())? else {
+        return Ok(TrelloStatus {
+            available,
+            account: None,
+        });
+    };
+    let account = match session.name {
+        Some(name) => name,
+        None => {
+            let me = match session.client.me().await {
+                Ok(me) => me,
+                // A revoked token reads as "not connected", so the row offers to connect again.
+                Err(TrelloError::Unauthorized) => {
+                    *lock(&state.session) = None;
+                    return Ok(TrelloStatus {
+                        available,
+                        account: None,
+                    });
+                }
+                Err(error) => return Err(failed(error)),
+            };
+            let name = if me.full_name.is_empty() {
+                me.username
+            } else {
+                me.full_name
+            };
+            if let Some(stored) = lock(&state.session).as_mut() {
+                stored.name = Some(name.clone());
+            }
+            name
+        }
+    };
+    Ok(TrelloStatus {
+        available,
+        account: Some(account),
+    })
+}
+
+/// Checks `token` against Trello, then keeps it in the keychain.
+async fn connect(
+    state: &TrelloState,
+    secrets: &dyn Secrets,
+    token: &str,
+) -> Result<TrelloStatus, CommandError> {
+    // The token goes into a header: only Trello's plain alphanumeric form gets there.
+    if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(CommandError::invalid(
+            "That doesn't look like a Trello token.",
+        ));
+    }
+    let key = api_key().ok_or_else(no_key)?;
+    let client = Trello::new(API, key, token).map_err(failed)?;
+    let me = client.me().await.map_err(failed)?;
+    secrets
+        .set(TOKEN_KEY, token)
+        .map_err(CommandError::internal)?;
+    let name = if me.full_name.is_empty() {
+        me.username
+    } else {
+        me.full_name
+    };
+    *lock(&state.session) = Some(Session {
+        client,
+        name: Some(name.clone()),
+    });
+    state.forget_board(None);
+    Ok(TrelloStatus {
+        available: true,
+        account: Some(name),
+    })
+}
+
+/// The page served at the return URL: Trello puts the token after `#`, which never reaches a
+/// server, so the page hands it over as a query.
+const RELAY_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
+<script>location.replace('/token'+location.search+'&'+location.hash.slice(1))</script>";
+const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
+<body style=\"font:16px system-ui;padding:3rem\"><p>Trello is connected. You can go back to Orbit.";
+const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
+<body style=\"font:16px system-ui;padding:3rem\"><p>Trello wasn't connected. You can close this tab.";
+
+/// Waits for Trello's redirect carrying our `state`, and returns the token in it.
+async fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, CommandError> {
+    loop {
+        let (mut stream, _) = listener.accept().await?;
+        let Ok(Ok(path)) = tokio::time::timeout(READ_TIMEOUT, read_path(&mut stream)).await else {
+            continue;
+        };
+        let url = reqwest::Url::parse(&format!("http://127.0.0.1{path}"))
+            .map_err(CommandError::internal)?;
+        let param = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.into_owned())
+        };
+        if param("state").as_deref() != Some(state) {
+            respond(&mut stream, "404 Not Found", "").await?;
+            continue;
+        }
+        if url.path() != "/token" {
+            respond(&mut stream, "200 OK", RELAY_PAGE).await?;
+            continue;
+        }
+        match param("token").filter(|token| !token.is_empty()) {
+            Some(token) => {
+                if let Err(error) = respond(&mut stream, "200 OK", DONE_PAGE).await {
+                    tracing::debug!(%error, "could not show the Trello done page");
+                }
+                return Ok(token);
+            }
+            None => {
+                respond(&mut stream, "200 OK", DENIED_PAGE).await?;
+                return Err(CommandError::invalid("Access denied in Trello."));
+            }
+        }
+    }
+}
+
+fn random_state() -> Result<String, CommandError> {
+    let mut bytes = [0u8; 16];
+    aws_lc_rs::rand::fill(&mut bytes)
+        .map_err(|_| CommandError::internal("no system randomness"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Opens Trello's consent page and waits (5 minutes at most) for it to come back with a token.
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_sign_in(
+    app: AppHandle,
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+) -> Result<TrelloStatus, CommandError> {
+    let key = api_key().ok_or_else(no_key)?;
+    let listener = TcpListener::bind(("127.0.0.1", RETURN_PORT))
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "Trello return port busy");
+            CommandError::invalid("Another app uses Orbit's sign-in port: paste a token instead.")
+        })?;
+    let nonce = random_state()?;
+    let return_url = format!("http://127.0.0.1:{RETURN_PORT}/?state={nonce}");
+    let url = orbit_trello::authorize_url(key, Some(&return_url)).map_err(failed)?;
+    app.opener()
+        .open_url(&url, None::<&str>)
+        .map_err(CommandError::internal)?;
+    let token = tokio::select! {
+        token = wait_for_token(&listener, &nonce) => token?,
+        () = state.cancel.notified() => return Err(CommandError::invalid("Sign-in cancelled.")),
+        () = tokio::time::sleep(SIGN_IN_TIMEOUT) => return Err(CommandError::invalid("Timed out: try again.")),
+    };
+    connect(&state, secrets.0.as_ref(), &token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn trello_cancel_sign_in(state: State<'_, TrelloState>) {
+    state.cancel.notify_waiters();
+}
+
+/// Opens the Trello page that shows a token to copy, for when the redirect cannot work.
+#[tauri::command]
+#[specta::specta]
+pub fn trello_open_token_page(app: AppHandle) -> Result<(), CommandError> {
+    let url = orbit_trello::authorize_url(api_key().ok_or_else(no_key)?, None).map_err(failed)?;
+    app.opener()
+        .open_url(&url, None::<&str>)
+        .map_err(CommandError::internal)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_save_token(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    token: String,
+) -> Result<TrelloStatus, CommandError> {
+    connect(&state, secrets.0.as_ref(), token.trim()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_sign_out(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+) -> Result<(), CommandError> {
+    secrets
+        .0
+        .delete(TOKEN_KEY)
+        .map_err(CommandError::internal)?;
+    *lock(&state.session) = None;
+    state.forget_board(None);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_boards(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+) -> Result<Vec<KanbanBoard>, CommandError> {
+    let client = state.client(secrets.0.as_ref())?;
+    client.boards().await.map_err(failed)
+}
+
+/// A board's lists and cards; `refresh` skips the copy in memory.
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_board(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    refresh: bool,
+) -> Result<KanbanContent, CommandError> {
+    checked_id(&board)?;
+    if !refresh {
+        if let Some((at, content)) = lock(&state.boards).get(&board) {
+            if at.elapsed() < FRESH {
+                return Ok(content.clone());
+            }
+        }
+    }
+    let client = state.client(secrets.0.as_ref())?;
+    let content = client.content(&board).await.map_err(failed)?;
+    lock(&state.boards).insert(board, (Instant::now(), content.clone()));
+    Ok(content)
+}
+
+/// Moves `card` to `index` among `column`'s other cards, whose positions are `positions`;
+/// returns the card's new position.
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_move_card(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    card: String,
+    column: String,
+    positions: Vec<f64>,
+    index: u32,
+) -> Result<f64, CommandError> {
+    let card = checked_id(&card)?;
+    let column = checked_id(&column)?;
+    if positions.iter().any(|pos| !pos.is_finite()) {
+        return Err(CommandError::invalid("Invalid position."));
+    }
+    let pos = pos_at(&positions, index as usize);
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.move_card(card, column, pos).await.map_err(failed)?;
+    Ok(pos)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_create_card(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    column: String,
+    title: String,
+) -> Result<KanbanCard, CommandError> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(CommandError::invalid("A card needs a title."));
+    }
+    let column = checked_id(&column)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client.create_card(column, title).await.map_err(failed)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn trello_set_due_complete(
+    state: State<'_, TrelloState>,
+    secrets: State<'_, MailSecrets>,
+    board: String,
+    card: String,
+    complete: bool,
+) -> Result<(), CommandError> {
+    let card = checked_id(&card)?;
+    state.forget_board(Some(&board));
+    let client = state.client(secrets.0.as_ref())?;
+    client
+        .set_due_complete(card, complete)
+        .await
+        .map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_ids_reach_a_path() {
+        assert!(checked_id("5f1a2b3c4d5e6f7a8b9c0d1e").is_ok());
+        assert!(checked_id("").is_err());
+        assert!(checked_id("../members/me").is_err());
+        assert!(checked_id("a?b=c").is_err());
+    }
+}
