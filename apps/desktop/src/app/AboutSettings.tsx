@@ -1,19 +1,18 @@
-import Bug from "lucide-solid/icons/bug";
-import ExternalLink from "lucide-solid/icons/external-link";
+import ArrowUpRight from "lucide-solid/icons/arrow-up-right";
 import FileText from "lucide-solid/icons/file-text";
 import FolderGit2 from "lucide-solid/icons/folder-git-2";
 import Sparkles from "lucide-solid/icons/sparkles";
-import { createResource, For, type JSX, Match, Show, Switch } from "solid-js";
+import { createResource, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { commands as ipc } from "../bindings";
+import { type AppInfo, commands as ipc } from "../bindings";
 import { t } from "../i18n";
-import { appIcon } from "../theme/appearance";
 import { Avatar } from "../ui/Avatar";
 import { Card } from "../ui/Card";
+import { copyText } from "../ui/clipboard";
 import { SkeletonRows, Spinner } from "../ui/Feedback";
 import { listRow, secondaryButton } from "../ui/inputs";
+import { OrbitMark } from "../ui/OrbitMark";
 import { SectionHeader } from "../ui/SectionHeader";
-import { APP_ICON_IMAGES } from "./AppearanceSettings";
 import { ready } from "./blocks";
 import { reportBug } from "./bug-report";
 import { openExternal } from "./links";
@@ -21,42 +20,61 @@ import { checkForUpdates, installUpdate, type UpdateState, updateState } from ".
 
 const REPOSITORY = "https://github.com/pepito2t/orbit";
 
-const LINKS = [
-  { label: "Repository", open: () => openExternal(REPOSITORY), icon: FolderGit2 },
-  {
-    label: "Releases and changelog",
-    open: () => openExternal(`${REPOSITORY}/releases`),
-    icon: Sparkles,
-  },
-  { label: "Report a bug", open: reportBug, icon: Bug },
-  {
-    label: "License (AGPL-3.0)",
-    open: () => openExternal(`${REPOSITORY}/blob/main/LICENSE`),
-    icon: FileText,
-  },
-] as const;
+const minor = (version: string) => version.split(".").slice(0, 2).join(".");
+
+const links = (version: string) =>
+  [
+    {
+      label: t("What's new in {version}", { version: minor(version) }),
+      detail: t("changelog"),
+      url: `${REPOSITORY}/releases`,
+      icon: Sparkles,
+    },
+    {
+      label: t("Licence"),
+      detail: "AGPL-3.0",
+      url: `${REPOSITORY}/blob/main/LICENSE`,
+      icon: FileText,
+    },
+    {
+      label: t("Repository"),
+      detail: "github.com/pepito2t/orbit",
+      url: REPOSITORY,
+      icon: FolderGit2,
+    },
+  ] as const;
 
 const button = `${secondaryButton} disabled:opacity-60`;
+
+/** What a bug report needs to start with: the version and the system it runs on. */
+const diagnostics = (info: AppInfo) =>
+  [`Orbit ${info.version}`, info.os, info.arch, info.updates ? "release" : "dev"].join(" · ");
 
 export function AboutSettings(): JSX.Element {
   const [info] = createResource(() => ipc.appInfo());
   return (
     <section
       aria-label={t("About")}
-      class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-5"
+      class="grid grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] items-start gap-5"
     >
-      <div class="flex flex-col gap-4">
-        <Card class="flex items-center gap-4 p-4">
-          <img src={APP_ICON_IMAGES[appIcon()]} alt="" class="size-13" />
-          <div class="flex min-w-0 flex-1 flex-col">
-            <span class="text-title font-semibold">Orbit</span>
+      <div class="flex flex-col gap-2.5">
+        <Card class="flex items-center gap-4 px-4">
+          <OrbitMark size={44} class="shrink-0 text-muted" />
+          <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <span class="text-title font-semibold">
+              <Show when={ready(info)} fallback="Orbit">
+                {(current) => `Orbit ${current().version}`}
+              </Show>
+            </span>
             <Show when={ready(info)}>
               {(current) => (
-                <span class="font-mono text-mono text-muted">
-                  {t("Version {version}", { version: current().version })}
+                <span class="text-meta text-muted">
+                  {current().updates ? t("Release build") : t("Development build")} · {current().os}{" "}
+                  {current().arch}
                 </span>
               )}
             </Show>
+            <UpdateStatus />
           </div>
           <Show when={ready(info)}>
             {(current) => (
@@ -72,16 +90,16 @@ export function AboutSettings(): JSX.Element {
           </Show>
         </Card>
 
-        <Card class="flex flex-col gap-1.5 text-row">
+        <Card class="flex flex-col gap-1 px-4 text-row">
           <SectionHeader plain title={t("Resources")} class="mb-1" />
-          <ul class="flex flex-col">
-            <For each={LINKS}>
+          <ul class="-mx-2 flex flex-col">
+            <For each={links(ready(info)?.version ?? "")}>
               {(link) => (
                 <li>
                   <button
                     type="button"
-                    onClick={() => void link.open()}
-                    class={`${listRow} h-8 px-2 text-text`}
+                    onClick={() => openExternal(link.url)}
+                    class={`${listRow} h-9.5 px-2 text-text`}
                   >
                     <Dynamic
                       component={link.icon}
@@ -89,8 +107,9 @@ export function AboutSettings(): JSX.Element {
                       class="text-muted"
                       aria-hidden="true"
                     />
-                    <span class="flex-1 truncate">{t(link.label)}</span>
-                    <ExternalLink size={13} class="text-faint" aria-hidden="true" />
+                    <span class="flex-1 truncate">{link.label}</span>
+                    <span class="truncate text-meta text-muted">{link.detail}</span>
+                    <ArrowUpRight size={13} class="shrink-0 text-muted" aria-hidden="true" />
                   </button>
                 </li>
               )}
@@ -99,8 +118,81 @@ export function AboutSettings(): JSX.Element {
         </Card>
       </div>
 
-      <Contributors />
+      <div class="flex flex-col gap-2.5">
+        <Show when={ready(info)}>{(current) => <Diagnostics info={current()} />}</Show>
+        <p class="px-1 text-meta text-muted">
+          {t(
+            "Interface in Geist, icons by Lucide, logos by Simple Icons. Orbit is free software, AGPL-3.0.",
+          )}
+        </p>
+        <Card class="flex flex-col items-start gap-2 px-4">
+          <SectionHeader plain title={t("Need a hand?")} />
+          <p class="text-row text-muted">
+            {t(
+              "Send the diagnostics with the report. Nothing leaves this computer until you send it.",
+            )}
+          </p>
+          <button type="button" class={button} onClick={() => void reportBug()}>
+            {t("Report a bug")}
+          </button>
+        </Card>
+        <Contributors />
+      </div>
     </section>
+  );
+}
+
+function Diagnostics(props: { info: AppInfo }): JSX.Element {
+  const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");
+  return (
+    <Card class="flex flex-col gap-2 px-4" aria-label={t("Diagnostics")}>
+      <SectionHeader plain title={t("Diagnostics")} />
+      <div class="flex items-center gap-3">
+        <span class="min-w-0 flex-1 truncate font-mono text-mono text-text">
+          {diagnostics(props.info)}
+        </span>
+        <button
+          type="button"
+          class="shrink-0 rounded-key px-1 text-meta text-muted hover:text-text"
+          onClick={() =>
+            void copyText(diagnostics(props.info)).then((done) =>
+              setCopied(done ? "done" : "failed"),
+            )
+          }
+        >
+          {copied() === "done"
+            ? t("Copied")
+            : copied() === "failed"
+              ? t("Couldn't copy")
+              : t("Copy")}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+/** A pill under the version once a check has answered. */
+function UpdateStatus(): JSX.Element {
+  return (
+    <Switch>
+      <Match when={updateState().phase === "upToDate"}>
+        <span
+          role="status"
+          class="inline-flex h-5 items-center gap-1.5 rounded-full bg-success-soft px-2 text-meta text-success"
+        >
+          <span aria-hidden="true" class="size-1.5 rounded-full bg-success" />
+          {t("Up to date")}
+        </span>
+      </Match>
+      <Match when={inPhase("available")}>
+        {(state) => (
+          <span class="inline-flex h-5 items-center gap-1.5 rounded-full bg-accent-soft px-2 text-meta text-accent">
+            <span aria-hidden="true" class="size-1.5 rounded-full bg-accent" />
+            {t("Orbit {version} is available", { version: state().version })}
+          </span>
+        )}
+      </Match>
+    </Switch>
   );
 }
 
@@ -143,15 +235,12 @@ function UpdateControls(): JSX.Element {
           <button
             type="button"
             onClick={() => void checkForUpdates({ quiet: false })}
+            aria-label={t("Check for updates")}
+            title={t("Check for updates")}
             class={button}
           >
-            {t("Check for updates")}
+            {t("Check")}
           </button>
-          <Show when={updateState().phase === "upToDate"}>
-            <span role="status" class="text-meta text-success">
-              {t("Orbit is up to date.")}
-            </span>
-          </Show>
         </Match>
       </Switch>
     </div>
@@ -161,7 +250,7 @@ function UpdateControls(): JSX.Element {
 function Contributors(): JSX.Element {
   const [people, { refetch }] = createResource(() => ipc.contributors());
   return (
-    <Card class="flex flex-col gap-3 text-row">
+    <Card class="flex flex-col gap-2 px-4 text-row">
       <SectionHeader plain title={t("Contributors")} />
       <Switch>
         <Match when={people.loading}>
