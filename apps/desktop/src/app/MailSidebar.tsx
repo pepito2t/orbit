@@ -67,17 +67,17 @@ const FOLD_KEYS: Record<string, boolean> = {
 
 /** What a row folds, if anything. */
 function foldOf(entry: MailEntry): Fold | undefined {
-  return entry.kind === "account" ? undefined : entry.fold;
+  if (entry.kind === "account") return { key: entry.account.id, collapsed: entry.collapsed };
+  return entry.fold;
 }
 
-function sectionOf(entry: MailEntry): string | undefined {
-  if (entry.kind === "account") return t("Accounts");
-  return entry.kind === "group" || entry.section === "labels" ? t("Labels") : undefined;
+function sectionOf(entry: MailEntry): string {
+  return entry.kind === "mailbox" && entry.all ? t("All accounts") : t("Accounts");
 }
 
 /**
- * The Mail sidebar, for the focused split: the boxes of one account or of all of them, the
- * accounts (one picks the scope), then the scope's own folders as a tree.
+ * The Mail sidebar, for the focused split: every account's boxes together, then one collapsible
+ * group per account with its own boxes and folder tree; an account's box shows only its mail.
  */
 export function MailSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.mailAccounts());
@@ -86,19 +86,8 @@ export function MailSidebar(): JSX.Element {
   const place = () => placeOfPane(layout.focused);
   const setPlace = (next: MailPlace) => setPlaceOfPane(layout.focused, next);
   const entries = createMemo(() =>
-    mailEntries(
-      ready(accounts) ?? [],
-      ready(counts) ?? [],
-      collapsedRows(),
-      ready(folders) ?? [],
-      place().account,
-    ),
+    mailEntries(ready(accounts) ?? [], ready(counts) ?? [], collapsedRows(), ready(folders) ?? []),
   );
-  /** The boxes of this account, or of every account when it is the scope already. */
-  const scopeTo = (account: string, scoped: boolean) => {
-    const mailbox = place().mailbox === "folder" ? "inbox" : place().mailbox;
-    setPlace({ account: scoped ? null : account, mailbox });
-  };
   // An account or folder-group row holds the cursor without changing what the list shows.
   const [cursorRow, setCursorRow] = createSignal<string | null>(null);
   const selected = () => {
@@ -129,8 +118,8 @@ export function MailSidebar(): JSX.Element {
   const open = (index: number) => {
     const entry = entries()[index];
     if (!entry) return;
-    if (entry.kind === "account") scopeTo(entry.account.id, entry.scoped);
-    else if (entry.kind === "group") toggleCollapsed(entry.fold.key);
+    const fold = foldOf(entry);
+    if (fold) toggleCollapsed(fold.key);
     else focusPaneElement();
   };
 
@@ -168,10 +157,7 @@ export function MailSidebar(): JSX.Element {
             // biome-ignore lint/a11y: the listbox owns keys; a clicked mailbox hands them to its threads
             <div
               class="w-full min-w-0"
-              onClick={() => {
-                if (entry.kind === "mailbox") focusPaneElement();
-                else if (entry.kind === "account") scopeTo(entry.account.id, entry.scoped);
-              }}
+              onClick={() => entry.kind === "mailbox" && focusPaneElement()}
             >
               <SidebarRow entry={entry} />
             </div>
@@ -189,18 +175,23 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
             <>
-              <Avatar name={entry().account.name} src={entry().account.avatar} size={20} />
-              <span
-                class="flex min-w-0 flex-col leading-tight"
-                title={
-                  entry().scoped
-                    ? t("Show every account")
-                    : t("Show only {account}", { account: entry().account.email })
-                }
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={entry().collapsed ? t("Expand") : t("Collapse")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleCollapsed(entry().account.id);
+                }}
+                class="-ml-1 flex size-4 shrink-0 items-center justify-center text-muted hover:text-text"
               >
-                <span class="truncate" classList={{ "font-semibold text-accent": entry().scoped }}>
-                  {entry().account.name || entry().account.email}
-                </span>
+                <Show when={entry().collapsed} fallback={<ChevronDown size={12} />}>
+                  <ChevronRight size={12} />
+                </Show>
+              </button>
+              <Avatar name={entry().account.name} src={entry().account.avatar} size={20} />
+              <span class="flex min-w-0 flex-col leading-tight" title={entry().account.email}>
+                <span class="truncate">{entry().account.name || entry().account.email}</span>
                 <span class="truncate text-[0.6875rem] text-muted">{entry().account.email}</span>
               </span>
               <Count value={entry().unread} />
@@ -213,7 +204,7 @@ function SidebarRow(props: { entry: MailEntry }): JSX.Element {
             const folder = () => entry().place.mailbox === "folder";
             return (
               <>
-                <Show when={entry().section === "labels"}>
+                <Show when={!entry().all}>
                   <Indent depth={entry().depth} fold={entry().fold} />
                 </Show>
                 <Icon size={14} class="shrink-0 text-muted" />

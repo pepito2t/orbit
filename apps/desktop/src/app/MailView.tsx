@@ -120,13 +120,9 @@ export function MailView(props: MailViewProps): JSX.Element {
       ? mailAccounts().find((account) => account.id === thread.account_id)
       : undefined;
   const entries = createMemo(() =>
-    mailEntries(
-      ready(accounts) ?? [],
-      [],
-      collapsedRows(),
-      ready(folders) ?? [],
-      activeAccount(),
-    ).filter((entry) => entry.kind === "mailbox"),
+    mailEntries(ready(accounts) ?? [], [], collapsedRows(), ready(folders) ?? []).filter(
+      (entry) => entry.kind === "mailbox",
+    ),
   );
   const title = () => {
     const current = place();
@@ -152,14 +148,16 @@ export function MailView(props: MailViewProps): JSX.Element {
     setSidebarOpen(true);
     setSidebarFocusWanted(true);
   };
-  // A remembered place the sidebar no longer offers (account or folder gone): back to Important.
+  // A remembered folder that is gone: back to Important. A gone account already falls back to all.
   createEffect(() => {
     if (accounts.state !== "ready" || folders.state !== "ready") return;
-    const all = mailEntries(accounts() ?? [], [], new Set(), folders() ?? [], activeAccount());
-    const key = placeKey(place());
-    if (all.length > 0 && !all.some((entry) => entry.key === key)) {
-      setMailPlace({ account: null, mailbox: "signal" });
-    }
+    const current = place();
+    const gone =
+      current.mailbox === "folder" &&
+      !(folders() ?? []).some(
+        (folder) => folder.account_id === current.account && folder.name === current.folder,
+      );
+    if (gone) setMailPlace({ account: null, mailbox: "signal" });
   });
   const [threads, { refetch: refetchThreads }] = createResource(
     () => {
