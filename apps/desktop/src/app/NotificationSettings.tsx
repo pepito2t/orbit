@@ -1,7 +1,14 @@
-import Bell from "lucide-solid/icons/bell";
-import BellOff from "lucide-solid/icons/bell-off";
+import Calendar from "lucide-solid/icons/calendar";
+import CircleCheck from "lucide-solid/icons/circle-check";
+import GitPullRequest from "lucide-solid/icons/git-pull-request";
+import Info from "lucide-solid/icons/info";
+import Mail from "lucide-solid/icons/mail";
+import MessageCircle from "lucide-solid/icons/message-circle";
+import Send from "lucide-solid/icons/send";
+import Sparkles from "lucide-solid/icons/sparkles";
 import X from "lucide-solid/icons/x";
-import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import {
   type BadgeStyle,
   type BadgeStyles,
@@ -14,8 +21,8 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { Card } from "../ui/Card";
-import { field, smallButton, switchInput } from "../ui/inputs";
-import type { Tint } from "../ui/OrbitRing";
+import { field, secondaryButton, smallButton, switchInput } from "../ui/inputs";
+import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Choice } from "./AppearanceSettings";
 import { ready } from "./blocks";
@@ -94,15 +101,20 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
 
 export const NOTIFICATION_KINDS = Object.keys(KIND_TEXTS) as NotificationKind[];
 
-const GROUPS: { app: string; title: string; tint: Tint }[] = [
-  { app: "mail", title: "Mail", tint: "mail" },
-  { app: "calendar", title: "Calendar", tint: "muted" },
-  { app: "task", title: "Tasks", tint: "task" },
-  { app: "forge", title: "Forges", tint: "forge" },
-  { app: "telegram", title: "Telegram", tint: "person" },
-  { app: "whatsapp", title: "WhatsApp", tint: "person" },
-  { app: "agent", title: "Agent", tint: "agent" },
-  { app: "system", title: "Orbit", tint: "muted" },
+const GROUPS: {
+  app: string;
+  title: string;
+  tint: Tint;
+  icon: Component<{ size?: number; class?: string }>;
+}[] = [
+  { app: "mail", title: "Mail", tint: "mail", icon: Mail },
+  { app: "whatsapp", title: "WhatsApp", tint: "person", icon: MessageCircle },
+  { app: "telegram", title: "Telegram", tint: "person", icon: Send },
+  { app: "calendar", title: "Calendar", tint: "mail", icon: Calendar },
+  { app: "task", title: "Tasks", tint: "task", icon: CircleCheck },
+  { app: "forge", title: "Forges", tint: "forge", icon: GitPullRequest },
+  { app: "agent", title: "Agent", tint: "agent", icon: Sparkles },
+  { app: "system", title: "Orbit", tint: "muted", icon: Info },
 ];
 
 type Level = "all" | "mentions" | "off" | "custom";
@@ -168,7 +180,7 @@ function QuietHoursSettings(props: {
   onChange: (quiet: QuietHours) => void;
 }): JSX.Element {
   const toggle = (key: "enabled" | "weekends" | "allow_vip" | "allow_calendar", label: string) => (
-    <label class="flex items-center justify-between gap-3">
+    <label class="flex items-center justify-between gap-3 text-meta text-muted">
       {t(label)}
       <input
         type="checkbox"
@@ -195,7 +207,7 @@ function QuietHoursSettings(props: {
     />
   );
   return (
-    <Card class="flex flex-col gap-2.5 text-row">
+    <Card class="flex flex-col gap-2.5 px-4 text-row">
       <SectionHeader
         plain
         title={t("Quiet hours")}
@@ -205,15 +217,44 @@ function QuietHoursSettings(props: {
           </span>
         }
       />
-      <p class="text-meta text-muted">{t("No banners or toasts at these times.")}</p>
-      {toggle("enabled", "Quiet hours")}
-      <div class="flex items-center gap-2 text-meta">
+      <SwitchRow
+        title={t("Hold everything overnight")}
+        hint={t("No banners or toasts at these times.")}
+        checked={props.quiet.enabled}
+        onChange={(enabled) => props.onChange({ ...props.quiet, enabled })}
+      />
+      <div class="flex items-center gap-2 text-meta text-muted">
         {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
       </div>
       {toggle("weekends", "All weekend")}
       {toggle("allow_vip", "Let VIP mail through")}
       {toggle("allow_calendar", "Let event reminders through")}
     </Card>
+  );
+}
+
+/** A setting on one line: its name, a muted line under it, the switch on the right. */
+function SwitchRow(props: {
+  title: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}): JSX.Element {
+  return (
+    <label class="flex items-center gap-3">
+      <span class="flex min-w-0 flex-1 flex-col">
+        <span class="font-medium text-text">{props.title}</span>
+        <span class="text-meta text-muted">{props.hint}</span>
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={props.checked}
+        checked={props.checked}
+        onChange={(event) => props.onChange(event.currentTarget.checked)}
+        class={switchInput}
+      />
+    </label>
   );
 }
 
@@ -344,87 +385,63 @@ export function NotificationSettingsPanel(): JSX.Element {
     </li>
   );
 
+  const anySound = (current: NotificationSettings) =>
+    current.rules.some((rule) => rule.sound && rule.delivery === "system");
+  const link = "shrink-0 rounded-key px-1 text-meta font-medium text-accent hover:underline";
+
   return (
     <section
       aria-label={t("Notifications")}
-      class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-5"
+      class="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] items-start gap-5"
     >
       <Show when={ready(settings)}>
         {(current) => (
           <>
-            <div class="flex flex-col gap-4">
-              <Card class="flex flex-col gap-2.5 text-row">
+            <div class="flex flex-col gap-2.5">
+              <Card class="flex flex-col gap-3 px-4 text-row">
                 <SectionHeader plain title={t("When Orbit can interrupt you")} />
-                <p class="text-meta text-muted">
-                  {t("A banner when Orbit is in the background, a toast when it's in front.")}
-                </p>
-                <label class="flex items-center justify-between gap-3">
-                  {t("Do not disturb: no banners or toasts")}
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    aria-checked={current().do_not_disturb}
-                    checked={current().do_not_disturb}
-                    onChange={(event) =>
-                      void save({ ...current(), do_not_disturb: event.currentTarget.checked })
-                    }
-                    class={switchInput}
-                  />
-                </label>
-                <div class="flex items-center justify-end gap-2">
-                  <Show
-                    when={pausedUntil(current())}
-                    fallback={
-                      <button
-                        type="button"
-                        class={smallButton}
-                        onClick={() =>
-                          void save({ ...current(), paused_until: Date.now() + HOUR_MS })
-                        }
-                      >
-                        <BellOff size={12} /> {t("Mute for an hour")}
-                      </button>
-                    }
-                  >
-                    {(until) => (
-                      <>
-                        <span class="text-meta text-muted">
-                          {t("Muted until {time}", {
-                            time: new Date(until()).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            }),
-                          })}
-                        </span>
-                        <button
-                          type="button"
-                          class={smallButton}
-                          onClick={() => void save({ ...current(), paused_until: null })}
-                        >
-                          {t("Resume")}
-                        </button>
-                      </>
-                    )}
-                  </Show>
-                  <button
-                    type="button"
-                    class={smallButton}
-                    onClick={() =>
-                      ipc.sendTestNotification().catch((failure: unknown) => {
-                        console.error("test notification failed", failure);
-                        setError(t("The test notification failed."));
-                      })
-                    }
-                  >
-                    <Bell size={12} /> {t("Send a test notification")}
-                  </button>
-                </div>
+                <SwitchRow
+                  title={t("Desktop notifications")}
+                  hint={t("A banner when Orbit is in the background, a toast when it's in front.")}
+                  checked={!current().do_not_disturb}
+                  onChange={(on) => void save({ ...current(), do_not_disturb: !on })}
+                />
+                <SwitchRow
+                  title={t("Sound")}
+                  hint={t("A single soft tone, never a loop")}
+                  checked={anySound(current())}
+                  onChange={(sound) =>
+                    void save({
+                      ...current(),
+                      rules: current().rules.map((rule) => ({ ...rule, sound })),
+                    })
+                  }
+                />
               </Card>
               <QuietHoursSettings
                 quiet={current().quiet_hours}
                 onChange={(quiet) => void save({ ...current(), quiet_hours: quiet })}
               />
-              <Card class="flex flex-col gap-2.5 text-row">
+              <div class="flex items-center gap-3 px-1">
+                <p class="flex-1 text-meta text-muted">
+                  {t(
+                    "Every banner carries its action: reply, snooze, open. Nothing is notification-only.",
+                  )}
+                </p>
+                <button
+                  type="button"
+                  class={secondaryButton}
+                  onClick={() =>
+                    ipc.sendTestNotification().catch((failure: unknown) => {
+                      console.error("test notification failed", failure);
+                      setError(t("The test notification failed."));
+                    })
+                  }
+                >
+                  {t("Test notification")}
+                </button>
+              </div>
+              <Card class="flex flex-col gap-2.5 px-4 text-row">
                 <SectionHeader plain title={t("Badges")} />
                 <p class="text-meta text-muted">
                   {t(
@@ -460,16 +477,59 @@ export function NotificationSettingsPanel(): JSX.Element {
                 </ul>
               </Card>
             </div>
-            <div class="flex flex-col gap-4">
-              <For each={GROUPS}>
-                {(group) => (
-                  <Card class="flex flex-col text-row">
-                    <SectionHeader
-                      plain
-                      title={t(group.title)}
-                      class="mb-1"
-                      action={
+            <div class="flex flex-col gap-2.5">
+              <Card class="flex flex-col gap-1 px-4 text-row" aria-label={t("Per service")}>
+                <SectionHeader
+                  plain
+                  title={t("Per service")}
+                  action={
+                    <Show
+                      when={pausedUntil(current())}
+                      fallback={
+                        <button
+                          type="button"
+                          class={link}
+                          onClick={() =>
+                            void save({ ...current(), paused_until: Date.now() + HOUR_MS })
+                          }
+                        >
+                          {t("Mute for an hour")}
+                        </button>
+                      }
+                    >
+                      {(until) => (
+                        <span class="flex items-center gap-1 text-meta text-muted">
+                          {t("Muted until {time}", {
+                            time: new Date(until()).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            }),
+                          })}
+                          <button
+                            type="button"
+                            class={link}
+                            onClick={() => void save({ ...current(), paused_until: null })}
+                          >
+                            {t("Resume")}
+                          </button>
+                        </span>
+                      )}
+                    </Show>
+                  }
+                />
+                <ul class="flex flex-col">
+                  <For each={GROUPS}>
+                    {(group) => (
+                      <li class="flex h-11 items-center gap-2.5">
+                        <Dynamic
+                          component={group.icon}
+                          size={15}
+                          aria-hidden="true"
+                          class={`shrink-0 ${TINT_TEXT[group.tint]}`}
+                        />
+                        <span class="flex-1 truncate">{t(group.title)}</span>
                         <Choice<Level>
+                          small
                           legend={t("{app} notifications", { app: t(group.title) })}
                           options={levels(group.app)}
                           value={levelOf(appRules(current(), group.app), MENTIONS[group.app])}
@@ -481,86 +541,106 @@ export function NotificationSettingsPanel(): JSX.Element {
                             });
                           }}
                         />
-                      }
-                    />
-                    <ul class="flex flex-col divide-y divide-border">
-                      <For
-                        each={current().rules.filter((rule) =>
-                          rule.kind.startsWith(`${group.app}.`),
-                        )}
-                      >
-                        {(rule) => ruleRow(current(), rule)}
-                      </For>
-                    </ul>
-                    <Show when={group.app === "task"}>
-                      <label class="mt-2 flex items-center gap-2 text-meta">
-                        {t("Morning summary of today's tasks at")}
-                        <select
-                          value={current().summary_hour}
-                          onChange={(event) =>
-                            void save({
-                              ...current(),
-                              summary_hour: Number(event.currentTarget.value),
-                            })
-                          }
-                          class={select}
-                        >
-                          <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
-                            {(hour) => (
-                              <option value={hour}>{`${String(hour).padStart(2, "0")}:00`}</option>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Card>
+              <details class="group/fine text-row">
+                <summary class="cursor-pointer px-1 text-meta text-muted hover:text-text">
+                  {t("Fine-tune each kind of notification")}
+                </summary>
+                <div class="mt-2.5 flex flex-col gap-2.5">
+                  <For each={GROUPS}>
+                    {(group) => (
+                      <Card class="flex flex-col px-4 text-row">
+                        <SectionHeader plain title={t(group.title)} class="mb-1" />
+                        <ul class="flex flex-col divide-y divide-border">
+                          <For
+                            each={current().rules.filter((rule) =>
+                              rule.kind.startsWith(`${group.app}.`),
                             )}
+                          >
+                            {(rule) => ruleRow(current(), rule)}
                           </For>
-                        </select>
-                      </label>
-                    </Show>
-                    <Show when={group.app === "mail"}>
-                      <div class="mt-2 flex flex-col gap-3">
-                        <Show when={(ready(accounts) ?? []).length > 1}>
-                          <div class="flex flex-col gap-1.5">
-                            <h4 class="text-meta font-medium">{t("Accounts")}</h4>
-                            <For each={ready(accounts) ?? []}>
-                              {(account) => (
-                                <label class="flex items-center justify-between gap-3 text-meta">
-                                  {account.email}
-                                  <input
-                                    type="checkbox"
-                                    role="switch"
-                                    aria-checked={!current().muted_accounts.includes(account.id)}
-                                    checked={!current().muted_accounts.includes(account.id)}
-                                    onChange={(event) =>
-                                      void save({
-                                        ...current(),
-                                        muted_accounts: event.currentTarget.checked
-                                          ? current().muted_accounts.filter(
-                                              (id) => id !== account.id,
-                                            )
-                                          : [...current().muted_accounts, account.id],
-                                      })
-                                    }
-                                    class={switchInput}
-                                  />
-                                </label>
-                              )}
-                            </For>
+                        </ul>
+                        <Show when={group.app === "task"}>
+                          <label class="mt-2 flex items-center gap-2 text-meta">
+                            {t("Morning summary of today's tasks at")}
+                            <select
+                              value={current().summary_hour}
+                              onChange={(event) =>
+                                void save({
+                                  ...current(),
+                                  summary_hour: Number(event.currentTarget.value),
+                                })
+                              }
+                              class={select}
+                            >
+                              <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
+                                {(hour) => (
+                                  <option
+                                    value={hour}
+                                  >{`${String(hour).padStart(2, "0")}:00`}</option>
+                                )}
+                              </For>
+                            </select>
+                          </label>
+                        </Show>
+                        <Show when={group.app === "mail"}>
+                          <div class="mt-2 flex flex-col gap-3">
+                            <Show when={(ready(accounts) ?? []).length > 1}>
+                              <div class="flex flex-col gap-1.5">
+                                <h4 class="text-meta font-medium">{t("Accounts")}</h4>
+                                <For each={ready(accounts) ?? []}>
+                                  {(account) => (
+                                    <label class="flex items-center justify-between gap-3 text-meta">
+                                      {account.email}
+                                      <input
+                                        type="checkbox"
+                                        role="switch"
+                                        aria-checked={
+                                          !current().muted_accounts.includes(account.id)
+                                        }
+                                        checked={!current().muted_accounts.includes(account.id)}
+                                        onChange={(event) =>
+                                          void save({
+                                            ...current(),
+                                            muted_accounts: event.currentTarget.checked
+                                              ? current().muted_accounts.filter(
+                                                  (id) => id !== account.id,
+                                                )
+                                              : [...current().muted_accounts, account.id],
+                                          })
+                                        }
+                                        class={switchInput}
+                                      />
+                                    </label>
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
+                            <AddressList
+                              title="VIP"
+                              hint="Their mail is “VIP mail”, wherever it is sorted."
+                              addresses={current().vip}
+                              onChange={(vip) => void save({ ...current(), vip })}
+                            />
+                            <AddressList
+                              title="Muted senders"
+                              hint="Their mail never notifies."
+                              addresses={current().muted_senders}
+                              onChange={(muted) =>
+                                void save({ ...current(), muted_senders: muted })
+                              }
+                            />
                           </div>
                         </Show>
-                        <AddressList
-                          title="VIP"
-                          hint="Their mail is “VIP mail”, wherever it is sorted."
-                          addresses={current().vip}
-                          onChange={(vip) => void save({ ...current(), vip })}
-                        />
-                        <AddressList
-                          title="Muted senders"
-                          hint="Their mail never notifies."
-                          addresses={current().muted_senders}
-                          onChange={(muted) => void save({ ...current(), muted_senders: muted })}
-                        />
-                      </div>
-                    </Show>
-                  </Card>
-                )}
-              </For>
+                      </Card>
+                    )}
+                  </For>
+                </div>
+              </details>
             </div>
           </>
         )}

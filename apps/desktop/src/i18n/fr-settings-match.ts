@@ -91,4 +91,16 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
     "Claude, ChatGPT, Gemini ou des modèles sur cet ordinateur",
   "If two-step verification is on for this account, Orbit asks for your Telegram password right after this step.":
     "Si la validation en deux étapes est active sur ce compte, Orbit demande votre mot de passe Telegram juste après cette étape.",
+  "Hold everything overnight": "Tout retenir la nuit",
+  "Desktop notifications": "Notifications du bureau",
+  "A single soft tone, never a loop": "Un seul son doux, jamais en boucle",
+  "Every banner carries its action: reply, snooze, open. Nothing is notification-only.":
+    "Chaque bannière porte son action : répondre, reporter, ouvrir. Rien n'existe que dans une notification.",
+  "Test notification": "Notification de test",
+  "Per service": "Par service",
+  "Fine-tune each kind of notification": "Régler chaque type de notification",
+  Email: "E-mail",
+  "Your GitHub email: change it on GitHub.": "Votre e-mail GitHub : changez-le sur GitHub.",
+  "Signing out returns to the welcome screen. The workspace stays on this device.":
+    "Se déconnecter ramène à l'écran d'accueil. L'espace de travail reste sur cet appareil.",
 };

@@ -56,8 +56,17 @@ describe("notification settings", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0] as HTMLElement);
     await waitFor(() => expect(saved.at(-1)?.vip).toEqual(["boss@x.ch"]));
 
-    fireEvent.click(screen.getAllByRole("switch", { name: "Quiet hours" })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("switch", { name: /Hold everything overnight/ }));
     await waitFor(() => expect(saved.at(-1)?.quiet_hours.enabled).toBe(true));
+
+    fireEvent.click(screen.getByRole("switch", { name: /Desktop notifications/ }));
+    await waitFor(() => expect(saved.at(-1)?.do_not_disturb).toBe(true));
+    const sound = screen.getByRole("switch", { name: /A single soft tone/ });
+    const soundWasOn = (sound as HTMLInputElement).checked;
+    fireEvent.click(sound);
+    await waitFor(() =>
+      expect(saved.at(-1)?.rules.every((rule) => rule.sound === !soundWasOn)).toBe(true),
+    );
   });
 
   it("sets a whole service to mentions only, and mutes everything for an hour", async () => {
