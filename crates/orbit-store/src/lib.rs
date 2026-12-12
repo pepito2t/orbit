@@ -363,6 +363,26 @@ impl Store {
         Ok(())
     }
 
+    /// A consistent copy of the whole workspace at `target`, which must not exist yet.
+    pub async fn copy_to(&self, target: &Path) -> Result<(), StoreError> {
+        sqlx::query("VACUUM INTO ?")
+            .bind(target.to_string_lossy().into_owned())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Bytes each table takes in the file, its indexes included, largest first.
+    pub async fn table_sizes(&self) -> Result<Vec<(String, i64)>, StoreError> {
+        Ok(sqlx::query_as(
+            "SELECT m.tbl_name, SUM(d.pgsize) AS bytes FROM dbstat d
+             JOIN sqlite_master m ON m.name = d.name
+             GROUP BY m.tbl_name ORDER BY bytes DESC",
+        )
+        .fetch_all(&self.pool)
+        .await?)
+    }
+
     pub fn docs(&self) -> SqliteDocs {
         SqliteDocs::new(self.pool.clone())
     }
@@ -427,6 +447,44 @@ mod write_lock_tests {
             let mut name = path.as_os_str().to_owned();
             name.push(suffix);
             let _ = std::fs::remove_file(name);
+        }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn sizes_every_table_and_copies_the_workspace() {
+        let file = |name: &str| {
+            std::env::temp_dir().join(format!("orbit-{name}-{}.db", orbit_core::Uuid::new_v4()))
+        };
+        let (source, target) = (file("source"), file("copy"));
+        let store = Store::open(&source).await.unwrap();
+        store
+            .set_setting("probe", &"x".repeat(10_000))
+            .await
+            .unwrap();
+        let sizes = store.table_sizes().await.unwrap();
+        let settings = sizes
+            .iter()
+            .find(|(table, _)| table == "app_settings")
+            .map(|(_, bytes)| *bytes)
+            .unwrap();
+        assert!(settings >= 10_000);
+
+        store.copy_to(&target).await.unwrap();
+        let copy = Store::open(&target).await.unwrap();
+        assert_eq!(copy.setting::<String>("probe").await.unwrap().len(), 10_000);
+        store.pool.close().await;
+        copy.pool.close().await;
+        for path in [source, target] {
+            for suffix in ["", "-wal", "-shm"] {
+                let mut name = path.as_os_str().to_owned();
+                name.push(suffix);
+                let _ = std::fs::remove_file(name);
+            }
         }
     }
 }

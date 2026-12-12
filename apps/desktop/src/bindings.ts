@@ -135,6 +135,20 @@ export const commands = {
 	writeSetting: (path: string[], value: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_setting", { path, value }, options),
 	openSettingsFile: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_settings_file", undefined, options),
 	/**
+	 *  Replaces `settings.json` with a file the user picks, an export's for instance; the windows
+	 *  read it again. False when the picker is cancelled.
+	 */
+	importSettings: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("import_settings", undefined, options),
+	/**  What each service keeps on this device, in bytes. */
+	storageUsage: (options?: InvokeOptions) => __TAURI_INVOKE<ServiceStorage[]>("storage_usage", undefined, options),
+	/**  Empties a service's caches: photos and media it downloads again when they show. */
+	clearCache: (service: StorageService, options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_cache", { service }, options),
+	/**
+	 *  Writes `settings.json` and a copy of the workspace database into a new folder in the one
+	 *  the user picks. Returns the new folder, or null when the picker is cancelled.
+	 */
+	exportData: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("export_data", undefined, options),
+	/**
 	 *  Colors the icon's core by what waits (`None`: back to the monochrome mark). `animate` is
 	 *  false under Reduce motion: the core stays colored without blinking.
 	 */
@@ -2503,6 +2517,14 @@ export type SearchTarget = { type: "block"; id: string; kind: BlockKind } |
 /**  Chat ids cross IPC as JS numbers; every Telegram id fits one exactly. */
 { type: "telegram"; chat: number | null };
 
+export type ServiceStorage = {
+	service: StorageService,
+	/**  What the service keeps: its database rows and data folders. */
+	data_bytes: number | null,
+	/**  What "Clear" removes; Orbit downloads it again when needed. */
+	cache_bytes: number | null,
+};
+
 /**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
 export type SettingsEvent = SettingsEvent_Serialize | SettingsEvent_Deserialize;
 
@@ -2562,6 +2584,10 @@ export type StatusView_Serialize = {
 	/**  "merge", "rebase", "cherry_pick", "revert": stopped, waiting to continue or abort. */
 	operation: string | null,
 };
+
+export type StorageService = "mail" | "calendar" | "forges" | "telegram" | "whatsapp" | "agent" | 
+/**  Docs, tasks, search and everything else. */
+"workspace";
 
 /**  How far a submission went: the first `sent` drafts are on the forge, even on an error. */
 export type SubmittedView = SubmittedView_Serialize | SubmittedView_Deserialize;

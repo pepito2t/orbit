@@ -37,6 +37,7 @@ mod orchestrator;
 mod providers;
 mod search;
 mod settings_file;
+mod storage;
 mod sync;
 mod telegram;
 mod tray;
@@ -133,6 +134,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
             settings_file::write_settings,
             settings_file::write_setting,
             settings_file::open_settings_file,
+            settings_file::import_settings,
+            storage::storage_usage,
+            storage::clear_cache,
+            storage::export_data,
             tray::set_tray_attention,
             windows::set_glass,
             notifications::notify_task_due,
