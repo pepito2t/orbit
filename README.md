@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="apps/desktop/src-tauri/icons/icon.png" width="96" height="96" alt="Orbit logo">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="apps/desktop/src-tauri/icons/app/white.png">
+    <img src="apps/desktop/src-tauri/icons/app/black.png" width="96" height="96" alt="Orbit logo">
+  </picture>
 </p>
 
 <h1 align="center">Orbit</h1>

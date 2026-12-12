@@ -6,9 +6,7 @@ import { OrbitMark } from "./OrbitMark";
 
 /** Work in progress: Orbit's mark turning, in the text colour; announced once by its label. */
 export function Spinner(props: { size?: number; label?: string }): JSX.Element {
-  return (
-    <OrbitMark size={props.size ?? 14} tone="mono" spin label={props.label} class="shrink-0" />
-  );
+  return <OrbitMark size={props.size ?? 14} spin label={props.label} class="shrink-0" />;
 }
 
 /** Full-area loading: the mark in colour, turning, with an optional line under it. */

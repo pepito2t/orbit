@@ -1,17 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#1D1D22"/><stop offset="1" stop-color="#000000"/></linearGradient>
-    <radialGradient id="shine" cx="0.3" cy="0.05" r="0.8"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.14"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
-    <linearGradient id="inner" x1="0.2" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#9A8FFF"/><stop offset="1" stop-color="#5A6BFF"/></linearGradient>
-    <radialGradient id="core" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C9CEFF"/></radialGradient>
-    <radialGradient id="glow"><stop offset="0" stop-color="#A9A3FF" stop-opacity="0.7"/><stop offset="1" stop-color="#A9A3FF" stop-opacity="0"/></radialGradient>
-  </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#tile)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#shine)"/>
-  <circle cx="512" cy="512" r="305" fill="none" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="40" stroke-linecap="round" stroke-dasharray="1756.4 160" stroke-dashoffset="1091.1"/>
-  <circle cx="512" cy="512" r="175" fill="none" stroke="url(#inner)" stroke-width="54" stroke-linecap="round" stroke-dasharray="913.6 186" stroke-dashoffset="44.4"/>
-  <circle cx="512" cy="512" r="84" fill="url(#core)"/>
-  <circle cx="635.7" cy="388.3" r="84.0" fill="url(#glow)"/>
-  <circle cx="635.7" cy="388.3" r="40" fill="#FFFFFF"/>
-  <circle cx="278.4" cy="708.1" r="34" fill="#FFFFFF" fill-opacity="0.85"/>
+  <style>
+    .tile{fill:#000}.ink{fill:#fff}.stroke{stroke:#fff}.outer{stroke:#fff;stroke-opacity:.34}.sat{fill:#fff;fill-opacity:.85}
+    @media (prefers-color-scheme:dark){.tile{fill:#fff}.ink{fill:#000}.stroke{stroke:#000}.outer{stroke:#000;stroke-opacity:.34}.sat{fill:#000;fill-opacity:.85}}
+  </style>
+  <rect class="tile" x="100" y="100" width="824" height="824" rx="185"/>
+  <circle class="outer" cx="512" cy="512" r="305" fill="none" stroke-width="40" stroke-linecap="round" stroke-dasharray="1756.4 160" stroke-dashoffset="1091.1"/>
+  <circle class="stroke" cx="512" cy="512" r="175" fill="none" stroke-width="54" stroke-linecap="round" stroke-dasharray="913.6 186" stroke-dashoffset="44.4"/>
+  <circle class="ink" cx="512" cy="512" r="84"/>
+  <circle class="ink" cx="635.7" cy="388.3" r="40"/>
+  <circle class="sat" cx="278.4" cy="708.1" r="34"/>
 </svg>
