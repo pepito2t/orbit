@@ -132,7 +132,7 @@ export function ForgeItemDetail(props: {
     event.preventDefault();
     props.onLeave();
   };
-  const tab = (id: ItemTab, label: string) => (
+  const tab = (id: ItemTab, label: string, count?: number | null) => (
     <button
       type="button"
       role="tab"
@@ -141,6 +141,10 @@ export function ForgeItemDetail(props: {
       class={tabClass(props.tab === id)}
     >
       {label}
+      <Show when={count != null}>
+        {" "}
+        <span class="ml-1 font-mono text-mono text-muted">{count}</span>
+      </Show>
     </button>
   );
 
@@ -213,7 +217,13 @@ export function ForgeItemDetail(props: {
                 >
                   {(source) => (
                     <>
-                      {t("wants to merge into")}{" "}
+                      <Show when={ready(detail)?.commits} fallback={t("wants to merge into")}>
+                        {(count) =>
+                          count() === 1
+                            ? t("wants to merge 1 commit into")
+                            : t("wants to merge {count} commits into", { count: count() })
+                        }
+                      </Show>{" "}
                       <span class="font-mono text-mono text-accent">
                         {ready(detail)?.target_branch}
                       </span>{" "}
@@ -256,7 +266,7 @@ export function ForgeItemDetail(props: {
           class="flex shrink-0 items-center gap-5 border-b border-border px-5"
         >
           {tab("conversation", t("Conversation"))}
-          {tab("files", t("Files changed"))}
+          {tab("files", t("Files changed"), ready(detail)?.changed_files)}
           {tab("checks", t("Checks"))}
         </div>
       </Show>
@@ -538,19 +548,24 @@ function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.
     <section aria-label={t("Comments")} class="flex flex-col gap-3">
       <For each={props.detail.timeline}>
         {(entry) => (
-          <CommentCard
-            author={entry.author}
-            verb={entry.review ? t(REVIEW_LABELS[entry.review]) : t("commented")}
-            at={entry.created_at}
-            label={t("Comment by {author}", { author: entry.author.login })}
-          >
-            <Show when={entry.body.trim()}>
-              <ForgeMarkdown
-                text={entry.body}
-                label={t("Comment by {author}", { author: entry.author.login })}
-              />
+          <>
+            <Show when={entry.diff_hunk}>
+              {(hunk) => <HunkCard hunk={hunk()} path={entry.path ?? ""} />}
             </Show>
-          </CommentCard>
+            <CommentCard
+              author={entry.author}
+              verb={entry.review ? t(REVIEW_LABELS[entry.review]) : t("commented")}
+              at={entry.created_at}
+              label={t("Comment by {author}", { author: entry.author.login })}
+            >
+              <Show when={entry.body.trim()}>
+                <ForgeMarkdown
+                  text={entry.body}
+                  label={t("Comment by {author}", { author: entry.author.login })}
+                />
+              </Show>
+            </CommentCard>
+          </>
         )}
       </For>
       <Show when={props.onFiles}>
@@ -564,6 +579,34 @@ function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.
           </button>
         )}
       </Show>
+    </section>
+  );
+}
+
+const HUNK_LINES = 4;
+const HUNK_TINTS: Record<string, string> = { "+": "bg-success-soft", "-": "bg-danger-soft" };
+
+/** The last lines of the diff a comment on code is about, down to its line. */
+function HunkCard(props: { hunk: string; path: string }): JSX.Element {
+  const lines = () =>
+    props.hunk
+      .split("\n")
+      .filter((line) => !line.startsWith("@@") && !line.startsWith("\\"))
+      .slice(-HUNK_LINES);
+  return (
+    <section
+      aria-label={props.path}
+      title={props.path}
+      class="overflow-hidden rounded-card border border-border bg-elev-2 py-1 font-mono text-mono"
+    >
+      <For each={lines()}>
+        {(line) => (
+          <div class={`flex h-[26px] items-center ${HUNK_TINTS[line.charAt(0)] ?? ""}`}>
+            <span class="w-8 shrink-0 text-center text-muted">{line.charAt(0).trim()}</span>
+            <span class="min-w-0 truncate whitespace-pre text-text">{line.slice(1)}</span>
+          </div>
+        )}
+      </For>
     </section>
   );
 }

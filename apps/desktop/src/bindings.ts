@@ -1620,6 +1620,8 @@ export type ItemDetailView_Deserialize = {
 	milestone?: string | null,
 	source_branch?: string | null,
 	target_branch?: string | null,
+	commits?: number | null,
+	changed_files?: number | null,
 	timeline: TimelineEntryView_Deserialize[],
 };
 
@@ -1637,6 +1639,8 @@ export type ItemDetailView_Serialize = {
 	milestone: string | null,
 	source_branch: string | null,
 	target_branch: string | null,
+	commits: number | null,
+	changed_files: number | null,
 	timeline: TimelineEntryView_Serialize[],
 };
 
@@ -2476,6 +2480,7 @@ export type RefsView_Deserialize = {
 	/**  Local and remote-tracking branches. */
 	branches: BranchView_Deserialize[],
 	remotes: string[],
+	remote_urls: RemoteView[],
 	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
 	forge_repos: string[],
 	tags: TagView[],
@@ -2487,6 +2492,7 @@ export type RefsView_Serialize = {
 	/**  Local and remote-tracking branches. */
 	branches: BranchView_Serialize[],
 	remotes: string[],
+	remote_urls: RemoteView[],
 	/**  What the remotes point to on a forge (`owner/name`): the repo's PRs and issues. */
 	forge_repos: string[],
 	tags: TagView[],
@@ -2494,6 +2500,12 @@ export type RefsView_Serialize = {
 };
 
 export type RemoteAction = "fetch" | "pull" | "push";
+
+export type RemoteView = {
+	name: string,
+	/**  Without a password or token it may hold. */
+	url: string,
+};
 
 export type RepoEntry = {
 	/**  The repository's id across the app: a local folder, or `ssh://<host><absolute path>`. */
@@ -2984,23 +2996,36 @@ export type ThreadView_Serialize = {
 	snoozed_until: string | null,
 };
 
-/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+/**
+ *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
+ *  with the diff above its line. `body` is the forge's Markdown.
+ */
 export type TimelineEntryView = TimelineEntryView_Serialize | TimelineEntryView_Deserialize;
 
-/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+/**
+ *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
+ *  with the diff above its line. `body` is the forge's Markdown.
+ */
 export type TimelineEntryView_Deserialize = {
 	author: PersonView_Deserialize,
 	body: string,
 	created_at: string,
 	review?: ReviewStateView | null,
+	path?: string | null,
+	diff_hunk?: string | null,
 };
 
-/**  A comment, or a review's summary when `review` is set. `body` is the forge's Markdown. */
+/**
+ *  A comment, a review's summary when `review` is set, or a comment on the code at `path`
+ *  with the diff above its line. `body` is the forge's Markdown.
+ */
 export type TimelineEntryView_Serialize = {
 	author: PersonView_Serialize,
 	body: string,
 	created_at: string,
 	review: ReviewStateView | null,
+	path: string | null,
+	diff_hunk: string | null,
 };
 
 export type TreeFile = {

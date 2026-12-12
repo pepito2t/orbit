@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
-use orbit_git::{lanes, Commit, FileDiff, GitError, GraphRow, LineKind, Operation, Outcome, Repo};
+use orbit_git::{
+    forge_path, lanes, Commit, FileDiff, GitError, GraphRow, LineKind, Operation, Outcome, Repo,
+};
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -631,12 +633,33 @@ pub struct StashView {
     pub at: i64,
 }
 
+#[derive(Debug, Serialize, specta::Type)]
+pub struct RemoteView {
+    pub name: String,
+    /// Without a password or token it may hold.
+    pub url: String,
+}
+
+/// A remote URL as shown: `https://user:token@host/…` loses its credentials.
+fn shown_url(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    match rest.split_once('@') {
+        Some((userinfo, host)) if userinfo.contains(':') && !userinfo.contains('/') => {
+            format!("{scheme}://{host}")
+        }
+        _ => url.to_owned(),
+    }
+}
+
 /// What the module's sidebar lists for a repository.
 #[derive(Debug, Serialize, specta::Type)]
 pub struct RefsView {
     /// Local and remote-tracking branches.
     pub branches: Vec<BranchView>,
     pub remotes: Vec<String>,
+    pub remote_urls: Vec<RemoteView>,
     /// What the remotes point to on a forge (`owner/name`): the repo's PRs and issues.
     pub forge_repos: Vec<String>,
     pub tags: Vec<TagView>,
@@ -647,16 +670,26 @@ pub struct RefsView {
 #[specta::specta]
 pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView, CommandError> {
     let path = registered(&store, &repo).await?;
-    let (branches, remotes, forge_repos, tags, stashes) = with_repo(path, |repo| {
+    let (branches, urls, tags, stashes) = with_repo(path, |repo| {
         Ok((
             repo.branches()?,
-            repo.remotes()?,
-            repo.forge_paths()?,
+            repo.remote_urls()?,
             repo.tags()?,
             repo.stashes()?,
         ))
     })
     .await?;
+    let mut remotes: Vec<String> = urls.iter().map(|(name, _)| name.clone()).collect();
+    remotes.dedup();
+    let mut forge_repos: Vec<String> = urls.iter().filter_map(|(_, url)| forge_path(url)).collect();
+    forge_repos.dedup();
+    let remote_urls = urls
+        .iter()
+        .map(|(name, url)| RemoteView {
+            name: name.clone(),
+            url: shown_url(url),
+        })
+        .collect();
     Ok(RefsView {
         branches: branches
             .into_iter()
@@ -669,6 +702,7 @@ pub async fn git_refs(store: State<'_, Store>, repo: String) -> Result<RefsView,
             })
             .collect(),
         remotes,
+        remote_urls,
         forge_repos,
         tags: tags
             .into_iter()
@@ -981,7 +1015,26 @@ pub async fn git_remote(
 
 #[cfg(test)]
 mod tests {
-    use super::{Location, RepoEntry};
+    use super::{shown_url, Location, RepoEntry};
+
+    #[test]
+    fn remote_urls_are_shown_without_credentials() {
+        for (url, shown) in [
+            (
+                "https://x:token@github.com/o/r.git",
+                "https://github.com/o/r.git",
+            ),
+            ("https://github.com/o/r.git", "https://github.com/o/r.git"),
+            (
+                "ssh://git@gitlab.com:22/o/r.git",
+                "ssh://git@gitlab.com:22/o/r.git",
+            ),
+            ("git@github.com:o/r.git", "git@github.com:o/r.git"),
+            ("/srv/git/r.git", "/srv/git/r.git"),
+        ] {
+            assert_eq!(shown_url(url), shown, "{url}");
+        }
+    }
 
     #[test]
     fn a_repo_id_tells_where_the_repo_lives() {

@@ -56,12 +56,24 @@ const detail: ItemDetailView = {
   milestone: "2.0",
   source_branch: "feat/sync",
   target_branch: "main",
+  commits: 4,
+  changed_files: 12,
   timeline: [
     {
       author: { login: "lea", avatar: null },
       body: "One question about the *retry*.",
       created_at: "2026-12-01T12:00:00Z",
       review: null,
+      path: null,
+      diff_hunk: null,
+    },
+    {
+      author: { login: "sam", avatar: null },
+      body: "Why a clone?",
+      created_at: "2026-12-01T13:00:00Z",
+      review: null,
+      path: "src/sync.rs",
+      diff_hunk: "@@ -1,2 +1,2 @@\n-let a = b;\n+let a = b.clone();",
     },
   ],
 };
@@ -119,11 +131,14 @@ describe("ForgeItemDetail", () => {
 
     expect(screen.getByText("lea", { selector: "dd *" })).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();
-    expect(screen.getByText(/wants to merge into/).textContent).toMatch(
-      /wants to merge into main from feat\/sync/,
+    expect(screen.getByText(/wants to merge/).textContent).toMatch(
+      /wants to merge 4 commits into main from feat\/sync/,
     );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Files changed" }));
+    const hunk = within(comments).getByRole("region", { name: "src/sync.rs" });
+    expect(hunk.textContent).toBe("-let a = b;+let a = b.clone();");
+
+    fireEvent.click(screen.getByRole("tab", { name: "Files changed 12" }));
     expect(onTab).toHaveBeenCalledWith("files");
   });
 

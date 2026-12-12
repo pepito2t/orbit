@@ -268,11 +268,11 @@ const SHOTS: Shot[] = [
     storage: { "orbit.git.repo": REPO },
     prepare: async (page) => {
       await openInbox(page);
-      await visible(
-        page
-          .getByRole("listbox", { name: "Pull requests & issues" })
-          .getByText("Retry queued writes with jittered backoff"),
-      );
+      await page
+        .getByRole("listbox", { name: "Pull requests & issues" })
+        .getByText("Retry queued writes with jittered backoff")
+        .click();
+      await visible(page.getByText("Ship it once CI is green."));
     },
   },
   {

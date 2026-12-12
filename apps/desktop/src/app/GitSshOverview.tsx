@@ -134,13 +134,14 @@ export function GitSshOverview(props: {
         <aside class="flex w-[300px] shrink-0 flex-col gap-3">
           <OverviewCard title={t("Remotes")}>
             <For
-              each={ready(refs)?.remotes ?? []}
+              each={ready(refs)?.remote_urls ?? []}
               fallback={<p class="text-meta text-muted">{t("No remote.")}</p>}
             >
               {(remote) => (
-                <p class="flex items-center gap-2 text-meta">
-                  <GitPullRequestArrow size={13} class="shrink-0 text-kind-forge" />
-                  <span class="font-mono text-mono text-muted">{remote}</span>
+                <p class="flex items-start gap-2 font-mono text-mono">
+                  <GitPullRequestArrow size={13} class="mt-0.5 shrink-0 text-kind-forge" />
+                  <span class="shrink-0 text-muted">{remote.name}</span>
+                  <span class="min-w-0 break-all text-text">{remote.url}</span>
                 </p>
               )}
             </For>
