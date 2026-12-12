@@ -64,6 +64,9 @@ pub(crate) fn tr(locale: Locale, english: &'static str) -> &'static str {
         }
         "Leave" => "Quitter",
         "Stay" => "Rester",
+        "Sent now: Orbit was closed at the scheduled time" => {
+            "Envoyé maintenant : Orbit était fermé à l'heure prévue"
+        }
         "Float on top or back to a window" => "Flotter au premier plan ou revenir en fenêtre",
         _ => english,
     }

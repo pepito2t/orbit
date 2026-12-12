@@ -33,6 +33,7 @@ import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { MailMoveDialog } from "./MailMoveDialog";
+import { MailScheduled } from "./MailScheduled";
 import { MailThread, replyToThread, threadToTask } from "./MailThread";
 import {
   collapsedRows,
@@ -569,6 +570,7 @@ export function MailView(props: MailViewProps): JSX.Element {
           >
             <SquarePen size={13} />
           </button>
+          <MailScheduled />
         </div>
         <For each={errors()}>
           {(account) => (

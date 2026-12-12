@@ -65,7 +65,10 @@ pub struct HandedFile {
     pub keeps_metadata: bool,
 }
 
-async fn describe(dropped: &DroppedPaths, path: &str) -> Result<HandedFile, CommandError> {
+pub(crate) async fn describe(
+    dropped: &DroppedPaths,
+    path: &str,
+) -> Result<HandedFile, CommandError> {
     let path = dropped.allowed(path)?;
     let metadata = tokio::fs::metadata(&path).await?;
     if !metadata.is_file() {
