@@ -11,7 +11,7 @@ use orbit_core::ports::{
 use orbit_core::{
     Block, BlockKind, DocContent, Link, OffsetDateTime, Property, PropertyValue, Tag, Uuid,
 };
-use orbit_store::sync::{merge_snapshots, Change, RemoteRecord};
+use orbit_store::sync::{apply_doc_changes, merge_snapshots, Change, RemoteRecord};
 use orbit_store::Store;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
@@ -265,6 +265,28 @@ async fn write_doc(store: &Store, id: Uuid, snapshot: Vec<u8>, markdown: &str) {
         )
         .await
         .unwrap();
+}
+
+#[test]
+fn an_editor_update_is_applied_on_top_of_the_stored_doc() {
+    let doc = loro::LoroDoc::new();
+    doc.get_text("text").insert(0, "Plan").unwrap();
+    let stored = doc.export(loro::ExportMode::Snapshot).unwrap();
+    let saved = doc.oplog_vv();
+    doc.get_text("text").insert(4, " de lancement").unwrap();
+    let update = doc.export(loro::ExportMode::updates(&saved)).unwrap();
+
+    let applied = apply_doc_changes(Some(&stored), update.clone()).unwrap();
+    assert_eq!(text_of(&applied), "Plan de lancement");
+    assert!(
+        apply_doc_changes(None, update).is_err(),
+        "an update without the history it builds on is refused"
+    );
+    let full = doc.export(loro::ExportMode::Snapshot).unwrap();
+    assert_eq!(
+        apply_doc_changes(Some(&stored), full.clone()).unwrap(),
+        full
+    );
 }
 
 #[test]
