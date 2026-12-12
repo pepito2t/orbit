@@ -1,6 +1,6 @@
-//! What the keychain keeps for a forge account: a personal access token as it is, or the
-//! OAuth pair of a sign-in that expires (gitlab.com, and github.com when its OAuth App issues
-//! expiring tokens) as one JSON value, refreshed here before it expires.
+//! What the keychain keeps for a forge account or the Orbit account: a personal access token
+//! as it is, or the OAuth pair of a sign-in that expires (gitlab.com, and github.com when its
+//! OAuth App issues expiring tokens) as one JSON value, refreshed here before it expires.
 
 use std::sync::LazyLock;
 
@@ -59,6 +59,15 @@ pub(crate) enum Credential {
 }
 
 impl Credential {
+    /// An expiring grant is kept with its refresh token; one that never expires as a token.
+    pub fn granted(granted: Granted, client_id: &str) -> Self {
+        if granted.expires_in.is_some() || granted.refresh_token.is_some() {
+            Credential::OAuth(OAuthTokens::granted(granted, client_id))
+        } else {
+            Credential::Token(granted.access_token)
+        }
+    }
+
     /// A personal access token never starts with `{`, so JSON means an OAuth pair.
     fn decode(stored: String) -> Self {
         serde_json::from_str(&stored)
@@ -109,20 +118,19 @@ pub(crate) enum TokenError {
     Unreachable,
 }
 
-fn read(secrets: &dyn Secrets, account: Uuid) -> Result<Credential, TokenError> {
+fn read(secrets: &dyn Secrets, key: &str) -> Result<Credential, TokenError> {
     secrets
-        .get(&token_key(account))?
+        .get(key)?
         .map(Credential::decode)
         .ok_or(TokenError::Missing)
 }
 
 /// Tried twice: a rotated pair lost here leaves only a burnt refresh token in the keychain.
-fn save(secrets: &dyn Secrets, account: Uuid, tokens: OAuthTokens) -> Result<(), TokenError> {
+fn save(secrets: &dyn Secrets, key: &str, tokens: OAuthTokens) -> Result<(), TokenError> {
     let encoded = Credential::OAuth(tokens).encode()?;
-    let key = token_key(account);
-    secrets.set(&key, &encoded).or_else(|error| {
-        tracing::warn!(%error, %account, "keychain write failed, trying again");
-        secrets.set(&key, &encoded)
+    secrets.set(key, &encoded).or_else(|error| {
+        tracing::warn!(%error, %key, "keychain write failed, trying again");
+        secrets.set(key, &encoded)
     })?;
     Ok(())
 }
@@ -151,7 +159,25 @@ pub(crate) async fn current(
     account: &ForgeAccount,
     stale: bool,
 ) -> Result<Credential, TokenError> {
-    let seen = read(secrets, account.id)?;
+    refreshed(
+        secrets,
+        &token_key(account.id),
+        &account.kind,
+        &account.api,
+        stale,
+    )
+    .await
+}
+
+/// Like `current`, for the credential kept under `key` that `kind`'s forge at `api` issued.
+pub(crate) async fn refreshed(
+    secrets: &dyn Secrets,
+    key: &str,
+    kind: &str,
+    api: &str,
+    stale: bool,
+) -> Result<Credential, TokenError> {
+    let seen = read(secrets, key)?;
     let Credential::OAuth(tokens) = &seen else {
         return Ok(seen);
     };
@@ -159,7 +185,7 @@ pub(crate) async fn current(
         return Ok(seen);
     }
     let _turn = REFRESHING.lock().await;
-    let latest = read(secrets, account.id)?;
+    let latest = read(secrets, key)?;
     let Credential::OAuth(tokens) = latest else {
         return Ok(latest);
     };
@@ -170,30 +196,30 @@ pub(crate) async fn current(
     let Some(refresh) = tokens.refresh_token.clone() else {
         return Err(TokenError::Reconnect);
     };
-    let url = token_url(&account.kind, &account.api);
+    let url = token_url(kind, api);
     match device_flow::refresh_token(&url, &tokens.client_id, &refresh).await {
         Ok(granted) => {
             let fresh = OAuthTokens::granted(granted, &tokens.client_id);
             // The fresh pair still serves this pass; the next one will ask for a reconnect.
-            match save(secrets, account.id, fresh.clone()) {
+            match save(secrets, key, fresh.clone()) {
                 Ok(()) => {
-                    tracing::info!(account = %account.id, kind = %account.kind, "forge token refreshed")
+                    tracing::info!(%key, %kind, "forge token refreshed")
                 }
                 Err(error) => tracing::error!(
                     %error,
-                    account = %account.id,
-                    kind = %account.kind,
+                    %key,
+                    %kind,
                     "forge token refreshed but not saved"
                 ),
             }
             Ok(Credential::OAuth(fresh))
         }
         Err(DeviceFlowError::Refused(code)) => {
-            tracing::warn!(%code, account = %account.id, kind = %account.kind, "forge refused the refresh token");
+            tracing::warn!(%code, %key, %kind, "forge refused the refresh token");
             // Forgotten so later passes ask for a reconnect without asking the forge again.
             save(
                 secrets,
-                account.id,
+                key,
                 OAuthTokens {
                     refresh_token: None,
                     ..tokens
@@ -202,7 +228,7 @@ pub(crate) async fn current(
             Err(TokenError::Reconnect)
         }
         Err(error) => {
-            tracing::warn!(%error, account = %account.id, kind = %account.kind, "cannot refresh the forge token");
+            tracing::warn!(%error, %key, %kind, "cannot refresh the forge token");
             Err(TokenError::Unreachable)
         }
     }

@@ -830,11 +830,10 @@ async fn finish_sign_in(
         refresh_token = granted.refresh_token.is_some(),
         "forge sign-in granted"
     );
-    let expiring = granted.expires_in.is_some() || granted.refresh_token.is_some();
-    let credential = if forge == ForgeKind::Gitlab || expiring {
+    let credential = if forge == ForgeKind::Gitlab {
         Credential::OAuth(OAuthTokens::granted(granted, client_id))
     } else {
-        Credential::Token(granted.access_token)
+        Credential::granted(granted, client_id)
     };
     save_account(store, secrets, forge, endpoints.api.clone(), credential).await
 }
