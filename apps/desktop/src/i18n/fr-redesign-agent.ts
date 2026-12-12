@@ -5,7 +5,7 @@ export const FR_REDESIGN_AGENT: Readonly<Record<string, string>> = {
   People: "Personnes",
   Issues: "Issues",
   "Pull requests": "Pull requests",
-  Esc: "Échap",
+  esc: "échap",
   navigate: "naviguer",
   open: "ouvrir",
   "open in a split": "ouvrir dans un split",

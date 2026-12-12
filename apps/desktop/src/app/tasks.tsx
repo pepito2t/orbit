@@ -1,5 +1,6 @@
 import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
+import CircleDashed from "lucide-solid/icons/circle-dashed";
 import CircleDot from "lucide-solid/icons/circle-dot";
 import CircleX from "lucide-solid/icons/circle-x";
 import Minus from "lucide-solid/icons/minus";
@@ -97,11 +98,13 @@ export function StatusIcon(props: {
   size?: number;
   /** Replaces the status colour, e.g. the task tint on a mention chip. */
   colorClass?: string;
+  /** To do drawn dashed, as the task list and board show it. */
+  dashed?: boolean;
 }): JSX.Element {
   const meta = () => statusMeta(props.status);
   return (
     <Dynamic
-      component={meta().icon}
+      component={props.dashed && meta().value === "todo" ? CircleDashed : meta().icon}
       size={props.size ?? 15}
       class={`shrink-0 ${props.colorClass ?? meta().colorClass}`}
       aria-label={meta().label}

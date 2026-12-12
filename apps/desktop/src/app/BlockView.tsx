@@ -277,7 +277,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
               }
             }}
             onDblClick={() => props.renamable && setEditing(true)}
-            class="rounded-key text-[2rem] leading-tight font-bold tracking-tight outline-none focus-visible:outline-[1.5px] focus-visible:outline-accent"
+            class="rounded-key text-[2rem] leading-tight font-semibold tracking-tight outline-none focus-visible:outline-[1.5px] focus-visible:outline-accent"
           >
             {displayTitle(props.block)}
           </h1>
@@ -304,7 +304,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             }
           }}
           onBlur={(event) => editing() && void commit(event.currentTarget.value)}
-          class="w-full rounded-key border border-accent bg-transparent px-1 text-[2rem] leading-tight font-bold tracking-tight text-text outline-none"
+          class="w-full rounded-key border border-accent bg-transparent px-1 text-[2rem] leading-tight font-semibold tracking-tight text-text outline-none"
         />
       </Show>
       <Show when={error()}>

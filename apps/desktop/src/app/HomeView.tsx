@@ -60,17 +60,6 @@ const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" }
 const FEED_ROW_HEIGHT = 46;
 const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
 
-/** A kind colour as a tile: a tinted fill and edge, never a solid one (README rule 3). */
-const TILE: Record<string, string> = {
-  "text-kind-doc": "border-kind-doc/25 bg-kind-doc/12",
-  "text-kind-task": "border-kind-task/25 bg-kind-task/12",
-  "text-kind-mail": "border-kind-mail/25 bg-kind-mail/12",
-  "text-kind-agent": "border-kind-agent/25 bg-kind-agent/12",
-  "text-kind-file": "border-kind-file/25 bg-kind-file/12",
-  "text-kind-person": "border-kind-person/25 bg-kind-person/12",
-  "text-kind-forge": "border-kind-forge/25 bg-kind-forge/12",
-};
-
 const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
 const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
 
@@ -317,7 +306,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     title={label}
                     tint={SECTION_TINTS[sections().indexOf(label) % SECTION_TINTS.length]}
                     action={
-                      <span class="text-meta font-normal tracking-normal text-muted normal-case">
+                      <span class="text-meta font-normal tracking-normal text-faint normal-case">
                         {updates(label)}
                       </span>
                     }
@@ -334,9 +323,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     data-row-key={item.summary.block.id}
                     class="flex w-full min-w-0 items-center gap-2.5"
                   >
-                    <span
-                      class={`flex size-6.5 shrink-0 items-center justify-center rounded-tile border ${TILE[KIND_META[item.summary.block.kind].colorClass] ?? "border-border bg-elev-2"}`}
-                    >
+                    <span class="flex size-6.5 shrink-0 items-center justify-center rounded-tile border border-border bg-elev-2">
                       <BlockIcon kind={item.summary.block.kind} size={14} />
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col">
@@ -348,7 +335,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                       </span>
                       <span class="truncate text-meta text-muted">{feedDetail(item)}</span>
                     </span>
-                    <span class="shrink-0 font-mono text-mono text-muted tabular-nums">
+                    <span class="shrink-0 font-mono text-mono text-faint tabular-nums">
                       {shortTime(new Date(item.summary.block.updated_at))}
                     </span>
                   </div>

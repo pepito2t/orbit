@@ -1,8 +1,11 @@
 import { t } from "../i18n";
-import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
-import { type GitPlace, shownPlace } from "./git";
+import type { SwitchableAccount } from "../ui/AccountSwitcher";
+import { activeForgeAccount, INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
+import { gitSidebarTitle } from "./GitSidebar";
+import { type GitPlace, gitRepo, shownPlace } from "./git";
 import type { ModuleId } from "./layout";
 import { MAILBOX_LABELS, placeOfPane } from "./mail";
+import { moduleMeta } from "./modules";
 import { layout, taskView } from "./state";
 
 const GIT_PLACE_LABELS: Partial<Record<GitPlace["kind"], string>> = {
@@ -12,8 +15,18 @@ const GIT_PLACE_LABELS: Partial<Record<GitPlace["kind"], string>> = {
   pipelines: "Pipelines",
 };
 
-function forgeSubView(place: GitPlace): string | null {
+const lastSegment = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
+
+/** Over every one of several accounts the inbox reads "All accounts", else its filter. */
+function forgeSubView(place: GitPlace, accounts: readonly SwitchableAccount[]): string | null {
+  if (place.kind === "overview") {
+    const repo = gitRepo();
+    return repo ? lastSegment(repo) : null;
+  }
+  if (place.kind === "review") return place.from ? forgeSubView(place.from, accounts) : null;
   if (place.kind === "inbox") {
+    if (place.forgeRepo) return place.forgeRepo;
+    if (accounts.length > 1 && activeForgeAccount(accounts) === null) return t("All accounts");
     const involvement = place.involvement && INVOLVEMENT_LABELS[place.involvement];
     return t(involvement || INBOX_LABEL);
   }
@@ -21,13 +34,23 @@ function forgeSubView(place: GitPlace): string | null {
   return label ? t(label) : null;
 }
 
+/** The module the title bar starts with, as its sidebar names it ("Git" over a local repo). */
+export function moduleTitle(module: ModuleId): string {
+  if (module === "docs") return t("Notes");
+  if (module === "forges") return gitSidebarTitle();
+  return moduleMeta(module).label;
+}
+
 /** The part of a module the title bar names after it: "Mail / Inbox", "Tasks / List". */
-export function subViewLabel(module: ModuleId): string | null {
+export function subViewLabel(
+  module: ModuleId,
+  forgeAccounts: readonly SwitchableAccount[] = [],
+): string | null {
   if (module === "mail") {
     const place = placeOfPane(layout.focused);
     return place.mailbox === "folder" ? (place.folder ?? null) : t(MAILBOX_LABELS[place.mailbox]);
   }
   if (module === "tasks") return taskView() === "board" ? t("Kanban") : t("List");
-  if (module === "forges") return forgeSubView(shownPlace());
+  if (module === "forges") return forgeSubView(shownPlace(), forgeAccounts);
   return null;
 }

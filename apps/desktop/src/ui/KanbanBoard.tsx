@@ -230,10 +230,10 @@ export function KanbanBoard<T>(props: KanbanBoardProps<T>): JSX.Element {
             data-board-column={columnIndex()}
             class="flex max-h-full min-w-56 flex-1 basis-0 flex-col gap-2 rounded-card bg-elev-1 p-2"
           >
-            <h3 class="flex h-7 items-center gap-2 pl-1.5 text-row font-semibold">
+            <h3 class="flex h-7 items-center gap-2 pl-1.5 text-row font-medium text-muted">
               {entry.icon}
               <span class="truncate">{entry.label}</span>
-              <span class="font-mono text-mono font-normal text-muted tabular-nums">
+              <span class="font-mono text-mono font-normal text-faint tabular-nums">
                 {entry.items.length}
               </span>
               <Show when={props.onAdd}>

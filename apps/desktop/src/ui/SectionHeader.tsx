@@ -38,7 +38,7 @@ export function SectionHeader(props: {
         </Show>
       </Dynamic>
       <Show when={props.count !== undefined}>
-        <span class="shrink-0 font-mono text-mono text-muted tabular-nums">{props.count}</span>
+        <span class="shrink-0 font-mono text-mono text-faint tabular-nums">{props.count}</span>
       </Show>
       {props.action}
     </div>

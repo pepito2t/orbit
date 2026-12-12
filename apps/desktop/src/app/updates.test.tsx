@@ -48,7 +48,7 @@ describe("updates", () => {
     plugin.check.mockResolvedValue(fakeUpdate(async () => {}));
     const app = await load();
     await app.checkForUpdates({ quiet: true });
-    expect(app.toast()?.message).toBe("Orbit 0.2.0 is available.");
+    expect(app.toast()?.message).toBe("Orbit 0.2.0 is available");
     const actions = app.toast()?.actions ?? [];
     expect(actions.map((action) => action.label)).toEqual(["Update", "Later"]);
 
@@ -58,7 +58,7 @@ describe("updates", () => {
     await app.checkForUpdates({ quiet: true });
     expect(app.toast()).toBeNull();
     await app.checkForUpdates({ quiet: false });
-    expect(app.toast()?.message).toBe("Orbit 0.2.0 is available.");
+    expect(app.toast()?.message).toBe("Orbit 0.2.0 is available");
   });
 
   it("shows the download progress, then restarts", async () => {
