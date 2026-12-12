@@ -1,3 +1,5 @@
+import Check from "lucide-solid/icons/check";
+import CircleCheck from "lucide-solid/icons/circle-check";
 import FileCog from "lucide-solid/icons/file-cog";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createSignal, For, type JSX, Show } from "solid-js";
@@ -42,6 +44,7 @@ import {
   trayIcon,
 } from "../theme/appearance";
 import { applyTheme, type Theme, theme, themePreference } from "../theme/theme";
+import { smallButton } from "../ui/inputs";
 
 const PRESET_NAMES: Record<Preset, string> = {
   orbit: "Orbit",
@@ -73,8 +76,11 @@ const APP_ICON_NAMES: Record<AppIcon, string> = {
   white: "White",
 };
 
-const segment =
-  "h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text disabled:opacity-50";
+/** A segmented control: a sunken track, the pressed choice raised on paper. */
+const segmentTrack = "flex w-fit flex-wrap gap-0.5 rounded-tile bg-hover p-0.5";
+const segmentStates =
+  "rounded-key text-row text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border-strong disabled:opacity-50";
+const segment = `h-7 px-3 ${segmentStates}`;
 
 interface Option<T> {
   value: T;
@@ -90,7 +96,7 @@ export function Choice<T extends string>(props: {
   disabled?: boolean;
 }): JSX.Element {
   return (
-    <fieldset class="flex flex-wrap gap-2" disabled={props.disabled}>
+    <fieldset class={segmentTrack} disabled={props.disabled}>
       <legend class="sr-only">{props.legend}</legend>
       <For each={props.options}>
         {(option) => (
@@ -111,10 +117,10 @@ export function Choice<T extends string>(props: {
 function Setting(props: { title: string; hint?: string; children: JSX.Element }): JSX.Element {
   return (
     <div class="flex flex-col gap-2">
-      <h4 class="text-xs font-medium text-muted">{props.title}</h4>
+      <h4 class="text-meta font-medium text-muted">{props.title}</h4>
       {props.children}
       <Show when={props.hint}>
-        <p class="text-xs text-muted">{props.hint}</p>
+        <p class="text-meta text-muted">{props.hint}</p>
       </Show>
     </div>
   );
@@ -122,8 +128,8 @@ function Setting(props: { title: string; hint?: string; children: JSX.Element })
 
 function Section(props: { title: string; children: JSX.Element }): JSX.Element {
   return (
-    <section class="flex flex-col gap-4 border-b border-border pb-5 last:border-b-0">
-      <h3 class="font-medium">{props.title}</h3>
+    <section class="flex flex-col gap-3">
+      <h3 class="text-row font-semibold text-text">{props.title}</h3>
       {props.children}
     </section>
   );
@@ -136,7 +142,7 @@ function MiniWindow(props: { mode: Theme; preset: Preset }): JSX.Element {
       data-theme={props.mode}
       data-palette={props.preset}
       data-accent={PRESET_PARTS[props.preset].accent}
-      class="flex h-12 flex-1 overflow-hidden rounded-md border border-border bg-elev-1"
+      class="flex h-12 flex-1 overflow-hidden rounded-key border border-border bg-elev-1"
     >
       <div class="m-1 ml-3 flex flex-1 flex-col gap-1 rounded bg-bg p-1.5">
         <span class="h-1 w-3/4 rounded-full bg-text/70" />
@@ -157,14 +163,19 @@ function ThemeCards(): JSX.Element {
             type="button"
             aria-pressed={preset() === option && !isCustomized()}
             onClick={() => applyPreset(option)}
-            class="flex flex-col gap-2 rounded-lg border border-border p-2 text-left text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
+            class="flex flex-col gap-2 rounded-tile border border-border bg-elev-2 p-2 text-left text-muted hover:bg-hover hover:text-text aria-pressed:border-accent aria-pressed:text-text aria-pressed:ring-[0.5px] aria-pressed:ring-accent"
             classList={{ "border-dashed": preset() === option && isCustomized() }}
           >
             <span class="flex gap-1.5" aria-hidden="true">
               <MiniWindow mode="dark" preset={option} />
               <MiniWindow mode="light" preset={option} />
             </span>
-            <span class="px-0.5 text-xs">{PRESET_NAMES[option]}</span>
+            <span class="flex items-center justify-between px-0.5 text-row">
+              {PRESET_NAMES[option]}
+              <Show when={preset() === option}>
+                <CircleCheck size={14} class="text-accent" aria-hidden="true" />
+              </Show>
+            </span>
           </button>
         )}
       </For>
@@ -174,7 +185,7 @@ function ThemeCards(): JSX.Element {
 
 function AccentSwatches(): JSX.Element {
   return (
-    <fieldset class="flex flex-wrap gap-2.5 p-1">
+    <fieldset class="flex flex-wrap items-center gap-3 p-1">
       <legend class="sr-only">{t("Accent color")}</legend>
       <For each={ACCENTS}>
         {(option) => (
@@ -186,10 +197,15 @@ function AccentSwatches(): JSX.Element {
             aria-label={t(ACCENT_NAMES[option])}
             title={t(ACCENT_NAMES[option])}
             onClick={() => setAccent(option)}
-            class="size-6 rounded-full bg-accent ring-offset-2 ring-offset-bg aria-pressed:ring-2 aria-pressed:ring-text"
-          />
+            class="flex size-9 items-center justify-center rounded-full bg-accent text-accent-contrast ring-offset-2 ring-offset-bg aria-pressed:ring-[1.5px] aria-pressed:ring-text"
+          >
+            <Show when={accent() === option}>
+              <Check size={15} aria-hidden="true" />
+            </Show>
+          </button>
         )}
       </For>
+      <span class="text-meta text-muted">{t(ACCENT_NAMES[accent()])}</span>
     </fieldset>
   );
 }
@@ -218,7 +234,7 @@ function AppIconPicker(): JSX.Element {
             type="button"
             aria-pressed={appIcon() === icon}
             onClick={() => setAppIcon(icon)}
-            class="flex w-18 flex-col items-center gap-1.5 rounded-lg border border-border p-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text"
+            class="flex w-18 flex-col items-center gap-1.5 rounded-tile border border-border bg-elev-2 p-2 text-meta text-muted hover:bg-hover aria-pressed:border-accent aria-pressed:text-text aria-pressed:ring-[0.5px] aria-pressed:ring-accent"
           >
             <img src={APP_ICON_IMAGES[icon]} alt="" class="size-10" />
             {t(APP_ICON_NAMES[icon])}
@@ -248,10 +264,10 @@ export function AppearanceSettings(): JSX.Element {
   const [undo, setUndo] = createSignal<AppearanceSnapshot | null>(null);
 
   return (
-    <div class="flex flex-col gap-5">
+    <div class="flex max-w-[36rem] flex-col gap-6">
       <Section title={t("Theme")}>
         <Show when={isCustomized()}>
-          <p class="text-xs text-muted">
+          <p class="text-meta text-muted">
             {t("Custom (based on {theme})", { theme: PRESET_NAMES[preset()] })}
           </p>
         </Show>
@@ -309,7 +325,7 @@ export function AppearanceSettings(): JSX.Element {
           title={t("Panes")}
           hint={t("Airy floats each split as a card with space around it.")}
         >
-          <fieldset class="flex flex-wrap gap-2">
+          <fieldset class={segmentTrack}>
             <legend class="sr-only">{t("Panes")}</legend>
             <For each={["airy", "compact"] as const}>
               {(option) => (
@@ -317,7 +333,7 @@ export function AppearanceSettings(): JSX.Element {
                   type="button"
                   aria-pressed={layoutMode() === option}
                   onClick={() => setLayoutMode(option)}
-                  class={`${segment} inline-flex items-center gap-2 pl-2`}
+                  class={`${segmentStates} inline-flex h-9 items-center gap-2 pr-3 pl-1.5`}
                 >
                   <LayoutPreview airy={option === "airy"} />
                   {option === "airy" ? t("Airy") : t("Compact")}
@@ -408,13 +424,15 @@ export function AppearanceSettings(): JSX.Element {
           value={languageChoice()}
           onChange={setLanguage}
         />
-        <p class="-mt-2 text-xs text-muted">{t("“Automatic” follows your computer’s language.")}</p>
+        <p class="-mt-1 text-meta text-muted">
+          {t("“Automatic” follows your computer’s language.")}
+        </p>
       </Section>
 
       <div class="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
+          class={smallButton}
           title={t("Colors, fonts and shortcuts can also be edited by hand there.")}
           onClick={() =>
             openSettingsFile().catch((error: unknown) =>
@@ -424,16 +442,12 @@ export function AppearanceSettings(): JSX.Element {
         >
           <FileCog size={12} /> {t("Open settings.json")}
         </button>
-        <button
-          type="button"
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
-          onClick={() => setUndo(resetAppearance())}
-        >
+        <button type="button" class={smallButton} onClick={() => setUndo(resetAppearance())}>
           <RotateCcw size={12} /> {t("Reset appearance")}
         </button>
         <Show when={undo()}>
           {(snapshot) => (
-            <span role="status" class="flex items-center gap-2 text-xs text-muted">
+            <span role="status" class="flex items-center gap-2 text-meta text-muted">
               {t("Appearance reset.")}
               <button
                 type="button"

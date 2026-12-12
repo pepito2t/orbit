@@ -15,7 +15,7 @@ import { checkLocalServer, type LocalServer } from "./local-server";
 import { showToast } from "./state";
 
 const primaryButton =
-  "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
+  "inline-flex h-8 items-center gap-2 rounded-key bg-accent px-3 text-accent-contrast disabled:opacity-60";
 
 const blank = (preset: AiPreset): ProviderConfig => ({
   id: "",
@@ -182,10 +182,10 @@ function Providers(props: { preset?: string }): JSX.Element {
       </div>
       <Show when={notAdded().length > 0}>
         <section aria-label={t("Ready on this computer")} class="flex flex-col gap-2">
-          <h4 class="text-xs text-muted">{t("Ready on this computer")}</h4>
+          <h4 class="text-meta text-muted">{t("Ready on this computer")}</h4>
           <For each={notAdded()}>
             {(entry) => (
-              <div class="flex items-center gap-3 rounded-lg border border-border p-3">
+              <div class="flex items-center gap-3 rounded-card border border-border bg-elev-2 p-3">
                 <BrandIcon
                   icon={entry.preset.icon}
                   glyph={entry.preset.glyph}
@@ -194,7 +194,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                 />
                 <div class="min-w-0 flex-1">
                   <p class="font-medium">{t(entry.preset.label)}</p>
-                  <p class="truncate text-xs text-muted">{entry.detail}</p>
+                  <p class="truncate text-meta text-muted">{entry.detail}</p>
                 </div>
                 <button
                   type="button"
@@ -211,7 +211,7 @@ function Providers(props: { preset?: string }): JSX.Element {
       </Show>
       <For each={ready(providers)}>
         {(entry) => (
-          <div class="flex items-center gap-3 rounded-lg border border-border p-3">
+          <div class="flex items-center gap-3 rounded-card border border-border bg-elev-2 p-3">
             <BrandIcon
               icon={lookOf(entry.config)?.icon}
               glyph={lookOf(entry.config)?.glyph}
@@ -220,7 +220,7 @@ function Providers(props: { preset?: string }): JSX.Element {
             />
             <div class="min-w-0 flex-1">
               <p class="font-medium">{entry.config.label}</p>
-              <p class="truncate text-xs text-muted">
+              <p class="truncate text-meta text-muted">
                 {entry.config.kind === "claude_code"
                   ? [t("Uses your Claude account"), entry.config.model].filter(Boolean).join(" · ")
                   : `${entry.config.model} · ${entry.config.base_url}`}
@@ -250,7 +250,7 @@ function Providers(props: { preset?: string }): JSX.Element {
         when={form()}
         fallback={
           <details class="flex flex-col gap-2">
-            <summary class="cursor-pointer text-xs text-muted">
+            <summary class="cursor-pointer text-meta text-muted">
               {t("Advanced: providers with an API key")}
             </summary>
             <div class="mt-2">
@@ -277,7 +277,7 @@ function Providers(props: { preset?: string }): JSX.Element {
       >
         {(current) => (
           <form
-            class="flex flex-col gap-2 rounded-lg border border-border p-3"
+            class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-3"
             onSubmit={(event) => {
               event.preventDefault();
               void save();
@@ -288,8 +288,8 @@ function Providers(props: { preset?: string }): JSX.Element {
               class="flex flex-col gap-2"
               classList={{ hidden: viaCli() }}
             >
-              <summary class="cursor-pointer text-xs text-muted">{t("Name and address")}</summary>
-              <label class="flex flex-col gap-1 text-xs text-muted">
+              <summary class="cursor-pointer text-meta text-muted">{t("Name and address")}</summary>
+              <label class="flex flex-col gap-1 text-meta text-muted">
                 {t("Name")}
                 <input
                   {...NO_TEXT_ASSIST}
@@ -298,7 +298,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                   onInput={(event) => update({ label: event.currentTarget.value })}
                 />
               </label>
-              <label class="flex flex-col gap-1 text-xs text-muted">
+              <label class="flex flex-col gap-1 text-meta text-muted">
                 {t("API address")}
                 <input
                   {...NO_TEXT_ASSIST}
@@ -309,7 +309,7 @@ function Providers(props: { preset?: string }): JSX.Element {
               </label>
             </details>
             <label
-              class="flex flex-col gap-1 text-xs text-muted"
+              class="flex flex-col gap-1 text-meta text-muted"
               classList={{ hidden: localPreset() !== undefined || viaCli() }}
             >
               <span class="flex items-center justify-between gap-2">
@@ -340,7 +340,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                 }}
               />
             </label>
-            <div class="flex flex-col gap-1 text-xs text-muted">
+            <div class="flex flex-col gap-1 text-meta text-muted">
               <label for="ai-model">{t("Model")}</label>
               <div class="flex gap-2">
                 <input
@@ -410,7 +410,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                 </span>
               </Show>
             </div>
-            <label class="flex items-start gap-2 text-sm">
+            <label class="flex items-start gap-2 text-row">
               <input
                 type="checkbox"
                 class="mt-1"
@@ -419,14 +419,14 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
               <span>
                 {t("Allow reading my mail")}
-                <span class="block text-xs text-muted">
+                <span class="block text-meta text-muted">
                   {t(
                     "Mail the agent searches or reads is sent to this provider. Without this box, the agent has no mail tool.",
                   )}
                 </span>
               </span>
             </label>
-            <label class="flex items-start gap-2 text-sm">
+            <label class="flex items-start gap-2 text-row">
               <input
                 type="checkbox"
                 class="mt-1"
@@ -435,14 +435,14 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
               <span>
                 {t("Allow reading my calendar")}
-                <span class="block text-xs text-muted">
+                <span class="block text-meta text-muted">
                   {t(
                     "Events the agent looks at are sent to this provider. Without this box, the agent has no calendar tool.",
                   )}
                 </span>
               </span>
             </label>
-            <label class="flex items-start gap-2 text-sm">
+            <label class="flex items-start gap-2 text-row">
               <input
                 type="checkbox"
                 class="mt-1"
@@ -451,7 +451,7 @@ function Providers(props: { preset?: string }): JSX.Element {
               />
               <span>
                 {t("Allow reading my WhatsApp and Telegram messages")}
-                <span class="block text-xs text-muted">
+                <span class="block text-meta text-muted">
                   {t(
                     "Messages the agent lists or reads are sent to this provider. Without this box, the agent has no messages tool.",
                   )}
@@ -497,7 +497,7 @@ function Skills(): JSX.Element {
       </div>
       <For each={list()}>
         {(skill, index) => (
-          <div class="flex flex-col gap-1.5 rounded-lg border border-border p-3">
+          <div class="flex flex-col gap-1.5 rounded-card border border-border bg-elev-2 p-3">
             <div class="flex gap-2">
               <input
                 {...NO_TEXT_ASSIST}
@@ -519,7 +519,7 @@ function Skills(): JSX.Element {
             <textarea
               aria-label={t("Instructions")}
               rows={3}
-              class="rounded-md border border-border bg-bg p-2 text-sm focus:border-accent focus:outline-none"
+              class="rounded-key border border-border-strong bg-elev-2 p-2 text-row focus:border-accent focus:outline-none"
               value={skill.instructions}
               onChange={(event) => change(index(), { instructions: event.currentTarget.value })}
             />
@@ -567,10 +567,10 @@ function CodingAgents(): JSX.Element {
       </div>
       <For each={ready(agents)}>
         {(entry) => (
-          <div class="flex flex-col gap-1.5 rounded-lg border border-border p-3">
+          <div class="flex flex-col gap-1.5 rounded-card border border-border bg-elev-2 p-3">
             <div class="flex items-center gap-2">
               <span class="flex-1 font-medium">{AGENT_NAMES[entry.agent]}</span>
-              <span class="truncate text-xs text-muted" title={entry.path ?? undefined}>
+              <span class="truncate text-meta text-muted" title={entry.path ?? undefined}>
                 {entry.path ?? t("Not found")}
               </span>
             </div>

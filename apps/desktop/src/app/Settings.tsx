@@ -20,9 +20,12 @@ import {
   resetShortcut,
   setShortcut,
 } from "../keymap/overrides";
+import { Card } from "../ui/Card";
 import { Dialog } from "../ui/Dialog";
-import { smallButton } from "../ui/inputs";
+import { card, iconButton, smallButton } from "../ui/inputs";
 import { LIST_KEYS } from "../ui/List";
+import { OrbitRing } from "../ui/OrbitRing";
+import { SectionHeader } from "../ui/SectionHeader";
 import { Shortcut } from "../ui/Shortcut";
 import { AboutSettings } from "./AboutSettings";
 import { AccountSettings } from "./AccountSettings";
@@ -52,15 +55,16 @@ const SECTIONS = [
   { value: "about", label: "About", icon: Info },
 ] as const;
 
-const card = "rounded-lg border border-border bg-bg p-4";
-
 export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Element {
+  const current = () => SECTIONS.find((section) => section.value === settingsSection());
   return (
     <Dialog
       open={settingsOpen()}
       onOpenChange={setSettingsOpen}
       title={t("Settings")}
-      class="flex h-[80vh] max-w-4xl flex-col p-5"
+      icon={<OrbitRing size={18} />}
+      crumb={t(current()?.label ?? "Settings")}
+      class="flex h-[min(50rem,84vh)] max-w-[73.75rem] flex-col overflow-hidden px-5 pt-3"
     >
       <Tabs
         orientation="vertical"
@@ -69,23 +73,28 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           setSettingsSection(section);
           if (section === "apps") setOpenedApp(null);
         }}
-        class="flex min-h-0 flex-1 gap-5"
+        class="-mx-5 flex min-h-0 flex-1 border-t border-border"
       >
-        <Tabs.List class="flex w-48 shrink-0 flex-col gap-0.5">
-          <For each={SECTIONS}>
-            {(section) => (
-              <Tabs.Trigger
-                value={section.value}
-                autofocus={section.value === settingsSection()}
-                class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-muted hover:text-text data-[selected]:bg-selected data-[selected]:text-text"
-              >
-                <Dynamic component={section.icon} size={15} />
-                {t(section.label)}
-              </Tabs.Trigger>
-            )}
-          </For>
-        </Tabs.List>
-        <div class="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div class="flex w-57 shrink-0 flex-col border-r border-border bg-elev-1 p-2.5">
+          <Tabs.List class="flex flex-col gap-0.5">
+            <For each={SECTIONS}>
+              {(section) => (
+                <Tabs.Trigger
+                  value={section.value}
+                  autofocus={section.value === settingsSection()}
+                  class="flex h-8 items-center gap-2.5 rounded-key px-2.5 text-left text-row text-muted outline-none hover:bg-hover hover:text-text data-[selected]:bg-selected data-[selected]:font-medium data-[selected]:text-text"
+                >
+                  <Dynamic component={section.icon} size={15} />
+                  {t(section.label)}
+                </Tabs.Trigger>
+              )}
+            </For>
+          </Tabs.List>
+          <p class="mt-auto px-1 text-meta text-muted">
+            {t("Mouse first. Shortcuts are on the right of each menu.")}
+          </p>
+        </div>
+        <div class="min-h-0 flex-1 overflow-y-auto bg-bg p-6">
           <Tabs.Content value="appearance">
             <AppearanceSettings />
           </Tabs.Content>
@@ -95,7 +104,7 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
           <Tabs.Content value="notifications">
             <NotificationSettingsPanel />
           </Tabs.Content>
-          <Tabs.Content value="apps">
+          <Tabs.Content value="apps" class="h-full">
             <AppsSettings />
           </Tabs.Content>
           <Tabs.Content value="data">
@@ -184,61 +193,77 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
     };
   };
 
+  const groups = () => [...new Set(bindable().map((command) => command.group))];
+
   return (
-    <section class="flex flex-col gap-3">
-      <div class="flex items-center justify-between">
-        <h3 class="font-medium">{t("Keyboard shortcuts")}</h3>
-        <button type="button" class={smallButton} onClick={() => resetAllShortcuts()}>
+    <section aria-label={t("Keyboard shortcuts")} class="flex flex-col gap-4">
+      <div class="flex items-start justify-between gap-4">
+        <p class="text-row text-muted">
+          {t(
+            "Click “Edit”, then type the new combination, or two letters for a sequence (e.g. g then h). Esc cancels. These settings are specific to this device.",
+          )}
+        </p>
+        <button
+          type="button"
+          class={`${smallButton} shrink-0 whitespace-nowrap`}
+          onClick={() => resetAllShortcuts()}
+        >
           <RotateCcw size={12} /> {t("Reset all")}
         </button>
       </div>
-      <p class="text-xs text-muted">
-        {t(
-          "Click “Edit”, then type the new combination, or two letters for a sequence (e.g. g then h). Esc cancels. These settings are specific to this device.",
-        )}
-      </p>
       <Show when={message()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {message()}
         </p>
       </Show>
-      <ul class="flex flex-col divide-y divide-border rounded-lg border border-border">
-        <For each={bindable()}>
-          {(command) => (
-            <li class="flex h-10 items-center gap-3 px-3">
-              <span class="flex-1 truncate">{command.title}</span>
-              <Show
-                when={recording() === command.id}
-                fallback={
-                  <span class="flex gap-1.5">
-                    <For each={keysFor(command) ?? []}>{(keys) => <Shortcut keys={keys} />}</For>
-                  </span>
-                }
-              >
-                <span class="text-xs text-accent">{t("Type the shortcut…")}</span>
-              </Show>
-              <button
-                type="button"
-                class={smallButton}
-                onClick={() => record(command)}
-                disabled={recording() !== null}
-              >
-                {t("Edit")}
-              </button>
-              <Show when={isCustomized(command.id)}>
-                <button
-                  type="button"
-                  class={smallButton}
-                  aria-label={t("Reset {title}", { title: command.title })}
-                  onClick={() => resetShortcut(command.id)}
-                >
-                  <RotateCcw size={12} />
-                </button>
-              </Show>
-            </li>
+      <div class="columns-2 gap-6">
+        <For each={groups()}>
+          {(group) => (
+            <div class="mb-4 flex break-inside-avoid flex-col gap-1.5">
+              <SectionHeader plain title={group} />
+              <ul class={`${card} flex flex-col divide-y divide-border`}>
+                <For each={bindable().filter((command) => command.group === group)}>
+                  {(command) => (
+                    <li class="flex h-9 items-center gap-2 pr-1.5 pl-3 text-row">
+                      <span class="flex-1 truncate">{command.title}</span>
+                      <Show
+                        when={recording() === command.id}
+                        fallback={
+                          <span class="flex gap-1.5">
+                            <For each={keysFor(command) ?? []}>
+                              {(keys) => <Shortcut keys={keys} />}
+                            </For>
+                          </span>
+                        }
+                      >
+                        <span class="text-meta text-accent">{t("Type the shortcut…")}</span>
+                      </Show>
+                      <button
+                        type="button"
+                        class="inline-flex h-7 items-center rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text disabled:opacity-50"
+                        onClick={() => record(command)}
+                        disabled={recording() !== null}
+                      >
+                        {t("Edit")}
+                      </button>
+                      <Show when={isCustomized(command.id)}>
+                        <button
+                          type="button"
+                          class={`${iconButton} size-7`}
+                          aria-label={t("Reset {title}", { title: command.title })}
+                          onClick={() => resetShortcut(command.id)}
+                        >
+                          <RotateCcw size={12} />
+                        </button>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </div>
           )}
         </For>
-      </ul>
+      </div>
     </section>
   );
 }
@@ -263,14 +288,14 @@ function NotesFolder(): JSX.Element {
       <Show
         when={ready(folder)}
         fallback={
-          <p class="text-xs text-muted">
+          <p class="text-meta text-muted">
             {t("No notes folder yet: docs are kept in the database until you pick one.")}
           </p>
         }
       >
         {(path) => <CopyBlock label={t("Notes folder (Markdown)")} text={path()} />}
       </Show>
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t(
           "Every doc is also a .md file in this folder: edit it in any editor, Orbit merges the changes and syncs them. Task descriptions stay in the database.",
         )}
@@ -280,7 +305,7 @@ function NotesFolder(): JSX.Element {
           {ready(folder) ? t("Move…") : t("Choose…")}
         </button>
       </div>
-      <Show when={error()}>{(message) => <p class="text-xs text-danger">{message()}</p>}</Show>
+      <Show when={error()}>{(message) => <p class="text-meta text-danger">{message()}</p>}</Show>
     </div>
   );
 }
@@ -288,23 +313,27 @@ function NotesFolder(): JSX.Element {
 function DataSettings(): JSX.Element {
   const [info] = createResource(() => ipc.appInfo());
   return (
-    <section class="flex flex-col gap-4">
-      <NotesFolder />
+    <div class="grid grid-cols-2 items-start gap-5">
+      <Card class="flex flex-col gap-3" aria-label={t("Notes folder (Markdown)")}>
+        <SectionHeader title={t("Notes")} tint="doc" />
+        <NotesFolder />
+      </Card>
       <Show when={ready(info)}>
         {(current) => (
-          <>
+          <Card class="flex flex-col gap-3" aria-label={t("Database (SQLite)")}>
+            <SectionHeader
+              title={t("On this device")}
+              action={<span class="font-mono text-mono text-muted">Orbit {current().version}</span>}
+            />
             <CopyBlock label={t("Database (SQLite)")} text={current().database_path} />
-            <p class="text-xs text-muted">
+            <p class="text-meta text-muted">
               {t(
                 "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.",
               )}
             </p>
-            <div class={card}>
-              <p>Orbit {current().version}</p>
-            </div>
-          </>
+          </Card>
         )}
       </Show>
-    </section>
+    </div>
   );
 }

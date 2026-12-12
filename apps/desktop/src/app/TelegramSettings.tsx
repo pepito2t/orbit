@@ -1,7 +1,7 @@
 import { createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { dangerButton, field, NO_TEXT_ASSIST, primaryButton } from "../ui/inputs";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { bumpTelegram, telegramVersion } from "./telegram";
@@ -85,16 +85,16 @@ export function TelegramSettings(): JSX.Element {
           <p class="text-muted">{t("Telegram isn't available in this build.")}</p>
         </Match>
         <Match when={ready(status)?.signed_in}>
-          <div class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+          <div class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
             <span class="flex-1">{t("Signed in to Telegram")}</span>
-            <button type="button" class={smallButton} disabled={busy()} onClick={signOut}>
+            <button type="button" class={dangerButton} disabled={busy()} onClick={signOut}>
               {t("Sign out")}
             </button>
           </div>
         </Match>
         <Match when={ready(status)}>
           <form class="flex flex-col gap-2" onSubmit={submit}>
-            <label for="telegram-sign-in" class="text-sm">
+            <label for="telegram-sign-in" class="text-row">
               <Switch>
                 <Match when={step() === "phone"}>{t("Your phone number")}</Match>
                 <Match when={step() === "code"}>
@@ -118,17 +118,17 @@ export function TelegramSettings(): JSX.Element {
                 onInput={(event) => setValue(event.currentTarget.value)}
                 class={`${field} w-64`}
               />
-              <button type="submit" class={smallButton} disabled={busy() || !value().trim()}>
+              <button type="submit" class={primaryButton} disabled={busy() || !value().trim()}>
                 {step() === "phone" ? t("Send code") : t("Sign in")}
               </button>
             </div>
             <Show when={step() === "password" && hint()}>
-              <p class="text-xs text-muted">{t("Hint: {hint}", { hint: hint() ?? "" })}</p>
+              <p class="text-meta text-muted">{t("Hint: {hint}", { hint: hint() ?? "" })}</p>
             </Show>
             <Show when={step() !== "phone"}>
               <button
                 type="button"
-                class="w-fit text-xs text-muted hover:text-text"
+                class="w-fit text-meta text-muted hover:text-text"
                 onClick={() => go("phone")}
               >
                 {t("Use another number")}
@@ -138,7 +138,7 @@ export function TelegramSettings(): JSX.Element {
         </Match>
       </Switch>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>

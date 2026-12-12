@@ -48,3 +48,16 @@ describe("AppsSettings guides", () => {
     expect(screen.getByText("Step-by-step guide").closest("details")).toBeTruthy();
   });
 });
+
+describe("AppsSettings list", () => {
+  it("filters the services by name and opens the one picked", async () => {
+    mockApps();
+    render(() => <AppsSettings />);
+    fireEvent.input(screen.getByRole("searchbox", { name: "Search services" }), {
+      target: { value: "git" },
+    });
+    expect(screen.queryByRole("button", { name: /^Mail/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^GitLab/ }));
+    expect(await screen.findByRole("region", { name: "GitLab" })).toBeTruthy();
+  });
+});

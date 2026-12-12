@@ -410,6 +410,8 @@ const SHOTS: Shot[] = [
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Apps");
       await visible(page.getByText("1 linked").first());
+      await page.getByRole("button", { name: /^GitHub/ }).click();
+      await visible(page.getByRole("region", { name: "GitHub" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
@@ -586,6 +588,42 @@ const SHOTS: Shot[] = [
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "Notifications");
       await visible(page.getByText("Quiet hours").first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-account",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Orbit account");
+      await visible(page.getByText("Sync between devices").first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-shortcuts",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Shortcuts");
+      await visible(page.getByText("Reset all").first());
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
+    name: "settings-data",
+    route: { type: "module", module: "home" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }));
+      await openSettings(page, "Data");
+      await visible(page.getByText(/Database/).first());
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },

@@ -21,11 +21,13 @@ import { FR_PROVIDERS } from "./fr-providers";
 import { FR_REDESIGN_AGENT } from "./fr-redesign-agent";
 import { FR_REVIEW } from "./fr-review";
 import { FR_RUST } from "./fr-rust";
+import { FR_SETTINGS } from "./fr-settings";
 import { FR_TELEGRAM } from "./fr-telegram";
 import { FR_WHATSAPP } from "./fr-whatsapp";
 
 /** French texts, keyed by the English text they translate. */
 export const FR: Readonly<Record<string, string>> = {
+  ...FR_SETTINGS,
   ...FR_RUST,
   ...FR_AI_AGENTS,
   ...FR_CALENDAR,

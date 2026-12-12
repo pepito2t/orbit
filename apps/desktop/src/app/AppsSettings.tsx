@@ -1,4 +1,3 @@
-import ArrowLeft from "lucide-solid/icons/arrow-left";
 import Calendar from "lucide-solid/icons/calendar";
 import Mail from "lucide-solid/icons/mail";
 import {
@@ -12,10 +11,14 @@ import {
   siTelegram,
   siWhatsapp,
 } from "simple-icons";
-import { type Component, createResource, For, type JSX, Show } from "solid-js";
+import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
+import { Chip } from "../ui/Chip";
+import { EmptyState } from "../ui/Feedback";
+import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
+import { SectionHeader } from "../ui/SectionHeader";
 import { AiSettings } from "./AiSettings";
 import { AI_PRESETS, lookOf } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
@@ -242,85 +245,122 @@ export function AppsSettings(): JSX.Element {
       whatsapp: whatsapp.signed_in ? 1 : 0,
     } as Record<string, number>;
   });
+  const [query, setQuery] = createSignal("");
   const opened = () => APPS.find((app) => app.id === openedApp() && !app.soon);
+  const linkedCount = (id: string) => ready(linked)?.[id] ?? 0;
+  const matching = (category: AppEntry["category"]) => {
+    const needle = query().trim().toLowerCase();
+    return APPS.filter(
+      (app) => app.category === category && (!needle || t(app.name).toLowerCase().includes(needle)),
+    );
+  };
 
   return (
-    <Show
-      when={opened()}
-      fallback={
-        <section aria-label={t("Apps")} class="flex flex-col gap-5">
-          <p class="text-muted">
-            {t(
-              "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.",
-            )}
-          </p>
-          <For each={CATEGORIES}>
+    <div class="grid h-full min-h-0 grid-cols-[minmax(15rem,21rem)_1fr] gap-5">
+      <div class="flex min-h-0 flex-col gap-3">
+        <input
+          {...NO_TEXT_ASSIST}
+          type="search"
+          aria-label={t("Search services")}
+          placeholder={t("Search services")}
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+          class={`${field} w-full shrink-0`}
+        />
+        <nav
+          aria-label={t("Apps")}
+          class={`${card} flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1.5`}
+        >
+          <For each={CATEGORIES.filter((category) => matching(category).length > 0)}>
             {(category) => (
-              <div class="flex flex-col gap-2">
-                <h3 class="text-xs font-medium tracking-wide text-muted uppercase">
-                  {t(category)}
-                </h3>
-                <div class="grid grid-cols-2 gap-2">
-                  <For each={APPS.filter((app) => app.category === category)}>
-                    {(app) => (
-                      <button
-                        type="button"
-                        disabled={app.soon}
-                        onClick={() => setOpenedApp(app.id)}
-                        class="flex items-center gap-3 rounded-lg border border-border p-3 text-left enabled:hover:border-accent disabled:opacity-45"
-                      >
-                        <Tile app={app} />
-                        <span class="flex min-w-0 flex-1 flex-col">
-                          <span class="flex items-center gap-2 font-medium">
-                            {t(app.name)}
-                            <Show when={app.soon}>
-                              <span class="rounded-full bg-hover px-1.5 text-[0.625rem] font-normal text-muted">
-                                {t("Soon")}
-                              </span>
-                            </Show>
-                            <Show when={(ready(linked)?.[app.id] ?? 0) > 0}>
-                              <span class="rounded-full border border-accent px-1.5 text-[0.625rem] font-normal text-accent">
-                                {t("{count} linked", { count: ready(linked)?.[app.id] ?? 0 })}
-                              </span>
-                            </Show>
-                          </span>
-                          <span class="truncate text-xs text-muted">{t(app.tagline)}</span>
+              <div class="flex flex-col gap-0.5">
+                <SectionHeader plain as="div" title={t(category)} class="px-2 pt-1.5 pb-1" />
+                <For each={matching(category)}>
+                  {(app) => (
+                    <button
+                      type="button"
+                      disabled={app.soon}
+                      data-selected={opened()?.id === app.id ? "" : undefined}
+                      onClick={() => setOpenedApp(app.id)}
+                      class={`${listRow} h-12 px-2 text-text disabled:opacity-45`}
+                    >
+                      <Tile app={app} size={30} />
+                      <span class="flex min-w-0 flex-1 flex-col">
+                        <span class="flex items-center gap-2 truncate font-medium">
+                          {t(app.name)}
+                          <Show when={app.soon}>
+                            <Chip>{t("Soon")}</Chip>
+                          </Show>
                         </span>
-                      </button>
-                    )}
-                  </For>
-                </div>
+                        <span class="truncate text-meta text-muted">{t(app.tagline)}</span>
+                      </span>
+                      <Show
+                        when={linkedCount(app.id) > 0}
+                        fallback={
+                          <Show when={!app.soon}>
+                            <span class="shrink-0 text-meta text-accent">{t("Connect")}</span>
+                          </Show>
+                        }
+                      >
+                        <span
+                          title={t("{count} linked", { count: linkedCount(app.id) })}
+                          class="flex shrink-0 items-center gap-1.5 font-mono text-mono text-muted"
+                        >
+                          {linkedCount(app.id)}
+                          <span aria-hidden="true" class="size-1.5 rounded-full bg-success" />
+                          <span class="sr-only">
+                            {t("{count} linked", { count: linkedCount(app.id) })}
+                          </span>
+                        </span>
+                      </Show>
+                    </button>
+                  )}
+                </For>
               </div>
             )}
           </For>
-          <p class="text-xs text-muted">{t("More apps are coming with the marketplace.")}</p>
-        </section>
-      }
-    >
-      {(app) => (
-        <section aria-label={t(app().name)} class="flex flex-col gap-4">
-          <button
-            type="button"
-            onClick={() => setOpenedApp(null)}
-            class="inline-flex w-fit items-center gap-1.5 text-xs text-muted hover:text-text"
-          >
-            <ArrowLeft size={12} /> {t("Apps")}
-          </button>
-          <div class="flex items-center gap-3">
-            <Tile app={app()} size={40} />
-            <div>
-              <h3 class="font-medium">{t(app().name)}</h3>
-              <p class="text-xs text-muted">{t(app().tagline)}</p>
-            </div>
+          <p class="px-2 py-1.5 text-meta text-muted">
+            {t("More apps are coming with the marketplace.")}
+          </p>
+        </nav>
+      </div>
+      <Show
+        when={opened()}
+        fallback={
+          <div class={`${card} min-h-0`}>
+            <EmptyState
+              title={t("Pick an app")}
+              message={t(
+                "The apps you link to Orbit. They are separate from your Orbit account: linking GitHub here gives access to your issues and PRs, not your identity.",
+              )}
+            />
           </div>
-          <AppPanel id={app().id} />
-          {/* Forge and AI panels keep their guide inside "Advanced", beside the manual path. */}
-          <Show when={!FORGE_APPS.includes(app().id) && !app().id.startsWith("ai-")}>
-            <GuideLauncher id={app().guide ?? app().id} />
-          </Show>
-        </section>
-      )}
-    </Show>
+        }
+      >
+        {(app) => (
+          <section
+            aria-label={t(app().name)}
+            class={`${card} flex min-h-0 flex-col gap-4 overflow-y-auto p-5`}
+          >
+            <div class="flex items-center gap-3">
+              <Tile app={app()} size={36} />
+              <div class="min-w-0 flex-1">
+                <h3 class="truncate text-body font-semibold">{t(app().name)}</h3>
+                <p class="truncate text-meta text-muted">{t(app().tagline)}</p>
+              </div>
+              <Show when={linkedCount(app().id) > 0}>
+                <Chip dot="accent">{t("{count} linked", { count: linkedCount(app().id) })}</Chip>
+              </Show>
+            </div>
+            <AppPanel id={app().id} />
+            {/* Forge and AI panels keep their guide inside "Advanced", beside the manual path. */}
+            <Show when={!FORGE_APPS.includes(app().id) && !app().id.startsWith("ai-")}>
+              <GuideLauncher id={app().guide ?? app().id} />
+            </Show>
+          </section>
+        )}
+      </Show>
+    </div>
   );
 }
 

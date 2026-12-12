@@ -6,7 +6,7 @@ import { copyText } from "../ui/clipboard";
 import { smallButton } from "../ui/inputs";
 import { ready } from "./blocks";
 
-const card = "rounded-lg border border-border bg-bg p-4";
+const card = "rounded-card border border-border bg-elev-2 bg-bg p-4";
 
 export function CopyBlock(props: { label: string; text: string }): JSX.Element {
   const [copied, setCopied] = createSignal<"idle" | "done" | "failed">("idle");
@@ -16,7 +16,7 @@ export function CopyBlock(props: { label: string; text: string }): JSX.Element {
   return (
     <div class="flex flex-col gap-1.5">
       <div class="flex items-center justify-between">
-        <span class="text-xs font-medium text-muted">{props.label}</span>
+        <span class="text-meta font-medium text-muted">{props.label}</span>
         <button type="button" class={smallButton} onClick={() => void copy()}>
           <Copy size={12} />
           {copied() === "done"
@@ -26,7 +26,7 @@ export function CopyBlock(props: { label: string; text: string }): JSX.Element {
               : t("Copy")}
         </button>
       </div>
-      <pre class="overflow-x-auto rounded-md border border-border bg-elev-1 p-3 font-mono text-xs whitespace-pre-wrap break-all">
+      <pre class="overflow-x-auto rounded-key border border-border bg-elev-1 p-3 font-mono text-meta whitespace-pre-wrap break-all">
         {props.text}
       </pre>
     </div>
@@ -78,8 +78,8 @@ export function ClaudeSettings(): JSX.Element {
         )}
       </Show>
       <div class={card}>
-        <h4 class="mb-2 text-xs font-medium text-muted">{t("Exposed tools")}</h4>
-        <ul class="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-xs">
+        <h4 class="mb-2 text-meta font-medium text-muted">{t("Exposed tools")}</h4>
+        <ul class="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-meta">
           <For
             each={[
               "search_blocks",
@@ -94,7 +94,7 @@ export function ClaudeSettings(): JSX.Element {
             {(tool) => <li>{tool}</li>}
           </For>
         </ul>
-        <p class="mt-3 text-xs text-muted">
+        <p class="mt-3 text-meta text-muted">
           {t(
             "Claude never deletes anything. What it writes shows up in Orbit within a few seconds.",
           )}

@@ -11,6 +11,10 @@ interface DialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** Drawn before the title, e.g. an `OrbitRing`. */
+  icon?: JSX.Element;
+  /** Where the dialog is, after the title: "Settings / Apps". */
+  crumb?: string;
   children: JSX.Element;
   /** Keeps the title for screen readers but draws no header (palette-style dialogs). */
   bare?: boolean;
@@ -71,9 +75,18 @@ export function Dialog(props: DialogProps): JSX.Element {
                 class="mb-3 flex shrink-0 items-center justify-between"
                 onDblClick={props.onHeaderDblClick}
               >
-                <DialogPrimitive.Title class="text-body font-semibold text-text">
-                  {props.title}
-                </DialogPrimitive.Title>
+                <div class="flex min-w-0 items-center gap-2.5">
+                  {props.icon}
+                  <DialogPrimitive.Title class="text-body font-semibold text-text">
+                    {props.title}
+                  </DialogPrimitive.Title>
+                  <Show when={props.crumb}>
+                    <span aria-hidden="true" class="text-faint">
+                      /
+                    </span>
+                    <span class="truncate text-row text-muted">{props.crumb}</span>
+                  </Show>
+                </div>
                 <div class="flex items-center gap-2">
                   {props.actions}
                   <DialogPrimitive.CloseButton class={`${iconButton} size-7`}>

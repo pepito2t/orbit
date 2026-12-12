@@ -123,9 +123,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
     <form
       onSubmit={(event) => void submit(event, chosen)}
       aria-label={chosen === "github" ? t("Connect GitHub") : t("Connect GitLab")}
-      class="flex flex-col gap-2 rounded-lg border border-border p-4"
+      class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-4"
     >
-      <p class="text-xs text-muted">{t(HINTS[chosen])}</p>
+      <p class="text-meta text-muted">{t(HINTS[chosen])}</p>
       <GuideLauncher id={chosen} />
       <input
         {...NO_TEXT_ASSIST}
@@ -149,7 +149,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         class={field}
       />
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
@@ -157,7 +157,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         <Show when={closable}>
           <button
             type="button"
-            class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+            class="h-8 rounded-key border border-border bg-elev-2 px-3 text-row text-text hover:bg-hover"
             onClick={() => setKind(null)}
           >
             {t("Cancel")}
@@ -166,7 +166,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         <button
           type="submit"
           disabled={checking() || !token().trim()}
-          class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+          class="h-8 rounded-key bg-accent px-3 text-row font-medium text-accent-contrast hover:bg-accent-hover disabled:opacity-60"
         >
           {checking() ? (
             <>
@@ -189,14 +189,14 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
             {(account) => (
-              <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
                 <Avatar name={account.name ?? account.login} src={account.avatar} size={28} />
                 <div class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate">
-                    {account.login} <span class="text-xs text-muted">· {account.host}</span>
+                    {account.login} <span class="text-meta text-muted">· {account.host}</span>
                   </span>
                   <span
-                    class="text-xs"
+                    class="text-meta"
                     classList={{
                       "text-danger": !!account.last_error,
                       "text-muted": !account.last_error,
@@ -244,20 +244,20 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       <Show when={kind()}>
         {(chosen) => (
           <Show when={oneClick(chosen())} fallback={tokenForm(chosen())}>
-            <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+            <div class="flex flex-col gap-3 rounded-card border border-border bg-elev-2 p-4">
               <Show
                 when={signIns[chosen()].code()}
                 fallback={
                   <>
                     <Show when={signIns[chosen()].error()}>
-                      <p role="alert" class="text-xs text-danger">
+                      <p role="alert" class="text-meta text-danger">
                         {signIns[chosen()].error()}
                       </p>
                     </Show>
                     <div class="flex justify-end gap-2">
                       <button
                         type="button"
-                        class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+                        class="h-8 rounded-key border border-border bg-elev-2 px-3 text-row text-text hover:bg-hover"
                         onClick={() => setKind(null)}
                       >
                         {t("Cancel")}
@@ -267,7 +267,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                         type="button"
                         disabled={signIns[chosen()].starting()}
                         onClick={() => void signIns[chosen()].run()}
-                        class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+                        class="h-8 rounded-key bg-accent px-3 text-row font-medium text-accent-contrast hover:bg-accent-hover disabled:opacity-60"
                       >
                         {signIns[chosen()].starting() ? (
                           <>
@@ -296,9 +296,9 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
       <For each={shown().filter(oneClick)}>
         {(choice) => (
           <>
-            <p class="text-xs text-muted">{t(ONE_CLICK[choice].scope)}</p>
-            <details class="text-sm">
-              <summary class="cursor-pointer text-xs text-muted">
+            <p class="text-meta text-muted">{t(ONE_CLICK[choice].scope)}</p>
+            <details class="text-row">
+              <summary class="cursor-pointer text-meta text-muted">
                 {t(ONE_CLICK[choice].advanced)}
               </summary>
               <div class="mt-2">{tokenForm(choice, false)}</div>
@@ -306,7 +306,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
           </>
         )}
       </For>
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t(
           "Only the PRs and issues that concern you become blocks; Orbit only comments when you ask it to.",
         )}

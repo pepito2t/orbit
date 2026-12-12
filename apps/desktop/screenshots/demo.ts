@@ -2136,6 +2136,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,
+  gitlab_client_configured: () => true,
 };
 
 /** Answers the app's IPC like the Rust backend would, from the demo data above. */

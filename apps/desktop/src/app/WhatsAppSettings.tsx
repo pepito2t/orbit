@@ -25,7 +25,7 @@ function QrCode(props: { qr: WhatsAppQr }): JSX.Element {
       aria-label={t("QR code to scan with WhatsApp on your phone")}
       viewBox={`0 0 ${side()} ${side()}`}
       shape-rendering="crispEdges"
-      class="size-56 rounded-md bg-qr-light"
+      class="size-56 rounded-key bg-qr-light"
     >
       <path d={path()} class="fill-qr-dark" />
     </svg>
@@ -52,7 +52,7 @@ function PhoneCode(): JSX.Element {
   };
   return (
     <form class="flex flex-col gap-2" onSubmit={(event) => void submit(event)}>
-      <label for="whatsapp-phone" class="text-sm">
+      <label for="whatsapp-phone" class="text-row">
         {t("Or link with your phone number")}
       </label>
       <div class="flex items-center gap-2">
@@ -70,7 +70,7 @@ function PhoneCode(): JSX.Element {
         </button>
       </div>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
@@ -81,7 +81,7 @@ function PhoneCode(): JSX.Element {
 function PairingSteps(props: { pairing: WhatsAppPairing; onRetry: () => void }): JSX.Element {
   return (
     <div class="flex flex-col gap-4">
-      <ol class="flex list-decimal flex-col gap-1 pl-5 text-sm">
+      <ol class="flex list-decimal flex-col gap-1 pl-5 text-row">
         <For
           each={[
             t("Open WhatsApp on your phone."),
@@ -108,7 +108,7 @@ function PairingSteps(props: { pairing: WhatsAppPairing; onRetry: () => void }):
       </Switch>
       <Show when={props.pairing.code} fallback={<PhoneCode />}>
         {(code) => (
-          <p class="text-sm">
+          <p class="text-row">
             {t("Type this code on your phone:")}{" "}
             <span class="font-mono text-lg font-medium tracking-widest">{code()}</span>
           </p>
@@ -152,14 +152,14 @@ export function WhatsAppSettings(): JSX.Element {
           "Your chats, read and answered from Orbit, which links to your phone like WhatsApp Web. Messages are kept on this computer only, and deleted when you sign out.",
         )}
       </p>
-      <p role="note" class="rounded-md border border-danger px-3 py-2 text-xs">
+      <p role="note" class="rounded-key border border-danger px-3 py-2 text-meta">
         {t(
           "Orbit uses an unofficial WhatsApp client: WhatsApp may restrict or ban accounts that use one.",
         )}
       </p>
       <Switch>
         <Match when={ready(status)?.signed_in}>
-          <div class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+          <div class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
             <span class="flex-1">{t("Linked to WhatsApp")}</span>
             <button type="button" class={smallButton} disabled={busy()} onClick={signOut}>
               {t("Sign out")}
@@ -172,7 +172,7 @@ export function WhatsAppSettings(): JSX.Element {
               <PairingSteps pairing={pairing()} onRetry={link} />
               <button
                 type="button"
-                class="w-fit text-xs text-muted hover:text-text"
+                class="w-fit text-meta text-muted hover:text-text"
                 disabled={busy()}
                 onClick={signOut}
               >
@@ -188,7 +188,7 @@ export function WhatsAppSettings(): JSX.Element {
         </Match>
       </Switch>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>

@@ -1,9 +1,18 @@
+import Bug from "lucide-solid/icons/bug";
+import ExternalLink from "lucide-solid/icons/external-link";
+import FileText from "lucide-solid/icons/file-text";
+import FolderGit2 from "lucide-solid/icons/folder-git-2";
+import Sparkles from "lucide-solid/icons/sparkles";
 import { createResource, For, type JSX, Match, Show, Switch } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import { appIcon } from "../theme/appearance";
 import { Avatar } from "../ui/Avatar";
+import { Card } from "../ui/Card";
 import { SkeletonRows, Spinner } from "../ui/Feedback";
+import { listRow, secondaryButton } from "../ui/inputs";
+import { SectionHeader } from "../ui/SectionHeader";
 import { APP_ICON_IMAGES } from "./AppearanceSettings";
 import { ready } from "./blocks";
 import { openExternal } from "./links";
@@ -12,59 +21,74 @@ import { checkForUpdates, installUpdate, type UpdateState, updateState } from ".
 const REPOSITORY = "https://github.com/pepito2t/orbit";
 
 const LINKS = [
-  { label: "Repository", url: REPOSITORY },
-  { label: "Releases and changelog", url: `${REPOSITORY}/releases` },
-  { label: "Report an issue", url: `${REPOSITORY}/issues/new` },
-  { label: "License (AGPL-3.0)", url: `${REPOSITORY}/blob/main/LICENSE` },
+  { label: "Repository", url: REPOSITORY, icon: FolderGit2 },
+  { label: "Releases and changelog", url: `${REPOSITORY}/releases`, icon: Sparkles },
+  { label: "Report an issue", url: `${REPOSITORY}/issues/new`, icon: Bug },
+  { label: "License (AGPL-3.0)", url: `${REPOSITORY}/blob/main/LICENSE`, icon: FileText },
 ] as const;
 
-const button =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-60";
+const button = `${secondaryButton} disabled:opacity-60`;
 
 export function AboutSettings(): JSX.Element {
   const [info] = createResource(() => ipc.appInfo());
   return (
-    <section class="flex flex-col gap-5">
-      <div class="flex items-center gap-3">
-        <img src={APP_ICON_IMAGES[appIcon()]} alt="" class="size-13" />
-        <div class="flex flex-col">
-          <span class="text-base font-medium">Orbit</span>
+    <section
+      aria-label={t("About")}
+      class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] items-start gap-5"
+    >
+      <div class="flex flex-col gap-4">
+        <Card class="flex items-center gap-4 p-4">
+          <img src={APP_ICON_IMAGES[appIcon()]} alt="" class="size-13" />
+          <div class="flex min-w-0 flex-1 flex-col">
+            <span class="text-title font-semibold">Orbit</span>
+            <Show when={ready(info)}>
+              {(current) => (
+                <span class="font-mono text-mono text-muted">
+                  {t("Version {version}", { version: current().version })}
+                </span>
+              )}
+            </Show>
+          </div>
           <Show when={ready(info)}>
             {(current) => (
-              <span class="text-xs text-muted">
-                {t("Version {version}", { version: current().version })}
-              </span>
+              <Show
+                when={current().updates}
+                fallback={
+                  <p class="text-meta text-muted">{t("This build doesn't look for updates.")}</p>
+                }
+              >
+                <UpdateControls />
+              </Show>
             )}
           </Show>
-        </div>
+        </Card>
+
+        <Card class="flex flex-col gap-1.5 text-row">
+          <SectionHeader title={t("Resources")} class="mb-1" />
+          <ul class="flex flex-col">
+            <For each={LINKS}>
+              {(link) => (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openExternal(link.url)}
+                    class={`${listRow} h-8 px-2 text-text`}
+                  >
+                    <Dynamic
+                      component={link.icon}
+                      size={14}
+                      class="text-muted"
+                      aria-hidden="true"
+                    />
+                    <span class="flex-1 truncate">{t(link.label)}</span>
+                    <ExternalLink size={13} class="text-faint" aria-hidden="true" />
+                  </button>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Card>
       </div>
-
-      <Show when={ready(info)}>
-        {(current) => (
-          <Show
-            when={current().updates}
-            fallback={<p class="text-xs text-muted">{t("This build doesn't look for updates.")}</p>}
-          >
-            <UpdateControls />
-          </Show>
-        )}
-      </Show>
-
-      <ul class="flex flex-col gap-1">
-        <For each={LINKS}>
-          {(link) => (
-            <li>
-              <button
-                type="button"
-                onClick={() => openExternal(link.url)}
-                class="text-xs text-accent hover:underline"
-              >
-                {t(link.label)}
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
 
       <Contributors />
     </section>
@@ -80,7 +104,7 @@ function inPhase<P extends UpdateState["phase"]>(
 
 function UpdateControls(): JSX.Element {
   return (
-    <div class="flex items-center gap-3">
+    <div class="flex flex-col items-end gap-1">
       <Switch>
         <Match when={updateState().phase === "checking"}>
           <button type="button" disabled class={button}>
@@ -90,7 +114,7 @@ function UpdateControls(): JSX.Element {
         </Match>
         <Match when={inPhase("downloading")}>
           {(state) => (
-            <p role="status" class="flex items-center gap-2 text-xs text-muted">
+            <p role="status" class="flex items-center gap-2 text-meta text-muted">
               <Spinner />
               {t("Downloading Orbit {version}…", { version: state().version })}
               <Show when={state().percent ?? undefined}>
@@ -115,7 +139,7 @@ function UpdateControls(): JSX.Element {
             {t("Check for updates")}
           </button>
           <Show when={updateState().phase === "upToDate"}>
-            <span role="status" class="text-xs text-muted">
+            <span role="status" class="text-meta text-success">
               {t("Orbit is up to date.")}
             </span>
           </Show>
@@ -128,14 +152,14 @@ function UpdateControls(): JSX.Element {
 function Contributors(): JSX.Element {
   const [people, { refetch }] = createResource(() => ipc.contributors());
   return (
-    <div class="flex flex-col gap-2">
-      <h3 class="text-xs font-medium text-muted">{t("Contributors")}</h3>
+    <Card class="flex flex-col gap-3 text-row">
+      <SectionHeader title={t("Contributors")} tint="person" />
       <Switch>
         <Match when={people.loading}>
           <SkeletonRows rows={3} rowHeight={28} label={t("Contributors")} />
         </Match>
         <Match when={people.error}>
-          <p class="flex items-center gap-2 text-xs text-muted">
+          <p class="flex items-center gap-2 text-meta text-muted">
             {t("Couldn't load the contributors.")}
             <button type="button" onClick={() => void refetch()} class={button}>
               {t("Retry")}
@@ -144,16 +168,16 @@ function Contributors(): JSX.Element {
         </Match>
         <Match when={ready(people)}>
           {(list) => (
-            <ul class="flex flex-wrap gap-x-4 gap-y-2">
+            <ul class="flex flex-col gap-0.5">
               <For each={list()}>
                 {(person) => (
                   <li>
                     <button
                       type="button"
                       onClick={() => openExternal(person.profile_url)}
-                      class="flex items-center gap-2 text-xs hover:underline"
+                      class={`${listRow} h-8 px-2 text-text`}
                     >
-                      <Avatar name={person.login} src={person.avatar} size={20} />
+                      <Avatar name={person.login} src={person.avatar} size={22} />
                       {person.login}
                     </button>
                   </li>
@@ -163,6 +187,6 @@ function Contributors(): JSX.Element {
           )}
         </Match>
       </Switch>
-    </div>
+    </Card>
   );
 }
