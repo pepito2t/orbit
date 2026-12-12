@@ -16,5 +16,8 @@ export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Send now": "Envoyer maintenant",
   "Delete this message?": "Supprimer ce message ?",
   Keep: "Garder",
+  "Write a reply…": "Écrire une réponse…",
+  "Open in the composer": "Ouvrir dans l'éditeur",
+  Print: "Imprimer",
   "Couldn't open this message.": "Impossible d'ouvrir ce message.",
 };

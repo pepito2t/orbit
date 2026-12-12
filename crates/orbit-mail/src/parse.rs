@@ -6,6 +6,13 @@ pub struct Address {
     pub address: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub name: String,
+    /// Decoded size in bytes.
+    pub size: u64,
+}
+
 /// What Orbit keeps of a message.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParsedMessage {
@@ -22,7 +29,7 @@ pub struct ParsedMessage {
     pub date: Option<i64>,
     /// Plain text body (HTML-only mail converted to text).
     pub text: String,
-    pub attachment_names: Vec<String>,
+    pub attachments: Vec<Attachment>,
     pub list_unsubscribe: bool,
     pub list_id: bool,
     pub precedence: Option<String>,
@@ -79,9 +86,14 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
             .body_text(0)
             .map(|text| text.trim().to_owned())
             .unwrap_or_default(),
-        attachment_names: message
+        attachments: message
             .attachments()
-            .filter_map(|part| part.attachment_name().map(str::to_owned))
+            .filter_map(|part| {
+                Some(Attachment {
+                    name: part.attachment_name()?.to_owned(),
+                    size: part.decoded().len() as u64,
+                })
+            })
             .collect(),
         list_unsubscribe: message.list_unsubscribe().is_some(),
         list_id: message.list_id().is_some(),
