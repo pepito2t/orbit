@@ -7,7 +7,8 @@ import type { ThreadMessage } from "./messaging";
 
 vi.mock("./links", () => ({ openExternal: vi.fn() }));
 
-const NOW = Math.floor(Date.now() / 1000);
+// Noon today: "now minus ten minutes" would be yesterday just after midnight.
+const NOW = Math.floor(new Date().setHours(12, 0, 0, 0) / 1000);
 const message = (id: number, fields: Partial<ThreadMessage> = {}): ThreadMessage => ({
   id,
   outgoing: false,
