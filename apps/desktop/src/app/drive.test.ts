@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { driveKind, driveReference, parseCsv } from "./drive";
+import { driveKind, driveReference, parseCsv, storageSize } from "./drive";
 
 describe("drive", () => {
   it("reads quoted CSV fields with commas, quotes and line breaks", () => {
@@ -25,5 +25,13 @@ describe("drive", () => {
     expect(driveKind("application/vnd.google-apps.folder")).toBe("folder");
     expect(driveKind("application/zip")).toBe("other");
     expect(driveReference({ account_id: "a1", id: "f1" })).toBe("drive:a1:f1");
+  });
+});
+
+describe("storageSize", () => {
+  it("reads like Drive's own storage line", () => {
+    expect(storageSize(4_200_000_000)).toBe("4.2 GB");
+    expect(storageSize(15_000_000_000)).toBe("15 GB");
+    expect(storageSize(820_000)).toBe("820 kB");
   });
 });

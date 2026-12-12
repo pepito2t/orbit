@@ -7,6 +7,7 @@ import Folder from "lucide-solid/icons/folder";
 import Presentation from "lucide-solid/icons/presentation";
 import { createEffect, createSignal, type JSX, on, onCleanup } from "solid-js";
 import type { DriveFileView } from "../bindings";
+import { intlLocale } from "../i18n";
 
 export type DriveKind = "doc" | "sheet" | "slides" | "pdf" | "image" | "folder" | "other";
 
@@ -137,3 +138,33 @@ export function browseDrive(
 
 /** Whether the preview pane is open: it stays shut until a file is opened. */
 export const [previewOpen, setPreviewOpen] = createSignal(false);
+
+export type DriveLayout = "list" | "grid";
+
+const LAYOUT_KEY = "orbit.drive.layout";
+
+export const [driveLayout, setDriveLayoutState] = createSignal<DriveLayout>(
+  localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list",
+);
+
+export function setDriveLayout(layout: DriveLayout): void {
+  setDriveLayoutState(layout);
+  localStorage.setItem(LAYOUT_KEY, layout);
+}
+
+/** Storage as Google shows it: "4.2 GB", "15 GB" (decimal units, like Drive's own). */
+export function storageSize(bytes: number): string {
+  const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return new Intl.NumberFormat(intlLocale(), {
+    style: "unit",
+    unit: units[unit],
+    unitDisplay: "short",
+    maximumFractionDigits: value < 10 && unit > 0 ? 1 : 0,
+  }).format(value);
+}

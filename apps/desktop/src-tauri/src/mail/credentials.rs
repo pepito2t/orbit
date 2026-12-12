@@ -214,14 +214,14 @@ pub async fn connect_google(
     google_state: State<'_, GoogleState>,
     login_hint: Option<String>,
 ) -> Result<MailAccountView, CommandError> {
-    // Reconnecting an account that reads Drive must not quietly drop it.
+    // Reconnecting an account that reads Drive must not quietly drop it, nor widen it.
     let drive = match &login_hint {
         Some(email) => store
             .mail()
             .account_by_email(&email.to_lowercase())
             .await?
-            .is_some_and(|account| google::granted(&account.scopes, google::DRIVE_SCOPE)),
-        None => false,
+            .and_then(|account| google::drive_access(&account.scopes)),
+        None => None,
     };
     let account = sign_in_google(
         &app,
@@ -235,7 +235,8 @@ pub async fn connect_google(
     Ok(account.into())
 }
 
-/// Signs the account in again with Drive added to what it already allows.
+/// Signs the account in again with Drive (read and upload) added to what it already allows.
+/// Also how an account turned on before uploads existed gets the wider permission.
 #[tauri::command]
 #[specta::specta]
 pub async fn turn_on_drive(
@@ -252,11 +253,11 @@ pub async fn turn_on_drive(
         secrets.0.as_ref(),
         &google_state,
         Some(&account.email),
-        true,
+        Some(google::DriveAccess::Full),
     )
     .await?;
     // The consent page lets the user untick Drive: the rest is saved, Drive stays off.
-    if !google::granted(&signed.scopes, google::DRIVE_SCOPE) {
+    if google::drive_access(&signed.scopes) != Some(google::DriveAccess::Full) {
         return Err(CommandError::invalid(
             "Drive wasn't allowed: tick Google Drive on Google's page.",
         ));
@@ -270,7 +271,7 @@ async fn sign_in_google(
     secrets: &dyn Secrets,
     google_state: &GoogleState,
     login_hint: Option<&str>,
-    drive: bool,
+    drive: Option<google::DriveAccess>,
 ) -> Result<MailAccount, CommandError> {
     let client = google_client(store, secrets)
         .await?

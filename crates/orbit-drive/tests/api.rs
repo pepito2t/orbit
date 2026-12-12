@@ -8,7 +8,7 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use orbit_drive::{DriveClient, DriveError, Endpoints, Listing, MAX_TEXT_BYTES};
+use orbit_drive::{Chunk, DriveClient, DriveError, Endpoints, Listing, MAX_TEXT_BYTES};
 use serde_json::json;
 
 type Seen = Arc<Mutex<Vec<HashMap<String, String>>>>;
@@ -136,7 +136,11 @@ async fn fake_drive() -> (String, Seen) {
 }
 
 fn client(base: &str) -> DriveClient {
-    DriveClient::new(&Endpoints { api: base.into() }).unwrap()
+    DriveClient::new(&Endpoints {
+        api: base.into(),
+        upload: format!("{base}/upload"),
+    })
+    .unwrap()
 }
 
 fn file(id: &str, mime: &str) -> orbit_drive::DriveFile {
@@ -309,5 +313,100 @@ async fn expired_token_missing_scope_and_disabled_api_are_distinct() {
     assert!(matches!(
         drive.files("no-api", Listing::Recent).await,
         Err(DriveError::ApiDisabled)
+    ));
+}
+
+type Puts = Arc<Mutex<Vec<(String, usize)>>>;
+
+/// A Drive that hands out an upload session, then accepts its chunks (the last one finishes).
+async fn fake_uploads() -> (String, Puts) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let puts: Puts = Arc::default();
+    let session = format!("{base}/session/1");
+    let app = Router::new()
+        .route(
+            "/about",
+            get(|| async {
+                Json(json!({ "storageQuota": { "limit": "16106127360", "usage": "4509715660" } }))
+            }),
+        )
+        .route(
+            "/upload/files",
+            axum::routing::post(move |headers: HeaderMap| {
+                let session = session.clone();
+                async move {
+                    if bearer(&headers) != "Bearer write" {
+                        return StatusCode::FORBIDDEN.into_response();
+                    }
+                    (StatusCode::OK, [(header::LOCATION, session)]).into_response()
+                }
+            }),
+        )
+        .route(
+            "/session/1",
+            axum::routing::put({
+                let puts = puts.clone();
+                move |headers: HeaderMap, body: axum::body::Bytes| {
+                    let puts = puts.clone();
+                    async move {
+                        let range = headers[header::CONTENT_RANGE].to_str().unwrap().to_owned();
+                        puts.lock().unwrap().push((range.clone(), body.len()));
+                        if range.starts_with("bytes 4-") {
+                            Json(json!({ "id": "new1", "name": "a.bin", "mimeType": "application/octet-stream" }))
+                                .into_response()
+                        } else {
+                            StatusCode::PERMANENT_REDIRECT.into_response()
+                        }
+                    }
+                }
+            }),
+        );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (base, puts)
+}
+
+#[tokio::test]
+async fn reads_the_quota_and_treats_a_missing_limit_as_unlimited() {
+    let (base, _) = fake_uploads().await;
+    let quota = client(&base).quota("write").await.unwrap();
+    assert_eq!(
+        (quota.used, quota.limit),
+        (4_509_715_660, Some(16_106_127_360))
+    );
+}
+
+#[tokio::test]
+async fn uploads_a_file_in_ranges_and_gets_the_created_file_back() {
+    let (base, puts) = fake_uploads().await;
+    let drive = client(&base);
+    let session = drive
+        .start_upload("write", "root", "a.bin", 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        drive.upload_chunk(&session, 0, vec![0; 4]).await.unwrap(),
+        Chunk::More
+    );
+    assert_eq!(
+        drive.upload_chunk(&session, 4, vec![0; 6]).await.unwrap(),
+        Chunk::Done
+    );
+    assert_eq!(
+        *puts.lock().unwrap(),
+        [
+            ("bytes 0-3/10".to_owned(), 4),
+            ("bytes 4-9/10".to_owned(), 6)
+        ]
+    );
+    assert!(matches!(
+        drive.start_upload("read-only", "root", "a.bin", 10).await,
+        Err(DriveError::Protocol(_))
+    ));
+    assert!(matches!(
+        drive
+            .start_upload("write", "x' in parents", "a.bin", 10)
+            .await,
+        Err(DriveError::NotFound)
     ));
 }

@@ -218,6 +218,8 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
 
+Google Drive (turned on per Google account) lists recent and starred files and folders, searches by name or content, previews text, sheets and thumbnails, and hands a file to the agent. It uploads files and whole folders (the Upload button, or drop them on the view), shows how much of your storage is used, and offers a list or a grid. Orbit only creates what you upload: it never edits or deletes a file. Accounts turned on before uploads existed keep reading and show "Allow uploads", which signs in again once.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp">
@@ -273,7 +275,7 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 | `orbit-search` | Full-text index (tantivy), rebuilt from SQLite at any time |
 | `orbit-mail` | IMAP folders and sync (CONDSTORE / QRESYNC, Gmail labels), SMTP sending, parsing, Important / Other classification, threading |
 | `orbit-calendar` | Google Calendar and CalDAV clients, iCalendar parsing and recurrence |
-| `orbit-drive` | Google Drive client, read-only: file lists, search, text export, thumbnails |
+| `orbit-drive` | Google Drive client: file lists, search, text export, thumbnails, quota, uploads |
 | `orbit-forge` | GitHub and GitLab clients: the issues and pull requests involving you |
 | `orbit-git` | Git through the `git` command, locally or over SSH |
 | `orbit-ai` | LLM providers, streaming, tool use and the agent's confirmation gate |

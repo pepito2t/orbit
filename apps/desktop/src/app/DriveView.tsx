@@ -1,6 +1,10 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import ExternalLink from "lucide-solid/icons/external-link";
+import LayoutGrid from "lucide-solid/icons/layout-grid";
+import LayoutList from "lucide-solid/icons/layout-list";
 import Search from "lucide-solid/icons/search";
+import UploadIcon from "lucide-solid/icons/upload";
 import {
   createEffect,
   createMemo,
@@ -18,6 +22,7 @@ import {
   type DriveAccountView,
   type DriveFileView,
   type DriveSection,
+  type UploadSource,
 } from "../bindings";
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
@@ -25,19 +30,31 @@ import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { EmptyState, ErrorState, SkeletonText } from "../ui/Feedback";
-import { NO_TEXT_ASSIST, primaryButton, secondaryButton } from "../ui/inputs";
+import {
+  iconButton,
+  menuContent,
+  menuItem,
+  NO_TEXT_ASSIST,
+  primaryButton,
+  secondaryButton,
+  smallButton,
+} from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
 import { dataVersion, loadState, ready } from "./blocks";
+import { DriveGrid } from "./DriveGrid";
 import {
   createDebounced,
   DRIVE_KINDS,
+  DRIVE_ROOT,
+  type DriveLayout,
   driveAccount,
   driveFolders,
   driveKey,
   driveKind,
+  driveLayout,
   driveRequest,
   driveSearch,
   driveSection,
@@ -45,16 +62,18 @@ import {
   previewOpen,
   setDriveAccount,
   setDriveFolders,
+  setDriveLayout,
   setDriveRequest,
   setDriveSearch,
   setDriveSection,
   setPreviewOpen,
 } from "./drive";
-import { fileSize } from "./drop";
+import { clearFinishedUploads, percent, uploads } from "./drive-uploads";
+import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
 import { GoogleButton } from "./MailAccounts";
-import { focusPaneIfIdle, showToast } from "./state";
+import { focusPaneIfIdle, showError, showToast } from "./state";
 import { relativeTime } from "./time-groups";
 
 const SEARCH_DELAY_MS = 300;
@@ -181,6 +200,37 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     ];
   };
 
+  const selectIndex = (index: number) =>
+    setSelectedKey(items()[index] ? driveKey(items()[index] as DriveFileView) : null);
+
+  const emptyState = () => (
+    <Show when={accounts.state === "ready" && listing.state !== "pending"}>
+      <Show
+        when={enabled().length > 0}
+        fallback={
+          <EmptyState
+            tint="file"
+            title={t("Turn Drive on for a Google account to see your files here.")}
+            action={{ label: t("Turn on Drive in Apps"), run: () => openApps("drive") }}
+          />
+        }
+      >
+        <EmptyState
+          tint="file"
+          title={
+            folder()
+              ? t("This folder is empty.")
+              : query()
+                ? t("No files match “{query}”.", { query: query() })
+                : section() === "starred"
+                  ? t("No starred files.")
+                  : t("No files yet.")
+          }
+        />
+      </Show>
+    </Show>
+  );
+
   const tab = (value: "recent" | "starred", label: string) => (
     <Chip
       pressed={!folder() && !query() && section() === value}
@@ -197,21 +247,71 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   const [paneWidth, setPaneWidth] = createColumnWidth("detail-drive", DETAIL_WIDTH);
   const showAccount = () => activeAccount() === null && enabled().length > 1;
 
+  const uploadTarget = () => {
+    const inside = folder();
+    const id =
+      inside?.accountId ??
+      activeAccount() ??
+      (enabled().length === 1 ? enabled()[0]?.account_id : null);
+    return id
+      ? { account: id, parent: inside?.id ?? DRIVE_ROOT, name: inside?.name ?? t("My Drive") }
+      : null;
+  };
+  const uploadAllowed = () => {
+    const target = uploadTarget();
+    return !!target && !!accountOf(target.account)?.can_upload;
+  };
+  const upload = async (paths: string[]) => {
+    const target = uploadTarget();
+    if (paths.length === 0) return;
+    if (!target) return showToast(t("Choose a Google account first to upload."), "error");
+    if (!uploadAllowed()) return showToast(t("Allow uploads for this account first."), "error");
+    try {
+      await commands.driveUpload(target.account, target.parent, paths);
+    } catch (failure) {
+      showError(failure, t("Couldn't start the upload."));
+    }
+  };
+  const pickAndUpload = async (source: UploadSource) => {
+    try {
+      await upload(await commands.drivePickUpload(source));
+    } catch (failure) {
+      showError(failure, t("Couldn't start the upload."));
+    }
+  };
+  let zone: HTMLElement | undefined;
+
   return (
     <div class="flex h-full min-h-0">
       <section
+        ref={(element) => {
+          zone = element;
+          dropZone(element, (paths) => void upload(paths));
+        }}
         aria-label={t("Google Drive")}
         onKeyDown={onKeyDown}
         class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": previewOpen() }}
       >
+        <Show when={dropHover() !== null && dropHover() === zone}>
+          <div class="pointer-events-none absolute inset-2 z-10 flex items-center justify-center gap-2 rounded-card border border-dashed border-accent bg-accent-soft text-row text-accent">
+            <UploadIcon size={14} />
+            {t("Drop files here to upload to {folder}", {
+              folder: uploadTarget()?.name ?? t("Drive"),
+            })}
+          </div>
+        </Show>
         <div class="flex flex-col gap-2 border-b border-border px-4 py-2.5">
           <div class="flex items-center gap-2">
             <span class="flex items-center gap-1">
               {tab("recent", t("Recent"))}
               {tab("starred", t("Starred"))}
             </span>
-            <span class="ml-auto flex items-center">
+            <span class="ml-auto flex items-center gap-2">
+              <span class="flex items-center">
+                <LayoutToggle layout="list" label={t("List")} icon={LayoutList} />
+                <LayoutToggle layout="grid" label={t("Grid")} icon={LayoutGrid} />
+              </span>
               <AccountSwitcher
                 accounts={switchable()}
                 selected={activeAccount()}
@@ -221,6 +321,45 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 }}
                 label={t("Google accounts")}
               />
+              <Show
+                when={!uploadTarget() || uploadAllowed()}
+                fallback={
+                  <GoogleButton
+                    label={t("Allow uploads")}
+                    driveFor={uploadTarget()?.account}
+                    onError={(message) => message && showToast(message, "error")}
+                    small
+                  />
+                }
+              >
+                <DropdownMenu>
+                  <DropdownMenu.Trigger
+                    disabled={!uploadTarget()}
+                    title={
+                      uploadTarget() ? undefined : t("Choose a Google account first to upload.")
+                    }
+                    class={smallButton}
+                  >
+                    <UploadIcon size={13} /> {t("Upload")}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content class={menuContent}>
+                      <DropdownMenu.Item
+                        class={menuItem}
+                        onSelect={() => void pickAndUpload("files")}
+                      >
+                        {t("Upload files…")}
+                      </DropdownMenu.Item>
+                      <DropdownMenu.Item
+                        class={menuItem}
+                        onSelect={() => void pickAndUpload("folder")}
+                      >
+                        {t("Upload a folder…")}
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu>
+              </Show>
             </span>
           </div>
           <label class="flex h-8 items-center gap-2 rounded-tile border border-border-strong bg-elev-2 px-2.5 focus-within:border-accent">
@@ -293,51 +432,47 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
           )}
         </For>
         <RowMenu class="min-h-0 flex-1" itemsFor={fileMenu}>
-          <List
-            items={items()}
-            {...loadState(listing, refetch)}
-            label={t("Drive files")}
-            rowHeight={56}
-            selectedIndex={selected()}
-            onSelect={(index) =>
-              setSelectedKey(items()[index] ? driveKey(items()[index] as DriveFileView) : null)
-            }
-            onOpen={(index) => open(items()[index])}
-            empty={
-              <Show when={accounts.state === "ready" && listing.state !== "pending"}>
-                <Show
-                  when={enabled().length > 0}
-                  fallback={
-                    <EmptyState
-                      tint="file"
-                      title={t("Turn Drive on for a Google account to see your files here.")}
-                      action={{ label: t("Turn on Drive in Apps"), run: () => openApps("drive") }}
-                    />
-                  }
-                >
-                  <EmptyState
-                    tint="file"
-                    title={
-                      folder()
-                        ? t("This folder is empty.")
-                        : query()
-                          ? t("No files match “{query}”.", { query: query() })
-                          : section() === "starred"
-                            ? t("No starred files.")
-                            : t("No files yet.")
-                    }
+          <Show
+            when={driveLayout() === "grid"}
+            fallback={
+              <List
+                items={items()}
+                {...loadState(listing, refetch)}
+                label={t("Drive files")}
+                rowHeight={56}
+                selectedIndex={selected()}
+                onSelect={selectIndex}
+                onOpen={(index) => open(items()[index])}
+                empty={emptyState()}
+                renderRow={(file) => (
+                  <DriveRow
+                    file={file}
+                    account={showAccount() ? accountOf(file.account_id) : undefined}
                   />
-                </Show>
-              </Show>
-            }
-            renderRow={(file) => (
-              <DriveRow
-                file={file}
-                account={showAccount() ? accountOf(file.account_id) : undefined}
+                )}
               />
-            )}
-          />
+            }
+          >
+            <DriveGrid
+              items={items()}
+              {...loadState(listing, refetch)}
+              label={t("Drive files")}
+              keyOf={driveKey}
+              selectedIndex={selected()}
+              onSelect={selectIndex}
+              onRowClick={() => setPreviewOpen(true)}
+              onOpen={(index) => open(items()[index])}
+              empty={emptyState()}
+              renderCard={(file) => (
+                <DriveCard
+                  file={file}
+                  account={showAccount() ? accountOf(file.account_id) : undefined}
+                />
+              )}
+            />
+          </Show>
         </RowMenu>
+        <UploadsPanel />
       </section>
       <Show when={previewOpen()}>
         <aside
@@ -360,6 +495,80 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   );
 }
 
+function LayoutToggle(props: {
+  layout: DriveLayout;
+  label: string;
+  icon: (props: { size?: number }) => JSX.Element;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={props.label}
+      title={props.label}
+      aria-pressed={driveLayout() === props.layout}
+      onClick={() => setDriveLayout(props.layout)}
+      class={`${iconButton} size-7 aria-pressed:bg-selected aria-pressed:text-text`}
+    >
+      <Dynamic component={props.icon} size={14} />
+    </button>
+  );
+}
+
+function UploadsPanel(): JSX.Element {
+  const finished = () =>
+    uploads().some((upload) => upload.state === "done" || upload.state === "failed");
+  return (
+    <Show when={uploads().length > 0}>
+      <section
+        aria-label={t("Uploads")}
+        class="flex max-h-44 flex-col gap-2 overflow-auto border-t border-border px-4 py-2.5"
+      >
+        <div class="flex items-center justify-between text-meta font-semibold text-muted">
+          {t("Uploads")}
+          <Show when={finished()}>
+            <button type="button" onClick={clearFinishedUploads} class={smallButton}>
+              {t("Clear")}
+            </button>
+          </Show>
+        </div>
+        <For each={uploads()}>
+          {(upload) => (
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2 text-row">
+                <span class="min-w-0 flex-1 truncate">{upload.name}</span>
+                <span
+                  class="shrink-0 text-meta text-muted"
+                  classList={{ "text-danger": upload.state === "failed" }}
+                >
+                  {upload.state === "failed"
+                    ? t(upload.error ?? "Upload failed.")
+                    : upload.state === "done"
+                      ? t("Done")
+                      : upload.state === "queued"
+                        ? t("Waiting")
+                        : `${percent(upload)}%`}
+                </span>
+              </div>
+              <Show when={upload.state === "running" || upload.state === "queued"}>
+                <div
+                  role="progressbar"
+                  aria-label={upload.name}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent(upload)}
+                  class="h-1 overflow-hidden rounded-full bg-hover"
+                >
+                  <div class="h-full bg-accent" style={{ width: `${percent(upload)}%` }} />
+                </div>
+              </Show>
+            </div>
+          )}
+        </For>
+      </section>
+    </Show>
+  );
+}
+
 export function openInDrive(file: DriveFileView): void {
   if (file.web_link) openExternal(file.web_link);
   else showToast(t("This file has no Drive link."), "error");
@@ -374,15 +583,17 @@ export function DriveIcon(props: { mimeType: string; size?: number }): JSX.Eleme
   );
 }
 
+function driveDetails(file: DriveFileView): string {
+  return [
+    file.owner,
+    file.modified_at ? relativeTime(new Date(file.modified_at)) : null,
+    file.size ? fileSize(Number(file.size)) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): JSX.Element {
-  const details = () =>
-    [
-      props.file.owner,
-      props.file.modified_at ? relativeTime(new Date(props.file.modified_at)) : null,
-      props.file.size ? fileSize(Number(props.file.size)) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
@@ -396,7 +607,7 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
       </span>
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate font-medium text-text">{props.file.name}</span>
-        <span class="truncate text-meta text-muted">{details()}</span>
+        <span class="truncate text-meta text-muted">{driveDetails(props.file)}</span>
       </div>
       <Show when={props.account}>
         {(account) => (
@@ -405,6 +616,29 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
           </span>
         )}
       </Show>
+    </div>
+  );
+}
+
+function DriveCard(props: { file: DriveFileView; account?: DriveAccountView }): JSX.Element {
+  return (
+    <div class="flex flex-col gap-3">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-tile border border-border bg-bg">
+        <DriveIcon mimeType={props.file.mime_type} size={16} />
+      </span>
+      <span class="truncate font-medium text-text" title={props.file.name}>
+        {props.file.name}
+      </span>
+      <span class="flex items-center gap-2">
+        <span class="min-w-0 flex-1 truncate text-meta text-muted">{driveDetails(props.file)}</span>
+        <Show when={props.account}>
+          {(account) => (
+            <span title={account().email} class="shrink-0">
+              <Avatar name={account().name || account().email} src={account().avatar} size={16} />
+            </span>
+          )}
+        </Show>
+      </span>
     </div>
   );
 }

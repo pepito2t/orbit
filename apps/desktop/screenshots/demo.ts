@@ -307,13 +307,21 @@ const PERSONAL_MAIL_ACCOUNT: MailAccountView_Serialize = {
 };
 
 const DRIVE_ACCOUNTS: DriveAccountView_Serialize[] = [
-  { account_id: "acct-mail", name: ME.name, email: ME.email, avatar: null, enabled: true },
+  {
+    account_id: "acct-mail",
+    name: ME.name,
+    email: ME.email,
+    avatar: null,
+    enabled: true,
+    can_upload: true,
+  },
   {
     account_id: "acct-drive-studio",
     name: "Lumen Studio",
     email: "alex@lumen.studio",
     avatar: null,
     enabled: true,
+    can_upload: true,
   },
 ];
 
@@ -2055,6 +2063,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
           ),
     problems: [],
   }),
+  drive_quota: () => ({ used: 4_200_000_000, limit: 15_000_000_000 }),
+  drive_pick_upload: () => [],
+  drive_upload: () => null,
   drive_preview: (args) => ({
     text: DRIVE_TEXT[String(args.fileId)] ?? null,
     truncated: false,

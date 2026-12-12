@@ -3,8 +3,39 @@ export const FR_DRIVE: Readonly<Record<string, string>> = {
   Drive: "Drive",
   "Google Drive": "Google Drive",
   "Recent files, search and previews": "Fichiers récents, recherche et aperçus",
-  "Read-only: Orbit lists, searches and previews your files. Nothing is copied: each view asks Google again.":
-    "En lecture seule : Orbit liste, cherche et affiche un aperçu de tes fichiers. Rien n'est copié : chaque vue redemande à Google.",
+  "Orbit lists, searches and previews your files, and uploads new ones. It never changes or deletes a file. Nothing is copied: each view asks Google again.":
+    "Orbit liste, cherche et affiche un aperçu de tes fichiers, et en envoie de nouveaux. Il ne modifie ni ne supprime jamais un fichier. Rien n'est copié : chaque vue redemande à Google.",
+  "Drive on, reading only: reconnect to allow uploads":
+    "Drive activé, lecture seule : reconnecte pour autoriser l'envoi",
+  "Allow uploads": "Autoriser l'envoi",
+  Upload: "Envoyer",
+  "Upload files…": "Envoyer des fichiers…",
+  "Upload a folder…": "Envoyer un dossier…",
+  Uploads: "Envois",
+  Clear: "Effacer",
+  Done: "Terminé",
+  Waiting: "En attente",
+  "Upload failed.": "Échec de l'envoi.",
+  List: "Liste",
+  Grid: "Grille",
+  Storage: "Stockage",
+  "Storage used": "Stockage utilisé",
+  "{used} of {limit} used": "{used} utilisés sur {limit}",
+  "{used} used": "{used} utilisés",
+  "Upload to Drive finished": "Envoi vers Drive terminé",
+  "Upload to Drive finished, {count} failed": "Envoi vers Drive terminé, {count} en échec",
+  "Choose a Google account first to upload.": "Choisis d'abord un compte Google pour envoyer.",
+  "Allow uploads for this account first.": "Autorise d'abord l'envoi pour ce compte.",
+  "Couldn't start the upload.": "Impossible de lancer l'envoi.",
+  "Drop files here to upload to {folder}": "Dépose des fichiers ici pour les envoyer dans {folder}",
+  "Your Google storage is full.": "Ton stockage Google est plein.",
+  "Couldn't read this file.": "Impossible de lire ce fichier.",
+  "Couldn't read this folder.": "Impossible de lire ce dossier.",
+  "Too many files: upload fewer than 5,000 at once.":
+    "Trop de fichiers : envoie-en moins de 5 000 à la fois.",
+  "The file changed while uploading.": "Le fichier a changé pendant l'envoi.",
+  "Uploading needs a new permission: allow uploads for this account first.":
+    "L'envoi demande une nouvelle autorisation : autorise d'abord l'envoi pour ce compte.",
   "Connect a Google account first, then turn Drive on.":
     "Connecte d'abord un compte Google, puis active Drive.",
   "Drive on": "Drive activé",
@@ -60,10 +91,10 @@ export const FR_DRIVE: Readonly<Record<string, string>> = {
   "Google Drive error.": "Erreur Google Drive.",
   "Drive needs a Google sign-in.": "Drive demande une connexion Google.",
   "Drive isn't turned on for this account.": "Drive n'est pas activé pour ce compte.",
-  "Read your Google Drive": "Lire ton Google Drive",
+  "Use your Google Drive": "Utiliser ton Google Drive",
   "Turn Drive on": "Active Drive",
-  '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive in read only. Each account has its own switch.':
-    "« Activer Drive » à côté de ton compte Google. Google redemande ce qu'Orbit utilise déjà, plus Drive en lecture seule. Chaque compte a son propre interrupteur.",
+  '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive: browse, search, preview and upload. Each account has its own switch.':
+    "« Activer Drive » à côté de ton compte Google. Google redemande ce qu'Orbit utilise déjà, plus Drive : parcourir, chercher, afficher et envoyer des fichiers. Chaque compte a son propre interrupteur.",
   "Your files are here": "Tes fichiers sont là",
   "Drive shows recent and starred files, search and previews. The search bar finds Drive files too, and @ hands one to the agent.":
     "Drive affiche les fichiers récents et suivis, la recherche et les aperçus. La recherche trouve aussi les fichiers Drive, et @ en confie un à l'agent.",

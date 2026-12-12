@@ -26,6 +26,7 @@ const account = (id: string, email: string): DriveAccountView => ({
   email,
   avatar: null,
   enabled: true,
+  can_upload: true,
 });
 
 const folder = (accountId: string, id: string, name: string): DriveFileView => ({

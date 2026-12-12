@@ -43,8 +43,8 @@ export const PART3: Readonly<Record<string, string>> = {
   Overview: "Présentation",
   "Get started": "Commencer",
   "Add the permissions": "Ajoute les autorisations",
-  "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (read only).":
-    "Accès aux données › Ajouter des champs d'application : colle ces adresses, pour le mail, l'agenda et Drive (lecture seule).",
+  "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (files).":
+    "Accès aux données › Ajouter des champs d'application : colle ces adresses, pour le mail, l'agenda et Drive (fichiers).",
   "Data Access": "Accès aux données",
   Scopes: "Champs d'application",
   "Add or remove scopes": "Ajouter",

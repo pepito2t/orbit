@@ -23,7 +23,7 @@ export interface Guide {
 }
 
 const GOOGLE_SCOPES =
-  "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive.readonly";
+  "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive";
 
 const ICLOUD_STEP: GuideStep = {
   title: "iCloud: an app-specific password",
@@ -136,7 +136,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Add the permissions",
-        body: "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (read only).",
+        body: "Data Access › Add or remove scopes: paste these addresses, for mail, calendar and Drive (files).",
         scene: {
           kind: "browser",
           url: "console.cloud.google.com/auth/scopes",
@@ -284,12 +284,12 @@ export const GUIDES: Record<string, Guide> = {
     ],
   },
   drive: {
-    title: "Read your Google Drive",
+    title: "Use your Google Drive",
     minutes: 1,
     steps: [
       {
         title: "Turn Drive on",
-        body: '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive in read only. Each account has its own switch.',
+        body: '"Turn on Drive" next to your Google account. Google asks again for what Orbit already uses, plus Drive: browse, search, preview and upload. Each account has its own switch.',
         scene: {
           kind: "browser",
           url: "accounts.google.com",

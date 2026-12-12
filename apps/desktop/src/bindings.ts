@@ -225,7 +225,10 @@ export const commands = {
 	 *  to Google in place: its conversations stay.
 	 */
 	connectGoogle: (loginHint: string | null, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_google", { loginHint }, options),
-	/**  Signs the account in again with Drive added to what it already allows. */
+	/**
+	 *  Signs the account in again with Drive (read and upload) added to what it already allows.
+	 *  Also how an account turned on before uploads existed gets the wider permission.
+	 */
 	turnOnDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_on_drive", { accountId }, options),
 	driveAccounts: (options?: InvokeOptions) => __TAURI_INVOKE<DriveAccountView_Serialize[]>("drive_accounts", undefined, options),
 	/**  `account`: one account, or every account with Drive. */
@@ -236,6 +239,14 @@ export const commands = {
 	 *  revokes it in their Google account: a token cannot drop one permission on its own.
 	 */
 	turnOffDrive: (accountId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("turn_off_drive", { accountId }, options),
+	driveQuota: (account: string, options?: InvokeOptions) => __TAURI_INVOKE<DriveQuota_Serialize>("drive_quota", { account }, options),
+	/**  Opens a file or folder picker (from Rust: the page never chooses paths); empty when cancelled. */
+	drivePickUpload: (source: UploadSource, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("drive_pick_upload", { source }, options),
+	/**
+	 *  Uploads files and folders into `parent` (a folder id, or `root` for My Drive), one file at a
+	 *  time. Returns at once: progress comes as `drive-upload` events.
+	 */
+	driveUpload: (account: string, parent: string, paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("drive_upload", { account, parent, paths }, options),
 	cancelGoogleSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_google_sign_in", undefined, options),
 	/**  Server settings for an address: known providers first, then Mozilla's database. */
 	detectMailServers: (email: string, options?: InvokeOptions) => __TAURI_INVOKE<MailServersView_Serialize | null>("detect_mail_servers", { email }, options),
@@ -1102,6 +1113,8 @@ export type DriveAccountView_Deserialize = {
 	avatar?: string | null,
 	/**  The Drive permission is granted. */
 	enabled: boolean,
+	/**  The permission includes uploading: accounts turned on before uploads must reconnect. */
+	can_upload: boolean,
 };
 
 export type DriveAccountView_Serialize = {
@@ -1111,6 +1124,8 @@ export type DriveAccountView_Serialize = {
 	avatar: string | null,
 	/**  The Drive permission is granted. */
 	enabled: boolean,
+	/**  The permission includes uploading: accounts turned on before uploads must reconnect. */
+	can_upload: boolean,
 };
 
 export type DriveFileView = DriveFileView_Serialize | DriveFileView_Deserialize;
@@ -1180,6 +1195,20 @@ export type DriveProblem = {
 	message: string,
 };
 
+export type DriveQuota = DriveQuota_Serialize | DriveQuota_Deserialize;
+
+export type DriveQuota_Deserialize = {
+	used: number | null,
+	/**  None for plans with unlimited storage. */
+	limit?: number | null,
+};
+
+export type DriveQuota_Serialize = {
+	used: number | null,
+	/**  None for plans with unlimited storage. */
+	limit: number | null,
+};
+
 export type DriveSection = "recent" | "starred" | 
 /**  `query` is the text searched. */
 "search" | 
@@ -1187,6 +1216,31 @@ export type DriveSection = "recent" | "starred" |
 "folder" | 
 /**  `query` is the folder's id; only its subfolders come back. */
 "folders";
+
+/**  Progress of one file being uploaded; the window follows them by `id`. */
+export type DriveUploadEvent = DriveUploadEvent_Serialize | DriveUploadEvent_Deserialize;
+
+/**  Progress of one file being uploaded; the window follows them by `id`. */
+export type DriveUploadEvent_Deserialize = {
+	id: string,
+	account_id: string,
+	name: string,
+	sent: number | null,
+	total: number | null,
+	state: UploadState,
+	error?: string | null,
+};
+
+/**  Progress of one file being uploaded; the window follows them by `id`. */
+export type DriveUploadEvent_Serialize = {
+	id: string,
+	account_id: string,
+	name: string,
+	sent: number | null,
+	total: number | null,
+	state: UploadState,
+	error: string | null,
+};
 
 /**
  *  Timed: `start` / `end` in RFC 3339 (local offset included). All-day: `start_date` and the
@@ -2727,6 +2781,10 @@ export type TreeFile = {
 	/**  Inside the folder, with `/` separators. */
 	path: string,
 };
+
+export type UploadSource = "files" | "folder";
+
+export type UploadState = "queued" | "running" | "done" | "failed";
 
 /**  A folder of Markdown files mounted as docs (Obsidian, ZenNotes…), or Orbit's own notes folder. */
 export type Vault = {
