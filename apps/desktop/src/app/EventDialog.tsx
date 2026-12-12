@@ -34,7 +34,7 @@ import { showToast } from "./state";
 const row = "flex items-center gap-2.5";
 const rowIcon = "shrink-0 text-muted";
 const quietField =
-  "h-8 min-w-0 flex-1 rounded-md bg-transparent px-2 text-text placeholder:text-muted hover:bg-elev-2 focus:bg-elev-2 focus:outline-none";
+  "h-8 min-w-0 flex-1 rounded-md bg-transparent px-2 text-text placeholder:text-muted hover:bg-hover focus:bg-hover focus:outline-none";
 const compactField = `${quietField} flex-none`;
 
 function reminderValue(reminders: number[] | null): string {
@@ -292,7 +292,7 @@ export function EventDialog(): JSX.Element {
             rows={3}
             value={form().description}
             onInput={(event) => update({ description: event.currentTarget.value })}
-            class="min-w-0 flex-1 resize-y rounded-md bg-transparent px-2 py-1.5 text-text placeholder:text-muted hover:bg-elev-2 focus:bg-elev-2 focus:outline-none"
+            class="min-w-0 flex-1 resize-y rounded-md bg-transparent px-2 py-1.5 text-text placeholder:text-muted hover:bg-hover focus:bg-hover focus:outline-none"
           />
         </div>
         <button

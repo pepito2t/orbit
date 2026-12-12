@@ -246,7 +246,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     aria-label={t("Close {name}", { name: entry.name })}
                     title={t("Close: Orbit forgets the repo, the folder stays")}
                     onClick={() => void closeRepo(entry)}
-                    class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-elev-2"
+                    class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-hover"
                   >
                     <X size={11} />
                   </button>
@@ -387,7 +387,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               {(operation) => (
                 <div
                   role="alert"
-                  class="flex flex-wrap items-center gap-2 border-b border-border bg-elev-2 px-3 py-1.5 text-xs"
+                  class="flex flex-wrap items-center gap-2 border-b border-border bg-hover px-3 py-1.5 text-xs"
                 >
                   <span class="font-medium">{t(OPERATION[operation()] ?? operation())}</span>
                   <span class="text-muted">

@@ -51,7 +51,7 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
         <span class="size-2 rounded-full bg-[#ff5f57]" />
         <span class="size-2 rounded-full bg-[#febc2e]" />
         <span class="size-2 rounded-full bg-[#28c840]" />
-        <span class="ml-2 flex-1 truncate rounded-md bg-elev-2 px-2 py-0.5 font-mono text-[0.625rem] text-muted">
+        <span class="ml-2 flex-1 truncate rounded-md bg-hover px-2 py-0.5 font-mono text-[0.625rem] text-muted">
           {props.url}
         </span>
       </div>
@@ -68,9 +68,9 @@ function Browser(props: { url: string; crumbs: string[]; button: string }): JSX.
             )}
           </For>
         </div>
-        <span class="h-2 w-4/5 rounded bg-elev-2" />
-        <span class="h-2 w-3/5 rounded bg-elev-2" />
-        <span class="h-2 w-2/3 rounded bg-elev-2" />
+        <span class="h-2 w-4/5 rounded bg-hover" />
+        <span class="h-2 w-3/5 rounded bg-hover" />
+        <span class="h-2 w-2/3 rounded bg-hover" />
         <div class="relative mt-1 self-end">
           <span class="guide-pulse block rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-accent-contrast">
             {t(props.button)}

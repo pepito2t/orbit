@@ -1,10 +1,12 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import ArrowRight from "lucide-solid/icons/arrow-right";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import Bot from "lucide-solid/icons/bot";
 import Search from "lucide-solid/icons/search";
 import { type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { IS_MAC } from "../keymap/keymap";
+import { overrides } from "../keymap/overrides";
+import { Shortcut } from "../ui/Shortcut";
 import { panelOpen, toggleAgentPanel } from "./agents";
 import { useRailBadges } from "./badges";
 import { type Block, displayTitle } from "./blocks";
@@ -14,7 +16,7 @@ import { activeRoute, layout, setPaletteOpen, updateLayout } from "./state";
 import { RowIcon } from "./tasks";
 
 const navButton =
-  "flex size-7 items-center justify-center rounded-md text-muted hover:bg-elev-2 hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
+  "flex size-7 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text disabled:text-faint disabled:hover:bg-transparent";
 
 export function Titlebar(props: { block?: Block | null }): JSX.Element {
   const badges = useRailBadges(() => undefined);
@@ -66,7 +68,9 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         <Show when={activeRoute()?.type === "block" && props.block}>
           {(block) => (
             <>
-              <ChevronRight size={13} class="text-muted" />
+              <span aria-hidden="true" class="text-faint">
+                /
+              </span>
               <RowIcon id={block().id} kind={block().kind} size={14} />
               <span class="truncate">{displayTitle(block())}</span>
             </>
@@ -77,10 +81,11 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
       <button
         type="button"
         onClick={() => setPaletteOpen(true)}
-        class="ml-auto flex h-[28px] w-64 items-center gap-2 rounded-md border border-border bg-elev-1 px-2 text-muted hover:border-muted"
+        class="ml-auto flex h-[28px] w-68 items-center gap-2 rounded-tile border border-border bg-elev-2 pr-1 pl-2.5 text-row text-muted hover:border-border-strong"
       >
-        <Search size={14} />
+        <Search size={14} class="text-faint" />
         <span class="flex-1 text-left">{t("Search or run…")}</span>
+        <Shortcut keys={overrides()["palette.toggle"]?.[0] ?? "mod+k"} />
       </button>
       <button
         type="button"
@@ -88,9 +93,10 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
         aria-pressed={panelOpen()}
         title={t("Agent")}
         onClick={toggleAgentPanel}
-        class="flex h-[28px] items-center gap-1.5 rounded-md border border-border px-2 text-muted hover:border-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text"
+        class="flex h-[28px] items-center gap-1.5 rounded-tile border border-border bg-elev-2 px-2.5 text-row font-medium text-text hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent"
       >
-        <span class="text-xs">{t("Agent")}</span>
+        <Bot size={14} />
+        <span>{t("Agent")}</span>
         <Show when={agentWaiting()}>
           <span class="size-2 rounded-full bg-accent" />
         </Show>

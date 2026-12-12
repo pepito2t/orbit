@@ -38,7 +38,7 @@ export function BrandIcon(props: {
         <span
           aria-hidden="true"
           data-brand-icon={icon().slug}
-          class="flex shrink-0 items-center justify-center rounded-lg bg-elev-2 text-text"
+          class="flex shrink-0 items-center justify-center rounded-tile border border-border bg-elev-2 text-text"
           style={box()}
         >
           <svg

@@ -313,7 +313,7 @@ export function AgentComposer(props: {
           aria-label={t("Add an AI provider")}
           title={t("Add an AI provider")}
           onClick={() => openApps("ai")}
-          class="flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-elev-2 hover:text-text"
+          class="flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-hover hover:text-text"
         >
           <Plus size={13} />
         </button>
@@ -431,7 +431,7 @@ export function AgentComposer(props: {
                 title={t("Send")}
                 disabled={!text().trim() || props.busy}
                 onClick={() => void send()}
-                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast disabled:bg-elev-2 disabled:text-muted"
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast disabled:bg-hover disabled:text-muted"
               >
                 <ArrowUp size={15} />
               </button>
@@ -453,7 +453,7 @@ export function AgentComposer(props: {
         <div
           role="listbox"
           aria-label={picker()?.kind === "block" ? t("Blocks") : t("Skills")}
-          class="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-full overflow-hidden rounded-md border border-border bg-elev-1 py-1 shadow-lg"
+          class="absolute bottom-full left-0 z-20 mb-1 w-80 max-w-full overflow-hidden rounded-tile border border-border bg-elev-2 py-1 shadow-menu"
         >
           <For each={options()}>
             {(option, index) => (
@@ -465,7 +465,7 @@ export function AgentComposer(props: {
                   event.preventDefault();
                   pick(index());
                 }}
-                class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-elev-2"
+                class="flex cursor-default items-center gap-2 px-2.5 py-1 text-sm aria-selected:bg-selected"
               >
                 <Show
                   when={option.block}
@@ -493,7 +493,7 @@ export function AgentComposer(props: {
                   write(suggestion);
                   field?.focus();
                 }}
-                class="rounded-full border border-border px-3 py-1.5 text-xs text-muted hover:bg-elev-2 hover:text-text"
+                class="rounded-full border border-border px-3 py-1.5 text-xs text-muted hover:bg-hover hover:text-text"
               >
                 {suggestion}
               </button>

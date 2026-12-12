@@ -396,7 +396,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               aria-label={t("Show the sidebar")}
               title={t("Show the sidebar")}
               onClick={() => focusCalendarSidebar(CALENDAR_LIST_LABEL)}
-              class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+              class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
             >
               <PanelLeftOpen size={13} />
             </button>
@@ -499,7 +499,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
                 .then(() => showToast(t("Sync started")))
                 .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
             }
-            class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+            class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
           >
             <RefreshCw size={13} />
           </button>

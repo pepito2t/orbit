@@ -35,7 +35,7 @@ export function GitBlame(props: {
       }}
       class="flex h-full min-h-0 flex-col outline-none"
     >
-      <header class="flex items-center gap-2 border-b border-border bg-elev-2 px-3 py-1 text-xs">
+      <header class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
         <span class="truncate font-medium">{t("Blame of {path}", { path: props.file })}</span>
         <button
           type="button"

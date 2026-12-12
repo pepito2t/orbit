@@ -34,7 +34,7 @@ export function DocTabs(props: {
               class="group flex h-7 max-w-48 min-w-0 shrink-0 items-center rounded-t-md border border-b-0 text-xs"
               classList={{
                 "border-border bg-bg text-text": selected(),
-                "border-transparent text-muted hover:bg-elev-2 hover:text-text": !selected(),
+                "border-transparent text-muted hover:bg-hover hover:text-text": !selected(),
               }}
             >
               <button
@@ -52,7 +52,7 @@ export function DocTabs(props: {
                 type="button"
                 aria-label={t("Close {title}", { title: title(id) })}
                 onClick={() => close(id)}
-                class="mr-1 flex size-4 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-elev-2 focus-visible:opacity-100"
+                class="mr-1 flex size-4 shrink-0 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-hover focus-visible:opacity-100"
                 classList={{ "opacity-100": selected() }}
               >
                 <X size={11} />

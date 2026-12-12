@@ -187,7 +187,7 @@ function AddressList(props: {
       <ul class="flex flex-wrap gap-1.5">
         <For each={props.addresses}>
           {(address) => (
-            <li class="flex h-6 items-center gap-1 rounded-md bg-elev-2 pr-1 pl-2 text-xs">
+            <li class="flex h-6 items-center gap-1 rounded-md bg-hover pr-1 pl-2 text-xs">
               {address}
               <button
                 type="button"

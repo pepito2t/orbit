@@ -38,8 +38,8 @@ export function DetailPane(props: {
       class="relative flex max-w-[calc(100%-18rem)] shrink-0 flex-col"
     >
       <ResizeHandle side="right" width={width()} onChange={setWidth} {...DETAIL_WIDTH} />
-      <header class="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-muted">
-        <span class="truncate">{props.title}</span>
+      <header class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-row text-muted">
+        <span class="truncate font-medium text-text">{props.title}</span>
         <button
           type="button"
           aria-label={t("Close")}

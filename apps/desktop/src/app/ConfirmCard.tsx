@@ -16,7 +16,7 @@ export function ConfirmCard(props: {
       class="flex flex-col gap-2 rounded-lg border border-accent/50 bg-accent/5 p-3"
     >
       <p class="font-medium">{props.title}</p>
-      <pre class="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-elev-2 p-2 text-xs">
+      <pre class="max-h-60 overflow-auto whitespace-pre-wrap rounded bg-hover p-2 text-xs">
         {props.input}
       </pre>
       <div class="flex gap-2">

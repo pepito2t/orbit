@@ -42,7 +42,7 @@ function RailButton(props: RailButtonProps): JSX.Element {
       title={t(props.title)}
       aria-current={props.active ? "page" : undefined}
       onClick={() => props.onClick()}
-      class="relative flex size-9 items-center justify-center rounded-lg text-muted transition-colors duration-100 hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
+      class="relative flex size-9 items-center justify-center rounded-tile text-muted transition-colors duration-[var(--dur)] hover:bg-hover hover:text-text aria-[current=page]:bg-selected aria-[current=page]:text-text"
     >
       {props.children}
       <Show when={props.badge}>{(badge) => <RailBadge badge={badge()} />}</Show>
@@ -64,7 +64,7 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
     >
       {(count) => (
         <span
-          class="absolute top-0.5 right-0.5 flex min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
+          class="absolute top-0.5 right-0.5 flex min-w-4 items-center justify-center rounded-full px-1 font-mono text-[0.5625rem] leading-4 font-medium ring-2 ring-bg"
           classList={{
             "bg-accent text-accent-contrast": !props.badge.danger,
             "bg-danger text-accent-contrast": props.badge.danger,
@@ -93,7 +93,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
     );
 
   return (
-    <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
+    <nav aria-label={t("Modules")} class="flex w-14 shrink-0 flex-col items-center gap-1 py-2">
       <RailButton title="Create" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={17} />
       </RailButton>
@@ -121,7 +121,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
           </RailButton>
         )}
       </For>
-      <div class="mt-auto flex flex-col gap-1">
+      <div class="mt-auto flex flex-col gap-1 border-t border-border pt-2">
         <RailButton title="Light / dark theme" onClick={toggleTheme}>
           {theme() === "dark" ? <Moon size={17} /> : <Sun size={17} />}
         </RailButton>

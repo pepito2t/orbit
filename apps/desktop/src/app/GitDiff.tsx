@@ -226,7 +226,7 @@ export function GitDiff(props: {
                           : t("Old and new lines in one column")
                       }
                       onClick={() => setSplit(side)}
-                      class="h-5 rounded px-1.5 text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text"
+                      class="h-5 rounded px-1.5 text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text"
                     >
                       {side ? t("Split") : t("Unified")}
                     </button>

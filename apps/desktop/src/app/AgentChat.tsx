@@ -127,7 +127,7 @@ export function AgentChat(props: {
                     <button
                       type="button"
                       onClick={() => props.onContinue?.(props.id)}
-                      class="shrink-0 rounded px-1.5 py-0.5 hover:bg-elev-2 hover:text-text"
+                      class="shrink-0 rounded px-1.5 py-0.5 hover:bg-hover hover:text-text"
                     >
                       {t("Continue with another model")}
                     </button>
@@ -192,7 +192,7 @@ export function AgentChat(props: {
 }
 
 const entryAction =
-  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted opacity-0 hover:bg-elev-2 hover:text-text focus-visible:opacity-100 group-hover:opacity-100";
+  "inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted opacity-0 hover:bg-hover hover:text-text focus-visible:opacity-100 group-hover:opacity-100";
 
 function Entry(props: {
   entry: ChatEntry;
@@ -211,9 +211,9 @@ function Entry(props: {
               {props.entry.tool}
               {props.entry.error ? t(" — declined or failed") : ""}
             </summary>
-            <pre class="mt-1 max-h-48 overflow-auto rounded bg-elev-2 p-2">{props.entry.input}</pre>
+            <pre class="mt-1 max-h-48 overflow-auto rounded bg-hover p-2">{props.entry.input}</pre>
             <Show when={props.entry.text}>
-              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-elev-2 p-2">
+              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
                 {props.entry.text}
               </pre>
             </Show>
@@ -227,7 +227,7 @@ function Entry(props: {
       >
         <p
           class="whitespace-pre-wrap leading-relaxed"
-          classList={{ "rounded-2xl bg-elev-2 px-4 py-2.5": props.entry.role === "user" }}
+          classList={{ "rounded-card bg-hover px-4 py-2.5": props.entry.role === "user" }}
         >
           {props.entry.text}
         </p>

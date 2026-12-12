@@ -255,7 +255,7 @@ export const FR_B: Readonly<Record<string, string>> = {
     "« Système » suit le réglage clair / sombre de ton OS.",
   Mode: "Mode",
   "Accent color": "Couleur d'accent",
-  Violet: "Violet",
+  Slate: "Ardoise",
   Blue: "Bleu",
   Teal: "Sarcelle",
   Green: "Vert",

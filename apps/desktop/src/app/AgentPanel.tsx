@@ -61,7 +61,7 @@ async function startChat(
 }
 
 const segment =
-  "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-elev-2 aria-pressed:text-text hover:text-text";
+  "rounded px-2 py-0.5 text-xs text-muted aria-pressed:bg-selected aria-pressed:text-text hover:text-text";
 
 function Toggle<T extends string>(props: {
   label: string;
@@ -198,7 +198,7 @@ export function AgentPanel(props: {
           aria-expanded={browsing()}
           title={t("History")}
           onClick={() => setBrowsing(!browsing())}
-          class="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-medium hover:bg-elev-2"
+          class="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-left text-sm font-medium hover:bg-hover"
         >
           <span class="truncate">{title()}</span>
           <ChevronDown
@@ -283,7 +283,7 @@ export function AgentPanel(props: {
               aria-label={t("Don't send what's on screen")}
               title={t("Don't send it to the agent")}
               onClick={() => setDismissed(current().id)}
-              class="ml-auto shrink-0 rounded p-0.5 hover:bg-elev-2 hover:text-text"
+              class="ml-auto shrink-0 rounded p-0.5 hover:bg-hover hover:text-text"
             >
               <X size={12} />
             </button>

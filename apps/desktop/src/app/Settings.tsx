@@ -77,7 +77,7 @@ export function SettingsDialog(props: { commands: readonly Command[] }): JSX.Ele
               <Tabs.Trigger
                 value={section.value}
                 autofocus={section.value === settingsSection()}
-                class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-muted hover:text-text data-[selected]:bg-elev-2 data-[selected]:text-text"
+                class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-muted hover:text-text data-[selected]:bg-selected data-[selected]:text-text"
               >
                 <Dynamic component={section.icon} size={15} />
                 {t(section.label)}

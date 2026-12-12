@@ -365,7 +365,7 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
                   event.stopPropagation();
                   void closeRepo(entry().repo);
                 }}
-                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text group-hover/row:flex"
+                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-text group-hover/row:flex"
               >
                 <X size={12} />
               </button>
@@ -462,7 +462,7 @@ function FourchetteCredit(): JSX.Element {
       type="button"
       title={t("Inspired by Fourchette: open its repo")}
       onClick={() => openExternal(FOURCHETTE_URL)}
-      class="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-xs text-muted hover:bg-elev-2 hover:text-text"
+      class="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-xs text-muted hover:bg-hover hover:text-text"
     >
       <img src={fourchetteIcon} alt="" class="size-4 rounded" />
       <span>Fourchette</span>

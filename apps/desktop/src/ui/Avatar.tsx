@@ -1,5 +1,6 @@
 import { createSignal, type JSX, Show } from "solid-js";
 import { TAG_COLORS } from "../theme/tag-colors";
+import { TINT_BG, type Tint } from "./OrbitRing";
 
 /** "Camille Rochat" → "CR"; "news@shop.ch" → "N". */
 export function initials(name: string): string {
@@ -21,8 +22,13 @@ export function avatarColor(key: string): string {
   return TAG_COLORS[hash % TAG_COLORS.length] as string;
 }
 
-/** A photo when there is one and it loads, else colored initials. */
-export function Avatar(props: { name: string; src?: string | null; size?: number }): JSX.Element {
+/** A photo when there is one and it loads, else round initials tinted by kind (a person by default). */
+export function Avatar(props: {
+  name: string;
+  src?: string | null;
+  size?: number;
+  tint?: Tint;
+}): JSX.Element {
   const size = () => props.size ?? 24;
   const [broken, setBroken] = createSignal<string | null>(null);
   return (
@@ -31,12 +37,11 @@ export function Avatar(props: { name: string; src?: string | null; size?: number
       fallback={
         <span
           aria-hidden="true"
-          class="flex shrink-0 items-center justify-center rounded-full font-medium text-on-color"
+          class={`flex shrink-0 items-center justify-center rounded-full font-semibold text-elev-2 ${TINT_BG[props.tint ?? "person"]}`}
           style={{
             width: `${size()}px`,
             height: `${size()}px`,
-            "font-size": `${Math.round(size() * 0.42)}px`,
-            background: avatarColor(props.name),
+            "font-size": `${Math.max(7, Math.round(size() * 0.36))}px`,
           }}
         >
           {initials(props.name)}

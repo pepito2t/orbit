@@ -372,7 +372,7 @@ function MiniMonth(): JSX.Element {
   };
 
   const monthButton =
-    "flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text";
+    "flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text";
 
   return (
     <section class="flex flex-col gap-1 px-1">
@@ -389,7 +389,7 @@ function MiniMonth(): JSX.Element {
         <button
           type="button"
           onClick={() => pick(today())}
-          class="h-6 rounded px-1.5 text-xs text-muted hover:bg-elev-2 hover:text-text"
+          class="h-6 rounded px-1.5 text-xs text-muted hover:bg-hover hover:text-text"
         >
           {t("Today")}
         </button>
@@ -436,11 +436,11 @@ function MiniMonth(): JSX.Element {
                         aria-label={day}
                         aria-current={day === today() ? "date" : undefined}
                         onClick={() => pick(day)}
-                        class="relative flex h-7 w-full flex-col items-center justify-center rounded-md tabular-nums hover:bg-elev-2"
+                        class="relative flex h-7 w-full flex-col items-center justify-center rounded-md tabular-nums hover:bg-hover"
                         classList={{
                           "text-muted": day.slice(0, 7) !== month(),
                           "opacity-40": !synced(day),
-                          "bg-elev-2": day === pickedDay(),
+                          "bg-selected": day === pickedDay(),
                           "group-focus:ring-1 group-focus:ring-accent": day === cursor(),
                         }}
                       >

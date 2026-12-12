@@ -383,7 +383,7 @@ function Checks(props: {
                       disabled={!check.url}
                       title={check.url ? t("Open on the web") : undefined}
                       onClick={() => openExternal(check.url)}
-                      class="flex w-full items-center px-3 py-1.5 text-left hover:bg-elev-1 disabled:hover:bg-transparent"
+                      class="flex w-full items-center px-3 py-1.5 text-left hover:bg-hover disabled:hover:bg-transparent"
                     >
                       <JobRow job={check} />
                     </button>

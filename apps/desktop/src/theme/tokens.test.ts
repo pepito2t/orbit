@@ -19,12 +19,16 @@ function parsePalettes(css: string): Record<"dark" | "light", Palette> {
 const AA_PAIRS: [foreground: string, background: string][] = [
   ["text", "bg"],
   ["text", "bg-elev-2"],
+  ["text", "bg-selected"],
   ["text-muted", "bg"],
   ["text-muted", "bg-elev-1"],
   ["text-muted", "bg-elev-2"],
   ["accent", "bg"],
+  ["accent", "bg-elev-2"],
+  ["accent", "accent-soft"],
   ["accent-contrast", "accent"],
   ["danger", "bg"],
+  ["success", "bg"],
 ];
 
 const ICON_PAIRS: [foreground: string, background: string][] = [
@@ -34,9 +38,12 @@ const ICON_PAIRS: [foreground: string, background: string][] = [
   "kind-agent",
   "kind-file",
   "kind-person",
+  "kind-forge",
+  "warning",
 ].flatMap((kind): [string, string][] => [
   [kind, "bg"],
   [kind, "bg-elev-1"],
+  [kind, "bg-elev-2"],
 ]);
 
 function expectContrast(palette: Palette, pairs: [string, string][], minimum: number): void {
@@ -69,7 +76,7 @@ function presetPalettes(
     ),
   }));
   const palettes = ["orbit", ...new Set(blocks.flatMap((block) => block.palette ?? []))];
-  const accents = ["violet", ...new Set(blocks.flatMap((block) => block.accent ?? []))];
+  const accents = [...new Set(["slate", ...blocks.flatMap((block) => block.accent ?? [])])];
   return (["dark", "light"] as const).flatMap((mode) =>
     palettes.flatMap((palette) =>
       accents.map((accent) => {

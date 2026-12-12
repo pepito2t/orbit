@@ -20,6 +20,8 @@ function load(): Overrides {
 
 const [overrides, setOverrides] = createSignal<Overrides>(load());
 
+export { overrides };
+
 function save(next: Overrides): void {
   setOverrides(next);
   writeSetting(SHORTCUTS_PATH, next);

@@ -189,7 +189,7 @@ export function App(): JSX.Element {
       <Titlebar block={activeRoute()?.type === "block" ? ready(activeBlock) : null} />
       <div class="flex min-h-0 flex-1">
         <Rail activeModule={activeModule()} />
-        <div class="flex min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-elev-1 glass:bg-elev-1/50">
+        <div class="flex min-w-0 flex-1 overflow-hidden border-l border-border bg-elev-1 glass:bg-elev-1/50">
           <Show when={sidebarOpen() && !onHome() && activeModule()}>
             {(module) => <Sidebar module={module()} />}
           </Show>
@@ -222,11 +222,10 @@ export function App(): JSX.Element {
           <div
             role={current().tone === "error" ? "alert" : "status"}
             aria-live={current().tone === "error" ? "assertive" : "polite"}
-            class="fixed bottom-4 left-1/2 z-50 flex max-w-md -translate-x-1/2 animate-pop-in items-start gap-2 rounded-md border bg-elev-2 px-3 py-2 text-xs shadow-lg"
+            class="fixed bottom-4 left-1/2 z-50 flex max-w-md -translate-x-1/2 animate-pop-in items-center gap-2.5 rounded-card border bg-elev-2 px-3.5 py-2.5 text-row shadow-menu"
             classList={{
               "border-danger/60": current().tone === "error",
-              "border-accent/60": current().tone === "success",
-              "border-border": current().tone === "info",
+              "border-border": current().tone !== "error",
             }}
           >
             <Switch>
@@ -234,7 +233,7 @@ export function App(): JSX.Element {
                 <Spinner />
               </Match>
               <Match when={current().tone === "success"}>
-                <CircleCheck size={14} class="shrink-0 text-accent" aria-hidden="true" />
+                <CircleCheck size={14} class="shrink-0 text-success" aria-hidden="true" />
               </Match>
               <Match when={current().tone === "error"}>
                 <CircleX size={14} class="shrink-0 text-danger" aria-hidden="true" />
@@ -256,7 +255,7 @@ export function App(): JSX.Element {
                 <button
                   type="button"
                   onClick={action.run}
-                  class="-my-0.5 shrink-0 rounded px-1.5 py-0.5 font-medium text-accent hover:bg-elev-1"
+                  class="-my-0.5 shrink-0 rounded-key px-2 py-0.5 font-medium text-accent hover:bg-accent-soft"
                 >
                   {action.label}
                 </button>

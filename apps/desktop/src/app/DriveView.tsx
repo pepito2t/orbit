@@ -189,7 +189,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         setSearch("");
         setSection(value);
       }}
-      class="h-6 rounded-md px-2 text-xs text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text"
+      class="h-6 rounded-md px-2 text-xs text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text"
     >
       {label}
     </button>
@@ -396,7 +396,7 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
       class="flex w-full min-w-0 items-center gap-3 py-1"
       onClick={() => setPreviewOpen(true)}
     >
-      <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-elev-2">
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-hover">
         <DriveIcon mimeType={props.file.mime_type} size={18} />
       </span>
       <div class="flex min-w-0 flex-1 flex-col">

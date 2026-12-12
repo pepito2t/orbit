@@ -68,7 +68,7 @@ export function suggestionRenderer<T>(
             <div
               role="listbox"
               aria-label={t(label)}
-              class="w-72 overflow-hidden rounded-md border border-border bg-elev-1 p-1 shadow-lg animate-pop-in"
+              class="w-72 overflow-hidden rounded-tile border border-border bg-elev-2 p-1 shadow-menu animate-pop-in"
             >
               <Show
                 when={state().items.length > 0}
@@ -84,7 +84,7 @@ export function suggestionRenderer<T>(
                         event.preventDefault();
                         state().command(item);
                       }}
-                      class="flex h-8 cursor-default items-center gap-2 rounded px-2 aria-selected:bg-elev-2"
+                      class="flex h-8 cursor-default items-center gap-2 rounded px-2 aria-selected:bg-selected"
                     >
                       {renderItem(item)}
                     </div>

@@ -376,7 +376,7 @@ export function MailCompose(): JSX.Element {
                         current.filter((entry) => entry.path !== file.path),
                       )
                     }
-                    class="rounded-full p-0.5 hover:bg-elev-2 hover:text-text"
+                    class="rounded-full p-0.5 hover:bg-hover hover:text-text"
                   >
                     <X size={11} />
                   </button>

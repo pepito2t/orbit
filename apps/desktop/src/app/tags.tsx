@@ -71,7 +71,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
 
   return (
     <Popover placement="bottom-start" gutter={6}>
-      <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text">
+      <Popover.Trigger class="flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-hover hover:text-text">
         <TagIcon size={14} />
         <Show when={props.selected.length > 0} fallback={<span>{t("Tags")}</span>}>
           <span class="flex flex-wrap gap-1">
@@ -109,7 +109,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
                     type="button"
                     aria-pressed={selectedIds().has(tag.id)}
                     onClick={() => toggle(tag)}
-                    class="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-elev-2"
+                    class="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-hover"
                   >
                     <span class="size-2 rounded-full" style={{ "background-color": tag.color }} />
                     <span class="flex-1 truncate">{tag.name}</span>
@@ -125,7 +125,7 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
             <button
               type="button"
               onClick={() => void create()}
-              class="flex h-7 w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
+              class="flex h-7 w-full items-center gap-2 rounded px-2 text-left text-muted hover:bg-hover hover:text-text"
             >
               <Plus size={14} /> {t("Create “{name}”", { name: query().trim() })}
             </button>

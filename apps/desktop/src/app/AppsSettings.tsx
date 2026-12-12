@@ -274,7 +274,7 @@ export function AppsSettings(): JSX.Element {
                           <span class="flex items-center gap-2 font-medium">
                             {t(app.name)}
                             <Show when={app.soon}>
-                              <span class="rounded-full bg-elev-2 px-1.5 text-[0.625rem] font-normal text-muted">
+                              <span class="rounded-full bg-hover px-1.5 text-[0.625rem] font-normal text-muted">
                                 {t("Soon")}
                               </span>
                             </Show>

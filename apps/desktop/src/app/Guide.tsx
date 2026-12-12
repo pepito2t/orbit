@@ -137,7 +137,7 @@ export function GuideDialog(): JSX.Element {
                           title: t(entry.title),
                         })}
                         onClick={() => go(index())}
-                        class="h-1.5 w-1.5 rounded-full bg-elev-2 transition-all aria-selected:w-5 aria-selected:bg-accent"
+                        class="h-1.5 w-1.5 rounded-full bg-border-strong transition-all aria-selected:w-5 aria-selected:bg-accent"
                       />
                     )}
                   </For>

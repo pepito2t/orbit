@@ -38,7 +38,7 @@ export function References(props: { blockId: string; hideEmpty?: boolean }): JSX
                   <button
                     type="button"
                     onClick={(event) => openBlock(backlink.source.id, event.shiftKey)}
-                    class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-elev-2 focus-visible:bg-elev-2"
+                    class="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left hover:bg-hover focus-visible:bg-hover"
                   >
                     <span class="flex items-center gap-2">
                       <RowIcon id={backlink.source.id} kind={backlink.source.kind} size={14} />

@@ -2,7 +2,9 @@ import CircleX from "lucide-solid/icons/circle-x";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { scaledPixels } from "../theme/appearance";
+import { secondaryButton } from "./inputs";
 import { OrbitMark } from "./OrbitMark";
+import { OrbitRing, type Tint } from "./OrbitRing";
 
 /** Work in progress: Orbit's mark turning, in the text colour; announced once by its label. */
 export function Spinner(props: { size?: number; label?: string }): JSX.Element {
@@ -41,9 +43,9 @@ export function SkeletonRows(props: {
             class="flex items-center gap-2.5"
             style={{ height: `${scaledPixels(props.rowHeight ?? 32)}px` }}
           >
-            <span class="size-3.5 shrink-0 animate-pulse rounded bg-elev-2 motion-reduce:animate-none" />
+            <span class="size-3.5 shrink-0 animate-pulse rounded-dot bg-hover motion-reduce:animate-none" />
             <span
-              class={`h-3 animate-pulse rounded bg-elev-2 motion-reduce:animate-none ${widths[index % widths.length]}`}
+              class={`h-3 animate-pulse rounded-dot bg-hover motion-reduce:animate-none ${widths[index % widths.length]}`}
             />
           </div>
         )}
@@ -63,7 +65,7 @@ export function SkeletonText(props: { lines?: number; label: string }): JSX.Elem
       <For each={Array.from({ length: props.lines ?? 5 }, (_, index) => index)}>
         {(index) => (
           <span
-            class="h-3 animate-pulse rounded bg-elev-2 motion-reduce:animate-none"
+            class="h-3 animate-pulse rounded-dot bg-hover motion-reduce:animate-none"
             style={{ width: `${[92, 78, 85, 60, 70][index % 5]}%` }}
           />
         )}
@@ -80,15 +82,43 @@ export function ErrorState(props: { message: string; onRetry?: () => void }): JS
       class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center"
     >
       <CircleX size={18} class="text-danger" />
-      <p class="text-sm">{props.message}</p>
+      <p class="text-row">{props.message}</p>
       <Show when={props.onRetry}>
         {(retry) => (
+          <button type="button" onClick={() => retry()()} class={`${secondaryButton} h-7 text-xs`}>
+            {t("Retry")}
+          </button>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** A surface with nothing in it: the ring in the kind's colour, a title, a sentence, an action. */
+export function EmptyState(props: {
+  title: string;
+  message?: string;
+  tint?: Tint;
+  action?: { label: string; run: () => void };
+  class?: string;
+}): JSX.Element {
+  return (
+    <div
+      class={`flex h-full flex-col items-center justify-center gap-1.5 p-6 text-center ${props.class ?? ""}`}
+    >
+      <OrbitRing size={44} tint={props.tint} class="mb-2" />
+      <p class="text-row font-medium text-text">{props.title}</p>
+      <Show when={props.message}>
+        <p class="max-w-64 text-meta text-muted">{props.message}</p>
+      </Show>
+      <Show when={props.action}>
+        {(action) => (
           <button
             type="button"
-            onClick={() => retry()()}
-            class="h-7 rounded-md border border-border px-3 text-xs text-muted hover:text-text"
+            onClick={() => action().run()}
+            class={`${secondaryButton} mt-2 h-7`}
           >
-            {t("Retry")}
+            {action().label}
           </button>
         )}
       </Show>

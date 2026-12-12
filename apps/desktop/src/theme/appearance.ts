@@ -9,7 +9,7 @@ export const TEXT_SIZES = ["12", "13", "14", "15", "16"] as const;
 export const DENSITIES = ["compact", "comfortable", "spacious"] as const;
 export const LAYOUTS = ["airy", "compact"] as const;
 export const ACCENTS = [
-  "violet",
+  "slate",
   "blue",
   "teal",
   "green",
@@ -38,7 +38,7 @@ export type Switch = (typeof SWITCH)[number];
 
 /** What picking a theme sets; each piece can then be changed on its own. */
 export const PRESET_PARTS: Record<Preset, { accent: Accent }> = {
-  orbit: { accent: "violet" },
+  orbit: { accent: "slate" },
   harbor: { accent: "blue" },
   dune: { accent: "amber" },
   fern: { accent: "green" },
@@ -88,7 +88,14 @@ const appliedByBackend = () => {};
 
 const prefs = {
   preset: preference<Preset>("appearance.theme", PRESETS, "orbit", asAttribute("palette")),
-  accent: preference<Accent>("appearance.accent", ACCENTS, "violet", asAttribute("accent")),
+  accent: preference<Accent>(
+    "appearance.accent",
+    ACCENTS,
+    "slate",
+    asAttribute("accent"),
+    (value) => value,
+    { violet: "slate" },
+  ),
   trayIcon: preference<TrayIcon>(
     "appearance.menuBarIcon",
     TRAY_ICONS,
@@ -252,13 +259,26 @@ export const COLOR_TOKENS = [
   "bg",
   "bg-elev-1",
   "bg-elev-2",
+  "bg-hover",
+  "bg-selected",
+  "bg-stage",
   "border",
+  "border-strong",
   "text",
   "text-muted",
+  "text-faint",
   "accent",
+  "accent-hover",
+  "accent-soft",
   "accent-contrast",
   "on-color",
   "danger",
+  "danger-soft",
+  "success",
+  "success-soft",
+  "warning",
+  "warning-soft",
+  "info-soft",
   "diff-added",
   "kind-doc",
   "kind-task",
