@@ -18,6 +18,7 @@ import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
 import { openExternal } from "./links";
+import { UNDO_SEND, UNDO_SEND_CHOICES, undoSendSeconds } from "./mail";
 import { SENDER_PHOTOS, senderPhotosOn } from "./sender-photos";
 import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
@@ -195,6 +196,22 @@ export function MailAccounts(): JSX.Element {
         <OtherMailForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
+      <label class="flex items-center gap-2 text-sm">
+        {t("Undo send")}
+        <select
+          value={undoSendSeconds()}
+          onChange={(event) => writeSetting(UNDO_SEND, Number(event.currentTarget.value))}
+          class="h-7 rounded-md border border-border bg-bg px-1.5 text-xs"
+        >
+          <For each={UNDO_SEND_CHOICES}>
+            {(seconds) => (
+              <option value={seconds}>
+                {seconds === 0 ? t("Off") : t("{count} seconds", { count: seconds })}
+              </option>
+            )}
+          </For>
+        </select>
+      </label>
       <label class="flex items-center gap-2 text-sm">
         <input
           type="checkbox"

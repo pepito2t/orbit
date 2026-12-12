@@ -166,6 +166,13 @@ export const commands = {
 	 *  Returns the conversation, when it could be stored.
 	 */
 	sendMail: (draft: Draft_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("send_mail", { draft }, options),
+	/**
+	 *  Holds a message to send at `send_at` (RFC 3339). It is checked like a send now, so a
+	 *  mistake shows in the composer rather than later.
+	 */
+	queueMail: (draft: Draft_Deserialize, sendAt: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("queue_mail", { draft, sendAt }, options),
+	/**  Undo send. `false` when it is too late: the message is gone or going. */
+	unsendMail: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("unsend_mail", { id }, options),
 	/**  Creates a task linked to the conversation, so the mail stays one click away. */
 	mailToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("mail_to_task", { id }, options),
 	starMailThread: (id: string, starred: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("star_mail_thread", { id, starred }, options),

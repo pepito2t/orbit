@@ -1550,3 +1550,70 @@ async fn folders_gone_from_the_server_are_forgotten_and_unread_can_be_set_back()
     assert!(store.unread_ids().await.unwrap().contains(&inbox));
     assert!(!store.unread_ids().await.unwrap().contains(&thread));
 }
+
+#[tokio::test]
+async fn the_outbox_hands_each_due_message_out_once_and_undo_loses_to_a_send_in_progress() {
+    let (store, account) = setup().await;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let soon = store
+        .mail()
+        .queue_outgoing(account, "{\"to\":\"a\"}", now + time::Duration::seconds(5))
+        .await
+        .unwrap();
+    let undone = store
+        .mail()
+        .queue_outgoing(account, "{}", now + time::Duration::seconds(5))
+        .await
+        .unwrap();
+    let later = store
+        .mail()
+        .queue_outgoing(account, "{}", now + time::Duration::hours(1))
+        .await
+        .unwrap();
+
+    assert!(store.mail().cancel_outgoing(undone).await.unwrap());
+    assert!(store
+        .mail()
+        .claim_due_outgoing(now)
+        .await
+        .unwrap()
+        .is_empty());
+
+    let due = store
+        .mail()
+        .claim_due_outgoing(now + time::Duration::seconds(10))
+        .await
+        .unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!((due[0].id, due[0].draft.as_str()), (soon, "{\"to\":\"a\"}"));
+    assert!(
+        !store.mail().cancel_outgoing(soon).await.unwrap(),
+        "undo comes too late once the send started"
+    );
+    assert!(store
+        .mail()
+        .claim_due_outgoing(now + time::Duration::seconds(10))
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        store.mail().next_outgoing_at().await.unwrap(),
+        Some(now + time::Duration::hours(1))
+    );
+
+    let retry = now + time::Duration::minutes(5);
+    store
+        .mail()
+        .retry_outgoing(soon, "Server unreachable.", retry)
+        .await
+        .unwrap();
+    let again = store.mail().claim_due_outgoing(retry).await.unwrap();
+    assert_eq!(again[0].error.as_deref(), Some("Server unreachable."));
+    store.mail().release_outgoing_claims().await.unwrap();
+    assert!(
+        store.mail().cancel_outgoing(soon).await.unwrap(),
+        "released at launch"
+    );
+    assert!(store.mail().cancel_outgoing(later).await.unwrap());
+    assert_eq!(store.mail().next_outgoing_at().await.unwrap(), None);
+}

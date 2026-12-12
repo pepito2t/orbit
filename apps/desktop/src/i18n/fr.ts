@@ -11,6 +11,7 @@ import { FR_GITLAB_SIGN_IN } from "./fr-gitlab-sign-in";
 import { FR_HOME } from "./fr-home";
 import { FR_MAIL } from "./fr-mail";
 import { FR_MAIL_FOLDERS } from "./fr-mail-folders";
+import { FR_MAIL_SEND } from "./fr-mail-send";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
 import { FR_MEETINGS } from "./fr-meetings";
 import { FR_MOUSE } from "./fr-mouse";
@@ -36,6 +37,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_WHATSAPP,
   ...FR_MAIL,
   ...FR_MAIL_FOLDERS,
+  ...FR_MAIL_SEND,
   ...FR_MEETING_NOTES,
   ...FR_MEETINGS,
   ...FR_MOUSE,

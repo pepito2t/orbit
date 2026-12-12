@@ -8,6 +8,7 @@ import type {
   MailUnread,
   MailView,
 } from "../bindings";
+import { settingAt } from "../settings/settings-file";
 import { persistedSet } from "./persisted-set";
 
 /** What the composer opens with; `null` keeps it closed. */
@@ -25,6 +26,15 @@ export interface ComposeInit {
 }
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
+
+export const UNDO_SEND = "mail.undoSendSeconds";
+export const UNDO_SEND_CHOICES = [0, 5, 10, 20] as const;
+
+/** How long a sent message can still be taken back; 0 sends at once. */
+export function undoSendSeconds(): number {
+  const chosen = settingAt(UNDO_SEND);
+  return UNDO_SEND_CHOICES.find((choice) => choice === chosen) ?? 5;
+}
 
 export function personName(address: AddressView): string {
   return address.name?.trim() || address.address;

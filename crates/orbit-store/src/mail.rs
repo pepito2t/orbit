@@ -223,6 +223,40 @@ pub struct UnfiledSent {
     pub raw: Vec<u8>,
 }
 
+/// A message waiting in the outbox. `draft` is opaque here: the app's composer data as JSON.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedMail {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    pub draft: String,
+    pub send_at: OffsetDateTime,
+    /// Why the last try failed; it is tried again later.
+    pub error: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct QueuedRow {
+    id: String,
+    account_id: String,
+    draft: String,
+    send_at: i64,
+    error: Option<String>,
+}
+
+impl TryFrom<QueuedRow> for QueuedMail {
+    type Error = StoreError;
+
+    fn try_from(row: QueuedRow) -> Result<Self, StoreError> {
+        Ok(QueuedMail {
+            id: parse_uuid(&row.id)?,
+            account_id: parse_uuid(&row.account_id)?,
+            draft: row.draft,
+            send_at: from_millis(row.send_at)?,
+            error: row.error,
+        })
+    }
+}
+
 /// How sending a pending action went.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -2263,6 +2297,99 @@ impl SqliteMail {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    pub async fn queue_outgoing(
+        &self,
+        account: Uuid,
+        draft: &str,
+        send_at: OffsetDateTime,
+    ) -> Result<Uuid, StoreError> {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO mail_outbox (id, account_id, draft, send_at, created_at)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id.to_string())
+        .bind(account.to_string())
+        .bind(draft)
+        .bind(to_millis(send_at))
+        .bind(to_millis(OffsetDateTime::now_utc()))
+        .execute(&self.pool)
+        .await?;
+        Ok(id)
+    }
+
+    /// Takes a message out of the outbox. `false` if it is gone or being sent right now.
+    pub async fn cancel_outgoing(&self, id: Uuid) -> Result<bool, StoreError> {
+        let removed = sqlx::query("DELETE FROM mail_outbox WHERE id = ? AND claimed = 0")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(removed.rows_affected() > 0)
+    }
+
+    /// Marks every message due by `until` as being sent and returns them: a cancel from now on
+    /// fails, and a second caller does not get them too.
+    pub async fn claim_due_outgoing(
+        &self,
+        until: OffsetDateTime,
+    ) -> Result<Vec<QueuedMail>, StoreError> {
+        let rows: Vec<QueuedRow> = sqlx::query_as(
+            "UPDATE mail_outbox SET claimed = 1 WHERE claimed = 0 AND send_at <= ?
+             RETURNING id, account_id, draft, send_at, error",
+        )
+        .bind(to_millis(until))
+        .fetch_all(&self.pool)
+        .await?;
+        let mut due = rows
+            .into_iter()
+            .map(QueuedMail::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        due.sort_by_key(|mail| mail.send_at);
+        Ok(due)
+    }
+
+    /// Sent: it leaves the outbox.
+    pub async fn finish_outgoing(&self, id: Uuid) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM mail_outbox WHERE id = ?")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Not sent: back in the outbox with why, to try again at `retry_at`.
+    pub async fn retry_outgoing(
+        &self,
+        id: Uuid,
+        error: &str,
+        retry_at: OffsetDateTime,
+    ) -> Result<(), StoreError> {
+        sqlx::query("UPDATE mail_outbox SET claimed = 0, error = ?, send_at = ? WHERE id = ?")
+            .bind(error)
+            .bind(to_millis(retry_at))
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// At launch: a send cut short when Orbit quit is tried again.
+    pub async fn release_outgoing_claims(&self) -> Result<(), StoreError> {
+        sqlx::query("UPDATE mail_outbox SET claimed = 0 WHERE claimed = 1")
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// When the next message is due, if any waits.
+    pub async fn next_outgoing_at(&self) -> Result<Option<OffsetDateTime>, StoreError> {
+        let (next,): (Option<i64>,) =
+            sqlx::query_as("SELECT min(send_at) FROM mail_outbox WHERE claimed = 0")
+                .fetch_one(&self.pool)
+                .await?;
+        next.map(from_millis).transpose()
     }
 
     /// `limit` -1: all of them.
