@@ -8,7 +8,6 @@ import { CalendarView } from "./CalendarView";
 import {
   addDays,
   calendarAccount,
-  invitationsOnly,
   localDay,
   parseDay,
   pickedDay,
@@ -85,9 +84,10 @@ describe("CalendarSidebar", () => {
     const list = await screen.findByRole("listbox", { name: "Calendars" });
     await waitFor(() => expect(document.activeElement).toBe(list));
     await waitFor(() => expect(list.textContent).toContain("Home"));
-    expect(list.textContent).toContain("Invitations2");
+    expect(list.querySelector("[aria-selected='true']")).toBeNull();
 
-    // Me, Team, Home, then Invitations: the first calendar is selected.
+    // Nothing is selected at rest: the first key lands on the first calendar.
+    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: " " });
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "s" });
@@ -102,12 +102,7 @@ describe("CalendarSidebar", () => {
 
     fireEvent.click(screen.getByText("Home"), { altKey: true });
     await waitFor(() => expect(calls.at(-1)).toEqual(["show_only_calendar", { id: "cal-home" }]));
-
-    // The click selected Home; the next row is the invitations.
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "Enter" });
-    expect(invitationsOnly()).toBe(true);
-    expect(await screen.findByText("No invitation waiting for an answer.")).toBeTruthy();
+    expect(list.textContent).not.toContain("Invitations");
   });
 
   it("limits the view to a calendar's account from its menu", async () => {
@@ -124,28 +119,6 @@ describe("CalendarSidebar", () => {
     await user.click(screen.getByRole("button", { name: "Options for Home" }));
     await user.click(await screen.findByRole("menuitem", { name: "Show only this one" }));
     await waitFor(() => expect(calls).toEqual([["show_only_calendar", { id: "cal-home" }]]));
-  });
-
-  it("adds the invitations after the calendars, so no calendar moves", async () => {
-    const calls: unknown[][] = [];
-    let pending = 0;
-    mockCalendars(calls, [], () => pending);
-    render(() => <Sidebar module="calendar" />);
-    const list = await screen.findByRole("listbox", { name: "Calendars" });
-    await waitFor(() => expect(list.textContent).toContain("Home"));
-    const rows = () =>
-      within(list)
-        .getAllByRole("option")
-        .map((row) => row.textContent);
-    const before = rows();
-    expect(before).toEqual(["Me", "Team", "Home (hidden)"]);
-
-    pending = 3;
-    fireEvent.click(screen.getByText("Home"));
-    await waitFor(() =>
-      expect(calls).toEqual([["set_calendar_shown", { id: "cal-home", shown: true }]]),
-    );
-    await waitFor(() => expect(rows()).toEqual([...before, "Invitations3"]));
   });
 
   it("jumps to the day picked in the mini month", async () => {

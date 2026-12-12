@@ -9,6 +9,8 @@ const HOUR = 75;
 /** Cards sit inside their hour band: a gap above and below keeps back-to-back events apart. */
 const CARD_GAP_TOP = 2;
 const CARD_GAP_BOTTOM = 3;
+/** A short event still shows its colour bar and title: 30 px of card. */
+const MIN_CARD = 30 + CARD_GAP_TOP + CARD_GAP_BOTTOM;
 const weekday = (day: Date) =>
   new Intl.DateTimeFormat(intlLocale(), { weekday: "short" }).format(day);
 
@@ -70,7 +72,11 @@ export function placeDay(events: readonly EventView[], day: Date): Placed[] {
     .map((entry) => {
       const top = clockHours(entry.from);
       const bottom = entry.to === dayEnd ? 24 : clockHours(entry.to);
-      return { event: entry.event, top: top * HOUR, height: Math.max((bottom - top) * HOUR, 24) };
+      return {
+        event: entry.event,
+        top: top * HOUR,
+        height: Math.max((bottom - top) * HOUR, MIN_CARD),
+      };
     });
 }
 
@@ -162,20 +168,14 @@ export function CalendarWeek(props: {
         type="button"
         {...selectable(placed.event)}
         style={{ top: `${placed.top + CARD_GAP_TOP}px`, height: `${height()}px` }}
-        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
-        classList={{
-          "opacity-50 line-through": placed.event.declined,
-          "pt-1.5": height() >= 30,
-          "justify-center": height() < 30,
-        }}
+        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 pt-1.5 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
+        classList={{ "opacity-50 line-through": placed.event.declined }}
       >
-        <Show when={height() >= 30}>
-          <span
-            aria-hidden="true"
-            class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
-            style={{ background: eventColor(placed.event) }}
-          />
-        </Show>
+        <span
+          aria-hidden="true"
+          class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
+          style={{ background: eventColor(placed.event) }}
+        />
         <span
           class="min-w-0 text-row leading-tight font-semibold"
           classList={{ truncate: height() < 50, "line-clamp-2 break-words": height() >= 50 }}
