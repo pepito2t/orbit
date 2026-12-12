@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BadgeCounts } from "../bindings";
-import { visibleBadge, waiting } from "./badges";
+import { trayAttention, visibleBadge, waiting } from "./badges";
 
 const counts: BadgeCounts = {
   mail: 3,
@@ -36,5 +36,28 @@ describe("rail badges", () => {
     expect(visibleBadge(mail, 0, false, "none")).toBeNull();
     const agent = waiting(counts, "agents");
     expect(visibleBadge(agent, 5, false, "number")).toEqual({ value: null, danger: false });
+  });
+});
+
+describe("tray attention", () => {
+  const count = { value: 2, danger: false };
+  const dot = { value: null, danger: false };
+
+  it("picks the color by priority: meeting, mail, Telegram, then the rest", () => {
+    const all = { calendar: dot, mail: count, telegram: count, whatsapp: count };
+    expect(trayAttention(all)).toBe("meeting");
+    expect(trayAttention({ ...all, calendar: null })).toBe("mail");
+    expect(trayAttention({ ...all, calendar: null, mail: null })).toBe("telegram");
+    expect(trayAttention({ calendar: null, mail: null, telegram: null, whatsapp: count })).toBe(
+      "other",
+    );
+  });
+
+  it("counts pending invitations as the rest, not as a meeting", () => {
+    expect(trayAttention({ calendar: count })).toBe("other");
+  });
+
+  it("is null once everything is seen", () => {
+    expect(trayAttention({ calendar: null, mail: null, tasks: null })).toBeNull();
   });
 });

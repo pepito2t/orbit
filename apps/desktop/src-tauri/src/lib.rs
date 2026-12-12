@@ -128,6 +128,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             settings_file::write_settings,
             settings_file::write_setting,
             settings_file::open_settings_file,
+            tray::set_tray_attention,
             windows::set_glass,
             notifications::notify_task_due,
             notifications::send_test_notification,

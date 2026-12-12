@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The menu bar icon's core is colored by what is waiting.** Yellow for a meeting, red for mail, blue for Telegram, green for anything else (WhatsApp, tasks, forges, the agent); the first of that order wins. The core blinks gently about once a second while something waits, stays steady under Reduce motion, and the icon goes back to the monochrome mark once everything is seen. Rings are mid-grey so they read on light and dark bars on macOS, Windows and Linux.
 - **Only the black and white app icons remain.** The violet Dark and Light icons are gone from Settings › Appearance › App icon; Black is the default and the bundle's icon. A saved Dark choice now reads as Black and Light as White. The menu bar icon is now one design, the Mark (rings and core): the Filled and Core variants are gone and a saved choice of them reads as Mark. Settings › Appearance › Menu bar icon is a Shown / Hidden choice, and themes no longer change it.
 - **Approve or request changes from a review request.** The review-request notification and the right-click menu of a pull request in the forge inbox get Approve and Request changes; the latter asks what should change. The item refreshes right after.
 - **Send later in Mail.** "Send later" in the composer schedules a message for tomorrow 9:00, next Monday 9:00 or a date and time you pick. The Scheduled button in the Mail header lists what waits: edit, send now or cancel. A message whose time came while Orbit was closed is sent at the next launch, and a notification says so.
