@@ -31,6 +31,8 @@ const pull = (number: number, repo: string, involvement: string): ForgeItemView 
   ci: null,
   labels: [],
   updated_at: new Date().toISOString(),
+  additions: null,
+  deletions: null,
   in_inbox: true,
 });
 
@@ -77,17 +79,16 @@ function mockGit(
   calls: unknown[] = [],
   forge: { inbox: ForgeItemView[]; accounts: unknown[] } = { inbox: [], accounts: [] },
   gitRefs: RefsView = refs,
+  repos = [
+    { path: "/r/orbit", name: "orbit" },
+    { path: "/r/site", name: "site" },
+  ],
 ) {
   mockIPC((command, args) => {
     calls.push([command, args]);
     if (command === "forge_inbox") return forge.inbox;
     if (command === "forge_accounts") return forge.accounts;
-    if (command === "git_repos") {
-      return [
-        { path: "/r/orbit", name: "orbit" },
-        { path: "/r/site", name: "site" },
-      ];
-    }
+    if (command === "git_repos") return repos;
     if (command === "git_status") {
       return {
         branch: "main",
@@ -410,6 +411,40 @@ describe("Forges module", () => {
     fireEvent.click(screen.getByRole("option", { name: /Mine/ }));
     await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
     expect(inbox.textContent).toContain("PR 3");
+  });
+
+  it("groups the inbox by account, then by repo, and lists SSH repos apart", async () => {
+    const studio = { ...ACCOUNT, id: "a2", login: "studio" };
+    mockGit(
+      {},
+      [],
+      {
+        inbox: [
+          pull(1, "orbit/app", "assigned"),
+          { ...pull(2, "studio/site", "authored"), account_id: "a2", account_login: "studio" },
+        ],
+        accounts: [ACCOUNT, studio],
+      },
+      refs,
+      [
+        { path: "/r/orbit", name: "orbit" },
+        { path: "ssh://dev@box/srv/dayz", name: "dayz · box" },
+      ],
+    );
+    setGitPlace({ kind: "inbox" });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await waitFor(() => expect(sidebar.textContent).toContain("@studio1"));
+    expect(sidebar.textContent).toContain("All accounts2");
+    expect(sidebar.textContent).toContain("Repos over SSHdayz · box");
+
+    fireEvent.click(screen.getByRole("option", { name: /studio\/site/ }));
+    const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(inbox.textContent).not.toContain("PR 1"));
+    expect(inbox.textContent).toContain("PR 2");
+
+    fireEvent.click(screen.getByRole("option", { name: /All accounts/ }));
+    await waitFor(() => expect(inbox.textContent).toContain("PR 1"));
   });
 
   it("reaches the inbox from its tab and goes back to a repo from its own", async () => {

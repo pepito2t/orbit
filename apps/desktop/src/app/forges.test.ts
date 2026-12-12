@@ -18,6 +18,8 @@ const item = (number: number, involvement: string, updated: string): ForgeItemVi
   ci: null,
   labels: [],
   updated_at: updated,
+  additions: null,
+  deletions: null,
   in_inbox: true,
 });
 

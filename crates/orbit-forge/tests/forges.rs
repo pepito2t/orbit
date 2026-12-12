@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use orbit_forge::{contributors, CiState, ForgeError, GitHub, GitLab, Involvement, ItemKind};
 use serde_json::{json, Value};
@@ -69,7 +69,7 @@ async fn fake_github(scopes: &'static str, runs: bool) -> String {
         Json(json!({ "items": items }))
     };
     let pull = |Path((_, _, _)): Path<(String, String, i64)>| async {
-        Json(json!({ "head": { "sha": "abc" } }))
+        Json(json!({ "head": { "sha": "abc" }, "additions": 38, "deletions": 4 }))
     };
     let check_runs = move |Path((_, _, _)): Path<(String, String, String)>| async move {
         Json(if runs {
@@ -120,13 +120,22 @@ async fn fake_gitlab() -> String {
     let detail = |Path((_, _)): Path<(i64, i64)>| async {
         Json(json!({ "head_pipeline": { "status": "failed" } }))
     };
+    let graphql = |Json(body): Json<Value>| async move {
+        assert_eq!(
+            body["variables"],
+            json!({ "path": "ops/infra", "iid": "5" })
+        );
+        Json(json!({ "data": { "project": { "mergeRequest": {
+            "diffStatsSummary": { "additions": 12, "deletions": 7 } } } } }))
+    };
     serve(
         Router::new()
             .route("/user", get(user))
             .route("/personal_access_tokens/self", get(token))
             .route("/merge_requests", get(mrs))
             .route("/issues", get(issues))
-            .route("/projects/{project}/merge_requests/{iid}", get(detail)),
+            .route("/projects/{project}/merge_requests/{iid}", get(detail))
+            .route("/graphql", post(graphql)),
     )
     .await
 }
@@ -144,6 +153,7 @@ async fn github_inbox_with_ci_from_check_runs_or_statuses() {
     );
     assert_eq!(pr.repo, "orbit/app");
     assert_eq!(pr.ci, Some(CiState::Failure), "one failed run fails the PR");
+    assert_eq!((pr.additions, pr.deletions), (Some(38), Some(4)));
     assert_eq!(items[1].kind, ItemKind::Issue);
     assert_eq!(items[1].ci, None);
 
@@ -177,6 +187,10 @@ async fn gitlab_merge_requests_with_their_pipeline() {
     assert_eq!(items[0].repo, "ops/infra");
     assert_eq!(items[0].state, "open");
     assert_eq!(items[0].ci, Some(CiState::Failure));
+    assert_eq!(
+        (items[0].additions, items[0].deletions),
+        (Some(12), Some(7))
+    );
 }
 
 #[tokio::test]

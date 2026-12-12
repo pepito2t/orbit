@@ -887,6 +887,7 @@ const REPOS: RepoEntry[] = [
   { path: REPO, name: "lumen" },
   { path: "/Users/alex/Code/lumen-docs", name: "lumen-docs" },
   { path: "/Users/alex/Code/design-tokens", name: "design-tokens" },
+  { path: "ssh://dev@devbox/srv/orbit-dayz", name: "orbit-dayz · devbox" },
 ];
 
 /** Kept out of `blocks`: the other shots must not change. */
@@ -1403,6 +1404,17 @@ const FORGE_ACCOUNTS: ForgeAccountView_Serialize[] = [
     last_error: null,
     reconnect: false,
   },
+  {
+    id: "forge-studio",
+    kind: "github",
+    host: "github.com",
+    login: "lumen-studio",
+    name: "Lumen Studio",
+    avatar: null,
+    last_sync_at: ago(4),
+    last_error: null,
+    reconnect: false,
+  },
 ];
 
 const forgeItem = (
@@ -1427,6 +1439,8 @@ const forgeItem = (
   ci: "success",
   labels: [],
   updated_at: ago(35),
+  additions: null,
+  deletions: null,
   in_inbox: true,
   ...options,
 });
@@ -1435,10 +1449,16 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
   forgeItem(214, "lumen-app/lumen", "Retry queued writes with jittered backoff", {
     labels: ["sync", "offline"],
     ci: "pending",
+    additions: 142,
+    deletions: 37,
     updated_at: ago(12),
   }),
   forgeItem(41, "lumen-app/design-tokens", "Add the dune palette and amber accent", {
+    account_id: "forge-studio",
+    account_login: "lumen-studio",
     author: "noor-haddad",
+    additions: 38,
+    deletions: 12,
     updated_at: ago(140),
   }),
   forgeItem(209, "lumen-app/lumen", "Keep both versions when a renamed file conflicts", {
@@ -1454,12 +1474,18 @@ const FORGE_INBOX: ForgeItemView_Serialize[] = [
     involvement: "authored",
     author: "alex-morgan",
     state: "draft",
+    additions: 610,
+    deletions: 4,
     updated_at: ago(60 * 26),
   }),
   forgeItem(18, "lumen-app/lumen-docs", "Document the 2.0 pricing tiers", {
     involvement: "authored",
+    account_id: "forge-studio",
+    account_login: "lumen-studio",
     author: "alex-morgan",
     ci: "failure",
+    additions: 21,
+    deletions: 9,
     updated_at: ago(60 * 30),
   }),
   forgeItem(205, "lumen-app/lumen", "Calendar view drops all-day events after DST", {
@@ -2080,7 +2106,16 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
 
   forge_accounts: () => FORGE_ACCOUNTS,
-  forge_inbox: () => FORGE_INBOX,
+  forge_inbox: (args) =>
+    FORGE_INBOX.filter((item) => !args.account || item.account_id === args.account),
+  forge_merge_options: () => ({
+    methods: ["squash", "merge"],
+    head: "9f2c1a",
+    delete_branch: true,
+    checking: false,
+    blocked: null,
+    warning: null,
+  }),
   forge_item: (args) => FORGE_INBOX.find((item) => item.block_id === args.id) ?? null,
   forge_review: () => structuredClone(PULL_REVIEW),
   forge_item_detail: () => structuredClone(ITEM_DETAIL),

@@ -31,6 +31,8 @@ const pull: ForgeItemView = {
   ci: "failure",
   labels: [],
   updated_at: new Date().toISOString(),
+  additions: null,
+  deletions: null,
   in_inbox: true,
 };
 
