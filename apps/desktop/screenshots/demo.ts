@@ -1971,6 +1971,7 @@ const matches = (entry: DemoBlock, query: unknown): boolean =>
 const HANDLERS: Record<string, (args: Args) => unknown> = {
   startup_error: () => null,
   current_user: () => USER,
+  update_profile: (args) => ({ ...USER, ...args }),
   set_locale: () => null,
   read_settings: () => ({ path: "/Users/alex/Orbit/settings.json", text: "{}", created: true }),
   write_settings: () => null,

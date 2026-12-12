@@ -128,6 +128,45 @@ pub async fn current_user(store: State<'_, Store>) -> Result<Option<OrbitUser>, 
     Ok(user)
 }
 
+/// A photo larger than this is refused: the window shrinks it before sending.
+const MAX_AVATAR_BYTES: usize = 1024 * 1024;
+const MAX_NAME_CHARS: usize = 100;
+
+/// The profile with the user's own name and photo; an empty name falls back to the login.
+fn edited(
+    mut user: OrbitUser,
+    name: &str,
+    avatar: Option<String>,
+) -> Result<OrbitUser, CommandError> {
+    let name = name.trim();
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(CommandError::invalid("This name is too long."));
+    }
+    if let Some(photo) = &avatar {
+        if !photo.starts_with("data:image/") || photo.len() > MAX_AVATAR_BYTES {
+            return Err(CommandError::invalid("This photo can't be used."));
+        }
+    }
+    user.name = (!name.is_empty()).then(|| name.to_owned());
+    user.avatar = avatar;
+    Ok(user)
+}
+
+/// Changes the name and photo Orbit shows for the signed-in user, on this device.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_profile(
+    store: State<'_, Store>,
+    name: String,
+    avatar: Option<String>,
+) -> Result<OrbitUser, CommandError> {
+    let user: Option<OrbitUser> = store.setting(USER_SETTING).await?;
+    let user = user.ok_or_else(|| CommandError::invalid("Sign in first."))?;
+    let user = edited(user, &name, avatar)?;
+    store.set_setting(USER_SETTING, &Some(&user)).await?;
+    Ok(user)
+}
+
 /// Whether a GitHub OAuth App client ID is known (built in, or entered once).
 #[tauri::command]
 #[specta::specta]
@@ -269,4 +308,34 @@ pub async fn sign_out(
         .set_setting(USER_SETTING, &Option::<OrbitUser>::None)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn user() -> OrbitUser {
+        OrbitUser {
+            github_id: 1,
+            login: "ana".into(),
+            name: Some("Ana".into()),
+            email: None,
+            avatar: Some("data:image/png;base64,AA".into()),
+        }
+    }
+
+    #[test]
+    fn a_profile_takes_a_trimmed_name_and_an_image_only() {
+        let renamed = edited(user(), "  Ana Martins ", None).unwrap();
+        assert_eq!(renamed.name.as_deref(), Some("Ana Martins"));
+        assert_eq!(renamed.avatar, None);
+        assert_eq!(renamed.login, "ana");
+        assert_eq!(edited(user(), " ", None).unwrap().name, None);
+        assert!(edited(user(), "Ana", Some("javascript:alert(1)".into())).is_err());
+        assert!(edited(user(), &"a".repeat(101), None).is_err());
+        let huge = format!("data:image/png;base64,{}", "A".repeat(MAX_AVATAR_BYTES));
+        assert!(edited(user(), "Ana", Some(huge)).is_err());
+    }
 }

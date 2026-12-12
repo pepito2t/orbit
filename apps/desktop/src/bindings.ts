@@ -277,6 +277,8 @@ export const commands = {
 	 */
 	connectCaldav: (server: string, email: string, username: string, password: string, options?: InvokeOptions) => __TAURI_INVOKE<MailAccountView_Serialize>("connect_caldav", { server, email, username, password }, options),
 	currentUser: (options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize | null>("current_user", undefined, options),
+	/**  Changes the name and photo Orbit shows for the signed-in user, on this device. */
+	updateProfile: (name: string, avatar: string | null, options?: InvokeOptions) => __TAURI_INVOKE<OrbitUser_Serialize>("update_profile", { name, avatar }, options),
 	/**  Whether a GitHub OAuth App client ID is known (built in, or entered once). */
 	githubClientConfigured: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("github_client_configured", undefined, options),
 	setGithubClientId: (clientId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_github_client_id", { clientId }, options),
