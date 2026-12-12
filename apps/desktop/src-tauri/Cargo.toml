@@ -63,6 +63,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 [dev-dependencies]
 orbit-mail = { path = "../../../crates/orbit-mail", features = ["fake-server"] }
 tauri = { workspace = true, features = ["test"] }
+sqlx.workspace = true
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 
 [lints]

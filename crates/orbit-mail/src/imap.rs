@@ -668,6 +668,26 @@ pub async fn fetch_batch(
     Ok(fetched)
 }
 
+/// Downloads these messages of `folder` again (oversized ones as headers only, as in a sync),
+/// for content Orbit did not keep the first time. UIDs gone from the folder are left out.
+pub async fn refetch(
+    session: &mut ImapSession,
+    folder: &str,
+    uids: &[u32],
+) -> Result<Vec<FetchedMessage>, MailError> {
+    if uids.is_empty() {
+        return Ok(Vec::new());
+    }
+    session.select(folder).await?;
+    let set = uids
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let listed = fetch_listing(session, set, listing_items(false), true).await?;
+    fetch_batch(session, folder, &listed, false).await
+}
+
 const MESSAGE_ID_BATCH: usize = 500;
 
 /// The Message-ID of each of `uids` in `folder` (headers only, nothing marked read), to find

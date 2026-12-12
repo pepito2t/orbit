@@ -30,4 +30,7 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "A conversation you snoozed comes back to the inbox.":
     "Une conversation mise en attente revient dans la boîte de réception.",
   "Pick a time in the future.": "Choisissez un moment à venir.",
+  "Images from the web are hidden to protect your privacy.":
+    "Les images venant du web sont masquées pour protéger votre vie privée.",
+  "Load images": "Charger les images",
 };

@@ -1,13 +1,14 @@
 import { createSignal } from "solid-js";
-import type {
-  AddressView,
-  HandedFile,
-  MailAccountView,
-  Mailbox,
-  MailFolderView,
-  MailTarget,
-  MailUnread,
-  MailView,
+import {
+  type AddressView,
+  commands,
+  type HandedFile,
+  type MailAccountView,
+  type Mailbox,
+  type MailFolderView,
+  type MailTarget,
+  type MailUnread,
+  type MailView,
 } from "../bindings";
 import { settingAt } from "../settings/settings-file";
 import { persistedSet } from "./persisted-set";
@@ -367,4 +368,20 @@ export function mailEntries(
     entries.push(...folderEntries(account.id, own, counts, collapsed));
   }
   return entries;
+}
+
+const bodiesTried = new Set<string>();
+
+/** A conversation's messages. Those stored before Orbit kept HTML get their body downloaded, once per session. */
+export async function threadMessages(id: string): Promise<MailView[]> {
+  const messages = await commands.mailThread(id);
+  const missing = messages.some((message) => message.html === null && !message.truncated);
+  if (!missing || bodiesTried.has(id)) return messages;
+  bodiesTried.add(id);
+  try {
+    return await commands.loadMailBodies(id);
+  } catch (failure) {
+    console.error("load_mail_bodies failed", failure);
+    return messages;
+  }
 }

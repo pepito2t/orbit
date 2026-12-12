@@ -30,7 +30,7 @@ use crate::error::CommandError;
 use crate::notifications::{self, Notice, NoticeData, NotificationKind, NotificationSettings};
 use credentials::{credential_for, GoogleState, AUTH_GOOGLE, AUTH_PASSWORD};
 use secrets::Secrets;
-use sync::{server_config, sync_folders, sync_inbox, NewMail};
+use sync::{fetch_missing_bodies, server_config, sync_folders, sync_inbox, NewMail};
 
 const SYNC_EVERY: Duration = Duration::from_secs(120);
 /// A pass stuck on a dead connection must not block the next ones.
@@ -537,6 +537,9 @@ pub struct MailView {
     pub cc: Vec<AddressView>,
     pub sent_at: String,
     pub body: String,
+    /// The HTML body, unsanitized: the reader sanitizes it. Empty for plain text mail; `None`
+    /// when stored before Orbit kept HTML (`load_mail_bodies` fetches it).
+    pub html: Option<String>,
     pub attachments: Vec<AttachmentView>,
     pub truncated: bool,
     pub outgoing: bool,
@@ -559,6 +562,7 @@ impl From<StoredMail> for MailView {
             cc: mail.cc.into_iter().map(Into::into).collect(),
             sent_at: rfc3339(mail.sent_at),
             body: mail.body,
+            html: mail.html,
             attachments: mail
                 .attachments
                 .into_iter()
@@ -856,6 +860,33 @@ pub async fn mail_thread(store: State<'_, Store>, id: Uuid) -> Result<Vec<MailVi
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+/// Fetches, once, the bodies of the conversation's messages stored before Orbit kept HTML, then
+/// returns the conversation. A failure is logged and the stored text stays.
+#[tauri::command]
+#[specta::specta]
+pub async fn load_mail_bodies(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
+    id: Uuid,
+) -> Result<Vec<MailView>, CommandError> {
+    let missing = store.mail().missing_bodies(id).await?;
+    if let Some(first) = missing.first() {
+        let account = store.mail().account(first.account).await?;
+        match credential_for(&store, secrets.0.as_ref(), &google_state, &account).await {
+            Ok(credential) => {
+                if let Err(error) =
+                    fetch_missing_bodies(&store, &account, &credential, &missing).await
+                {
+                    tracing::warn!(%error, "mail bodies could not be fetched again");
+                }
+            }
+            Err(reason) => tracing::warn!(%reason, "no credential to fetch mail bodies"),
+        }
+    }
+    mail_thread(store, id).await
 }
 
 /// Opening a conversation reads it: here at once, on the server at the next pass.
@@ -1224,6 +1255,7 @@ async fn file_sent_mail(
                 references: parsed.references.clone(),
                 sent_at: OffsetDateTime::now_utc(),
                 body: parsed.text.clone(),
+                html: parsed.html.clone(),
                 attachments: stored_attachments(&parsed),
                 truncated: false,
                 seen: true,
@@ -1365,6 +1397,7 @@ mod tests {
             references: vec!["root@x".into(), "parent@x".into()],
             sent_at: OffsetDateTime::now_utc(),
             body: String::new(),
+            html: None,
             attachments: Vec::new(),
             truncated: false,
             seen: true,

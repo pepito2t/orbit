@@ -110,6 +110,8 @@ pub struct IncomingMail {
     pub references: Vec<String>,
     pub sent_at: OffsetDateTime,
     pub body: String,
+    /// The HTML body, unsanitized; `None` for plain text mail.
+    pub html: Option<String>,
     pub attachments: Vec<MailAttachment>,
     pub truncated: bool,
     pub seen: bool,
@@ -215,6 +217,9 @@ pub struct StoredMail {
     pub references: Vec<String>,
     pub sent_at: OffsetDateTime,
     pub body: String,
+    /// The HTML body, unsanitized: empty when the message has none, `None` when it was stored
+    /// before Orbit kept HTML (see `missing_bodies`).
+    pub html: Option<String>,
     pub attachments: Vec<MailAttachment>,
     pub truncated: bool,
     pub seen: bool,
@@ -222,6 +227,15 @@ pub struct StoredMail {
     pub draft: bool,
     pub flagged: bool,
     pub labels: Vec<String>,
+}
+
+/// A message stored before Orbit kept HTML bodies (ADR 0059), and where the server has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingBody {
+    pub message: Uuid,
+    pub account: Uuid,
+    /// Where to download it from; `None` when no folder knows its UID.
+    pub place: Option<(String, u32)>,
 }
 
 /// A server change waiting to be sent, with where to apply it now.
@@ -493,6 +507,7 @@ struct MessageRow {
     references_json: String,
     sent_at: i64,
     body: String,
+    html: Option<String>,
     attachments_json: String,
     truncated: i64,
     seen: i64,
@@ -520,6 +535,7 @@ impl MessageRow {
             references: serde_json::from_str(&self.references_json)?,
             sent_at: from_millis(self.sent_at)?,
             body: self.body,
+            html: self.html,
             attachments: serde_json::from_str(&self.attachments_json)?,
             truncated: self.truncated != 0,
             seen: self.seen != 0,
@@ -876,7 +892,8 @@ async fn update_draft(
 ) -> Result<(), StoreError> {
     sqlx::query(
         "UPDATE mail_messages SET subject = ?, to_json = ?, cc_json = ?, references_json = ?,
-             reply_to_json = ?, sent_at = ?, body = ?, attachments_json = ?, truncated = ?
+             reply_to_json = ?, sent_at = ?, body = ?, html = ?, attachments_json = ?,
+             truncated = ?
          WHERE id = ?",
     )
     .bind(&mail.subject)
@@ -886,6 +903,7 @@ async fn update_draft(
     .bind(serde_json::to_string(&mail.reply_to)?)
     .bind(to_millis(mail.sent_at))
     .bind(&mail.body)
+    .bind(mail.html.as_deref().unwrap_or_default())
     .bind(serde_json::to_string(&mail.attachments)?)
     .bind(mail.truncated)
     .bind(message)
@@ -1589,9 +1607,9 @@ impl SqliteMail {
         sqlx::query(
             "INSERT INTO mail_messages (id, thread_id, account_id, message_id,
                  subject, from_name, from_address, to_json, cc_json, references_json, sent_at,
-                 body, attachments_json, truncated, seen, outgoing, draft, flagged, labels_json,
-                 reply_to_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 body, html, attachments_json, truncated, seen, outgoing, draft, flagged,
+                 labels_json, reply_to_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&message_text)
         .bind(&thread_text)
@@ -1605,6 +1623,7 @@ impl SqliteMail {
         .bind(serde_json::to_string(&mail.references)?)
         .bind(sent_at)
         .bind(&mail.body)
+        .bind(mail.html.as_deref().unwrap_or_default())
         .bind(serde_json::to_string(&mail.attachments)?)
         .bind(mail.truncated)
         .bind(mail.seen)
@@ -1941,7 +1960,7 @@ impl SqliteMail {
     pub async fn thread_messages(&self, thread: Uuid) -> Result<Vec<StoredMail>, StoreError> {
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
-                    to_json, cc_json, references_json, sent_at, body, attachments_json,
+                    to_json, cc_json, references_json, sent_at, body, html, attachments_json,
                     truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE thread_id = ? ORDER BY sent_at, id",
         )
@@ -1951,10 +1970,63 @@ impl SqliteMail {
         rows.into_iter().map(MessageRow::into_mail).collect()
     }
 
+    /// Messages of `thread` whose HTML was never looked for (`html` NULL), oversized ones left out.
+    pub async fn missing_bodies(&self, thread: Uuid) -> Result<Vec<MissingBody>, StoreError> {
+        let rows: Vec<(String, String, Option<String>, Option<i64>)> = sqlx::query_as(
+            "SELECT m.id, m.account_id, p.folder, p.uid FROM mail_messages m
+             LEFT JOIN mail_memberships p ON p.message_id = m.id AND p.uid IS NOT NULL
+             WHERE m.thread_id = ? AND m.html IS NULL AND m.truncated = 0
+             ORDER BY m.sent_at, m.id, p.folder",
+        )
+        .bind(thread.to_string())
+        .fetch_all(&self.pool)
+        .await?;
+        let mut missing: Vec<MissingBody> = Vec::new();
+        for (id, account, folder, uid_value) in rows {
+            let message = parse_uuid(&id)?;
+            if missing.last().is_some_and(|last| last.message == message) {
+                continue;
+            }
+            let place = match (folder, uid_value) {
+                (Some(folder), Some(value)) => Some((folder, uid(value)?)),
+                _ => None,
+            };
+            missing.push(MissingBody {
+                message,
+                account: parse_uuid(&account)?,
+                place,
+            });
+        }
+        Ok(missing)
+    }
+
+    /// Records what a second download found: the HTML (empty when there is none), and the text
+    /// when the stored one is blank.
+    pub async fn set_body(&self, message: Uuid, text: &str, html: &str) -> Result<(), StoreError> {
+        sqlx::query(
+            "UPDATE mail_messages SET html = ?,
+                 body = CASE WHEN trim(body) = '' THEN ? ELSE body END
+             WHERE id = ?",
+        )
+        .bind(html)
+        .bind(text)
+        .bind(message.to_string())
+        .execute(&self.pool)
+        .await?;
+        sqlx::query(
+            "INSERT INTO index_queue (block_id) SELECT m.thread_id FROM mail_messages m
+             WHERE m.id = ? AND NOT EXISTS (SELECT 1 FROM index_queue q WHERE q.block_id = m.thread_id)",
+        )
+        .bind(message.to_string())
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     pub async fn message(&self, id: Uuid) -> Result<StoredMail, StoreError> {
         let row: Option<MessageRow> = sqlx::query_as(
             "SELECT id, thread_id, account_id, message_id, subject, from_name, from_address,
-                    to_json, cc_json, references_json, sent_at, body, attachments_json,
+                    to_json, cc_json, references_json, sent_at, body, html, attachments_json,
                     truncated, seen, outgoing, draft, flagged, labels_json, reply_to_json
              FROM mail_messages WHERE id = ?",
         )
@@ -1975,10 +2047,11 @@ impl SqliteMail {
         text: Option<&str>,
         limit: u32,
     ) -> Result<Vec<StoredMail>, StoreError> {
+        // Search results are read as text: the HTML would only cost memory.
         let rows: Vec<MessageRow> = sqlx::query_as(
             "SELECT m.id, m.thread_id, m.account_id, m.message_id, m.subject, m.from_name,
                     m.from_address, m.to_json, m.cc_json, m.references_json, m.sent_at, m.body,
-                    m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft, m.flagged,
+                    NULL AS html, m.attachments_json, m.truncated, m.seen, m.outgoing, m.draft, m.flagged,
                     m.labels_json, m.reply_to_json
              FROM mail_messages m JOIN mail_threads t ON t.block_id = m.thread_id
              WHERE t.trashed = 0

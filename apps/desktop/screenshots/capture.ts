@@ -188,6 +188,19 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "mail-html",
+    route: { type: "module", module: "mail" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Mailboxes" }).getByText("Other").click();
+      await page.getByRole("listbox", { name: "Other" }).getByText("Analytics Weekly").click();
+      await visible(page.getByText("Load images"));
+      await visible(
+        page.frameLocator("iframe").getByText("Active workspaces grew for the fourth week"),
+      );
+    },
+  },
+  {
     name: "calendar",
     route: { type: "module", module: "calendar" },
     storage: { "orbit.calendar.view": "week" },
@@ -827,6 +840,8 @@ async function shoot(browser: Browser, url: string, shot: Shot, theme: Theme, fr
   page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   page.on("console", (message) => {
     const text = message.text();
+    // A mail's frame reports the web images and init scripts it blocks: that is the point.
+    if (message.location().url === "about:srcdoc") return;
     if (text.startsWith("[demo]") || message.type() === "error") problems.push(text);
   });
   await page.clock.setFixedTime(new Date(FIXED_NOW));
