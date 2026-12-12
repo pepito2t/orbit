@@ -1,4 +1,4 @@
-/* Orbit's design tokens (ADR 0052). Light and dark are one set of names with two values each; every
+/* Orbit's design tokens (ADR 0054). Light and dark are one set of names with two values each; every
    colour in the UI goes through them. Surfaces climb toward the reader in both modes: --bg is the
    window, --bg-elev-1 the sidebars and list panels, --bg-elev-2 cards, inputs and menus. Hover and
    selection have their own fills (--bg-hover, --bg-selected), never an elevation. */

@@ -1,4 +1,4 @@
-# 0052. A warm design system: tokens, themes and a shared kit
+# 0054. A warm design system: tokens, themes and a shared kit
 
 Date: 2026-12-12 · Status: accepted
 
@@ -19,7 +19,7 @@ Light and dark share one set of names. Every colour is a variable; components ne
 - States: `--danger`, `--danger-soft`, `--success`, `--success-soft`, `--warning`, `--warning-soft`, `--info-soft`. `--diff-added` stays as an alias of the success green.
 - Kinds: `--kind-doc`, `--kind-task`, `--kind-mail`, `--kind-agent`, `--kind-file`, `--kind-person`, `--kind-forge`. A kind colour is a 6 px dot, a 26 px icon tile, a 2 px bar or the ring's tint, never a fill. The only full fill is the accent.
 - Shapes: `--r-xs` 4, `--r-sm` 6, `--r-md` 9, `--r-lg` 12, `--r-xl` 18 (in rem, so text size and density scale them), `--r-pill`. Shadows `--shadow-1` (lifted card), `--shadow-2` (menus, toasts), `--shadow-3` (dialogs); one per node, none on a card at rest.
-- Motion: `--dur` 120 ms, `--ease`. Opacity and a 4 px translate only, never scale. `pop-in` follows that.
+- Motion: `--dur` 120 ms, `--ease`. Opacity and a 4 px translate only, never scale. `pop-in` follows that. Reduced motion (system or `data-motion="reduce"`) zeroes every duration except the fade: `pop-in` becomes `fade-in` and `transition-opacity` keeps `--dur`.
 
 Tailwind names (`theme/styles.css`): colours `bg`, `elev-1`, `elev-2`, `hover`, `selected`, `stage`, `scrim`, `border`, `border-strong`, `text`, `muted`, `faint`, `accent`, `accent-hover`, `accent-soft`, `accent-contrast`, `danger(-soft)`, `success(-soft)`, `warning(-soft)`, `info-soft`, `kind-*`; radii `rounded-dot`, `rounded-key`, `rounded-tile`, `rounded-card`, `rounded-dialog` (and `rounded-full` for pills); shadows `shadow-card`, `shadow-menu`, `shadow-dialog`; type `text-display` (24/600), `text-title` (17/600), `text-body` (13.5, 1.6 line height), `text-row` (12.5, rows, buttons, menu items), `text-meta` (11.5), `text-label` (11/600, +0.8 tracking, use with `uppercase`), `text-mono` (10.5, with `font-mono`: times, counts, keycaps), `text-code` (11.5, code and diffs). Existing Tailwind sizes and radii keep their values.
 

@@ -1,6 +1,6 @@
 # Orbit design kit
 
-The tokens, themes and rules are in [ADR 0052](adr/0052-warm-design-system.md); the mockups in the designer's handoff. Use these pieces, don't fork them; if one is missing, add it to `apps/desktop/src/ui/`.
+The tokens, themes and rules are in [ADR 0054](adr/0054-warm-design-system.md); the mockups in the designer's handoff. Use these pieces, don't fork them; if one is missing, add it to `apps/desktop/src/ui/`.
 
 ## Rules in one breath
 
