@@ -125,7 +125,9 @@ const focusedPaneIndex = () =>
   document.activeElement?.closest("[data-pane-index]")?.getAttribute("data-pane-index");
 
 describe("App keyboard journey", () => {
-  it("can be driven entirely from the keyboard", async () => {
+  // One test walks ~40 awaited steps across the whole app; the default 5 s is measured in
+  // idle time, and a parallel run (CI, other suites) multiplies it.
+  it("can be driven entirely from the keyboard", { timeout: 30_000 }, async () => {
     render(() => <App />);
 
     const home = await screen.findByRole("listbox", { name: "Home" });
