@@ -29,6 +29,7 @@ use crate::mail::MailSecrets;
 use crate::media_cache::{self, MessageMedia};
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 use crate::search::{found, snippet_of, SearchResult, SearchTarget};
+use crate::voice_note;
 
 /// One account for now; a second would get its own key.
 const SESSION_KEY: &str = "telegram:session";
@@ -623,6 +624,25 @@ pub async fn telegram_send_file(
     Ok(record_sent(&app, &state, chat, sent))
 }
 
+/// Sends what the window recorded as a voice message.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_send_voice(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    pcm: String,
+) -> Result<Message, CommandError> {
+    let chat = chat_id(chat);
+    let client = state.signed_in_client().map_err(failed)?;
+    let note = voice_note::prepare(pcm).await?;
+    let sent = client
+        .send_voice(chat, note.ogg, note.seconds, &note.waveform)
+        .await
+        .map_err(failed)?;
+    Ok(record_sent(&app, &state, chat, sent))
+}
+
 /// Uploads the file at `path`: a picture Orbit cleans as bytes without its metadata, anything
 /// else streamed from disk.
 async fn send_prepared(
@@ -827,6 +847,15 @@ mod tests {
         fn download(&self, _: i64, _: i32) -> BoxFuture<'_, Result<Downloaded, TelegramError>> {
             Box::pin(async { Err(TelegramError::NoMedia) })
         }
+        fn send_voice<'a>(
+            &'a self,
+            _: i64,
+            _: Vec<u8>,
+            _: u32,
+            _: &'a [u8],
+        ) -> BoxFuture<'a, Result<Message, TelegramError>> {
+            Box::pin(async { Err(TelegramError::UnknownChat) })
+        }
         fn send_file<'a>(
             &'a self,
             chat: i64,
@@ -849,6 +878,7 @@ mod tests {
                     media: None,
                     reply: None,
                     reactions: Vec::new(),
+                    voice: None,
                     at: 0,
                 })
             })
@@ -1049,6 +1079,7 @@ mod tests {
             media: Some(MediaKind::Photo),
             reply: None,
             reactions: Vec::new(),
+            voice: None,
             at: 0,
         };
         let group = notice(Locale::Fr, "Climbing club", &message);

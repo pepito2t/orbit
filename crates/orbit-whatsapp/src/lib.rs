@@ -155,9 +155,20 @@ pub struct Message {
     pub reactions: Vec<Reaction>,
     /// How far one of the user's messages got; `None` for received ones.
     pub status: Option<Delivery>,
+    /// A voice message's length and waveform, from the message itself.
+    pub voice: Option<Voice>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
+}
+
+/// A voice message's length and the bars to draw, each from 0 to 100.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppVoice")]
+pub struct Voice {
+    pub seconds: u32,
+    pub waveform: Vec<u8>,
 }
 
 /// How far a sent message got, in order: a later step never goes back.
@@ -380,6 +391,14 @@ pub trait WhatsAppApi: Send + Sync {
         file: Attachment,
         caption: &'a str,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
+    /// Sends an Ogg Opus recording as a voice message; `waveform` holds levels from 0 to 100.
+    fn send_voice<'a>(
+        &'a self,
+        chat: &'a str,
+        ogg: Vec<u8>,
+        seconds: u32,
+        waveform: Vec<u8>,
+    ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
     /// Read receipts for these received messages, and the chat marked read on the phone.
     fn mark_read<'a>(
         &'a self,
@@ -448,6 +467,7 @@ mod tests {
             media_ref: None,
             reactions: Vec::new(),
             status: None,
+            voice: None,
             at: 0,
         };
         message.react(Some("ana"), "👍");

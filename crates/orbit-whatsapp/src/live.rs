@@ -12,7 +12,9 @@ use base64::Engine;
 use whatsapp_rust::async_channel::Receiver;
 use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable};
 use whatsapp_rust::http::HttpRequest;
-use whatsapp_rust::media::{document_message, image_message, DocumentOptions, ImageOptions};
+use whatsapp_rust::media::{
+    audio_message, document_message, image_message, AudioOptions, DocumentOptions, ImageOptions,
+};
 use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
 use whatsapp_rust::prelude::{
     Bot, BotHandle, Client, Event, InboundMessage, Jid, MessageExt, Server, SqliteStore,
@@ -34,7 +36,7 @@ use whatsapp_rust::{
 
 use crate::{
     Attachment, BoxFuture, Delivery, HistoryChat, LinkPreview, MediaKind, MediaRef, Message, Quote,
-    WhatsAppApi, WhatsAppError, WhatsAppEvent,
+    Voice, WhatsAppApi, WhatsAppError, WhatsAppEvent,
 };
 
 pub struct LiveWhatsApp {
@@ -563,6 +565,7 @@ pub fn message(
         media_ref: media_ref(content),
         reactions: Vec::new(),
         status: outgoing.then_some(Delivery::Sent),
+        voice: voice(content),
         at,
     })
 }
@@ -603,6 +606,23 @@ fn thumbnail(content: &wa::Message) -> Option<String> {
         (None, None) => None,
     }?;
     (!bytes.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// A voice note's length and waveform (WhatsApp sends 64 bars from 0 to 100).
+fn voice(content: &wa::Message) -> Option<Voice> {
+    let audio = content.get_base_message().audio_message.as_option()?;
+    if !audio.ptt.unwrap_or(false) {
+        return None;
+    }
+    Some(Voice {
+        seconds: audio.seconds.unwrap_or(0),
+        waveform: audio
+            .waveform
+            .iter()
+            .flatten()
+            .map(|level| (*level).min(100))
+            .collect(),
+    })
 }
 
 /// Where the message's media can be downloaded from, for photos, videos, audio, stickers and
@@ -798,6 +818,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 }),
                 reactions: Vec::new(),
                 status: Some(Delivery::Sent),
+                voice: None,
                 at: now(),
             })
         })
@@ -920,6 +941,59 @@ impl WhatsAppApi for LiveWhatsApp {
                 media_ref,
                 reactions: Vec::new(),
                 status: Some(Delivery::Sent),
+                voice: None,
+                at: now(),
+            })
+        })
+    }
+
+    fn send_voice<'a>(
+        &'a self,
+        chat: &'a str,
+        ogg: Vec<u8>,
+        seconds: u32,
+        waveform: Vec<u8>,
+    ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+        Box::pin(async move {
+            let jid = Self::jid(chat)?;
+            let upload = self
+                .client
+                .upload(ogg, MediaType::Audio, UploadOptions::default())
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp voice message not uploaded");
+                    WhatsAppError::Unreachable
+                })?;
+            let mut options = AudioOptions::default();
+            options.ptt = Some(true);
+            options.duration_seconds = Some(seconds);
+            options.waveform = Some(waveform);
+            let content = audio_message(upload, options);
+            let media_ref = media_ref(&content);
+            let voice = voice(&content);
+            let sent = self
+                .client
+                .send_message(jid, content)
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp voice message not sent");
+                    WhatsAppError::Unreachable
+                })?;
+            Ok(Message {
+                id: sent.message_id.to_string(),
+                chat: chat.to_owned(),
+                outgoing: true,
+                sender: None,
+                sender_id: None,
+                text: String::new(),
+                media: Some(MediaKind::Voice),
+                preview: None,
+                reply: None,
+                thumbnail: None,
+                media_ref,
+                reactions: Vec::new(),
+                status: Some(Delivery::Sent),
+                voice,
                 at: now(),
             })
         })

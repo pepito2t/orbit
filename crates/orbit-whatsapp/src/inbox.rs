@@ -94,7 +94,7 @@ pub enum Update {
     /// The chat list changed, and this chat's messages if one is named.
     Changed(Option<String>),
     /// A new received message that deserves a notification.
-    Notify(Message),
+    Notify(Box<Message>),
     /// Nothing to show, but the saved list changed (a name for a chat not in it yet).
     Remembered,
 }
@@ -344,7 +344,7 @@ impl Inbox {
         if muted {
             Update::Changed(Some(chat))
         } else {
-            Update::Notify(notice)
+            Update::Notify(Box::new(notice))
         }
     }
 
@@ -465,6 +465,7 @@ mod tests {
             media_ref: None,
             reactions: Vec::new(),
             status: outgoing.then_some(Delivery::Sent),
+            voice: None,
             at,
         }
     }

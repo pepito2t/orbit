@@ -166,6 +166,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
         commands.whatsappSend(id(), text, replyTo === null ? null : String(replyTo))
       }
       onSendFile={(path, caption) => commands.whatsappSendFile(id(), path, caption)}
+      onSendVoice={(pcm) => commands.whatsappSendVoice(id(), pcm)}
       onReact={(message, emoji) => commands.whatsappReact(id(), String(message.id), emoji)}
       loadMedia={(message) => commands.whatsappMedia(id(), String(message.id))}
       onSearch={(query) => commands.whatsappSearch(id(), query)}
