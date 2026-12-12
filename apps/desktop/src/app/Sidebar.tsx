@@ -2,6 +2,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Circle from "lucide-solid/icons/circle";
 import FileText from "lucide-solid/icons/file-text";
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
+import Plus from "lucide-solid/icons/plus";
 import SquareCheck from "lucide-solid/icons/square-check";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
