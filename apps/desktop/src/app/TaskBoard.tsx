@@ -1,3 +1,4 @@
+import Calendar from "lucide-solid/icons/calendar";
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { commands, type TaskStatus } from "../bindings";
 import { t } from "../i18n";
@@ -158,22 +159,21 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       aria-label={t("Task board")}
       aria-activedescendant={selected() ? cardId(selected()?.block.id ?? "") : undefined}
       onKeyDown={onKeyDown}
-      class="group flex h-full min-h-0 gap-3 overflow-x-auto p-3 outline-none"
+      class="group flex h-full min-h-0 items-start gap-3 overflow-x-auto p-3 outline-none"
     >
       <For each={board()}>
         {(entry, columnIndex) => (
           <section
             aria-label={entry.status.label}
             data-board-column={columnIndex()}
-            class="flex w-64 shrink-0 flex-col gap-2 rounded-lg bg-elev-1 p-2 transition-shadow"
-            classList={{
-              "ring-2 ring-accent": dragging() !== null && overColumn() === columnIndex(),
-            }}
+            class="flex max-h-full w-64 shrink-0 flex-col gap-2 rounded-card border border-border bg-elev-1 p-2"
           >
-            <h3 class="flex items-center gap-1.5 px-1 text-xs font-medium text-muted">
-              <StatusIcon status={entry.status.value} size={13} />
+            <h3 class="flex h-7 items-center gap-2 px-1.5 text-row font-medium">
+              <StatusIcon status={entry.status.value} size={14} />
               {entry.status.label}
-              <span>{entry.tasks.length}</span>
+              <span class="font-mono text-mono font-normal text-muted tabular-nums">
+                {entry.tasks.length}
+              </span>
             </h3>
             <div class="flex min-h-0 flex-col gap-2 overflow-y-auto">
               <For each={entry.tasks}>
@@ -194,18 +194,22 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                       if (event.shiftKey) props.onOpen(task, true);
                     }}
                     onDblClick={() => props.onOpen(task, false)}
-                    class="flex cursor-grab touch-none flex-col gap-2 rounded-md border border-border bg-bg p-2.5 select-none aria-selected:border-muted group-focus:aria-selected:border-accent"
+                    class="flex cursor-grab touch-none flex-col gap-2 rounded-tile border border-border bg-elev-2 p-2.5 text-row font-medium select-none hover:border-border-strong aria-selected:border-border-strong group-focus:aria-selected:border-accent group-focus:aria-selected:outline-[0.5px] group-focus:aria-selected:outline-accent"
                     classList={{ "opacity-40": dragging()?.id === task.block.id }}
                   >
                     <span class="line-clamp-2">{displayTitle(task.block)}</span>
                     <Show when={task.priority || task.due || task.tags.length > 0}>
-                      <span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                      <span class="flex flex-wrap items-center gap-1.5 text-meta font-normal text-muted">
                         <Show when={task.priority}>
                           <PriorityIcon priority={task.priority} size={13} />
                         </Show>
                         <Show when={task.due}>
                           {(due) => (
-                            <span classList={{ "text-danger": formatDue(due()).overdue }}>
+                            <span
+                              class="flex items-center gap-1"
+                              classList={{ "text-danger": formatDue(due()).overdue }}
+                            >
+                              <Calendar size={12} aria-hidden="true" />
                               {formatDue(due()).label}
                             </span>
                           )}
@@ -216,6 +220,17 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                   </div>
                 )}
               </For>
+              <Show
+                when={
+                  dragging() !== null &&
+                  overColumn() === columnIndex() &&
+                  !entry.tasks.some((task) => task.block.id === dragging()?.id)
+                }
+              >
+                <div class="flex h-14 shrink-0 items-center justify-center rounded-tile border border-dashed border-border-strong text-meta text-muted">
+                  {t("Drop a card here")}
+                </div>
+              </Show>
             </div>
           </section>
         )}
@@ -226,7 +241,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
           return (
             <div
               aria-hidden="true"
-              class="pointer-events-none fixed z-50 w-60 -rotate-2 rounded-md border border-accent bg-bg p-2.5 shadow-xl"
+              class="pointer-events-none fixed z-50 w-60 -rotate-2 rounded-tile border border-accent bg-elev-2 p-2.5 text-row font-medium shadow-menu"
               style={{ left: `${drag().x - 20}px`, top: `${drag().y - 16}px` }}
             >
               <span class="line-clamp-2">
@@ -237,7 +252,7 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
         }}
       </Show>
       <Show when={moveError()}>
-        <p role="alert" class="self-end text-xs text-danger">
+        <p role="alert" class="self-end text-meta text-danger">
           {t("Couldn't move the task.")}
         </p>
       </Show>

@@ -125,7 +125,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
       <Show when={!inAgentPanel(ready(summary)?.block.kind) && ready(summary)}>
         {(current) => (
           <article class="mx-auto flex max-w-3xl flex-col gap-4 px-10 py-10">
-            <div class="flex items-center gap-2 text-xs text-muted">
+            <div class="flex h-6 items-center gap-1.5 self-start rounded-full border border-border px-2.5 text-meta text-muted">
               <BlockIcon kind={current().block.kind} size={14} />
               {KIND_META[current().block.kind].label}
               <Show when={ready(doc)?.vault}>
@@ -138,7 +138,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             </div>
             <Title block={current().block} renamable={!current().in_vault} />
             <Show when={current().block.kind !== "mail_thread"}>
-              <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
+              <div class="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted">
                 <span>
                   {t("Created {time}", {
                     time: relativeTime(new Date(current().block.created_at)),
@@ -166,7 +166,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                   <Show
                     when={current().block.kind === "mail_thread"}
                     fallback={
-                      <div class="rounded-lg border border-dashed border-border p-6 text-muted">
+                      <div class="rounded-card border border-dashed border-border p-6 text-muted">
                         {t("This kind of block is coming in a later phase.")}
                       </div>
                     }
@@ -265,7 +265,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
               }
             }}
             onDblClick={() => props.renamable && setEditing(true)}
-            class="rounded text-2xl font-semibold tracking-tight outline-none focus-visible:outline-2"
+            class="rounded-key text-display outline-none focus-visible:outline-[1.5px] focus-visible:outline-accent"
           >
             {displayTitle(props.block)}
           </h1>
@@ -292,11 +292,11 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             }
           }}
           onBlur={(event) => editing() && void commit(event.currentTarget.value)}
-          class="w-full rounded border border-accent bg-transparent px-1 text-2xl font-semibold tracking-tight text-text outline-none"
+          class="w-full rounded-key border border-accent bg-transparent px-1 text-display text-text outline-none"
         />
       </Show>
       <Show when={error()}>
-        <p role="alert" class="mt-1 text-xs text-danger">
+        <p role="alert" class="mt-1 text-meta text-danger">
           {error()}
         </p>
       </Show>

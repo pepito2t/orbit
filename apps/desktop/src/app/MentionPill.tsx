@@ -34,7 +34,7 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
             role="link"
             tabIndex={-1}
             onClick={(event: MouseEvent) => openBlock(current().block.id, event.shiftKey)}
-            class={`${pillClass} border-border bg-elev-2 text-text hover:border-muted`}
+            class={`${pillClass} border-transparent bg-hover text-text hover:bg-selected`}
           >
             <Show
               when={current().block.kind === "task"}
@@ -45,14 +45,14 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
             <span class="truncate">{displayTitle(current().block)}</span>
           </HoverCard.Trigger>
           <HoverCard.Portal>
-            <HoverCard.Content class="z-50 w-72 rounded-md border border-border bg-elev-1 p-3 shadow-lg data-[expanded]:animate-pop-in">
-              <div class="mb-1 flex items-center gap-1.5 text-xs text-muted">
+            <HoverCard.Content class="z-50 w-72 rounded-tile border border-border bg-elev-2 p-3 shadow-menu data-[expanded]:animate-pop-in">
+              <div class="mb-1 flex items-center gap-1.5 text-meta text-muted">
                 <BlockIcon kind={current().block.kind} size={12} />
                 {t(KIND_META[current().block.kind].label)}
               </div>
               <p class="font-medium">{displayTitle(current().block)}</p>
               <Show when={current().block.kind === "task"}>
-                <p class="mt-2 flex items-center gap-1.5 text-xs">
+                <p class="mt-2 flex items-center gap-1.5 text-meta">
                   <StatusIcon status={current().status} size={13} />
                   {statusMeta(current().status).label}
                   <Show when={current().due}>

@@ -18,4 +18,7 @@ export const FR_HOME: Readonly<Record<string, string>> = {
   "Every card is shown.": "Toutes les cartes sont affichées.",
   "Mark as done": "Marquer comme fait",
   "Reset layout": "Réinitialiser la disposition",
+  "1 thing needs you": "1 chose t'attend",
+  "{count} things need you": "{count} choses t'attendent",
+  "Drop a card here": "Dépose une carte ici",
 };

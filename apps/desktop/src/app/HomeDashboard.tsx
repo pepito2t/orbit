@@ -30,7 +30,16 @@ import {
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { iconButton, menuContent, menuItem, smallButton } from "../ui/inputs";
+import {
+  card as cardSurface,
+  iconButton,
+  listRow,
+  menuContent,
+  menuItem,
+  smallButton,
+} from "../ui/inputs";
+import { OrbitRing, type Tint } from "../ui/OrbitRing";
+import { SectionHeader } from "../ui/SectionHeader";
 import { agentVersion, openAgent, setPanelOpen } from "./agents";
 import { BlockIcon, dataVersion, displayTitle } from "./blocks";
 import {
@@ -213,6 +222,17 @@ const CARD_MODULE: Record<Exclude<CardId, "agents">, ModuleId> = {
   notes: "docs",
 };
 
+const CARD_TINT: Record<CardId, Tint> = {
+  today: "accent",
+  mail: "mail",
+  tasks: "task",
+  forges: "forge",
+  activity: "accent",
+  drive: "file",
+  agents: "agent",
+  notes: "doc",
+};
+
 const cardIcon = (id: CardId) => (id === "agents" ? Bot : moduleMeta(CARD_MODULE[id]).icon);
 
 function cardTitle(id: CardId): string {
@@ -224,9 +244,13 @@ function cardTitle(id: CardId): string {
   return moduleMeta(CARD_MODULE[id]).label;
 }
 
-const row =
-  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-sm hover:bg-hover";
-const subheading = "px-2 pt-2 pb-1 text-[0.6875rem] font-medium text-muted";
+const row = `${listRow} h-8 px-2`;
+const meta = "shrink-0 text-meta text-muted";
+const time = "shrink-0 font-mono text-mono text-muted tabular-nums";
+
+function Subheading(props: { title: string }): JSX.Element {
+  return <SectionHeader plain as="div" title={props.title} class="px-2 pt-2 pb-1" />;
+}
 
 /** Grid placement applies only once the grid is WIDE_MIN wide; narrower, the cards stack. */
 const gridCells = "@min-[720px]:[grid-column:var(--col)] @min-[720px]:[grid-row:var(--row)]";
@@ -288,20 +312,13 @@ function Card(props: CardProps): JSX.Element {
     const drag = board.drag();
     return drag?.id === props.id && drag.mode === "move" ? drag : null;
   };
-  const titleClass = "flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-sm font-medium";
-  const heading = () => (
-    <>
-      <Dynamic component={cardIcon(props.id)} size={15} class="shrink-0 text-muted" />
-      <span class="truncate">{cardTitle(props.id)}</span>
-    </>
-  );
   return (
     <section
       aria-label={cardTitle(props.id)}
       data-home-card={props.id}
       data-cells={`${place().x},${place().y},${place().w},${place().h}`}
-      class={`group/card relative flex min-w-0 flex-col rounded-xl border border-border bg-elev-1 ${gridCells}`}
-      classList={{ "z-20 shadow-xl": Boolean(moving()), "shadow-xs": !moving() }}
+      class={`group/card relative flex min-w-0 flex-col ${cardSurface} ${gridCells}`}
+      classList={{ "z-20 shadow-menu": Boolean(moving()) }}
       style={{
         ...cells(place(), board.rowHeight()),
         translate: moving() ? `${moving()?.dx}px ${moving()?.dy}px` : undefined,
@@ -309,38 +326,28 @@ function Card(props: CardProps): JSX.Element {
     >
       <header
         onPointerDown={(event) => board.press(props.id, "move", event)}
-        class="relative flex h-11 shrink-0 touch-none items-center gap-2 pr-2 pl-2.5 select-none @min-[720px]:cursor-grab @min-[720px]:active:cursor-grabbing"
+        class="relative flex h-10 shrink-0 touch-none items-center pr-1.5 pl-3.5 select-none @min-[720px]:cursor-grab @min-[720px]:active:cursor-grabbing"
       >
         <GripHorizontal
           aria-hidden="true"
           size={14}
-          class="pointer-events-none absolute top-0.5 left-1/2 hidden -translate-x-1/2 text-muted opacity-0 group-hover/card:opacity-70 @min-[720px]:block"
+          class="pointer-events-none absolute top-0.5 left-1/2 hidden -translate-x-1/2 text-faint opacity-0 group-hover/card:opacity-100 @min-[720px]:block"
         />
-        <Show when={props.onTitle} fallback={<h2 class={titleClass}>{heading()}</h2>}>
-          {(onTitle) => (
-            <h2 class="min-w-0">
-              <button
-                type="button"
-                class={`${titleClass} hover:bg-hover`}
-                onClick={() => {
-                  if (!board.justDropped()) onTitle()();
-                }}
-              >
-                {heading()}
-              </button>
-            </h2>
-          )}
-        </Show>
-        <span class="ml-auto flex shrink-0 items-center gap-1.5">
-          <Show when={!props.quiet && props.count}>
-            {(count) => (
-              <span class="rounded-full bg-hover px-2 py-0.5 text-xs text-muted tabular-nums">
-                {count()}
-              </span>
-            )}
-          </Show>
-          <CardMenu id={props.id} />
-        </span>
+        <SectionHeader
+          as="h2"
+          title={cardTitle(props.id)}
+          tint={CARD_TINT[props.id]}
+          count={props.quiet ? undefined : props.count || undefined}
+          onTitle={
+            props.onTitle
+              ? () => {
+                  if (!board.justDropped()) props.onTitle?.();
+                }
+              : undefined
+          }
+          action={<CardMenu id={props.id} />}
+          class="flex-1"
+        />
       </header>
       <div
         class="flex min-h-0 flex-1 flex-col"
@@ -348,7 +355,7 @@ function Card(props: CardProps): JSX.Element {
       >
         <Show when={props.quiet} fallback={props.children}>
           {(quiet) => (
-            <p class="flex flex-1 items-center justify-center px-4 pt-2 pb-6 text-sm text-muted">
+            <p class="flex flex-1 items-center justify-center px-4 pt-2 pb-6 text-row text-muted">
               {quiet()}
             </p>
           )}
@@ -360,7 +367,7 @@ function Card(props: CardProps): JSX.Element {
         onPointerDown={(event) => board.press(props.id, "resize", event)}
         class="absolute right-0 bottom-0 hidden size-5 cursor-nwse-resize touch-none @min-[720px]:block"
       >
-        <span class="absolute right-1.5 bottom-1.5 size-2 rounded-br-[3px] border-r-2 border-b-2 border-muted opacity-0 group-hover/card:opacity-100" />
+        <span class="absolute right-1.5 bottom-1.5 size-2 rounded-br-[3px] border-r-2 border-b-2 border-faint opacity-0 group-hover/card:opacity-100" />
       </span>
     </section>
   );
@@ -424,6 +431,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
   const notes = cardResource("notes", when("notes", changes), () =>
     commands.listBlocks("doc", MAX_NOTES),
   );
+  /** Due tasks, unread mail and reviews asked of you: what the shown cards count as waiting. */
+  const needsYou = () =>
+    (tasks() ? taskGlance(tasks() ?? [], today()).due.length : 0) +
+    (mail()?.unread ?? 0) +
+    (forges()?.review.length ?? 0);
   const nothingConnected = () => agenda() === null && mail() === null && forges() === null;
 
   const go = (module: ModuleId) =>
@@ -469,7 +481,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                       {(account) => (
                         <span
                           title={account().email}
-                          class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-[var(--bg)]"
+                          class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-elev-2"
                         >
                           <Avatar name={account().name} src={account().avatar} size={10} />
                         </span>
@@ -480,6 +492,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                     {thread.people[0] ?? t("Me")}
                   </span>
                   <span class="min-w-0 flex-1 truncate text-muted">{thread.subject}</span>
+                  <span class={time}>{localTime(new Date(thread.last_at))}</span>
                 </button>
               )}
             </For>
@@ -525,11 +538,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                   <DriveIcon mimeType={file.mime_type} size={14} />
                   <span class="min-w-0 flex-1 truncate">{file.name}</span>
                   <Show when={file.modified_at}>
-                    {(at) => (
-                      <span class="shrink-0 text-xs text-muted">
-                        {relativeTime(new Date(at()))}
-                      </span>
-                    )}
+                    {(at) => <span class={meta}>{relativeTime(new Date(at()))}</span>}
                   </Show>
                 </button>
               )}
@@ -547,9 +556,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                 <button type="button" class={row} onClick={() => openAgent({ chat: chat.id })}>
                   <BlockIcon kind="agent_chat" size={14} />
                   <span class="min-w-0 flex-1 truncate">{displayTitle(chat)}</span>
-                  <span class="shrink-0 text-xs text-muted">
-                    {relativeTime(new Date(chat.updated_at))}
-                  </span>
+                  <span class={meta}>{relativeTime(new Date(chat.updated_at))}</span>
                 </button>
               )}
             </For>
@@ -578,9 +585,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                 <button type="button" class={row} onClick={(event) => open(doc.id, event)}>
                   <BlockIcon kind="doc" size={14} />
                   <span class="min-w-0 flex-1 truncate">{displayTitle(doc)}</span>
-                  <span class="shrink-0 text-xs text-muted">
-                    {relativeTime(new Date(doc.updated_at))}
-                  </span>
+                  <span class={meta}>{relativeTime(new Date(doc.updated_at))}</span>
                 </button>
               )}
             </For>
@@ -749,18 +754,31 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     <BoardContext.Provider value={board}>
       <div ref={scroller} class="@container h-full min-w-0 flex-1 overflow-y-auto">
         <div ref={page} class="flex flex-col gap-5 px-4 pt-5 pb-8 @2xl:px-6 @2xl:pt-7">
-          <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1">
-            <h1 class="text-xl font-semibold tracking-tight">{greeting(clock())}</h1>
-            <span class="text-sm text-muted">{longDate(clock())}</span>
-            <Show when={nothingConnected()}>
-              <button
-                type="button"
-                onClick={connect}
-                class="text-sm text-muted underline-offset-2 hover:text-text hover:underline"
-              >
-                {t("Connect mail and calendar…")}
-              </button>
-            </Show>
+          <header class="flex flex-col gap-1 px-1">
+            <div class="flex items-center gap-2.5">
+              <OrbitRing size={24} />
+              <h1 class="text-display">{greeting(clock())}</h1>
+            </div>
+            <p class="flex flex-wrap items-baseline gap-x-1.5 text-row text-muted">
+              <span>{longDate(clock())}</span>
+              <Show when={needsYou() > 0}>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {needsYou() === 1
+                    ? t("1 thing needs you")
+                    : t("{count} things need you", { count: needsYou() })}
+                </span>
+              </Show>
+              <Show when={nothingConnected()}>
+                <button
+                  type="button"
+                  onClick={connect}
+                  class="underline-offset-2 hover:text-text hover:underline"
+                >
+                  {t("Connect mail and calendar…")}
+                </button>
+              </Show>
+            </p>
           </header>
           <div class="@container">
             <div
@@ -780,7 +798,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                   <div
                     aria-hidden="true"
                     data-home-placeholder
-                    class={`rounded-xl border-2 border-dashed border-accent bg-accent/10 ${gridCells}`}
+                    class={`rounded-card border-2 border-dashed border-accent bg-accent-soft ${gridCells}`}
                     style={cells(spot(), rowHeight())}
                   />
                 )}
@@ -798,7 +816,7 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                   <For
                     each={hiddenCards()}
                     fallback={
-                      <p class="px-2 py-1.5 text-xs text-muted">{t("Every card is shown.")}</p>
+                      <p class="px-2 py-1.5 text-meta text-muted">{t("Every card is shown.")}</p>
                     }
                   >
                     {(card) => (
@@ -859,11 +877,11 @@ function TodayCard(props: {
           title={allDay().map(eventTitle).join(", ")}
           onClick={props.onTitle}
         >
-          <span class="min-w-11 shrink-0 text-xs text-muted">{t("All day")}</span>
+          <span class="min-w-11 shrink-0 text-meta text-muted">{t("All day")}</span>
           <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
             <For each={allDay().slice(0, MAX_ALL_DAY_CHIPS)}>
               {(event) => (
-                <span class="flex h-5 min-w-0 items-center gap-1.5 rounded-full bg-hover pr-2 pl-1.5 text-xs">
+                <span class="flex h-5 min-w-0 items-center gap-1.5 rounded-full bg-hover pr-2 pl-1.5 text-meta">
                   <span
                     aria-hidden="true"
                     class="size-1.5 shrink-0 rounded-full"
@@ -874,9 +892,7 @@ function TodayCard(props: {
               )}
             </For>
             <Show when={allDay().length > MAX_ALL_DAY_CHIPS}>
-              <span class="shrink-0 text-xs text-muted">
-                +{allDay().length - MAX_ALL_DAY_CHIPS}
-              </span>
+              <span class={meta}>+{allDay().length - MAX_ALL_DAY_CHIPS}</span>
             </Show>
           </span>
         </button>
@@ -887,19 +903,14 @@ function TodayCard(props: {
           return (
             <>
               <Show when={event === firstTomorrow()}>
-                <p class={subheading}>{t("Tomorrow morning")}</p>
+                <Subheading title={t("Tomorrow morning")} />
               </Show>
               <div
-                class="flex min-w-0 items-center rounded-md"
-                classList={{ "bg-accent/10": highlighted() }}
+                class="flex min-w-0 items-center rounded-key"
+                classList={{ "bg-accent-soft": highlighted() }}
               >
-                <button
-                  type="button"
-                  class={`${row} hover:bg-transparent`}
-                  classList={{ "hover:bg-hover": !highlighted() }}
-                  onClick={props.onTitle}
-                >
-                  <span class="min-w-11 shrink-0 text-xs text-muted tabular-nums">
+                <button type="button" class={row} onClick={props.onTitle}>
+                  <span class={`min-w-11 ${time}`}>
                     {event.start ? localTime(new Date(event.start)) : ""}
                   </span>
                   <span
@@ -932,7 +943,7 @@ function TodayCard(props: {
                           showError(failure, t("Couldn't open the link.")),
                         )
                       }
-                      class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-md bg-accent px-2 text-xs font-medium text-accent-contrast"
+                      class="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-key bg-accent px-2 text-meta font-medium text-accent-contrast hover:bg-accent-hover"
                     >
                       <Video size={13} />
                       {t("Join")}
@@ -967,7 +978,7 @@ function TasksCard(props: {
         <StatusIcon status={task.status} size={14} />
         <span class="min-w-0 flex-1 truncate">{displayTitle(task.block)}</span>
         <span
-          class="w-12 shrink-0 text-right text-xs"
+          class="w-12 shrink-0 text-right text-meta"
           classList={{ "text-danger": when().overdue, "text-muted": !when().overdue }}
         >
           {task.due === props.today ? t("Today") : when().label}
@@ -985,17 +996,11 @@ function TasksCard(props: {
     >
       <For each={due()}>{taskRow}</For>
       <Show when={next().length > 0}>
-        <p class={subheading}>
-          {glance().due.length === 0 ? t("Nothing due today") : t("Up next")}
-        </p>
+        <Subheading title={glance().due.length === 0 ? t("Nothing due today") : t("Up next")} />
         <For each={next()}>{taskRow}</For>
       </Show>
       <Show when={more() > 0}>
-        <button
-          type="button"
-          class={`${row} text-xs text-muted hover:text-text`}
-          onClick={props.onTitle}
-        >
+        <button type="button" class={`${row} text-muted hover:text-text`} onClick={props.onTitle}>
           {t("{count} more", { count: more() })}
         </button>
       </Show>
@@ -1014,7 +1019,7 @@ function ForgesCard(props: {
       <GitPullRequest size={14} class="shrink-0 text-kind-forge" />
       <span class="min-w-0 flex-1 truncate">{item.title}</span>
       <CiBadge ci={item.ci} />
-      <span class="max-w-[40%] shrink-0 truncate text-xs text-muted">
+      <span class="max-w-[40%] shrink-0 truncate text-meta text-muted">
         {item.repo.split("/").pop()}#{item.number}
       </span>
     </button>
@@ -1027,11 +1032,11 @@ function ForgesCard(props: {
       onTitle={props.onTitle}
     >
       <Show when={props.glance.review.length > 0}>
-        <p class={subheading}>{t("To review")}</p>
+        <Subheading title={t("To review")} />
         <For each={props.glance.review.slice(0, MAX_PULLS)}>{pull}</For>
       </Show>
       <Show when={props.glance.mine.length > 0}>
-        <p class={subheading}>{t("Mine")}</p>
+        <Subheading title={t("Mine")} />
         <For each={props.glance.mine.slice(0, MAX_PULLS)}>{pull}</For>
       </Show>
     </Card>

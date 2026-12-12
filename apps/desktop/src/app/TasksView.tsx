@@ -14,9 +14,10 @@ import {
 } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
-import { ErrorState, SkeletonRows } from "../ui/Feedback";
-import { smallButton } from "../ui/inputs";
+import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
+import { primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
+import { SectionHeader } from "../ui/SectionHeader";
 import { reportSelection } from "./agents";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
 import { focusPaneIfIdle, openBlock, setCreateKind, setTaskView, taskView } from "./state";
@@ -32,7 +33,7 @@ interface TasksViewProps {
 }
 
 const toggleButton =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text";
+  "flex h-6 items-center gap-1.5 rounded-key px-2 text-row text-muted hover:bg-hover hover:text-text aria-pressed:bg-selected aria-pressed:text-text";
 
 export function TasksView(props: TasksViewProps): JSX.Element {
   const [tasks, { refetch: refetchTasks }] = createResource(dataVersion, () =>
@@ -63,24 +64,33 @@ export function TasksView(props: TasksViewProps): JSX.Element {
 
   return (
     <div class="flex h-full min-h-0 flex-col">
-      <header class="flex items-center gap-1 border-b border-border px-3 py-1.5">
+      <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+        <div class="flex items-center gap-0.5 rounded-tile border border-border p-0.5">
+          <button
+            type="button"
+            aria-pressed={taskView() === "list"}
+            title={t("List")}
+            onClick={() => setTaskView("list")}
+            class={toggleButton}
+          >
+            <ListIcon size={14} /> {t("List")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={taskView() === "board"}
+            title={t("Kanban")}
+            onClick={() => setTaskView("board")}
+            class={toggleButton}
+          >
+            <Kanban size={14} /> {t("Kanban")}
+          </button>
+        </div>
         <button
           type="button"
-          aria-pressed={taskView() === "list"}
-          title={t("List")}
-          onClick={() => setTaskView("list")}
-          class={toggleButton}
+          onClick={() => setCreateKind("task")}
+          class={`${primaryButton} ml-auto`}
         >
-          <ListIcon size={14} /> {t("List")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={taskView() === "board"}
-          title={t("Kanban")}
-          onClick={() => setTaskView("board")}
-          class={toggleButton}
-        >
-          <Kanban size={14} /> {t("Kanban")}
+          <Plus size={14} /> {t("New task")}
         </button>
       </header>
       <div class="min-h-0 flex-1">
@@ -106,19 +116,18 @@ export function TasksView(props: TasksViewProps): JSX.Element {
                 if (task) open(task, inNewPane);
               }}
               sectionOf={(task) => statusMeta(task.status).label}
+              renderSection={(label) => (
+                <SectionHeader
+                  as="div"
+                  title={label}
+                  tint="task"
+                  count={sorted().filter((task) => statusMeta(task.status).label === label).length}
+                  class="flex-1"
+                />
+              )}
               empty={
                 <Show when={tasks.state === "ready"}>
-                  <div class="flex h-full flex-col items-center justify-center gap-2 text-muted">
-                    <p>{t("No tasks yet.")}</p>
-                    <button
-                      type="button"
-                      title={t("New task")}
-                      onClick={() => setCreateKind("task")}
-                      class={smallButton}
-                    >
-                      <Plus size={12} /> {t("New task")}
-                    </button>
-                  </div>
+                  <EmptyState title={t("No tasks yet.")} tint="task" />
                 </Show>
               }
               renderRow={(task) => <TaskRow task={task} />}
@@ -140,11 +149,14 @@ function TaskRow(props: { task: BlockSummary }): JSX.Element {
       >
         {displayTitle(props.task.block)}
       </span>
-      <span class="ml-auto flex shrink-0 items-center gap-2 text-xs text-muted">
+      <span class="ml-auto flex shrink-0 items-center gap-2 text-meta text-muted">
         <For each={props.task.tags.slice(0, 2)}>{(tag) => <TagPill tag={tag} />}</For>
         <Show when={props.task.due}>
           {(due) => (
-            <span classList={{ "text-danger": formatDue(due()).overdue }}>
+            <span
+              class="font-mono text-mono tabular-nums"
+              classList={{ "text-danger": formatDue(due()).overdue }}
+            >
               {formatDue(due()).label}
             </span>
           )}

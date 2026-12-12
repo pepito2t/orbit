@@ -258,6 +258,8 @@ describe("Home dashboard", () => {
     await within(agents).findByText("Plan the week");
     expect(within(agents).getByText("New conversation")).toBeTruthy();
     expect(screen.queryByText("Connect mail and calendar…")).toBeNull();
+    // Two tasks due, one unread mail, one review asked of you.
+    expect(screen.getByText("4 things need you")).toBeTruthy();
 
     fireEvent.click(within(agents).getByText("Plan the week"));
     expect(panelOpen()).toBe(true);
@@ -275,6 +277,7 @@ describe("Home dashboard", () => {
     await within(await card("Tasks")).findByText("No open tasks");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
     await within(await card("Drive")).findByText("No files yet.");
+    expect(screen.queryByText(/needs? you/)).toBeNull();
   });
 
   it("lists open tasks without a due date when nothing is due today", async () => {
