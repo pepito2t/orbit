@@ -79,4 +79,20 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Cancel the reply": "Annuler la réponse",
   You: "Toi",
   "Couldn't react to the message.": "Impossible de réagir au message.",
+  Media: "Média",
+  "Couldn't save the file.": "Impossible d'enregistrer le fichier.",
+  "Couldn't open the file.": "Impossible d'ouvrir le fichier.",
+  "Couldn't load the media.": "Impossible de charger le média.",
+  "Too large to show here: open or save it.":
+    "Trop lourd pour être affiché ici : ouvre-le ou enregistre-le.",
+  "Open {label}": "Ouvrir : {label}",
+  "Play {label}": "Lire : {label}",
+  Play: "Lire",
+  Pause: "Pause",
+  "Playback position": "Position de lecture",
+  "No cache folder for media.": "Pas de dossier de cache pour les médias.",
+  "This media isn't downloaded any more.": "Ce média n'est plus téléchargé.",
+  "This message has no media to show.": "Ce message n'a pas de média à afficher.",
+  "This media is too large to open here: open it in Telegram.":
+    "Ce média est trop lourd pour être ouvert ici : ouvre-le dans Telegram.",
 };

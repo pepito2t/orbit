@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 /// A boxed future, so the port can be used as `dyn WhatsAppApi`.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// What a message holds besides its text. The media itself is never downloaded.
+/// What a message holds besides its text. The media is downloaded only when shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppMedia")]
@@ -48,6 +48,20 @@ pub struct LinkPreview {
     pub description: Option<String>,
     /// A small JPEG, base64.
     pub thumbnail: Option<String>,
+}
+
+/// Where a message's media lies on WhatsApp's servers, and the keys to decrypt it: enough to
+/// download it later. Byte fields are base64.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaRef {
+    pub direct_path: String,
+    pub media_key: String,
+    pub file_sha256: String,
+    pub file_enc_sha256: String,
+    pub file_length: u64,
+    pub mime: Option<String>,
+    /// A document's file name.
+    pub file_name: Option<String>,
 }
 
 /// The message a reply quotes, as the reply itself carries it.
@@ -131,6 +145,11 @@ pub struct Message {
     pub preview: Option<Box<LinkPreview>>,
     /// The message this one answers.
     pub reply: Option<Box<Quote>>,
+    /// A photo's or video's small JPEG preview, base64.
+    pub thumbnail: Option<String>,
+    /// How to download the media; the window asks for it by message.
+    #[serde(skip)]
+    pub media_ref: Option<Box<MediaRef>>,
     #[serde(serialize_with = "serialize_reactions")]
     #[cfg_attr(feature = "specta", specta(type = Vec<ReactionCount>))]
     pub reactions: Vec<Reaction>,
@@ -274,6 +293,8 @@ pub enum WhatsAppError {
     Refused,
     #[error("Files up to 100 MB can be sent.")]
     TooLarge,
+    #[error("This media can't be downloaded any more: open it on your phone.")]
+    MediaUnavailable,
 }
 
 /// The largest file Orbit sends; it is read whole into memory to be encrypted.
@@ -315,6 +336,12 @@ pub trait WhatsAppApi: Send + Sync {
         text: &'a str,
         reply: Option<&'a Message>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
+    /// Downloads and decrypts a message's media.
+    fn download<'a>(
+        &'a self,
+        media: &'a MediaRef,
+        kind: MediaKind,
+    ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>>;
     /// The user's reaction to `message`; an empty `emoji` takes it back.
     fn react<'a>(
         &'a self,
@@ -392,6 +419,8 @@ mod tests {
             media: None,
             preview: None,
             reply: None,
+            thumbnail: None,
+            media_ref: None,
             reactions: Vec::new(),
             at: 0,
         };

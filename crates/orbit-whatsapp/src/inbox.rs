@@ -435,6 +435,8 @@ mod tests {
             media: None,
             preview: None,
             reply: None,
+            thumbnail: None,
+            media_ref: None,
             reactions: Vec::new(),
             at,
         }

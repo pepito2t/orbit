@@ -33,6 +33,7 @@ import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { openExternal } from "./links";
+import { type LoadMedia, MediaContent } from "./MediaContent";
 import { MessageActions, QuoteCard, ReactionRow, ReplyBar } from "./MessageActions";
 import {
   chatTime,
@@ -199,6 +200,7 @@ function Bubble(props: {
   onShowQuote?: () => void;
   onReply: () => void;
   onReact: (emoji: string) => void;
+  loadMedia?: LoadMedia;
 }): JSX.Element {
   const message = () => props.item.message;
   const mine = () => message().outgoing;
@@ -268,7 +270,19 @@ function Bubble(props: {
                 <QuoteCard quote={quote()} author={props.quoteAuthor} onShow={props.onShowQuote} />
               )}
             </Show>
-            <Show when={message().media}>{(media) => <MediaChip media={media()} />}</Show>
+            <Show when={message().media}>
+              {(media) => (
+                <Show when={props.loadMedia} fallback={<MediaChip media={media()} />}>
+                  {(load) => (
+                    <MediaContent
+                      message={message()}
+                      load={load()}
+                      fallback={<MediaChip media={media()} />}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
             <Show when={message().text}>
               <MessageText text={message().text} />
             </Show>
@@ -325,6 +339,7 @@ function Thread(props: {
   onNearTop?: () => void;
   onReply: (message: ThreadMessage) => void;
   onReact: (message: ThreadMessage, emoji: string) => void;
+  loadMedia?: LoadMedia;
 }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
   /** Where the reader is, from the bottom; null while they follow the latest messages. */
@@ -472,6 +487,7 @@ function Thread(props: {
                               }
                               onReply={() => props.onReply(message())}
                               onReact={(emoji) => props.onReact(message(), emoji)}
+                              loadMedia={props.loadMedia}
                             />
                           );
                         }}
@@ -669,6 +685,8 @@ export function ChatPane(props: {
   onSendFile: (path: string, caption: string) => Promise<unknown>;
   /** An empty `emoji` takes the user's reaction back. */
   onReact: (message: ThreadMessage, emoji: string) => Promise<unknown>;
+  /** Without it, media show as a word. */
+  loadMedia?: LoadMedia;
 }): JSX.Element {
   let pane: HTMLElement | undefined;
   const [replying, setReplying] = createSignal<ThreadQuote | null>(null);
@@ -724,6 +742,7 @@ export function ChatPane(props: {
         onNearTop={props.onNearTop}
         onReply={(message) => setReplying(asQuote(message))}
         onReact={react}
+        loadMedia={props.loadMedia}
       />
       <Composer
         chatKey={props.chatKey}

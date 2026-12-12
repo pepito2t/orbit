@@ -1,12 +1,13 @@
 //! The messages kept on disk: one SQLite file per linked account, beside its chat list, read only
 //! by the user (0600 on unix). Text, sender, time, id, the media's kind, a link's preview, the
-//! quoted message and the reactions; never the media.
+//! quoted message, the reactions, a photo's small preview and where to download the media;
+//! never the media itself.
 
 use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 
-use crate::{LinkPreview, MediaKind, Message, Quote, Reaction};
+use crate::{LinkPreview, MediaKind, MediaRef, Message, Quote, Reaction};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -29,6 +30,8 @@ CREATE TABLE IF NOT EXISTS messages (
     preview TEXT,
     reply TEXT,
     reactions TEXT,
+    thumbnail TEXT,
+    media_ref TEXT,
     PRIMARY KEY (chat, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
@@ -76,15 +79,25 @@ type Row = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<String>,
+    Option<String>,
 );
 
 /// Columns added after the first release: older files get them at opening.
-const ADDED_COLUMNS: [(&str, &str); 3] = [
+const ADDED_COLUMNS: [(&str, &str); 5] = [
     ("preview", "ALTER TABLE messages ADD COLUMN preview TEXT"),
     ("reply", "ALTER TABLE messages ADD COLUMN reply TEXT"),
     (
         "reactions",
         "ALTER TABLE messages ADD COLUMN reactions TEXT",
+    ),
+    (
+        "thumbnail",
+        "ALTER TABLE messages ADD COLUMN thumbnail TEXT",
+    ),
+    (
+        "media_ref",
+        "ALTER TABLE messages ADD COLUMN media_ref TEXT",
     ),
 ];
 
@@ -93,14 +106,28 @@ macro_rules! select {
     ($rest:literal) => {
         concat!(
             "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, ",
-            "reactions ",
+            "reactions, thumbnail, media_ref ",
             $rest
         )
     };
 }
 
 fn message(row: Row) -> Message {
-    let (id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, reactions) = row;
+    let (
+        id,
+        chat,
+        outgoing,
+        sender,
+        sender_id,
+        text,
+        media,
+        at,
+        preview,
+        reply,
+        reactions,
+        thumbnail,
+        media_ref,
+    ) = row;
     Message {
         id,
         chat,
@@ -115,6 +142,8 @@ fn message(row: Row) -> Message {
         reactions: reactions
             .and_then(|reactions| serde_json::from_str(&reactions).ok())
             .unwrap_or_default(),
+        thumbnail,
+        media_ref: media_ref.and_then(|media| serde_json::from_str::<Box<MediaRef>>(&media).ok()),
         at,
     }
 }
@@ -188,8 +217,9 @@ impl MessageStore {
         for message in messages {
             added += sqlx::query(
                 "INSERT OR IGNORE INTO messages
-                 (chat, id, outgoing, sender, sender_id, text, media, at, preview, reply, reactions)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (chat, id, outgoing, sender, sender_id, text, media, at, preview, reply, reactions,
+                  thumbnail, media_ref)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&message.chat)
             .bind(&message.id)
@@ -202,6 +232,8 @@ impl MessageStore {
             .bind(json(message.preview.as_deref()))
             .bind(json(message.reply.as_deref()))
             .bind(reactions_text(&message.reactions))
+            .bind(&message.thumbnail)
+            .bind(json(message.media_ref.as_deref()))
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -386,6 +418,8 @@ pub(crate) mod tests {
             media: None,
             preview: None,
             reply: None,
+            thumbnail: None,
+            media_ref: None,
             reactions: Vec::new(),
             at,
         }
@@ -432,6 +466,16 @@ pub(crate) mod tests {
             media: None,
         }));
         photo.react(Some(ANA), "👍");
+        photo.thumbnail = Some("AQID".into());
+        photo.media_ref = Some(Box::new(MediaRef {
+            direct_path: "/v/t62/abc".into(),
+            media_key: "AQID".into(),
+            file_sha256: "AQID".into(),
+            file_enc_sha256: "AQID".into(),
+            file_length: 3,
+            mime: Some("image/jpeg".into()),
+            file_name: None,
+        }));
         let batch = [
             message(ANA, "m3", 30),
             photo.clone(),
@@ -573,6 +617,7 @@ pub(crate) mod tests {
         assert_eq!(kept[0].preview, None);
         assert_eq!(kept[0].reply, None);
         assert!(kept[0].reactions.is_empty());
+        assert_eq!(kept[0].media_ref, None);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }

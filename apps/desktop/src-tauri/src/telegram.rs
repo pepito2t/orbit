@@ -15,8 +15,8 @@ use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
-    Attachment, Chat, Incoming, MediaKind, Message, SignInStep, TelegramApi, TelegramError,
-    TelegramEvent, Upload,
+    Attachment, Chat, Downloaded, Incoming, MediaKind, Message, SignInStep, TelegramApi,
+    TelegramError, TelegramEvent, Upload,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -26,6 +26,7 @@ use crate::drop::DroppedPaths;
 use crate::error::CommandError;
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
+use crate::media_cache::{self, MessageMedia};
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 use crate::search::{found, snippet_of, SearchResult, SearchTarget};
 
@@ -231,6 +232,10 @@ fn revoked(app: &AppHandle) {
     if let Err(error) = app.state::<MailSecrets>().0.delete(SESSION_KEY) {
         tracing::error!(%error, "cannot remove the Telegram session");
     }
+    let forgetting = app.clone();
+    tauri::async_runtime::spawn(async move {
+        media_cache::forget(&forgetting, "telegram").await;
+    });
     changed(app, None);
 }
 
@@ -433,6 +438,7 @@ pub async fn telegram_sign_out(
     secrets: State<'_, MailSecrets>,
 ) -> Result<(), CommandError> {
     sign_out(&state, secrets.0.as_ref()).await.map_err(failed)?;
+    media_cache::forget(&app, "telegram").await;
     changed(&app, None);
     Ok(())
 }
@@ -471,6 +477,26 @@ pub async fn telegram_send(
     let client = state.signed_in_client().map_err(failed)?;
     let sent = client.send(chat, text, reply_to).await.map_err(failed)?;
     Ok(record_sent(&app, &state, chat, sent))
+}
+
+/// A message's media, downloaded the first time it is asked for.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_media(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    message: i32,
+) -> Result<MessageMedia, CommandError> {
+    let chat = chat_id(chat);
+    let client = state.signed_in_client().map_err(failed)?;
+    let stem = media_cache::stem("telegram", &chat.to_string(), &message.to_string());
+    let path = media_cache::cached(&media_cache::folder(&app)?, &stem, async {
+        let Downloaded { bytes, mime } = client.download(chat, message).await.map_err(failed)?;
+        Ok((bytes, mime))
+    })
+    .await?;
+    media_cache::media(&path).await
 }
 
 /// The user's reaction to a message, replacing theirs; an empty `emoji` takes it back.
@@ -748,6 +774,9 @@ mod tests {
             _: &'a str,
         ) -> BoxFuture<'a, Result<(), TelegramError>> {
             Box::pin(async { Err(TelegramError::UnknownChat) })
+        }
+        fn download(&self, _: i64, _: i32) -> BoxFuture<'_, Result<Downloaded, TelegramError>> {
+            Box::pin(async { Err(TelegramError::NoMedia) })
         }
         fn send_file<'a>(
             &'a self,

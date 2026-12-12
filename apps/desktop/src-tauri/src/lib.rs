@@ -28,6 +28,7 @@ mod indexer;
 mod links;
 mod mail;
 mod mail_photos;
+mod media_cache;
 mod meeting_notes;
 mod meetings;
 mod notes;
@@ -267,6 +268,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_messages,
             telegram::telegram_send,
             telegram::telegram_react,
+            telegram::telegram_media,
             telegram::telegram_send_file,
             telegram::telegram_mark_read,
             telegram::telegram_photo,
@@ -279,6 +281,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_older,
             whatsapp::whatsapp_send,
             whatsapp::whatsapp_react,
+            whatsapp::whatsapp_media,
+            media_cache::message_media_open,
+            media_cache::message_media_save,
             whatsapp::whatsapp_send_file,
             whatsapp::whatsapp_mark_read,
             whatsapp::whatsapp_watch,
