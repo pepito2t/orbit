@@ -77,6 +77,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             agent::answer_agent_call,
             agent::cancel_agent,
             agent::delete_agent_chat,
+            agent::agent_message_counts,
             agent::regenerate_agent_message,
             agent::branch_agent_chat,
             code::code_agents,

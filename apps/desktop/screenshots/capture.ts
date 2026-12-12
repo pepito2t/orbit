@@ -383,6 +383,20 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "agent-module-typing",
+    route: { type: "module", module: "agent" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page
+        .getByRole("listbox", { name: "Conversations" })
+        .getByText("Plan the launch week")
+        .click();
+      await page
+        .getByRole("textbox", { name: "Message to the agent" })
+        .fill("Also add a task for the FAQ.\nKeep it under the launch project.\nDue Thursday.");
+    },
+  },
+  {
     name: "palette-filters",
     route: { type: "module", module: "home" },
     onDemand: true,

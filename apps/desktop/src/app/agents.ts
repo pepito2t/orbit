@@ -111,6 +111,79 @@ export function describeCall(name: string, input: string, target?: string | null
   }
 }
 
+/** What a write call would set, one line per field (a multi-line text gives its own lines). */
+export function callChanges(input: string): string[] {
+  let args: unknown;
+  try {
+    args = JSON.parse(input);
+  } catch {
+    return input.split("\n");
+  }
+  if (typeof args !== "object" || args === null || Array.isArray(args)) return [input];
+  return Object.entries(args)
+    .filter(([key, value]) => key !== "id" && value !== null && value !== "")
+    .flatMap(([key, value]) => {
+      if (typeof value === "string" && value.includes("\n")) return value.split("\n");
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      return [`${key.charAt(0).toUpperCase()}${key.slice(1).replaceAll("_", " ")}: ${text}`];
+    });
+}
+
+/** A tool's own name, without the `mcp__server__` prefix CLI agents add. */
+const toolName = (tool: string): string => tool.split("__").at(-1) ?? tool;
+
+function toolVerb(tool: string, count: number, input: string): string {
+  switch (tool) {
+    case "read_block":
+      return count === 1 ? t("Read a document") : t("Read {count} documents", { count });
+    case "read_mail_thread":
+      return count === 1 ? t("Read a mail thread") : t("Read {count} mail threads", { count });
+    case "search_blocks":
+      return t("Searched the workspace");
+    case "search_mail":
+      return t("Searched the mail");
+    case "list_tasks":
+      return t("Listed the tasks");
+    case "list_events":
+      return t("Read the calendar");
+    default:
+      return describeCall(tool, input);
+  }
+}
+
+/** A one-item result's title or subject; results are cut at 400 characters, so it isn't parsed. */
+function resultTitle(text: string): string | null {
+  if (!text.trimStart().startsWith("{")) return null;
+  const found = /"(?:title|subject)"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(text)?.[1];
+  if (!found) return null;
+  try {
+    const title = JSON.parse(found) as string;
+    return title.trim() ? title : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One line for a run of tool calls ("Read 4 documents"), and the items they touched. */
+export function summarizeTools(
+  calls: { tool?: string | null; input?: string | null; text: string }[],
+): {
+  title: string;
+  items: string[];
+} {
+  const counts = new Map<string, { count: number; input: string }>();
+  for (const call of calls) {
+    const name = toolName(call.tool ?? "");
+    const seen = counts.get(name);
+    counts.set(name, { count: (seen?.count ?? 0) + 1, input: seen?.input ?? call.input ?? "" });
+  }
+  const titles = calls.map((call) => resultTitle(call.text)).filter((name) => name !== null);
+  return {
+    title: [...counts].map(([tool, { count, input }]) => toolVerb(tool, count, input)).join(" · "),
+    items: [...new Set(titles)],
+  };
+}
+
 const PANEL_KEY = "orbit.agent.panel";
 const PANEL_CHAT_KEY = "orbit.agent.panelChat";
 const [panelOpen, setPanelOpenSignal] = createSignal(localStorage.getItem(PANEL_KEY) === "open");

@@ -51,6 +51,8 @@ export function AgentHistory(props: {
   onRetry: () => void;
   current: string | null;
   onOpen: (id: string | null) => void;
+  /** Messages with words per chat id, shown after the time. */
+  counts?: Record<string, number>;
   /** The section of an entry; by default its date group. */
   sectionOf?: (entry: Block_Serialize) => string;
 }): JSX.Element {
@@ -115,6 +117,11 @@ export function AgentHistory(props: {
                     <span class="truncate text-row text-text">{displayTitle(entry)}</span>
                     <span class="truncate text-meta text-muted">
                       {shortTime(new Date(entry.updated_at))}
+                      <Show when={props.counts?.[entry.id]}>
+                        {(count) =>
+                          ` · ${count() === 1 ? t("1 message") : t("{count} messages", { count: count() })}`
+                        }
+                      </Show>
                     </span>
                   </span>
                 }

@@ -1,3 +1,4 @@
+import ArrowUp from "lucide-solid/icons/arrow-up";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileDiff from "lucide-solid/icons/file-diff";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
@@ -7,6 +8,7 @@ import { commands, type Item, type Mode, type PendingCall } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { card, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { Shortcut } from "../ui/Shortcut";
 import { ready } from "./blocks";
 import { repoName } from "./CodeChildren";
 import { answerKeys, ConfirmCard } from "./ConfirmCard";
@@ -54,22 +56,39 @@ export function PromptBox(props: {
     if (await props.onSend(prompt)) setText("");
   };
   return (
-    <textarea
-      {...NO_TEXT_ASSIST}
-      aria-label={t("Message to the coding agent")}
-      placeholder={props.placeholder}
-      rows={3}
-      autofocus={props.autofocus}
-      value={text()}
-      onInput={(event) => setText(event.currentTarget.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-          event.preventDefault();
-          void send();
-        }
-      }}
-      class="w-full resize-y rounded-card border border-border bg-elev-2 px-3.5 py-3 text-body text-text placeholder:text-muted focus:border-accent focus:outline-none"
-    />
+    <div class="flex items-end gap-2 rounded-card border border-border bg-elev-2 px-2.5 py-2 focus-within:border-accent">
+      <textarea
+        {...NO_TEXT_ASSIST}
+        aria-label={t("Message to the coding agent")}
+        placeholder={props.placeholder}
+        rows={3}
+        autofocus={props.autofocus}
+        value={text()}
+        onInput={(event) => setText(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            void send();
+          }
+        }}
+        class="block min-w-0 flex-1 resize-y bg-transparent px-1 py-0.5 text-body text-text placeholder:text-muted focus:outline-none"
+      />
+      <div class="flex shrink-0 items-center gap-1.5">
+        <span aria-hidden="true">
+          <Shortcut keys="mod+enter" />
+        </span>
+        <button
+          type="button"
+          aria-label={t("Send")}
+          title={t("Send")}
+          disabled={!text().trim() || props.busy}
+          onClick={() => void send()}
+          class="flex size-6 items-center justify-center rounded-key bg-accent text-accent-contrast hover:bg-accent-hover"
+        >
+          <ArrowUp size={14} />
+        </button>
+      </div>
+    </div>
   );
 }
 
