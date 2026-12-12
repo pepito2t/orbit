@@ -9,9 +9,12 @@ import {
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
 import { t } from "../i18n";
+import { Chip } from "../ui/Chip";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
+import { EmptyState } from "../ui/Feedback";
 import { List } from "../ui/List";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
+import { SectionHeader } from "../ui/SectionHeader";
 import { reportSelection } from "./agents";
 import {
   BlockIcon,
@@ -50,9 +53,6 @@ const READ_STATES: { value: ReadState; label: string }[] = [
 ];
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
-
-const chip =
-  "h-6 shrink-0 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
 
 interface HomeViewProps {
   paneIndex: number;
@@ -206,31 +206,24 @@ export function HomeView(props: HomeViewProps): JSX.Element {
               ref={filters}
               role="toolbar"
               aria-label={t("Filters")}
-              class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 pb-2.5"
+              class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3.5 pb-2.5"
             >
               <For each={READ_STATES}>
                 {(state) => (
-                  <button
-                    type="button"
-                    aria-pressed={readState() === state.value}
+                  <Chip
+                    pressed={readState() === state.value}
                     onClick={() => setReadState(state.value)}
-                    class={chip}
                   >
                     {state.label}
-                  </button>
+                  </Chip>
                 )}
               </For>
               <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
               <For each={KIND_FILTERS}>
                 {(kind) => (
-                  <button
-                    type="button"
-                    aria-pressed={kinds().includes(kind)}
-                    onClick={() => toggleKind(kind)}
-                    class={chip}
-                  >
+                  <Chip pressed={kinds().includes(kind)} onClick={() => toggleKind(kind)}>
                     {t(SHORT_LABELS[kind] ?? KIND_META[kind].label)}
-                  </button>
+                  </Chip>
                 )}
               </For>
             </div>
@@ -250,11 +243,10 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                   else setShown(true);
                 }}
                 sectionOf={(item) => timeGroup(new Date(item.summary.block.updated_at))}
+                renderSection={(label) => <SectionHeader as="div" title={label} class="flex-1" />}
                 empty={
                   <Show when={feed.state === "ready"}>
-                    <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                      <p>{t("All caught up. Nothing new here.")}</p>
-                    </div>
+                    <EmptyState title={t("All caught up. Nothing new here.")} />
                   </Show>
                 }
                 renderRow={(item) => (
@@ -281,7 +273,7 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     <span class="truncate" classList={{ "font-medium": item.unread }}>
                       {displayTitle(item.summary.block)}
                     </span>
-                    <span class="ml-auto shrink-0 text-xs text-muted">
+                    <span class="ml-auto shrink-0 text-meta text-muted">
                       {relativeTime(new Date(item.summary.block.updated_at))}
                     </span>
                   </div>

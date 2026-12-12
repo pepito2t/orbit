@@ -354,7 +354,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       <Show when={readOnly()}>
         <p
           role="note"
-          class="rounded-md border border-border bg-elev-1 px-3 py-2 text-xs text-muted"
+          class="rounded-tile border border-border bg-elev-1 px-3 py-2 text-meta text-muted"
         >
           {t(
             "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.",
@@ -364,7 +364,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       <Show when={lossyFileEdit()}>
         <div
           role="alert"
-          class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-elev-1 px-3 py-2 text-xs"
+          class="flex flex-wrap items-center gap-2 rounded-tile border border-border bg-elev-1 px-3 py-2 text-meta"
         >
           <span class="flex-1 text-text">
             {t(
@@ -380,7 +380,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         {(other) => (
           <div
             role="alert"
-            class="flex flex-wrap items-center gap-2 rounded-md border border-border bg-elev-1 px-3 py-2 text-xs"
+            class="flex flex-wrap items-center gap-2 rounded-tile border border-border bg-elev-1 px-3 py-2 text-meta"
           >
             <span class="flex-1 text-text">
               {other().vault
@@ -408,7 +408,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
         class="min-h-40 rounded-md"
         classList={{ "ring-2 ring-accent": dropHover() !== null && dropHover() === element }}
       />
-      <p aria-live="polite" class="h-4 text-right text-xs text-muted">
+      <p aria-live="polite" class="h-4 text-right text-meta text-muted">
         <Show when={saveState() === "saving"}>{t("Saving…")}</Show>
         <Show when={saveState() === "error"}>
           <span class="text-danger">{t("Couldn't save: your changes stay here.")}</span>

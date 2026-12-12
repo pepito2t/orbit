@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BlockSummary } from "./summaries";
@@ -83,7 +83,7 @@ describe("TaskBoard", () => {
     const pointAt = mockPoint(done);
     fireEvent.pointerDown(card, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(card, { clientX: 300, clientY: 40, pointerId: 1 });
-    expect(done.className).toContain("ring-accent");
+    expect(within(done).getByText("Drop a card here")).toBeTruthy();
     fireEvent.pointerUp(card, { pointerId: 1 });
     await waitFor(() => expect(moved).toEqual([{ id: "a", status: "done" }]));
     pointAt.restore();

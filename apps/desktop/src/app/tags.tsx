@@ -7,20 +7,13 @@ import { commands, type Tag } from "../bindings";
 import { fuzzyFilter } from "../command/fuzzy";
 import { t } from "../i18n";
 import { TAG_COLORS } from "../theme/tag-colors";
+import { Chip } from "../ui/Chip";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 
 export function TagPill(props: { tag: Tag }): JSX.Element {
-  return (
-    <span
-      class="inline-flex h-5 items-center gap-1 rounded-full border border-border px-1.5 text-xs text-text"
-      style={{ "background-color": `color-mix(in srgb, ${props.tag.color} 14%, transparent)` }}
-    >
-      <span class="size-1.5 rounded-full" style={{ "background-color": props.tag.color }} />
-      {props.tag.name}
-    </span>
-  );
+  return <Chip color={props.tag.color}>{props.tag.name}</Chip>;
 }
 
 interface TagPickerProps {

@@ -12,6 +12,8 @@ export function SectionHeader(props: {
   action?: JSX.Element;
   /** Heading level; `div` when it only labels a group of rows. */
   as?: "h2" | "h3" | "h4" | "div";
+  /** Makes the title a button, e.g. to open the app a card summarises. */
+  onTitle?: () => void;
   class?: string;
 }): JSX.Element {
   return (
@@ -23,7 +25,17 @@ export function SectionHeader(props: {
         component={props.as ?? "h3"}
         class="min-w-0 flex-1 truncate text-label text-muted uppercase"
       >
-        {props.title}
+        <Show when={props.onTitle} fallback={props.title}>
+          {(onTitle) => (
+            <button
+              type="button"
+              onClick={() => onTitle()()}
+              class="-mx-1 max-w-full truncate rounded-key px-1 uppercase hover:bg-hover hover:text-text focus-visible:outline-[1.5px] focus-visible:outline-accent"
+            >
+              {props.title}
+            </button>
+          )}
+        </Show>
       </Dynamic>
       <Show when={props.count !== undefined}>
         <span class="shrink-0 font-mono text-mono text-muted tabular-nums">{props.count}</span>
