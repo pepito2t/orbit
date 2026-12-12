@@ -55,13 +55,8 @@ describe("Appearance settings", () => {
   it("the menu bar picker asks the backend to change the icon", async () => {
     const user = userEvent.setup();
     render(() => <AppearanceSettings />);
-    await user.click(screen.getByRole("button", { name: "Core" }));
-    expect(trayIcon()).toBe("core");
-    expect(calls).toContainEqual([
-      "write_setting",
-      { path: ["appearance", "menuBarIcon"], value: '"core"' },
-    ]);
     await user.click(screen.getByRole("button", { name: "Hidden" }));
+    expect(trayIcon()).toBe("hidden");
     expect(calls).toContainEqual([
       "write_setting",
       { path: ["appearance", "menuBarIcon"], value: '"hidden"' },
@@ -76,14 +71,14 @@ describe("Appearance settings", () => {
       within(picker)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Dark", "Light", "Black", "White"]);
-    await user.click(within(picker).getByRole("button", { name: "Light" }));
-    expect(appIcon()).toBe("light");
+    ).toEqual(["Black", "White"]);
+    await user.click(within(picker).getByRole("button", { name: "White" }));
+    expect(appIcon()).toBe("white");
     expect(calls).toContainEqual([
       "write_setting",
-      { path: ["appearance", "appIcon"], value: '"light"' },
+      { path: ["appearance", "appIcon"], value: '"white"' },
     ]);
-    expect(within(picker).getByRole("button", { name: "Light" }).getAttribute("aria-pressed")).toBe(
+    expect(within(picker).getByRole("button", { name: "White" }).getAttribute("aria-pressed")).toBe(
       "true",
     );
   });

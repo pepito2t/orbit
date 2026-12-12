@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Only the black and white app icons remain.** The violet Dark and Light icons are gone from Settings › Appearance › App icon; Black is the default and the bundle's icon. A saved Dark choice now reads as Black and Light as White. The menu bar icon is now one design, the Mark (rings and core): the Filled and Core variants are gone and a saved choice of them reads as Mark. Settings › Appearance › Menu bar icon is a Shown / Hidden choice, and themes no longer change it.
 - **Approve or request changes from a review request.** The review-request notification and the right-click menu of a pull request in the forge inbox get Approve and Request changes; the latter asks what should change. The item refreshes right after.
 - **Send later in Mail.** "Send later" in the composer schedules a message for tomorrow 9:00, next Monday 9:00 or a date and time you pick. The Scheduled button in the Mail header lists what waits: edit, send now or cancel. A message whose time came while Orbit was closed is sent at the next launch, and a notification says so.
 - **Undo send in Mail.** After Send, a toast offers Undo for 5 seconds (off, 5, 10 or 20 s in Settings › Apps › Mail); Undo reopens the message as it was. A held message is kept on disk: quitting Orbit sends it at once, and a crash sends it at the next launch.

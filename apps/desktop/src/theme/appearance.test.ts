@@ -68,6 +68,27 @@ describe("appearance", () => {
     expect(html.style.getPropertyValue("--text-scale")).toBe(String(14 / 13));
   });
 
+  it("maps the retired filled and core menu bar icons to the mark", async () => {
+    for (const stored of ["filled", "core"]) {
+      saveSettings({ menuBarIcon: stored });
+      vi.resetModules();
+      const fresh = await import("./appearance");
+      expect(fresh.trayIcon()).toBe("mark");
+    }
+  });
+
+  it("maps the retired violet app icons to black and white", async () => {
+    for (const [stored, expected] of [
+      ["dark", "black"],
+      ["light", "white"],
+    ] as const) {
+      saveSettings({ appIcon: stored });
+      vi.resetModules();
+      const fresh = await import("./appearance");
+      expect(fresh.appIcon()).toBe(expected);
+    }
+  });
+
   it("steps the text size within its range", () => {
     setTextSize("15");
     stepTextSize(1);
@@ -79,7 +100,7 @@ describe("appearance", () => {
     expect(rowScale()).toBeCloseTo(12 / 13);
   });
 
-  it("a theme sets its accent and icon; changing one makes it custom", () => {
+  it("a theme sets its accent; changing one makes it custom", () => {
     const calls: unknown[] = [];
     mockIPC((command, args) => {
       calls.push([command, args]);
@@ -87,12 +108,7 @@ describe("appearance", () => {
     });
     applyPreset("dune");
     expect(accent()).toBe("amber");
-    expect(trayIcon()).toBe("filled");
     expect(html.dataset.palette).toBe("dune");
-    expect(calls).toContainEqual([
-      "write_setting",
-      { path: ["appearance", "menuBarIcon"], value: '"filled"' },
-    ]);
     expect(isCustomized()).toBe(false);
     setAccent("blue");
     expect(isCustomized()).toBe(true);
@@ -103,10 +119,10 @@ describe("appearance", () => {
     mockIPC(() => null);
     setDensity("spacious");
     setLayoutMode("airy");
-    setTrayIcon("core");
-    setAppIcon("light");
+    setTrayIcon("hidden");
+    setAppIcon("white");
     const snapshot = resetAppearance();
-    expect(appIcon()).toBe("dark");
+    expect(appIcon()).toBe("black");
     expect([density(), layoutMode(), trayIcon(), textSize()]).toEqual([
       "comfortable",
       "compact",
@@ -118,8 +134,8 @@ describe("appearance", () => {
     expect([density(), layoutMode(), trayIcon(), appIcon()]).toEqual([
       "spacious",
       "airy",
-      "core",
-      "light",
+      "hidden",
+      "white",
     ]);
   });
 

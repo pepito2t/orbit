@@ -20,8 +20,8 @@ export const ACCENTS = [
 ] as const;
 export const FONTS = ["geist", "system"] as const;
 export const MOTIONS = ["system", "reduce"] as const;
-export const TRAY_ICONS = ["mark", "filled", "core", "hidden"] as const;
-export const APP_ICONS = ["dark", "light", "black", "white"] as const;
+export const TRAY_ICONS = ["mark", "hidden"] as const;
+export const APP_ICONS = ["black", "white"] as const;
 export const PRESETS = ["orbit", "harbor", "dune", "fern", "bloom", "ink"] as const;
 export const SWITCH = ["off", "on"] as const;
 
@@ -37,13 +37,13 @@ export type Preset = (typeof PRESETS)[number];
 export type Switch = (typeof SWITCH)[number];
 
 /** What picking a theme sets; each piece can then be changed on its own. */
-export const PRESET_PARTS: Record<Preset, { accent: Accent; trayIcon: TrayIcon }> = {
-  orbit: { accent: "violet", trayIcon: "mark" },
-  harbor: { accent: "blue", trayIcon: "mark" },
-  dune: { accent: "amber", trayIcon: "filled" },
-  fern: { accent: "green", trayIcon: "core" },
-  bloom: { accent: "pink", trayIcon: "filled" },
-  ink: { accent: "graphite", trayIcon: "mark" },
+export const PRESET_PARTS: Record<Preset, { accent: Accent }> = {
+  orbit: { accent: "violet" },
+  harbor: { accent: "blue" },
+  dune: { accent: "amber" },
+  fern: { accent: "green" },
+  bloom: { accent: "pink" },
+  ink: { accent: "graphite" },
 };
 
 const BASE_TEXT_SIZE = 13;
@@ -69,9 +69,11 @@ function preference<T extends string>(
   fallback: T,
   apply: (value: T) => void,
   toFile: (value: T) => unknown = (value) => value,
+  renamed: Record<string, T> = {},
 ) {
   const value = (): T => {
     const saved = asText(settingAt(path));
+    if (saved !== undefined && saved in renamed) return renamed[saved] as T;
     return values.includes(saved as T) ? (saved as T) : fallback;
   };
   const set = (next: T) => {
@@ -87,8 +89,22 @@ const appliedByBackend = () => {};
 const prefs = {
   preset: preference<Preset>("appearance.theme", PRESETS, "orbit", asAttribute("palette")),
   accent: preference<Accent>("appearance.accent", ACCENTS, "violet", asAttribute("accent")),
-  trayIcon: preference<TrayIcon>("appearance.menuBarIcon", TRAY_ICONS, "mark", appliedByBackend),
-  appIcon: preference<AppIcon>("appearance.appIcon", APP_ICONS, "dark", appliedByBackend),
+  trayIcon: preference<TrayIcon>(
+    "appearance.menuBarIcon",
+    TRAY_ICONS,
+    "mark",
+    appliedByBackend,
+    (value) => value,
+    { filled: "mark", core: "mark" },
+  ),
+  appIcon: preference<AppIcon>(
+    "appearance.appIcon",
+    APP_ICONS,
+    "black",
+    appliedByBackend,
+    (value) => value,
+    { dark: "black", light: "white" },
+  ),
   textSize: preference<TextSize>(
     "appearance.textSize",
     TEXT_SIZES,
@@ -214,16 +230,14 @@ export function useNativeAppearance(): void {
   });
 }
 
-/** Sets the theme's surfaces, accent and menu bar icon; density and layout stay. */
+/** Sets the theme's surfaces and accent; density and layout stay. */
 export function applyPreset(next: Preset): void {
   prefs.preset.set(next);
   prefs.accent.set(PRESET_PARTS[next].accent);
-  if (trayIcon() !== PRESET_PARTS[next].trayIcon) prefs.trayIcon.set(PRESET_PARTS[next].trayIcon);
 }
 
 /** A piece no longer matches the theme it was based on. */
-export const isCustomized = (): boolean =>
-  accent() !== PRESET_PARTS[preset()].accent || trayIcon() !== PRESET_PARTS[preset()].trayIcon;
+export const isCustomized = (): boolean => accent() !== PRESET_PARTS[preset()].accent;
 
 /** Applies the saved choices to the document; called before the first render. */
 export function applyAppearance(): void {

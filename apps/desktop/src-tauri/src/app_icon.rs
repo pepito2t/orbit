@@ -11,8 +11,6 @@ const ICON_KEY: &str = "app_icon";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum AppIconChoice {
     #[default]
-    Dark,
-    Light,
     Black,
     White,
 }
@@ -20,18 +18,14 @@ pub(crate) enum AppIconChoice {
 impl AppIconChoice {
     pub(crate) fn parse(code: &str) -> Option<Self> {
         match code {
-            "dark" => Some(Self::Dark),
-            "light" => Some(Self::Light),
-            "black" => Some(Self::Black),
-            "white" => Some(Self::White),
+            "black" | "dark" => Some(Self::Black),
+            "white" | "light" => Some(Self::White),
             _ => None,
         }
     }
 
     pub(crate) fn code(self) -> &'static str {
         match self {
-            Self::Dark => "dark",
-            Self::Light => "light",
             Self::Black => "black",
             Self::White => "white",
         }
@@ -39,8 +33,6 @@ impl AppIconChoice {
 
     fn png(self) -> &'static [u8] {
         match self {
-            Self::Dark => include_bytes!("../icons/icon.png"),
-            Self::Light => include_bytes!("../icons/app/light.png"),
             Self::Black => include_bytes!("../icons/app/black.png"),
             Self::White => include_bytes!("../icons/app/white.png"),
         }
@@ -168,25 +160,21 @@ mod tests {
 
     #[test]
     fn codes_round_trip_and_unknown_ones_are_refused() {
-        for choice in [
-            AppIconChoice::Dark,
-            AppIconChoice::Light,
-            AppIconChoice::Black,
-            AppIconChoice::White,
-        ] {
+        for choice in [AppIconChoice::Black, AppIconChoice::White] {
             assert_eq!(AppIconChoice::parse(choice.code()), Some(choice));
         }
         assert_eq!(AppIconChoice::parse("neon"), None);
     }
 
     #[test]
+    fn the_retired_violet_icons_become_black_and_white() {
+        assert_eq!(AppIconChoice::parse("dark"), Some(AppIconChoice::Black));
+        assert_eq!(AppIconChoice::parse("light"), Some(AppIconChoice::White));
+    }
+
+    #[test]
     fn each_choice_has_a_png() {
-        for choice in [
-            AppIconChoice::Dark,
-            AppIconChoice::Light,
-            AppIconChoice::Black,
-            AppIconChoice::White,
-        ] {
+        for choice in [AppIconChoice::Black, AppIconChoice::White] {
             assert!(choice.png().starts_with(b"\x89PNG"));
         }
     }
