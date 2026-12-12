@@ -119,4 +119,9 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "The recording is empty.": "L'enregistrement est vide.",
   "Voice messages can last up to 10 minutes.": "Un message vocal dure au plus 10 minutes.",
   "The recording couldn't be prepared.": "Impossible de préparer l'enregistrement.",
+  "Search chats": "Rechercher une conversation",
+  "No chat matches.": "Aucune conversation ne correspond.",
+  "{count} people": "{count} personnes",
+  "Send a photo or video": "Envoyer une photo ou une vidéo",
+  "Account settings…": "Réglages du compte…",
 };

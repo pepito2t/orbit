@@ -18,6 +18,8 @@ export function MessageBubble(props: {
   below?: JSX.Element;
   /** Beside the time: a sent message's delivery ticks. */
   status?: JSX.Element;
+  /** The time and status at the bubble's bottom right, inside it, rather than underneath. */
+  timeInside?: boolean;
   children: JSX.Element;
 }): JSX.Element {
   const first = () => props.first ?? true;
@@ -41,9 +43,18 @@ export function MessageBubble(props: {
         }}
       >
         {props.children}
+        <Show when={props.timeInside && last() && props.time}>
+          <span
+            class="-mt-0.5 flex items-center gap-1 self-end"
+            classList={{ "text-muted": !props.mine, "opacity-80": props.mine }}
+          >
+            <time class="font-mono text-mono">{props.time}</time>
+            {props.status}
+          </span>
+        </Show>
       </div>
       {props.below}
-      <Show when={last() && props.time}>
+      <Show when={!props.timeInside && last() && props.time}>
         <span class="mt-0.5 flex items-center gap-1 px-1">
           <time class="font-mono text-mono text-muted">{props.time}</time>
           {props.status}

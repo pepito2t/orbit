@@ -9,6 +9,7 @@ import {
   presenceLabel,
   previewPrefix,
   quoteAuthor,
+  recentSenders,
   saveDraft,
   type ThreadMessage,
   threadItems,
@@ -164,5 +165,21 @@ describe("matchParts", () => {
       { text: "ag", match: false },
     ]);
     expect(matchParts("Crag", "rope")).toEqual([{ text: "Crag", match: false }]);
+  });
+});
+
+describe("recentSenders", () => {
+  it("names who wrote lately, newest first, once each, and counts the rest", () => {
+    const list = [
+      message(1, 50, { sender: "Nora Weiss" }),
+      message(2, 40, { sender: "Ines" }),
+      message(3, 30, { sender: "Tomas" }),
+      message(4, 20, { outgoing: true, sender: null }),
+      message(5, 10, { sender: "Lea" }),
+      message(6, 5, { sender: "Tomas" }),
+    ];
+    expect(recentSenders(list)).toBe("Tomas, Lea, Ines +1");
+    expect(recentSenders(list, 4)).toBe("Tomas, Lea, Ines, Nora");
+    expect(recentSenders([message(1, 5, { outgoing: true, sender: null })])).toBe("");
   });
 });

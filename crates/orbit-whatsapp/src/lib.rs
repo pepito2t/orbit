@@ -217,6 +217,8 @@ pub struct Chat {
     pub unread: u32,
     /// Muted in WhatsApp: no notification, no badge.
     pub muted: bool,
+    /// How many people are in a group, once WhatsApp has said.
+    pub members: Option<u32>,
 }
 
 /// A conversation as the phone's history sync describes it.
@@ -271,6 +273,11 @@ pub enum WhatsAppEvent {
     Subject {
         chat: String,
         subject: String,
+    },
+    /// How many people are in a group.
+    Members {
+        chat: String,
+        count: u32,
     },
     /// A chat read (or marked unread) on another device.
     Read {

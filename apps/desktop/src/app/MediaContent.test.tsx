@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import type { MessageMedia } from "../bindings";
-import { MediaContent, playTime } from "./MediaContent";
+import { compactLevels, MediaContent, playTime } from "./MediaContent";
 import type { ThreadMessage } from "./messaging";
 
 const message = (fields: Partial<ThreadMessage>): ThreadMessage => ({
@@ -75,6 +75,11 @@ describe("MediaContent", () => {
     ));
     expect(screen.getByText("1:15")).toBeTruthy();
     expect(container.querySelectorAll('span[aria-hidden="true"] > span')).toHaveLength(3);
+  });
+
+  it("keeps a long waveform short, each bar its slice's loudest level", () => {
+    expect(compactLevels([10, 80, 40, 20, 5, 60], 3)).toEqual([80, 40, 60]);
+    expect(compactLevels([10, 80], 3)).toEqual([10, 80]);
   });
 
   it("writes a player's time as minutes and seconds", () => {

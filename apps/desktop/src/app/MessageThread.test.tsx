@@ -82,8 +82,10 @@ describe("ChatPane", () => {
     expect(theirs.dataset.mine).toBeUndefined();
     expect(mine.closest(".justify-end")).not.toBeNull();
     expect(theirs.closest(".justify-end")).toBeNull();
-    expect(screen.getAllByText("Lea")).toHaveLength(1);
+    expect(screen.getAllByText("Lea", { selector: "span" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    // Under the group's name: who wrote lately.
+    expect(screen.getByText("Lea", { selector: "header p" })).toBeTruthy();
   });
 
   it("opens a link in the text and the preview card in the system browser", () => {
@@ -119,6 +121,26 @@ describe("ChatPane", () => {
     fireEvent.click(jump);
     expect(scroller.scrollTop).toBe(2000);
     expect(screen.queryByRole("button", { name: "Jump to the latest messages" })).toBeNull();
+  });
+
+  it("stays on the latest message when the thread shrinks under a growing composer", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    renderPane([message(1), message(2)]);
+    vi.unstubAllGlobals();
+    const scroller = scrollThread(1500);
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
+    resized();
+    expect(scroller.scrollTop).toBe(2000);
   });
 
   it("keeps each bubble in place when the list reloads or grows, so a selection survives", () => {
@@ -157,10 +179,10 @@ describe("ChatPane", () => {
     ]);
     const reply = screen.getByText("Me").closest("[title]") as HTMLElement;
     const quote = within(reply).getByRole("button");
-    expect(quote.textContent).toBe("TomasWho drives?");
+    expect(quote.textContent).toBe("Tomas: Who drives?");
     expect((quote as HTMLButtonElement).disabled).toBe(false);
     const unloaded = within(screen.getByText("Right").closest("[title]") as HTMLElement);
-    expect(unloaded.getByRole("button").textContent).toBe("YouGone from here");
+    expect(unloaded.getByRole("button").textContent).toBe("You: Gone from here");
     expect((unloaded.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
   });
 
