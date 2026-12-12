@@ -226,8 +226,9 @@ export const FR_B: Readonly<Record<string, string>> = {
   Recent: "Récents",
   Forges: "Forges",
   Docs: "Docs",
-  "Search titles, content and tags… “quotes” for an exact phrase":
-    "Rechercher dans les titres, contenus et tags… « guillemets » pour une phrase exacte",
+  "Search docs, mail, messages, events… “quotes” for an exact phrase":
+    "Rechercher docs, mails, messages, événements… « guillemets » pour une phrase exacte",
+  "Couldn't open the event.": "Impossible d'ouvrir l'événement.",
   "Switch between “any tag” and “all tags”":
     "Basculer entre « au moins un tag » et « tous les tags »",
   "All of these tags": "Tous ces tags",

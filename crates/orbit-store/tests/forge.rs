@@ -181,3 +181,21 @@ async fn an_item_in_one_inbox_keeps_its_account_when_another_account_sees_it() {
     assert_eq!(handed_over.account_id, work.id);
     assert_eq!(handed_over.item.involvement, "mentioned");
 }
+
+#[tokio::test]
+async fn an_item_is_indexed_with_its_repo_number_and_author() {
+    let (store, account) = setup().await;
+    store
+        .forge()
+        .record(account, &[pr(12, "Sync des coffres", "open", None)], true)
+        .await
+        .unwrap();
+    let (sources, _) = orbit_store::workspace::take_index_batch(&store, 100)
+        .await
+        .unwrap();
+    let item = sources
+        .iter()
+        .find(|source| source.block.kind == BlockKind::PullRequest)
+        .unwrap();
+    assert!(item.body.contains("orbit/app #12 camille"), "{}", item.body);
+}

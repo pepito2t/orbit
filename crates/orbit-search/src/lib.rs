@@ -23,7 +23,7 @@ use thiserror::Error;
 
 const TOKENIZER: &str = "orbit";
 const WRITER_MEMORY: usize = 50_000_000;
-const SNIPPET_CHARS: usize = 160;
+pub const SNIPPET_CHARS: usize = 160;
 
 #[derive(Debug, Error)]
 pub enum SearchError {
@@ -209,8 +209,8 @@ impl SearchIndex {
         let mut snippets = SnippetGenerator::create(&searcher, &combined, self.fields.body)?;
         snippets.set_max_num_chars(SNIPPET_CHARS);
 
-        let mut hits = Vec::with_capacity(top.len());
-        for (_score, address) in top {
+        let mut scored = Vec::with_capacity(top.len());
+        for (score, address) in top {
             let document: TantivyDocument = searcher.doc(address)?;
             let text = |field: Field| {
                 document
@@ -226,7 +226,11 @@ impl SearchIndex {
                 continue;
             };
             let snippet = snippets.snippet_from_doc(&document);
-            hits.push(SearchHit {
+            let updated = document
+                .get_first(self.fields.updated)
+                .and_then(|value| value.as_i64())
+                .unwrap_or_default();
+            let hit = SearchHit {
                 id,
                 kind,
                 title: text(self.fields.title),
@@ -236,9 +240,12 @@ impl SearchIndex {
                     .iter()
                     .map(|range| (range.start, range.end))
                     .collect(),
-            });
+            };
+            scored.push((score, updated, hit));
         }
-        Ok(hits)
+        // At equal relevance, the most recently changed first: the newest of similar mails.
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.cmp(&a.1)));
+        Ok(scored.into_iter().map(|(_, _, hit)| hit).collect())
     }
 
     /// Every word must match (the title weighs 3× the body). The last word also matches as a
@@ -325,6 +332,122 @@ impl SearchIndex {
             .map(|value| (Occur::Should, self.term(field, &value)))
             .collect();
         Box::new(BooleanQuery::new(options))
+    }
+}
+
+/// Where `query` matches `text`, by the index's rules (every word, the last one also as a prefix
+/// while typing, quoted phrases in order), for sources searched outside the index.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TextMatch {
+    /// `text`, or a passage of it around the first match when it is long.
+    pub snippet: String,
+    /// Byte ranges of `snippet` to highlight.
+    pub highlights: Vec<(usize, usize)>,
+}
+
+struct Token {
+    text: String,
+    from: usize,
+    to: usize,
+}
+
+fn tokens_with_offsets(text: &str) -> Vec<Token> {
+    let mut analyzer = analyzer();
+    let mut stream = analyzer.token_stream(text);
+    let mut tokens = Vec::new();
+    while let Some(token) = stream.next() {
+        tokens.push(Token {
+            text: token.text.clone(),
+            from: token.offset_from,
+            to: token.offset_to,
+        });
+    }
+    tokens
+}
+
+/// `None` when some word or phrase of `query` is missing from `text`, or `query` has none.
+pub fn match_text(query: &str, text: &str) -> Option<TextMatch> {
+    let query = query.replace(['«', '»', '“', '”'], "\"");
+    let parts: Vec<&str> = query.split('"').collect();
+    let found = tokens_with_offsets(text);
+    let mut highlights = Vec::new();
+    let mut clauses = 0;
+    for (index, part) in parts.iter().enumerate() {
+        let words: Vec<String> = tokens_with_offsets(part)
+            .into_iter()
+            .map(|token| token.text)
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        if index % 2 == 1 {
+            clauses += 1;
+            let starts: Vec<usize> = (0..found.len().saturating_sub(words.len() - 1))
+                .filter(|&at| {
+                    words
+                        .iter()
+                        .zip(&found[at..])
+                        .all(|(word, token)| *word == token.text)
+                })
+                .collect();
+            if starts.is_empty() {
+                return None;
+            }
+            for at in starts {
+                highlights.push((found[at].from, found[at + words.len() - 1].to));
+            }
+            continue;
+        }
+        let still_typing = index + 1 == parts.len() && !part.ends_with(char::is_whitespace);
+        for (position, word) in words.iter().enumerate() {
+            clauses += 1;
+            let prefix = still_typing && position + 1 == words.len();
+            let before = highlights.len();
+            highlights.extend(
+                found
+                    .iter()
+                    .filter(|token| {
+                        token.text == *word || (prefix && token.text.starts_with(word.as_str()))
+                    })
+                    .map(|token| (token.from, token.to)),
+            );
+            if highlights.len() == before {
+                return None;
+            }
+        }
+    }
+    if clauses == 0 {
+        return None;
+    }
+    highlights.sort_unstable();
+    highlights.dedup();
+    Some(passage(text, highlights))
+}
+
+/// Long texts are cut to [`SNIPPET_CHARS`] around the first match, ranges shifted to fit.
+fn passage(text: &str, highlights: Vec<(usize, usize)>) -> TextMatch {
+    if text.chars().count() <= SNIPPET_CHARS {
+        return TextMatch {
+            snippet: text.to_owned(),
+            highlights,
+        };
+    }
+    let first = highlights.first().map_or(0, |range| range.0);
+    let boundaries: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+    let first_char = boundaries.partition_point(|&at| at < first);
+    let start_char = first_char.saturating_sub(SNIPPET_CHARS / 4);
+    let start = boundaries.get(start_char).copied().unwrap_or(0);
+    let end = boundaries
+        .get(start_char + SNIPPET_CHARS)
+        .copied()
+        .unwrap_or(text.len());
+    TextMatch {
+        snippet: text[start..end].to_owned(),
+        highlights: highlights
+            .into_iter()
+            .filter(|&(from, to)| from >= start && to <= end)
+            .map(|(from, to)| (from - start, to - start))
+            .collect(),
     }
 }
 
@@ -483,9 +606,54 @@ mod tests {
     }
 
     #[test]
+    fn at_equal_relevance_the_most_recent_comes_first() {
+        let index = SearchIndex::in_memory().unwrap();
+        let mut older = block(BlockKind::MailThread, "Invoice", "Your invoice", &[]);
+        older.updated_ms = 1_000;
+        let mut newer = block(BlockKind::MailThread, "Invoice", "Your invoice", &[]);
+        newer.updated_ms = 2_000;
+        index.apply(&[older.clone(), newer.clone()], &[]).unwrap();
+        let ids: Vec<Uuid> = index
+            .search(&SearchQuery {
+                limit: 10,
+                ..text("invoice")
+            })
+            .unwrap()
+            .into_iter()
+            .map(|hit| hit.id)
+            .collect();
+        assert_eq!(ids, vec![newer.id, older.id]);
+    }
+
+    #[test]
     fn empty_or_symbol_only_queries_return_nothing() {
         let index = fixture();
         assert!(titles(&index, text("  ")).is_empty());
         assert!(titles(&index, text("\"\" ?!")).is_empty());
+    }
+
+    #[test]
+    fn matches_text_outside_the_index_by_the_same_rules() {
+        let found = match_text("reunion budg", "Réunion : le budget 2027").unwrap();
+        let marked: Vec<&str> = found
+            .highlights
+            .iter()
+            .map(|&(from, to)| &found.snippet[from..to])
+            .collect();
+        assert_eq!(marked, vec!["Réunion", "budget"]);
+        assert!(match_text("reunion budg ", "Réunion : le budget").is_none());
+        assert!(match_text("reunion lundi", "Réunion : le budget").is_none());
+        assert!(match_text("\"le budget\"", "Réunion : le budget").is_some());
+        assert!(match_text("\"budget le\"", "Réunion : le budget").is_none());
+        assert!(match_text(" ?! ", "Réunion").is_none());
+    }
+
+    #[test]
+    fn a_long_text_is_cut_around_its_first_match() {
+        let text = format!("{} needle {}", "é".repeat(400), "a".repeat(400));
+        let found = match_text("needle", &text).unwrap();
+        let (from, to) = found.highlights[0];
+        assert_eq!(&found.snippet[from..to], "needle");
+        assert_eq!(found.snippet.chars().count(), SNIPPET_CHARS);
     }
 }

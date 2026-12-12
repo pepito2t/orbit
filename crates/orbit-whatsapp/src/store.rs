@@ -33,6 +33,35 @@ CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
 CREATE TABLE IF NOT EXISTS complete (chat TEXT PRIMARY KEY);
 ";
 
+/// The words of the messages, for search: case and accents ignored. Kept in step by triggers;
+/// keyed by chat and id rather than rowid, which `INSERT OR REPLACE` would change unseen.
+const TEXT_INDEX: &str = "
+CREATE VIRTUAL TABLE messages_text USING fts5(
+    text, chat UNINDEXED, id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER messages_text_insert AFTER INSERT ON messages BEGIN
+    INSERT INTO messages_text (text, chat, id) VALUES (NEW.text, NEW.chat, NEW.id);
+END;
+CREATE TRIGGER messages_text_delete AFTER DELETE ON messages BEGIN
+    DELETE FROM messages_text WHERE chat = OLD.chat AND id = OLD.id;
+END;
+CREATE TRIGGER messages_text_update AFTER UPDATE OF text ON messages BEGIN
+    DELETE FROM messages_text WHERE chat = OLD.chat AND id = OLD.id;
+    INSERT INTO messages_text (text, chat, id) VALUES (NEW.text, NEW.chat, NEW.id);
+END;
+INSERT INTO messages_text (text, chat, id) SELECT text, chat, id FROM messages;
+";
+
+/// Every word of `text` as a prefix (`"budg"*`): what the caller then narrows down.
+fn prefix_query(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| format!("\"{word}\"*"))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
 type Row = (
     String,
     String,
@@ -105,6 +134,13 @@ impl MessageStore {
             sqlx::raw_sql("ALTER TABLE messages ADD COLUMN preview TEXT")
                 .execute(&pool)
                 .await?;
+        }
+        let has_text_index: Option<(String,)> =
+            sqlx::query_as("SELECT name FROM sqlite_master WHERE name = 'messages_text'")
+                .fetch_optional(&pool)
+                .await?;
+        if has_text_index.is_none() {
+            sqlx::raw_sql(TEXT_INDEX).execute(&pool).await?;
         }
         Ok(MessageStore { pool })
     }
@@ -194,6 +230,24 @@ impl MessageStore {
         .fetch_optional(&self.pool)
         .await?;
         Ok(row.map(message))
+    }
+
+    /// Messages holding every word of `text`, each as a prefix, newest first. Accents and case
+    /// are ignored.
+    pub async fn search(&self, text: &str, limit: u32) -> Result<Vec<Message>, StoreError> {
+        let Some(query) = prefix_query(text) else {
+            return Ok(Vec::new());
+        };
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
+             WHERE (chat, id) IN (SELECT chat, id FROM messages_text WHERE messages_text MATCH ?)
+             ORDER BY at DESC, id DESC LIMIT ?",
+        )
+        .bind(query)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(message).collect())
     }
 
     /// The phone said it has nothing older than what is stored.
@@ -301,6 +355,49 @@ pub(crate) mod tests {
             .await
             .unwrap()
             .is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn finds_messages_by_their_words_newest_first_even_from_an_older_file() {
+        let dir = folder();
+        let file = dir.join("messages.db");
+        let old = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&file)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE messages (chat TEXT NOT NULL, id TEXT NOT NULL, outgoing INTEGER NOT NULL,
+             sender TEXT, sender_id TEXT, text TEXT NOT NULL, media TEXT, at INTEGER NOT NULL,
+             preview TEXT, PRIMARY KEY (chat, id));
+             INSERT INTO messages VALUES ('c', 'old', 0, NULL, NULL, 'Réunion demain', NULL, 1, NULL);",
+        )
+        .execute(&old)
+        .await
+        .unwrap();
+        old.close().await;
+
+        let store = MessageStore::open(&file).await.unwrap();
+        let mut newer = message(ANA, "new", 50);
+        newer.text = "La reunion est déplacée".into();
+        let mut other = message(ANA, "other", 60);
+        other.text = "Rien à voir".into();
+        store.insert(&[newer, other]).await.unwrap();
+
+        assert_eq!(
+            ids(&store.search("REUNI", 10).await.unwrap()),
+            ["new", "old"]
+        );
+        assert_eq!(
+            ids(&store.search("reunion deplac", 10).await.unwrap()),
+            ["new"]
+        );
+        assert!(store.search("\" ?!", 10).await.unwrap().is_empty());
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }

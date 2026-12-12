@@ -34,6 +34,7 @@ mod notes;
 mod notifications;
 mod orchestrator;
 mod providers;
+mod search;
 mod settings_file;
 mod sync;
 mod telegram;
@@ -118,7 +119,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notes::move_notes_folder,
             notes::notes_folder_available,
             notes::retry_notes_folder,
-            indexer::search,
+            search::search,
             notifications::notification_settings,
             notifications::set_notification_settings,
             notifications::set_locale,

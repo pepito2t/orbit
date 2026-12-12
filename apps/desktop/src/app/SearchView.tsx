@@ -1,23 +1,100 @@
-import { createMemo, createResource, createSignal, For, type JSX, Show } from "solid-js";
-import { type BlockKind, commands, type SearchResult } from "../bindings";
+import CalendarDays from "lucide-solid/icons/calendar-days";
+import MessageCircle from "lucide-solid/icons/message-circle";
+import Send from "lucide-solid/icons/send";
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
+import {
+  type BlockKind,
+  commands,
+  type SearchResult,
+  type SearchSource,
+  type SearchTarget,
+} from "../bindings";
 import { t } from "../i18n";
 import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
-import { BlockIcon, dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
-import { back } from "./layout";
-import { openBlock, updateLayout } from "./state";
+import { dataVersion, displayTitle, KIND_META, loadState, ready } from "./blocks";
+import { eventDay, pickDay } from "./calendar";
+import { back, navigate } from "./layout";
+import { openBlock, showError, updateLayout } from "./state";
 import { RowIcon } from "./tasks";
+import { openTelegramChat } from "./telegram";
+import { openWhatsAppChat } from "./whatsapp";
 
 const RESULT_LIMIT = 50;
 // Mail is indexed per thread.
-const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
+const KIND_FILTERS: BlockKind[] = [
+  "doc",
+  "task",
+  "mail_thread",
+  "issue",
+  "pull_request",
+  "person",
+  "agent_chat",
+];
+const SOURCE_FILTERS: { source: SearchSource; label: () => string }[] = [
+  { source: "event", label: () => t("Event") },
+  { source: "whatsapp", label: () => "WhatsApp" },
+  { source: "telegram", label: () => "Telegram" },
+];
 
 const chip =
   "h-6 rounded-full border border-border px-2 text-xs text-muted hover:text-text aria-pressed:border-accent aria-pressed:text-text";
 
 interface SearchViewProps {
   paneIndex: number;
+}
+
+async function openEvent(id: string): Promise<void> {
+  try {
+    const event = await commands.calendarEvent(id);
+    if (event) pickDay(eventDay(event));
+    updateLayout((current) => navigate(current, { type: "module", module: "calendar" }));
+  } catch (failure) {
+    showError(failure, t("Couldn't open the event."));
+  }
+}
+
+/** Shows what a result is about: its block, its event's day or its chat. */
+function openResult(target: SearchTarget, inNewPane: boolean, paneIndex: number): void {
+  if (target.type === "block") openBlock(target.id, inNewPane, paneIndex);
+  else if (target.type === "event") void openEvent(target.id);
+  else if (target.type === "whatsapp") openWhatsAppChat(target.chat);
+  else if (target.chat !== null) openTelegramChat(target.chat);
+}
+
+function ResultIcon(props: { target: SearchTarget; size?: number }): JSX.Element {
+  const icon = "shrink-0 text-muted";
+  return (
+    <Switch>
+      <Match when={props.target.type === "block" ? props.target : undefined}>
+        {(block) => <RowIcon id={block().id} kind={block().kind} size={props.size} />}
+      </Match>
+      <Match when={props.target.type === "event"}>
+        <CalendarDays size={props.size ?? 15} class={icon} aria-hidden="true" />
+      </Match>
+      <Match when={props.target.type === "whatsapp"}>
+        <MessageCircle size={props.size ?? 15} class={icon} aria-hidden="true" />
+      </Match>
+      <Match when={props.target.type === "telegram"}>
+        <Send size={props.size ?? 15} class={icon} aria-hidden="true" />
+      </Match>
+    </Switch>
+  );
+}
+
+function targetLabel(target: SearchTarget): string {
+  if (target.type === "block") return KIND_META[target.kind].label;
+  return SOURCE_FILTERS.find((filter) => filter.source === target.type)?.label() ?? "";
 }
 
 /** Snippet with its matches marked, built from text nodes (never from HTML). */
@@ -51,6 +128,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
   let results: HTMLDivElement | undefined;
   const [query, setQuery] = createSignal("");
   const [kinds, setKinds] = createSignal<BlockKind[]>([]);
+  const [sources, setSources] = createSignal<SearchSource[]>([]);
   const [tags, setTags] = createSignal<string[]>([]);
   const [allTags, setAllTags] = createSignal(false);
   const [selected, setSelected] = createSignal(0);
@@ -60,12 +138,15 @@ export function SearchView(props: SearchViewProps): JSX.Element {
     () => ({
       text: query(),
       kinds: kinds(),
+      sources: sources(),
       tags: tags(),
       all: allTags(),
       version: dataVersion(),
     }),
-    ({ text, kinds, tags, all }) =>
-      text.trim() ? commands.search(text, kinds, tags, all, RESULT_LIMIT) : Promise.resolve([]),
+    ({ text, kinds, sources, tags, all }) =>
+      text.trim()
+        ? commands.search(text, { kinds, sources, tags, all_tags: all }, RESULT_LIMIT)
+        : Promise.resolve([]),
   );
   const [allTagNames] = createResource(dataVersion, async () =>
     (await commands.listTags()).map((tag) => tag.name),
@@ -99,7 +180,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
           ref={input}
           data-autofocus
           aria-label={t("Search")}
-          placeholder={t("Search titles, content and tags… “quotes” for an exact phrase")}
+          placeholder={t("Search docs, mail, messages, events… “quotes” for an exact phrase")}
           value={query()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
@@ -111,7 +192,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
               results?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
             } else if (event.key === "Enter") {
               const first = current();
-              if (first) openBlock(first.id, event.shiftKey, props.paneIndex);
+              if (first) openResult(first.target, event.shiftKey, props.paneIndex);
             } else if (event.key === "Escape") {
               // Always a way out of the field: results, then clear, then back where you were.
               event.preventDefault();
@@ -136,6 +217,18 @@ export function SearchView(props: SearchViewProps): JSX.Element {
                 class={chip}
               >
                 {KIND_META[kind].label}
+              </button>
+            )}
+          </For>
+          <For each={SOURCE_FILTERS}>
+            {(filter) => (
+              <button
+                type="button"
+                aria-pressed={sources().includes(filter.source)}
+                onClick={() => setSources(toggle(sources(), filter.source))}
+                class={chip}
+              >
+                {filter.label()}
               </button>
             )}
           </For>
@@ -189,7 +282,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             onRowClick={() => setPreview(true)}
             onOpen={(index, inNewPane) => {
               const result = items()[index];
-              if (result) openBlock(result.id, inNewPane, props.paneIndex);
+              if (result) openResult(result.target, inNewPane, props.paneIndex);
             }}
             empty={
               <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
@@ -206,7 +299,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
             renderRow={(result) => (
               <div class="flex w-full min-w-0 flex-col gap-0.5 py-1">
                 <span class="flex items-center gap-2">
-                  <RowIcon id={result.id} kind={result.kind} />
+                  <ResultIcon target={result.target} />
                   <span class="truncate">{displayTitle(result)}</span>
                 </span>
                 <span class="truncate pl-6 text-xs text-muted">
@@ -220,7 +313,7 @@ export function SearchView(props: SearchViewProps): JSX.Element {
           {(result) => (
             <SearchPreview
               result={result()}
-              onOpen={() => openBlock(result().id, false, props.paneIndex)}
+              onOpen={() => openResult(result().target, false, props.paneIndex)}
               onClose={() => setPreview(false)}
             />
           )}
@@ -239,19 +332,19 @@ function SearchPreview(props: {
 }): JSX.Element {
   const [width, setWidth] = createColumnWidth("search-preview", PREVIEW_WIDTH);
   const [doc] = createResource(
-    () => props.result.id,
-    async (id) => {
-      const kind = props.result.kind;
-      return kind === "doc" || kind === "task" ? (await commands.getDoc(id)).markdown : "";
-    },
+    () => props.result.target,
+    async (target) =>
+      target.type === "block" && (target.kind === "doc" || target.kind === "task")
+        ? (await commands.getDoc(target.id)).markdown
+        : props.result.snippet,
   );
   return (
     <div style={{ width: `${width()}px` }} class="relative flex min-w-72 border-l border-border">
       <ResizeHandle side="right" width={width()} onChange={setWidth} {...PREVIEW_WIDTH} />
       <aside aria-label={t("Preview")} class="flex w-full flex-col gap-3 overflow-y-auto p-6">
         <div class="flex items-center gap-2 text-xs text-muted">
-          <BlockIcon kind={props.result.kind} size={14} />
-          {KIND_META[props.result.kind].label}
+          <ResultIcon target={props.result.target} size={14} />
+          {targetLabel(props.result.target)}
         </div>
         <h2 class="text-lg font-semibold">{displayTitle(props.result)}</h2>
         <p class="text-sm whitespace-pre-wrap text-muted">
