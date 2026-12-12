@@ -249,6 +249,10 @@ pub struct AppInfo {
     pub executable_path: String,
     /// Whether this build may look for updates: release builds only.
     pub updates: bool,
+    /// `windows`, `macos` or `linux`, for bug reports.
+    pub os: String,
+    /// `x86_64` or `aarch64`, for bug reports.
+    pub arch: String,
 }
 
 #[tauri::command]
@@ -265,6 +269,8 @@ pub fn app_info(app: AppHandle) -> Result<AppInfo, CommandError> {
         database_path: database.to_string_lossy().into_owned(),
         executable_path: executable.to_string_lossy().into_owned(),
         updates: !cfg!(debug_assertions),
+        os: std::env::consts::OS.to_owned(),
+        arch: std::env::consts::ARCH.to_owned(),
     })
 }
 

@@ -1667,6 +1667,8 @@ const APP_INFO = (): AppInfo => ({
   database_path: "/Users/alex/Library/Application Support/dev.orbit.workspace/orbit.db",
   executable_path: "/Applications/Orbit.app/Contents/MacOS/orbit-desktop",
   updates: updateMode() !== null,
+  os: "macos",
+  arch: "aarch64",
 });
 
 const CONTRIBUTORS: Contributor_Serialize[] = [
