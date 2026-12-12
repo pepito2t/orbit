@@ -588,9 +588,7 @@ function Thread(props: {
             <Show when={props.typing}>
               {(label) => (
                 <p class="mt-3 flex items-center gap-2 px-1 text-meta text-muted">
-                  <Show when={props.typist}>
-                    {(name) => <Avatar name={name()} size={16} />}
-                  </Show>
+                  <Show when={props.typist}>{(name) => <Avatar name={name()} size={16} />}</Show>
                   <span class="truncate">{label()}</span>
                 </p>
               )}
