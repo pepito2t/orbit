@@ -3,25 +3,40 @@ import { createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
 import { t } from "../i18n";
 import { smallButton } from "../ui/inputs";
 import { openExternal } from "./links";
-import { clickedLink, mailFrame } from "./mail-html";
+import { clickedLink, fitZoom, mailFrame } from "./mail-html";
 
 /** An HTML mail on a light sheet, in a frame that runs no script and loads web images only on request. */
 export function MailHtml(props: { html: string; subject: string }): JSX.Element {
   const [allowImages, setAllowImages] = createSignal(false);
   const frame = createMemo(() => mailFrame(props.html, allowImages()));
-  let observer: ResizeObserver | undefined;
-  onCleanup(() => observer?.disconnect());
+  let observers: ResizeObserver[] = [];
+  const disconnect = () => {
+    for (const observer of observers) observer.disconnect();
+  };
+  onCleanup(disconnect);
 
   const watchFrame = (element: HTMLIFrameElement) => {
     const doc = element.contentDocument;
     if (!doc) return;
-    const resize = () => {
+    const fitHeight = () => {
       element.style.height = `${doc.documentElement.scrollHeight}px`;
     };
-    resize();
-    observer?.disconnect();
-    observer = new ResizeObserver(resize);
-    observer.observe(doc.body);
+    // Fixed-width newsletters wider than the reader are scaled down, like other mail apps do.
+    let fittedWidth = -1;
+    const fitWidth = () => {
+      const width = element.clientWidth;
+      if (width === fittedWidth) return;
+      fittedWidth = width;
+      doc.body.style.removeProperty("zoom");
+      doc.body.style.setProperty("zoom", String(fitZoom(doc.documentElement.scrollWidth, width)));
+      fitHeight();
+    };
+    fitWidth();
+    fitHeight();
+    disconnect();
+    observers = [new ResizeObserver(fitHeight), new ResizeObserver(fitWidth)];
+    observers[0]?.observe(doc.body);
+    observers[1]?.observe(element);
     doc.addEventListener("click", (event) => {
       event.preventDefault();
       const href = clickedLink(event.target);

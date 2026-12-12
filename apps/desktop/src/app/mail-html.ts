@@ -39,3 +39,9 @@ export function clickedLink(target: EventTarget | null): string | null {
   const href = link?.getAttribute("href")?.trim() ?? "";
   return /^https?:\/\//i.test(href) ? href : null;
 }
+
+/** How much to shrink a mail laid out wider than its frame so it fits (1 when it already fits). */
+export function fitZoom(contentWidth: number, frameWidth: number): number {
+  if (contentWidth <= 0 || frameWidth <= 0 || contentWidth <= frameWidth) return 1;
+  return frameWidth / contentWidth;
+}
