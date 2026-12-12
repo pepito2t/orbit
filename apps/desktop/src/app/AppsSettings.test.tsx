@@ -60,4 +60,14 @@ describe("AppsSettings list", () => {
     fireEvent.click(screen.getByRole("button", { name: /^GitLab/ }));
     expect(await screen.findByRole("region", { name: "GitLab" })).toBeTruthy();
   });
+
+  it("swaps the panel when another app is picked", async () => {
+    mockApps();
+    setOpenedApp("github");
+    render(() => <AppsSettings />);
+    await screen.findByRole("button", { name: "Add account" });
+    fireEvent.click(screen.getByRole("button", { name: /^Trello/ }));
+    expect(await screen.findByText(/Your Trello boards on the Tasks kanban\. Orbit/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add account" })).toBeNull();
+  });
 });
