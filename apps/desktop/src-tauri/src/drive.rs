@@ -48,6 +48,8 @@ pub struct DriveAccountView {
 pub enum DriveSection {
     Recent,
     Starred,
+    /// Files others shared with the user.
+    Shared,
     /// `query` is the text searched.
     Search,
     /// `query` is the folder's id.
@@ -204,6 +206,7 @@ impl Google<'_> {
         let listing = match section {
             DriveSection::Recent => Listing::Recent,
             DriveSection::Starred => Listing::Starred,
+            DriveSection::Shared => Listing::Shared,
             DriveSection::Search if query.is_empty() => {
                 return Ok(DriveListing {
                     files: Vec::new(),
@@ -239,7 +242,10 @@ impl Google<'_> {
                 }),
             }
         }
-        if matches!(section, DriveSection::Recent | DriveSection::Starred) {
+        if matches!(
+            section,
+            DriveSection::Recent | DriveSection::Starred | DriveSection::Shared
+        ) {
             // Google's times are all UTC with the same format: text order is time order.
             files.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
         }

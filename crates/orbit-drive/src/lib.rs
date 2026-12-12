@@ -73,6 +73,8 @@ pub enum Listing<'a> {
     /// Latest modified first, folders left out.
     Recent,
     Starred,
+    /// Shared with the user by others, latest change first.
+    Shared,
     /// By name or content.
     Search(&'a str),
     /// A folder's children, folders first.
@@ -234,6 +236,10 @@ fn query(listing: Listing) -> Result<(String, Option<&'static str>), DriveError>
         Listing::Starred => (
             "trashed = false and starred = true".into(),
             Some("folder,modifiedTime desc"),
+        ),
+        Listing::Shared => (
+            "trashed = false and sharedWithMe = true".into(),
+            Some("modifiedTime desc"),
         ),
         Listing::Search(text) => {
             let text = literal(text.trim());

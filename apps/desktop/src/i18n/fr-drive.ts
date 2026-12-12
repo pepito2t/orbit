@@ -98,4 +98,11 @@ export const FR_DRIVE: Readonly<Record<string, string>> = {
   "Your files are here": "Tes fichiers sont là",
   "Drive shows recent and starred files, search and previews. The search bar finds Drive files too, and @ hands one to the agent.":
     "Drive affiche les fichiers récents et suivis, la recherche et les aperçus. La recherche trouve aussi les fichiers Drive, et @ en confie un à l'agent.",
+  "Drive places": "Emplacements Drive",
+  "Shared with me": "Partagés avec moi",
+  "Last modified": "Dernière modification",
+  Sort: "Trier",
+  "Earlier this week": "Plus tôt cette semaine",
+  Earlier: "Plus tôt",
+  "Nothing shared with you yet.": "Rien n'a encore été partagé avec toi.",
 };

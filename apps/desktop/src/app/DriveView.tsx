@@ -27,7 +27,6 @@ import {
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
-import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
 import { EmptyState, ErrorState, SkeletonText } from "../ui/Feedback";
 import {
@@ -49,15 +48,16 @@ import {
   createDebounced,
   DRIVE_KINDS,
   DRIVE_ROOT,
-  type DriveLayout,
   driveAccount,
   driveFolders,
+  driveGroup,
   driveKey,
   driveKind,
   driveLayout,
   driveRequest,
   driveSearch,
   driveSection,
+  driveSort,
   parseCsv,
   previewOpen,
   setDriveAccount,
@@ -66,7 +66,9 @@ import {
   setDriveRequest,
   setDriveSearch,
   setDriveSection,
+  setDriveSort,
   setPreviewOpen,
+  sortFiles,
 } from "./drive";
 import { clearFinishedUploads, percent, uploads } from "./drive-uploads";
 import { dropHover, dropZone, fileSize } from "./drop";
@@ -74,7 +76,7 @@ import { errorMessage } from "./errors";
 import { openExternal } from "./links";
 import { GoogleButton } from "./MailAccounts";
 import { focusPaneIfIdle, showError, showToast } from "./state";
-import { relativeTime } from "./time-groups";
+import { clock, relativeTime } from "./time-groups";
 
 const SEARCH_DELAY_MS = 300;
 const PREVIEW_DELAY_MS = 150;
@@ -117,11 +119,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       },
     ({ account, section, query }) => commands.driveFiles(account, section, query),
   );
-  const items = () =>
-    [...(ready(listing)?.files ?? [])].sort(
-      (a, b) =>
-        Number(driveKind(b.mime_type) === "folder") - Number(driveKind(a.mime_type) === "folder"),
-    );
+  const items = createMemo(() => sortFiles(ready(listing)?.files ?? [], driveSort()));
   const problems = () => ready(listing)?.problems ?? [];
 
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
@@ -172,7 +170,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
     if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "listbox")
       return;
     const file = current();
-    if (event.key === "/") searchField?.focus();
+    if (event.key === "/") openSearch();
     else if (event.key === "Escape" && previewOpen()) setPreviewOpen(false);
     else if (event.key === "o" && file) openInDrive(file);
     else if (event.key === "s") {
@@ -224,25 +222,32 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 ? t("No files match “{query}”.", { query: query() })
                 : section() === "starred"
                   ? t("No starred files.")
-                  : t("No files yet.")
+                  : section() === "shared"
+                    ? t("Nothing shared with you yet.")
+                    : t("No files yet.")
           }
         />
       </Show>
     </Show>
   );
 
-  const tab = (value: "recent" | "starred", label: string) => (
-    <Chip
-      pressed={!folder() && !query() && section() === value}
-      onClick={() => {
-        setFolders([]);
-        setSearch("");
-        setSection(value);
-      }}
-    >
-      {label}
-    </Chip>
-  );
+  const [searchOpen, setSearchOpen] = createSignal(false);
+  const searchShown = () => searchOpen() || search() !== "";
+  const openSearch = () => {
+    setSearchOpen(true);
+    queueMicrotask(() => searchField?.focus());
+  };
+  const closeSearch = () => {
+    setSearch("");
+    setSearchOpen(false);
+  };
+  const SECTION_LABELS = { recent: "Recent", starred: "Starred", shared: "Shared with me" };
+  const rootLabel = () =>
+    folders()[0]?.id === DRIVE_ROOT
+      ? t("My Drive")
+      : query()
+        ? t("Results")
+        : t(SECTION_LABELS[section()]);
 
   const [paneWidth, setPaneWidth] = createColumnWidth("detail-drive", DETAIL_WIDTH);
   const showAccount = () => activeAccount() === null && enabled().length > 1;
@@ -301,17 +306,83 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
             })}
           </div>
         </Show>
-        <div class="flex flex-col gap-2 border-b border-border px-4 py-2.5">
-          <div class="flex items-center gap-2">
-            <span class="flex items-center gap-1">
-              {tab("recent", t("Recent"))}
-              {tab("starred", t("Starred"))}
-            </span>
-            <span class="ml-auto flex items-center gap-2">
-              <span class="flex items-center">
-                <LayoutToggle layout="list" label={t("List")} icon={LayoutList} />
-                <LayoutToggle layout="grid" label={t("Grid")} icon={LayoutGrid} />
-              </span>
+        <div class="flex flex-col gap-2 border-b border-border px-4 py-2">
+          <div class="flex min-h-7 items-center gap-2">
+            <nav aria-label={t("Folder path")} class="flex min-w-0 flex-1 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFolders((stack) => (stack[0]?.id === DRIVE_ROOT ? stack.slice(0, 1) : []))}
+                class="shrink-0 text-body font-semibold text-text hover:underline"
+              >
+                {rootLabel()}
+              </button>
+              <For each={folders().slice(folders()[0]?.id === DRIVE_ROOT ? 1 : 0)}>
+                {(entry) => (
+                  <>
+                    <ChevronRight size={13} class="shrink-0 text-muted" />
+                    <button
+                      type="button"
+                      aria-current={entry === folder() ? "page" : undefined}
+                      onClick={() =>
+                        setFolders((stack) => stack.slice(0, stack.indexOf(entry) + 1))
+                      }
+                      class="truncate text-body text-muted hover:text-text"
+                    >
+                      {entry.name}
+                    </button>
+                  </>
+                )}
+              </For>
+            </nav>
+            <button
+              type="button"
+              aria-label={t("Search Drive")}
+              title={`${t("Search Drive")} (/)`}
+              aria-pressed={searchShown()}
+              onClick={() => (searchShown() ? closeSearch() : openSearch())}
+              class={`${iconButton} size-7 aria-pressed:bg-selected aria-pressed:text-text`}
+            >
+              <Search size={14} />
+            </button>
+            <DropdownMenu>
+              <DropdownMenu.Trigger
+                title={t("Sort")}
+                class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text"
+              >
+                {driveSort() === "modified" ? t("Last modified") : t("Name")}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class={menuContent}>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => setDriveSort("modified")}>
+                    {t("Last modified")}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => setDriveSort("name")}>
+                    {t("Name")}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu>
+            <Show
+              when={driveLayout() === "grid"}
+              fallback={
+                <button
+                  type="button"
+                  onClick={() => setDriveLayout("grid")}
+                  class={`${secondaryButton} h-7 px-2.5`}
+                >
+                  <LayoutGrid size={13} /> {t("Grid")}
+                </button>
+              }
+            >
+              <button
+                type="button"
+                onClick={() => setDriveLayout("list")}
+                class={`${secondaryButton} h-7 px-2.5`}
+              >
+                <LayoutList size={13} /> {t("List")}
+              </button>
+            </Show>
+            <Show when={switchable().length > 1}>
               <AccountSwitcher
                 accounts={switchable()}
                 selected={activeAccount()}
@@ -321,96 +392,67 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                 }}
                 label={t("Google accounts")}
               />
-              <Show
-                when={!uploadTarget() || uploadAllowed()}
-                fallback={
-                  <GoogleButton
-                    label={t("Allow uploads")}
-                    driveFor={uploadTarget()?.account}
-                    onError={(message) => message && showToast(message, "error")}
-                    small
-                  />
-                }
-              >
-                <DropdownMenu>
-                  <DropdownMenu.Trigger
-                    disabled={!uploadTarget()}
-                    title={
-                      uploadTarget() ? undefined : t("Choose a Google account first to upload.")
-                    }
-                    class={smallButton}
-                  >
-                    <UploadIcon size={13} /> {t("Upload")}
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content class={menuContent}>
-                      <DropdownMenu.Item
-                        class={menuItem}
-                        onSelect={() => void pickAndUpload("files")}
-                      >
-                        {t("Upload files…")}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item
-                        class={menuItem}
-                        onSelect={() => void pickAndUpload("folder")}
-                      >
-                        {t("Upload a folder…")}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu>
-              </Show>
-            </span>
-          </div>
-          <label class="flex h-8 items-center gap-2 rounded-tile border border-border-strong bg-elev-2 px-2.5 focus-within:border-accent">
-            <Search size={13} class="shrink-0 text-muted" />
-            <input
-              {...NO_TEXT_ASSIST}
-              ref={searchField}
-              type="search"
-              aria-label={t("Search Drive")}
-              placeholder={t("Search Drive by name or content")}
-              value={search()}
-              onInput={(event) => {
-                setFolders([]);
-                setSearch(event.currentTarget.value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setSearch("");
-                if (event.key === "Escape" || event.key === "Enter" || event.key === "ArrowDown") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  focusList();
-                }
-              }}
-              class="h-full flex-1 bg-transparent text-row text-text placeholder:text-muted focus:outline-none"
-            />
-          </label>
-          <Show when={folders().length > 0}>
-            <nav aria-label={t("Folder path")} class="flex min-w-0 items-center gap-1 text-row">
-              <button
-                type="button"
-                onClick={() => setFolders([])}
-                class="shrink-0 font-semibold text-muted hover:text-text"
-              >
-                {query() ? t("Results") : section() === "starred" ? t("Starred") : t("Recent")}
-              </button>
-              <For each={folders()}>
-                {(entry, index) => (
-                  <>
-                    <ChevronRight size={11} class="shrink-0 text-muted" />
-                    <button
-                      type="button"
-                      aria-current={index() === folders().length - 1 ? "page" : undefined}
-                      onClick={() => setFolders((stack) => stack.slice(0, index() + 1))}
-                      class="truncate text-muted hover:text-text aria-[current=page]:font-semibold aria-[current=page]:text-text"
+            </Show>
+            <Show
+              when={!uploadTarget() || uploadAllowed()}
+              fallback={
+                <GoogleButton
+                  label={t("Allow uploads")}
+                  driveFor={uploadTarget()?.account}
+                  onError={(message) => message && showToast(message, "error")}
+                  small
+                />
+              }
+            >
+              <DropdownMenu>
+                <DropdownMenu.Trigger
+                  disabled={!uploadTarget()}
+                  title={uploadTarget() ? undefined : t("Choose a Google account first to upload.")}
+                  class={`${primaryButton} h-7 px-3`}
+                >
+                  {t("Upload")}
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class={menuContent}>
+                    <DropdownMenu.Item class={menuItem} onSelect={() => void pickAndUpload("files")}>
+                      {t("Upload files…")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item
+                      class={menuItem}
+                      onSelect={() => void pickAndUpload("folder")}
                     >
-                      {entry.name}
-                    </button>
-                  </>
-                )}
-              </For>
-            </nav>
+                      {t("Upload a folder…")}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu>
+            </Show>
+          </div>
+          <Show when={searchShown()}>
+            <label class="flex h-8 items-center gap-2 rounded-tile border border-border-strong bg-elev-2 px-2.5 focus-within:border-accent">
+              <Search size={13} class="shrink-0 text-muted" />
+              <input
+                {...NO_TEXT_ASSIST}
+                ref={searchField}
+                type="search"
+                aria-label={t("Search Drive")}
+                placeholder={t("Search Drive by name or content")}
+                value={search()}
+                onInput={(event) => {
+                  setFolders([]);
+                  setSearch(event.currentTarget.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeSearch();
+                  if (event.key === "Escape" || event.key === "Enter" || event.key === "ArrowDown") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    focusList();
+                  }
+                }}
+                class="h-full flex-1 bg-transparent text-row text-text placeholder:text-muted focus:outline-none"
+              />
+            </label>
           </Show>
         </div>
         <For each={problems()}>
@@ -460,15 +502,33 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
               keyOf={driveKey}
               selectedIndex={selected()}
               onSelect={selectIndex}
-              onRowClick={() => setPreviewOpen(true)}
               onOpen={(index) => open(items()[index])}
               empty={emptyState()}
+              sectionOf={
+                driveSort() === "modified"
+                  ? (file) => t(driveGroup(file.modified_at, clock()))
+                  : undefined
+              }
               renderCard={(file) => (
                 <DriveCard
                   file={file}
                   account={showAccount() ? accountOf(file.account_id) : undefined}
                 />
               )}
+              footer={
+                <Show when={uploadAllowed()}>
+                  <button
+                    type="button"
+                    onClick={() => void pickAndUpload("files")}
+                    class="flex h-18 w-full items-center justify-center gap-2 rounded-card border border-dashed border-border-strong text-row text-muted hover:bg-hover hover:text-text"
+                  >
+                    <UploadIcon size={14} />
+                    {t("Drop files here to upload to {folder}", {
+                      folder: uploadTarget()?.name ?? t("Drive"),
+                    })}
+                  </button>
+                </Show>
+              }
             />
           </Show>
         </RowMenu>
@@ -492,25 +552,6 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         </aside>
       </Show>
     </div>
-  );
-}
-
-function LayoutToggle(props: {
-  layout: DriveLayout;
-  label: string;
-  icon: (props: { size?: number }) => JSX.Element;
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      title={props.label}
-      aria-pressed={driveLayout() === props.layout}
-      onClick={() => setDriveLayout(props.layout)}
-      class={`${iconButton} size-7 aria-pressed:bg-selected aria-pressed:text-text`}
-    >
-      <Dynamic component={props.icon} size={14} />
-    </button>
   );
 }
 
@@ -620,24 +661,41 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
   );
 }
 
+/** "2h ago · Sam": when, and by whom when the owner is someone else. */
+function cardMeta(file: DriveFileView): string {
+  const owner = file.owner?.split(" ")[0];
+  return [file.modified_at ? relativeTime(new Date(file.modified_at)) : null, owner]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function DriveCard(props: { file: DriveFileView; account?: DriveAccountView }): JSX.Element {
   return (
-    <div class="flex flex-col gap-3">
-      <span class="flex size-8 shrink-0 items-center justify-center rounded-tile border border-border bg-bg">
-        <DriveIcon mimeType={props.file.mime_type} size={16} />
+    <div class="flex flex-col">
+      <span class="flex size-[1.625rem] shrink-0 items-center justify-center rounded-key border border-border bg-bg">
+        <DriveIcon mimeType={props.file.mime_type} size={14} />
       </span>
-      <span class="truncate font-medium text-text" title={props.file.name}>
+      <span class="mt-3 truncate text-row font-medium text-text" title={props.file.name}>
         {props.file.name}
       </span>
-      <span class="flex items-center gap-2">
-        <span class="min-w-0 flex-1 truncate text-meta text-muted">{driveDetails(props.file)}</span>
-        <Show when={props.account}>
-          {(account) => (
-            <span title={account().email} class="shrink-0">
-              <Avatar name={account().name || account().email} src={account().avatar} size={16} />
-            </span>
-          )}
-        </Show>
+      <span class="mt-2 flex h-4 items-center gap-2">
+        <span class="min-w-0 flex-1 truncate text-meta text-muted">{cardMeta(props.file)}</span>
+        <span class="flex shrink-0 -space-x-1">
+          <Show when={props.file.owner}>
+            {(owner) => (
+              <span title={owner()}>
+                <Avatar name={owner()} size={16} />
+              </span>
+            )}
+          </Show>
+          <Show when={props.account}>
+            {(account) => (
+              <span title={account().email}>
+                <Avatar name={account().name || account().email} src={account().avatar} size={16} />
+              </span>
+            )}
+          </Show>
+        </span>
       </span>
     </div>
   );
