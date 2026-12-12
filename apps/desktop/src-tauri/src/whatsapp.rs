@@ -21,7 +21,8 @@ use orbit_whatsapp::link::{Link, Pairing};
 use orbit_whatsapp::live::LiveWhatsApp;
 use orbit_whatsapp::store::MessageStore;
 use orbit_whatsapp::{
-    Attachment, Chat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent, FILE_LIMIT,
+    phone_digits, Attachment, Chat, MediaKind, Message, WhatsAppApi, WhatsAppError, WhatsAppEvent,
+    FILE_LIMIT,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -967,6 +968,37 @@ async fn mark_read(state: &WhatsAppState, chat: &str) -> Result<(), WhatsAppErro
     client.mark_read(chat, &unread).await
 }
 
+/// Finds the WhatsApp account behind a phone number and lists its chat; returns the chat's id.
+async fn start_chat(state: &WhatsAppState, phone: &str, now: i64) -> Result<String, CommandError> {
+    let digits = phone_digits(phone).ok_or_else(|| {
+        CommandError::invalid("Type a phone number with its country code, like +41 79 123 45 67.")
+    })?;
+    let client = state.signed_in_client().map_err(failed)?;
+    let chat = client
+        .find_number(&digits)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| CommandError::invalid("This number isn't on WhatsApp."))?;
+    lock(&state.inbox).start(&chat, now);
+    Ok(chat)
+}
+
+/// A chat with a phone number, ready to write in; returns the chat's id.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_start_chat(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    phone: String,
+) -> Result<String, CommandError> {
+    let chat = start_chat(&state, &phone, now()).await?;
+    changed(&app, None);
+    if let Ok(folder) = folder(&app) {
+        save(&state, &folder).await;
+    }
+    Ok(chat)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn whatsapp_mark_read(
@@ -1232,6 +1264,14 @@ mod tests {
             _: Vec<u8>,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
             Box::pin(async { Err(WhatsAppError::Unreachable) })
+        }
+        fn find_number<'a>(
+            &'a self,
+            digits: &'a str,
+        ) -> BoxFuture<'a, Result<Option<String>, WhatsAppError>> {
+            Box::pin(async move {
+                Ok((digits == "33600000009").then(|| format!("{digits}@s.whatsapp.net")))
+            })
         }
         fn mark_read<'a>(
             &'a self,
@@ -1538,6 +1578,21 @@ mod tests {
             resumed.handle(WhatsAppEvent::Connected, NOW),
             Outcome::Nothing
         );
+    }
+
+    #[tokio::test]
+    async fn a_started_chat_is_listed_and_an_unknown_number_is_a_sentence() {
+        let state = WhatsAppState::default();
+        state.start(Arc::new(Fake::default()), Link::On, Inbox::default(), None);
+
+        let chat = start_chat(&state, "+33 6 00 00 00 09", NOW).await.unwrap();
+        assert_eq!(chat, "33600000009@s.whatsapp.net");
+        assert!(lock(&state.inbox)
+            .chats(NOW)
+            .iter()
+            .any(|listed| listed.id == chat));
+        assert!(start_chat(&state, "+33 6 00 00 00 08", NOW).await.is_err());
+        assert!(start_chat(&state, "lea", NOW).await.is_err());
     }
 
     #[tokio::test]
