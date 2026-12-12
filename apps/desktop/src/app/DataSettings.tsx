@@ -15,6 +15,7 @@ import {
 import { Dynamic } from "solid-js/web";
 import { commands as ipc, type ServiceStorage, type StorageService } from "../bindings";
 import { intlLocale, t } from "../i18n";
+import { IS_MAC } from "../keymap/keymap";
 import { Card } from "../ui/Card";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { copyText } from "../ui/clipboard";
@@ -51,6 +52,8 @@ const storageSize = (bytes: number): string =>
         maximumFractionDigits: 1,
       }).format(bytes / GIGABYTE)
     : fileSize(bytes);
+
+const onThisDevice = () => (IS_MAC ? t("On this Mac") : t("On this device"));
 
 const textLink = "shrink-0 rounded-key px-1 text-meta font-medium text-accent hover:underline";
 
@@ -127,7 +130,7 @@ function StorageCard(props: {
                 </button>
               </Show>
               <span class="shrink-0 text-right font-mono text-mono text-muted">
-                {fileSize(total(entry))}
+                {storageSize(total(entry))}
               </span>
             </li>
           )}
@@ -191,8 +194,8 @@ function OnThisDeviceCard(props: {
   };
 
   return (
-    <Card class="flex flex-col gap-1 px-4" aria-label={t("On this device")}>
-      <SectionHeader plain title={t("On this device")} />
+    <Card class="flex flex-col gap-1 px-4" aria-label={onThisDevice()}>
+      <SectionHeader plain title={onThisDevice()} />
       <NotesFolderNotice />
       <ul class="flex flex-col">
         <Row

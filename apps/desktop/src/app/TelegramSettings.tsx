@@ -86,7 +86,7 @@ export function TelegramSettings(): JSX.Element {
     }, t("Couldn't send the code."));
 
   const steps: { id: Step; label: string }[] = [
-    { id: "phone", label: "Phone" },
+    { id: "phone", label: "Number" },
     { id: "code", label: "Code" },
     { id: "password", label: "Two-step" },
   ];
@@ -138,7 +138,7 @@ export function TelegramSettings(): JSX.Element {
             </For>
           </ol>
           <form class="flex flex-col gap-2" onSubmit={submit}>
-            <label for="telegram-sign-in" class="text-row text-muted">
+            <label for="telegram-sign-in" class="text-meta text-muted">
               <Switch>
                 <Match when={step() === "phone"}>
                   {t("Your phone number")}
@@ -146,7 +146,7 @@ export function TelegramSettings(): JSX.Element {
                   {t("Telegram sends a code to your Telegram app.")}
                 </Match>
                 <Match when={step() === "code"}>
-                  {t("The code Telegram just sent to your Telegram app")}
+                  {t("Telegram just sent a five-digit code to your Telegram app.")}
                 </Match>
                 <Match when={step() === "password"}>
                   {t("Your Telegram password (two-step verification)")}

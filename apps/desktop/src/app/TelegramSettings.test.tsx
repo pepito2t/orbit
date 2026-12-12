@@ -53,12 +53,12 @@ describe("TelegramSettings", () => {
     fill(/phone number/, "+41 79 000 00 00");
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
 
-    await screen.findByLabelText(/code Telegram just sent/);
-    fill(/code Telegram just sent/, "00000");
+    await screen.findByLabelText(/Telegram just sent a/);
+    fill(/Telegram just sent a/, "00000");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Wrong code");
 
-    fill(/code Telegram just sent/, "12345");
+    fill(/Telegram just sent a/, "12345");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Signed in to Telegram")).toBeTruthy();
   });
@@ -69,8 +69,8 @@ describe("TelegramSettings", () => {
     await screen.findByLabelText(/phone number/);
     fill(/phone number/, "+41 79 000 00 00");
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
-    await screen.findByLabelText(/code Telegram just sent/);
-    fill(/code Telegram just sent/, "12345");
+    await screen.findByLabelText(/Telegram just sent a/);
+    fill(/Telegram just sent a/, "12345");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     const field = await screen.findByLabelText(/Telegram password/);
@@ -87,8 +87,8 @@ describe("TelegramSettings", () => {
     await screen.findByLabelText(/phone number/);
     fill(/phone number/, "+41 79 000 00 00");
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
-    await screen.findByLabelText(/code Telegram just sent/);
-    fill(/code Telegram just sent/, "12345");
+    await screen.findByLabelText(/Telegram just sent a/);
+    fill(/Telegram just sent a/, "12345");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     fireEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(calls).toContain("telegram_sign_out"));

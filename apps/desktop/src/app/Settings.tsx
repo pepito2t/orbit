@@ -324,7 +324,7 @@ function ShortcutSettings(props: { commands: readonly Command[] }): JSX.Element 
           <p class="flex items-start gap-3 rounded-card bg-accent-soft px-4 py-3 text-row text-text">
             <Keyboard size={15} class="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
             {t(
-              "Shortcuts show up on the right of a menu item, and in the tooltip of its button. Click a shortcut to change it.",
+              "Shortcuts show up on the right of a menu item, and in the tooltip of its button. Nothing is discoverable only by keyboard.",
             )}
           </p>
         </div>

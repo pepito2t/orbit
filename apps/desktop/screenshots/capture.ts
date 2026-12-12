@@ -617,7 +617,7 @@ const SHOTS: Shot[] = [
       await page.getByRole("button", { name: /^Telegram/ }).click();
       await page.getByLabel("Your phone number").fill("+41 79 555 01 01");
       await page.getByRole("button", { name: "Send code" }).click();
-      await visible(page.getByLabel(/code Telegram just sent/));
+      await visible(page.getByLabel(/Telegram just sent a/));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
@@ -633,7 +633,7 @@ const SHOTS: Shot[] = [
       await page.getByRole("button", { name: /^Telegram/ }).click();
       await page.getByLabel("Your phone number").fill("+41 79 555 01 01");
       await page.getByRole("button", { name: "Send code" }).click();
-      await page.getByLabel(/code Telegram just sent/).fill("31337");
+      await page.getByLabel(/Telegram just sent a/).fill("31337");
       await page.getByRole("button", { name: "Sign in" }).click();
       await visible(page.getByText("Hint: first bike"));
     },
@@ -647,7 +647,7 @@ const SHOTS: Shot[] = [
     prepare: async (page) => {
       await visible(page.getByRole("listbox", { name: "Home" }));
       await openSettings(page, "About");
-      await visible(page.getByText("pepito2t"));
+      await visible(page.getByRole("button", { name: "Contributors" }));
       await visible(page.getByRole("button", { name: "Check for updates" }));
     },
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
@@ -765,7 +765,7 @@ const SHOTS: Shot[] = [
       const panel = page.getByRole("region", { name: "Telegram" });
       await panel.getByLabel(/phone number/).fill("+33 6 12 34 56 78");
       await panel.getByRole("button", { name: "Send code" }).click();
-      await panel.getByLabel(/code Telegram just sent/).fill("12345");
+      await panel.getByLabel(/Telegram just sent a/).fill("12345");
       await panel.getByRole("button", { name: "Sign in", exact: true }).click();
       await visible(page.getByText("The code expired: ask for a new one."));
     },
