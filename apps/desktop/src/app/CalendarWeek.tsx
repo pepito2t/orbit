@@ -15,6 +15,15 @@ export function weekStart(day: Date): Date {
   return start;
 }
 
+/** ISO 8601 week number: the week with the year's first Thursday is week 1. */
+export function isoWeek(day: Date): number {
+  const thursday = new Date(day.getFullYear(), day.getMonth(), day.getDate());
+  thursday.setDate(thursday.getDate() + 3 - ((thursday.getDay() + 6) % 7));
+  const firstThursday = new Date(thursday.getFullYear(), 0, 4);
+  firstThursday.setDate(firstThursday.getDate() + 3 - ((firstThursday.getDay() + 6) % 7));
+  return 1 + Math.round((thursday.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
+}
+
 /** Mirrors `WINDOW_BACK` / `WINDOW_AHEAD` in `src-tauri/src/calendar.rs`: nothing is synced outside. */
 const SYNCED_DAYS_BACK = 7;
 export const SYNCED_DAYS_AHEAD = 60;

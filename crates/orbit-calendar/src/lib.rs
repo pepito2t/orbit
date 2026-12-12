@@ -110,7 +110,7 @@ pub struct Event {
     /// Only on a series itself (`RRULE:…` lines); occurrences carry none.
     pub recurrence: Vec<String>,
     pub attendees: Vec<Attendee>,
-    /// Google Meet address.
+    /// Video-call address: Google Meet, Zoom or Teams.
     pub meet: Option<String>,
     /// Minutes before the start; `None`: the calendar's default reminders.
     pub reminders: Option<Vec<u32>>,
@@ -274,7 +274,7 @@ impl WireEvent {
             .collect();
         let meet = video
             .or_else(|| self.hangout_link.clone())
-            .or_else(|| meet_link_in([self.location.as_deref(), self.description.as_deref()]));
+            .or_else(|| video_link_in([self.location.as_deref(), self.description.as_deref()]));
         Ok(Some(Event {
             start: start.parse()?,
             end: end.parse()?,
@@ -595,12 +595,17 @@ fn keep_untouched(patch: &mut serde_json::Value, current: &serde_json::Value, in
     }
 }
 
-/// The first Google Meet link written in these texts (a location, a description), as
-/// `https://meet.google.com/abc-defg-hij`: events from CalDAV or pasted invitations have no
-/// conference data, only the link in their text.
-pub fn meet_link_in<'a>(texts: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+/// The first video-call link written in these texts (a location, a description): Google Meet as
+/// `https://meet.google.com/abc-defg-hij`, else a Zoom or Teams meeting link as written. Events
+/// from CalDAV or pasted invitations have no conference data, only the link in their text.
+pub fn video_link_in<'a>(texts: impl IntoIterator<Item = Option<&'a str>>) -> Option<String> {
+    let texts: Vec<&str> = texts.into_iter().flatten().collect();
+    meet_link_in(&texts).or_else(|| texts.iter().find_map(|text| zoom_or_teams_link_in(text)))
+}
+
+fn meet_link_in(texts: &[&str]) -> Option<String> {
     const HOST: &str = "meet.google.com/";
-    texts.into_iter().flatten().find_map(|text| {
+    texts.iter().find_map(|text| {
         let text = text.to_ascii_lowercase();
         text.match_indices(HOST).find_map(|(at, _)| {
             let code: String = text[at + HOST.len()..]
@@ -610,6 +615,22 @@ pub fn meet_link_in<'a>(texts: impl IntoIterator<Item = Option<&'a str>>) -> Opt
             let parts: Vec<usize> = code.split('-').map(str::len).collect();
             (parts == [3, 4, 3]).then(|| format!("https://{HOST}{code}"))
         })
+    })
+}
+
+fn zoom_or_teams_link_in(text: &str) -> Option<String> {
+    text.match_indices("https://").find_map(|(at, _)| {
+        let link = text[at..]
+            .split(|c: char| c.is_whitespace() || "<>\"')]".contains(c))
+            .next()?;
+        let rest = &link["https://".len()..];
+        let (host, path) = rest.split_once('/')?;
+        let host = host.to_ascii_lowercase();
+        let zoom = (host == "zoom.us" || host.ends_with(".zoom.us"))
+            && (path.starts_with("j/") || path.starts_with("my/"));
+        let teams = (host == "teams.microsoft.com" && path.starts_with("l/meetup-join/"))
+            || (host == "teams.live.com" && path.starts_with("meet/"));
+        (zoom || teams).then(|| link.to_owned())
     })
 }
 
@@ -916,8 +937,8 @@ mod tests {
     use time::macros::datetime;
 
     #[test]
-    fn meet_links_are_found_in_event_texts() {
-        let found = |texts: &[Option<&str>]| meet_link_in(texts.iter().copied());
+    fn video_links_are_found_in_event_texts() {
+        let found = |texts: &[Option<&str>]| video_link_in(texts.iter().copied());
         assert_eq!(
             found(&[
                 None,
@@ -937,7 +958,32 @@ mod tests {
             found(&[Some("https://meet.google.com/abc-defg-hijk")]),
             None
         );
-        assert_eq!(found(&[Some("https://zoom.us/j/123"), None]), None);
+        assert_eq!(
+            found(&[Some(
+                "Join <https://acme.zoom.us/j/123456789?pwd=abc>, thanks"
+            )]),
+            Some("https://acme.zoom.us/j/123456789?pwd=abc".into())
+        );
+        assert_eq!(
+            found(&[
+                Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting/0?context=x"),
+                Some("https://meet.google.com/abc-defg-hij")
+            ]),
+            Some("https://meet.google.com/abc-defg-hij".into())
+        );
+        assert_eq!(
+            found(&[Some(
+                "https://teams.microsoft.com/l/meetup-join/19%3ameeting/0"
+            )]),
+            Some("https://teams.microsoft.com/l/meetup-join/19%3ameeting/0".into())
+        );
+        assert_eq!(
+            found(&[
+                Some("https://zoom.us/pricing"),
+                Some("https://evilzoom.us/j/1")
+            ]),
+            None
+        );
         assert_eq!(found(&[]), None);
     }
 

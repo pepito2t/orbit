@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Calendar shows the ISO week number and joins Zoom and Teams calls.** The week toolbar gets a "Week N" chip. Zoom and Teams links in an event's conference data, location or description get a Join button labelled with the service (opened in the browser), and the event gets a copy-link button.
 - **A new look across the whole app.** Warmer neutral surfaces, one slate accent (a saved Violet accent now reads as Slate), clearer hover and selected rows, and the same cards, chips, toggles and keycaps everywhere. Home says how many things need you; Mail, Calendar, Drive, WhatsApp, Telegram, Notes, Tasks, Forges, Git, the agent, the command palette and Settings are all redrawn. Settings opens as a larger window with a breadcrumb, and Settings › Apps lists every app with a search. Git gets Stage all / Unstage all. Under Reduce motion, animations become a short fade. See ADR 0054.
 - **A neutral logo** on the site and the README, and a full favicon set for the site.
 - **The menu bar icon's core is colored by what is waiting.** Yellow for a meeting, red for mail, blue for Telegram, green for anything else (WhatsApp, tasks, forges, the agent); the first of that order wins. The core blinks gently about once a second while something waits, stays steady under Reduce motion, and the icon goes back to the monochrome mark once everything is seen. Rings are mid-grey so they read on light and dark bars on macOS, Windows and Linux.
