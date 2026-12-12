@@ -226,8 +226,11 @@ const SHOTS: Shot[] = [
       const files = page.getByRole("listbox", { name: "Drive files" });
       await visible(files.getByRole("option", { name: /Pricing model/ }));
       await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
-      await files.getByRole("option", { name: /Pricing model/ }).click();
-      await visible(page.getByRole("button", { name: "Upload" }));
+      await page.getByRole("listbox", { name: "Drive places" }).getByText("My Drive").click();
+      await visible(files.getByRole("option", { name: /Dune palette/ }));
+      await files.getByRole("option", { name: /Studio contract/ }).click();
+      await page.mouse.move(0, 0);
+      await visible(page.getByText("Drop files here", { exact: false }));
     },
   },
   {

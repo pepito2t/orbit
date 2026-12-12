@@ -121,7 +121,7 @@ export function CalendarWeek(props: {
   let scroller: HTMLDivElement | undefined;
   queueMicrotask(() => {
     // The week opens on the current hour when it holds today, else on the working day.
-    const hour = todayColumn() >= 0 ? Math.max(0, clock().getHours() - 2) : 8;
+    const hour = todayColumn() >= 0 ? Math.max(0, clock().getHours() - 1) : 8;
     if (scroller) scroller.scrollTop = HOUR * hour;
   });
 
