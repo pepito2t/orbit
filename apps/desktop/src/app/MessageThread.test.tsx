@@ -123,6 +123,26 @@ describe("ChatPane", () => {
     expect(screen.queryByRole("button", { name: "Jump to the latest messages" })).toBeNull();
   });
 
+  it("stays on the latest message when the thread shrinks under a growing composer", () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    renderPane([message(1), message(2)]);
+    vi.unstubAllGlobals();
+    const scroller = scrollThread(1500);
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 400 });
+    resized();
+    expect(scroller.scrollTop).toBe(2000);
+  });
+
   it("keeps each bubble in place when the list reloads or grows, so a selection survives", () => {
     const { setList } = renderPane([message(1), message(2)]);
     const bubble = screen.getByText("Message 1");
