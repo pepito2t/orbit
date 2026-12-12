@@ -464,6 +464,17 @@ const SHOTS: Shot[] = [
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
   },
   {
+    name: "whatsapp-new-chat",
+    route: { type: "module", module: "whatsapp" },
+    storage: { "orbit.demo.whatsapp": "linked" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("button", { name: "New chat" }).click();
+      await page.getByLabel("Phone number").fill("+41 79 000 00 03");
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "telegram-sign-in",
     route: { type: "module", module: "home" },
     storage: { "orbit.demo.telegram": "signed-out" },
