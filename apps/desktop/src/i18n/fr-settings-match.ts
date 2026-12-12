@@ -103,4 +103,12 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Your GitHub email: change it on GitHub.": "Votre e-mail GitHub : changez-le sur GitHub.",
   "Signing out returns to the welcome screen. The workspace stays on this device.":
     "Se déconnecter ramène à l'écran d'accueil. L'espace de travail reste sur cet appareil.",
+  "Quiet hours, {from} to {to}": "Heures calmes, de {from} à {to}",
+  "{count} unread": "{count} à lire",
+  "{minutes} min before": "{minutes} min avant",
+  "review requested": "relecture demandée",
+  "when a run ends": "à la fin d'une exécution",
+  "Badges on the rail": "Pastilles dans la barre latérale",
+  "Counts on the rail icons, for what waits for you":
+    "Des compteurs sur les icônes de la barre, pour ce qui vous attend",
 };
