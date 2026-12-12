@@ -705,53 +705,53 @@ function Composer(props: {
   return (
     <div class="w-full shrink-0 px-4 pb-4">
       <div class="flex flex-col rounded-card border border-border bg-elev-2 p-1.5 shadow-card focus-within:border-accent">
-        <textarea
-          {...NO_TEXT_ASSIST}
-          ref={field}
-          aria-label={t("Message")}
-          placeholder={t("Write a message…")}
-          rows={1}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-              event.preventDefault();
-              void send();
-            } else if (event.key === "Escape" && props.reply) {
-              event.preventDefault();
-              event.stopPropagation();
-              props.onCancelReply();
-            }
-          }}
-          class="block max-h-40 min-h-8 w-full resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
-        />
-        <div class="flex items-center gap-1">
+        <Show when={props.reply}>
+          {(reply) => (
+            <div class="flex min-w-0 items-center gap-1 px-1.5">
+              <ReplyLabel
+                quote={reply()}
+                author={props.replyAuthor}
+                onCancel={props.onCancelReply}
+              />
+            </div>
+          )}
+        </Show>
+        <div class="flex items-end gap-1">
+          <textarea
+            {...NO_TEXT_ASSIST}
+            ref={field}
+            aria-label={t("Message")}
+            placeholder={t("Write a message…")}
+            rows={1}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                event.preventDefault();
+                void send();
+              } else if (event.key === "Escape" && props.reply) {
+                event.preventDefault();
+                event.stopPropagation();
+                props.onCancelReply();
+              }
+            }}
+            class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
+          />
           <VoiceRecorder
             chatKey={props.chatKey}
             disabled={sending()}
             onSend={props.onSendVoice}
             send={
-              <span class="ml-auto flex min-w-0 items-center gap-1">
-                <Show when={props.reply}>
-                  {(reply) => (
-                    <ReplyLabel
-                      quote={reply()}
-                      author={props.replyAuthor}
-                      onCancel={props.onCancelReply}
-                    />
-                  )}
-                </Show>
-                <button
-                  type="button"
-                  aria-label={t("Send")}
-                  title={t("Send")}
-                  disabled={!text().trim() || sending()}
-                  onClick={() => void send()}
-                  class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast enabled:hover:bg-accent-hover"
-                >
-                  <Send size={14} />
-                </button>
-              </span>
+              <button
+                type="button"
+                aria-label={t("Send")}
+                title={t("Send")}
+                disabled={!text().trim() || sending()}
+                onClick={() => void send()}
+                class="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast enabled:hover:bg-accent-hover"
+              >
+                <Send size={14} />
+              </button>
             }
           >
             <button
