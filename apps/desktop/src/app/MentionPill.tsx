@@ -1,7 +1,8 @@
 import { HoverCard } from "@kobalte/core/hover-card";
-import { For, type JSX, Show } from "solid-js";
+import { For, type JSX, Match, Show, Switch } from "solid-js";
 import type { MentionAttrs } from "../editor/mention";
 import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { BlockIcon, displayTitle, KIND_META } from "./blocks";
 import { openBlock } from "./state";
 import { summaryOf } from "./summaries";
@@ -34,14 +35,24 @@ export function MentionPill(props: { attrs: MentionAttrs }): JSX.Element {
             role="link"
             tabIndex={-1}
             onClick={(event: MouseEvent) => openBlock(current().block.id, event.shiftKey)}
-            class={`${pillClass} border-transparent bg-hover text-text hover:bg-selected`}
+            class={`${pillClass} border-transparent ${
+              current().block.kind === "person"
+                ? "bg-accent-soft text-accent hover:bg-selected"
+                : "bg-hover text-text hover:bg-selected"
+            }`}
           >
-            <Show
-              when={current().block.kind === "task"}
-              fallback={<BlockIcon kind={current().block.kind} size={12} />}
-            >
-              <StatusIcon status={current().status} size={12} />
-            </Show>
+            <Switch fallback={<BlockIcon kind={current().block.kind} size={12} />}>
+              <Match when={current().block.kind === "task"}>
+                <StatusIcon
+                  status={current().status}
+                  size={12}
+                  colorClass={KIND_META.task.colorClass}
+                />
+              </Match>
+              <Match when={current().block.kind === "person"}>
+                <Avatar name={displayTitle(current().block)} size={14} />
+              </Match>
+            </Switch>
             <span class="truncate">{displayTitle(current().block)}</span>
           </HoverCard.Trigger>
           <HoverCard.Portal>

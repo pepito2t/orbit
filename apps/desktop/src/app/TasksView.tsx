@@ -1,9 +1,9 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ArrowDownUp from "lucide-solid/icons/arrow-up-down";
 import Check from "lucide-solid/icons/check";
-import Funnel from "lucide-solid/icons/funnel";
-import Kanban from "lucide-solid/icons/kanban";
+import Columns3 from "lucide-solid/icons/columns-3";
 import ListIcon from "lucide-solid/icons/list";
+import ListFilter from "lucide-solid/icons/list-filter";
 import Plus from "lucide-solid/icons/plus";
 import {
   createEffect,
@@ -20,12 +20,12 @@ import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
-import { menuContent, menuItem, primaryButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
-import { SectionHeader } from "../ui/SectionHeader";
 import { reportSelection } from "./agents";
 import { AssigneeStack } from "./assignees";
 import { dataVersion, displayTitle, loadState, ready } from "./blocks";
+import { createTaskIn } from "./CreateDialog";
 import { focusPaneIfIdle, openBlock, setCreateKind, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
@@ -38,7 +38,7 @@ import {
   type TaskSort,
   UNASSIGNED,
 } from "./task-order";
-import { formatDue, PriorityIcon, StatusIcon, statusMeta } from "./tasks";
+import { formatDue, STATUSES, StatusIcon, statusMeta } from "./tasks";
 
 interface TasksViewProps {
   paneIndex: number;
@@ -55,7 +55,7 @@ const headerButton =
   "flex h-7 items-center gap-1.5 rounded-key px-2 text-row text-muted hover:bg-hover hover:text-text aria-expanded:bg-selected aria-expanded:text-text";
 
 const toggleButton =
-  "flex h-6 items-center gap-1.5 rounded-key px-2 text-row text-muted hover:bg-hover hover:text-text aria-pressed:bg-selected aria-pressed:text-text";
+  "flex h-6.5 items-center gap-1.5 rounded-key px-2.5 text-row text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:font-medium aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border";
 
 export function TasksView(props: TasksViewProps): JSX.Element {
   const [tasks, { refetch: refetchTasks }] = createResource(dataVersion, () =>
@@ -90,7 +90,7 @@ export function TasksView(props: TasksViewProps): JSX.Element {
   return (
     <div class="flex h-full min-h-0 flex-col">
       <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-        <div class="flex items-center gap-0.5 rounded-tile border border-border p-0.5">
+        <div class="flex items-center gap-0.5 rounded-tile bg-hover p-0.5">
           <button
             type="button"
             aria-pressed={taskView() === "list"}
@@ -107,13 +107,13 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             onClick={() => setTaskView("board")}
             class={toggleButton}
           >
-            <Kanban size={14} /> {t("Kanban")}
+            <Columns3 size={14} /> {t("Kanban")}
           </button>
         </div>
         <div class="ml-auto flex items-center gap-1">
           <DropdownMenu>
             <DropdownMenu.Trigger class={headerButton} aria-label={t("Filter by assignee")}>
-              <Funnel size={14} />
+              <ListFilter size={14} />
               {assignee() === null
                 ? t("Filter")
                 : assignee() === UNASSIGNED
@@ -168,23 +168,27 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu>
-          <For each={people().slice(0, 4)}>
-            {(name) => (
-              <button
-                type="button"
-                title={name}
-                aria-label={t("Only tasks of {name}", { name })}
-                aria-pressed={assignee() === name}
-                onClick={() => setAssignee(assignee() === name ? null : name)}
-                class="rounded-full opacity-70 hover:opacity-100 aria-pressed:opacity-100 aria-pressed:ring-2 aria-pressed:ring-accent"
-              >
-                <Avatar name={name} size={22} />
-              </button>
-            )}
-          </For>
+          <Show when={taskView() === "board"}>
+            <span class="ml-1.5 flex -space-x-1.5">
+              <For each={people().slice(0, 4)}>
+                {(name) => (
+                  <button
+                    type="button"
+                    title={name}
+                    aria-label={t("Only tasks of {name}", { name })}
+                    aria-pressed={assignee() === name}
+                    onClick={() => setAssignee(assignee() === name ? null : name)}
+                    class="rounded-full ring-2 ring-bg hover:z-10 aria-pressed:z-10 aria-pressed:ring-accent"
+                  >
+                    <Avatar name={name} size={22} />
+                  </button>
+                )}
+              </For>
+            </span>
+          </Show>
         </div>
-        <button type="button" onClick={() => setCreateKind("task")} class={primaryButton}>
-          <Plus size={14} /> {t("New task")}
+        <button type="button" onClick={() => setCreateKind("task")} class={`${primaryButton} ml-2`}>
+          {t("New task")}
         </button>
       </header>
       <div class="min-h-0 flex-1">
@@ -211,12 +215,9 @@ export function TasksView(props: TasksViewProps): JSX.Element {
               }}
               sectionOf={(task) => statusMeta(task.status).label}
               renderSection={(label) => (
-                <SectionHeader
-                  as="div"
-                  title={label}
-                  tint="task"
+                <StatusSection
+                  label={label}
                   count={sorted().filter((task) => statusMeta(task.status).label === label).length}
-                  class="flex-1"
                 />
               )}
               empty={
@@ -236,19 +237,39 @@ export function TasksView(props: TasksViewProps): JSX.Element {
   );
 }
 
+/** A status group of the list: its dot, name and count, and a "+" that adds a task to it. */
+function StatusSection(props: { label: string; count: number }): JSX.Element {
+  const status = () => STATUSES.find((entry) => entry.label === props.label) ?? statusMeta(null);
+  return (
+    <div class="flex flex-1 items-center gap-2 px-1 normal-case">
+      <span aria-hidden="true" class={`size-1.5 rounded-full bg-current ${status().colorClass}`} />
+      <span class="text-meta font-semibold tracking-wide text-text">{props.label}</span>
+      <span class="font-mono text-mono text-muted tabular-nums">{props.count}</span>
+      <button
+        type="button"
+        aria-label={t("New task in {status}", { status: props.label })}
+        title={t("New task in {status}", { status: props.label })}
+        onClick={() => createTaskIn(status().value)}
+        class={`${iconButton} ml-auto size-6`}
+      >
+        <Plus size={14} />
+      </button>
+    </div>
+  );
+}
+
 function TaskRow(props: { task: BlockSummary }): JSX.Element {
   return (
     <div class="flex w-full min-w-0 items-center gap-2.5">
       <StatusIcon status={props.task.status} />
       <span
-        class="truncate"
-        classList={{ "text-muted line-through": props.task.status === "cancelled" }}
+        class="truncate text-body"
+        classList={{ "text-muted": props.task.status === "cancelled" }}
       >
         {displayTitle(props.task.block)}
       </span>
       <span class="ml-auto flex shrink-0 items-center gap-2 text-meta text-muted">
         <For each={props.task.tags.slice(0, 2)}>{(tag) => <TagPill tag={tag} />}</For>
-        <AssigneeStack names={props.task.assignees} size={18} />
         <Show when={props.task.due}>
           {(due) => (
             <span
@@ -259,9 +280,7 @@ function TaskRow(props: { task: BlockSummary }): JSX.Element {
             </span>
           )}
         </Show>
-        <Show when={props.task.priority}>
-          <PriorityIcon priority={props.task.priority} size={14} />
-        </Show>
+        <AssigneeStack names={props.task.assignees} size={20} />
       </span>
     </div>
   );

@@ -1,9 +1,11 @@
 import Calendar from "lucide-solid/icons/calendar";
+import Plus from "lucide-solid/icons/plus";
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { commands, type TaskStatus } from "../bindings";
 import { t } from "../i18n";
-import { AssigneeStack } from "./assignees";
+import { iconButton } from "../ui/inputs";
 import { displayTitle, notifyDataChanged } from "./blocks";
+import { createTaskIn } from "./CreateDialog";
 import type { BlockSummary } from "./summaries";
 import { TagPill } from "./tags";
 import { columns } from "./task-order";
@@ -160,21 +162,30 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
       aria-label={t("Task board")}
       aria-activedescendant={selected() ? cardId(selected()?.block.id ?? "") : undefined}
       onKeyDown={onKeyDown}
-      class="group flex h-full min-h-0 items-start gap-3 overflow-x-auto p-3 outline-none"
+      class="group flex h-full min-h-0 items-start gap-3.5 overflow-x-auto p-3.5 outline-none"
     >
       <For each={board()}>
         {(entry, columnIndex) => (
           <section
             aria-label={entry.status.label}
             data-board-column={columnIndex()}
-            class="flex max-h-full w-64 shrink-0 flex-col gap-2 rounded-card border border-border bg-elev-1 p-2"
+            class="flex max-h-full min-w-56 flex-1 basis-0 flex-col gap-2 rounded-card bg-elev-1 p-2"
           >
-            <h3 class="flex h-7 items-center gap-2 px-1.5 text-row font-medium">
+            <h3 class="flex h-7 items-center gap-2 pl-1.5 text-row font-semibold">
               <StatusIcon status={entry.status.value} size={14} />
               {entry.status.label}
               <span class="font-mono text-mono font-normal text-muted tabular-nums">
                 {entry.tasks.length}
               </span>
+              <button
+                type="button"
+                aria-label={t("New task in {status}", { status: entry.status.label })}
+                title={t("New task in {status}", { status: entry.status.label })}
+                onClick={() => createTaskIn(entry.status.value)}
+                class={`${iconButton} ml-auto size-6`}
+              >
+                <Plus size={14} />
+              </button>
             </h3>
             <div class="flex min-h-0 flex-col gap-2 overflow-y-auto">
               <For each={entry.tasks}>
@@ -195,20 +206,13 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                       if (event.shiftKey) props.onOpen(task, true);
                     }}
                     onDblClick={() => props.onOpen(task, false)}
-                    class="flex cursor-grab touch-none flex-col gap-2 rounded-tile border border-border bg-elev-2 p-2.5 text-row font-medium select-none hover:border-border-strong aria-selected:border-border-strong group-focus:aria-selected:border-accent group-focus:aria-selected:outline-[0.5px] group-focus:aria-selected:outline-accent"
+                    class="flex cursor-grab touch-none flex-col gap-2 rounded-tile border border-border bg-elev-2 px-3 py-2.5 text-row font-medium select-none hover:border-border-strong aria-selected:border-border-strong group-focus:aria-selected:border-accent group-focus:aria-selected:outline-[0.5px] group-focus:aria-selected:outline-accent"
                     classList={{ "opacity-40": dragging()?.id === task.block.id }}
                   >
                     <span class="line-clamp-2">{displayTitle(task.block)}</span>
-                    <Show
-                      when={
-                        task.priority ||
-                        task.due ||
-                        task.tags.length > 0 ||
-                        task.assignees.length > 0
-                      }
-                    >
+                    <Show when={task.priority === "urgent" || task.due || task.tags.length > 0}>
                       <span class="flex flex-wrap items-center gap-1.5 text-meta font-normal text-muted">
-                        <Show when={task.priority}>
+                        <Show when={task.priority === "urgent"}>
                           <PriorityIcon priority={task.priority} size={13} />
                         </Show>
                         <Show when={task.due}>
@@ -223,9 +227,6 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                           )}
                         </Show>
                         <For each={task.tags.slice(0, 3)}>{(tag) => <TagPill tag={tag} />}</For>
-                        <span class="ml-auto">
-                          <AssigneeStack names={task.assignees} size={18} />
-                        </span>
                       </span>
                     </Show>
                   </div>

@@ -20,7 +20,7 @@ const [openFolders, toggleFolder] = persistedSet("orbit.notes.open-folders");
 const [foldedVaults, toggleVault] = persistedSet("orbit.notes.folded-vaults");
 
 const row =
-  "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-muted hover:bg-hover hover:text-text";
+  "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-text hover:bg-hover";
 const indent = (depth: number) => ({ "padding-left": `${8 + depth * 12}px` });
 
 /**
@@ -77,7 +77,7 @@ export function NotesTree(props: { fallback: JSX.Element }): JSX.Element {
         class={row}
         style={indent(0)}
       >
-        <FolderPlus size={14} class="shrink-0" />
+        <FolderPlus size={14} class="shrink-0 text-muted" />
         <span class="truncate text-xs">{t("Add a folder")}</span>
       </button>
       <Show when={error()}>
@@ -129,7 +129,7 @@ function VaultNode(props: { tree: VaultTree; onRemove: (vault: Vault) => void })
           aria-expanded={open()}
           title={props.tree.vault.path}
           onClick={() => toggleVault(props.tree.vault.id)}
-          class={`${row} font-medium`}
+          class={row}
           style={indent(0)}
         >
           <ChevronRight
@@ -154,7 +154,7 @@ function VaultNode(props: { tree: VaultTree; onRemove: (vault: Vault) => void })
         </Show>
       </div>
       <Show when={open()}>
-        <FolderContents folder={root()} vaultId={props.tree.vault.id} depth={1} />
+        <FolderContents folder={root()} vaultId={props.tree.vault.id} depth={0} />
       </Show>
     </li>
   );
@@ -206,11 +206,10 @@ function FolderContents(props: {
               type="button"
               aria-current={activeDoc() === file.id ? "page" : undefined}
               onClick={(event) => openBlock(file.id, event.metaKey || event.ctrlKey)}
-              class={`${row} aria-[current=page]:bg-selected aria-[current=page]:text-text`}
+              class={`${row} aria-[current=page]:bg-selected`}
               style={indent(props.depth)}
             >
-              <span class="w-3 shrink-0" />
-              <FileText size={14} class="shrink-0" />
+              <FileText size={14} class="shrink-0 text-muted" />
               <span class="truncate">{file.name}</span>
             </button>
           </li>

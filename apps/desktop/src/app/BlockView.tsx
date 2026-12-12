@@ -1,27 +1,10 @@
-import FolderOpen from "lucide-solid/icons/folder-open";
-import {
-  createEffect,
-  createResource,
-  createSignal,
-  type JSX,
-  lazy,
-  Match,
-  Show,
-  Switch,
-} from "solid-js";
-import { type Block_Serialize, commands } from "../bindings";
+import { createEffect, createResource, createSignal, type JSX, lazy, Show } from "solid-js";
+import { type Block_Serialize, type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
 import { openAgent } from "./agents";
-import {
-  BlockIcon,
-  dataVersion,
-  displayTitle,
-  KIND_META,
-  notifyDataChanged,
-  ready,
-} from "./blocks";
+import { dataVersion, displayTitle, KIND_META, notifyDataChanged, ready } from "./blocks";
 import { DocActions } from "./DocActions";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
@@ -46,6 +29,21 @@ const inAgentPanel = (kind: string | undefined) => kind === "agent_chat" || kind
 const DocEditor = lazy(() =>
   import("./DocEditor").then((module) => ({ default: module.DocEditor })),
 );
+
+/** Where a block lives, as the pill above its title says it: "Docs / Notes", "Tasks". */
+function locationLabel(kind: BlockKind, vaultName: string | undefined): string {
+  if (kind === "task") return t("Tasks");
+  if (kind !== "doc") return KIND_META[kind].label;
+  return vaultName ? `${t("Docs")} / ${vaultName}` : t("Docs");
+}
+
+/** Words a reader sees: link targets and Markdown marks are not words. */
+export function wordCount(markdown: string): number {
+  return markdown
+    .replace(/\]\([^)]*\)/g, "]")
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
 
 export function BlockView(props: BlockViewProps): JSX.Element {
   const [summary] = createResource(
@@ -125,19 +123,14 @@ export function BlockView(props: BlockViewProps): JSX.Element {
       </Show>
       <Show when={!inAgentPanel(ready(summary)?.block.kind) && ready(summary)}>
         {(current) => (
-          <article class="mx-auto flex max-w-3xl flex-col gap-4 px-10 py-10">
+          <article class="mx-auto flex max-w-3xl flex-col gap-4 px-8 py-10">
             <div class="flex items-center justify-between gap-3">
-              <div class="flex h-6 items-center gap-1.5 self-start rounded-full border border-border px-2.5 text-meta text-muted">
-                <BlockIcon kind={current().block.kind} size={14} />
-                {KIND_META[current().block.kind].label}
-                <Show when={ready(doc)?.vault}>
-                  {(vault) => (
-                    <span class="flex items-center gap-1" title={vault().rel_path}>
-                      · <FolderOpen size={12} /> {vault().vault_name}
-                    </span>
-                  )}
-                </Show>
-              </div>
+              <span
+                class="flex h-6 items-center self-start rounded-full border border-border bg-elev-2 px-2.5 text-meta text-muted"
+                title={ready(doc)?.vault?.rel_path}
+              >
+                {locationLabel(current().block.kind, ready(doc)?.vault?.vault_name)}
+              </span>
               <Show when={current().block.kind === "doc"}>
                 <DocActions
                   id={current().block.id}
@@ -149,23 +142,31 @@ export function BlockView(props: BlockViewProps): JSX.Element {
             </div>
             <Title block={current().block} renamable={!current().in_vault} />
             <Show when={current().block.kind !== "mail_thread"}>
-              <div class="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted">
-                <span>
-                  {t("Created {time}", {
+              <div class="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
+                <span
+                  title={t("Created {time}", {
                     time: relativeTime(new Date(current().block.created_at)),
                   })}
-                </span>
-                <span>
+                >
                   {t("Edited {time}", { time: relativeTime(new Date(current().block.updated_at)) })}
                 </span>
+                <Show when={ready(doc)?.markdown}>
+                  {(markdown) => (
+                    <>
+                      <span aria-hidden="true">•</span>
+                      <span>{t("{count} words", { count: wordCount(markdown()) })}</span>
+                    </>
+                  )}
+                </Show>
+                <Show when={current().block.kind !== "task"}>
+                  <span class="ml-auto">
+                    <TagPicker blockId={current().block.id} selected={current().tags} />
+                  </span>
+                </Show>
               </div>
-              <Switch
-                fallback={<TagPicker blockId={current().block.id} selected={current().tags} />}
-              >
-                <Match when={current().block.kind === "task"}>
-                  <TaskFields summary={current()} />
-                </Match>
-              </Switch>
+              <Show when={current().block.kind === "task"}>
+                <TaskFields summary={current()} />
+              </Show>
             </Show>
             <Show
               when={hasBody(current().block.kind)}
@@ -276,7 +277,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
               }
             }}
             onDblClick={() => props.renamable && setEditing(true)}
-            class="rounded-key text-display outline-none focus-visible:outline-[1.5px] focus-visible:outline-accent"
+            class="rounded-key text-[2rem] leading-tight font-bold tracking-tight outline-none focus-visible:outline-[1.5px] focus-visible:outline-accent"
           >
             {displayTitle(props.block)}
           </h1>
@@ -303,7 +304,7 @@ function Title(props: { block: Block_Serialize; renamable: boolean }): JSX.Eleme
             }
           }}
           onBlur={(event) => editing() && void commit(event.currentTarget.value)}
-          class="w-full rounded-key border border-accent bg-transparent px-1 text-display text-text outline-none"
+          class="w-full rounded-key border border-accent bg-transparent px-1 text-[2rem] leading-tight font-bold tracking-tight text-text outline-none"
         />
       </Show>
       <Show when={error()}>

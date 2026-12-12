@@ -2,7 +2,7 @@ import { render, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import { panelChat, panelOpen, setPanelChat, setPanelOpen } from "./agents";
-import { BlockView } from "./BlockView";
+import { BlockView, wordCount } from "./BlockView";
 import { panelCode, panelMode, setPanelCode, setPanelMode } from "./code";
 import { initialLayout, navigate } from "./layout";
 import { activeRoute, updateLayout } from "./state";
@@ -49,5 +49,13 @@ describe("BlockView", () => {
     await waitFor(() => expect(panelCode()).toBe("s1"));
     expect(panelMode()).toBe("code");
     expect(panelOpen()).toBe(true);
+  });
+});
+
+describe("wordCount", () => {
+  it("counts the words a reader sees, not link targets or Markdown marks", () => {
+    expect(wordCount("## Risks\n\n- **Support load**: two [Priya Shah](orbit://block/1).")).toBe(6);
+    expect(wordCount("")).toBe(0);
+    expect(wordCount("- [ ] —")).toBe(0);
   });
 });

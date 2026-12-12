@@ -24,4 +24,8 @@ export const FR_NOTES_TASKS: Readonly<Record<string, string>> = {
   "Add to favourites": "Ajouter aux favoris",
   "Remove from favourites": "Retirer des favoris",
   Favourites: "Favoris",
+  "{count} words": "{count} mots",
+  "Referenced by": "Mentionné par",
+  "{count} backlinks": "{count} rétroliens",
+  "New task in {status}": "Nouvelle tâche dans {status}",
 };

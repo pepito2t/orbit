@@ -125,7 +125,7 @@ function addBlock(
 
 const due = (days: number): string => localDay(dayAt(days, 12));
 
-const PLAN = addBlock(1, "doc", "Lumen 2.0 launch plan", 2, { unread: true, favorite: true });
+const PLAN = addBlock(1, "doc", "Lumen 2.0 launch plan", 2, { unread: true });
 const SYNC_NOTES = addBlock(2, "doc", "Weekly sync — notes", 95);
 const RESEARCH = addBlock(3, "doc", "Onboarding research summary", 60 * 20);
 const PRICING_COPY = addBlock(4, "doc", "Pricing page copy", 60 * 26, { unread: true });

@@ -95,13 +95,15 @@ export const priorityMeta = (priority: Priority | null | undefined) =>
 export function StatusIcon(props: {
   status: TaskStatus | null | undefined;
   size?: number;
+  /** Replaces the status colour, e.g. the task tint on a mention chip. */
+  colorClass?: string;
 }): JSX.Element {
   const meta = () => statusMeta(props.status);
   return (
     <Dynamic
       component={meta().icon}
       size={props.size ?? 15}
-      class={`shrink-0 ${meta().colorClass}`}
+      class={`shrink-0 ${props.colorClass ?? meta().colorClass}`}
       aria-label={meta().label}
     />
   );
