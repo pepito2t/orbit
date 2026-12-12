@@ -1,4 +1,5 @@
 import Bell from "lucide-solid/icons/bell";
+import BellOff from "lucide-solid/icons/bell-off";
 import X from "lucide-solid/icons/x";
 import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import {
@@ -16,6 +17,7 @@ import { Card } from "../ui/Card";
 import { checkbox, field, smallButton } from "../ui/inputs";
 import type { Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
+import { Choice } from "./AppearanceSettings";
 import { ready } from "./blocks";
 import { bumpNotifications } from "./state";
 
@@ -102,6 +104,43 @@ const GROUPS: { app: string; title: string; tint: Tint }[] = [
   { app: "agent", title: "Agent", tint: "agent" },
   { app: "system", title: "Orbit", tint: "muted" },
 ];
+
+type Level = "all" | "mentions" | "off" | "custom";
+
+/** The kinds "Mentions" keeps for each app: what is addressed to you. */
+const MENTIONS: Record<string, NotificationKind[]> = {
+  mail: ["mail.direct", "mail.vip", "mail.snoozed"],
+  calendar: ["calendar.reminder", "calendar.invite"],
+  task: ["task.reminder"],
+  forge: ["forge.review_requested", "forge.mentioned", "forge.assigned"],
+  agent: ["agent.confirm"],
+};
+
+function levelOf(
+  rules: readonly KindRule[],
+  mentions: readonly NotificationKind[] = [],
+): Level {
+  const on = rules.filter((rule) => rule.delivery === "system").map((rule) => rule.kind);
+  if (on.length === 0) return "off";
+  if (on.length === rules.length) return "all";
+  const isMentions = on.length === mentions.length && on.every((kind) => mentions.includes(kind));
+  return isMentions ? "mentions" : "custom";
+}
+
+function withLevel(
+  rules: readonly KindRule[],
+  app: string,
+  level: Exclude<Level, "custom">,
+): KindRule[] {
+  const mentions = MENTIONS[app] ?? [];
+  return rules.map((rule) => {
+    if (!rule.kind.startsWith(`${app}.`)) return rule;
+    const on = level === "all" || (level === "mentions" && mentions.includes(rule.kind));
+    return { ...rule, delivery: on ? "system" : "muted" };
+  });
+}
+
+const HOUR_MS = 60 * 60 * 1000;
 
 const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "mail", title: "Mail" },
@@ -258,6 +297,20 @@ export function NotificationSettingsPanel(): JSX.Element {
       rules: current.rules.map((entry) => (entry.kind === rule.kind ? rule : entry)),
     });
 
+  const appRules = (current: NotificationSettings, app: string) =>
+    current.rules.filter((rule) => rule.kind.startsWith(`${app}.`));
+
+  const levels = (app: string): { value: Level; label: string }[] => [
+    { value: "all", label: t("All") },
+    ...(MENTIONS[app] ? [{ value: "mentions" as const, label: t("Mentions") }] : []),
+    { value: "off", label: t("Off") },
+  ];
+
+  const pausedUntil = (current: NotificationSettings) => {
+    const until = current.paused_until;
+    return until !== null && until > Date.now() ? until : null;
+  };
+
   const ruleRow = (current: NotificationSettings, rule: KindRule) => (
     <li class="flex items-center gap-3 py-2">
       <div class="flex min-w-0 flex-1 flex-col">
@@ -314,7 +367,41 @@ export function NotificationSettingsPanel(): JSX.Element {
                   />
                   {t("Do not disturb: no banners or toasts")}
                 </label>
-                <div class="flex justify-end">
+                <div class="flex items-center justify-end gap-2">
+                  <Show
+                    when={pausedUntil(current())}
+                    fallback={
+                      <button
+                        type="button"
+                        class={smallButton}
+                        onClick={() =>
+                          void save({ ...current(), paused_until: Date.now() + HOUR_MS })
+                        }
+                      >
+                        <BellOff size={12} /> {t("Mute for an hour")}
+                      </button>
+                    }
+                  >
+                    {(until) => (
+                      <>
+                        <span class="text-meta text-muted">
+                          {t("Muted until {time}", {
+                            time: new Date(until()).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            }),
+                          })}
+                        </span>
+                        <button
+                          type="button"
+                          class={smallButton}
+                          onClick={() => void save({ ...current(), paused_until: null })}
+                        >
+                          {t("Resume")}
+                        </button>
+                      </>
+                    )}
+                  </Show>
                   <button
                     type="button"
                     class={smallButton}
@@ -373,7 +460,25 @@ export function NotificationSettingsPanel(): JSX.Element {
               <For each={GROUPS}>
                 {(group) => (
                   <Card class="flex flex-col text-row">
-                    <SectionHeader title={t(group.title)} tint={group.tint} class="mb-1" />
+                    <SectionHeader
+                      title={t(group.title)}
+                      tint={group.tint}
+                      class="mb-1"
+                      action={
+                        <Choice<Level>
+                          legend={t("{app} notifications", { app: t(group.title) })}
+                          options={levels(group.app)}
+                          value={levelOf(appRules(current(), group.app), MENTIONS[group.app])}
+                          onChange={(level) => {
+                            if (level === "custom") return;
+                            void save({
+                              ...current(),
+                              rules: withLevel(current().rules, group.app, level),
+                            });
+                          }}
+                        />
+                      }
+                    />
                     <ul class="flex flex-col divide-y divide-border">
                       <For
                         each={current().rules.filter((rule) =>

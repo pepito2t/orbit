@@ -247,6 +247,9 @@ pub struct NotificationSettings {
     /// The local hour of the morning summary of tasks due today.
     pub summary_hour: u8,
     pub quiet_hours: QuietHours,
+    /// No banners or toasts until this time (Unix milliseconds): "Mute for an hour".
+    #[specta(type = Option<f64>)]
+    pub paused_until: Option<i64>,
 }
 
 impl Default for NotificationSettings {
@@ -265,6 +268,7 @@ impl Default for NotificationSettings {
             },
             summary_hour: 9,
             quiet_hours: QuietHours::default(),
+            paused_until: None,
         }
     }
 }
@@ -316,6 +320,11 @@ impl NotificationSettings {
             }
         }
         settings
+    }
+
+    /// Whether banners and toasts wait: do not disturb, or a pause that has not ended yet.
+    pub fn is_paused(&self, now_ms: i64) -> bool {
+        self.do_not_disturb || self.paused_until.is_some_and(|until| now_ms < until)
     }
 
     pub fn is_vip(&self, address: &str) -> bool {
@@ -388,6 +397,17 @@ mod tests {
         assert!(quiet.silences(K::MailVip, tuesday_night));
         quiet.enabled = false;
         assert!(!quiet.silences(K::MailDirect, tuesday_night));
+    }
+
+    #[test]
+    fn a_pause_ends_on_its_own() {
+        let settings = NotificationSettings {
+            paused_until: Some(1_000),
+            ..NotificationSettings::default()
+        };
+        assert!(settings.is_paused(999));
+        assert!(!settings.is_paused(1_000));
+        assert!(!NotificationSettings::default().is_paused(999));
     }
 
     #[test]
