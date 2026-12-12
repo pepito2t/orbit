@@ -295,36 +295,34 @@ function Entry(props: {
   onRegenerate: () => void;
 }): JSX.Element {
   return (
-    <Show when={props.entry.role !== "tool"}>
-      <li
-        class="group flex flex-col gap-1.5"
-        classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
-      >
-        <Show when={props.entry.role === "assistant" && props.opensTurn}>
-          <p class="flex items-center gap-1.5 font-semibold text-row text-text">
-            <OrbitRing size={14} tint="agent" />
-            {t("Agent")}
-          </p>
-        </Show>
-        <p
-          class="whitespace-pre-wrap text-body text-text"
-          classList={{ "rounded-card bg-accent-soft px-3.5 py-2": props.entry.role === "user" }}
-        >
-          {props.entry.text}
+    <li
+      class="group flex flex-col gap-1.5"
+      classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}
+    >
+      <Show when={props.entry.role === "assistant" && props.opensTurn}>
+        <p class="flex items-center gap-1.5 font-semibold text-row text-text">
+          <OrbitRing size={14} tint="agent" />
+          {t("Agent")}
         </p>
-        <Show when={props.entry.role === "assistant" && !props.busy}>
-          <div class="flex gap-1">
-            <button type="button" class={entryAction} onClick={() => props.onBranch()}>
-              <GitBranch size={12} /> {t("Branch from here")}
+      </Show>
+      <p
+        class="whitespace-pre-wrap text-body text-text"
+        classList={{ "rounded-card bg-accent-soft px-3.5 py-2": props.entry.role === "user" }}
+      >
+        {props.entry.text}
+      </p>
+      <Show when={props.entry.role === "assistant" && !props.busy}>
+        <div class="flex gap-1">
+          <button type="button" class={entryAction} onClick={() => props.onBranch()}>
+            <GitBranch size={12} /> {t("Branch from here")}
+          </button>
+          <Show when={props.last}>
+            <button type="button" class={entryAction} onClick={() => props.onRegenerate()}>
+              <RefreshCw size={12} /> {t("Regenerate")}
             </button>
-            <Show when={props.last}>
-              <button type="button" class={entryAction} onClick={() => props.onRegenerate()}>
-                <RefreshCw size={12} /> {t("Regenerate")}
-              </button>
-            </Show>
-          </div>
-        </Show>
-      </li>
-    </Show>
+          </Show>
+        </div>
+      </Show>
+    </li>
   );
 }
