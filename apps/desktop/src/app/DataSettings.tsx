@@ -40,6 +40,7 @@ export function StorageCard(): JSX.Element {
   return (
     <Card class="flex flex-col gap-3" aria-label={t("Storage")}>
       <SectionHeader
+        plain
         title={t("Storage")}
         action={
           <Show when={ready(usage)}>
@@ -121,7 +122,7 @@ export function MoveDataCard(): JSX.Element {
 
   return (
     <Card class="flex flex-col gap-3" aria-label={t("Move your data")}>
-      <SectionHeader title={t("Move your data")} />
+      <SectionHeader plain title={t("Move your data")} />
       <div class="flex items-start justify-between gap-3 text-row">
         <div class="flex min-w-0 flex-col">
           <span>{t("Export everything")}</span>

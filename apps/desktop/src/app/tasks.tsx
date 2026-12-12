@@ -1,6 +1,6 @@
+import Circle from "lucide-solid/icons/circle";
 import CircleCheck from "lucide-solid/icons/circle-check";
-import CircleDashed from "lucide-solid/icons/circle-dashed";
-import CircleDotDashed from "lucide-solid/icons/circle-dot-dashed";
+import CircleDot from "lucide-solid/icons/circle-dot";
 import CircleX from "lucide-solid/icons/circle-x";
 import Minus from "lucide-solid/icons/minus";
 import SignalHigh from "lucide-solid/icons/signal-high";
@@ -22,7 +22,7 @@ export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClas
     get label() {
       return t("To do");
     },
-    icon: CircleDashed,
+    icon: Circle,
     colorClass: "text-muted",
   },
   {
@@ -30,8 +30,8 @@ export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClas
     get label() {
       return t("In progress");
     },
-    icon: CircleDotDashed,
-    colorClass: "text-kind-mail",
+    icon: CircleDot,
+    colorClass: "text-warning",
   },
   {
     value: "done",
@@ -39,7 +39,7 @@ export const STATUSES: { value: TaskStatus; label: string; icon: Icon; colorClas
       return t("Done");
     },
     icon: CircleCheck,
-    colorClass: "text-kind-task",
+    colorClass: "text-success",
   },
   {
     value: "cancelled",

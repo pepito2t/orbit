@@ -26,6 +26,7 @@ import {
 } from "solid-js";
 import { commands, type EventScope, type EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
+import { mutedColor } from "../theme/tag-colors";
 import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
@@ -872,7 +873,7 @@ function EventDetails(props: {
       <header class="flex h-11 shrink-0 items-center gap-2 border-b border-border px-5 text-meta text-muted">
         <span
           class="size-2 shrink-0 rounded-full"
-          style={{ background: props.event.color ?? "var(--accent)" }}
+          style={{ background: mutedColor(props.event.color ?? "var(--accent)") }}
         />
         <span class="min-w-0 flex-1 truncate">{props.event.calendar_name}</span>
         <button

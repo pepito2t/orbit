@@ -1,5 +1,5 @@
 import { createSignal, type JSX, Show } from "solid-js";
-import { TAG_COLORS } from "../theme/tag-colors";
+import { mutedColor, TAG_COLORS } from "../theme/tag-colors";
 import { TINT_BG, type Tint } from "./OrbitRing";
 
 /** "Camille Rochat" → "CR"; "news@shop.ch" → "N". */
@@ -19,7 +19,7 @@ export function initials(name: string): string {
 export function avatarColor(key: string): string {
   let hash = 0;
   for (const char of key.toLowerCase()) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) >>> 0;
-  return TAG_COLORS[hash % TAG_COLORS.length] as string;
+  return mutedColor(TAG_COLORS[hash % TAG_COLORS.length] as string);
 }
 
 /** A photo when there is one and it loads, else round initials tinted by kind (a person by default). */

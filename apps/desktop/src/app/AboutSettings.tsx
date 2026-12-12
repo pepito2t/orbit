@@ -73,7 +73,7 @@ export function AboutSettings(): JSX.Element {
         </Card>
 
         <Card class="flex flex-col gap-1.5 text-row">
-          <SectionHeader title={t("Resources")} class="mb-1" />
+          <SectionHeader plain title={t("Resources")} class="mb-1" />
           <ul class="flex flex-col">
             <For each={LINKS}>
               {(link) => (
@@ -162,7 +162,7 @@ function Contributors(): JSX.Element {
   const [people, { refetch }] = createResource(() => ipc.contributors());
   return (
     <Card class="flex flex-col gap-3 text-row">
-      <SectionHeader title={t("Contributors")} tint="person" />
+      <SectionHeader plain title={t("Contributors")} />
       <Switch>
         <Match when={people.loading}>
           <SkeletonRows rows={3} rowHeight={28} label={t("Contributors")} />

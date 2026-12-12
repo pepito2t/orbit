@@ -12,7 +12,7 @@ import { t } from "../i18n";
 import { writeSetting } from "../settings/settings-file";
 import { Avatar } from "../ui/Avatar";
 import { Spinner } from "../ui/Feedback";
-import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton, switchInput } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { domainOf } from "./calendar";
 import { errorMessage } from "./errors";
@@ -213,14 +213,16 @@ export function MailAccounts(): JSX.Element {
           </For>
         </select>
       </label>
-      <label class="flex items-center gap-2 text-row">
+      <label class="flex items-center justify-between gap-3 text-row">
+        {t("Show senders' photos (Gravatar)")}
         <input
           type="checkbox"
+          role="switch"
+          aria-checked={senderPhotosOn()}
           checked={senderPhotosOn()}
           onChange={(event) => writeSetting(SENDER_PHOTOS, event.currentTarget.checked)}
-          class="accent-[var(--accent)]"
+          class={switchInput}
         />
-        {t("Show senders' photos (Gravatar)")}
       </label>
       <p class="-mt-3 pl-6 text-meta text-muted">
         {t(

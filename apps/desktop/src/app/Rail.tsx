@@ -1,21 +1,23 @@
-import Moon from "lucide-solid/icons/moon";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import Plus from "lucide-solid/icons/plus";
+import History from "lucide-solid/icons/rotate-ccw-clock";
 import Settings from "lucide-solid/icons/settings";
-import Sun from "lucide-solid/icons/sun";
 import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { motion } from "../theme/appearance";
-import { theme, toggleTheme } from "../theme/theme";
 import { Avatar } from "../ui/Avatar";
+import { menuContent, menuItem } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { type Badge, trayAttention, useRailBadges } from "./badges";
-import { dataVersion, ready } from "./blocks";
+import { dataVersion, displayTitle, ready } from "./blocks";
 import { creatableKind } from "./commands";
-import { type ModuleId, navigate } from "./layout";
-import { isNotes, RAIL_MODULES } from "./modules";
-import { setCreateKind, setSettingsOpen, updateLayout } from "./state";
+import { focusedPane, goToHistory, type ModuleId, navigate, type Route } from "./layout";
+import { isNotes, moduleMeta, RAIL_MODULES } from "./modules";
+import { layout, setCreateKind, setSettingsOpen, updateLayout } from "./state";
+import { summaryOf } from "./summaries";
+import { RowIcon } from "./tasks";
 import { telegramBadge, useTelegramStatus } from "./telegram";
 import { useWhatsAppStatus, whatsappBadge } from "./whatsapp";
 
@@ -35,6 +37,9 @@ const badgeText = (badge: Badge | null | undefined): string => {
     : `, ${t("{count} waiting", { count: badge.value })}`;
 };
 
+const railButton =
+  "relative flex size-9 items-center justify-center rounded-tile text-muted transition-colors duration-[var(--dur)] hover:bg-hover hover:text-text aria-[current=page]:bg-selected aria-[current=page]:text-text data-[expanded]:bg-hover data-[expanded]:text-text";
+
 function RailButton(props: RailButtonProps): JSX.Element {
   return (
     <button
@@ -43,7 +48,7 @@ function RailButton(props: RailButtonProps): JSX.Element {
       title={t(props.title)}
       aria-current={props.active ? "page" : undefined}
       onClick={() => props.onClick()}
-      class="relative flex size-9 items-center justify-center rounded-tile text-muted transition-colors duration-[var(--dur)] hover:bg-hover hover:text-text aria-[current=page]:bg-selected aria-[current=page]:text-text"
+      class={railButton}
     >
       {props.children}
       <Show when={props.badge}>{(badge) => <RailBadge badge={badge()} />}</Show>
@@ -56,21 +61,10 @@ function RailBadge(props: { badge: Badge }): JSX.Element {
   return (
     <Show
       when={value()}
-      fallback={
-        <span
-          class="absolute top-1.5 right-1.5 size-2 rounded-full"
-          classList={{ "bg-accent": !props.badge.danger, "bg-danger": props.badge.danger }}
-        />
-      }
+      fallback={<span class="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" />}
     >
       {(count) => (
-        <span
-          class="absolute top-0.5 right-0.5 flex min-w-4 items-center justify-center rounded-full px-1 font-mono text-[0.5625rem] leading-4 font-medium ring-2 ring-bg"
-          classList={{
-            "bg-accent text-accent-contrast": !props.badge.danger,
-            "bg-danger text-accent-contrast": props.badge.danger,
-          }}
-        >
+        <span class="absolute top-0.5 right-0.5 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[0.5625rem] leading-4 font-medium text-accent-contrast ring-2 ring-bg">
           {count() > 99 ? "99+" : count()}
         </span>
       )}
@@ -125,7 +119,6 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
       <RailButton title="Create" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
         <Plus size={17} />
       </RailButton>
-      <div class="my-1 h-px w-6 bg-border" />
       <For each={modules()}>
         {(module) => (
           <RailButton
@@ -144,9 +137,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         )}
       </For>
       <div class="mt-auto flex flex-col gap-1 border-t border-border pt-2">
-        <RailButton title="Light / dark theme" onClick={toggleTheme}>
-          {theme() === "dark" ? <Moon size={17} /> : <Sun size={17} />}
-        </RailButton>
+        <HistoryMenu />
         <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
         </RailButton>
@@ -159,5 +150,74 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         </Show>
       </div>
     </nav>
+  );
+}
+
+function RouteLabel(props: { route: Route }): JSX.Element {
+  return (
+    <Show
+      when={props.route.type === "block" ? props.route.id : null}
+      fallback={
+        <Show when={props.route.type === "module" ? props.route.module : null}>
+          {(module) => (
+            <>
+              <Dynamic
+                component={moduleMeta(module()).icon}
+                size={14}
+                class="shrink-0 text-muted"
+              />
+              <span class="truncate">{moduleMeta(module()).label}</span>
+            </>
+          )}
+        </Show>
+      }
+    >
+      {(id) => (
+        <Show
+          when={summaryOf(id())?.block}
+          fallback={<span class="truncate text-muted">{t("Untitled")}</span>}
+        >
+          {(block) => (
+            <>
+              <RowIcon id={block().id} kind={block().kind} size={14} />
+              <span class="truncate">{displayTitle(block())}</span>
+            </>
+          )}
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+/** The focused pane's back / forward history, newest first: one click goes back to any of it. */
+function HistoryMenu(): JSX.Element {
+  const entries = () => {
+    const pane = focusedPane(layout);
+    if (!pane) return [];
+    return pane.history
+      .map((route, index) => ({ route, index, current: index === pane.index }))
+      .reverse();
+  };
+  return (
+    <DropdownMenu placement="right-end">
+      <DropdownMenu.Trigger aria-label={t("History")} title={t("History")} class={railButton}>
+        <History size={17} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class={`${menuContent} max-w-72`}>
+          <For each={entries()}>
+            {(entry) => (
+              <DropdownMenu.Item
+                class={`${menuItem} aria-[current=true]:bg-selected`}
+                aria-current={entry.current}
+                onSelect={() => updateLayout((current) => goToHistory(current, entry.index))}
+              >
+                <RouteLabel route={entry.route} />
+              </DropdownMenu.Item>
+            )}
+          </For>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
   );
 }
