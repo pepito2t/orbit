@@ -1,0 +1,41 @@
+import DOMPurify from "dompurify";
+
+export interface MailFrame {
+  srcdoc: string;
+  /** The mail asks for images from the web (shown only when allowed). */
+  remoteImages: boolean;
+}
+
+const FORBIDDEN_TAGS = ["form", "input", "button", "select", "textarea", "base", "link", "meta"];
+const REMOTE_IMAGE =
+  /\b(?:src|srcset|background)\s*=\s*["']?\s*(?:https?:)?\/\/|url\(\s*["']?\s*(?:https?:)?\/\//i;
+const BASE_STYLE =
+  "html{color-scheme:light;overflow-y:hidden}body{margin:0;padding:16px;font-family:system-ui,sans-serif;font-size:14px;line-height:1.5;overflow-wrap:break-word}img{max-width:100%;height:auto}";
+
+function policy(remoteImages: boolean): string {
+  const images = remoteImages ? "data: https:" : "data:";
+  return `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src ${images}; form-action 'none'`;
+}
+
+/** A mail's HTML made safe to show in a sandboxed frame: sanitized, scripts and forms out, web images only when allowed. */
+export function mailFrame(html: string, allowRemoteImages: boolean): MailFrame {
+  const root = DOMPurify.sanitize(html, {
+    WHOLE_DOCUMENT: true,
+    RETURN_DOM: true,
+    FORBID_TAGS: FORBIDDEN_TAGS,
+  });
+  const head = root?.querySelector("head")?.innerHTML ?? "";
+  const body = root?.querySelector("body")?.outerHTML ?? "<body></body>";
+  const csp = `<meta http-equiv="Content-Security-Policy" content="${policy(allowRemoteImages)}">`;
+  return {
+    srcdoc: `<!DOCTYPE html><html><head>${csp}<style>${BASE_STYLE}</style>${head}</head>${body}</html>`,
+    remoteImages: REMOTE_IMAGE.test(head + body),
+  };
+}
+
+/** The web address a click in the frame should open, if it landed on such a link. */
+export function clickedLink(target: EventTarget | null): string | null {
+  const link = (target as Element | null)?.closest?.("a[href]");
+  const href = link?.getAttribute("href")?.trim() ?? "";
+  return /^https?:\/\//i.test(href) ? href : null;
+}

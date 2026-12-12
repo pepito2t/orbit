@@ -537,6 +537,8 @@ pub struct MailView {
     pub cc: Vec<AddressView>,
     pub sent_at: String,
     pub body: String,
+    /// The HTML body, unsanitized: the reader sanitizes it. `None` for plain text mail.
+    pub html: Option<String>,
     pub attachments: Vec<AttachmentView>,
     pub truncated: bool,
     pub outgoing: bool,
@@ -559,6 +561,7 @@ impl From<StoredMail> for MailView {
             cc: mail.cc.into_iter().map(Into::into).collect(),
             sent_at: rfc3339(mail.sent_at),
             body: mail.body,
+            html: mail.html,
             attachments: mail
                 .attachments
                 .into_iter()
@@ -1224,6 +1227,7 @@ async fn file_sent_mail(
                 references: parsed.references.clone(),
                 sent_at: OffsetDateTime::now_utc(),
                 body: parsed.text.clone(),
+                html: parsed.html.clone(),
                 attachments: stored_attachments(&parsed),
                 truncated: false,
                 seen: true,
@@ -1365,6 +1369,7 @@ mod tests {
             references: vec!["root@x".into(), "parent@x".into()],
             sent_at: OffsetDateTime::now_utc(),
             body: String::new(),
+            html: None,
             attachments: Vec::new(),
             truncated: false,
             seen: true,

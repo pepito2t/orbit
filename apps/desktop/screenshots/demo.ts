@@ -428,7 +428,7 @@ function thread(
   category: ThreadView["category"],
   from: { name: string; address: string },
   snippet: string,
-  bodies: { from?: "me"; minutesAgo: number; body: string }[],
+  bodies: { from?: "me"; minutesAgo: number; body: string; html?: string }[],
   options: {
     unread?: number;
     starred?: boolean;
@@ -453,6 +453,7 @@ function thread(
       cc: [],
       sent_at: ago(message.minutesAgo),
       body: message.body,
+      html: message.html ?? null,
       attachments: index === 1 ? (options.attachments ?? []) : [],
       truncated: false,
       outgoing: message.from === "me",
@@ -484,6 +485,25 @@ function thread(
     folder: options.folder,
   };
 }
+
+const WEEKLY_REPORT_HTML = `<html><head><style>
+.sheet { max-width: 560px; margin: 0 auto; font-family: Helvetica, Arial, sans-serif; color: #1f2937; }
+.kpi { font-size: 28px; font-weight: 700; color: #1a56db; }
+.muted { color: #6b7280; font-size: 12px; }
+</style></head><body style="background:#f3f4f6"><table class="sheet" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="background:#1a56db;color:#ffffff;padding:20px 24px;font-size:18px;font-weight:600">Analytics Weekly</td></tr>
+<tr><td style="background:#ffffff;padding:24px">
+<img src="https://cdn.example.com/weekly/chart.png" width="512" height="160" alt="Weekly chart">
+<table width="100%" cellpadding="8"><tr>
+<td><div class="kpi">+8%</div><div class="muted">Active workspaces</div></td>
+<td><div class="kpi">1,284</div><div class="muted">Docs created</div></td>
+<td><div class="kpi">94%</div><div class="muted">Sync success</div></td>
+</tr></table>
+<p>Active workspaces grew for the fourth week in a row, driven by teams that turned on offline mode.</p>
+<p><a href="https://example.com/reports/weekly" style="color:#1a56db">Open the full report</a></p>
+</td></tr>
+<tr><td class="muted" style="padding:16px 24px">You get this because you follow workspace metrics. <a href="https://example.com/unsubscribe">Unsubscribe</a></td></tr>
+</table></body></html>`;
 
 const LAUNCH_EMAIL = `Hi Alex,
 
@@ -562,7 +582,7 @@ const THREADS: DemoThread[] = [
     "noise",
     { name: "Analytics Weekly", address: "digest@example.com" },
     "Your weekly report: active workspaces up 8%.",
-    [{ minutesAgo: 60 * 30, body: "Active workspaces up 8%." }],
+    [{ minutesAgo: 60 * 30, body: "Active workspaces up 8%.", html: WEEKLY_REPORT_HTML }],
   ),
   thread(
     uuid(36),

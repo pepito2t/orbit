@@ -1,4 +1,5 @@
-use mail_parser::MessageParser;
+use base64::Engine;
+use mail_parser::{html_to_text, Message, MessageParser};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Address {
@@ -27,8 +28,11 @@ pub struct ParsedMessage {
     pub cc: Vec<Address>,
     /// Unix seconds from the Date header.
     pub date: Option<i64>,
-    /// Plain text body (HTML-only mail converted to text).
+    /// Plain text body (the HTML converted to text when there is no usable text part).
     pub text: String,
+    /// The HTML body when the message has one, inline `cid:` images turned into `data:` URIs.
+    /// Not sanitized: whoever shows it must.
+    pub html: Option<String>,
     pub attachments: Vec<Attachment>,
     pub list_unsubscribe: bool,
     pub list_id: bool,
@@ -61,6 +65,33 @@ fn raw_header(message: &mail_parser::Message<'_>, name: &str) -> Option<String> 
     (!value.is_empty()).then_some(value)
 }
 
+/// Inline images (`cid:` references) replaced by `data:` URIs, so the HTML stands alone.
+fn inline_images(message: &Message<'_>, html: &str) -> String {
+    let mut html = html.to_owned();
+    for part in message.parts() {
+        let (Some(id), Some(content_type)) = (part.content_id(), part.content_type()) else {
+            continue;
+        };
+        if !content_type.ctype().eq_ignore_ascii_case("image") {
+            continue;
+        }
+        let reference = format!("cid:{}", id.trim_matches(['<', '>']));
+        if !html.contains(&reference) {
+            continue;
+        }
+        let subtype = content_type.subtype().unwrap_or("png");
+        if !subtype
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        {
+            continue;
+        }
+        let data = base64::engine::general_purpose::STANDARD.encode(part.decoded());
+        html = html.replace(&reference, &format!("data:image/{subtype};base64,{data}"));
+    }
+    html
+}
+
 /// `None` when the bytes are not a mail message at all.
 pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
     let message = MessageParser::default().parse(raw)?;
@@ -72,6 +103,10 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
         })
         .unwrap_or_default()
     };
+    let html = message
+        .html_body()
+        .find_map(|part| part.html_utf8())
+        .map(|html| html.into_owned());
     Some(ParsedMessage {
         message_id: message.message_id().map(str::to_owned),
         in_reply_to: text_list(message.in_reply_to()).into_iter().next(),
@@ -82,10 +117,17 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
         to: addresses(message.to()),
         cc: addresses(message.cc()),
         date: message.date().map(|date| date.to_timestamp()),
+        // Newsletters often send a blank or stub text part next to the real HTML one.
         text: message
             .body_text(0)
             .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty())
+            .or_else(|| {
+                html.as_deref()
+                    .map(|html| html_to_text(html).trim().to_owned())
+            })
             .unwrap_or_default(),
+        html: html.map(|html| inline_images(&message, &html)),
         attachments: message
             .attachments()
             .filter_map(|part| {
@@ -139,6 +181,53 @@ Les chiffres sont prêts.\r\n";
         assert_eq!(message.date, Some(1_796_634_000));
         assert_eq!(message.text, "Les chiffres sont prêts.");
         assert!(!message.list_unsubscribe);
+        assert_eq!(message.html, None);
+    }
+
+    fn fixture(name: &str) -> ParsedMessage {
+        let path = format!("{}/tests/fixtures/{name}.eml", env!("CARGO_MANIFEST_DIR"));
+        parse_message(&std::fs::read(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_blank_text_part_falls_back_to_the_html() {
+        let message = fixture("alternative-stub");
+        assert!(message.text.contains("Three things shipped this week."));
+        let html = message.html.unwrap();
+        assert!(html.contains("<table"));
+        assert!(html.contains("https://news.example/read?id=42"));
+    }
+
+    #[test]
+    fn keeps_quoted_printable_and_base64_html() {
+        for name in ["html-only-newsletter", "base64-html"] {
+            let message = fixture(name);
+            let html = message.html.unwrap();
+            assert!(html.contains("<style"), "{name}");
+            assert!(html.contains("https://cdn.news.example/hero.jpg"), "{name}");
+            assert!(message.text.starts_with("Orbit Weekly"), "{name}");
+        }
+    }
+
+    #[test]
+    fn inline_images_become_data_uris() {
+        let message = fixture("related-cid");
+        assert_eq!(message.text, "Here is the new logo.");
+        let html = message.html.unwrap();
+        assert!(html.contains(r#"src="data:image/png;base64,iVBORw0KGgo"#));
+        assert!(!html.contains("cid:"));
+    }
+
+    #[test]
+    fn keeps_a_large_newsletter_whole() {
+        let raw = format!(
+            "From: a@news.example\r\nSubject: Big\r\nContent-Type: text/html; charset=utf-8\r\n\r\n\
+             <html><head><style>{}</style></head><body><p>Hello big</p></body></html>\r\n",
+            ".rule { color: red; }\n".repeat(15_000)
+        );
+        let message = parse_message(raw.as_bytes()).unwrap();
+        assert!(message.html.unwrap().len() > 300_000);
+        assert_eq!(message.text, "Hello big");
     }
 
     #[test]

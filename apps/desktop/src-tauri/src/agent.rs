@@ -1771,6 +1771,7 @@ mod tests {
             references: Vec::new(),
             sent_at: OffsetDateTime::now_utc(),
             body: body.into(),
+            html: None,
             attachments: Vec::new(),
             truncated: false,
             seen: false,
