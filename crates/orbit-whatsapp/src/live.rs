@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use whatsapp_rust::async_channel::Receiver;
+use whatsapp_rust::download::{DownloadLimits, DownloadParams, Downloadable};
 use whatsapp_rust::http::HttpRequest;
 use whatsapp_rust::media::{document_message, image_message, DocumentOptions, ImageOptions};
 use whatsapp_rust::pair_code::{PairCodeOptions, PairError};
@@ -32,8 +33,8 @@ use whatsapp_rust::{
 };
 
 use crate::{
-    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, Message, Quote, WhatsAppApi,
-    WhatsAppError, WhatsAppEvent,
+    Attachment, BoxFuture, HistoryChat, LinkPreview, MediaKind, MediaRef, Message, Quote,
+    WhatsAppApi, WhatsAppError, WhatsAppEvent,
 };
 
 pub struct LiveWhatsApp {
@@ -513,6 +514,8 @@ pub fn message(
         media,
         preview,
         reply: quote(content, own),
+        thumbnail: thumbnail(content),
+        media_ref: media_ref(content),
         reactions: Vec::new(),
         at,
     })
@@ -538,6 +541,72 @@ fn quote(content: &wa::Message, own: &[String]) -> Option<Box<Quote>> {
         text,
         media,
     }))
+}
+
+/// A photo's or video's small preview, as the sender's phone made it.
+fn thumbnail(content: &wa::Message) -> Option<String> {
+    let base = content.get_base_message();
+    let bytes = match (
+        base.image_message.as_option(),
+        base.video_message
+            .as_option()
+            .or(base.ptv_message.as_option()),
+    ) {
+        (Some(image), _) => image.jpeg_thumbnail.as_ref(),
+        (None, Some(video)) => video.jpeg_thumbnail.as_ref(),
+        (None, None) => None,
+    }?;
+    (!bytes.is_empty()).then(|| base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Where the message's media can be downloaded from, for photos, videos, audio, stickers and
+/// files.
+fn media_ref(content: &wa::Message) -> Option<Box<MediaRef>> {
+    let base = content.get_base_message();
+    let (media, mime, file_name) = if let Some(image) = base.image_message.as_option() {
+        (image as &dyn Downloadable, image.mimetype.clone(), None)
+    } else if let Some(video) = base
+        .video_message
+        .as_option()
+        .or(base.ptv_message.as_option())
+    {
+        (video as &dyn Downloadable, video.mimetype.clone(), None)
+    } else if let Some(audio) = base.audio_message.as_option() {
+        (audio as &dyn Downloadable, audio.mimetype.clone(), None)
+    } else if let Some(sticker) = base.sticker_message.as_option() {
+        (sticker as &dyn Downloadable, sticker.mimetype.clone(), None)
+    } else {
+        let document = base.document_message.as_option()?;
+        (
+            document as &dyn Downloadable,
+            document.mimetype.clone(),
+            document.file_name.clone(),
+        )
+    };
+    let encode = |bytes: Option<&[u8]>| {
+        bytes
+            .filter(|bytes| !bytes.is_empty())
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes))
+    };
+    Some(Box::new(MediaRef {
+        direct_path: media.direct_path()?.to_owned(),
+        media_key: encode(media.media_key())?,
+        file_sha256: encode(media.file_sha256())?,
+        file_enc_sha256: encode(media.file_enc_sha256())?,
+        file_length: media.file_length().unwrap_or(0),
+        mime,
+        file_name,
+    }))
+}
+
+fn media_type(kind: MediaKind) -> MediaType {
+    match kind {
+        MediaKind::Photo => MediaType::Image,
+        MediaKind::Video => MediaType::Video,
+        MediaKind::Audio | MediaKind::Voice => MediaType::Audio,
+        MediaKind::Sticker => MediaType::Sticker,
+        _ => MediaType::Document,
+    }
 }
 
 /// What a reply carries of the message it quotes: its text, as WhatsApp's own clients show it.
@@ -671,6 +740,8 @@ impl WhatsAppApi for LiveWhatsApp {
                 text: text.to_owned(),
                 media: None,
                 preview: None,
+                thumbnail: None,
+                media_ref: None,
                 reply: reply.map(|quoted| {
                     Box::new(Quote {
                         id: quoted.id.clone(),
@@ -682,6 +753,39 @@ impl WhatsAppApi for LiveWhatsApp {
                 reactions: Vec::new(),
                 at: now(),
             })
+        })
+    }
+
+    fn download<'a>(
+        &'a self,
+        media: &'a MediaRef,
+        kind: MediaKind,
+    ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
+        Box::pin(async move {
+            let decode = |text: &str| {
+                base64::engine::general_purpose::STANDARD
+                    .decode(text)
+                    .map_err(|_| WhatsAppError::MediaUnavailable)
+            };
+            let params = DownloadParams::encrypted(
+                media.direct_path.clone(),
+                &decode(&media.media_key)?,
+                &decode(&media.file_sha256)?,
+                &decode(&media.file_enc_sha256)?,
+                media.file_length,
+                media_type(kind),
+            )
+            .map_err(|error| {
+                tracing::warn!(%error, "WhatsApp media reference unusable");
+                WhatsAppError::MediaUnavailable
+            })?;
+            self.client
+                .download(&params, DownloadLimits::default())
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp media not downloaded");
+                    WhatsAppError::MediaUnavailable
+                })
         })
     }
 
@@ -746,6 +850,7 @@ impl WhatsAppApi for LiveWhatsApp {
                 options.file_name = Some(file.name);
                 document_message(upload, options)
             };
+            let media_ref = media_ref(&content);
             let sent = self
                 .client
                 .send_message(jid, content)
@@ -764,6 +869,8 @@ impl WhatsAppApi for LiveWhatsApp {
                 media: Some(kind),
                 preview: None,
                 reply: None,
+                thumbnail: None,
+                media_ref,
                 reactions: Vec::new(),
                 at: now(),
             })
@@ -1071,6 +1178,37 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("👍".to_owned(), 2, true), ("❤️".to_owned(), 1, false)]
         );
+    }
+
+    #[test]
+    fn a_photo_keeps_its_thumbnail_and_where_to_download_it() {
+        let mut image = wa::message::ImageMessage::default();
+        image.direct_path = Some("/v/t62/abc".into());
+        image.media_key = Some(vec![1; 32]);
+        image.file_sha256 = Some(vec![2; 32]);
+        image.file_enc_sha256 = Some(vec![3; 32]);
+        image.file_length = Some(1234);
+        image.mimetype = Some("image/jpeg".into());
+        image.jpeg_thumbnail = Some(vec![1, 2, 3]);
+        let mut photo = wa::Message::default();
+        photo.image_message = MessageField::some(image);
+        let mapped = message("id".into(), "c".into(), false, None, None, 7, &photo, &[]).unwrap();
+        assert_eq!(mapped.thumbnail.as_deref(), Some("AQID"));
+        let reference = mapped.media_ref.unwrap();
+        assert_eq!(
+            (
+                reference.direct_path.as_str(),
+                reference.file_length,
+                reference.mime.as_deref()
+            ),
+            ("/v/t62/abc", 1234, Some("image/jpeg"))
+        );
+
+        // Without its keys, a media can't be downloaded: no reference.
+        let mut bare = wa::Message::default();
+        bare.image_message = MessageField::some(wa::message::ImageMessage::default());
+        let mapped = message("id".into(), "c".into(), false, None, None, 7, &bare, &[]).unwrap();
+        assert_eq!(mapped.media_ref, None);
     }
 
     #[test]

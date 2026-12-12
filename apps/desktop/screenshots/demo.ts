@@ -1785,6 +1785,7 @@ const whatsappMessage = (
   preview: null,
   reply: null,
   reactions: [],
+  thumbnail: null,
   at: seconds(minutes),
   ...fields,
 });
@@ -1864,6 +1865,15 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     muted: true,
   },
 ];
+
+// A plain picture for every photo and sticker in the demo chats.
+const DEMO_PICTURE = {
+  key: "demo.svg",
+  mime: "image/svg+xml",
+  url: `data:image/svg+xml,${encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="#7aa2c8"/><stop offset="1" stop-color="#2f5d50"/></linearGradient></defs><rect width="320" height="200" fill="url(#g)"/></svg>',
+  )}`,
+};
 
 type Args = Record<string, unknown>;
 
@@ -2095,6 +2105,9 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   telegram_mark_read: () => null,
   telegram_send: () => null,
   telegram_react: () => null,
+  telegram_media: () => DEMO_PICTURE,
+  message_media_open: () => null,
+  message_media_save: () => false,
   telegram_send_code: () => null,
   telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
   telegram_check_password: () => null,
@@ -2113,6 +2126,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_mark_read: () => null,
   whatsapp_send: () => null,
   whatsapp_react: () => null,
+  whatsapp_media: () => DEMO_PICTURE,
   whatsapp_send_file: () => null,
   whatsapp_sign_in: () => null,
   whatsapp_pair_phone: () => null,

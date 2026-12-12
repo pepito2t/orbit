@@ -16,7 +16,7 @@ use serde::Serialize;
 /// A boxed future, so the port can be used as `dyn TelegramApi`.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// What a message holds besides its text. The media itself is never downloaded.
+/// What a message holds besides its text. The media is downloaded only when shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "TelegramMedia")]
@@ -166,6 +166,10 @@ pub enum TelegramError {
     FileTooLarge,
     #[error("This file can't be read: check that it still exists.")]
     FileUnreadable,
+    #[error("This media is too large to open here: open it in Telegram.")]
+    MediaTooLarge,
+    #[error("This message has no media to show.")]
+    NoMedia,
     #[error("Telegram session unreadable: sign in again.")]
     Session,
     #[error("Telegram refused the request. ({0})")]
@@ -176,6 +180,16 @@ pub enum TelegramError {
 pub const MAX_DOCUMENT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Above this, an image goes as a document: Telegram refuses large photos.
 pub const MAX_PHOTO_BYTES: u64 = 10 * 1024 * 1024;
+
+/// The largest media Orbit downloads to show or open; bigger ones stay in Telegram.
+pub const MEDIA_LIMIT: usize = 100 * 1024 * 1024;
+
+/// A message's media, downloaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Downloaded {
+    pub bytes: Vec<u8>,
+    pub mime: String,
+}
 
 /// How a file is sent: as a photo (compressed, shown inline) or as a document (kept as is).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,6 +242,9 @@ pub trait TelegramApi: Send + Sync {
         text: &'a str,
         reply_to: Option<i32>,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
+    /// Downloads a message's photo, video, audio, sticker or file, up to [`MEDIA_LIMIT`].
+    fn download(&self, chat: i64, message: i32)
+        -> BoxFuture<'_, Result<Downloaded, TelegramError>>;
     /// The user's reaction to a message, replacing theirs; an empty `emoji` takes it back.
     fn react<'a>(
         &'a self,

@@ -18,8 +18,8 @@ use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    session, Attachment, BoxFuture, Chat, Incoming, MediaKind, Message, Quote, Reaction,
-    SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload,
+    session, Attachment, BoxFuture, Chat, Downloaded, Incoming, MediaKind, Message, Quote,
+    Reaction, SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload, MEDIA_LIMIT,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -502,6 +502,47 @@ impl TelegramApi for LiveTelegram {
                 .await
                 .map_err(invocation)?;
             Ok(message(&sent))
+        })
+    }
+
+    fn download(
+        &self,
+        chat: i64,
+        message: i32,
+    ) -> BoxFuture<'_, Result<Downloaded, TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let found = self
+                .client
+                .get_messages_by_id(peer, &[message])
+                .await
+                .map_err(invocation)?;
+            let media = found
+                .into_iter()
+                .flatten()
+                .next()
+                .and_then(|raw| raw.media())
+                .ok_or(TelegramError::NoMedia)?;
+            let mime = match &media {
+                Media::Photo(_) => Some("image/jpeg"),
+                Media::Document(document) => document.mime_type(),
+                Media::Sticker(sticker) => sticker.document.mime_type(),
+                _ => return Err(TelegramError::NoMedia),
+            }
+            .unwrap_or("application/octet-stream")
+            .to_owned();
+            if media.size().is_some_and(|size| size > MEDIA_LIMIT) {
+                return Err(TelegramError::MediaTooLarge);
+            }
+            let mut download = self.client.iter_download(&media);
+            let mut bytes = Vec::new();
+            while let Some(chunk) = download.next().await.map_err(invocation)? {
+                bytes.extend(chunk);
+                if bytes.len() > MEDIA_LIMIT {
+                    return Err(TelegramError::MediaTooLarge);
+                }
+            }
+            Ok(Downloaded { bytes, mime })
         })
     }
 

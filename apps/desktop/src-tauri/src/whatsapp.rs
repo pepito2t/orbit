@@ -29,6 +29,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::attachments;
 use crate::drop::DroppedPaths;
 use crate::error::CommandError;
+use crate::media_cache::{self, MessageMedia};
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 use crate::search::{found, snippet_of, SearchResult, SearchTarget};
 
@@ -483,6 +484,7 @@ async fn revoked(app: &AppHandle) {
     if let Ok(folder) = folder(app) {
         forget(&folder).await;
     }
+    media_cache::forget(app, "whatsapp").await;
     changed(app, None);
 }
 
@@ -666,6 +668,7 @@ pub async fn whatsapp_sign_out(
     }
     close(client, history).await;
     forget(&folder(&app).map_err(failed)?).await;
+    media_cache::forget(&app, "whatsapp").await;
     changed(&app, None);
     Ok(())
 }
@@ -898,6 +901,44 @@ pub async fn whatsapp_watch(
     client.watch(chat.as_deref()).await.map_err(failed)
 }
 
+/// A message's media, downloaded the first time it is asked for.
+async fn message_media(
+    state: &WhatsAppState,
+    dir: &Path,
+    chat: &str,
+    message: &str,
+) -> Result<MessageMedia, CommandError> {
+    let client = state.signed_in_client().map_err(failed)?;
+    let target = find_message(state, chat, message)
+        .await
+        .ok_or_else(|| CommandError::invalid("The message is gone."))?;
+    let (Some(kind), Some(reference)) = (target.media, target.media_ref) else {
+        return Err(CommandError::invalid("This message has no media to show."));
+    };
+    let stem = media_cache::stem("whatsapp", chat, message);
+    let path = media_cache::cached(dir, &stem, async {
+        let bytes = client.download(&reference, kind).await.map_err(failed)?;
+        let mime = reference
+            .mime
+            .clone()
+            .unwrap_or_else(|| "application/octet-stream".to_owned());
+        Ok((bytes, mime))
+    })
+    .await?;
+    media_cache::media(&path).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_media(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    message: String,
+) -> Result<MessageMedia, CommandError> {
+    message_media(&state, &media_cache::folder(&app)?, &chat, &message).await
+}
+
 /// File names from JIDs: digits, letters and dots stay, the rest becomes `_`.
 fn photo_file(dir: &Path, chat: &str) -> PathBuf {
     let name: String = chat
@@ -1021,7 +1062,7 @@ pub(crate) async fn search(state: &WhatsAppState, query: &str, limit: usize) -> 
 mod tests {
     use std::sync::Mutex as StdMutex;
 
-    use orbit_whatsapp::{BoxFuture, HistoryChat};
+    use orbit_whatsapp::{BoxFuture, HistoryChat, MediaRef};
 
     use super::*;
 
@@ -1036,6 +1077,7 @@ mod tests {
         receipts: StdMutex<Vec<String>>,
         quoted: StdMutex<Vec<String>>,
         reactions: StdMutex<Vec<(String, String)>>,
+        downloads: StdMutex<Vec<String>>,
     }
 
     impl WhatsAppApi for Fake {
@@ -1069,6 +1111,14 @@ mod tests {
         ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
             lock(&self.reactions).push((message.id.clone(), emoji.to_owned()));
             Box::pin(async { Ok(()) })
+        }
+        fn download<'a>(
+            &'a self,
+            media: &'a MediaRef,
+            _: MediaKind,
+        ) -> BoxFuture<'a, Result<Vec<u8>, WhatsAppError>> {
+            lock(&self.downloads).push(media.direct_path.clone());
+            Box::pin(async { Ok(vec![1, 2, 3]) })
         }
         fn send_file<'a>(
             &'a self,
@@ -1131,6 +1181,8 @@ mod tests {
             media: None,
             preview: None,
             reply: None,
+            thumbnail: None,
+            media_ref: None,
             reactions: Vec::new(),
             at: NOW,
         }
@@ -1287,6 +1339,32 @@ mod tests {
                 ("m1".to_owned(), String::new())
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn a_voice_message_is_downloaded_once_and_shown_from_the_cache() {
+        let (state, fake) = signed_in();
+        let mut voice = message(ANA, "v1", "", false);
+        voice.media = Some(MediaKind::Voice);
+        voice.media_ref = Some(Box::new(MediaRef {
+            direct_path: "/v/voice".into(),
+            media_key: String::new(),
+            file_sha256: String::new(),
+            file_enc_sha256: String::new(),
+            file_length: 3,
+            mime: Some("audio/ogg; codecs=opus".into()),
+            file_name: None,
+        }));
+        state.handle(WhatsAppEvent::Message(voice), NOW);
+        state.handle(WhatsAppEvent::Message(message(ANA, "t1", "Hi", false)), NOW);
+        let dir = std::env::temp_dir().join(format!("orbit-wa-media-{}", uuid::Uuid::now_v7()));
+
+        let shown = message_media(&state, &dir, ANA, "v1").await.unwrap();
+        assert_eq!(shown.url.as_deref(), Some("data:audio/ogg;base64,AQID"));
+        message_media(&state, &dir, ANA, "v1").await.unwrap();
+        assert_eq!(*lock(&fake.downloads), ["/v/voice"]);
+        assert!(message_media(&state, &dir, ANA, "t1").await.is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

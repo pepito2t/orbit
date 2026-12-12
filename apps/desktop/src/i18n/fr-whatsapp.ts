@@ -65,4 +65,6 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
     "Seuls les fichiers peuvent être envoyés, pas les dossiers.",
   "The message to answer is gone.": "Le message auquel répondre n'existe plus.",
   "The message is gone.": "Le message n'existe plus.",
+  "This media can't be downloaded any more: open it on your phone.":
+    "Ce média ne peut plus être téléchargé : ouvre-le sur ton téléphone.",
 };

@@ -160,6 +160,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       }
       onSendFile={(path, caption) => commands.whatsappSendFile(id(), path, caption)}
       onReact={(message, emoji) => commands.whatsappReact(id(), String(message.id), emoji)}
+      loadMedia={(message) => commands.whatsappMedia(id(), String(message.id))}
     />
   );
 }

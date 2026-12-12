@@ -125,7 +125,7 @@ describe("TelegramView", () => {
 
     const chat = await screen.findByRole("region", { name: "Ana Lima" });
     expect(await within(chat).findByText("Hi!")).toBeTruthy();
-    expect(within(chat).getByText("Sticker")).toBeTruthy();
+    expect(await within(chat).findByText("Sticker")).toBeTruthy();
     await waitFor(() => expect(calls).toContainEqual(["telegram_mark_read", { chat: 7 }]));
 
     const field = within(chat).getByLabelText("Message");

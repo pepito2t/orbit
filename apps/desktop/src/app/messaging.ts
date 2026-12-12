@@ -37,6 +37,8 @@ export interface ThreadMessage {
   preview?: LinkPreview | null;
   reply?: ThreadQuote | null;
   reactions?: readonly ThreadReaction[];
+  /** A photo's or video's small JPEG preview, base64. */
+  thumbnail?: string | null;
   at: number | null;
 }
 

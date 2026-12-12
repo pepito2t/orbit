@@ -414,6 +414,8 @@ export const commands = {
 	telegramSend: (chat: number | null, text: string, replyTo: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text, replyTo }, options),
 	/**  The user's reaction to a message, replacing theirs; an empty `emoji` takes it back. */
 	telegramReact: (chat: number | null, message: number, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_react", { chat, message, emoji }, options),
+	/**  A message's media, downloaded the first time it is asked for. */
+	telegramMedia: (chat: number | null, message: number, options?: InvokeOptions) => __TAURI_INVOKE<MessageMedia_Serialize>("telegram_media", { chat, message }, options),
 	/**
 	 *  Sends a file the user picked or dropped: a small image as a photo, anything else as a
 	 *  document; `caption` is the composer's text. A JPEG, PNG, HEIC or WebP goes without its
@@ -442,6 +444,11 @@ export const commands = {
 	whatsappOlder: (chat: string, before: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppOlder_Serialize>("whatsapp_older", { chat, before }, options),
 	whatsappSend: (chat: string, text: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text, replyTo }, options),
 	whatsappReact: (chat: string, message: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_react", { chat, message, emoji }, options),
+	whatsappMedia: (chat: string, message: string, options?: InvokeOptions) => __TAURI_INVOKE<MessageMedia_Serialize>("whatsapp_media", { chat, message }, options),
+	/**  Opens a cached media with the system's app for it. */
+	messageMediaOpen: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("message_media_open", { key }, options),
+	/**  Saves a copy of a cached media where the user chooses; `false` when they cancel. */
+	messageMediaSave: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("message_media_save", { key }, options),
 	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
 	whatsappSendFile: (chat: string, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_file", { chat, path, caption }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
@@ -1814,6 +1821,27 @@ export type MergeOptionsView_Serialize = {
 	warning: string | null,
 };
 
+/**  A message's media, ready for the window. */
+export type MessageMedia = MessageMedia_Serialize | MessageMedia_Deserialize;
+
+/**  A message's media, ready for the window. */
+export type MessageMedia_Deserialize = {
+	/**  The cached file's name, to open or save it. */
+	key: string,
+	mime: string,
+	/**  A `data:` URL, unless the file is too large to show. */
+	url?: string | null,
+};
+
+/**  A message's media, ready for the window. */
+export type MessageMedia_Serialize = {
+	/**  The cached file's name, to open or save it. */
+	key: string,
+	mime: string,
+	/**  A `data:` URL, unless the file is too large to show. */
+	url: string | null,
+};
+
 /**  How much the agent may do without asking, chosen per session. */
 export type Mode = 
 /**  Every edit and command waits for the user. */
@@ -2528,7 +2556,7 @@ export type TelegramChat_Serialize = {
 	photo: string | null,
 };
 
-/**  What a message holds besides its text. The media itself is never downloaded. */
+/**  What a message holds besides its text. The media is downloaded only when shown. */
 export type TelegramMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll" | 
 /**  A service message: someone joined, a message was pinned… */
 "service" | 
@@ -2765,7 +2793,7 @@ export type WhatsAppLinkPreview_Serialize = {
 	thumbnail: string | null,
 };
 
-/**  What a message holds besides its text. The media itself is never downloaded. */
+/**  What a message holds besides its text. The media is downloaded only when shown. */
 export type WhatsAppMedia = "photo" | "video" | "audio" | "voice" | "sticker" | "file" | "location" | "contact" | "poll";
 
 export type WhatsAppMessage = WhatsAppMessage_Serialize | WhatsAppMessage_Deserialize;
@@ -2784,6 +2812,8 @@ export type WhatsAppMessage_Deserialize = {
 	preview?: WhatsAppLinkPreview_Deserialize | null,
 	/**  The message this one answers. */
 	reply?: WhatsAppQuote_Deserialize | null,
+	/**  A photo's or video's small JPEG preview, base64. */
+	thumbnail?: string | null,
 	reactions: WhatsAppReaction[],
 	/**  Unix seconds. */
 	at: number | null,
@@ -2803,6 +2833,8 @@ export type WhatsAppMessage_Serialize = {
 	preview: WhatsAppLinkPreview_Serialize | null,
 	/**  The message this one answers. */
 	reply: WhatsAppQuote_Serialize | null,
+	/**  A photo's or video's small JPEG preview, base64. */
+	thumbnail: string | null,
 	reactions: WhatsAppReaction[],
 	/**  Unix seconds. */
 	at: number | null,
