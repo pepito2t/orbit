@@ -162,6 +162,8 @@ jobs:
           # Orbit's Telegram application, for Settings › Apps › Telegram (docs/RELEASING.md).
           ORBIT_TELEGRAM_API_ID: ${{ secrets.ORBIT_TELEGRAM_API_ID }}
           ORBIT_TELEGRAM_API_HASH: ${{ secrets.ORBIT_TELEGRAM_API_HASH }}
+          # Orbit's Trello API key, for Settings › Apps › Trello (docs/RELEASING.md).
+          ORBIT_TRELLO_API_KEY: ${{ secrets.ORBIT_TRELLO_API_KEY }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri

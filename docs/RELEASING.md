@@ -78,7 +78,15 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
 
    Optional: without them, the release still builds and Settings › Apps › Telegram says Telegram isn't available in this build.
 
-6. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
+6. Trello: at <https://trello.com/power-ups/admin> create a Power-Up (name `Orbit`, any workspace you own, iframe connector URL left empty), open its **API key** tab and generate a new API key. In **Allowed origins** add `http://127.0.0.1:47613`: Trello sends the user's token back to Orbit on that address, and blocks the redirect to any origin not listed (ADR 0059). Copy the **API key** (not the secret):
+
+   ```bash
+   gh secret set ORBIT_TRELLO_API_KEY -R pepito2t/orbit   # paste the API key
+   ```
+
+   Optional: without it, the release still builds and Settings › Apps › Trello says Trello isn't available in this build. Without the allowed origin, users can still connect by pasting the token Trello shows them.
+
+7. Every job runs on GitHub-hosted runners. The release workflow never triggers on `pull_request`, so a fork can never reach the signing secrets. Every action is pinned to a commit SHA (Dependabot proposes updates), and checkouts don't keep the job token.
 
 ## Updates
 

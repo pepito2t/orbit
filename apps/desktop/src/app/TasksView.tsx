@@ -5,6 +5,8 @@ import Columns3 from "lucide-solid/icons/columns-3";
 import ListIcon from "lucide-solid/icons/list";
 import ListFilter from "lucide-solid/icons/list-filter";
 import Plus from "lucide-solid/icons/plus";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
+import SquareKanban from "lucide-solid/icons/square-kanban";
 import {
   createEffect,
   createMemo,
@@ -16,7 +18,7 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { commands } from "../bindings";
+import { commands, type KanbanBoard_Serialize } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { EmptyState, ErrorState, SkeletonRows } from "../ui/Feedback";
@@ -29,6 +31,7 @@ import { createTaskIn } from "./CreateDialog";
 import { focusPaneIfIdle, openBlock, setCreateKind, setTaskView, taskView } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
+import { TrelloBoard } from "./TrelloBoard";
 import { TagPill } from "./tags";
 import {
   filterByAssignee,
@@ -39,6 +42,7 @@ import {
   UNASSIGNED,
 } from "./task-order";
 import { formatDue, STATUSES, StatusIcon, statusMeta } from "./tasks";
+import { boardsByWorkspace, setTaskBoard, taskBoard, trelloVersion } from "./trello";
 
 interface TasksViewProps {
   paneIndex: number;
@@ -80,6 +84,18 @@ export function TasksView(props: TasksViewProps): JSX.Element {
   const open = (task: BlockSummary, inNewPane: boolean) =>
     openBlock(task.block.id, inNewPane, props.paneIndex);
 
+  const [trelloBoards] = createResource(trelloVersion, async () => {
+    const status = await commands.trelloStatus();
+    return status.account ? commands.trelloBoards() : [];
+  });
+  /** The Trello board on the kanban, if the remembered one is still there. */
+  const trelloBoard = createMemo(() =>
+    taskView() === "board"
+      ? (ready(trelloBoards) ?? []).find((board) => board.id === taskBoard())
+      : undefined,
+  );
+  const [refresh, setRefresh] = createSignal(0);
+
   createEffect(() => {
     taskView();
     if (tasks.state === "ready" && props.focused) {
@@ -110,7 +126,21 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             <Columns3 size={14} /> {t("Kanban")}
           </button>
         </div>
-        <div class="ml-auto flex items-center gap-1">
+        <Show when={taskView() === "board" && (ready(trelloBoards) ?? []).length > 0}>
+          <BoardPicker boards={ready(trelloBoards) ?? []} current={trelloBoard()?.id ?? null} />
+        </Show>
+        <Show when={trelloBoard()}>
+          <button
+            type="button"
+            aria-label={t("Refresh from Trello")}
+            title={t("Refresh from Trello")}
+            onClick={() => setRefresh((count) => count + 1)}
+            class={`${iconButton} size-7`}
+          >
+            <RefreshCw size={14} />
+          </button>
+        </Show>
+        <div class="ml-auto flex items-center gap-1" classList={{ hidden: !!trelloBoard() }}>
           <DropdownMenu>
             <DropdownMenu.Trigger class={headerButton} aria-label={t("Filter by assignee")}>
               <ListFilter size={14} />
@@ -187,12 +217,21 @@ export function TasksView(props: TasksViewProps): JSX.Element {
             </span>
           </Show>
         </div>
-        <button type="button" onClick={() => setCreateKind("task")} class={`${primaryButton} ml-2`}>
-          {t("New task")}
-        </button>
+        <Show when={!trelloBoard()}>
+          <button
+            type="button"
+            onClick={() => setCreateKind("task")}
+            class={`${primaryButton} ml-2`}
+          >
+            {t("New task")}
+          </button>
+        </Show>
       </header>
       <div class="min-h-0 flex-1">
         <Switch>
+          <Match when={trelloBoard()}>
+            {(board) => <TrelloBoard board={board().id} refresh={refresh()} />}
+          </Match>
           <Match when={taskView() === "board" && loadState(tasks, refetchTasks).error}>
             {(message) => <ErrorState message={message()} onRetry={refetchTasks} />}
           </Match>
@@ -234,6 +273,52 @@ export function TasksView(props: TasksViewProps): JSX.Element {
         </Switch>
       </div>
     </div>
+  );
+}
+
+/** Which board the kanban shows: Orbit's tasks, or a Trello board grouped by workspace. */
+function BoardPicker(props: {
+  boards: readonly KanbanBoard_Serialize[];
+  current: string | null;
+}): JSX.Element {
+  const name = () =>
+    props.boards.find((board) => board.id === props.current)?.name ?? t("Orbit tasks");
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger class={headerButton} aria-label={t("Board")}>
+        <SquareKanban size={14} />
+        <span class="max-w-48 truncate">{name()}</span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class={`${menuContent} max-h-96 overflow-y-auto`}>
+          <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(null)}>
+            <span class="flex-1">{t("Orbit tasks")}</span>
+            <Show when={props.current === null}>
+              <Check size={14} class="text-accent" />
+            </Show>
+          </DropdownMenu.Item>
+          <For each={boardsByWorkspace(props.boards)}>
+            {(group) => (
+              <DropdownMenu.Group>
+                <DropdownMenu.GroupLabel class="px-2 pt-2 pb-1 text-label text-muted uppercase">
+                  {group.workspace ?? t("Personal boards")}
+                </DropdownMenu.GroupLabel>
+                <For each={group.boards}>
+                  {(board) => (
+                    <DropdownMenu.Item class={menuItem} onSelect={() => setTaskBoard(board.id)}>
+                      <span class="flex-1 truncate">{board.name}</span>
+                      <Show when={props.current === board.id}>
+                        <Check size={14} class="text-accent" />
+                      </Show>
+                    </DropdownMenu.Item>
+                  )}
+                </For>
+              </DropdownMenu.Group>
+            )}
+          </For>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
   );
 }
 

@@ -130,6 +130,8 @@ Your personal WhatsApp account, linked like WhatsApp Web: scan the QR code with 
 
 Status, priority, due date, a "Remind me" time and colored tags, as a list or a kanban board. Today's tasks arrive as one morning summary; overdue tasks and reminders notify on their own.
 
+With Trello connected (Settings › Apps › Trello), the kanban's board picker also lists your open Trello boards, grouped by workspace. A board shows its lists as columns and its cards with their labels, members, due date and checklist progress. Drag a card to another list or place, add a card with a list's "+", mark a due date complete from the card, and right-click or double-click to open it in Trello. Changes show at once and go back with a message if Trello refuses them. The access token stays in the system keychain; boards are read from Trello when opened (kept 30 seconds in memory) and are not stored, synced or searched.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/tasks-board-dark.webp">
@@ -216,7 +218,7 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, Trello, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
 
 Google Drive (turned on per Google account) lists recent and starred files and folders, searches by name or content, previews text, sheets and thumbnails, and hands a file to the agent. It uploads files and whole folders (the Upload button, or drop them on the view), shows how much of your storage is used, and offers a list or a grid. Orbit only creates what you upload: it never edits or deletes a file. Accounts turned on before uploads existed keep reading and show "Allow uploads", which signs in again once.
 
@@ -232,7 +234,7 @@ Google Drive (turned on per Google account) lists recent and starred files and f
 - Your workspace is one SQLite file on your machine (`orbit.db` in the app data folder: `~/Library/Application Support/dev.orbit.workspace/` on macOS). It works offline.
 - Passwords, tokens and API keys go to the OS keychain, never into the database.
 - Settings › Data shows what each service keeps on this device and empties the photo and media caches. "Export everything" writes your `settings.json` and a copy of the database to a folder you pick, without any password, token or key; "Import settings" puts an exported `settings.json` back.
-- The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, WhatsApp, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
+- The network is used for the GitHub sign-in, the services you link (mail, calendar, Drive, Telegram, WhatsApp, Trello, forges, the AI provider you chose), Mozilla's mail settings database when an address's provider is unknown, Gravatar for senders' photos in Mail (a SHA-256 hash of each sender's address; off in Settings › Apps › Mail), update checks, the contributor list in Settings › About, and multi-device sync if you turn it on.
 - No telemetry.
 
 ## Build from source

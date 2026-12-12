@@ -21,7 +21,7 @@ pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive";
 /// What Drive was turned on with before uploads: still read, but cannot upload.
 pub const DRIVE_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
-const READ_TIMEOUT: Duration = Duration::from_secs(2);
+pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_PICTURE_BYTES: usize = 512 * 1024;
 
@@ -266,7 +266,11 @@ const DONE_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>
 const DENIED_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Orbit</title>\
 <body style=\"font:16px system-ui;padding:3rem\"><p>Sign-in cancelled. You can close this tab.";
 
-async fn respond(stream: &mut TcpStream, status: &str, body: &str) -> std::io::Result<()> {
+pub(crate) async fn respond(
+    stream: &mut TcpStream,
+    status: &str,
+    body: &str,
+) -> std::io::Result<()> {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n",
@@ -278,7 +282,7 @@ async fn respond(stream: &mut TcpStream, status: &str, body: &str) -> std::io::R
 }
 
 /// The request line's path, e.g. "/?code=…&state=…".
-async fn read_path(stream: &mut TcpStream) -> std::io::Result<String> {
+pub(crate) async fn read_path(stream: &mut TcpStream) -> std::io::Result<String> {
     let mut buffer = vec![0u8; 8192];
     let mut read = 0;
     while read < buffer.len() {

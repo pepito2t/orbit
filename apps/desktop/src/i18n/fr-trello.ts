@@ -1,0 +1,53 @@
+/** French texts for Trello on the kanban (ADR 0059). */
+export const FR_TRELLO: Readonly<Record<string, string>> = {
+  Trello: "Trello",
+  "Your boards on the Tasks kanban": "Tes tableaux sur le kanban des tâches",
+  "Your Trello boards on the Tasks kanban. Orbit talks to Trello from this computer, and the access token is kept in the system keychain.":
+    "Tes tableaux Trello sur le kanban des tâches. Orbit parle à Trello depuis cet ordinateur, et le jeton d'accès est gardé dans le trousseau du système.",
+  "Add a card": "Ajouter une carte",
+  "Allow Orbit in the Trello page that opened, then paste the token it shows":
+    "Autorise Orbit dans la page Trello qui s'est ouverte, puis colle le jeton qu'elle affiche",
+  Board: "Tableau",
+  "Card title": "Titre de la carte",
+  "Connected as {name}": "Connecté en tant que {name}",
+  "Connect Trello": "Connecter Trello",
+  "Couldn't add the card.": "Impossible d'ajouter la carte.",
+  "Couldn't connect Trello.": "Impossible de connecter Trello.",
+  "Couldn't disconnect Trello.": "Impossible de déconnecter Trello.",
+  "Couldn't move the card.": "Impossible de déplacer la carte.",
+  "Couldn't update the card.": "Impossible de modifier la carte.",
+  Disconnect: "Déconnecter",
+  "Mark due complete": "Marquer l'échéance comme faite",
+  "Mark due not done": "Marquer l'échéance comme non faite",
+  "New card in {list}": "Nouvelle carte dans {list}",
+  "Open in Trello": "Ouvrir dans Trello",
+  "Orbit tasks": "Tâches Orbit",
+  "Paste a token instead": "Coller un jeton à la place",
+  "Personal boards": "Tableaux personnels",
+  "Refresh from Trello": "Actualiser depuis Trello",
+  "This board has no lists.": "Ce tableau n'a aucune liste.",
+  "Trello board": "Tableau Trello",
+  "Trello isn't available in this build.": "Trello n'est pas disponible dans cette version.",
+  "Waiting for Trello in your browser…": "En attente de Trello dans ton navigateur…",
+  "Trello refused the connection: reconnect it in Settings › Apps.":
+    "Trello a refusé la connexion : reconnecte-le dans Réglages › Apps.",
+  "Trello is busy: try again in a moment.": "Trello est occupé : réessaie dans un instant.",
+  "Trello can't be reached.": "Trello est injoignable.",
+  "Trello answered something unexpected.": "Trello a répondu quelque chose d'inattendu.",
+  "Unknown Trello item.": "Élément Trello inconnu.",
+  "Connect Trello in Settings › Apps.": "Connecte Trello dans Réglages › Apps.",
+  "Another app uses Orbit's sign-in port: paste a token instead.":
+    "Une autre app utilise le port de connexion d'Orbit : colle un jeton à la place.",
+  "Access denied in Trello.": "Accès refusé dans Trello.",
+  "Timed out: try again.": "Délai dépassé : réessaie.",
+  "That doesn't look like a Trello token.": "Ça ne ressemble pas à un jeton Trello.",
+  "A card needs a title.": "Une carte a besoin d'un titre.",
+  "Invalid position.": "Position invalide.",
+  "Allow Orbit in Trello": "Autorise Orbit dans Trello",
+  '"Connect Trello" opens Trello in your browser: check the account and click Allow. If the page shows a token instead of coming back, copy it and use "Paste a token instead".':
+    "« Connecter Trello » ouvre Trello dans ton navigateur : vérifie le compte et clique sur Autoriser. Si la page affiche un jeton au lieu de revenir, copie-le et utilise « Coller un jeton à la place ».",
+  "Let Orbit use your account?": "Laisser Orbit utiliser ton compte ?",
+  "Your boards are here": "Tes tableaux sont là",
+  "In Tasks › Kanban, the board picker next to List / Kanban lists your Trello boards by workspace.":
+    "Dans Tâches › Kanban, le sélecteur de tableau à côté de Liste / Kanban liste tes tableaux Trello par espace de travail.",
+};

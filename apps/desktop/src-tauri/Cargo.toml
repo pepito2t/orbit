@@ -28,6 +28,7 @@ orbit-mcp = { path = "../../../crates/orbit-mcp" }
 orbit-search = { path = "../../../crates/orbit-search" }
 orbit-store.workspace = true
 orbit-sync.workspace = true
+orbit-trello = { path = "../../../crates/orbit-trello" }
 orbit-telegram = { path = "../../../crates/orbit-telegram", features = ["specta"] }
 orbit-whatsapp = { path = "../../../crates/orbit-whatsapp", features = ["specta"] }
 notify.workspace = true

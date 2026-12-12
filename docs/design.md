@@ -36,5 +36,6 @@ The tokens, themes and rules are in [ADR 0054](adr/0054-warm-design-system.md); 
 | `Dialog` | `Dialog.tsx` | Modal on the scrim, `elev-2`, 18 px corners; `bare` for palette-style. |
 | `ConfirmDialog` | `ConfirmDialog.tsx` | "Delete 3 tasks?": message, Cancel, the action (`danger` for red). |
 | `menuContent`, `menuItem`, `RowMenu` | `inputs.ts`, `RowMenu.tsx` | Menus and the right-click menu on rows. |
+| `KanbanBoard` | `KanbanBoard.tsx` | Columns of cards with keyboard selection and pointer drag; `ordered` reorders within a column (ADR 0059). |
 | `DetailPane` | `DetailPane.tsx` | Resizable detail column with its 40 px header and close button. |
 | Toast | `app/App.tsx` (`showSuccess`, `showError`, `showToast` in `app/state.ts`) | One at a time at the bottom, with actions. |
