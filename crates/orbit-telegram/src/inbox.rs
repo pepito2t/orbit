@@ -17,6 +17,13 @@ impl Inbox {
         self.chats.clone()
     }
 
+    /// A chat the user starts: on top of the list, unless it is there already.
+    pub fn open(&mut self, chat: Chat) {
+        if !self.chats.iter().any(|entry| entry.id == chat.id) {
+            self.chats.insert(0, chat);
+        }
+    }
+
     /// Puts a new message at the top of its chat; `true` when it deserves a notification:
     /// received, in a chat that isn't muted, and not seen before.
     pub fn record(&mut self, incoming: &Incoming) -> bool {
@@ -174,6 +181,16 @@ mod tests {
         let chats = inbox.chats();
         assert_eq!((chats[0].id, chats[0].name.as_str()), (9, "Someone new"));
         assert_eq!(inbox.name(9).as_deref(), Some("Someone new"));
+    }
+
+    #[test]
+    fn a_started_chat_joins_the_top_once() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false), chat(2, 20, 0, false)]);
+        inbox.open(chat(9, 1, 0, false));
+        inbox.open(chat(2, 20, 0, false));
+        let ids: Vec<i64> = inbox.chats().iter().map(|chat| chat.id).collect();
+        assert_eq!(ids, [9, 1, 2]);
     }
 
     #[test]

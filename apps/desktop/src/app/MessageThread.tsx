@@ -1131,6 +1131,7 @@ export function ChatPane(props: {
 export function ChatListSearch(props: {
   value: string;
   onInput: (query: string) => void;
+  placeholder: string;
 }): JSX.Element {
   return (
     <div class="relative shrink-0">
@@ -1143,7 +1144,7 @@ export function ChatListSearch(props: {
         {...NO_TEXT_ASSIST}
         type="search"
         aria-label={t("Search chats")}
-        placeholder={t("Search")}
+        placeholder={props.placeholder}
         value={props.value}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         class="h-7 w-full rounded-tile border border-border bg-elev-2 pr-2 pl-7.5 text-row text-text placeholder:text-muted focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"

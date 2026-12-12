@@ -383,6 +383,18 @@ impl Inbox {
             .collect()
     }
 
+    /// A chat the user starts: listed now, with nothing said yet. `true` when it is new.
+    pub fn start(&mut self, chat: &str, now: i64) -> bool {
+        if self.chats.contains_key(chat) {
+            return false;
+        }
+        let mut entry = Entry::new(chat);
+        entry.saved.at = now;
+        self.chats.insert(chat.to_owned(), entry);
+        self.prune();
+        true
+    }
+
     /// The listed chats, most recently active first.
     pub fn chat_ids(&self) -> Vec<String> {
         self.chats(0).into_iter().map(|chat| chat.id).collect()

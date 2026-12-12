@@ -290,6 +290,39 @@ pub enum Upload<'a> {
     Bytes { name: &'a str, bytes: Vec<u8> },
 }
 
+/// Who to start a chat with, as the user typed it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChatQuery {
+    /// Without the `@`.
+    Username(String),
+    /// Digits with a leading `+`.
+    Phone(String),
+}
+
+impl ChatQuery {
+    /// "@lea_m", "lea_m" or "t.me/lea_m" is a username; "+41 79 123 45 67" a phone number.
+    pub fn parse(input: &str) -> Option<Self> {
+        let input = input.trim();
+        let digits: String = input.chars().filter(char::is_ascii_digit).collect();
+        let phone_like = input
+            .chars()
+            .all(|char| char.is_ascii_digit() || matches!(char, '+' | ' ' | '-' | '(' | ')'));
+        if phone_like && digits.len() >= 6 {
+            return Some(Self::Phone(format!("+{digits}")));
+        }
+        let name = input
+            .trim_start_matches("https://")
+            .trim_start_matches("t.me/")
+            .trim_start_matches('@');
+        let valid = (4..=32).contains(&name.len())
+            && name.starts_with(|char: char| char.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|char| char.is_ascii_alphanumeric() || char == '_');
+        valid.then(|| Self::Username(name.to_owned()))
+    }
+}
+
 /// Telegram as Orbit uses it. One instance is one connection with one session.
 pub trait TelegramApi: Send + Sync {
     /// Sends a login code to the account's Telegram apps (or by SMS).
@@ -342,6 +375,12 @@ pub trait TelegramApi: Send + Sync {
         attachment: Attachment,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     fn mark_read(&self, chat: i64) -> BoxFuture<'_, Result<(), TelegramError>>;
+    /// The person or group behind a username or phone number, to start a chat with; `None`
+    /// when nobody on Telegram has it (or they hide their number).
+    fn find_chat<'a>(
+        &'a self,
+        query: &'a ChatQuery,
+    ) -> BoxFuture<'a, Result<Option<Chat>, TelegramError>>;
     /// The small (160 px) JPEG of a chat's profile photo, `photo` being [`Chat::photo`].
     fn photo(&self, chat: i64, photo: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>>;
     /// Waits for the next new message (received or sent from another device), read chat or
@@ -353,6 +392,21 @@ pub trait TelegramApi: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_chat_is_asked_by_username_or_phone_number() {
+        let username = |name: &str| Some(ChatQuery::Username(name.into()));
+        assert_eq!(ChatQuery::parse(" @lea_m "), username("lea_m"));
+        assert_eq!(ChatQuery::parse("https://t.me/lea_m"), username("lea_m"));
+        assert_eq!(ChatQuery::parse("lea_m"), username("lea_m"));
+        assert_eq!(
+            ChatQuery::parse("+41 79 123-45-67"),
+            Some(ChatQuery::Phone("+41791234567".into()))
+        );
+        assert_eq!(ChatQuery::parse("@ab"), None);
+        assert_eq!(ChatQuery::parse("lea m"), None);
+        assert_eq!(ChatQuery::parse("123"), None);
+    }
 
     #[test]
     fn small_images_go_as_photos_and_the_rest_as_documents() {
