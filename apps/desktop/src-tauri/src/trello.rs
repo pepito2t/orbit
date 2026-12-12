@@ -176,6 +176,12 @@ async fn connect(
     secrets: &dyn Secrets,
     token: &str,
 ) -> Result<TrelloStatus, CommandError> {
+    // The token goes into a header: only Trello's plain alphanumeric form gets there.
+    if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(CommandError::invalid(
+            "That doesn't look like a Trello token.",
+        ));
+    }
     let key = api_key().ok_or_else(no_key)?;
     let client = Trello::new(API, key, token).map_err(failed)?;
     let me = client.me().await.map_err(failed)?;
@@ -303,13 +309,7 @@ pub async fn trello_save_token(
     secrets: State<'_, MailSecrets>,
     token: String,
 ) -> Result<TrelloStatus, CommandError> {
-    let token = token.trim();
-    if token.is_empty() || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err(CommandError::invalid(
-            "That doesn't look like a Trello token.",
-        ));
-    }
-    connect(&state, secrets.0.as_ref(), token).await
+    connect(&state, secrets.0.as_ref(), token.trim()).await
 }
 
 #[tauri::command]
