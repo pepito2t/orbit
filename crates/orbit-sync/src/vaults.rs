@@ -67,6 +67,21 @@ pub fn hash(text: &str) -> String {
         .collect()
 }
 
+/// The time to remember for a file just read or written, or 0 while it is this fresh: an edit
+/// in the same clock tick keeps the same time, so a fresh time cannot prove "unchanged" later.
+fn settled(modified_ms: i64) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+        });
+    if now.abs_diff(modified_ms) < 2_000 {
+        0
+    } else {
+        modified_ms
+    }
+}
+
 fn io(error: std::io::Error) -> SyncError {
     SyncError::Protocol(format!("vault file: {error}"))
 }
@@ -205,7 +220,7 @@ async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, Sync
             // Touched, not changed: remember the new time so it is not reread.
             let same = VaultBase {
                 hash: Some(digest),
-                modified_ms: file.modified_ms,
+                modified_ms: settled(file.modified_ms),
                 seq: base_seq,
             };
             store
@@ -217,7 +232,7 @@ async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, Sync
         out.push(Outgoing {
             path: file.rel_path.clone(),
             hash: Some(digest),
-            modified_ms: file.modified_ms,
+            modified_ms: settled(file.modified_ms),
             change: change(&vault.name, &file.rel_path, Some(markdown), base_seq)?,
         });
     }
@@ -385,7 +400,7 @@ pub(crate) async fn apply(
                 };
                 modified_ms.map(|modified_ms| VaultBase {
                     hash: Some(remote_hash),
-                    modified_ms,
+                    modified_ms: settled(modified_ms),
                     seq: record.seq,
                 })
             }
