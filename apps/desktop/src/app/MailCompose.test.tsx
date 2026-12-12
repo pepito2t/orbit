@@ -6,6 +6,7 @@ import { writeSetting } from "../settings/settings-file";
 import { handleDrop } from "./drop";
 import { MailCompose } from "./MailCompose";
 import { composing, setComposing, UNDO_SEND } from "./mail";
+import { tomorrowAt } from "./reminders";
 import { toast } from "./state";
 
 afterEach(() => {
@@ -117,6 +118,62 @@ describe("MailCompose", () => {
     expect(calls.find((call) => call.command === "unsend_mail")?.args).toEqual({ id: "q1" });
     const text = await screen.findByRole("textbox", { name: "Message" });
     expect((text as HTMLTextAreaElement).value).toBe("See you");
+  });
+
+  it("schedules a message for later instead of sending it", async () => {
+    const queued: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "queue_mail") queued.push(args);
+      return command === "queue_mail" ? "q1" : null;
+    });
+    render(() => <MailCompose />);
+    setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Send later" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Tomorrow, 9:00" }));
+    await waitFor(() => expect(composing()).toBeNull());
+    expect(queued).toEqual([expect.objectContaining({ sendAt: tomorrowAt(9).toISOString() })]);
+  });
+
+  it("sending an edited scheduled message takes the original out first", async () => {
+    const calls: string[] = [];
+    let original = true;
+    mockIPC((command) => {
+      calls.push(command);
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "unsend_mail") return original;
+      return command === "queue_mail" ? "q2" : null;
+    });
+    render(() => <MailCompose />);
+    setComposing({
+      accountId: "acc",
+      to: "ana@y.com",
+      cc: "",
+      subject: "Plan",
+      replyTo: null,
+      replacing: "q1",
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+    await waitFor(() => expect(composing()).toBeNull());
+    expect(calls.filter((call) => call.endsWith("_mail"))).toEqual(["unsend_mail", "queue_mail"]);
+
+    original = false;
+    calls.length = 0;
+    setComposing({
+      accountId: "acc",
+      to: "ana@y.com",
+      cc: "",
+      subject: "Plan",
+      replyTo: null,
+      replacing: "q9",
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Too late: the message is already sent.",
+    );
+    expect(calls).not.toContain("queue_mail");
   });
 
   it("asks before closing over unsent text, and closes at once when nothing changed", async () => {

@@ -1,4 +1,4 @@
-/** French texts of undo send and the outbox. */
+/** French texts of undo send, send later and the outbox. */
 export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Undo send": "Annulation de l'envoi",
   "{count} seconds": "{count} secondes",
@@ -6,4 +6,15 @@ export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Too late: the message is already sent.": "Trop tard : le message est déjà envoyé.",
   "Couldn't send: {error}": "Envoi impossible : {error}",
   "Local error, the message was not sent.": "Erreur locale, le message n'a pas été envoyé.",
+  "Send later": "Envoyer plus tard",
+  "Send at": "Envoyer le",
+  "Scheduled for {time}": "Envoi programmé pour {time}",
+  "Pick a time in the future.": "Choisissez un moment à venir.",
+  "Scheduled ({count})": "Programmés ({count})",
+  "Scheduled messages": "Messages programmés",
+  "(no subject)": "(sans objet)",
+  "Send now": "Envoyer maintenant",
+  "Delete this message?": "Supprimer ce message ?",
+  Keep: "Garder",
+  "Couldn't open this message.": "Impossible d'ouvrir ce message.",
 };

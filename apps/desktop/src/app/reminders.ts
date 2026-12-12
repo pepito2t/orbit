@@ -1,4 +1,5 @@
 import type { BlockSummary_Serialize } from "../bindings";
+import { locale } from "../i18n";
 import { localDay } from "./calendar";
 
 /** The morning summary's default local hour; overdue tasks are announced right away. */
@@ -49,4 +50,15 @@ export function todayAt(hour: number, now = new Date()): Date | null {
 export function nextMondayAt(hour: number, now = new Date()): Date {
   const days = (8 - now.getDay()) % 7 || 7;
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour);
+}
+
+/** A moment as "Mon 7 Jan, 09:00", in the app's language. */
+export function formatWhen(at: string | Date): string {
+  return new Intl.DateTimeFormat(locale(), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(at));
 }

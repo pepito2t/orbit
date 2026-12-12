@@ -1,4 +1,6 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { listen } from "@tauri-apps/api/event";
+import Clock from "lucide-solid/icons/clock";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
@@ -19,15 +21,14 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { createDialogSize, DialogResizeHandles } from "../ui/dialog-size";
 import { Spinner } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { menuContent, menuItem, NO_TEXT_ASSIST } from "../ui/inputs";
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
-import { type ComposeInit, composing, setComposing, undoSendSeconds } from "./mail";
+import { type ComposeInit, composing, OUTBOX_EVENT, setComposing, undoSendSeconds } from "./mail";
+import { formatWhen, nextMondayAt, tomorrowAt } from "./reminders";
 import { dismissToast, openBlock, showError, showToast } from "./state";
 
-/** A held message (undo send) went out, or could not. */
-const OUTBOX_EVENT = "orbit://mail-outbox";
 interface OutboxEvent {
   id: string;
   error: string | null;
@@ -46,6 +47,8 @@ interface Held {
 
 /** Messages this window queued and has not seen go yet. */
 const held = new Map<string, Held>();
+/** Scheduled messages taken out of the outbox by an edit being sent. */
+const replaced = new Set<string>();
 
 const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
 
@@ -89,7 +92,7 @@ export function MailCompose(): JSX.Element {
     setSubject(init.subject);
     setText(init.text ?? "");
     setError(null);
-    setAttachments([]);
+    setAttachments(init.attachments ?? []);
     setAccountId(init.accountId ?? "");
   });
   createEffect(() => {
@@ -110,7 +113,9 @@ export function MailCompose(): JSX.Element {
       cc() !== init.cc ||
       subject() !== init.subject ||
       text() !== (init.text ?? "") ||
-      attachments().length > 0
+      attachments().length > 0 ||
+      // Its scheduled original is gone: closing would lose the message.
+      (init.replacing !== undefined && replaced.has(init.replacing))
     );
   };
 
@@ -170,7 +175,8 @@ export function MailCompose(): JSX.Element {
     else close();
   };
 
-  const submit = async () => {
+  /** Sends, or with `at` schedules the message for then. */
+  const submit = async (at?: Date) => {
     const init = composing();
     if (!init || sending()) return;
     if (!accountId()) {
@@ -190,6 +196,20 @@ export function MailCompose(): JSX.Element {
     };
     const delay = undoSendSeconds();
     try {
+      if (init.replacing && !replaced.has(init.replacing)) {
+        if (!(await commands.unsendMail(init.replacing))) {
+          setError(t("Too late: the message is already sent."));
+          return;
+        }
+        replaced.add(init.replacing);
+      }
+      if (at) {
+        await commands.queueMail(draft, at.toISOString());
+        close();
+        notifyDataChanged();
+        showToast(t("Scheduled for {time}", { time: formatWhen(at) }), "success");
+        return;
+      }
       if (delay > 0) {
         const sendAt = new Date(Date.now() + delay * 1000).toISOString();
         const id = await commands.queueMail(draft, sendAt);
@@ -220,6 +240,19 @@ export function MailCompose(): JSX.Element {
     } finally {
       setSending(false);
     }
+  };
+
+  const [pickingTime, setPickingTime] = createSignal(false);
+  const laterPicks = () => [
+    { label: t("Tomorrow, 9:00"), at: tomorrowAt(9) },
+    { label: t("Next Monday, 9:00"), at: nextMondayAt(9) },
+  ];
+  const scheduleAt = (at: Date) => {
+    if (at <= new Date()) {
+      setError(t("Pick a time in the future."));
+      return;
+    }
+    void submit(at);
   };
 
   const dialogSize = createDialogSize("mail-compose", SIZE_RANGE);
@@ -366,6 +399,42 @@ export function MailCompose(): JSX.Element {
           >
             <Paperclip size={13} /> {t("Attach")}
           </button>
+          <Show when={pickingTime()}>
+            <input
+              type="datetime-local"
+              aria-label={t("Send at")}
+              ref={(input) => queueMicrotask(() => input.focus())}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                setPickingTime(false);
+                if (value) scheduleAt(new Date(value));
+              }}
+              onBlur={() => setPickingTime(false)}
+              class="h-8 rounded-md border border-border bg-bg px-1.5 text-xs text-text"
+            />
+          </Show>
+          <DropdownMenu>
+            <DropdownMenu.Trigger
+              disabled={sending()}
+              class="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:text-text disabled:opacity-60"
+            >
+              <Clock size={13} /> {t("Send later")}
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content class={menuContent}>
+                <For each={laterPicks()}>
+                  {(pick) => (
+                    <DropdownMenu.Item class={menuItem} onSelect={() => scheduleAt(pick.at)}>
+                      {pick.label}
+                    </DropdownMenu.Item>
+                  )}
+                </For>
+                <DropdownMenu.Item class={menuItem} onSelect={() => setPickingTime(true)}>
+                  {t("Pick a time…")}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu>
           <button
             type="submit"
             disabled={sending()}

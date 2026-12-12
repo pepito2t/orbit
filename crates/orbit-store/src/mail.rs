@@ -2383,6 +2383,40 @@ impl SqliteMail {
         Ok(())
     }
 
+    /// Everything in the outbox, the soonest first.
+    pub async fn outgoing_mail(&self) -> Result<Vec<QueuedMail>, StoreError> {
+        let rows: Vec<QueuedRow> = sqlx::query_as(
+            "SELECT id, account_id, draft, send_at, error FROM mail_outbox ORDER BY send_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(QueuedMail::try_from).collect()
+    }
+
+    pub async fn outgoing(&self, id: Uuid) -> Result<Option<QueuedMail>, StoreError> {
+        let row: Option<QueuedRow> = sqlx::query_as(
+            "SELECT id, account_id, draft, send_at, error FROM mail_outbox WHERE id = ?",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(QueuedMail::try_from).transpose()
+    }
+
+    /// Moves a waiting message's time to `at`. `false` if it is gone or being sent.
+    pub async fn reschedule_outgoing(
+        &self,
+        id: Uuid,
+        at: OffsetDateTime,
+    ) -> Result<bool, StoreError> {
+        let moved = sqlx::query("UPDATE mail_outbox SET send_at = ? WHERE id = ? AND claimed = 0")
+            .bind(to_millis(at))
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(moved.rows_affected() > 0)
+    }
+
     /// When the next message is due, if any waits.
     pub async fn next_outgoing_at(&self) -> Result<Option<OffsetDateTime>, StoreError> {
         let (next,): (Option<i64>,) =

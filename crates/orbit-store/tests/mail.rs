@@ -1617,3 +1617,46 @@ async fn the_outbox_hands_each_due_message_out_once_and_undo_loses_to_a_send_in_
     assert!(store.mail().cancel_outgoing(later).await.unwrap());
     assert_eq!(store.mail().next_outgoing_at().await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn scheduled_mail_is_listed_soonest_first_and_send_now_makes_it_due() {
+    let (store, account) = setup().await;
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let monday = store
+        .mail()
+        .queue_outgoing(account, "{}", now + time::Duration::days(3))
+        .await
+        .unwrap();
+    let tomorrow = store
+        .mail()
+        .queue_outgoing(account, "{}", now + time::Duration::days(1))
+        .await
+        .unwrap();
+    let listed: Vec<Uuid> = store
+        .mail()
+        .outgoing_mail()
+        .await
+        .unwrap()
+        .iter()
+        .map(|mail| mail.id)
+        .collect();
+    assert_eq!(listed, [tomorrow, monday]);
+
+    assert!(store.mail().reschedule_outgoing(monday, now).await.unwrap());
+    let due = store.mail().claim_due_outgoing(now).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].id, monday);
+    assert!(
+        !store.mail().reschedule_outgoing(monday, now).await.unwrap(),
+        "already going"
+    );
+    assert_eq!(
+        store
+            .mail()
+            .outgoing(tomorrow)
+            .await
+            .unwrap()
+            .map(|mail| mail.send_at),
+        Some(now + time::Duration::days(1))
+    );
+}

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Approve or request changes from a review request.** The review-request notification and the right-click menu of a pull request in the forge inbox get Approve and Request changes; the latter asks what should change. The item refreshes right after.
+- **Send later in Mail.** "Send later" in the composer schedules a message for tomorrow 9:00, next Monday 9:00 or a date and time you pick. The Scheduled button in the Mail header lists what waits: edit, send now or cancel. A message whose time came while Orbit was closed is sent at the next launch, and a notification says so.
 - **Undo send in Mail.** After Send, a toast offers Undo for 5 seconds (off, 5, 10 or 20 s in Settings › Apps › Mail); Undo reopens the message as it was. A held message is kept on disk: quitting Orbit sends it at once, and a crash sends it at the next launch.
 - **Re-run failed CI in one click.** A pull request with failing CI gets "Re-run failed CI" in the forge inbox's right-click menu and on the failing-CI notification, as it already had on its page (GitHub Actions and GitLab pipelines).
 - **The agent reads WhatsApp and Telegram messages.** Settings › AI › a provider › "Allow reading my WhatsApp and Telegram messages" (off by default, like mail and calendar) gives its chats two read-only tools: list chats with their unread count, and read or search messages over a period. Demo: allow it, then ask "what did I miss on WhatsApp today?". Calendar events the agent lists now include their guests. A chat started before the box was unticked ends instead of keeping access.
