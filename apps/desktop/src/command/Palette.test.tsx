@@ -24,6 +24,12 @@ describe("Palette", () => {
     const task = (id: string): Block_Serialize => ({ ...block(id, id), kind: "task" });
     const ranked = [block("d1", "a"), task("t1"), block("d2", "b"), task("t2")];
     expect(groupByKind(ranked).map((entry) => entry.id)).toEqual(["d1", "d2", "t1", "t2"]);
+    const mail = (id: string, kind: "mail" | "mail_thread"): Block_Serialize => ({
+      ...block(id, id),
+      kind,
+    });
+    const mixed = [mail("m1", "mail"), block("d1", "a"), mail("m2", "mail_thread")];
+    expect(groupByKind(mixed).map((entry) => entry.id)).toEqual(["m1", "m2", "d1"]);
   });
 
   it("keeps the results of the latest query when an older search answers last", async () => {

@@ -1,6 +1,10 @@
 /** French texts of the agent, palette and update redesign. */
 export const FR_REDESIGN_AGENT: Readonly<Record<string, string>> = {
   Commands: "Commandes",
+  Documents: "Documents",
+  People: "Personnes",
+  Issues: "Issues",
+  "Pull requests": "Pull requests",
   Esc: "Échap",
   navigate: "naviguer",
   open: "ouvrir",

@@ -1,14 +1,14 @@
-import CornerDownLeft from "lucide-solid/icons/corner-down-left";
 import Search from "lucide-solid/icons/search";
+import SquareTerminal from "lucide-solid/icons/square-terminal";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
-import { type Block, displayTitle, KIND_META } from "../app/blocks";
+import { type Block, displayTitle } from "../app/blocks";
 import { DriveIcon } from "../app/DriveView";
 import { createDebounced, driveKey, setDriveRequest } from "../app/drive";
 import { navigate } from "../app/layout";
 import { updateLayout } from "../app/state";
 import { RowIcon } from "../app/tasks";
 import { relativeTime } from "../app/time-groups";
-import { type DriveFileView, commands as ipc } from "../bindings";
+import { type BlockKind, type DriveFileView, commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { Dialog } from "../ui/Dialog";
@@ -29,18 +29,35 @@ type Item =
   | { type: "block"; block: Block }
   | { type: "drive"; file: DriveFileView };
 
-/** Groups blocks by kind, in the order kinds first rank, keeping the rank inside a kind. */
+/** The palette's group title for a kind; mail and mail threads share one group. */
+function groupLabel(kind: BlockKind): string {
+  const labels: Record<BlockKind, () => string> = {
+    doc: () => t("Documents"),
+    task: () => t("Tasks"),
+    mail_thread: () => t("Mail"),
+    mail: () => t("Mail"),
+    agent_chat: () => t("Conversations"),
+    code_session: () => t("Code sessions"),
+    file: () => t("Files"),
+    person: () => t("People"),
+    issue: () => t("Issues"),
+    pull_request: () => t("Pull requests"),
+  };
+  return labels[kind]();
+}
+
+/** Groups blocks by group title, in the order groups first rank, keeping the rank inside one. */
 export function groupByKind(blocks: Block[]): Block[] {
-  const kinds = [...new Set(blocks.map((block) => block.kind))];
-  return kinds.flatMap((kind) => blocks.filter((block) => block.kind === kind));
+  const groups = [...new Set(blocks.map((block) => groupLabel(block.kind)))];
+  return groups.flatMap((group) => blocks.filter((block) => groupLabel(block.kind) === group));
 }
 
 /** The group title over an item, when it starts a new group. */
 function groupTitle(item: Item, previous: Item | undefined): string | null {
   if (item.type === "command") return previous ? null : t("Commands");
   if (item.type === "drive") return previous?.type === "drive" ? null : t("Google Drive");
-  if (previous?.type === "block" && previous.block.kind === item.block.kind) return null;
-  return KIND_META[item.block.kind].label;
+  const title = groupLabel(item.block.kind);
+  return previous?.type === "block" && groupLabel(previous.block.kind) === title ? null : title;
 }
 
 interface PaletteProps {
@@ -211,7 +228,7 @@ export function Palette(props: PaletteProps): JSX.Element {
                     </>
                   ) : item.type === "command" ? (
                     <>
-                      <CornerDownLeft size={15} class="shrink-0 text-faint" />
+                      <SquareTerminal size={15} class="shrink-0 text-faint" />
                       <span class="min-w-0 flex-1 truncate">{item.command.title}</span>
                       <Show when={item.command.keys?.[0]}>
                         {(keys) => (
