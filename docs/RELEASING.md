@@ -12,7 +12,7 @@ A `vX.Y.Z` tag triggers `.github/workflows/release.yml`:
 | `homebrew` | `ubuntu-latest` | updates `Casks/orbit.rb` in `pepito2t/homebrew-tap` |
 | `readme-screens` | `ubuntu-latest` | regenerates the README screenshots (`pnpm screenshots`) and uploads them to the `readme-assets` release |
 
-Windows and Linux builds are paused until macOS is stable: they are commented out in `release.yml`, and `publish` only checks the macOS platforms in `latest.json`.
+Linux builds are paused until macOS is stable: they are commented out in `release.yml`, and `publish` only checks the macOS and Windows platforms in `latest.json`.
 
 The Release stays a draft while the builds run: `releases/latest` (which the updater and users read) keeps pointing at the previous version until everything is online.
 
