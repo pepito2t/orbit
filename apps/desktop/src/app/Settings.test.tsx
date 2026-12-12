@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { languageChoice, locale, setLanguage } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { keysFor, resetAllShortcuts, setShortcut, withOverrides } from "../keymap/overrides";
+import { openApps } from "./AppsSettings";
 import { SettingsDialog } from "./Settings";
-import { setSettingsOpen, setSettingsSection } from "./state";
+import { setOpenedApp, setSettingsOpen, setSettingsSection } from "./state";
 
 const commands: Command[] = [
   { id: "create", title: "Create", group: "General", keys: ["c"], run: vi.fn() },
@@ -15,6 +16,7 @@ const commands: Command[] = [
 
 afterEach(() => {
   setSettingsOpen(false);
+  setOpenedApp(null);
   setSettingsSection("appearance");
   resetAllShortcuts();
   setLanguage("system");
@@ -108,6 +110,14 @@ describe("Settings", () => {
     await screen.findByText(
       'claude mcp add orbit --scope user -- "/Apps/Orbit" --mcp --db "/data/orbit.db"',
     );
+  });
+
+  it('opens Settings on the AI providers from openApps("ai")', async () => {
+    mockIPC((command) => (command === "current_user" ? null : []));
+    openApps("ai");
+    render(() => <SettingsDialog commands={commands} />);
+    await screen.findByRole("tab", { name: "Apps", selected: true });
+    expect(await screen.findByRole("region", { name: "AI providers" })).toBeTruthy();
   });
 
   it("switches the language from Appearance and back to the computer's", async () => {
