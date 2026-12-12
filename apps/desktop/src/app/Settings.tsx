@@ -33,6 +33,7 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { AppsSettings } from "./AppsSettings";
 import { ready } from "./blocks";
 import { CopyBlock } from "./ClaudeSettings";
+import { MoveDataCard, StorageCard } from "./DataSettings";
 import { errorMessage } from "./errors";
 import { NotesFolderNotice } from "./NotesFolderNotice";
 import { NotificationSettingsPanel } from "./NotificationSettings";
@@ -314,26 +315,34 @@ function DataSettings(): JSX.Element {
   const [info] = createResource(() => ipc.appInfo());
   return (
     <div class="grid grid-cols-2 items-start gap-5">
-      <Card class="flex flex-col gap-3" aria-label={t("Notes folder (Markdown)")}>
-        <SectionHeader title={t("Notes")} tint="doc" />
-        <NotesFolder />
-      </Card>
-      <Show when={ready(info)}>
-        {(current) => (
-          <Card class="flex flex-col gap-3" aria-label={t("Database (SQLite)")}>
-            <SectionHeader
-              title={t("On this device")}
-              action={<span class="font-mono text-mono text-muted">Orbit {current().version}</span>}
-            />
-            <CopyBlock label={t("Database (SQLite)")} text={current().database_path} />
-            <p class="text-meta text-muted">
-              {t(
-                "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.",
-              )}
-            </p>
-          </Card>
-        )}
-      </Show>
+      <div class="flex flex-col gap-5">
+        <StorageCard />
+        <Show when={ready(info)}>
+          {(current) => (
+            <Card class="flex flex-col gap-3" aria-label={t("Database (SQLite)")}>
+              <SectionHeader
+                title={t("On this device")}
+                action={
+                  <span class="font-mono text-mono text-muted">Orbit {current().version}</span>
+                }
+              />
+              <CopyBlock label={t("Database (SQLite)")} text={current().database_path} />
+              <p class="text-meta text-muted">
+                {t(
+                  "The database stays on this device; to back it up, copy this file while the app is closed. Sync (Settings › Account) never sends mail or agent conversations.",
+                )}
+              </p>
+            </Card>
+          )}
+        </Show>
+      </div>
+      <div class="flex flex-col gap-5">
+        <MoveDataCard />
+        <Card class="flex flex-col gap-3" aria-label={t("Notes folder (Markdown)")}>
+          <SectionHeader title={t("Notes")} tint="doc" />
+          <NotesFolder />
+        </Card>
+      </div>
     </div>
   );
 }
