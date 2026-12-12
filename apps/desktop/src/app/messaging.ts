@@ -1,7 +1,7 @@
 import type { TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { at } from "./telegram";
-import { clock } from "./time-groups";
+import { clock, relativeTime } from "./time-groups";
 
 /** The card a link's sender made for it; the thumbnail is a base64 JPEG. */
 export interface LinkPreview {
@@ -27,6 +27,15 @@ export interface ThreadReaction {
   mine: boolean;
 }
 
+/** How far one of the user's messages got. Telegram has no "delivered". */
+export type Delivery = "sent" | "delivered" | "read";
+
+/** When a person was last online; `last_seen` is null when they hide it. */
+export interface Presence {
+  online: boolean;
+  last_seen?: number | null;
+}
+
 /** What the shared thread needs of a Telegram or WhatsApp message. */
 export interface ThreadMessage {
   id: string | number;
@@ -39,6 +48,8 @@ export interface ThreadMessage {
   reactions?: readonly ThreadReaction[];
   /** A photo's or video's small JPEG preview, base64. */
   thumbnail?: string | null;
+  /** Set on the user's own messages. */
+  status?: Delivery | null;
   at: number | null;
 }
 
@@ -133,6 +144,20 @@ export function chatTime(date: Date, now: Date = clock()): string {
 export const clockTime = (date: Date): string =>
   new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(date);
 
+/** The header's line under the name: "online", "last seen 5 minutes ago", "last seen recently"… */
+export function presenceLabel(presence: Presence, now: Date = clock()): string {
+  if (presence.online) return t("online");
+  if (presence.last_seen == null) return t("last seen recently");
+  const seen = at(presence.last_seen);
+  if (now.getTime() - seen.getTime() < 3_600_000) {
+    return t("last seen {when}", { when: relativeTime(seen, now) });
+  }
+  const days = daysBetween(seen, now);
+  if (days === 0) return t("last seen today at {time}", { time: clockTime(seen) });
+  if (days === 1) return t("last seen yesterday at {time}", { time: clockTime(seen) });
+  return t("last seen on {date}", { date: chatTime(seen, now) });
+}
+
 const sameRun = (a: ThreadMessage, b: ThreadMessage) =>
   a.outgoing === b.outgoing &&
   (a.sender ?? null) === (b.sender ?? null) &&
@@ -173,6 +198,19 @@ export function previewPrefix(message: ThreadMessage, group: boolean): string {
   if (message.outgoing) return t("You:");
   const first = message.sender?.trim().split(/\s+/)[0];
   return group && first ? `${first}:` : "";
+}
+
+/** `text` cut where `query` appears (any case), to mark the match; one part when it doesn't. */
+export function matchParts(text: string, query: string): { text: string; match: boolean }[] {
+  const needle = query.trim().toLowerCase();
+  const start = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (start < 0) return [{ text, match: false }];
+  const end = start + needle.length;
+  return [
+    { text: text.slice(0, start), match: false },
+    { text: text.slice(start, end), match: true },
+    { text: text.slice(end), match: false },
+  ].filter((part) => part.text);
 }
 
 const drafts = new Map<string, string>();

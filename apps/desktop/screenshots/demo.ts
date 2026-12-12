@@ -1779,6 +1779,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     unread: 2,
     muted: false,
     photo: null,
+    read_outbox: 41,
+    presence: { online: false, last_seen: seconds(2) },
   },
   {
     id: TEAM_CHAT,
@@ -1790,6 +1792,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     unread: 1,
     muted: false,
     photo: null,
+    read_outbox: 0,
+    presence: null,
   },
   {
     id: 5_550_202,
@@ -1798,6 +1802,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     unread: 0,
     muted: false,
     photo: null,
+    read_outbox: 0,
+    presence: null,
   },
   {
     id: -1_009_876_543,
@@ -1806,6 +1812,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     unread: 5,
     muted: true,
     photo: null,
+    read_outbox: 0,
+    presence: null,
   },
   {
     id: 5_550_303,
@@ -1814,6 +1822,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     unread: 0,
     muted: false,
     photo: null,
+    read_outbox: 0,
+    presence: null,
   },
 ];
 
@@ -1836,6 +1846,7 @@ const whatsappMessage = (
   reply: null,
   reactions: [],
   thumbnail: null,
+  status: fields.outgoing ? "read" : null,
   at: seconds(minutes),
   ...fields,
 });
@@ -1872,6 +1883,7 @@ const CLIMB_MESSAGES: WhatsAppMessage_Serialize[] = [
   whatsappMessage(CLIMB_CHAT, "c9", 31, {
     text: "Perfect. I'll bring the quickdraws and the guidebook.",
     outgoing: true,
+    status: "delivered",
   }),
   whatsappMessage(CLIMB_CHAT, "c10", 4, { text: "See you there!", sender: "Lea" }),
 ];
@@ -2178,6 +2190,12 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
       : TELEGRAM_CHATS.filter((chat) => chat.id === args.chat).flatMap((chat) =>
           chat.last ? [chat.last] : [],
         ),
+  telegram_search: (args) =>
+    MAYA_MESSAGES.filter(
+      (message) =>
+        args.chat === MAYA_CHAT &&
+        message.text.toLowerCase().includes(String(args.query).toLowerCase()),
+    ).reverse(),
   telegram_mark_read: () => null,
   telegram_send: () => null,
   telegram_react: () => null,
@@ -2197,6 +2215,12 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
           chat.last ? [chat.last] : [],
         ),
   whatsapp_older: () => ({ messages: [], end: "start" }),
+  whatsapp_search: (args) =>
+    CLIMB_MESSAGES.filter(
+      (message) =>
+        args.chat === CLIMB_CHAT &&
+        message.text.toLowerCase().includes(String(args.query).toLowerCase()),
+    ).reverse(),
   whatsapp_photo: () => null,
   whatsapp_watch: () => null,
   whatsapp_mark_read: () => null,

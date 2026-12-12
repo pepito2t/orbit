@@ -15,7 +15,7 @@ use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
-    Attachment, Chat, Downloaded, Incoming, MediaKind, Message, SignInStep, TelegramApi,
+    Attachment, Chat, Downloaded, Incoming, MediaKind, Message, Presence, SignInStep, TelegramApi,
     TelegramError, TelegramEvent, Upload,
 };
 use serde::Serialize;
@@ -36,6 +36,8 @@ const SESSION_KEY: &str = "telegram:session";
 pub const TELEGRAM_EVENT: &str = "orbit://telegram";
 /// Someone started or stopped typing; the window lets it lapse after a few seconds.
 pub const TELEGRAM_TYPING_EVENT: &str = "orbit://telegram/typing";
+/// A person went online or offline.
+pub const TELEGRAM_PRESENCE_EVENT: &str = "orbit://telegram/presence";
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(120);
 
@@ -224,6 +226,12 @@ fn typing(app: &AppHandle, typing: Typing) {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct PresenceChange {
+    chat: i64,
+    presence: Option<Presence>,
+}
+
 /// Lost the session elsewhere (signed out from another device): back to signed out here too.
 fn revoked(app: &AppHandle) {
     tracing::warn!("Telegram session revoked");
@@ -265,6 +273,24 @@ fn listen(app: &AppHandle, generation: u64) {
                         inbox.set_unread(chat, unread);
                     }
                     changed(&app, None);
+                }
+                Ok(TelegramEvent::OutboxRead { chat, max_id }) => {
+                    retry = RETRY_MIN;
+                    if let Some(inbox) = lock(&state.inbox).as_mut() {
+                        inbox.set_read_outbox(chat, max_id);
+                    }
+                    changed(&app, None);
+                }
+                Ok(TelegramEvent::Presence { chat, presence }) => {
+                    retry = RETRY_MIN;
+                    if let Some(inbox) = lock(&state.inbox).as_mut() {
+                        inbox.set_presence(chat, presence);
+                    }
+                    if let Err(error) =
+                        app.emit(TELEGRAM_PRESENCE_EVENT, PresenceChange { chat, presence })
+                    {
+                        tracing::warn!(%error, "cannot tell the window about Telegram");
+                    }
                 }
                 Ok(TelegramEvent::Reactions { chat }) => {
                     retry = RETRY_MIN;
@@ -458,6 +484,22 @@ pub async fn telegram_messages(
     let chat = chat_id(chat);
     let client = state.signed_in_client().map_err(failed)?;
     client.messages(chat).await.map_err(failed)
+}
+
+/// The chat's messages holding `query`, newest first, as Telegram finds them.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_search(
+    state: State<'_, TelegramState>,
+    chat: f64,
+    query: String,
+) -> Result<Vec<Message>, CommandError> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let client = state.signed_in_client().map_err(failed)?;
+    client.search(chat_id(chat), query).await.map_err(failed)
 }
 
 #[tauri::command]
@@ -775,6 +817,13 @@ mod tests {
         ) -> BoxFuture<'a, Result<(), TelegramError>> {
             Box::pin(async { Err(TelegramError::UnknownChat) })
         }
+        fn search<'a>(
+            &'a self,
+            _: i64,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<Vec<Message>, TelegramError>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
         fn download(&self, _: i64, _: i32) -> BoxFuture<'_, Result<Downloaded, TelegramError>> {
             Box::pin(async { Err(TelegramError::NoMedia) })
         }
@@ -964,6 +1013,8 @@ mod tests {
             unread: 0,
             muted: false,
             photo: Some(i64::MAX.to_string()),
+            read_outbox: 0,
+            presence: None,
         };
         let json = serde_json::to_value(&chat).unwrap();
         assert_eq!(json["photo"], "9223372036854775807");

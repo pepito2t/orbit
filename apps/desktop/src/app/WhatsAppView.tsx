@@ -22,12 +22,14 @@ import { smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ChatPane, ChatPlaceholder, useWindowFocused } from "./MessageThread";
+import { presenceLabel } from "./messaging";
 import { focusPaneIfIdle, showError } from "./state";
 import { WhatsAppAvatar } from "./WhatsAppAvatar";
 import {
   useWhatsAppChats,
   whatsappChat,
   whatsappMessagesVersion,
+  whatsappPresence,
   whatsappTypingLabel,
 } from "./whatsapp";
 
@@ -122,6 +124,10 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       if (chat === id()) setLoadingOlder(false);
     }
   };
+  const presence = () => {
+    const current = whatsappPresence(props.chat);
+    return current ? presenceLabel(current) : null;
+  };
   // Read only while the user can see it: WhatsApp tells the sender.
   const windowFocused = useWindowFocused();
 
@@ -148,6 +154,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       name={props.chat.name}
       avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
       typing={whatsappTypingLabel(props.chat)}
+      presence={presence()}
       group={props.chat.group}
       messages={latest() ? shown() : undefined}
       error={messages.error}
@@ -161,6 +168,7 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       onSendFile={(path, caption) => commands.whatsappSendFile(id(), path, caption)}
       onReact={(message, emoji) => commands.whatsappReact(id(), String(message.id), emoji)}
       loadMedia={(message) => commands.whatsappMedia(id(), String(message.id))}
+      onSearch={(query) => commands.whatsappSearch(id(), query)}
     />
   );
 }

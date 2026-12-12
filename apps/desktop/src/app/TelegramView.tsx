@@ -4,9 +4,16 @@ import { t } from "../i18n";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ChatPane, ChatPlaceholder, useWindowFocused } from "./MessageThread";
+import { presenceLabel } from "./messaging";
 import { focusPaneIfIdle } from "./state";
 import { TelegramAvatar } from "./TelegramAvatar";
-import { telegramChat, telegramMessagesVersion, typingLabel, useTelegramChats } from "./telegram";
+import {
+  telegramChat,
+  telegramMessagesVersion,
+  telegramPresence,
+  typingLabel,
+  useTelegramChats,
+} from "./telegram";
 
 function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
   // A memo: the chat list reloads with new objects, and only a new id should reload messages.
@@ -16,9 +23,22 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
     async ({ chat }) => ({ chat, list: await commands.telegramMessages(chat) }),
   );
   // The resource keeps the last chat's messages while the next one loads: show those only.
+  // Telegram says how far the other side read; it has no "delivered".
   const shown = () => {
     const loaded = ready(messages);
-    return loaded?.chat === id() ? loaded.list : undefined;
+    if (loaded?.chat !== id()) return undefined;
+    return loaded.list.map((message) =>
+      message.outgoing
+        ? {
+            ...message,
+            status: message.id <= props.chat.read_outbox ? ("read" as const) : ("sent" as const),
+          }
+        : message,
+    );
+  };
+  const presence = () => {
+    const current = telegramPresence(props.chat);
+    return current ? presenceLabel(current) : null;
   };
   // Read only while the user can see it: Telegram tells the sender.
   const windowFocused = useWindowFocused();
@@ -37,6 +57,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       name={props.chat.name}
       avatar={<TelegramAvatar chat={props.chat} size={32} />}
       typing={typingLabel(props.chat)}
+      presence={presence()}
       group={id() < 0}
       messages={shown()}
       error={messages.error}
@@ -48,6 +69,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       onSendFile={(path, caption) => commands.telegramSendFile(id(), path, caption)}
       onReact={(message, emoji) => commands.telegramReact(id(), Number(message.id), emoji)}
       loadMedia={(message) => commands.telegramMedia(id(), Number(message.id))}
+      onSearch={(query) => commands.telegramSearch(id(), query)}
     />
   );
 }

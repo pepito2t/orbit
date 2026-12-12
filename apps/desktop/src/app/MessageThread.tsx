@@ -1,6 +1,8 @@
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import BellOff from "lucide-solid/icons/bell-off";
 import ChartBarBig from "lucide-solid/icons/chart-bar-big";
+import Check from "lucide-solid/icons/check";
+import CheckCheck from "lucide-solid/icons/check-check";
 import Contact from "lucide-solid/icons/contact";
 import File from "lucide-solid/icons/file";
 import Headphones from "lucide-solid/icons/headphones";
@@ -9,12 +11,15 @@ import MapPin from "lucide-solid/icons/map-pin";
 import Mic from "lucide-solid/icons/mic";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
+import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import Sticker from "lucide-solid/icons/sticker";
 import Video from "lucide-solid/icons/video";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createMemo,
+  createResource,
   createSignal,
   For,
   type JSX,
@@ -27,7 +32,7 @@ import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar, avatarColor } from "../ui/Avatar";
 import { EmptyState } from "../ui/Feedback";
-import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
+import { iconButton, NO_TEXT_ASSIST, rowStates } from "../ui/inputs";
 import { MessageBubble } from "../ui/MessageBubble";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
@@ -39,9 +44,11 @@ import { MessageActions, QuoteCard, ReactionRow, ReplyBar } from "./MessageActio
 import {
   chatTime,
   clockTime,
+  type Delivery,
   draft,
   type LinkPreview,
   linkParts,
+  matchParts,
   nextReaction,
   previewPrefix,
   QUICK_REACTIONS,
@@ -59,6 +66,8 @@ import { at, mediaLabel } from "./telegram";
 const EDGE_PX = 40;
 /** How long an answered message stays marked after a click on its quote. */
 const HIGHLIGHT_MS = 1500;
+/** A search inside a chat waits for the typing to pause. */
+const SEARCH_DELAY_MS = 250;
 
 const asQuote = (message: ThreadMessage): ThreadQuote => ({
   id: message.id,
@@ -200,6 +209,29 @@ function PreviewCard(props: { preview: LinkPreview }): JSX.Element {
   );
 }
 
+const DELIVERY_LABELS: Record<Delivery, string> = {
+  sent: "Message sent",
+  delivered: "Message delivered",
+  read: "Message read",
+};
+
+function DeliveryTicks(props: { status: Delivery }): JSX.Element {
+  const label = () => t(DELIVERY_LABELS[props.status]);
+  return (
+    <span
+      role="img"
+      aria-label={label()}
+      title={label()}
+      class="flex"
+      classList={{ "text-accent": props.status === "read", "text-muted": props.status !== "read" }}
+    >
+      <Show when={props.status === "sent"} fallback={<CheckCheck size={13} aria-hidden="true" />}>
+        <Check size={13} aria-hidden="true" />
+      </Show>
+    </span>
+  );
+}
+
 function Bubble(props: {
   item: Extract<ThreadItem<ThreadMessage>, { kind: "message" }>;
   group: boolean;
@@ -266,6 +298,11 @@ function Bubble(props: {
             title={fullTime()}
             time={clockTime(at(message().at))}
             highlighted={props.highlighted}
+            status={
+              <Show when={mine() && message().status}>
+                {(status) => <DeliveryTicks status={status()} />}
+              </Show>
+            }
             below={
               <Show when={message().reactions?.length}>
                 <ReactionRow reactions={message().reactions ?? []} onToggle={props.onReact} />
@@ -339,6 +376,8 @@ function Thread(props: {
   onReply: (message: ThreadMessage) => void;
   onReact: (message: ThreadMessage, emoji: string) => void;
   loadMedia?: LoadMedia;
+  /** A message to scroll to and mark, e.g. a search result; a new object each time. */
+  reveal?: { id: string } | null;
 }): JSX.Element {
   let scroller: HTMLDivElement | undefined;
   /** Where the reader is, from the bottom; null while they follow the latest messages. */
@@ -364,6 +403,16 @@ function Thread(props: {
     setHighlighted(id);
     setTimeout(() => setHighlighted((current) => (current === id ? null : current)), HIGHLIGHT_MS);
   };
+
+  createEffect(
+    on(
+      () => props.reveal,
+      (target) => {
+        if (target) show(target.id);
+      },
+      { defer: true },
+    ),
+  );
 
   const menuFor = (key: string): RowMenuItem[][] => {
     const message = byId().get(key);
@@ -666,12 +715,172 @@ function Composer(props: {
   );
 }
 
+function SearchResultRow(props: {
+  message: ThreadMessage;
+  query: string;
+  author: string;
+  onPick?: () => void;
+}): JSX.Element {
+  const text = () =>
+    props.message.text || (props.message.media ? mediaLabel(props.message.media) : "");
+  const content = (
+    <>
+      <span class="flex w-full items-center gap-2 text-meta">
+        <span class="truncate font-medium text-text">{props.author}</span>
+        <span class="ml-auto shrink-0 font-mono text-mono text-muted">
+          {chatTime(at(props.message.at))}
+        </span>
+      </span>
+      <span class="line-clamp-2 w-full text-row text-muted">
+        <For each={matchParts(text(), props.query)}>
+          {(part) =>
+            part.match ? (
+              <mark class="rounded-sm bg-accent/25 px-0.5 text-text">{part.text}</mark>
+            ) : (
+              part.text
+            )
+          }
+        </For>
+      </span>
+    </>
+  );
+  return (
+    <li>
+      <Show
+        when={props.onPick}
+        fallback={<div class="flex flex-col items-start gap-0.5 px-3 py-2">{content}</div>}
+      >
+        {(pick) => (
+          <button
+            type="button"
+            onClick={() => pick()()}
+            class={`${rowStates} flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left`}
+          >
+            {content}
+          </button>
+        )}
+      </Show>
+    </li>
+  );
+}
+
+/**
+ * A search inside the open chat. A result already in the thread jumps there; an older one is
+ * shown here, since the thread holds only the latest messages.
+ */
+function ChatSearch(props: {
+  chatName: string;
+  search: (query: string) => Promise<readonly ThreadMessage[]>;
+  isLoaded: (id: string) => boolean;
+  onPick: (id: string) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const [query, setQuery] = createSignal("");
+  const [asked, setAsked] = createSignal("");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  createEffect(
+    on(query, (text) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setAsked(text.trim()), SEARCH_DELAY_MS);
+    }),
+  );
+  onCleanup(() => clearTimeout(timer));
+  const [results] = createResource(asked, (text) => props.search(text));
+  const author = (message: ThreadMessage) =>
+    message.outgoing ? t("You") : (message.sender ?? props.chatName);
+  return (
+    <div class="relative shrink-0 border-b border-border px-4 py-1.5">
+      <div class="flex items-center gap-2">
+        <Search size={14} aria-hidden="true" class="shrink-0 text-muted" />
+        <input
+          {...NO_TEXT_ASSIST}
+          ref={(input) => queueMicrotask(() => input.focus())}
+          type="search"
+          aria-label={t("Search in this chat")}
+          placeholder={t("Search in this chat")}
+          value={query()}
+          onInput={(event) => setQuery(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              props.onClose();
+            }
+          }}
+          class="h-7 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-muted focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        <Show when={asked() && !results.error && results()}>
+          {(found) => (
+            <span role="status" class="shrink-0 font-mono text-mono text-muted">
+              {found().length}
+            </span>
+          )}
+        </Show>
+        <button
+          type="button"
+          aria-label={t("Close the search")}
+          title={t("Close the search")}
+          onClick={() => props.onClose()}
+          class={`${iconButton} size-7 shrink-0`}
+        >
+          <X size={14} />
+        </button>
+      </div>
+      <Show when={asked()}>
+        <div class="absolute inset-x-4 top-full z-20 mt-1 max-h-96 overflow-y-auto rounded-tile border border-border bg-elev-2 p-1 shadow-menu">
+          <Show
+            when={!results.error}
+            fallback={
+              <p role="alert" class="px-3 py-2 text-meta text-muted">
+                {errorMessage(results.error, t("Couldn't search the chat."))}
+              </p>
+            }
+          >
+            <Show
+              when={!results.loading}
+              fallback={
+                <p role="status" class="px-3 py-2 text-meta text-muted">
+                  {t("Searching…")}
+                </p>
+              }
+            >
+              <Show
+                when={results()?.length}
+                fallback={<p class="px-3 py-2 text-meta text-muted">{t("No message matches.")}</p>}
+              >
+                <ul aria-label={t("Search results")}>
+                  <For each={results()}>
+                    {(message) => (
+                      <SearchResultRow
+                        message={message}
+                        query={asked()}
+                        author={author(message)}
+                        onPick={
+                          props.isLoaded(String(message.id))
+                            ? () => props.onPick(String(message.id))
+                            : undefined
+                        }
+                      />
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </Show>
+          </Show>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 /** An open chat: who it is with, its messages, and the composer; files dropped on it get sent. */
 export function ChatPane(props: {
   chatKey: string;
   name: string;
   avatar: JSX.Element;
   typing: string | null;
+  /** "online", "last seen…": shown under the name when nobody types. */
+  presence?: string | null;
   group: boolean;
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
@@ -686,13 +895,20 @@ export function ChatPane(props: {
   onReact: (message: ThreadMessage, emoji: string) => Promise<unknown>;
   /** Without it, media show as a word. */
   loadMedia?: LoadMedia;
+  /** The chat's messages holding a text, newest first. */
+  onSearch: (query: string) => Promise<readonly ThreadMessage[]>;
 }): JSX.Element {
   let pane: HTMLElement | undefined;
   const [replying, setReplying] = createSignal<ThreadQuote | null>(null);
+  const [searching, setSearching] = createSignal(false);
+  const [reveal, setReveal] = createSignal<{ id: string } | null>(null);
   createEffect(
     on(
       () => props.chatKey,
-      () => setReplying(null),
+      () => {
+        setReplying(null);
+        setSearching(false);
+      },
       { defer: true },
     ),
   );
@@ -728,8 +944,33 @@ export function ChatPane(props: {
               {(label) => <p class="truncate text-meta leading-tight text-accent">{label()}</p>}
             </Show>
           </div>
+          <Show when={!props.typing && props.presence}>
+            {(label) => <p class="truncate text-meta leading-tight text-muted">{label()}</p>}
+          </Show>
         </div>
+        <button
+          type="button"
+          aria-label={t("Search in this chat")}
+          title={t("Search in this chat")}
+          aria-pressed={searching()}
+          onClick={() => setSearching((open) => !open)}
+          class={`${iconButton} ml-auto size-7 shrink-0`}
+        >
+          <Search size={15} />
+        </button>
       </header>
+      <Show when={searching()}>
+        <ChatSearch
+          chatName={props.name}
+          search={props.onSearch}
+          isLoaded={(id) => props.messages?.some((message) => String(message.id) === id) ?? false}
+          onPick={(id) => {
+            setSearching(false);
+            setReveal({ id });
+          }}
+          onClose={() => setSearching(false)}
+        />
+      </Show>
       <Thread
         chatKey={props.chatKey}
         chatName={props.name}
@@ -742,6 +983,7 @@ export function ChatPane(props: {
         onReply={(message) => setReplying(asQuote(message))}
         onReact={react}
         loadMedia={props.loadMedia}
+        reveal={reveal()}
       />
       <Composer
         chatKey={props.chatKey}

@@ -83,6 +83,17 @@ pub struct Message {
     pub at: i64,
 }
 
+/// When a person was last online; `last_seen` is `None` when they hide it ("recently").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "TelegramPresence")]
+pub struct Presence {
+    pub online: bool,
+    /// Unix seconds.
+    #[cfg_attr(feature = "specta", specta(type = Option<f64>))]
+    pub last_seen: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "TelegramChat")]
@@ -97,6 +108,10 @@ pub struct Chat {
     /// The profile photo's id, to fetch it with [`TelegramApi::photo`]. A string: it doesn't fit
     /// a JS number.
     pub photo: Option<String>,
+    /// The newest of the user's messages the other side has read.
+    pub read_outbox: i32,
+    /// The other person's presence, in a one-to-one chat that shows it.
+    pub presence: Option<Presence>,
 }
 
 /// A new message in any chat, with what the chat list needs when the chat is new to it.
@@ -118,6 +133,16 @@ pub enum TelegramEvent {
     /// A message's reactions changed.
     Reactions {
         chat: i64,
+    },
+    /// The other side read the user's messages up to `max_id`.
+    OutboxRead {
+        chat: i64,
+        max_id: i32,
+    },
+    /// A person went online or offline; `None` when they hide it.
+    Presence {
+        chat: i64,
+        presence: Option<Presence>,
     },
     /// Someone started or stopped typing in a chat. `who` is set in groups, when known.
     Typing {
@@ -242,6 +267,12 @@ pub trait TelegramApi: Send + Sync {
         text: &'a str,
         reply_to: Option<i32>,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
+    /// The chat's messages holding `query`, newest first.
+    fn search<'a>(
+        &'a self,
+        chat: i64,
+        query: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<Message>, TelegramError>>;
     /// Downloads a message's photo, video, audio, sticker or file, up to [`MEDIA_LIMIT`].
     fn download(&self, chat: i64, message: i32)
         -> BoxFuture<'_, Result<Downloaded, TelegramError>>;

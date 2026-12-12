@@ -7,7 +7,7 @@ use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 
-use crate::{LinkPreview, MediaKind, MediaRef, Message, Quote, Reaction};
+use crate::{Delivery, LinkPreview, MediaKind, MediaRef, Message, Quote, Reaction};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -81,10 +81,11 @@ type Row = (
     Option<String>,
     Option<String>,
     Option<String>,
+    Option<i64>,
 );
 
 /// Columns added after the first release: older files get them at opening.
-const ADDED_COLUMNS: [(&str, &str); 5] = [
+const ADDED_COLUMNS: [(&str, &str); 6] = [
     ("preview", "ALTER TABLE messages ADD COLUMN preview TEXT"),
     ("reply", "ALTER TABLE messages ADD COLUMN reply TEXT"),
     (
@@ -99,6 +100,7 @@ const ADDED_COLUMNS: [(&str, &str); 5] = [
         "media_ref",
         "ALTER TABLE messages ADD COLUMN media_ref TEXT",
     ),
+    ("status", "ALTER TABLE messages ADD COLUMN status INTEGER"),
 ];
 
 /// A query reading [`Row`]s; a macro so the SQL stays a `&'static str`, as sqlx asks.
@@ -106,7 +108,7 @@ macro_rules! select {
     ($rest:literal) => {
         concat!(
             "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, ",
-            "reactions, thumbnail, media_ref ",
+            "reactions, thumbnail, media_ref, status ",
             $rest
         )
     };
@@ -127,6 +129,7 @@ fn message(row: Row) -> Message {
         reactions,
         thumbnail,
         media_ref,
+        status,
     ) = row;
     Message {
         id,
@@ -144,7 +147,26 @@ fn message(row: Row) -> Message {
             .unwrap_or_default(),
         thumbnail,
         media_ref: media_ref.and_then(|media| serde_json::from_str::<Box<MediaRef>>(&media).ok()),
+        status: status.and_then(delivery),
         at,
+    }
+}
+
+/// Stored as a number, so a later step can be kept with `MAX`.
+fn delivery_rank(status: Delivery) -> i64 {
+    match status {
+        Delivery::Sent => 1,
+        Delivery::Delivered => 2,
+        Delivery::Read => 3,
+    }
+}
+
+fn delivery(rank: i64) -> Option<Delivery> {
+    match rank {
+        1 => Some(Delivery::Sent),
+        2 => Some(Delivery::Delivered),
+        3 => Some(Delivery::Read),
+        _ => None,
     }
 }
 
@@ -218,8 +240,8 @@ impl MessageStore {
             added += sqlx::query(
                 "INSERT OR IGNORE INTO messages
                  (chat, id, outgoing, sender, sender_id, text, media, at, preview, reply, reactions,
-                  thumbnail, media_ref)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  thumbnail, media_ref, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&message.chat)
             .bind(&message.id)
@@ -234,6 +256,7 @@ impl MessageStore {
             .bind(reactions_text(&message.reactions))
             .bind(&message.thumbnail)
             .bind(json(message.media_ref.as_deref()))
+            .bind(message.status.map(delivery_rank))
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -375,6 +398,29 @@ impl MessageStore {
         Ok(())
     }
 
+    /// Moves the user's stored messages up to `status`; one already further along stays.
+    pub async fn set_status(
+        &self,
+        chat: &str,
+        ids: &[String],
+        status: Delivery,
+    ) -> Result<(), StoreError> {
+        let mut transaction = self.pool.begin().await?;
+        for id in ids {
+            sqlx::query(
+                "UPDATE messages SET status = MAX(COALESCE(status, 0), ?)
+                 WHERE chat = ? AND id = ? AND outgoing = 1",
+            )
+            .bind(delivery_rank(status))
+            .bind(chat)
+            .bind(id)
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// The phone said it has nothing older than what is stored.
     pub async fn mark_complete(&self, chat: &str) -> Result<(), StoreError> {
         sqlx::query("INSERT OR IGNORE INTO complete (chat) VALUES (?)")
@@ -421,6 +467,7 @@ pub(crate) mod tests {
             thumbnail: None,
             media_ref: None,
             reactions: Vec::new(),
+            status: None,
             at,
         }
     }
@@ -645,6 +692,30 @@ pub(crate) mod tests {
         let kept = store.message_by_id(ANA, "m1").await.unwrap().unwrap();
         assert_eq!(kept.reactions.len(), 1);
         assert_eq!(store.message_by_id(ANA, "unknown").await.unwrap(), None);
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_sent_messages_status_only_moves_forward_and_received_ones_have_none() {
+        let dir = folder();
+        let store = MessageStore::open(&dir.join("messages.db")).await.unwrap();
+        let mut sent = message(ANA, "s1", 10);
+        sent.outgoing = true;
+        sent.status = Some(Delivery::Sent);
+        store.insert(&[sent, message(ANA, "r1", 11)]).await.unwrap();
+        let ids = ["s1".to_owned(), "r1".to_owned()];
+        store.set_status(ANA, &ids, Delivery::Read).await.unwrap();
+        store
+            .set_status(ANA, &ids, Delivery::Delivered)
+            .await
+            .unwrap();
+        let status = |id: &'static str| {
+            let store = store.clone();
+            async move { store.message_by_id(ANA, id).await.unwrap().unwrap().status }
+        };
+        assert_eq!(status("s1").await, Some(Delivery::Read));
+        assert_eq!(status("r1").await, None);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }
