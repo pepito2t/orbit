@@ -11,7 +11,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Notify;
 
 use crate::changes::mark_seen;
+use crate::device_flow::Endpoints;
 use crate::error::CommandError;
+use crate::forge_token::{self, Credential, TokenError};
 use crate::mail::secrets::{SecretError, Secrets};
 use crate::mail::MailSecrets;
 
@@ -143,19 +145,50 @@ async fn session(
     };
     let session = match refreshed {
         Some(session) => session,
-        None => {
-            let github = secrets
-                .get(crate::account::TOKEN_KEY)
-                .map_err(keychain)?
-                .ok_or(SyncError::SignedOut)?;
-            client.sign_in(&github).await?
-        }
+        None => sign_in_with_github(client, secrets, &Endpoints::github().api).await?,
     };
     secrets
         .set(&refresh_key(url), &session.refresh_token)
         .map_err(keychain)?;
     state.set_session(Some((url.to_owned(), session.clone())));
     Ok(session)
+}
+
+/// Trades the Orbit account's GitHub token for a session. An expiring token is refreshed
+/// before it dies, or once when the server refuses it.
+async fn sign_in_with_github(
+    client: &SyncClient,
+    secrets: &dyn Secrets,
+    github_api: &str,
+) -> Result<Session, SyncError> {
+    let github = github_token(secrets, github_api, false).await?;
+    match client.sign_in(github.access()).await {
+        Err(SyncError::SignedOut) if github.is_oauth() => {
+            let fresh = github_token(secrets, github_api, true).await?;
+            client.sign_in(fresh.access()).await
+        }
+        other => other,
+    }
+}
+
+async fn github_token(
+    secrets: &dyn Secrets,
+    github_api: &str,
+    stale: bool,
+) -> Result<Credential, SyncError> {
+    forge_token::refreshed(
+        secrets,
+        crate::account::TOKEN_KEY,
+        "github",
+        github_api,
+        stale,
+    )
+    .await
+    .map_err(|error| match error {
+        TokenError::Missing | TokenError::Reconnect => SyncError::SignedOut,
+        TokenError::Unreachable => SyncError::Network(error.to_string()),
+        other => SyncError::Protocol(other.to_string()),
+    })
 }
 
 /// One sync. An access token that expires during a long sync is renewed once and the sync
@@ -487,5 +520,75 @@ mod tests {
             seen.lock().unwrap().is_empty(),
             "no refresh token sent here"
         );
+    }
+
+    /// A sync server that takes the GitHub tokens `gho_plain` and `gho_a2` only, beside
+    /// github.com's refresh endpoint, which trades `ghr_r1` for `gho_a2`.
+    async fn fake_server_and_github() -> String {
+        let router = Router::new()
+            .route(
+                "/auth/github",
+                post(|Json(body): Json<Value>| async move {
+                    if !matches!(body["access_token"].as_str(), Some("gho_plain" | "gho_a2")) {
+                        return (StatusCode::UNAUTHORIZED, Json(json!({})));
+                    }
+                    (
+                        StatusCode::OK,
+                        Json(json!({
+                            "instance": "i", "access_token": "fresh", "expires_in": 600,
+                            "refresh_token": "r1",
+                            "user": { "id": "u", "github_id": 1, "login": "thomas" }
+                        })),
+                    )
+                }),
+            )
+            .route(
+                "/login/oauth/access_token",
+                post(|body: String| async move {
+                    if body.contains("refresh_token=ghr_r1") {
+                        Json(json!({ "access_token": "gho_a2", "expires_in": 28800,
+                                     "refresh_token": "ghr_r2", "token_type": "bearer" }))
+                    } else {
+                        Json(json!({ "error": "bad_refresh_token" }))
+                    }
+                }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn a_github_token_the_server_refuses_is_refreshed_and_kept() {
+        let url = fake_server_and_github().await;
+        let client = SyncClient::new(&url).unwrap();
+        let secrets = MemorySecrets::default();
+        let expiring = forge_token::OAuthTokens {
+            access_token: "gho_a1".into(),
+            refresh_token: Some("ghr_r1".into()),
+            expires_at: Some(time::OffsetDateTime::now_utc().unix_timestamp() + 3600),
+            client_id: "Iv1.test".into(),
+        };
+        let stored = Credential::OAuth(expiring).encode().unwrap();
+        secrets.set(crate::account::TOKEN_KEY, &stored).unwrap();
+
+        let session = sign_in_with_github(&client, &secrets, &url).await.unwrap();
+
+        assert_eq!(session.access_token, "fresh");
+        let kept = secrets.get(crate::account::TOKEN_KEY).unwrap().unwrap();
+        assert!(kept.contains("gho_a2") && kept.contains("ghr_r2"), "{kept}");
+    }
+
+    #[tokio::test]
+    async fn a_github_token_stored_before_refresh_still_signs_in() {
+        let url = fake_server_and_github().await;
+        let client = SyncClient::new(&url).unwrap();
+        let secrets = MemorySecrets::default();
+        secrets.set(crate::account::TOKEN_KEY, "gho_plain").unwrap();
+
+        let session = sign_in_with_github(&client, &secrets, &url).await.unwrap();
+
+        assert_eq!(session.access_token, "fresh");
     }
 }

@@ -259,16 +259,49 @@ impl<S: Secrets> Secrets for Vault<S> {
     }
 }
 
+/// Keeps keychain calls off the async runtime's worker threads: behind a macOS password prompt
+/// a read (and every caller waiting on the vault's lock) can block for minutes, and the async
+/// commands of the window would stall with it.
+pub struct OffWorker<S>(pub S);
+
+impl<S: Secrets> OffWorker<S> {
+    fn run<T>(&self, call: impl FnOnce(&S) -> T) -> T {
+        use tokio::runtime::{Handle, RuntimeFlavor};
+        // `block_in_place` hands this worker's other tasks to a new thread while it blocks; a
+        // current-thread runtime has none to hand them to, and panics instead.
+        match Handle::try_current() {
+            Ok(handle) if handle.runtime_flavor() == RuntimeFlavor::MultiThread => {
+                tokio::task::block_in_place(|| call(&self.0))
+            }
+            _ => call(&self.0),
+        }
+    }
+}
+
+impl<S: Secrets> Secrets for OffWorker<S> {
+    fn get(&self, key: &str) -> Result<Option<String>, SecretError> {
+        self.run(|secrets| secrets.get(key))
+    }
+
+    fn set(&self, key: &str, secret: &str) -> Result<(), SecretError> {
+        self.run(|secrets| secrets.set(key, secret))
+    }
+
+    fn delete(&self, key: &str) -> Result<(), SecretError> {
+        self.run(|secrets| secrets.delete(key))
+    }
+}
+
 pub fn from_env() -> Box<dyn Secrets> {
     if std::env::var("ORBIT_SECRETS").is_ok_and(|value| value == "memory") {
         tracing::info!("mail passwords kept in memory (ORBIT_SECRETS=memory)");
         Box::new(MemorySecrets::default())
     } else if cfg!(target_os = "macos") {
-        Box::new(Vault::new(Keychain))
+        Box::new(OffWorker(Vault::new(Keychain)))
     } else {
         // Windows caps a credential at 2560 bytes, too small for every secret together, and
         // neither Windows nor Linux asks again per item after an update (ADR 0048).
-        Box::new(CachedSecrets::new(Keychain))
+        Box::new(OffWorker(CachedSecrets::new(Keychain)))
     }
 }
 
@@ -549,5 +582,60 @@ mod tests {
         assert!(secrets.get("account").is_err());
 
         assert_eq!(secrets.inner.reads.load(Ordering::SeqCst), 2);
+    }
+
+    /// A keychain read that waits for a password prompt answered by another task.
+    struct Prompt {
+        shown: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+        answer: Mutex<std::sync::mpsc::Receiver<()>>,
+    }
+
+    impl Secrets for Prompt {
+        fn get(&self, _key: &str) -> Result<Option<String>, SecretError> {
+            if let Some(shown) = self.shown.lock().unwrap().take() {
+                let _ = shown.send(());
+            }
+            self.answer
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .map(|()| Some("secret".into()))
+                .map_err(|_| SecretError("prompt never answered".into()))
+        }
+
+        fn set(&self, _key: &str, _secret: &str) -> Result<(), SecretError> {
+            Ok(())
+        }
+
+        fn delete(&self, _key: &str) -> Result<(), SecretError> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_read_waiting_for_a_prompt_leaves_the_runtime_running() {
+        let (shown_tx, shown_rx) = tokio::sync::oneshot::channel();
+        let (answer_tx, answer_rx) = std::sync::mpsc::channel();
+        let secrets = std::sync::Arc::new(OffWorker(Prompt {
+            shown: Mutex::new(Some(shown_tx)),
+            answer: Mutex::new(answer_rx),
+        }));
+        let user = tokio::spawn(async move {
+            if shown_rx.await.is_ok() {
+                let _ = answer_tx.send(());
+            }
+        });
+
+        let read = tokio::spawn(async move { secrets.get("key") });
+
+        assert_eq!(read.await.unwrap().unwrap().as_deref(), Some("secret"));
+        user.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_current_thread_runtime_reads_in_place() {
+        let secrets = OffWorker(MemorySecrets::default());
+        secrets.set("key", "value").unwrap();
+        assert_eq!(secrets.get("key").unwrap().as_deref(), Some("value"));
     }
 }

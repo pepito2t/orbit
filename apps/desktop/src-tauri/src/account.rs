@@ -13,6 +13,7 @@ use tokio::sync::Notify;
 use crate::device_flow::{self, DeviceCode, DeviceFlowError, Endpoints, Granted};
 use crate::error::CommandError;
 use crate::forge::ForgeKind;
+use crate::forge_token::Credential;
 use crate::mail::MailSecrets;
 
 const USER_SETTING: &str = "orbit_user";
@@ -215,17 +216,20 @@ pub async fn finish_github_sign_in(
     let granted = github_state
         .wait_token(ForgeKind::Github, &endpoints, &client_id)
         .await?;
-    let (token, expires_in) = (granted.access_token, granted.expires_in);
-    let profile = device_flow::fetch_user(&endpoints, &token)
+    let expires_in = granted.expires_in;
+    // Kept with its refresh token when it expires, so sync renews it (`forge_token`).
+    let credential = Credential::granted(granted, &client_id);
+    let profile = device_flow::fetch_user(&endpoints, credential.access())
         .await
         .map_err(|error| sign_in_error(ForgeKind::Github, error))?;
     let avatar = match &profile.avatar_url {
         Some(url) => crate::google::picture_data(url).await,
         None => None,
     };
+    let stored = credential.encode().map_err(CommandError::internal)?;
     secrets
         .0
-        .set(TOKEN_KEY, &token)
+        .set(TOKEN_KEY, &stored)
         .map_err(CommandError::internal)?;
     let user = OrbitUser {
         github_id: profile.id,
