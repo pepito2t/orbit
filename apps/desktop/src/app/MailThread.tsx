@@ -30,6 +30,8 @@ import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
+import { linkify } from "./linkify";
+import { openExternal } from "./links";
 import { MailInlineReply } from "./MailInlineReply";
 import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
 import { senderPhoto } from "./sender-photos";
@@ -364,7 +366,11 @@ function MailMessage(props: { message: MailView }): JSX.Element {
             </p>
           }
         >
-          <div class="whitespace-pre-wrap break-words leading-relaxed">{props.message.body}</div>
+          <div class="whitespace-pre-wrap break-words leading-relaxed">
+            <For each={linkify(props.message.body)}>
+              {(part) => (part.href ? <MailLink {...part} /> : part.text)}
+            </For>
+          </div>
         </Show>
         <Show when={props.message.attachments.length > 0}>
           <ul class="flex flex-wrap gap-2">
@@ -383,5 +389,20 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         </Show>
       </div>
     </article>
+  );
+}
+
+function MailLink(props: { text: string; href?: string }): JSX.Element {
+  return (
+    <a
+      href={props.href}
+      class="text-accent hover:underline"
+      onClick={(event) => {
+        event.preventDefault();
+        if (props.href) openExternal(props.href);
+      }}
+    >
+      {props.text}
+    </a>
   );
 }
