@@ -23,16 +23,18 @@ export function avatarColor(key: string): string {
 }
 
 /**
- * A photo when there is one and it loads, else round initials tinted by kind (a person by
- * default), or plain on a neutral fill.
+ * A photo when there is one and it loads, else initials tinted by kind (a person by default), or
+ * plain on a neutral fill. Round, or a rounded square (`square`, as Telegram draws chats).
  */
 export function Avatar(props: {
   name: string;
   src?: string | null;
   size?: number;
   tint?: Tint | "neutral";
+  square?: boolean;
 }): JSX.Element {
   const size = () => props.size ?? 24;
+  const shape = () => (props.square ? "rounded-tile" : "rounded-full");
   const fill = () =>
     props.tint === "neutral"
       ? "bg-hover text-text"
@@ -44,11 +46,11 @@ export function Avatar(props: {
       fallback={
         <span
           aria-hidden="true"
-          class={`flex shrink-0 items-center justify-center rounded-full font-semibold ${fill()}`}
+          class={`flex shrink-0 items-center justify-center font-mono font-medium ${shape()} ${fill()}`}
           style={{
             width: `${size()}px`,
             height: `${size()}px`,
-            "font-size": `${Math.max(7, Math.round(size() * 0.36))}px`,
+            "font-size": `${Math.max(7, Math.round(size() * 0.31))}px`,
           }}
         >
           {initials(props.name)}
@@ -60,7 +62,7 @@ export function Avatar(props: {
           src={src()}
           alt=""
           onError={() => setBroken(src())}
-          class="shrink-0 rounded-full object-cover"
+          class={`shrink-0 object-cover ${shape()}`}
           style={{ width: `${size()}px`, height: `${size()}px` }}
         />
       )}

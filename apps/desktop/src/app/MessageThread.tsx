@@ -303,7 +303,7 @@ function Bubble(props: {
         </Show>
         <div
           class="flex min-w-0 max-w-[min(25rem,100%)] flex-col"
-          classList={{ "items-end": mine() }}
+          classList={{ "items-end": mine(), "w-full": !mine() }}
         >
           <Show when={theirsInGroup() && props.item.first && sender()}>
             <span class="mb-0.5 truncate px-1 text-meta font-semibold text-kind-person">
@@ -598,7 +598,10 @@ function Thread(props: {
           <div aria-live="polite">
             <Show when={props.typing}>
               {(label) => (
-                <p class="mt-3 flex items-center gap-2 px-1 text-meta text-muted">
+                <p
+                  class="mt-3 flex items-center gap-2 text-meta text-muted"
+                  classList={{ "pl-7.5": props.group }}
+                >
                   <Show when={props.typist}>{(name) => <Avatar name={name()} size={16} />}</Show>
                   <span class="truncate">{label()}</span>
                 </p>
@@ -716,17 +719,6 @@ function Composer(props: {
   return (
     <div class="w-full shrink-0 px-4 pb-4">
       <div class="flex flex-col rounded-card border border-border bg-elev-2 p-1.5 shadow-card focus-within:border-accent">
-        <Show when={props.reply}>
-          {(reply) => (
-            <div class="flex min-w-0 items-center gap-1 px-1.5">
-              <ReplyLabel
-                quote={reply()}
-                author={props.replyAuthor}
-                onCancel={props.onCancelReply}
-              />
-            </div>
-          )}
-        </Show>
         <div class="flex items-end gap-1">
           <textarea
             {...NO_TEXT_ASSIST}
@@ -748,6 +740,17 @@ function Composer(props: {
             }}
             class="block max-h-40 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
           />
+          <Show when={props.reply}>
+            {(reply) => (
+              <div class="flex h-7 min-w-0 max-w-1/3 shrink items-center gap-0.5 pl-1.5">
+                <ReplyLabel
+                  quote={reply()}
+                  author={props.replyAuthor}
+                  onCancel={props.onCancelReply}
+                />
+              </div>
+            )}
+          </Show>
           <VoiceRecorder
             chatKey={props.chatKey}
             disabled={sending()}
