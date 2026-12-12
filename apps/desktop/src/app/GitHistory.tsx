@@ -280,7 +280,7 @@ export function GitHistory(props: {
             <>
               <Show when={comparing()}>
                 {(pair) => (
-                  <p class="flex items-center gap-2 border-b border-border bg-elev-2 px-3 py-1 text-xs">
+                  <p class="flex items-center gap-2 border-b border-border bg-hover px-3 py-1 text-xs">
                     {t("Comparing {from} → {to}", { from: pair().from.short, to: pair().to.short })}
                     <button
                       type="button"

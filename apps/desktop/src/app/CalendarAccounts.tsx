@@ -98,7 +98,7 @@ export function CalendarAccounts(): JSX.Element {
                       type="button"
                       aria-label={t("Remove {email}", { email: account.email })}
                       onClick={() => setToRemove(account)}
-                      class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+                      class="flex size-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
                     >
                       <Trash size={14} />
                     </button>

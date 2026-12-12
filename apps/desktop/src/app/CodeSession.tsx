@@ -200,7 +200,7 @@ export function CodeSession(props: {
                   <button
                     type="button"
                     onClick={() => setDeleting(true)}
-                    class="rounded px-1.5 py-0.5 hover:bg-elev-2 hover:text-text"
+                    class="rounded px-1.5 py-0.5 hover:bg-hover hover:text-text"
                   >
                     {t("Delete session")}
                   </button>
@@ -261,7 +261,7 @@ function SessionItem(props: { item: Item }): JSX.Element {
     <Switch>
       <Match when={props.item.type === "user" && props.item}>
         {(item) => (
-          <li class="self-end max-w-[85%] whitespace-pre-wrap rounded-lg bg-elev-2 px-3 py-2 leading-relaxed">
+          <li class="self-end max-w-[85%] whitespace-pre-wrap rounded-card bg-hover px-3 py-2 leading-relaxed">
             {item().text}
           </li>
         )}
@@ -278,11 +278,11 @@ function SessionItem(props: { item: Item }): JSX.Element {
                 <span class="font-mono">{inputLine(item().input)}</span>
                 <Show when={item().output === null}> …</Show>
               </summary>
-              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-elev-2 p-2">
+              <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
                 {item().input}
               </pre>
               <Show when={item().output}>
-                <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-elev-2 p-2">
+                <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-hover p-2">
                   {item().output}
                 </pre>
               </Show>

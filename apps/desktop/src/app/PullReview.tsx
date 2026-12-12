@@ -322,7 +322,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
               aria-label={t("Back to the inbox")}
               title={t("Back to the inbox")}
               onClick={() => props.onLeave()}
-              class="flex size-6 items-center justify-center rounded hover:bg-elev-2 hover:text-text"
+              class="flex size-6 items-center justify-center rounded hover:bg-hover hover:text-text"
             >
               <ArrowLeft size={13} />
             </button>
@@ -335,7 +335,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
               aria-label={t("Hide the files")}
               title={t("Hide the files")}
               onClick={() => setFilesOpen(false)}
-              class="ml-auto flex size-6 items-center justify-center rounded hover:bg-elev-2 hover:text-text"
+              class="ml-auto flex size-6 items-center justify-center rounded hover:bg-hover hover:text-text"
             >
               <PanelLeftClose size={13} />
             </button>
@@ -372,7 +372,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
               aria-label={t("Show the files")}
               title={t("Show the files")}
               onClick={() => setFilesOpen(true)}
-              class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+              class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
             >
               <PanelLeftOpen size={13} />
             </button>

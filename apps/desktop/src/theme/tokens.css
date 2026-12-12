@@ -1,51 +1,103 @@
+/* Orbit's design tokens (ADR 0054). Light and dark are one set of names with two values each; every
+   colour in the UI goes through them. Surfaces climb toward the reader in both modes: --bg is the
+   window, --bg-elev-1 the sidebars and list panels, --bg-elev-2 cards, inputs and menus. Hover and
+   selection have their own fills (--bg-hover, --bg-selected), never an elevation. */
+
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b0b0d;
-  --bg-elev-1: #131316;
-  --bg-elev-2: #1c1c20;
-  --border: #2a2a30;
-  --text: #ededef;
-  --text-muted: #9a9aa3;
-  --accent: #7c8cff;
-  --accent-contrast: #0b0b0d;
-  --on-color: #ffffff;
-  --danger: #f2555a;
-  --diff-added: #3fb27f;
-  --kind-doc: #6ea8fe;
-  --kind-task: #4cc38a;
-  --kind-mail: #f5a524;
-  --kind-agent: #b49cfc;
-  --kind-file: #9a9aa3;
-  --kind-person: #f47ab6;
-  --kind-forge: #8ad4f0;
+  --bg: #17130f;
+  --bg-elev-1: #1b1713;
+  --bg-elev-2: #221d19;
+  --bg-hover: #272119;
+  --bg-selected: #2c251e;
+  --bg-stage: #100d0b;
+  --border: #2e2822;
+  --border-strong: #3b332c;
+  --text: #f0eae1;
+  --text-muted: #9c9388;
+  --text-faint: #6c655c;
+  --accent: #97a0ce;
+  --accent-hover: #aab2db;
+  --accent-soft: #23273a;
+  --accent-contrast: #141220;
+  --on-color: #fbf9f5;
+  --danger: #e0836f;
+  --danger-soft: #33201c;
+  --success: #7fb98d;
+  --success-soft: #1e2a20;
+  --warning: #ddaf6a;
+  --warning-soft: #2e2618;
+  --info-soft: #1c2330;
+  --diff-added: #7fb98d;
+  --kind-doc: #79c0b6;
+  --kind-task: #dfb274;
+  --kind-mail: #93b4dd;
+  --kind-agent: #afa2dc;
+  --kind-file: #a3c087;
+  --kind-person: #dda0b2;
+  --kind-forge: #e0a088;
   /* Pairing QR codes: phone cameras read dark on light in every theme. */
   --qr-dark: #000000;
   --qr-light: #ffffff;
-  --pane-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 20px rgb(0 0 0 / 0.22);
+  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.25);
+  --shadow-2: 0 10px 26px rgb(0 0 0 / 0.35);
+  --shadow-3: 0 24px 60px rgb(0 0 0 / 0.45);
+  --pane-shadow: var(--shadow-1);
+  --scrim: rgb(0 0 0 / 0.5);
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #fbfbfc;
-  --bg-elev-1: #f3f3f5;
-  --bg-elev-2: #e9e9ec;
-  --border: #d9d9de;
-  --text: #17171a;
-  --text-muted: #5c5c66;
-  --accent: #3d4fd6;
-  --accent-contrast: #ffffff;
-  --on-color: #ffffff;
-  --danger: #c3282e;
-  --diff-added: #1a7f37;
-  --kind-doc: #2459d6;
-  --kind-task: #157a43;
-  --kind-mail: #a35207;
-  --kind-agent: #6d3fd8;
-  --kind-file: #5c5c66;
-  --kind-person: #b3185a;
-  --kind-forge: #0b6f94;
+  --bg: #f4f1eb;
+  --bg-elev-1: #faf8f3;
+  --bg-elev-2: #fffdfa;
+  --bg-hover: #efeae1;
+  --bg-selected: #e9e2d5;
+  --bg-stage: #e9e3d8;
+  --border: #e4ddd2;
+  --border-strong: #d3c9b9;
+  --text: #2a2520;
+  --text-muted: #73695d;
+  --text-faint: #a79d8f;
+  --accent: #5a6491;
+  --accent-hover: #4c5680;
+  --accent-soft: #e8e7f0;
+  --accent-contrast: #fbf9f5;
+  --on-color: #fbf9f5;
+  --danger: #af4a38;
+  --danger-soft: #f7e7e2;
+  --success: #47755a;
+  --success-soft: #e9f0e6;
+  --warning: #9e6d2b;
+  --warning-soft: #f7eedd;
+  --info-soft: #e8edf4;
+  --diff-added: #47755a;
+  --kind-doc: #3f7a74;
+  --kind-task: #9a692a;
+  --kind-mail: #4a6e9b;
+  --kind-agent: #6c5ea0;
+  --kind-file: #5c7b44;
+  --kind-person: #a05870;
+  --kind-forge: #a05f44;
   --qr-dark: #000000;
   --qr-light: #ffffff;
-  --pane-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 14px rgb(15 23 42 / 0.06);
+  --shadow-1: 0 2px 8px rgb(0 0 0 / 0.09);
+  --shadow-2: 0 10px 26px rgb(0 0 0 / 0.15);
+  --shadow-3: 0 24px 60px rgb(0 0 0 / 0.2);
+  --pane-shadow: var(--shadow-1);
+  /* Behind dialogs: dims the app without going grey-blue. */
+  --scrim: rgb(42 37 32 / 0.35);
+}
+
+/* Shapes and motion: the same in both modes. Radii are rem so text size and density scale them. */
+:root {
+  --r-xs: 0.25rem;
+  --r-sm: 0.375rem;
+  --r-md: 0.5625rem;
+  --r-lg: 0.75rem;
+  --r-xl: 1.125rem;
+  --r-pill: 999px;
+  --dur: 120ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 }

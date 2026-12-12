@@ -32,7 +32,7 @@ interface TasksViewProps {
 }
 
 const toggleButton =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text";
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text";
 
 export function TasksView(props: TasksViewProps): JSX.Element {
   const [tasks, { refetch: refetchTasks }] = createResource(dataVersion, () =>

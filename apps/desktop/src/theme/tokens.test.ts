@@ -16,28 +16,47 @@ function parsePalettes(css: string): Record<"dark" | "light", Palette> {
   return palettes;
 }
 
-const AA_PAIRS: [foreground: string, background: string][] = [
-  ["text", "bg"],
-  ["text", "bg-elev-2"],
-  ["text-muted", "bg"],
-  ["text-muted", "bg-elev-1"],
-  ["text-muted", "bg-elev-2"],
-  ["accent", "bg"],
-  ["accent-contrast", "accent"],
-  ["danger", "bg"],
-];
-
-const ICON_PAIRS: [foreground: string, background: string][] = [
+const KINDS = [
   "kind-doc",
   "kind-task",
   "kind-mail",
   "kind-agent",
   "kind-file",
   "kind-person",
-].flatMap((kind): [string, string][] => [
-  [kind, "bg"],
-  [kind, "bg-elev-1"],
-]);
+  "kind-forge",
+];
+
+const AA_PAIRS: [foreground: string, background: string][] = [
+  ["text", "bg"],
+  ["text", "bg-elev-2"],
+  ["text", "bg-selected"],
+  ["text-muted", "bg"],
+  ["text-muted", "bg-elev-1"],
+  ["text-muted", "bg-elev-2"],
+  ["accent", "bg"],
+  ["accent", "bg-elev-2"],
+  ["accent", "accent-soft"],
+  ["accent-contrast", "accent"],
+  ["danger", "bg"],
+  ["success", "bg"],
+  // Avatar initials on their kind tint.
+  ...KINDS.map((kind): [string, string] => ["bg-elev-2", kind]),
+];
+
+/** Non-text marks at 3:1: the toggle's off track on the page, its thumb on either track. */
+const CONTROL_PAIRS: [foreground: string, background: string][] = [
+  ["text-muted", "bg-elev-1"],
+  ["bg-elev-2", "text-muted"],
+  ["bg-elev-2", "accent"],
+];
+
+const ICON_PAIRS: [foreground: string, background: string][] = [...KINDS, "warning"].flatMap(
+  (kind): [string, string][] => [
+    [kind, "bg"],
+    [kind, "bg-elev-1"],
+    [kind, "bg-elev-2"],
+  ],
+);
 
 function expectContrast(palette: Palette, pairs: [string, string][], minimum: number): void {
   for (const [foreground, background] of pairs) {
@@ -69,7 +88,7 @@ function presetPalettes(
     ),
   }));
   const palettes = ["orbit", ...new Set(blocks.flatMap((block) => block.palette ?? []))];
-  const accents = ["violet", ...new Set(blocks.flatMap((block) => block.accent ?? []))];
+  const accents = [...new Set(["slate", ...blocks.flatMap((block) => block.accent ?? [])])];
   return (["dark", "light"] as const).flatMap((mode) =>
     palettes.flatMap((palette) =>
       accents.map((accent) => {
@@ -108,6 +127,7 @@ describe("theme tokens", () => {
   it.each(presets)("$name meets WCAG AA", ({ palette }) => {
     expectContrast(palette, AA_PAIRS, 4.5);
     expectContrast(palette, ICON_PAIRS, 3);
+    expectContrast(palette, CONTROL_PAIRS, 3);
   });
 
   it("both themes define the same tokens", () => {

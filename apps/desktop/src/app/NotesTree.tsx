@@ -20,7 +20,7 @@ const [openFolders, toggleFolder] = persistedSet("orbit.notes.open-folders");
 const [foldedVaults, toggleVault] = persistedSet("orbit.notes.folded-vaults");
 
 const row =
-  "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-muted hover:bg-elev-2 hover:text-text";
+  "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-muted hover:bg-hover hover:text-text";
 const indent = (depth: number) => ({ "padding-left": `${8 + depth * 12}px` });
 
 /**
@@ -206,7 +206,7 @@ function FolderContents(props: {
               type="button"
               aria-current={activeDoc() === file.id ? "page" : undefined}
               onClick={(event) => openBlock(file.id, event.metaKey || event.ctrlKey)}
-              class={`${row} aria-[current=page]:bg-elev-2 aria-[current=page]:text-text`}
+              class={`${row} aria-[current=page]:bg-selected aria-[current=page]:text-text`}
               style={indent(props.depth)}
             >
               <span class="w-3 shrink-0" />

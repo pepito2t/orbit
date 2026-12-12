@@ -225,7 +225,7 @@ function cardTitle(id: CardId): string {
 }
 
 const row =
-  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-sm hover:bg-elev-2";
+  "flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-sm hover:bg-hover";
 const subheading = "px-2 pt-2 pb-1 text-[0.6875rem] font-medium text-muted";
 
 /** Grid placement applies only once the grid is WIDE_MIN wide; narrower, the cards stack. */
@@ -321,7 +321,7 @@ function Card(props: CardProps): JSX.Element {
             <h2 class="min-w-0">
               <button
                 type="button"
-                class={`${titleClass} hover:bg-elev-2`}
+                class={`${titleClass} hover:bg-hover`}
                 onClick={() => {
                   if (!board.justDropped()) onTitle()();
                 }}
@@ -334,7 +334,7 @@ function Card(props: CardProps): JSX.Element {
         <span class="ml-auto flex shrink-0 items-center gap-1.5">
           <Show when={!props.quiet && props.count}>
             {(count) => (
-              <span class="rounded-full bg-elev-2 px-2 py-0.5 text-xs text-muted tabular-nums">
+              <span class="rounded-full bg-hover px-2 py-0.5 text-xs text-muted tabular-nums">
                 {count()}
               </span>
             )}
@@ -863,7 +863,7 @@ function TodayCard(props: {
           <span class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
             <For each={allDay().slice(0, MAX_ALL_DAY_CHIPS)}>
               {(event) => (
-                <span class="flex h-5 min-w-0 items-center gap-1.5 rounded-full bg-elev-2 pr-2 pl-1.5 text-xs">
+                <span class="flex h-5 min-w-0 items-center gap-1.5 rounded-full bg-hover pr-2 pl-1.5 text-xs">
                   <span
                     aria-hidden="true"
                     class="size-1.5 shrink-0 rounded-full"
@@ -896,7 +896,7 @@ function TodayCard(props: {
                 <button
                   type="button"
                   class={`${row} hover:bg-transparent`}
-                  classList={{ "hover:bg-elev-2": !highlighted() }}
+                  classList={{ "hover:bg-hover": !highlighted() }}
                   onClick={props.onTitle}
                 >
                   <span class="min-w-11 shrink-0 text-xs text-muted tabular-nums">

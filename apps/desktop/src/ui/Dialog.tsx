@@ -2,6 +2,7 @@ import { Dialog as DialogPrimitive } from "@kobalte/core/dialog";
 import X from "lucide-solid/icons/x";
 import { createComputed, type JSX, Show, untrack } from "solid-js";
 import { t } from "../i18n";
+import { iconButton } from "./inputs";
 
 /** Fired when a closing dialog's opener is gone; the shell answers by focusing the active pane. */
 export const RESTORE_FOCUS_EVENT = "orbit:restore-focus";
@@ -48,7 +49,7 @@ export function Dialog(props: DialogProps): JSX.Element {
     <DialogPrimitive open={props.open} onOpenChange={props.onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
-          class="fixed inset-0 bg-bg/70 data-[expanded]:animate-pop-in"
+          class="fixed inset-0 bg-scrim data-[expanded]:animate-pop-in"
           classList={{ "z-40": !props.nested, "z-50": props.nested }}
         />
         <div class="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]">
@@ -57,7 +58,7 @@ export function Dialog(props: DialogProps): JSX.Element {
             onOpenAutoFocus={focusInitial}
             onCloseAutoFocus={restoreFocus}
             style={props.style}
-            class={`w-full rounded-lg border border-border bg-elev-1 shadow-xl outline-none data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-4"}`}
+            class={`w-full rounded-dialog border border-border bg-elev-2 shadow-dialog outline-none data-[expanded]:animate-pop-in ${props.class ?? "max-w-md p-5"}`}
           >
             <Show
               when={!props.bare}
@@ -70,12 +71,12 @@ export function Dialog(props: DialogProps): JSX.Element {
                 class="mb-3 flex shrink-0 items-center justify-between"
                 onDblClick={props.onHeaderDblClick}
               >
-                <DialogPrimitive.Title class="text-sm font-medium text-text">
+                <DialogPrimitive.Title class="text-body font-semibold text-text">
                   {props.title}
                 </DialogPrimitive.Title>
                 <div class="flex items-center gap-2">
                   {props.actions}
-                  <DialogPrimitive.CloseButton class="text-muted hover:text-text">
+                  <DialogPrimitive.CloseButton class={`${iconButton} size-7`}>
                     <span class="sr-only">{t("Close")}</span>
                     <X size={14} aria-hidden="true" />
                   </DialogPrimitive.CloseButton>

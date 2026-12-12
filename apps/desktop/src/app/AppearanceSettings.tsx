@@ -53,7 +53,7 @@ const PRESET_NAMES: Record<Preset, string> = {
 };
 
 const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
-  violet: "Violet",
+  slate: "Slate",
   blue: "Blue",
   teal: "Teal",
   green: "Green",

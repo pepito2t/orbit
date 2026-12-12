@@ -221,7 +221,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       return (
         <div
           role="presentation"
-          class="absolute inset-x-0 top-0 flex items-end px-4 pb-1 text-xs font-medium text-muted"
+          class="absolute inset-x-0 top-0 flex items-end px-4 pb-1 text-label text-muted uppercase"
           style={style()}
         >
           {props.renderSection ? props.renderSection(row.label) : row.label}
@@ -249,7 +249,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           select(index);
           props.onRowMenu(index);
         }}
-        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-md px-2 text-text data-[selected]:bg-elev-2/50 group-focus:data-[selected]:bg-elev-2 group-focus:data-[selected]:ring-1 group-focus:data-[selected]:ring-border"
+        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-key px-2 text-row text-text hover:bg-hover data-[selected]:bg-selected group-focus-visible:data-[selected]:outline-[1.5px] group-focus-visible:data-[selected]:outline-accent group-focus-visible:data-[selected]:outline-offset-[-1.5px]"
         style={style()}
       >
         {props.renderRow(props.items[index] as T, index)}

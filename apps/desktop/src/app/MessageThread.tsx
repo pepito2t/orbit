@@ -28,6 +28,7 @@ import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar, avatarColor } from "../ui/Avatar";
 import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
+import { MessageBubble } from "../ui/MessageBubble";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
 import { dropHover, dropZone } from "./drop";
@@ -251,19 +252,18 @@ function Bubble(props: {
               {sender()}
             </span>
           </Show>
-          <div
+          <MessageBubble
+            mine={mine()}
+            first={props.item.first}
+            last={props.item.last}
             title={fullTime()}
-            data-mine={mine() ? "" : undefined}
-            class="flex max-w-full flex-col gap-1 rounded-2xl px-3 py-1.5"
-            classList={{
-              "bg-accent text-accent-contrast": mine(),
-              "bg-elev-2 text-text": !mine(),
-              "rounded-tr-md": mine() && !props.item.first,
-              "rounded-br-md": mine() && !props.item.last,
-              "rounded-tl-md": !mine() && !props.item.first,
-              "rounded-bl-md": !mine() && !props.item.last,
-              "ring-2 ring-accent ring-offset-2 ring-offset-bg": props.highlighted,
-            }}
+            time={clockTime(at(message().at))}
+            highlighted={props.highlighted}
+            below={
+              <Show when={message().reactions?.length}>
+                <ReactionRow reactions={message().reactions ?? []} onToggle={props.onReact} />
+              </Show>
+            }
           >
             <Show when={message().reply}>
               {(quote) => (
@@ -287,15 +287,7 @@ function Bubble(props: {
               <MessageText text={message().text} />
             </Show>
             <Show when={message().preview}>{(preview) => <PreviewCard preview={preview()} />}</Show>
-          </div>
-          <Show when={message().reactions?.length}>
-            <ReactionRow reactions={message().reactions ?? []} onToggle={props.onReact} />
-          </Show>
-          <Show when={props.item.last}>
-            <time class="mt-0.5 px-1 text-[0.6875rem] text-muted">
-              {clockTime(at(message().at))}
-            </time>
-          </Show>
+          </MessageBubble>
         </div>
         <Show when={!mine()}>
           <MessageActions onReply={props.onReply} onReact={props.onReact} />
@@ -315,7 +307,7 @@ function ThreadSkeleton(): JSX.Element {
       <For each={["w-2/5", "w-1/3", "w-1/2", "w-1/4", "w-2/5"]}>
         {(width, index) => (
           <span
-            class={`h-8 animate-pulse rounded-2xl bg-elev-2 motion-reduce:animate-none ${width}`}
+            class={`h-8 animate-pulse rounded-card bg-hover motion-reduce:animate-none ${width}`}
             classList={{ "self-end": index() % 3 === 1 }}
           />
         )}
@@ -821,7 +813,7 @@ export function ChatListRow(props: {
               class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
               classList={{
                 "bg-accent text-accent-contrast": !props.muted,
-                "bg-elev-2 text-muted": props.muted,
+                "bg-hover text-muted": props.muted,
               }}
             >
               {props.unread > 99 ? "99+" : props.unread}

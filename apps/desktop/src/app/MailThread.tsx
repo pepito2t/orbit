@@ -225,7 +225,7 @@ export function MailThread(props: {
         <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
           <For each={labels()}>
             {(label) => (
-              <li class="rounded-full bg-elev-2 px-2 py-0.5 text-xs text-muted">{label}</li>
+              <li class="rounded-full bg-hover px-2 py-0.5 text-xs text-muted">{label}</li>
             )}
           </For>
         </ul>

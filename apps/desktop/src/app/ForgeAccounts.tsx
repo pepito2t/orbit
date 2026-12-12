@@ -220,7 +220,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
                     host: account.host,
                   })}
                   onClick={() => void remove(account.id)}
-                  class="flex size-7 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+                  class="flex size-7 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
                 >
                   <Trash size={14} />
                 </button>

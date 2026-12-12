@@ -44,7 +44,7 @@ export function MessageActions(props: {
                     setPicking(false);
                     props.onReact(emoji);
                   }}
-                  class="flex size-8 items-center justify-center rounded-full text-lg hover:bg-elev-2"
+                  class="flex size-8 items-center justify-center rounded-full text-lg hover:bg-hover"
                 >
                   {emoji}
                 </button>

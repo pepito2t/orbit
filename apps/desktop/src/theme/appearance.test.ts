@@ -89,6 +89,15 @@ describe("appearance", () => {
     }
   });
 
+  it("reads a saved violet accent, from before slate replaced it, as slate", async () => {
+    saveSettings({ accent: "violet" });
+    vi.resetModules();
+    const fresh = await import("./appearance");
+    fresh.applyAppearance();
+    expect(fresh.accent()).toBe("slate");
+    expect(html.dataset.accent).toBe("slate");
+  });
+
   it("steps the text size within its range", () => {
     setTextSize("15");
     stepTextSize(1);

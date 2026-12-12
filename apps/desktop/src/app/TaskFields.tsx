@@ -22,7 +22,7 @@ import {
 } from "./tasks";
 
 const fieldButton =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-elev-2 hover:text-text";
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-muted hover:bg-hover hover:text-text";
 
 async function run(action: () => Promise<unknown>, what: string): Promise<void> {
   try {
@@ -191,7 +191,7 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
           type="button"
           aria-label={t("Remove due date")}
           onClick={() => void setDue(null)}
-          class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+          class="flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text"
         >
           <X size={12} />
         </button>

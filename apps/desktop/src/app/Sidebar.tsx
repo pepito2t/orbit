@@ -6,7 +6,9 @@ import SquareCheck from "lucide-solid/icons/square-check";
 import { createResource, For, type JSX, Show } from "solid-js";
 import { type BlockKind, commands } from "../bindings";
 import { t } from "../i18n";
+import { iconButton, listRow, primaryButton, secondaryButton } from "../ui/inputs";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
+import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { CalendarSidebar } from "./CalendarSidebar";
 import { DriveSidebar } from "./DriveSidebar";
@@ -58,14 +60,14 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       class="relative flex shrink-0 flex-col gap-3 border-r border-border px-2 py-3 airy:border-r-0"
     >
       <div class="flex items-center justify-between px-2">
-        <h2 class="text-sm font-semibold">{title()}</h2>
+        <h2 class="text-body font-semibold">{title()}</h2>
         <span class="flex items-center gap-1">
           <button
             type="button"
             aria-label={t("Hide the sidebar")}
             title={t("Hide the sidebar")}
             onClick={() => setSidebarOpen(false)}
-            class="flex size-6 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+            class={`${iconButton} size-6`}
           >
             <PanelLeftClose size={13} />
           </button>
@@ -77,10 +79,10 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           <button
             type="button"
             onClick={() => setCreateKind(kind())}
-            class="flex h-8 items-center gap-2 rounded-md border border-border bg-elev-2 px-2 text-text hover:border-muted"
+            class={`${primaryButton} w-full`}
           >
-            <Plus size={15} class="text-muted" />
-            <span class="flex-1 text-left">{t("New")}</span>
+            <Plus size={15} />
+            <span>{t("New")}</span>
           </button>
         )}
       </Show>
@@ -115,7 +117,7 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
 
       <Show when={hasRecents(props.module)}>
         <section class="flex min-h-0 flex-col gap-0.5">
-          <h3 class="px-2 pb-1 text-xs font-medium text-muted">{t("Recent")}</h3>
+          <SectionHeader title={t("Recent")} plain class="px-2 pb-1" />
           <RecentList blocks={ready(recent)} empty={meta().emptyHint} />
         </section>
       </Show>
@@ -137,7 +139,7 @@ function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }):
               <button
                 type="button"
                 onClick={() => openBlock(block.id, false)}
-                class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted hover:bg-elev-2 hover:text-text"
+                class={`${listRow} h-7 px-2 text-muted hover:text-text`}
               >
                 <RowIcon id={block.id} kind={block.kind} size={14} />
                 <span class="truncate">{displayTitle(block)}</span>
@@ -150,8 +152,7 @@ function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }):
   );
 }
 
-const newButton =
-  "flex h-8 flex-1 items-center gap-1.5 rounded-md border border-border bg-elev-2 px-2 text-text hover:border-muted";
+const newButton = `${secondaryButton} min-w-0 flex-1`;
 
 const [foldedSections, toggleSection] = persistedSet("orbit.notes.folded-sections");
 
@@ -175,7 +176,7 @@ function NotesEntry(props: {
             open() ? t("Fold {name}", { name: label() }) : t("Unfold {name}", { name: label() })
           }
           onClick={() => toggleSection(props.module)}
-          class="flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-elev-2 hover:text-text"
+          class={`${iconButton} size-6 shrink-0`}
         >
           <ChevronRight
             size={12}
@@ -189,7 +190,7 @@ function NotesEntry(props: {
           onClick={() =>
             updateLayout((layout) => navigate(layout, { type: "module", module: props.module }))
           }
-          class="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 text-left font-medium text-muted hover:bg-elev-2 hover:text-text aria-[current=page]:bg-elev-2 aria-[current=page]:text-text"
+          class={`${listRow} h-7 flex-1 px-1.5 font-medium text-muted hover:text-text aria-[current=page]:text-text`}
         >
           {props.icon}
           <span class="flex-1 truncate">{label()}</span>

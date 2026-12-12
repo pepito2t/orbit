@@ -1,0 +1,49 @@
+import { type JSX, Show } from "solid-js";
+
+/**
+ * A chat message. Theirs on paper with an edge, mine in the accent; the last of a run gets the
+ * sharp tail corner and the time in mono underneath.
+ */
+export function MessageBubble(props: {
+  mine: boolean;
+  /** First and last of a run of messages from the same sender. */
+  first?: boolean;
+  last?: boolean;
+  time?: string;
+  /** Tooltip, e.g. the full date. */
+  title?: string;
+  /** Outlined in the accent, e.g. the message a quote jumped to. */
+  highlighted?: boolean;
+  /** Under the bubble, before the time: reactions and the like. */
+  below?: JSX.Element;
+  children: JSX.Element;
+}): JSX.Element {
+  const first = () => props.first ?? true;
+  const last = () => props.last ?? true;
+  return (
+    <div class="flex min-w-0 max-w-full flex-col" classList={{ "items-end": props.mine }}>
+      <div
+        title={props.title}
+        data-mine={props.mine ? "" : undefined}
+        class="flex max-w-full flex-col gap-1 rounded-card px-3 py-1.5 text-body"
+        classList={{
+          "bg-accent text-accent-contrast": props.mine,
+          "border border-border bg-elev-2 text-text": !props.mine,
+          "rounded-tr-dot": props.mine && !first(),
+          "rounded-br-dot": props.mine && last(),
+          "rounded-br-key": props.mine && !last(),
+          "rounded-tl-dot": !props.mine && !first(),
+          "rounded-bl-dot": !props.mine && last(),
+          "rounded-bl-key": !props.mine && !last(),
+          "ring-2 ring-accent ring-offset-2 ring-offset-bg": props.highlighted,
+        }}
+      >
+        {props.children}
+      </div>
+      {props.below}
+      <Show when={last() && props.time}>
+        <time class="mt-0.5 px-1 font-mono text-mono text-muted">{props.time}</time>
+      </Show>
+    </div>
+  );
+}

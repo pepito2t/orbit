@@ -70,8 +70,8 @@ describe("ChatPane", () => {
     expect(mine.dataset.mine).toBe("");
     expect(mine.classList.contains("bg-accent")).toBe(true);
     expect(theirs.dataset.mine).toBeUndefined();
-    expect(mine.parentElement?.parentElement?.classList.contains("justify-end")).toBe(true);
-    expect(theirs.parentElement?.parentElement?.classList.contains("justify-end")).toBe(false);
+    expect(mine.closest(".justify-end")).not.toBeNull();
+    expect(theirs.closest(".justify-end")).toBeNull();
     expect(screen.getAllByText("Lea")).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
   });
