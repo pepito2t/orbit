@@ -1,3 +1,5 @@
+import { Popover } from "@kobalte/core/popover";
+import Smile from "lucide-solid/icons/face-slightly-smiling";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
 import Timer from "lucide-solid/icons/timer";
@@ -5,6 +7,7 @@ import {
   createEffect,
   createResource,
   createSignal,
+  For,
   type JSX,
   on,
   onCleanup,
@@ -20,6 +23,7 @@ import { errorMessage } from "./errors";
 import { deliverMail, type HeldMail } from "./MailCompose";
 import { SendLater } from "./MailSendLater";
 import { replyTarget, replyTo, setComposing } from "./mail";
+import { QUICK_REACTIONS } from "./messaging";
 import { showToast } from "./state";
 
 const SEND_KEYS = formatBinding("mod+enter", IS_MAC)
@@ -121,6 +125,19 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     }
   };
 
+  let box: HTMLTextAreaElement | undefined;
+  const [picking, setPicking] = createSignal(false);
+  const insert = (emoji: string) => {
+    setPicking(false);
+    const start = box?.selectionStart ?? text().length;
+    const end = box?.selectionEnd ?? start;
+    setText(text().slice(0, start) + emoji + text().slice(end));
+    queueMicrotask(() => {
+      box?.focus();
+      box?.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  };
+
   const undo = () => {
     held()?.undo();
     setHeld(null);
@@ -144,6 +161,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
           }}
         >
           <textarea
+            ref={box}
             aria-label={t("Reply")}
             placeholder={t("Write a reply…")}
             rows={1}
@@ -175,6 +193,31 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             >
               <Maximize2 size={14} />
             </button>
+            <Popover open={picking()} onOpenChange={setPicking} placement="top" gutter={4}>
+              <Popover.Trigger
+                aria-label={t("Insert an emoji")}
+                title={t("Insert an emoji")}
+                class={`${iconButton} size-7`}
+              >
+                <Smile size={14} />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content class="z-50 flex gap-0.5 rounded-full border border-border bg-elev-2 p-1 shadow-menu data-[expanded]:animate-pop-in">
+                  <For each={QUICK_REACTIONS}>
+                    {(emoji) => (
+                      <button
+                        type="button"
+                        aria-label={emoji}
+                        onClick={() => insert(emoji)}
+                        class="flex size-8 items-center justify-center rounded-full text-lg hover:bg-hover"
+                      >
+                        {emoji}
+                      </button>
+                    )}
+                  </For>
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover>
             <span class="ml-auto flex items-center gap-1">
               <SendLater
                 disabled={sending() || !text().trim()}

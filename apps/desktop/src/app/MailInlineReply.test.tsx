@@ -76,4 +76,14 @@ describe("MailInlineReply", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open in the composer" }));
     expect(composing()).toMatchObject({ text: "Draft", replyTo: "m1" });
   });
+
+  it("puts the picked emoji where the cursor is", async () => {
+    setup();
+    const box = (await screen.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+    fireEvent.input(box, { target: { value: "Thanks !" } });
+    box.setSelectionRange(7, 7);
+    fireEvent.click(screen.getByRole("button", { name: "Insert an emoji" }));
+    fireEvent.click(await screen.findByRole("button", { name: "🙏" }));
+    expect(box.value).toBe("Thanks 🙏!");
+  });
 });

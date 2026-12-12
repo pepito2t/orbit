@@ -34,6 +34,8 @@ interface ListProps<T> {
   rowHeight?: number;
   /** A taller row for some items (two lines), in the same unscaled pixels as `rowHeight`. */
   rowHeightOf?: (item: T) => number | undefined;
+  /** Rows as tall as their content, measured once drawn; `rowHeight` is then only the first guess. */
+  measureRows?: boolean;
   /** First load: grey rows instead of the empty state. */
   loading?: boolean;
   /** Scrolls to a selection made from outside the list (keys and clicks always scroll). */
@@ -155,6 +157,9 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       return own ? scaledPixels(own) : rowHeight();
     },
     overscan: 8,
+    get gap() {
+      return props.measureRows ? 2 : 0;
+    },
   });
 
   // The virtualizer reads sizes only when it measures: remeasure when text size or density change.
@@ -230,7 +235,11 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     }
   };
 
-  const renderRow = (row: Row, style: () => JSX.CSSProperties): JSX.Element => {
+  const renderRow = (
+    row: Row,
+    style: () => JSX.CSSProperties,
+    virtualIndex: number,
+  ): JSX.Element => {
     if (row.type === "section") {
       return (
         <div
@@ -248,6 +257,11 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       // biome-ignore lint/a11y: options stay unfocusable; the listbox owns focus and keys
       <div
         id={rowId(index)}
+        ref={(element) => {
+          // Measured after insertion: the virtualizer reads the row's place from `data-index`.
+          if (props.measureRows) queueMicrotask(() => virtualizer.measureElement(element));
+        }}
+        data-index={virtualIndex}
         role="option"
         aria-selected={selected()}
         data-selected={selected() ? "" : undefined}
@@ -294,10 +308,17 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
             return (
               <Show when={row()} keyed>
                 {(current) =>
-                  renderRow(current, () => ({
-                    height: `${virtualRow.size}px`,
-                    transform: `translateY(${virtualRow.start}px)`,
-                  }))
+                  renderRow(
+                    current,
+                    () => ({
+                      height:
+                        props.measureRows && current.type === "item"
+                          ? undefined
+                          : `${virtualRow.size}px`,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }),
+                    virtualRow.index,
+                  )
                 }
               </Show>
             );
