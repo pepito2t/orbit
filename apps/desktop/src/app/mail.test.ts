@@ -15,6 +15,7 @@ const message = (overrides: Partial<MailView>): MailView => ({
   cc: [{ name: null, address: "leo@z.io" }],
   sent_at: "2026-12-07T10:00:00Z",
   body: "Salut",
+  html: null,
   attachments: [],
   truncated: false,
   outgoing: false,

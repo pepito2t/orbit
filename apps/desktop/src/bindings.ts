@@ -2004,6 +2004,8 @@ export type MailView_Deserialize = {
 	cc: AddressView_Deserialize[],
 	sent_at: string,
 	body: string,
+	/**  The HTML body, unsanitized: the reader sanitizes it. `None` for plain text mail. */
+	html?: string | null,
 	attachments: AttachmentView_Deserialize[],
 	truncated: boolean,
 	outgoing: boolean,
@@ -2025,6 +2027,8 @@ export type MailView_Serialize = {
 	cc: AddressView_Serialize[],
 	sent_at: string,
 	body: string,
+	/**  The HTML body, unsanitized: the reader sanitizes it. `None` for plain text mail. */
+	html: string | null,
 	attachments: AttachmentView_Serialize[],
 	truncated: boolean,
 	outgoing: boolean,

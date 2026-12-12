@@ -1,0 +1,32 @@
+From: Orbit Weekly <weekly@news.example>
+To: thomas@orbit.test
+Subject: Orbit Weekly #42
+Date: Mon, 07 Dec 2026 10:00:00 +0100
+Message-ID: <weekly-42@news.example>
+List-Unsubscribe: <https://news.example/unsub>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html><html><head><meta charset=3D"utf-8"><title>Weekly</title>
+<style type=3D"text/css">
+body { margin:0; background:#f4f4f4; font-family: Helvetica, Arial, sans-se=
+rif; }
+.wrapper { width:100%; } .content { max-width:600px; margin:0 auto; backgro=
+und:#ffffff; }
+@media only screen and (max-width:600px) { .content { width:100% !important=
+; } }
+</style></head>
+<body><table role=3D"presentation" class=3D"wrapper" width=3D"100%" cellpad=
+ding=3D"0" cellspacing=3D"0"><tr><td align=3D"center">
+<table class=3D"content" width=3D"600" cellpadding=3D"0" cellspacing=3D"0">
+<tr><td style=3D"padding:24px;background:#1a73e8;color:#ffffff;font-size:24=
+px">Orbit Weekly</td></tr>
+<tr><td style=3D"padding:24px"><img src=3D"https://cdn.news.example/hero.jp=
+g" width=3D"552" alt=3D"Hero"><p>Three things shipped this week.</p>
+<a href=3D"https://news.example/read?id=3D42" style=3D"color:#1a73e8">Read =
+the full story</a></td></tr>
+<tr><td style=3D"padding:12px;font-size:11px;color:#888888"><img src=3D"htt=
+ps://track.news.example/open.gif?u=3D1" width=3D"1" height=3D"1" alt=3D""><=
+a href=3D"https://news.example/unsub">Unsubscribe</a></td></tr>
+</table></td></tr></table></body></html>

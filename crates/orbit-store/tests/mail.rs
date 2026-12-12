@@ -98,6 +98,7 @@ fn mail(uid: u32, id: &str, key: &str, from: &str, minutes: i64) -> IncomingMail
         references: Vec::new(),
         sent_at: OffsetDateTime::from_unix_timestamp(1_796_634_000 + minutes * 60).unwrap(),
         body: format!("message {id}"),
+        html: None,
         attachments: Vec::new(),
         truncated: false,
         seen: false,
@@ -157,6 +158,34 @@ async fn replies_join_their_thread_and_duplicates_are_skipped() {
             .len(),
         2
     );
+}
+
+#[tokio::test]
+async fn keeps_the_html_body() {
+    let (store, account) = setup().await;
+    let mut newsletter = mail(1, "n@x", "n@x", "news@x.com", 0);
+    newsletter.html = Some("<p>Hello</p>".into());
+    let stored = store
+        .mail()
+        .ingest(account, &newsletter)
+        .await
+        .unwrap()
+        .unwrap();
+    let plain = store
+        .mail()
+        .ingest(account, &mail(2, "p@x", "p@x", "ana@x.com", 1))
+        .await
+        .unwrap()
+        .unwrap();
+    let html_of = |mail: Vec<orbit_store::mail::StoredMail>| mail[0].html.clone();
+    let thread = store
+        .mail()
+        .thread_messages(stored.thread_id)
+        .await
+        .unwrap();
+    assert_eq!(html_of(thread).as_deref(), Some("<p>Hello</p>"));
+    let thread = store.mail().thread_messages(plain.thread_id).await.unwrap();
+    assert_eq!(html_of(thread), None);
 }
 
 #[tokio::test]
