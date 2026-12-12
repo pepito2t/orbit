@@ -2,7 +2,7 @@ import CircleX from "lucide-solid/icons/circle-x";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { scaledPixels } from "../theme/appearance";
-import { secondaryButton } from "./inputs";
+import { secondaryButton, smallButton } from "./inputs";
 import { OrbitMark } from "./OrbitMark";
 import { OrbitRing, type Tint } from "./OrbitRing";
 
@@ -85,7 +85,7 @@ export function ErrorState(props: { message: string; onRetry?: () => void }): JS
       <p class="text-row">{props.message}</p>
       <Show when={props.onRetry}>
         {(retry) => (
-          <button type="button" onClick={() => retry()()} class={`${secondaryButton} h-7 text-xs`}>
+          <button type="button" onClick={() => retry()()} class={smallButton}>
             {t("Retry")}
           </button>
         )}
@@ -113,11 +113,7 @@ export function EmptyState(props: {
       </Show>
       <Show when={props.action}>
         {(action) => (
-          <button
-            type="button"
-            onClick={() => action().run()}
-            class={`${secondaryButton} mt-2 h-7`}
-          >
+          <button type="button" onClick={() => action().run()} class={`${secondaryButton} mt-2`}>
             {action().label}
           </button>
         )}

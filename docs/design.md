@@ -24,7 +24,7 @@ The tokens, themes and rules are in [ADR 0052](adr/0052-warm-design-system.md); 
 | `field` | `inputs.ts` | Text input / textarea; `aria-invalid="true"` for errors, `disabled` greys it. Pair with `NO_TEXT_ASSIST` for command fields. |
 | `checkbox`, `radio` | `inputs.ts` | Class for a native `<input type=checkbox|radio>`; supports `indeterminate`. |
 | `Toggle` | `Toggle.tsx` | On/off switch (`role="switch"`), label required. |
-| `rowStates`, `listRow` | `inputs.ts` | Row hover / selected (`aria-selected`, `aria-current`, `data-selected`) / keyboard focus; `listRow` adds the 32 px row layout. |
+| `rowStates`, `listRow` | `inputs.ts` | Row hover / selected (`aria-selected`, `aria-current`, `data-selected`) / keyboard focus; `listRow` adds the flex layout. Add height (`h-8`), padding and text colour yourself: never append a class that fights one already in the string (Tailwind does not let the later one win). |
 | `List` | `List.tsx` | Virtualised keyboard list with sections, loading, empty and error states; rows already carry the states. |
 | `Avatar` | `Avatar.tsx` | Round photo or initials; `tint` a kind (person by default). |
 | `MessageBubble` | `MessageBubble.tsx` | Chat message: theirs on paper, mine in the accent, tail on the last of a run, mono time. |

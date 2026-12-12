@@ -32,11 +32,13 @@ export const iconButton =
 
 /**
  * A list row's states: hover fill, selected fill (`aria-selected`, `aria-current` or
- * `data-selected`), accent outline on keyboard focus.
+ * `data-selected`), accent outline on keyboard focus. No size or colour: add them, since two
+ * classes setting the same property don't override each other by order.
  */
 export const rowStates =
-  "rounded-key text-text hover:bg-hover aria-selected:bg-selected aria-[current=page]:bg-selected data-[selected]:bg-selected focus-visible:outline-[1.5px] focus-visible:outline-accent focus-visible:outline-offset-[-1.5px]";
-export const listRow = `flex h-8 w-full min-w-0 cursor-default items-center gap-2.5 px-2 text-left text-row ${rowStates}`;
+  "rounded-key hover:bg-hover aria-selected:bg-selected aria-[current=page]:bg-selected data-[selected]:bg-selected focus-visible:outline-[1.5px] focus-visible:outline-accent focus-visible:outline-offset-[-1.5px]";
+/** Row layout and states; add the height (`h-8` is the 32 px default), padding and text colour. */
+export const listRow = `flex w-full min-w-0 cursor-default items-center gap-2.5 text-left text-row ${rowStates}`;
 
 export const card = "rounded-card border border-border bg-elev-2";
 

@@ -139,7 +139,7 @@ function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }):
               <button
                 type="button"
                 onClick={() => openBlock(block.id, false)}
-                class={`${listRow} h-7 text-muted hover:text-text`}
+                class={`${listRow} h-7 px-2 text-muted hover:text-text`}
               >
                 <RowIcon id={block.id} kind={block.kind} size={14} />
                 <span class="truncate">{displayTitle(block)}</span>
