@@ -1,5 +1,4 @@
 import Bot from "lucide-solid/icons/bot";
-import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleDot from "lucide-solid/icons/circle-dot";
 import CodeXml from "lucide-solid/icons/code-xml";
 import FileText from "lucide-solid/icons/file-text";
@@ -7,6 +6,7 @@ import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import Inbox from "lucide-solid/icons/inbox";
 import Mail from "lucide-solid/icons/mail";
 import Paperclip from "lucide-solid/icons/paperclip";
+import SquareCheck from "lucide-solid/icons/square-check";
 import User from "lucide-solid/icons/user";
 import { createSignal, type JSX, type Resource } from "solid-js";
 import { Dynamic } from "solid-js/web";
@@ -36,7 +36,7 @@ export const KIND_META: Record<BlockKind, KindMeta> = {
     get label() {
       return t("Task");
     },
-    icon: CircleCheck,
+    icon: SquareCheck,
     colorClass: "text-kind-task",
   },
   mail_thread: {

@@ -1,4 +1,4 @@
-import CalendarDays from "lucide-solid/icons/calendar-days";
+import Calendar from "lucide-solid/icons/calendar";
 import FileText from "lucide-solid/icons/file-text";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import HardDrive from "lucide-solid/icons/hard-drive";
@@ -93,7 +93,7 @@ export const MODULES: ModuleMeta[] = [
     get label() {
       return t("Calendar");
     },
-    icon: CalendarDays,
+    icon: Calendar,
     goKeys: "g c",
     kind: null,
     creates: null,

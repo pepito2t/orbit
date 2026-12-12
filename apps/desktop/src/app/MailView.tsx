@@ -708,7 +708,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                   }}
                   class={`${iconButton} size-7 shrink-0`}
                 >
-                  <X size={15} />
+                  <X size={14} />
                 </button>
               </div>
               <MailThread

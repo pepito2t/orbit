@@ -50,7 +50,7 @@ export function DetailPane(props: {
           }}
           class={`${iconButton} ml-auto size-6`}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </header>
       <div class="flex min-h-0 flex-1 overflow-y-auto">{props.children}</div>

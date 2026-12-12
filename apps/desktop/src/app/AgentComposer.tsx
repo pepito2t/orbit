@@ -1,5 +1,5 @@
 import ArrowUp from "lucide-solid/icons/arrow-up";
-import FileText from "lucide-solid/icons/file-text";
+import File from "lucide-solid/icons/file";
 import Plus from "lucide-solid/icons/plus";
 import Square from "lucide-solid/icons/square";
 import X from "lucide-solid/icons/x";
@@ -329,7 +329,7 @@ export function AgentComposer(props: {
             <For each={agentFiles()}>
               {(file) => (
                 <li class={chip}>
-                  <FileText size={11} />
+                  <File size={11} />
                   <span class="max-w-40 truncate">{file.name}</span>
                   <button
                     type="button"

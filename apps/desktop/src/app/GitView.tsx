@@ -248,7 +248,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     onClick={() => void closeRepo(entry)}
                     class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-elev-2"
                   >
-                    <X size={10} />
+                    <X size={11} />
                   </button>
                 </span>
               )}

@@ -10,7 +10,7 @@ import MessagesSquare from "lucide-solid/icons/messages-square";
 import Mic from "lucide-solid/icons/mic";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
-import SendHorizontal from "lucide-solid/icons/send-horizontal";
+import Send from "lucide-solid/icons/send";
 import Sticker from "lucide-solid/icons/sticker";
 import Video from "lucide-solid/icons/video";
 import {
@@ -525,7 +525,7 @@ function Composer(props: {
           onClick={() => void send()}
           class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast disabled:bg-transparent disabled:text-muted"
         >
-          <SendHorizontal size={16} />
+          <Send size={16} />
         </button>
       </div>
       <AttachmentPreview

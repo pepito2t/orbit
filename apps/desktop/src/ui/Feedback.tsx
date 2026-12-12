@@ -1,4 +1,4 @@
-import CircleAlert from "lucide-solid/icons/circle-x";
+import CircleX from "lucide-solid/icons/circle-x";
 import { For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { scaledPixels } from "../theme/appearance";
@@ -81,7 +81,7 @@ export function ErrorState(props: { message: string; onRetry?: () => void }): JS
       role="alert"
       class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center"
     >
-      <CircleAlert size={18} class="text-danger" />
+      <CircleX size={18} class="text-danger" />
       <p class="text-sm">{props.message}</p>
       <Show when={props.onRetry}>
         {(retry) => (

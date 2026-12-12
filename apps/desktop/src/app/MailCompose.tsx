@@ -1,6 +1,7 @@
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
+import Send from "lucide-solid/icons/send";
 import X from "lucide-solid/icons/x";
 import { createEffect, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type HandedFile } from "../bindings";
@@ -272,7 +273,9 @@ export function MailCompose(): JSX.Element {
                 <Spinner /> {t("Sending…")}
               </>
             ) : (
-              t("Send")
+              <span class="flex items-center gap-1.5">
+                <Send size={13} /> {t("Send")}
+              </span>
             )}
           </button>
         </div>

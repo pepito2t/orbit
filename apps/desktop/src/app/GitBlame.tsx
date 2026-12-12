@@ -44,7 +44,7 @@ export function GitBlame(props: {
           onClick={() => props.onLeave()}
           class={`${iconButton} ml-auto size-6 shrink-0`}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </header>
       <div class="min-h-0 flex-1 overflow-auto font-mono text-xs">
