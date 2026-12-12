@@ -305,6 +305,15 @@ mod tests {
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
             Box::pin(async { Err(WhatsAppError::Refused) })
         }
+        fn send_voice<'a>(
+            &'a self,
+            _: &'a str,
+            _: Vec<u8>,
+            _: u32,
+            _: Vec<u8>,
+        ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+            Box::pin(async { Err(WhatsAppError::Refused) })
+        }
         fn mark_read<'a>(
             &'a self,
             _: &'a str,

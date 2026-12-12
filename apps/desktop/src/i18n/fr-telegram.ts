@@ -108,4 +108,15 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Searching…": "Recherche…",
   "No message matches.": "Aucun message ne correspond.",
   "Couldn't search the chat.": "Impossible de rechercher dans la conversation.",
+  "Record a voice message": "Enregistrer un message vocal",
+  Recording: "Enregistrement",
+  "Delete the recording": "Supprimer l'enregistrement",
+  "Send the voice message": "Envoyer le message vocal",
+  "Couldn't send the voice message.": "Impossible d'envoyer le message vocal.",
+  "Couldn't start recording.": "Impossible de lancer l'enregistrement.",
+  "Orbit can't use the microphone. Allow it in System Settings, Privacy & Security, Microphone.":
+    "Orbit n'a pas accès au micro. Autorisez-le dans Réglages Système, Confidentialité et sécurité, Micro.",
+  "The recording is empty.": "L'enregistrement est vide.",
+  "Voice messages can last up to 10 minutes.": "Un message vocal dure au plus 10 minutes.",
+  "The recording couldn't be prepared.": "Impossible de préparer l'enregistrement.",
 };

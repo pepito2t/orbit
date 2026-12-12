@@ -5,6 +5,6 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Meetings you join in Orbit use your camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Meetings and calls you join in Orbit use your microphone.</string>
+	<string>Orbit uses your microphone for the meetings you join and the voice messages you record.</string>
 </dict>
 </plist>

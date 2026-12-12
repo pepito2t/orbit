@@ -65,6 +65,18 @@ describe("MediaContent", () => {
     play.mockRestore();
   });
 
+  it("shows a voice message's waveform and length before it is downloaded", () => {
+    const { container } = render(() => (
+      <MediaContent
+        message={message({ media: "voice", voice: { seconds: 75, waveform: [10, 80, 40] } })}
+        load={vi.fn()}
+        fallback={<span />}
+      />
+    ));
+    expect(screen.getByText("1:15")).toBeTruthy();
+    expect(container.querySelectorAll('span[aria-hidden="true"] > span')).toHaveLength(3);
+  });
+
   it("writes a player's time as minutes and seconds", () => {
     expect(playTime(0)).toBe("0:00");
     expect(playTime(75.4)).toBe("1:15");

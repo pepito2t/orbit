@@ -35,6 +35,7 @@ const message = (chat: string, id: string, fields: Partial<WhatsAppMessage>): Wh
   reactions: [],
   thumbnail: null,
   status: null,
+  voice: null,
   at: NOW - 60,
   ...fields,
 });

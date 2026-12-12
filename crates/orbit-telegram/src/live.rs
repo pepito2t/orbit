@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
-use grammers_client::media::{Downloadable, Media};
+use grammers_client::media::{Attribute, Downloadable, Media};
 use grammers_client::message::{InputMessage, InputReactions, Message as RawMessage};
 use grammers_client::peer::{Dialog, Peer};
 use grammers_client::sender::UpdatesConfiguration;
@@ -18,8 +18,9 @@ use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    session, Attachment, BoxFuture, Chat, Downloaded, Incoming, MediaKind, Message, Presence,
-    Quote, Reaction, SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload, MEDIA_LIMIT,
+    pack_waveform, session, unpack_waveform, Attachment, BoxFuture, Chat, Downloaded, Incoming,
+    MediaKind, Message, Presence, Quote, Reaction, SignInStep, TelegramApi, TelegramError,
+    TelegramEvent, Upload, Voice, MEDIA_LIMIT,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -193,6 +194,27 @@ fn media_kind(media: Option<Media>) -> Option<MediaKind> {
     Some(kind)
 }
 
+/// A voice message's length and waveform, as its document says.
+fn voice(media: Option<Media>) -> Option<Voice> {
+    let Some(Media::Document(document)) = media else {
+        return None;
+    };
+    let tl::enums::Document::Document(raw) = document.raw.document.as_ref()? else {
+        return None;
+    };
+    raw.attributes.iter().find_map(|attribute| match attribute {
+        tl::enums::DocumentAttribute::Audio(audio) if audio.voice => Some(Voice {
+            seconds: u32::try_from(audio.duration).unwrap_or(0),
+            waveform: audio
+                .waveform
+                .as_deref()
+                .map(unpack_waveform)
+                .unwrap_or_default(),
+        }),
+        _ => None,
+    })
+}
+
 fn message(raw: &RawMessage) -> Message {
     let text = raw.text().to_owned();
     let mut media = media_kind(raw.media());
@@ -215,6 +237,7 @@ fn message(raw: &RawMessage) -> Message {
             tl::enums::Message::Message(fields) => reactions(fields.reactions.as_ref()),
             _ => Vec::new(),
         },
+        voice: voice(raw.media()),
         at: raw.date().as_second(),
     }
 }
@@ -642,6 +665,40 @@ impl TelegramApi for LiveTelegram {
                 .send_reactions(peer, message, reactions)
                 .await
                 .map_err(invocation)
+        })
+    }
+
+    fn send_voice<'a>(
+        &'a self,
+        chat: i64,
+        ogg: Vec<u8>,
+        seconds: u32,
+        waveform: &'a [u8],
+    ) -> BoxFuture<'a, Result<Message, TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let size = ogg.len();
+            let uploaded = self
+                .client
+                .upload_stream(&mut ogg.as_slice(), size, "voice.ogg".to_owned())
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "Telegram voice message not uploaded");
+                    TelegramError::Unreachable
+                })?;
+            let input = InputMessage::new()
+                .mime_type("audio/ogg")
+                .document(uploaded)
+                .attribute(Attribute::Voice {
+                    duration: std::time::Duration::from_secs(u64::from(seconds)),
+                    waveform: Some(pack_waveform(waveform)),
+                });
+            let sent = self
+                .client
+                .send_message(peer, input)
+                .await
+                .map_err(invocation)?;
+            Ok(message(&sent))
         })
     }
 

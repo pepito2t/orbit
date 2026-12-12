@@ -41,6 +41,7 @@ mod sync;
 mod telegram;
 mod tray;
 mod vaults;
+mod voice_note;
 mod whatsapp;
 mod windows;
 
@@ -279,6 +280,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_react,
             telegram::telegram_media,
             telegram::telegram_send_file,
+            telegram::telegram_send_voice,
             telegram::telegram_mark_read,
             telegram::telegram_photo,
             whatsapp::whatsapp_status,
@@ -295,6 +297,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             media_cache::message_media_open,
             media_cache::message_media_save,
             whatsapp::whatsapp_send_file,
+            whatsapp::whatsapp_send_voice,
             whatsapp::whatsapp_mark_read,
             whatsapp::whatsapp_watch,
             whatsapp::whatsapp_photo,

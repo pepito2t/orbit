@@ -5,6 +5,7 @@ import Play from "lucide-solid/icons/play";
 import {
   createResource,
   createSignal,
+  For,
   type JSX,
   Match,
   type Resource,
@@ -192,6 +193,25 @@ function VideoCard(props: { message: ThreadMessage; load: LoadMedia }): JSX.Elem
   );
 }
 
+/** A voice message's bars, from 0 to 100; those before `progress` (0 to 1) are drawn full. */
+export function Waveform(props: { levels: readonly number[]; progress?: number }): JSX.Element {
+  return (
+    <span aria-hidden="true" class="flex h-6 min-w-0 flex-1 items-center gap-[2px]">
+      <For each={props.levels}>
+        {(level, index) => (
+          <span
+            class="w-[3px] shrink-0 rounded-full bg-current"
+            classList={{
+              "opacity-40": index() >= Math.round((props.progress ?? 0) * props.levels.length),
+            }}
+            style={{ height: `${Math.max(12, level)}%` }}
+          />
+        )}
+      </For>
+    </span>
+  );
+}
+
 /** Play and pause, a position slider and the time; the audio downloads at the first play. */
 function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.Element {
   let audio: HTMLAudioElement | undefined;
@@ -200,6 +220,11 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
   const [playing, setPlaying] = createSignal(false);
   const [time, setTime] = createSignal(0);
   const [duration, setDuration] = createSignal(0);
+  const voice = () => props.message.voice;
+  const bars = () => {
+    const levels = voice()?.waveform;
+    return levels?.length ? levels : undefined;
+  };
 
   const toggle = async () => {
     if (!media()) {
@@ -240,23 +265,33 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
           <Pause size={14} />
         </Show>
       </button>
-      <input
-        type="range"
-        aria-label={t("Playback position")}
-        min={0}
-        max={duration() || 1}
-        step={0.1}
-        value={time()}
-        disabled={!media()}
-        onInput={(event) => {
-          if (audio) audio.currentTime = Number(event.currentTarget.value);
-        }}
-        class="min-w-0 flex-1 accent-current"
-      />
-      <span class={`shrink-0 ${media() ? "font-mono text-mono" : "text-meta"}`}>
+      <span class="relative flex min-w-0 flex-1 items-center">
+        <Show when={bars()}>
+          {(levels) => (
+            <Waveform levels={levels()} progress={duration() ? time() / duration() : 0} />
+          )}
+        </Show>
+        <input
+          type="range"
+          aria-label={t("Playback position")}
+          min={0}
+          max={duration() || 1}
+          step={0.1}
+          value={time()}
+          disabled={!media()}
+          onInput={(event) => {
+            if (audio) audio.currentTime = Number(event.currentTarget.value);
+          }}
+          class="min-w-0 flex-1 accent-current"
+          classList={{ "absolute inset-0 opacity-0": !!bars() }}
+        />
+      </span>
+      <span class={`shrink-0 ${media() || voice() ? "font-mono text-mono" : "text-meta"}`}>
         {media()
           ? `${playTime(time())} / ${playTime(duration())}`
-          : mediaLabel(props.message.media ?? "audio")}
+          : voice()
+            ? playTime(voice()?.seconds ?? 0)
+            : mediaLabel(props.message.media ?? "audio")}
       </span>
       <Show when={media()?.url}>
         {(url) => (
