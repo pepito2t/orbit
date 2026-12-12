@@ -283,6 +283,27 @@ export const GUIDES: Record<string, Guide> = {
       },
     ],
   },
+  trello: {
+    title: "Connect Trello",
+    minutes: 1,
+    steps: [
+      {
+        title: "Allow Orbit in Trello",
+        body: '"Connect Trello" opens Trello in your browser: check the account and click Allow. If the page shows a token instead of coming back, copy it and use "Paste a token instead".',
+        scene: {
+          kind: "browser",
+          url: "trello.com",
+          crumbs: ["Let Orbit use your account?"],
+          button: "Allow",
+        },
+      },
+      {
+        title: "Your boards are here",
+        body: "In Tasks › Kanban, the board picker next to List / Kanban lists your Trello boards by workspace.",
+        scene: { kind: "done", label: "Trello" },
+      },
+    ],
+  },
   drive: {
     title: "Use your Google Drive",
     minutes: 1,

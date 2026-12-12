@@ -7,7 +7,10 @@
 
 use std::future::Future;
 
-use crate::{Block, BlockKind, DocContent, Link, Property, Tag, Uuid, Vault, VaultFile};
+use crate::{
+    Block, BlockKind, DocContent, KanbanBoard, KanbanCard, KanbanContent, Link, Property, Tag,
+    Uuid, Vault, VaultFile,
+};
 
 pub trait BlockRepository {
     /// `'static` lets the error cross task boundaries; `Send + Sync` lets it cross threads.
@@ -133,4 +136,32 @@ pub trait VaultRepository {
     ) -> impl Future<Output = Result<Vec<VaultFile>, Self::Error>> + Send;
     fn upsert_file(&self, file: &VaultFile)
         -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
+
+/// A board service (Trello…): its boards, their content, and the few writes Orbit makes.
+pub trait KanbanSource {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn boards(&self) -> impl Future<Output = Result<Vec<KanbanBoard>, Self::Error>> + Send;
+    fn content(
+        &self,
+        board: &str,
+    ) -> impl Future<Output = Result<KanbanContent, Self::Error>> + Send;
+    fn move_card(
+        &self,
+        card: &str,
+        column: &str,
+        pos: f64,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    /// Adds a card at the bottom of `column`.
+    fn create_card(
+        &self,
+        column: &str,
+        title: &str,
+    ) -> impl Future<Output = Result<KanbanCard, Self::Error>> + Send;
+    fn set_due_complete(
+        &self,
+        card: &str,
+        complete: bool,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 }

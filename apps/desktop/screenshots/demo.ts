@@ -24,6 +24,8 @@ import type {
   ForgeItemView_Serialize,
   ItemDetailView_Serialize,
   JobView_Serialize,
+  KanbanBoard_Serialize,
+  KanbanCard_Serialize,
   LineView,
   MailAccountView_Serialize,
   Mailbox,
@@ -2278,11 +2280,103 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_pair_phone: () => null,
   whatsapp_sign_out: () => null,
 
+  trello_status: () => ({
+    available: true,
+    account: trelloConnected() ? "Alex Martin" : null,
+  }),
+  trello_boards: () => (trelloConnected() ? TRELLO_BOARDS : []),
+  trello_board: () => ({
+    columns: [
+      { id: "backlog", name: "Backlog" },
+      { id: "doing", name: "Doing" },
+      { id: "review", name: "Review" },
+      { id: "done", name: "Done" },
+    ],
+    cards: TRELLO_CARDS,
+  }),
+  trello_move_card: () => 1,
+  trello_create_card: (args) => trelloCard("c99", String(args.column), String(args.title)),
+  trello_set_due_complete: () => null,
+  trello_sign_in: () => ({ available: true, account: "Alex Martin" }),
+  trello_save_token: () => ({ available: true, account: "Alex Martin" }),
+  trello_sign_out: () => null,
+  trello_cancel_sign_in: () => null,
+  trello_open_token_page: () => null,
+
   sync_status: () => SYNC_STATUS,
   upload_workspace_to_account: () => null,
   github_client_configured: () => true,
   gitlab_client_configured: () => true,
 };
+
+const trelloConnected = (): boolean => localStorage.getItem("orbit.demo.trello") === "connected";
+
+const TRELLO_BOARDS: KanbanBoard_Serialize[] = [
+  { id: "tb1", name: "Lumen launch", workspace: "Lumen", url: "https://trello.com/b/tb1" },
+  { id: "tb2", name: "Website", workspace: "Lumen", url: "https://trello.com/b/tb2" },
+  { id: "tb3", name: "Home projects", workspace: null, url: "https://trello.com/b/tb3" },
+];
+
+const TRELLO_PEOPLE = {
+  maya: { id: "m1", name: "Maya Chen", avatar_url: null },
+  sam: { id: "m2", name: "Sam Ortiz", avatar_url: null },
+  priya: { id: "m3", name: "Priya Raman", avatar_url: null },
+};
+
+const trelloCard = (
+  id: string,
+  column: string,
+  title: string,
+  extra: Partial<KanbanCard_Serialize> = {},
+): KanbanCard_Serialize => ({
+  id,
+  column_id: column,
+  title,
+  pos: Number(id.slice(1)) * 1024,
+  url: `https://trello.com/c/${id}`,
+  labels: [],
+  members: [],
+  due: null,
+  due_complete: false,
+  checklist: null,
+  ...extra,
+});
+
+const dueIn = (days: number): string => dayAt(days, 17).toISOString();
+
+const TRELLO_CARDS: KanbanCard_Serialize[] = [
+  trelloCard("c1", "backlog", "Press kit for the launch", {
+    labels: [{ name: "marketing", color: "pink" }],
+    members: [TRELLO_PEOPLE.priya],
+  }),
+  trelloCard("c2", "backlog", "Pricing page copy", {
+    labels: [{ name: "copy", color: "yellow" }],
+    due: dueIn(4),
+  }),
+  trelloCard("c3", "backlog", "Customer quotes for the site"),
+  trelloCard("c4", "doing", "Onboarding emails", {
+    labels: [{ name: "design", color: "purple" }],
+    members: [TRELLO_PEOPLE.maya, TRELLO_PEOPLE.sam],
+    due: dueIn(1),
+    checklist: [3, 5],
+  }),
+  trelloCard("c5", "doing", "Fix checkout on Safari", {
+    labels: [{ name: "bug", color: "red" }],
+    members: [TRELLO_PEOPLE.sam],
+    due: dueIn(-1),
+  }),
+  trelloCard("c6", "review", "Launch video cut", {
+    labels: [{ name: "marketing", color: "pink" }],
+    members: [TRELLO_PEOPLE.maya],
+    checklist: [4, 4],
+  }),
+  trelloCard("c7", "done", "Beta feedback summary", {
+    labels: [{ name: "research", color: "sky" }],
+    due: dueIn(-3),
+    due_complete: true,
+  }),
+  trelloCard("c8", "done", "Domain and DNS", { members: [TRELLO_PEOPLE.priya] }),
+];
 
 /** Answers the app's IPC like the Rust backend would, from the demo data above. */
 export function answer(command: string, args?: unknown): unknown {
