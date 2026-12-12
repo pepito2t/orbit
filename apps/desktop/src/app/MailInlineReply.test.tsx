@@ -66,7 +66,7 @@ describe("MailInlineReply", () => {
     setup();
     const box = await screen.findByRole("textbox", { name: "Reply" });
     fireEvent.input(box, { target: { value: "Draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open in the composer" }));
     expect(composing()).toMatchObject({ text: "Draft", replyTo: "m1" });
   });
 });

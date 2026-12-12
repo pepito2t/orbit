@@ -30,4 +30,15 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "A conversation you snoozed comes back to the inbox.":
     "Une conversation mise en attente revient dans la boîte de réception.",
   "Pick a time in the future.": "Choisissez un moment à venir.",
+  "Show only {account}": "Afficher seulement {account}",
+  "Search this list": "Chercher dans cette liste",
+  "Search sender, subject or text": "Chercher un expéditeur, un objet ou un texte",
+  More: "Plus",
+  "Show all mail": "Afficher tous les mails",
+  "Show unread only": "Afficher seulement les non lus",
+  "{count} unread": "{count} non lus",
+  "newest first": "plus récents d'abord",
+  "Show another account": "Afficher un autre compte",
+  "More actions": "Plus d'actions",
+  "Sending in {seconds} s": "Envoi dans {seconds} s",
 };

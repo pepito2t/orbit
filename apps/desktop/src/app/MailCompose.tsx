@@ -57,11 +57,22 @@ const replaced = new Set<string>();
 
 const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
 
+/** A message held for the undo-send delay, and how to take it back. */
+export interface HeldMail {
+  seconds: number;
+  undo: () => void;
+}
+
 /**
  * Sends the message, or with `at` schedules it; otherwise holds it for the undo-send delay.
- * Shared by the composer and the reading pane's inline reply.
+ * Shared by the composer and the reading pane's inline reply. `onHeld` shows the undo itself;
+ * without it, a toast does.
  */
-export async function deliverMail(mail: Held, at?: Date): Promise<"done" | "too-late"> {
+export async function deliverMail(
+  mail: Held,
+  at?: Date,
+  onHeld?: (held: HeldMail) => void,
+): Promise<"done" | "too-late"> {
   const { init } = mail;
   const draft = {
     account_id: mail.accountId,
@@ -88,6 +99,10 @@ export async function deliverMail(mail: Held, at?: Date): Promise<"done" | "too-
     const sendAt = new Date(Date.now() + delay * 1000).toISOString();
     const id = await commands.queueMail(draft, sendAt);
     held.set(id, mail);
+    if (onHeld) {
+      onHeld({ seconds: delay, undo: () => void takeBackHeld(id) });
+      return "done";
+    }
     showToast(t("Sending…"), "info", {
       actions: [{ label: t("Undo"), run: () => void takeBackHeld(id) }],
       closeAfterMs: delay * 1000,

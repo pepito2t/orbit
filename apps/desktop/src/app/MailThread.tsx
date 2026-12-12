@@ -1,12 +1,9 @@
-import AlarmClock from "lucide-solid/icons/alarm-clock";
-import Archive from "lucide-solid/icons/archive";
-import Paperclip from "lucide-solid/icons/paperclip";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Clock from "lucide-solid/icons/clock";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import Printer from "lucide-solid/icons/printer";
 import Reply from "lucide-solid/icons/reply";
-import ReplyAll from "lucide-solid/icons/reply-all";
-import SquareCheck from "lucide-solid/icons/square-check";
 import Star from "lucide-solid/icons/star";
-import Trash from "lucide-solid/icons/trash";
 import {
   createEffect,
   createResource,
@@ -17,16 +14,16 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import { commands, type MailView } from "../bindings";
+import { Dynamic, Portal } from "solid-js/web";
+import { type AttachmentView, commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { card, iconButton } from "../ui/inputs";
-import { TINT_TEXT } from "../ui/OrbitRing";
+import { card, iconButton, menuContent, menuItem } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { DRIVE_KINDS, type DriveKind } from "./drive";
 import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
@@ -34,9 +31,9 @@ import { linkify } from "./linkify";
 import { openExternal } from "./links";
 import { MailInlineReply } from "./MailInlineReply";
 import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
+import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
-import { relativeTime } from "./time-groups";
 
 /** Replies to the thread's last received message, or its last one. */
 export async function replyToThread(id: string, all: boolean): Promise<void> {
@@ -65,22 +62,53 @@ export async function threadToTask(id: string): Promise<void> {
   }
 }
 
+const toolbarButton =
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text";
+
 function ToolbarButton(props: {
   label: string;
   onClick: () => void;
   children: JSX.Element;
 }): JSX.Element {
   return (
-    <button
-      type="button"
-      class={`${iconButton} size-7`}
-      aria-label={props.label}
-      title={props.label}
-      onClick={props.onClick}
-    >
+    <button type="button" class={toolbarButton} onClick={props.onClick}>
       {props.children}
+      {props.label}
     </button>
   );
+}
+
+const EXTENSION_KINDS: Record<string, DriveKind> = {
+  csv: "sheet",
+  numbers: "sheet",
+  ods: "sheet",
+  xls: "sheet",
+  xlsx: "sheet",
+  doc: "doc",
+  docx: "doc",
+  md: "doc",
+  odt: "doc",
+  pages: "doc",
+  rtf: "doc",
+  txt: "doc",
+  key: "slides",
+  odp: "slides",
+  ppt: "slides",
+  pptx: "slides",
+  pdf: "pdf",
+  gif: "image",
+  heic: "image",
+  jpeg: "image",
+  jpg: "image",
+  png: "image",
+  svg: "image",
+  webp: "image",
+};
+
+/** What a mail attachment is, from its file name. */
+export function attachmentKind(name: string): DriveKind {
+  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() : undefined;
+  return (extension && EXTENSION_KINDS[extension]) || "other";
 }
 
 /**
@@ -91,6 +119,10 @@ function ToolbarButton(props: {
  */
 export function MailThread(props: {
   id: string;
+  /** In Mail's reading pane: the subject heads it, the header and the reply box stay in view. */
+  title?: string;
+  /** The box the conversation is read from, shown beside the subject. */
+  place?: string;
   /** When the conversation is snoozed until, if it is. */
   snoozedUntil?: string | null;
   archived: boolean;
@@ -98,7 +130,9 @@ export function MailThread(props: {
   onGone?: () => void;
   onArchive?: () => void;
   onTrash?: () => void;
+  onClose?: () => void;
 }): JSX.Element {
+  const pinned = () => props.title !== undefined;
   const [messages] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
     ({ id }) => commands.mailThread(id),
@@ -219,88 +253,147 @@ export function MailThread(props: {
     onCleanup(() => page?.removeEventListener("keydown", onKeyDown));
   });
 
+  const snooze = () => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil });
+  const starButton = (
+    <button
+      type="button"
+      aria-label={starred() ? t("Remove star") : t("Star")}
+      title={starred() ? t("Remove star") : t("Star")}
+      aria-pressed={starred()}
+      onClick={() => void toggleStar()}
+      class={`${iconButton} size-7 shrink-0`}
+    >
+      <Star size={15} classList={{ "fill-current text-warning": starred() }} />
+    </button>
+  );
+
   return (
-    <section ref={section} aria-label={t("Thread")} class="flex flex-col gap-4">
-      <div class="flex min-w-0 flex-wrap items-center gap-2">
-        <Show when={people().length > 0}>
-          <span class="flex shrink-0 -space-x-1.5">
-            <For each={people().slice(0, 3)}>
-              {(person) => (
-                <span class="rounded-full ring-2 ring-[var(--bg)]">
-                  <Avatar name={personName(person)} src={senderPhoto(person.address)} size={20} />
-                </span>
+    <section
+      ref={section}
+      aria-label={t("Thread")}
+      class="flex flex-col"
+      classList={{ "flex-1": pinned(), "gap-4": !pinned() }}
+    >
+      <header
+        class="flex flex-col gap-2"
+        classList={{ "sticky top-0 z-10 border-b border-border bg-bg px-5 pt-4 pb-3": pinned() }}
+      >
+        <Show when={props.title}>
+          {(title) => (
+            <div class="flex min-w-0 items-start gap-2">
+              <h2 class="min-w-0 flex-1 text-title font-semibold">{title()}</h2>
+              <ul aria-label={t("Labels")} class="flex shrink-0 flex-wrap items-center gap-1.5">
+                <For each={labels()}>
+                  {(label) => (
+                    <li>
+                      <Chip>{label}</Chip>
+                    </li>
+                  )}
+                </For>
+                <Show when={props.place}>
+                  {(place) => (
+                    <li class="inline-flex h-5.5 items-center rounded-full border border-border px-2 text-meta text-muted">
+                      {place()}
+                    </li>
+                  )}
+                </Show>
+              </ul>
+              {starButton}
+            </div>
+          )}
+        </Show>
+        <div class="flex min-w-0 items-center gap-2">
+          <Show when={people().length > 0}>
+            <span class="flex shrink-0 -space-x-1.5">
+              <For each={people().slice(0, 3)}>
+                {(person) => (
+                  <span class="rounded-full ring-2 ring-[var(--bg)]">
+                    <Avatar name={personName(person)} src={senderPhoto(person.address)} size={20} />
+                  </span>
+                )}
+              </For>
+            </span>
+            <span class="min-w-0 flex-1 truncate text-meta text-muted">
+              {people().map(personName).join(", ")}
+            </span>
+          </Show>
+          <div role="toolbar" aria-label={t("Actions")} class="ml-auto flex items-center gap-0.5">
+            <ToolbarButton label={t("Snooze")} onClick={snooze}>
+              <Clock size={14} />
+            </ToolbarButton>
+            <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
+              <Reply size={14} />
+            </ToolbarButton>
+            <ToolbarButton label={t("Print")} onClick={print}>
+              <Printer size={14} />
+            </ToolbarButton>
+            <DropdownMenu modal={false}>
+              <DropdownMenu.Trigger
+                aria-label={t("More actions")}
+                title={t("More actions")}
+                class={`${iconButton} size-7`}
+              >
+                <Ellipsis size={15} />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class={menuContent}>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => reply(true)}>
+                    {t("Reply all")}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void archive()}>
+                    {props.archived ? t("Move back to inbox") : t("Archive")}
+                  </DropdownMenu.Item>
+                  <Show when={!props.trashed}>
+                    <DropdownMenu.Item class={menuItem} onSelect={() => void trash()}>
+                      {t("Trash")}
+                    </DropdownMenu.Item>
+                  </Show>
+                  <DropdownMenu.Item class={menuItem} onSelect={() => void toTask()}>
+                    {t("Create task")}
+                  </DropdownMenu.Item>
+                  <Show when={props.onClose}>
+                    {(close) => (
+                      <DropdownMenu.Item class={menuItem} onSelect={() => close()()}>
+                        {t("Close")}
+                      </DropdownMenu.Item>
+                    )}
+                  </Show>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu>
+            <Show when={!pinned()}>{starButton}</Show>
+          </div>
+        </div>
+        <Show when={!pinned() && labels().length > 0}>
+          <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
+            <For each={labels()}>
+              {(label) => (
+                <li>
+                  <Chip>{label}</Chip>
+                </li>
               )}
             </For>
-          </span>
-          <span class="min-w-0 flex-1 truncate text-meta text-muted">
-            {people().map(personName).join(", ")}
-          </span>
+          </ul>
         </Show>
-        <div role="toolbar" aria-label={t("Actions")} class="ml-auto flex items-center gap-1">
-          <ToolbarButton label={t("Reply")} onClick={() => reply(false)}>
-            <Reply size={15} />
-          </ToolbarButton>
-          <ToolbarButton label={t("Reply all")} onClick={() => reply(true)}>
-            <ReplyAll size={15} />
-          </ToolbarButton>
-          <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
-          <ToolbarButton
-            label={props.archived ? t("Move back to inbox") : t("Archive")}
-            onClick={() => void archive()}
-          >
-            <Archive size={15} />
-          </ToolbarButton>
-          <Show when={!props.trashed}>
-            <ToolbarButton label={t("Trash")} onClick={() => void trash()}>
-              <Trash size={15} />
-            </ToolbarButton>
-          </Show>
-          <ToolbarButton
-            label={t("Snooze…")}
-            onClick={() => setSnoozing({ id: props.id, snoozed_until: props.snoozedUntil })}
-          >
-            <AlarmClock size={15} />
-          </ToolbarButton>
-          <ToolbarButton label={t("Print")} onClick={print}>
-            <Printer size={15} />
-          </ToolbarButton>
-          <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
-          <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
-            <SquareCheck size={15} />
-          </ToolbarButton>
-          <ToolbarButton
-            label={starred() ? t("Remove star") : t("Star")}
-            onClick={() => void toggleStar()}
-          >
-            <Star size={15} classList={{ "fill-current text-warning": starred() }} />
-          </ToolbarButton>
-        </div>
+      </header>
+      <div class="flex flex-col gap-4" classList={{ "px-5 py-4": pinned() }}>
+        <Show when={messages.error}>
+          <ErrorState
+            message={errorMessage(messages.error, t("Couldn't read this thread."))}
+            onRetry={notifyDataChanged}
+          />
+        </Show>
+        <Show when={messages.state === "pending"}>
+          <SkeletonText label={t("Thread")} lines={6} />
+        </Show>
+        <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
       </div>
-      <Show when={labels().length > 0}>
-        <ul aria-label={t("Labels")} class="flex flex-wrap gap-1.5">
-          <For each={labels()}>
-            {(label) => (
-              <li>
-                <Chip>{label}</Chip>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-      <Show when={messages.error}>
-        <ErrorState
-          message={errorMessage(messages.error, t("Couldn't read this thread."))}
-          onRetry={notifyDataChanged}
-        />
-      </Show>
-      <Show when={messages.state === "pending"}>
-        <SkeletonText label={t("Thread")} lines={6} />
-      </Show>
-      <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
       <Show when={ready(messages)}>
         {(loaded) => (
           <>
-            <MailInlineReply threadId={props.id} messages={loaded()} />
+            <div classList={{ "sticky bottom-0 mt-auto bg-bg px-5 pt-2 pb-4": pinned() }}>
+              <MailInlineReply threadId={props.id} messages={loaded()} />
+            </div>
             <Show when={printing()}>
               <PrintSheet messages={loaded()} />
             </Show>
@@ -336,21 +429,24 @@ function MailMessage(props: { message: MailView }): JSX.Element {
           src={senderPhoto(props.message.from.address)}
           size={24}
         />
-        <span class="shrink-0 font-semibold" title={props.message.from.address}>
-          {props.message.outgoing ? t("Me") : personName(props.message.from)}
+        <span class="shrink-0 font-semibold">
+          {props.message.outgoing ? t("You") : personName(props.message.from)}
         </span>
         <Show when={props.message.draft}>
           <Chip>{t("Draft")}</Chip>
         </Show>
-        <span class="truncate text-meta text-muted">
-          {t("to {recipients}", { recipients: recipients() })}
+        <span
+          class="truncate text-meta text-muted"
+          title={t("to {recipients}", { recipients: recipients() })}
+        >
+          {props.message.from.address}
         </span>
         <time
           class="ml-auto shrink-0 font-mono text-mono text-muted"
           datetime={props.message.sent_at}
           title={new Date(props.message.sent_at).toLocaleString(intlLocale())}
         >
-          {relativeTime(new Date(props.message.sent_at))}
+          {chatTime(new Date(props.message.sent_at))}
         </time>
       </header>
       <div
@@ -373,17 +469,9 @@ function MailMessage(props: { message: MailView }): JSX.Element {
           </div>
         </Show>
         <Show when={props.message.attachments.length > 0}>
-          <ul class="flex flex-wrap gap-2">
+          <ul aria-label={t("Attachments")} class="flex flex-wrap gap-2">
             <For each={props.message.attachments}>
-              {(attachment) => (
-                <li class="flex h-10 max-w-64 items-center gap-2 rounded-tile border border-border bg-elev-2 px-2.5 text-meta">
-                  <Paperclip size={14} class={`shrink-0 ${TINT_TEXT.file}`} />
-                  <span class="truncate">{attachment.name}</span>
-                  <Show when={attachment.size != null}>
-                    <span class="shrink-0 text-muted">{fileSize(attachment.size ?? 0)}</span>
-                  </Show>
-                </li>
-              )}
+              {(attachment) => <AttachmentCard attachment={attachment} />}
             </For>
           </ul>
         </Show>
@@ -404,5 +492,22 @@ function MailLink(props: { text: string; href?: string }): JSX.Element {
     >
       {props.text}
     </a>
+  );
+}
+
+function AttachmentCard(props: { attachment: AttachmentView }): JSX.Element {
+  const kind = () => DRIVE_KINDS[attachmentKind(props.attachment.name)];
+  const meta = () =>
+    [props.attachment.size != null ? fileSize(props.attachment.size) : null, t(kind().label)]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <li class="flex h-11 w-65 max-w-full items-center gap-2.5 rounded-tile border border-border bg-elev-2 px-3">
+      <Dynamic component={kind().icon} size={16} class={`shrink-0 ${kind().color}`} />
+      <span class="flex min-w-0 flex-col leading-tight">
+        <span class="truncate text-meta font-medium">{props.attachment.name}</span>
+        <span class="truncate text-[0.6875rem] text-muted">{meta()}</span>
+      </span>
+    </li>
   );
 }

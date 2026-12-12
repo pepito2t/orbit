@@ -187,6 +187,7 @@ const SHOTS: Shot[] = [
   {
     name: "mail",
     route: { type: "module", module: "mail" },
+    storage: { "orbit.mail.place": JSON.stringify({ account: null, mailbox: "inbox" }) },
     prepare: async (page) => {
       await visible(page.getByRole("listbox").getByText("Re: Launch date for Lumen 2.0"));
       await page.keyboard.press("Enter");
@@ -200,6 +201,23 @@ const SHOTS: Shot[] = [
         maxHeight: 700,
       },
     ],
+  },
+  {
+    name: "mail-split",
+    route: { type: "module", module: "mail" },
+    split: { type: "module", module: "mail" },
+    onDemand: true,
+    storage: { "orbit.mail.place": JSON.stringify({ account: "acct-mail", mailbox: "inbox" }) },
+    prepare: async (page) => {
+      const pickers = page.getByTitle("Show another account");
+      await visible(pickers);
+      await pickers.nth(1).click();
+      await page.getByRole("menuitem", { name: /alex\.morgan@icloud\.com/ }).click();
+      await visible(page.getByText("Dinner on Saturday?"));
+      await page.getByRole("listbox", { name: "Inbox" }).first().focus();
+      // Off both panes: a hovered pane shows its close handle over the header.
+      await page.mouse.move(150, 600);
+    },
   },
   {
     name: "calendar",

@@ -3,8 +3,10 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailAccountView, ThreadView } from "../bindings";
 import { writeSetting } from "../settings/settings-file";
+import { initialLayout, splitFocused } from "./layout";
 import { MailView } from "./MailView";
 import { setMailPlace } from "./mail";
+import { updateLayout } from "./state";
 
 Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 1200 });
 
@@ -12,6 +14,7 @@ afterEach(() => {
   clearMocks();
   writeSetting("mail.senderPhotos", null);
   setMailPlace({ account: null, mailbox: "signal" });
+  updateLayout(() => initialLayout());
 });
 
 const PHOTO = "data:image/png;base64,iVBORw0KGgo=";
@@ -61,6 +64,8 @@ function mockMail(threads: ThreadView[], photos: Record<string, string>): string
 
 describe("MailView sender photos", () => {
   it("shows a sender's photo when one comes back, initials otherwise, in one batched call", async () => {
+    // Split panes show the sender's face on each row.
+    updateLayout((current) => splitFocused(current));
     const batches = mockMail(
       [
         thread("t1", "Budget Q1", "Ana Lopez", "Ana@Photo.test"),
