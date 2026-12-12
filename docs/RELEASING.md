@@ -106,6 +106,26 @@ To re-run an existing release: Actions → Release → Run workflow, `tag` = `v0
   pnpm tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
   ```
 
+## Test a Windows build on a Linux machine
+
+Releases build Windows on `windows-latest`. To try a change on Windows without waiting for that runner, cross-build the NSIS installer on any Linux machine with Docker, following [Tauri's cross-compilation guide](https://v2.tauri.app/distribute/windows-installer/#experimental-build-windows-apps-on-linux-and-macos):
+
+- **Image**: Ubuntu 24.04 with `clang`, `lld`, `llvm` (for `llvm-rc`), `nsis`, `cmake`, Node 22, pnpm, the Rust toolchain from `rust-toolchain.toml` with the `x86_64-pc-windows-msvc` target, and `cargo install --locked cargo-xwin`.
+- **Caches**: mount one volume for `CARGO_HOME` (registry), `XWIN_CACHE_DIR` (the downloaded MSVC CRT and Windows SDK), `CARGO_TARGET_DIR` and the pnpm store. The first build takes much longer than the next ones.
+- **Build**: in a copy of the checkout, with `AWS_LC_SYS_PREBUILT_NASM=1` (as on the Windows runner):
+
+  ```bash
+  pnpm install --frozen-lockfile
+  cd apps/desktop
+  pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis \
+    --config '{"bundle":{"createUpdaterArtifacts":false}}'
+  ```
+
+  The installer is `$CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/bundle/nsis/Orbit_X.Y.Z_x64-setup.exe`.
+- **Build-time clients**: pass the `ORBIT_*` variables listed under [Updates](#updates) to the container by name only (`docker run -e ORBIT_GITHUB_CLIENT_ID …`), never in a file or the image. Unset ones are skipped and those features show as unavailable in this build.
+
+The installer is unsigned and has no updater artifacts: Windows SmartScreen warns on first launch ("More info" › "Run anyway"), and it is for testing only, never for a release.
+
 ## macOS without notarization
 
 No Apple Developer account: the app is ad-hoc signed (`signingIdentity: "-"`). The cask removes the quarantine attribute after installation. With a `.dmg` downloaded by hand, macOS refuses to open the app; `xattr -dr com.apple.quarantine /Applications/Orbit.app` unblocks it.
