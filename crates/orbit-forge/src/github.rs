@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use crate::actions::{github_methods, github_readiness};
 use crate::detail::{
     github_checks, github_detail, GitHubCheckRun, GitHubCheckRuns, GitHubCombinedStatus,
-    GitHubComment, GitHubIssue, GitHubPull, GitHubReview,
+    GitHubComment, GitHubIssue, GitHubPull, GitHubReview, GitHubReviewComment,
 };
 use crate::pipelines::{github_jobs, github_runs, log_tail, GitHubJobs, GitHubRuns, PIPELINES};
 use crate::review::{github_comment, github_event, MAX_PAGES};
@@ -938,7 +938,8 @@ impl GitHub {
 }
 
 impl GitHub {
-    /// An issue or pull request in full: description, people, comments and review summaries.
+    /// An issue or pull request in full: description, people, comments, review summaries and
+    /// comments on code.
     pub async fn detail(
         &self,
         kind: ItemKind,
@@ -948,15 +949,17 @@ impl GitHub {
         let issue: GitHubIssue = self.json(&format!("/repos/{repo}/issues/{number}")).await?;
         let comments: Vec<GitHubComment> =
             all_pages(|_| self.get(&format!("/repos/{repo}/issues/{number}/comments"))).await?;
-        let (pull, reviews) = if kind == ItemKind::PullRequest {
+        let (pull, reviews, review_comments) = if kind == ItemKind::PullRequest {
             let pull: GitHubPull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
             let reviews: Vec<GitHubReview> =
                 all_pages(|_| self.get(&format!("/repos/{repo}/pulls/{number}/reviews"))).await?;
-            (Some(pull), reviews)
+            let review_comments: Vec<GitHubReviewComment> =
+                all_pages(|_| self.get(&format!("/repos/{repo}/pulls/{number}/comments"))).await?;
+            (Some(pull), reviews, review_comments)
         } else {
-            (None, Vec::new())
+            (None, Vec::new(), Vec::new())
         };
-        github_detail(issue, pull, comments, reviews)
+        github_detail(issue, pull, comments, reviews, review_comments)
     }
 
     /// The check runs and commit statuses of the pull request's head commit.

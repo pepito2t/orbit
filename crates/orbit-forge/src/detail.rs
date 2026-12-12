@@ -1,6 +1,8 @@
 //! An issue or pull request in full: its description, the people on it, the conversation and,
 //! for a pull request, the checks of its head commit. The forges' answers mapped to one shape.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::Deserialize;
 use time::OffsetDateTime;
 
@@ -29,13 +31,17 @@ pub struct Reviewer {
     pub state: ReviewState,
 }
 
-/// A general comment, or a submitted review's summary (`review` set).
+/// A general comment, a submitted review's summary (`review` set), or a comment on code
+/// (`path` set).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TimelineEntry {
     pub author: Person,
     pub body: String,
     pub created_at: OffsetDateTime,
     pub review: Option<ReviewState>,
+    pub path: Option<String>,
+    /// The diff from its hunk header down to the commented line; on a thread's first comment.
+    pub diff_hunk: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +62,9 @@ pub struct ItemDetail {
     /// Pull requests only: the branch merged, and the one it merges into.
     pub source_branch: Option<String>,
     pub target_branch: Option<String>,
+    /// Pull requests only, when the forge counts them.
+    pub commits: Option<u32>,
+    pub changed_files: Option<u32>,
     /// Oldest first.
     pub timeline: Vec<TimelineEntry>,
 }
@@ -129,6 +138,8 @@ pub(crate) struct GitHubPull {
     draft: bool,
     #[serde(default)]
     requested_reviewers: Vec<GitHubUser>,
+    commits: Option<u32>,
+    changed_files: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -136,6 +147,16 @@ pub(crate) struct GitHubComment {
     user: Option<GitHubUser>,
     body: Option<String>,
     created_at: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct GitHubReviewComment {
+    user: Option<GitHubUser>,
+    body: Option<String>,
+    created_at: String,
+    path: String,
+    diff_hunk: Option<String>,
+    in_reply_to_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -192,6 +213,7 @@ pub(crate) fn github_detail(
     pull: Option<GitHubPull>,
     comments: Vec<GitHubComment>,
     reviews: Vec<GitHubReview>,
+    review_comments: Vec<GitHubReviewComment>,
 ) -> Result<ItemDetail, ForgeError> {
     let mut timeline = Vec::new();
     for comment in comments {
@@ -200,6 +222,20 @@ pub(crate) fn github_detail(
             body: comment.body.unwrap_or_default(),
             created_at: parse_time(&comment.created_at)?,
             review: None,
+            path: None,
+            diff_hunk: None,
+        });
+    }
+    for comment in review_comments {
+        timeline.push(TimelineEntry {
+            author: github_person(comment.user),
+            body: comment.body.unwrap_or_default(),
+            created_at: parse_time(&comment.created_at)?,
+            review: None,
+            path: Some(comment.path),
+            diff_hunk: comment
+                .diff_hunk
+                .filter(|_| comment.in_reply_to_id.is_none()),
         });
     }
     let mut verdicts = Vec::new();
@@ -212,7 +248,7 @@ pub(crate) fn github_detail(
         let author = github_person(review.user);
         verdicts.push((author.clone(), state));
         let body = review.body.unwrap_or_default();
-        // A plain comment review without text only carries inline comments, shown in Files.
+        // A plain comment review without text only carries its inline comments, listed apart.
         if state == ReviewState::Commented && body.trim().is_empty() {
             continue;
         }
@@ -221,6 +257,8 @@ pub(crate) fn github_detail(
             body,
             created_at: parse_time(&submitted_at)?,
             review: Some(state),
+            path: None,
+            diff_hunk: None,
         });
     }
     timeline.sort_by_key(|entry| entry.created_at);
@@ -229,13 +267,15 @@ pub(crate) fn github_detail(
         Some(pull) if pull.draft && issue.state == "open" => "draft".to_owned(),
         _ => issue.state,
     };
-    let (source_branch, target_branch, reviewers) = match pull {
+    let (source_branch, target_branch, reviewers, commits, changed_files) = match pull {
         Some(pull) => (
             Some(pull.head.name),
             Some(pull.base.name),
             github_reviewers(pull.requested_reviewers, &verdicts),
+            pull.commits,
+            pull.changed_files,
         ),
-        None => (None, None, Vec::new()),
+        None => (None, None, Vec::new(), None, None),
     };
     Ok(ItemDetail {
         title: issue.title,
@@ -251,6 +291,8 @@ pub(crate) fn github_detail(
         milestone: issue.milestone.map(|milestone| milestone.title),
         source_branch,
         target_branch,
+        commits,
+        changed_files,
         timeline,
     })
 }
@@ -400,6 +442,16 @@ pub(crate) struct GitLabItem {
     #[serde(default)]
     reviewers: Vec<GitLabUser>,
     pub(crate) head_pipeline: Option<GitLabHeadPipeline>,
+    /// A string, "1000+" past GitLab's limit.
+    changes_count: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct GitLabPosition {
+    new_path: Option<String>,
+    old_path: Option<String>,
+    new_line: Option<u32>,
+    old_line: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -411,6 +463,51 @@ pub(crate) struct GitLabNote {
     system: bool,
     #[serde(rename = "type")]
     kind: Option<String>,
+    position: Option<GitLabPosition>,
+}
+
+impl GitLabNote {
+    pub(crate) fn is_on_code(&self) -> bool {
+        self.kind.as_deref() == Some("DiffNote") && self.position.is_some()
+    }
+}
+
+/// The lines of a patch from the hunk holding the given line down to it: the new side's line
+/// when set, else the old side's.
+fn hunk_up_to(patch: &str, old_line: Option<u32>, new_line: Option<u32>) -> Option<String> {
+    let lines: Vec<&str> = patch.lines().collect();
+    let (mut start, mut old, mut new) = (0, 0, 0);
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(header) = line.strip_prefix("@@ -") {
+            let mut ranges = header.split(' ');
+            let first = |range: Option<&str>| -> u32 {
+                range
+                    .and_then(|range| range.trim_start_matches('+').split(',').next())
+                    .and_then(|number| number.parse().ok())
+                    .unwrap_or(0)
+            };
+            old = first(ranges.next());
+            new = first(ranges.next());
+            start = index;
+            continue;
+        }
+        let (on_old, on_new) = match line.chars().next() {
+            Some('+') => (false, true),
+            Some('-') => (true, false),
+            Some('\\') => continue,
+            _ => (true, true),
+        };
+        let found = match new_line {
+            Some(wanted) => on_new && new == wanted,
+            None => on_old && Some(old) == old_line,
+        };
+        if found {
+            return Some(lines[start..=index].join("\n"));
+        }
+        old += u32::from(on_old);
+        new += u32::from(on_new);
+    }
+    None
 }
 
 #[derive(Deserialize)]
@@ -424,23 +521,44 @@ pub(crate) struct GitLabApprovals {
     approved_by: Vec<GitLabApprover>,
 }
 
-/// `approvals`: `None` for an issue. System notes ("added 1 commit") and diff notes (shown in
-/// Files) stay out of the conversation.
+/// `approvals`: `None` for an issue. `patches`: each changed file's patch by its new path.
+/// System notes ("added 1 commit") stay out of the conversation; a comment on code carries the
+/// diff above its line, once per line.
 pub(crate) fn gitlab_detail(
     item: GitLabItem,
     notes: Vec<GitLabNote>,
     approvals: Option<GitLabApprovals>,
+    commits: Option<u32>,
+    patches: &HashMap<String, String>,
 ) -> Result<ItemDetail, ForgeError> {
     let mut timeline = Vec::new();
+    let mut anchored = HashSet::new();
     for note in notes {
-        if note.system || note.kind.as_deref() == Some("DiffNote") {
+        if note.system {
             continue;
         }
+        let on_code = note.is_on_code();
+        let position = note.position.filter(|_| on_code);
+        let path = position
+            .as_ref()
+            .and_then(|position| position.new_path.clone().or(position.old_path.clone()));
+        let diff_hunk = position
+            .as_ref()
+            .zip(path.as_ref())
+            .and_then(|(position, path)| {
+                anchored
+                    .insert((path.clone(), position.old_line, position.new_line))
+                    .then(|| patches.get(path))
+                    .flatten()
+                    .and_then(|patch| hunk_up_to(patch, position.old_line, position.new_line))
+            });
         timeline.push(TimelineEntry {
             author: gitlab_person(note.author),
             body: note.body,
             created_at: parse_time(&note.created_at)?,
             review: None,
+            path,
+            diff_hunk,
         });
     }
     timeline.sort_by_key(|entry| entry.created_at);
@@ -485,6 +603,10 @@ pub(crate) fn gitlab_detail(
         milestone: item.milestone.map(|milestone| milestone.title),
         source_branch: item.source_branch,
         target_branch: item.target_branch,
+        commits,
+        changed_files: item
+            .changes_count
+            .and_then(|count| count.trim_end_matches('+').parse().ok()),
         timeline,
     })
 }
@@ -513,7 +635,7 @@ mod tests {
         .unwrap();
         let pull: GitHubPull = serde_json::from_str(
             r#"{"head":{"ref":"feat/sync","sha":"abc"},"base":{"ref":"main","sha":"def"},
-                "merged":false,"draft":false,
+                "merged":false,"draft":false,"commits":4,"changed_files":12,
                 "requested_reviewers":[{"login":"lea","avatar_url":null}]}"#,
         )
         .unwrap();
@@ -538,7 +660,7 @@ mod tests {
     #[test]
     fn a_github_pull_request_in_full() {
         let (issue, pull, comments, reviews) = github_fixture(true);
-        let detail = github_detail(issue, pull, comments, reviews).unwrap();
+        let detail = github_detail(issue, pull, comments, reviews, Vec::new()).unwrap();
         assert_eq!(detail.state, "open");
         assert!(detail.body.contains("- [x] tests"));
         assert_eq!(detail.author.login, "camille");
@@ -579,12 +701,57 @@ mod tests {
             ]
         );
         assert_eq!(detail.timeline[1].body, "Looks good, one question.");
+        assert_eq!((detail.commits, detail.changed_files), (Some(4), Some(12)));
+    }
+
+    #[test]
+    fn github_comments_on_code_carry_their_hunk_once_per_thread() {
+        let (issue, pull, _, _) = github_fixture(true);
+        let review_comments = serde_json::from_str(
+            r#"[{"user":{"login":"sam","avatar_url":null},"body":"Why a clone?",
+                 "created_at":"2026-12-01T15:00:00Z","path":"src/sync.rs",
+                 "diff_hunk":"@@ -1,2 +1,2 @@\n-let a = b;\n+let a = b.clone();",
+                 "in_reply_to_id":null},
+                {"user":{"login":"camille","avatar_url":null},"body":"The borrow.",
+                 "created_at":"2026-12-01T16:00:00Z","path":"src/sync.rs",
+                 "diff_hunk":"@@ -1,2 +1,2 @@\n-let a = b;\n+let a = b.clone();",
+                 "in_reply_to_id":1}]"#,
+        )
+        .unwrap();
+        let detail = github_detail(issue, pull, Vec::new(), Vec::new(), review_comments).unwrap();
+        let entries: Vec<(Option<&str>, bool)> = detail
+            .timeline
+            .iter()
+            .map(|entry| (entry.path.as_deref(), entry.diff_hunk.is_some()))
+            .collect();
+        assert_eq!(
+            entries,
+            [(Some("src/sync.rs"), true), (Some("src/sync.rs"), false)]
+        );
+    }
+
+    #[test]
+    fn a_hunk_runs_from_its_header_down_to_the_commented_line() {
+        let patch = "@@ -1,3 +1,3 @@\n a\n-b\n+c\n d\n@@ -20,2 +20,3 @@\n x\n+y\n z";
+        assert_eq!(
+            hunk_up_to(patch, None, Some(21)).as_deref(),
+            Some("@@ -20,2 +20,3 @@\n x\n+y")
+        );
+        assert_eq!(
+            hunk_up_to(patch, Some(2), None).as_deref(),
+            Some("@@ -1,3 +1,3 @@\n a\n-b")
+        );
+        assert_eq!(
+            hunk_up_to(patch, None, Some(3)).as_deref(),
+            Some("@@ -1,3 +1,3 @@\n a\n-b\n+c\n d")
+        );
+        assert_eq!(hunk_up_to(patch, None, Some(99)), None);
     }
 
     #[test]
     fn a_github_issue_has_no_branches_nor_reviewers() {
         let (issue, _, comments, _) = github_fixture(false);
-        let detail = github_detail(issue, None, comments, Vec::new()).unwrap();
+        let detail = github_detail(issue, None, comments, Vec::new(), Vec::new()).unwrap();
         assert_eq!(detail.source_branch, None);
         assert!(detail.reviewers.is_empty());
         assert_eq!(detail.timeline.len(), 2);
@@ -597,14 +764,15 @@ mod tests {
             r#"{"head":{"ref":"a"},"base":{"ref":"b"},"merged":true,"draft":false}"#,
         )
         .unwrap();
-        let detail = github_detail(issue, Some(merged), Vec::new(), Vec::new()).unwrap();
+        let detail =
+            github_detail(issue, Some(merged), Vec::new(), Vec::new(), Vec::new()).unwrap();
         assert_eq!(detail.state, "merged");
         let (issue, _, _, _) = github_fixture(false);
         let draft: GitHubPull =
             serde_json::from_str(r#"{"head":{"ref":"a"},"base":{"ref":"b"},"draft":true}"#)
                 .unwrap();
         assert_eq!(
-            github_detail(issue, Some(draft), Vec::new(), Vec::new())
+            github_detail(issue, Some(draft), Vec::new(), Vec::new(), Vec::new())
                 .unwrap()
                 .state,
             "draft"
@@ -665,7 +833,13 @@ mod tests {
                 {"body":"added 1 commit","author":{"username":"camille","avatar_url":null},
                  "created_at":"2026-12-01T11:00:00.000Z","system":true,"type":null},
                 {"body":"Why here?","author":{"username":"sam","avatar_url":null},
-                 "created_at":"2026-12-01T13:00:00.000Z","system":false,"type":"DiffNote"},
+                 "created_at":"2026-12-01T13:00:00.000Z","system":false,"type":"DiffNote",
+                 "position":{"new_path":"src/queue.rs","old_path":"src/queue.rs",
+                             "new_line":2,"old_line":null}},
+                {"body":"To keep order.","author":{"username":"camille","avatar_url":null},
+                 "created_at":"2026-12-01T14:00:00.000Z","system":false,"type":"DiffNote",
+                 "position":{"new_path":"src/queue.rs","old_path":"src/queue.rs",
+                             "new_line":2,"old_line":null}},
                 {"body":"Yes.","author":{"username":"camille","avatar_url":null},
                  "created_at":"2026-12-01T12:30:00.000Z","system":false,"type":"DiscussionNote"}]"#,
         )
@@ -683,6 +857,7 @@ mod tests {
                 "labels":["sync","p1"],"assignees":[{"username":"thomas","avatar_url":null}],
                 "milestone":null,"source_branch":"feat/queue","target_branch":"main",
                 "reviewers":[{"username":"lea","avatar_url":null},{"username":"sam","avatar_url":null}],
+                "changes_count":"1000+",
                 "head_pipeline":{"id":900,"project_id":3,"status":"running"}}"###,
         )
         .unwrap();
@@ -691,7 +866,16 @@ mod tests {
                                {"user":{"username":"max","avatar_url":null}}]}"#,
         )
         .unwrap();
-        let detail = gitlab_detail(item, gitlab_notes(), Some(approvals)).unwrap();
+        let patches = HashMap::from([(
+            "src/queue.rs".to_owned(),
+            "@@ -1,1 +1,2 @@\n a\n+b".to_owned(),
+        )]);
+        let detail =
+            gitlab_detail(item, gitlab_notes(), Some(approvals), Some(4), &patches).unwrap();
+        assert_eq!(
+            (detail.commits, detail.changed_files),
+            (Some(4), Some(1000))
+        );
         assert_eq!(detail.state, "draft");
         assert!(detail.body.starts_with("## Why"));
         assert_eq!(
@@ -718,7 +902,22 @@ mod tests {
             .iter()
             .map(|entry| entry.body.as_str())
             .collect();
-        assert_eq!(bodies, ["Can we keep the old flag?", "Yes."]);
+        assert_eq!(
+            bodies,
+            [
+                "Can we keep the old flag?",
+                "Yes.",
+                "Why here?",
+                "To keep order."
+            ]
+        );
+        let hunks: Vec<Option<&str>> = detail
+            .timeline
+            .iter()
+            .map(|entry| entry.diff_hunk.as_deref())
+            .collect();
+        assert_eq!(hunks, [None, None, Some("@@ -1,1 +1,2 @@\n a\n+b"), None]);
+        assert_eq!(detail.timeline[3].path.as_deref(), Some("src/queue.rs"));
     }
 
     #[test]
@@ -730,12 +929,13 @@ mod tests {
                 "milestone":{"title":"v3"}}"#,
         )
         .unwrap();
-        let detail = gitlab_detail(item, gitlab_notes(), None).unwrap();
+        let detail = gitlab_detail(item, gitlab_notes(), None, None, &HashMap::new()).unwrap();
         assert_eq!(detail.state, "closed");
         assert_eq!(detail.body, "");
         assert_eq!(detail.author.login, "ghost");
         assert_eq!(detail.milestone.as_deref(), Some("v3"));
         assert!(detail.reviewers.is_empty());
-        assert_eq!(detail.timeline.len(), 2);
+        assert_eq!(detail.timeline.len(), 4);
+        assert_eq!(detail.changed_files, None);
     }
 }

@@ -881,7 +881,8 @@ fn collection(kind: ItemKind) -> &'static str {
 }
 
 impl GitLab {
-    /// An issue or merge request in full: description, people and its general comments.
+    /// An issue or merge request in full: description, people, comments, and for a merge
+    /// request its commit count and the diff above each comment on code.
     pub async fn detail(
         &self,
         kind: ItemKind,
@@ -913,7 +914,20 @@ impl GitLab {
             }
             ItemKind::Issue => None,
         };
-        gitlab_detail(item, notes, approvals)
+        let commits = match kind {
+            ItemKind::PullRequest => {
+                let commits: Vec<serde::de::IgnoredAny> =
+                    all_pages(|_| self.get(&format!("{base}/commits"))).await?;
+                u32::try_from(commits.len()).ok()
+            }
+            ItemKind::Issue => None,
+        };
+        let mut patches = std::collections::HashMap::new();
+        if notes.iter().any(GitLabNote::is_on_code) {
+            let diffs: Vec<WireDiff> = all_pages(|_| self.get(&format!("{base}/diffs"))).await?;
+            patches.extend(diffs.into_iter().map(|diff| (diff.new_path, diff.diff)));
+        }
+        gitlab_detail(item, notes, approvals, commits, &patches)
     }
 
     /// The jobs of the merge request's latest pipeline, which runs in the fork for a fork's.

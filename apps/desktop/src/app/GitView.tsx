@@ -1,61 +1,42 @@
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
-import ArrowDown from "lucide-solid/icons/arrow-down";
-import ArrowUp from "lucide-solid/icons/arrow-up";
-import Inbox from "lucide-solid/icons/inbox";
-import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
-import Plus from "lucide-solid/icons/plus";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Server from "lucide-solid/icons/server";
-import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createResource,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
-  onCleanup,
   Show,
   Switch,
 } from "solid-js";
-import { commands, type RemoteAction } from "../bindings";
+import { commands, type StatusView } from "../bindings";
 import { t } from "../i18n";
-import { AccountSwitcher } from "../ui/AccountSwitcher";
-import { Spinner } from "../ui/Feedback";
-import { iconButton, menuContent, menuItem } from "../ui/inputs";
-import { dataVersion, ready } from "./blocks";
+import { ready } from "./blocks";
 import { dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { ForgeItemDetail } from "./ForgeItemDetail";
 import { ForgeView } from "./ForgeView";
-import { activeForgeAccount, setForgeAccount, switchableForges } from "./forges";
 import { GitChanges } from "./GitChanges";
 import { GitDialogs } from "./GitDialogs";
+import { focusGitSidebar, PaneHeader, RepoMenu, remoteAction, SidebarButton } from "./GitHeader";
 import { GitHistory } from "./GitHistory";
 import { GitPipelines } from "./GitPipelines";
 import { GitRemoteDialog } from "./GitRemoteDialog";
-import { GIT_SIDEBAR_LABEL } from "./GitSidebar";
+import { GitSshOverview } from "./GitSshOverview";
 import { GitStash } from "./GitStash";
 import {
-  closeRepo,
-  gitBusy,
-  gitPlace,
+  type GitPlace,
   gitRepo,
   gitVersion,
-  inRepoTab,
-  remoteHost,
   repoAddRequest,
   requestRepoAdd,
-  runGit,
   runOperation,
   setGitAsk,
   setGitPlace,
   setGitRepo,
-  shownPlace,
+  shownPlaceIn,
   showRepo,
 } from "./git";
-import { focusPaneIfIdle, setSidebarOpen, showError, showToast, sidebarOpen } from "./state";
+import { focusPaneIfIdle, showToast } from "./state";
 
 const OPERATION: Record<string, string> = {
   merge: "Merge in progress",
@@ -64,15 +45,12 @@ const OPERATION: Record<string, string> = {
   revert: "Revert in progress",
 };
 
-/** The Forges module: the forge inbox and the Git client, one tab per repo. */
+/** The Forges module: the forge inbox and the Git client of the repo picked in the sidebar. */
 export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Element {
   const [repos, { refetch: refetchRepos }] = createResource(
     () => [gitVersion()] as const,
     () => commands.gitRepos(),
   );
-  const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
-  const forgeSwitchable = () => switchableForges(ready(forgeAccounts) ?? []);
-  const [clusterWidth, setClusterWidth] = createSignal(0);
   const active = () => {
     const known = ready(repos) ?? [];
     return known.find((entry) => entry.path === gitRepo())?.path ?? known[0]?.path ?? null;
@@ -86,28 +64,28 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     ({ repo }) => commands.gitStatus(repo),
   );
   const conflicts = () => (ready(status)?.files ?? []).filter((file) => file.conflicted).length;
+  const place = () => shownPlaceIn(props.paneIndex);
   const inboxPlace = () => {
-    const place = shownPlace();
-    return place.kind === "inbox" ? place : false;
+    const shown = place();
+    return shown.kind === "inbox" ? shown : false;
   };
   const reviewPlace = () => {
-    const place = shownPlace();
-    return place.kind === "review" ? place : false;
+    const shown = place();
+    return shown.kind === "review" ? shown : false;
   };
-  const repoShown = (path: string) => path === active() && inRepoTab(shownPlace());
+  const inRepo = () => !inboxPlace() && !reviewPlace() && place().kind !== "overview";
   const noRepo = () => repos.state === "ready" && (ready(repos) ?? []).length === 0;
 
   // Keys only reach the module from inside it: after a switch, the focus goes back in.
   createEffect(
-    on([gitPlace, active, () => status.state, () => props.focused], () => {
+    on([place, active, () => status.state, () => props.focused], () => {
       if (props.focused) queueMicrotask(() => focusPaneIfIdle(props.paneIndex));
     }),
   );
 
-  const remote = (action: RemoteAction, label: string) => {
+  const remote = (action: "fetch" | "pull" | "push") => {
     const path = active();
-    if (path)
-      void runGit(label, () => commands.gitRemote(path, action), t("{label} done", { label }));
+    if (path) remoteAction(path, action);
   };
   const addRepo = async (path: string | null = null) => {
     try {
@@ -134,12 +112,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const next = known[(at + step + known.length) % known.length];
     if (next) showRepo(next.path);
   };
-  const focusSidebar = () => {
-    setSidebarOpen(true);
-    queueMicrotask(() =>
-      document.querySelector<HTMLElement>(`[aria-label="${t(GIT_SIDEBAR_LABEL)}"]`)?.focus(),
-    );
-  };
   const abort = (path: string) =>
     setGitAsk({
       title: t("Abort?"),
@@ -158,18 +130,18 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
     const always: Record<string, () => void> = {
       "1": () => setGitPlace({ kind: "changes" }),
       "2": () => setGitPlace({ kind: "history" }),
-      b: focusSidebar,
+      b: focusGitSidebar,
     };
     // In the inbox, `[` and `]` switch accounts (handled by the inbox itself).
-    const inRepo: Record<string, () => void> = {
+    const inRepoKeys: Record<string, () => void> = {
       "[": () => cycleRepo(-1),
       "]": () => cycleRepo(1),
-      f: () => remote("fetch", t("Fetch")),
-      p: () => remote("pull", t("Pull")),
-      P: () => remote("push", t("Push")),
+      f: () => remote("fetch"),
+      p: () => remote("pull"),
+      P: () => remote("push"),
     };
     if (reviewPlace()) return;
-    const keys = inboxPlace() ? always : { ...always, ...inRepo };
+    const keys = inboxPlace() ? always : { ...always, ...inRepoKeys };
     const handler = keys[event.key];
     if (!handler) return;
     event.preventDefault();
@@ -189,175 +161,6 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
-      <div class="relative flex h-11 shrink-0 items-center gap-1.5 border-b border-border px-3">
-        <Show when={!sidebarOpen()}>
-          <button
-            type="button"
-            aria-label={t("Show the sidebar")}
-            title={t("Show the sidebar")}
-            onClick={focusSidebar}
-            class={`${iconButton} size-6`}
-          >
-            <PanelLeftOpen size={13} />
-          </button>
-        </Show>
-        <div
-          class="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]"
-          style={{ "padding-right": `${clusterWidth()}px` }}
-        >
-          <div role="tablist" aria-label={t("Repos")} class="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!inRepoTab(shownPlace())}
-              onClick={() => setGitPlace({ kind: "inbox" })}
-              class="flex h-6.5 items-center gap-1.5 rounded-full border px-2.5 text-meta"
-              classList={{
-                "border-transparent bg-selected text-text": !inRepoTab(shownPlace()),
-                "border-border text-muted hover:bg-hover hover:text-text": inRepoTab(shownPlace()),
-              }}
-            >
-              <Inbox size={12} /> {t("Inbox")}
-            </button>
-            <For each={ready(repos)}>
-              {(entry) => (
-                <span
-                  class="flex h-6.5 items-center rounded-full border text-meta"
-                  classList={{
-                    "border-transparent bg-selected text-text": repoShown(entry.path),
-                    "border-border text-muted hover:bg-hover hover:text-text": !repoShown(
-                      entry.path,
-                    ),
-                  }}
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={repoShown(entry.path)}
-                    title={entry.path}
-                    onClick={() => showRepo(entry.path)}
-                    class="flex h-full items-center gap-1 pr-1 pl-2.5"
-                  >
-                    <Show when={remoteHost(entry.path)}>
-                      <Server size={11} aria-label={t("Remote")} />
-                    </Show>
-                    {entry.name}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("Close {name}", { name: entry.name })}
-                    title={t("Close: Orbit forgets the repo, the folder stays")}
-                    onClick={() => void closeRepo(entry)}
-                    class="mr-1 flex size-4 items-center justify-center rounded-full hover:bg-hover"
-                  >
-                    <X size={11} />
-                  </button>
-                </span>
-              )}
-            </For>
-          </div>
-          <DropdownMenu>
-            <DropdownMenu.Trigger
-              aria-label={t("Add a repo")}
-              title={t("Add a repo")}
-              class={`${iconButton} size-6`}
-            >
-              <Plus size={13} />
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content class={menuContent}>
-                <DropdownMenu.Item class={menuItem} onSelect={() => void addRepo()}>
-                  {t("Add a local folder…")}
-                </DropdownMenu.Item>
-                <DropdownMenu.Item class={menuItem} onSelect={() => setRemoteOpen(true)}>
-                  {t("Add a remote folder (SSH)…")}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu>
-        </div>
-        {/* Tabs scroll under this cluster: blurred 2px before it, gone 4px into it. */}
-        <div
-          ref={(element) => {
-            const observer = new ResizeObserver(() => setClusterWidth(element.offsetWidth));
-            observer.observe(element);
-            onCleanup(() => observer.disconnect());
-          }}
-          class="absolute inset-y-0 right-0 flex items-center gap-2 pr-3 pl-0.5 backdrop-blur-[1.5px]"
-          style={{ background: "linear-gradient(to right, transparent, var(--bg) 6px)" }}
-        >
-          <Show when={inboxPlace() || reviewPlace()}>
-            <AccountSwitcher
-              accounts={forgeSwitchable()}
-              selected={activeForgeAccount(forgeSwitchable())}
-              onSelect={setForgeAccount}
-              label={t("GitHub / GitLab accounts")}
-            />
-            <button
-              type="button"
-              aria-label={t("Sync now")}
-              title={t("Sync now")}
-              onClick={() =>
-                commands
-                  .syncForgesNow()
-                  .then(() => showToast(t("Sync started")))
-                  .catch((failure: unknown) => showError(failure, t("Couldn't sync.")))
-              }
-              class={`${iconButton} size-6`}
-            >
-              <RefreshCw size={13} />
-            </button>
-          </Show>
-          <Show when={!inboxPlace() && !reviewPlace() && ready(status)}>
-            {(current) => (
-              <span class="flex items-center gap-2 text-xs text-muted">
-                <Show when={gitBusy()}>
-                  {(label) => (
-                    <span class="flex items-center gap-1">
-                      <Spinner size={12} /> {label()}…
-                    </span>
-                  )}
-                </Show>
-                <span class="font-mono text-mono font-medium text-text">
-                  {current().branch ?? t("Detached HEAD")}
-                </span>
-                <Show when={current().upstream}>
-                  <span class="font-mono text-mono">
-                    ↑{current().ahead} ↓{current().behind}
-                  </span>
-                </Show>
-                <button
-                  type="button"
-                  aria-label={t("Fetch")}
-                  title={t("Fetch")}
-                  onClick={() => remote("fetch", t("Fetch"))}
-                  class={`${iconButton} size-6`}
-                >
-                  <RefreshCw size={13} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Pull")}
-                  title={t("Pull")}
-                  onClick={() => remote("pull", t("Pull"))}
-                  class={`${iconButton} size-6`}
-                >
-                  <ArrowDown size={13} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Push")}
-                  title={t("Push")}
-                  onClick={() => remote("push", t("Push"))}
-                  class={`${iconButton} size-6`}
-                >
-                  <ArrowUp size={13} />
-                </button>
-              </span>
-            )}
-          </Show>
-        </div>
-      </div>
       <Show when={inboxPlace()}>
         {(place) => (
           <div class="min-h-0 flex-1">
@@ -376,7 +179,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             {/* The list it was opened from stays beside it, when the pane is wide enough. */}
             <Show when={place().from}>
               {(from) => (
-                <div class="hidden w-96 shrink-0 border-r border-border @4xl:block">
+                <div class="hidden w-[383px] shrink-0 border-r border-border @4xl:block">
                   <ForgeView
                     paneIndex={props.paneIndex}
                     focused={false}
@@ -392,8 +195,8 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                   <ForgeItemDetail
                     id={id}
                     tab={place().tab}
-                    onTab={(tab) => setGitPlace({ ...place(), tab })}
-                    onLeave={() => setGitPlace(place().from ?? { kind: "inbox" })}
+                    onTab={(tab) => setGitPlace({ ...place(), tab }, props.paneIndex)}
+                    onLeave={() => setGitPlace(place().from ?? { kind: "inbox" }, props.paneIndex)}
                   />
                 </div>
               )}
@@ -401,7 +204,16 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
           </div>
         )}
       </Show>
-      <Show when={!inboxPlace() && !reviewPlace() && active()} keyed>
+      <Show when={place().kind === "overview" && active()} keyed>
+        {(path) => (
+          <GitSshOverview
+            path={path}
+            status={ready(status)}
+            onOpenGit={(next) => setGitPlace(next, props.paneIndex)}
+          />
+        )}
+      </Show>
+      <Show when={inRepo() && active()} keyed>
         {(path) => (
           <>
             <Show when={ready(status)?.operation}>
@@ -439,27 +251,32 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               )}
             </Show>
             <Switch>
-              <Match when={gitPlace().kind === "changes"}>
+              <Match when={place().kind === "changes"}>
                 <GitChanges path={path} status={status} onRetry={() => void refetchStatus()} />
               </Match>
-              <Match when={gitPlace().kind === "history"}>
+              <Match when={place().kind === "history"}>
                 <GitHistory
                   path={path}
                   branch={ready(status)?.branch ?? null}
+                  status={ready(status)}
                   paneIndex={props.paneIndex}
                 />
               </Match>
-              <Match when={gitPlace().kind === "pipelines"}>
-                <GitPipelines path={path} />
+              <Match when={place().kind === "pipelines"}>
+                <RepoColumn title={t("CI/CD")} path={path} status={ready(status)}>
+                  <GitPipelines path={path} />
+                </RepoColumn>
               </Match>
-              <Match when={stashPlace()} keyed>
-                {(place) => (
-                  <GitStash
-                    path={path}
-                    index={place.index}
-                    commit={place.commit}
-                    message={place.message}
-                  />
+              <Match when={stashOf(place())} keyed>
+                {(stash) => (
+                  <RepoColumn title={stash.message} path={path} status={ready(status)}>
+                    <GitStash
+                      path={path}
+                      index={stash.index}
+                      commit={stash.commit}
+                      message={stash.message}
+                    />
+                  </RepoColumn>
                 )}
               </Match>
             </Switch>
@@ -482,7 +299,25 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
   );
 }
 
-const stashPlace = () => {
-  const place = gitPlace();
-  return place.kind === "stash" ? place : false;
-};
+const stashOf = (place: GitPlace) => (place.kind === "stash" ? place : false);
+
+/** A repo view without a header of its own: its title, the branch and the remote actions. */
+function RepoColumn(props: {
+  title: string;
+  path: string;
+  status: StatusView | undefined;
+  children: JSX.Element;
+}): JSX.Element {
+  return (
+    <div class="flex min-h-0 flex-1 flex-col">
+      <PaneHeader>
+        <SidebarButton />
+        <h2 class="min-w-0 truncate text-body font-semibold text-text">{props.title}</h2>
+        <span class="font-mono text-mono text-muted">{props.status?.branch ?? ""}</span>
+        <span class="ml-auto" />
+        <RepoMenu path={props.path} status={props.status} />
+      </PaneHeader>
+      <div class="flex min-h-0 flex-1 flex-col">{props.children}</div>
+    </div>
+  );
+}

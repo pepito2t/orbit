@@ -1,12 +1,18 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import CircleDashed from "lucide-solid/icons/circle-dashed";
 import CircleDot from "lucide-solid/icons/circle-dot";
 import CircleX from "lucide-solid/icons/circle-x";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import ExternalLink from "lucide-solid/icons/external-link";
+import Eye from "lucide-solid/icons/eye";
+import GitBranch from "lucide-solid/icons/git-branch";
 import GitMerge from "lucide-solid/icons/git-merge";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import GitPullRequestClosed from "lucide-solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "lucide-solid/icons/git-pull-request-draft";
+import X from "lucide-solid/icons/x";
 import {
   createEffect,
   createMemo,
@@ -20,12 +26,12 @@ import {
 } from "solid-js";
 import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
-import { cycleAccount } from "../ui/AccountSwitcher";
+import { cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
 import { EmptyState } from "../ui/Feedback";
-import { primaryButton, secondaryButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem, primaryButton, secondaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { OrbitRing } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
@@ -45,9 +51,11 @@ import {
   setForgeAccount,
   switchableForges,
 } from "./forges";
+import { SidebarButton } from "./GitHeader";
 import { openItem, openReview } from "./git";
+import { closeFocused, focusPane } from "./layout";
 import { openExternal } from "./links";
-import { focusPaneIfIdle, openBlock, showToast } from "./state";
+import { focusPaneIfIdle, layout, openBlock, showError, showToast, updateLayout } from "./state";
 import { shortTime } from "./time-groups";
 
 export function CiBadge(props: { ci?: string | null }): JSX.Element {
@@ -126,10 +134,12 @@ export function ForgeView(props: {
   const activeAccount = () => activeForgeAccount(switchable());
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
-  const showsAccount = () => switchable().length > 1 && activeAccount() === null;
+  const showsAccount = () =>
+    !props.filter?.forgeRepo && switchable().length > 1 && activeAccount() === null;
 
   const [inbox, { refetch: refetchInbox }] = createResource(
-    () => ({ account: activeAccount(), version: dataVersion() }),
+    // One repo's list holds every account's items there: the repo already narrows it.
+    () => ({ account: props.filter?.forgeRepo ? null : activeAccount(), version: dataVersion() }),
     ({ account }) => commands.forgeInbox(account),
   );
   const items = createMemo(() =>
@@ -211,6 +221,14 @@ export function ForgeView(props: {
         class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": shown() }}
       >
+        <InboxHeader
+          filter={props.filter ?? {}}
+          items={items()}
+          accounts={switchable()}
+          activeAccount={activeAccount()}
+          paneIndex={props.paneIndex}
+          focused={props.focused || props.current !== undefined}
+        />
         <For each={errors()}>
           {(entry) => (
             <p role="alert" class="border-b border-border px-3 py-1.5 text-xs text-danger">
@@ -223,7 +241,7 @@ export function ForgeView(props: {
             items={items()}
             {...loadState(inbox, refetchInbox)}
             label={t(INBOX_LABEL)}
-            rowHeight={58}
+            rowHeight={56}
             selectedIndex={selected()}
             onSelect={(index) => {
               const id = items()[index]?.block_id ?? null;
@@ -240,7 +258,11 @@ export function ForgeView(props: {
               if (inNewPane) openBlock(item.block_id, true, props.paneIndex);
               else openItem(item.block_id);
             }}
-            sectionOf={(item) => t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")}
+            sectionOf={(item) =>
+              props.filter?.involvement || props.filter?.forgeRepo
+                ? undefined
+                : t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")
+            }
             empty={
               <Show when={inbox.state === "ready" && accounts.state === "ready"}>
                 <Show
@@ -286,7 +308,7 @@ export function ForgeView(props: {
                 item={item}
                 gitlab={isGitlab(item.account_id)}
                 showAccount={showsAccount()}
-                compact={props.current !== undefined}
+                inRepo={props.filter?.forgeRepo !== undefined}
               />
             )}
           />
@@ -328,7 +350,7 @@ export function StateIcon(props: { item: ForgeItemView }): JSX.Element {
           : "text-muted"
         : state() === "draft"
           ? "text-muted"
-          : "text-diff-added";
+          : "text-kind-forge";
   const label = () => t(STATE_LABELS[state()] ?? state());
   return (
     <span role="img" aria-label={label()} title={label()} class={`mt-0.5 shrink-0 ${tone()}`}>
@@ -357,7 +379,7 @@ export function StateIcon(props: { item: ForgeItemView }): JSX.Element {
 }
 
 /** Lines a pull request adds and removes, once a sync has read them. */
-function LineCounts(props: { item: ForgeItemView }): JSX.Element {
+export function LineCounts(props: { item: ForgeItemView }): JSX.Element {
   return (
     <Show when={props.item.additions != null && props.item.deletions != null}>
       <span
@@ -374,14 +396,15 @@ function LineCounts(props: { item: ForgeItemView }): JSX.Element {
   );
 }
 
-/** Title and age, then the reference, repo, labels and account; author and checks on the right.
- * `compact`: beside a review, without the author's name and the labels. */
+/** Title and age; then the number, the repo (or, in one repo's list, its author and labels), the
+ * account when several are shown; author and checks on the right. */
 function ForgeRow(props: {
   item: ForgeItemView;
   gitlab: boolean;
   showAccount: boolean;
-  compact?: boolean;
+  inRepo: boolean;
 }): JSX.Element {
+  const number = () => reference(props.item, props.gitlab).slice(props.item.repo.length);
   return (
     <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-start gap-2.5 py-2">
       <StateIcon item={props.item} />
@@ -393,28 +416,199 @@ function ForgeRow(props: {
           </span>
         </span>
         <span class="flex min-w-0 items-center gap-2 text-meta text-muted">
-          <span class="min-w-0 truncate font-mono text-mono">
-            {reference(props.item, props.gitlab)}
-          </span>
-          <Show when={!props.compact}>
-            <span class="shrink-0">{t("by {author}", { author: props.item.author })}</span>
+          <Show when={!props.showAccount}>
+            <span class="shrink-0 font-mono text-mono">{number()}</span>
           </Show>
-          <Show when={props.showAccount}>
-            <span class="shrink-0 font-mono text-mono">@{props.item.account_login}</span>
-          </Show>
-          <Show when={!props.compact}>
-            <For each={props.item.labels.slice(0, 3)}>{(label) => <Chip>{label}</Chip>}</For>
+          <Show
+            when={props.inRepo}
+            fallback={
+              <>
+                <Show when={props.showAccount}>
+                  <Avatar name={props.item.account_login} size={14} />
+                </Show>
+                <span class="min-w-0 truncate font-mono text-mono text-text">
+                  {props.item.repo}
+                </span>
+                <Show when={props.showAccount}>
+                  <span class="shrink-0 truncate font-mono text-mono">
+                    @{props.item.account_login}
+                  </span>
+                </Show>
+              </>
+            }
+          >
+            <span title={props.item.author} class="flex shrink-0">
+              <Avatar name={props.item.author} src={props.item.author_avatar} size={14} />
+            </span>
+            <span class="min-w-0 truncate">{props.item.labels.join(" · ")}</span>
           </Show>
           <span class="ml-auto flex shrink-0 items-center gap-1.5">
-            <LineCounts item={props.item} />
-            <span title={props.item.author}>
-              <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
-            </span>
+            <Show when={!props.showAccount && !props.inRepo}>
+              <span title={props.item.author} class="flex">
+                <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
+              </span>
+            </Show>
             <CiIcon ci={props.item.ci} />
           </span>
         </span>
       </div>
     </div>
+  );
+}
+
+const sync = () =>
+  commands
+    .syncForgesNow()
+    .then(() => showToast(t("Sync started")))
+    .catch((failure: unknown) => showError(failure, t("Couldn't sync.")));
+
+const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+
+/** The list's title (its filter, or one repo with its account) and count. Beside another split:
+ * its own menu and close button, and what it holds; otherwise the account it shows. */
+function InboxHeader(props: {
+  filter: InboxFilter;
+  items: readonly ForgeItemView[];
+  accounts: readonly SwitchableAccount[];
+  activeAccount: string | null;
+  paneIndex: number;
+  focused: boolean;
+}): JSX.Element {
+  const split = () => layout.panes.length > 1;
+  const involvement = () =>
+    t(props.filter.involvement ? (INVOLVEMENT_LABELS[props.filter.involvement] ?? "All") : "All");
+  const title = () => props.filter.forgeRepo ?? involvement();
+  const account = () => props.items[0]?.account_login;
+  const count = () => props.items.length;
+  return (
+    <header
+      class="flex min-h-11 shrink-0 flex-col justify-center gap-1 border-b border-border px-3.5 py-2"
+      classList={{ "bg-elev-1": split() && props.focused }}
+    >
+      <div class="flex min-w-0 items-center gap-2">
+        <SidebarButton />
+        <Show when={props.filter.forgeRepo}>
+          <GitBranch size={14} class="shrink-0 text-kind-forge" />
+        </Show>
+        <h2 class="min-w-0 truncate text-body font-semibold text-text">{title()}</h2>
+        <Show when={props.filter.forgeRepo && account()}>
+          {(login) => <span class="shrink-0 font-mono text-mono text-muted">@{login()}</span>}
+        </Show>
+        <Show
+          when={split()}
+          fallback={
+            <>
+              <span class="font-mono text-mono text-muted tabular-nums">{count()}</span>
+              <button
+                type="button"
+                title={t("Newest update first. Click to sync now.")}
+                onClick={() => void sync()}
+                class="ml-auto h-6 shrink-0 rounded-full border border-border px-2.5 text-meta text-muted hover:bg-hover hover:text-text"
+              >
+                {t("Updated")}
+              </button>
+            </>
+          }
+        >
+          <span class="ml-auto font-mono text-mono text-muted tabular-nums">{count()}</span>
+          <DropdownMenu>
+            <DropdownMenu.Trigger
+              aria-label={t("List actions")}
+              title={t("List actions")}
+              class={`${iconButton} size-6`}
+            >
+              <Ellipsis size={14} />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content class={menuContent}>
+                <DropdownMenu.Item class={menuItem} onSelect={() => void sync()}>
+                  {t("Sync now")}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu>
+          <button
+            type="button"
+            aria-label={t("Close split")}
+            title={t("Close split")}
+            onClick={() =>
+              updateLayout((current) => closeFocused(focusPane(current, props.paneIndex)))
+            }
+            class={`${iconButton} size-6`}
+          >
+            <X size={14} />
+          </button>
+        </Show>
+      </div>
+      <Show
+        when={split()}
+        fallback={
+          <Show when={props.accounts.length > 1}>
+            <AccountScope accounts={props.accounts} selected={props.activeAccount} />
+          </Show>
+        }
+      >
+        <p class="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+          <Eye size={13} classList={{ "text-accent": props.focused }} />
+          <span classList={{ "text-accent": props.focused }}>{involvement()}</span>
+          <span aria-hidden="true">·</span>
+          <span class="truncate">
+            {t("{open} open · {today} updated today", {
+              open: props.items.filter((item) => item.state === "open" || item.state === "draft")
+                .length,
+              today: props.items.filter((item) => isToday(item.updated_at)).length,
+            })}
+          </span>
+        </p>
+      </Show>
+    </header>
+  );
+}
+
+/** Which accounts the list shows: every one, or one picked in the menu. */
+function AccountScope(props: {
+  accounts: readonly SwitchableAccount[];
+  selected: string | null;
+}): JSX.Element {
+  const every = () => (props.accounts.length === 2 ? t("Both accounts") : t("All accounts"));
+  const shown = () =>
+    props.selected === null
+      ? props.accounts
+      : props.accounts.filter((account) => account.id === props.selected);
+  const label = () => (props.selected === null ? every() : (shown()[0]?.name ?? every()));
+  return (
+    <DropdownMenu>
+      <DropdownMenu.Trigger
+        aria-label={t("Accounts shown: {label}", { label: label() })}
+        class="flex h-6 w-fit items-center gap-1.5 rounded-full border border-border pr-2 pl-1 text-meta text-text hover:bg-hover"
+      >
+        <span class="flex">
+          <For each={shown().slice(0, 2)}>
+            {(account, index) => (
+              <span class="-ml-1.5 first:ml-0" style={{ "z-index": 2 - index() }}>
+                <Avatar name={account.name} src={account.avatar} size={16} />
+              </span>
+            )}
+          </For>
+        </span>
+        {label()}
+        <ChevronDown size={12} class="text-muted" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content class={menuContent}>
+          <DropdownMenu.Item class={menuItem} onSelect={() => setForgeAccount(null)}>
+            {every()}
+          </DropdownMenu.Item>
+          <For each={props.accounts}>
+            {(account) => (
+              <DropdownMenu.Item class={menuItem} onSelect={() => setForgeAccount(account.id)}>
+                {account.detail ?? account.name}
+              </DropdownMenu.Item>
+            )}
+          </For>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu>
   );
 }
 

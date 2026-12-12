@@ -68,7 +68,7 @@ describe("ForgeView", () => {
     render(() => <ForgeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox", { name: "Pull requests & issues" });
     await waitFor(() => expect(list.textContent).toContain("To review"));
-    expect(list.textContent).toContain("orbit/app#12");
+    expect(list.textContent).toContain("#12orbit/app");
     expect(screen.getAllByRole("img", { name: "CI failed" }).length).toBeGreaterThan(0);
 
     fireEvent.keyDown(list, { key: "o" });
@@ -152,7 +152,7 @@ describe("ForgeView", () => {
     expect(gitPlace()).toEqual({ kind: "review", id: "b12", tab: "files", from });
   });
 
-  it("shows each item's state, labels and byline", async () => {
+  it("shows each item's state and number, and its labels in one repo's list", async () => {
     const account = {
       id: "a1",
       kind: "github",
@@ -174,25 +174,26 @@ describe("ForgeView", () => {
         ];
       return null;
     });
-    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const { unmount } = render(() => <ForgeView paneIndex={0} focused={false} />);
     const list = await screen.findByRole("listbox");
     await waitFor(() => expect(list.textContent).toContain("Vieux"));
     expect(within(list).getAllByRole("img", { name: "Still open" })).toHaveLength(1);
     expect(within(list).getByRole("img", { name: "Merged" })).toBeTruthy();
     expect(within(list).getByRole("img", { name: "Closed" })).toBeTruthy();
-    expect(list.textContent).toContain("bugsync");
-    expect(list.textContent).toContain("orbit/app#12");
-    expect(list.textContent).toContain("by camille");
+    expect(list.textContent).toContain("#12orbit/app");
+    unmount();
+
+    render(() => <ForgeView paneIndex={0} focused={false} filter={{ forgeRepo: "orbit/app" }} />);
+    const repoList = await screen.findByRole("listbox");
+    await waitFor(() => expect(repoList.textContent).toContain("bug · sync"));
+    expect(screen.getByRole("heading", { name: "orbit/app" })).toBeTruthy();
   });
 
-  it("beside a review, shows line counts and opens the item the cursor moves to", async () => {
+  it("beside a review, opens the item the cursor moves to", async () => {
     mockIPC((command) => {
       if (command === "forge_accounts") return [];
       if (command === "forge_inbox")
-        return [
-          { ...item, additions: 38, deletions: 4 },
-          { ...item, block_id: "b13", number: 13, title: "Fusion" },
-        ];
+        return [item, { ...item, block_id: "b13", number: 13, title: "Fusion" }];
       return null;
     });
     const from = { kind: "inbox" } as const;
@@ -200,8 +201,6 @@ describe("ForgeView", () => {
     render(() => <ForgeView paneIndex={0} focused={false} filter={{}} current="b12" />);
     const list = await screen.findByRole("listbox");
     await waitFor(() => expect(list.textContent).toContain("Fusion"));
-    expect(list.textContent).toContain("+38 −4");
-    expect(list.textContent).not.toContain("by camille");
 
     fireEvent.keyDown(list, { key: "ArrowDown" });
     expect(gitPlace()).toEqual({ kind: "review", id: "b13", tab: "conversation", from });
