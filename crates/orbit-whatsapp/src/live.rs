@@ -421,11 +421,17 @@ impl LiveWhatsApp {
         match self.client.groups().list_participating().await {
             Ok(groups) => groups
                 .into_iter()
-                .filter_map(|group| {
-                    Some(WhatsAppEvent::Subject {
-                        chat: group.id.to_non_ad().to_string(),
-                        subject: group.subject.filter(|subject| !subject.is_empty())?,
-                    })
+                .flat_map(|group| {
+                    let chat = group.id.to_non_ad().to_string();
+                    let members = group.participant_count.map(|count| WhatsAppEvent::Members {
+                        chat: chat.clone(),
+                        count,
+                    });
+                    let subject = group
+                        .subject
+                        .filter(|subject| !subject.is_empty())
+                        .map(|subject| WhatsAppEvent::Subject { chat, subject });
+                    subject.into_iter().chain(members)
                 })
                 .collect(),
             Err(error) => {

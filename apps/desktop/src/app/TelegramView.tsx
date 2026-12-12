@@ -12,6 +12,7 @@ import {
   telegramMessagesVersion,
   telegramPresence,
   typingLabel,
+  typist,
   useTelegramChats,
 } from "./telegram";
 
@@ -43,12 +44,12 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
   // Read only while the user can see it: Telegram tells the sender.
   const windowFocused = useWindowFocused();
 
+  const markRead = () =>
+    commands
+      .telegramMarkRead(id())
+      .catch((error: unknown) => console.warn("cannot mark the chat read", error));
   createEffect(() => {
-    if (props.chat.unread > 0 && windowFocused()) {
-      commands
-        .telegramMarkRead(id())
-        .catch((error: unknown) => console.warn("cannot mark the chat read", error));
-    }
+    if (props.chat.unread > 0 && windowFocused()) void markRead();
   });
 
   return (
@@ -57,8 +58,15 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       name={props.chat.name}
       avatar={<TelegramAvatar chat={props.chat} size={32} />}
       typing={typingLabel(props.chat)}
+      typist={typist(props.chat)}
+      members={props.chat.members}
+      actions={[
+        { label: t("Mark as read"), run: markRead, disabled: props.chat.unread === 0 },
+        { label: t("Account settings…"), run: () => openApps("telegram") },
+      ]}
       presence={presence()}
       group={id() < 0}
+      bubbleStyle={{ timeInside: true }}
       messages={shown()}
       error={messages.error}
       empty={t("No messages yet.")}

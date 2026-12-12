@@ -67,10 +67,16 @@ export function updateWhatsAppTyping(update: TypingUpdate): void {
 }
 
 /** "Ana is typing…" while someone types in the chat, else null. */
-export function whatsappTypingLabel(chat: WhatsAppChat): string | null {
+/** Who is typing in the chat: undefined when nobody, null when WhatsApp didn't say who. */
+export function whatsappTypist(chat: WhatsAppChat): string | null | undefined {
   const current = typing();
-  if (!current.has(chat.id)) return null;
-  const who = current.get(chat.id) ?? (chat.group ? null : chat.name);
+  if (!current.has(chat.id)) return undefined;
+  return current.get(chat.id) ?? (chat.group ? null : chat.name);
+}
+
+export function whatsappTypingLabel(chat: WhatsAppChat): string | null {
+  const who = whatsappTypist(chat);
+  if (who === undefined) return null;
   return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
 }
 

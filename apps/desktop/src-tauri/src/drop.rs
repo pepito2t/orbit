@@ -120,6 +120,9 @@ pub async fn file_dialog<T: Send + 'static>(
         .map_err(CommandError::internal)
 }
 
+/// What a chat's photo button offers to pick.
+const PHOTO_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "heic", "mp4", "mov"];
+
 /// Opens a file picker (from Rust: the page never chooses paths); empty when cancelled.
 #[tauri::command]
 #[specta::specta]
@@ -127,7 +130,35 @@ pub async fn pick_files(
     app: AppHandle,
     dropped: State<'_, DroppedPaths>,
 ) -> Result<Vec<HandedFile>, CommandError> {
-    let Some(picked) = file_dialog(&app, |dialog| dialog.blocking_pick_files()).await? else {
+    pick(&app, &dropped, false).await
+}
+
+/// Opens a file picker that offers only photos and videos; empty when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_photos(
+    app: AppHandle,
+    dropped: State<'_, DroppedPaths>,
+) -> Result<Vec<HandedFile>, CommandError> {
+    pick(&app, &dropped, true).await
+}
+
+async fn pick(
+    app: &AppHandle,
+    dropped: &DroppedPaths,
+    photos: bool,
+) -> Result<Vec<HandedFile>, CommandError> {
+    let picked = file_dialog(app, move |dialog| {
+        if photos {
+            dialog
+                .add_filter("Photos and videos", PHOTO_EXTENSIONS)
+                .blocking_pick_files()
+        } else {
+            dialog.blocking_pick_files()
+        }
+    })
+    .await?;
+    let Some(picked) = picked else {
         return Ok(Vec::new());
     };
     let paths = picked
@@ -137,7 +168,7 @@ pub async fn pick_files(
     dropped.remember(&paths);
     let mut described = Vec::with_capacity(paths.len());
     for path in &paths {
-        described.push(describe(&dropped, &path.to_string_lossy()).await?);
+        described.push(describe(dropped, &path.to_string_lossy()).await?);
     }
     Ok(described)
 }

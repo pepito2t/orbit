@@ -1,9 +1,10 @@
-import { type JSX, Show } from "solid-js";
+import { createSignal, type JSX, Show } from "solid-js";
 import type { TelegramChat } from "../bindings";
 import { t } from "../i18n";
 import { List } from "../ui/List";
 import { loadState, ready } from "./blocks";
-import { ChatListRow } from "./MessageThread";
+import { ChatListRow, ChatListSearch } from "./MessageThread";
+import { chatMatches } from "./messaging";
 import { TelegramAvatar } from "./TelegramAvatar";
 import {
   messagePreview,
@@ -31,10 +32,12 @@ function ChatRow(props: { chat: TelegramChat }): JSX.Element {
 /** The Telegram sidebar: the chat list. */
 export function TelegramSidebar(): JSX.Element {
   const { signedIn, chats, refetch } = useTelegramChats();
-  const items = () => ready(chats) ?? [];
+  const [query, setQuery] = createSignal("");
+  const items = () => (ready(chats) ?? []).filter((chat) => chatMatches(chat.name, query()));
   const select = (index: number) => setTelegramChat(items()[index]?.id ?? null);
   return (
     <Show when={signedIn()}>
+      <ChatListSearch value={query()} onInput={setQuery} />
       <div class="-mx-2 min-h-0 flex-1">
         <List
           items={items()}
@@ -47,7 +50,9 @@ export function TelegramSidebar(): JSX.Element {
           renderRow={(chat) => <ChatRow chat={chat} />}
           empty={
             <Show when={chats.state === "ready"}>
-              <p class="p-6 text-center text-muted">{t("No chats yet.")}</p>
+              <p class="p-6 text-center text-muted">
+                {query().trim() ? t("No chat matches.") : t("No chats yet.")}
+              </p>
             </Show>
           }
         />

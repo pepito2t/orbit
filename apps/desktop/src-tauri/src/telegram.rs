@@ -1044,6 +1044,7 @@ mod tests {
             muted: false,
             photo: Some(i64::MAX.to_string()),
             read_outbox: 0,
+            members: None,
             presence: None,
         };
         let json = serde_json::to_value(&chat).unwrap();

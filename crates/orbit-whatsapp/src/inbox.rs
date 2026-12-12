@@ -124,6 +124,8 @@ pub struct Inbox {
     subjects: HashMap<String, String>,
     /// Push names by JID.
     push_names: HashMap<String, String>,
+    /// Group sizes by JID, asked once per launch: not saved.
+    members: HashMap<String, u32>,
 }
 
 impl Inbox {
@@ -152,6 +154,7 @@ impl Inbox {
             contacts: contacts.into_iter().collect(),
             subjects: HashMap::new(),
             push_names,
+            members: HashMap::new(),
         })
     }
 
@@ -231,6 +234,15 @@ impl Inbox {
                     Update::Nothing
                 }
             },
+            WhatsAppEvent::Members { chat, count } => {
+                if self.members.insert(chat.clone(), count) == Some(count) {
+                    Update::Nothing
+                } else if self.chats.contains_key(&chat) {
+                    Update::Changed(None)
+                } else {
+                    Update::Nothing
+                }
+            }
             WhatsAppEvent::Read { chat, read } => match self.chats.get_mut(&chat) {
                 Some(entry) => {
                     entry.saved.unread = if read { 0 } else { entry.saved.unread.max(1) };
@@ -366,6 +378,7 @@ impl Inbox {
                 last: entry.messages.back().cloned(),
                 unread: entry.saved.unread,
                 muted: entry.muted(now),
+                members: self.members.get(&entry.saved.id).copied(),
             })
             .collect()
     }
@@ -711,6 +724,19 @@ mod tests {
         };
         assert_eq!(inbox.apply(renamed, NOW), Update::Changed(None));
         assert_eq!(inbox.name(CLUB), "Bouldering");
+    }
+
+    #[test]
+    fn a_groups_size_shows_on_it_once_known() {
+        let mut inbox = inbox();
+        let size = |count| WhatsAppEvent::Members {
+            chat: CLUB.into(),
+            count,
+        };
+        assert_eq!(inbox.apply(size(6), NOW), Update::Changed(None));
+        assert_eq!(inbox.apply(size(6), NOW), Update::Nothing);
+        let club = inbox.chats(NOW).into_iter().find(|chat| chat.id == CLUB);
+        assert_eq!(club.and_then(|chat| chat.members), Some(6));
     }
 
     #[test]
