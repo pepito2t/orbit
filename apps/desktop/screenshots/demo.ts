@@ -843,7 +843,10 @@ const EVENTS: EventView_Serialize[] = [
     meet: "https://meet.example.com/pricing-workshop",
     attendees: guests("Priya Shah", "Daniel Okafor"),
   }),
-  event("one-on-one", "1:1 with Priya", 1, [16, 0], [17, 0]),
+  event("lunch-priya", "Lunch with Priya", 1, [13, 0], [14, 0], { location: "Café Lune" }),
+  event("one-on-one", "1:1 with Priya", 1, [16, 0], [17, 0], {
+    meet: "https://meet.example.com/one-on-one",
+  }),
   event("lunch", "Lunch with Jordan", 2, [12, 30], [13, 30], { location: "Northside Deli" }),
   event("rehearsal", "Launch rehearsal", 2, [15, 0], [16, 30], {
     team: true,

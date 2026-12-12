@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type {
   Block_Serialize,
   BlockSummary_Serialize,
@@ -12,8 +12,6 @@ import type {
 import { panelChat, panelOpen, setPanelOpen } from "./agents";
 import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
-import { cardHeight, GAP, MIN_ROW_HEIGHT } from "./home-layout";
-
 import { activeRoute } from "./state";
 
 afterEach(() => {
@@ -190,26 +188,25 @@ function mockWorld(world: World) {
 }
 
 const card = (name: string) => screen.findByRole("region", { name });
-const cardNames = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-home-card]")].map(
-    (element) => element.getAttribute("aria-label") ?? "",
+/** The cards of the left (0) or right (1) column, top to bottom. */
+const column = (index: number) =>
+  [
+    ...(document
+      .querySelector("[data-home-grid]")
+      ?.children[index]?.querySelectorAll("[data-home-card]") ?? []),
+  ].map((element) => element.getAttribute("aria-label") ?? "");
+
+/** Every card on screen, as a user who kept the old grid's cards would have it. */
+const showEveryCard = () =>
+  localStorage.setItem(
+    "orbit.home.layout",
+    JSON.stringify({
+      version: 3,
+      left: ["today", "tasks", "drive", "forges", "agents", "notes"],
+      right: ["mail", "activity"],
+      hidden: [],
+    }),
   );
-
-const cellsOf = (id: string) =>
-  document.querySelector(`[data-home-card="${id}"]`)?.getAttribute("data-cells");
-
-/** jsdom lays nothing out: give the grid a width where a column and its gap measure 200px. */
-function measureGrid() {
-  const grid = document.querySelector("[data-home-grid]") as HTMLElement;
-  grid.getBoundingClientRect = () => ({ width: 1184, height: 800, left: 0, top: 0 }) as DOMRect;
-}
-
-function dragFrom(element: Element, dx: number, dy: number) {
-  fireEvent.pointerDown(element, { button: 0, clientX: 500, clientY: 100, pointerId: 1 });
-  fireEvent.pointerMove(element, { clientX: 500 + dx / 2, clientY: 100 + dy / 2, pointerId: 1 });
-  fireEvent.pointerMove(element, { clientX: 500 + dx, clientY: 100 + dy, pointerId: 1 });
-  fireEvent.pointerUp(element, { pointerId: 1 });
-}
 
 describe("Home dashboard", () => {
   it("fills each card from what the apps hold", async () => {
@@ -223,7 +220,7 @@ describe("Home dashboard", () => {
       threads: [thread("m1", "Priya Shah", "Launch date")],
       tasks: [
         task("t1", "Overdue thing", addDays(today, -1)),
-        task("t2", "Due today", today),
+        task("t2", "Ship today", today),
         task("t3", "Later", addDays(today, 7)),
       ],
       pulls: [
@@ -234,23 +231,24 @@ describe("Home dashboard", () => {
       files: ["Roadmap"],
       chats: [block("c1", "agent_chat", "Plan the week")],
     });
+    showEveryCard();
     render(() => <HomeView paneIndex={0} focused={false} />);
 
     const agenda = await card("Today");
     await within(agenda).findByText("Standup");
-    expect(within(agenda).getByText("Now")).toBeTruthy();
     expect(within(agenda).getByText("Pricing workshop")).toBeTruthy();
     expect(within(agenda).queryByText("Done earlier")).toBeNull();
 
-    const mail = await card("All inboxes");
+    const mail = await card("Inbox");
     await within(mail).findByText("Priya Shah");
+    expect(within(mail).getByText("Inbox · 1 unread")).toBeTruthy();
     expect(within(mail).getByText("Launch date")).toBeTruthy();
 
-    const tasks = await card("Tasks");
+    const tasks = await card("Due today");
     await within(tasks).findByText("Overdue thing");
-    expect(within(tasks).getByText("Due today")).toBeTruthy();
-    expect(within(tasks).getByText("Up next")).toBeTruthy();
-    expect(within(tasks).getByText("Later")).toBeTruthy();
+    expect(within(tasks).getByText("Ship today")).toBeTruthy();
+    // Something is due: what comes later stays in Tasks.
+    expect(within(tasks).queryByText("Later")).toBeNull();
 
     const forges = await card("Forges");
     await within(forges).findByText("Review me");
@@ -275,10 +273,11 @@ describe("Home dashboard", () => {
 
   it("says so in one quiet line when a connected app has nothing", async () => {
     mockWorld({ connected: true });
+    showEveryCard();
     render(() => <HomeView paneIndex={0} focused={false} />);
     await within(await card("Today")).findByText("Nothing else today");
-    await within(await card("All inboxes")).findByText("Inbox zero");
-    await within(await card("Tasks")).findByText("No open tasks");
+    await within(await card("Inbox")).findByText("Inbox zero");
+    await within(await card("Due today")).findByText("No open tasks");
     await within(await card("Forges")).findByText("Nothing waiting for you.");
     await within(await card("Drive")).findByText("No files yet.");
     expect(screen.queryByText(/needs? you/)).toBeNull();
@@ -290,7 +289,7 @@ describe("Home dashboard", () => {
       tasks: [task("t1", "Someday", null), task("t2", "Next week", addDays(today, 7))],
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    const tasks = await card("Tasks");
+    const tasks = await card("Due today");
     await within(tasks).findByText("Nothing due today");
     expect(within(tasks).getByText("Next week")).toBeTruthy();
     expect(within(tasks).getByText("Someday")).toBeTruthy();
@@ -302,13 +301,13 @@ describe("Home dashboard", () => {
     mockWorld({ connected: false });
     render(() => <HomeView paneIndex={0} focused={false} />);
     await screen.findByText("Connect mail and calendar…");
-    await card("Tasks");
-    for (const name of ["Today", "All inboxes", "Forges", "Drive"]) {
+    await card("Due today");
+    for (const name of ["Today", "Inbox", "Forges", "Drive"]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
   });
 
-  it("opens an item where it lives, and joins the meeting up next", async () => {
+  it("opens an item where it lives, and joins a meeting from its Meet link", async () => {
     const calls: [string, unknown][] = [];
     mockWorld({
       connected: true,
@@ -317,10 +316,10 @@ describe("Home dashboard", () => {
       calls,
     });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    fireEvent.click(await within(await card("All inboxes")).findByText("Launch date"));
+    fireEvent.click(await within(await card("Inbox")).findByText("Launch date"));
     expect(activeRoute()).toEqual({ type: "block", id: "m1" });
 
-    fireEvent.click(await within(await card("Today")).findByRole("button", { name: /Join/ }));
+    fireEvent.click(await within(await card("Today")).findByRole("button", { name: "Join Sync" }));
     await waitFor(() =>
       expect(calls).toContainEqual(["join_meeting", { url: "https://meet.example/abc" }]),
     );
@@ -333,7 +332,7 @@ describe("Home dashboard", () => {
     await within(list).findByText("Second in feed");
     expect(list.hasAttribute("data-autofocus")).toBe(true);
     expect(document.querySelectorAll("[data-autofocus]")).toHaveLength(1);
-    expect(within(await card("Activity")).getByRole("listbox", { name: "Home" })).toBe(list);
+    expect(within(await card("What changed")).getByRole("listbox", { name: "Home" })).toBe(list);
 
     fireEvent.keyDown(list, { key: "j" });
     await waitFor(() =>
@@ -374,115 +373,65 @@ describe("Home dashboard", () => {
     expect(line.title).toBe("Offsite, Busy, Holiday");
   });
 
-  it("sizes drag steps by the live row height of a wide grid", async () => {
-    const callbacks: ResizeObserverCallback[] = [];
-    vi.stubGlobal(
-      "ResizeObserver",
-      class {
-        constructor(callback: ResizeObserverCallback) {
-          callbacks.push(callback);
-        }
-        observe(): void {}
-        unobserve(): void {}
-        disconnect(): void {}
-      },
-    );
-    mockWorld({ connected: true });
+  it("opens on the designed columns and keeps the other cards for Add card", async () => {
+    mockWorld({ connected: true, files: ["Roadmap"] });
     render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    measureGrid();
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(1500);
-    for (const callback of callbacks) callback([], {} as ResizeObserver);
+    await within(await card("Drive")).findByText("Roadmap");
+    expect(column(0)).toEqual(["Today", "Due today", "Drive"]);
+    expect(column(1)).toEqual(["Inbox", "What changed"]);
 
-    const grid = document.querySelector("[data-home-grid]") as HTMLElement;
-    const rowHeight = Number.parseInt(grid.style.gridAutoRows, 10);
-    expect(rowHeight).toBeGreaterThan(MIN_ROW_HEIGHT);
-
-    const mail = await card("All inboxes");
-    expect(mail.style.height).toBe(`${cardHeight(4, rowHeight)}px`);
-    dragFrom(mail.querySelector("[data-resize-handle]") as Element, 0, 2 * (rowHeight + GAP));
-    expect(cellsOf("mail")).toBe("2,0,2,6");
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
-  it("moves a card by its header and resizes it by its corner, and remembers it", async () => {
-    mockWorld({ connected: true });
-    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    await waitFor(() => expect(cellsOf("tasks")).toBe("4,0,2,4"));
-    measureGrid();
-
-    const tasks = await card("Tasks");
-    dragFrom(tasks.querySelector("header") as Element, -800, 0);
-    expect(cellsOf("tasks")).toBe("0,0,2,4");
-    expect(cellsOf("today")).toBe("0,4,2,4");
-    expect(cardNames().slice(0, 2)).toEqual(["Tasks", "All inboxes"]);
-
-    const mail = await card("All inboxes");
-    dragFrom(mail.querySelector("[data-resize-handle]") as Element, 200, 128);
-    expect(cellsOf("mail")).toBe("2,0,3,6");
-    expect(cellsOf("activity")).toBe("2,6,4,9");
-
-    unmount();
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    await waitFor(() => expect(cellsOf("mail")).toBe("2,0,3,6"));
-    expect(cellsOf("tasks")).toBe("0,0,2,4");
-    expect(JSON.parse(localStorage.getItem("orbit.home.layout") ?? "{}").version).toBe(2);
-  });
-
-  it("puts a card back where it was when the drag is cancelled", async () => {
-    mockWorld({ connected: true });
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    measureGrid();
-    const header = (await card("Tasks")).querySelector("header") as Element;
-    fireEvent.pointerDown(header, { button: 0, clientX: 500, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(header, { clientX: -300, clientY: 100, pointerId: 1 });
-    expect(document.querySelector("[data-home-placeholder]")).not.toBeNull();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(document.querySelector("[data-home-placeholder]")).toBeNull();
-    expect(cellsOf("tasks")).toBe("4,0,2,4");
-    expect(localStorage.getItem("orbit.home.layout")).toBeNull();
-  });
-
-  it("hides, adds back and resets cards from the menus", async () => {
     const user = userEvent.setup();
-    mockWorld({ connected: true });
-    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    await user.click(await screen.findByRole("button", { name: "Forges options" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Hide" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Forges" })).toBeNull());
-    // The hole closes: Drive rises under Today.
-    expect(cellsOf("drive")).toBe("0,4,2,4");
-
-    unmount();
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Recent docs");
-    expect(screen.queryByRole("region", { name: "Forges" })).toBeNull();
-
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Forges" }));
     await card("Forges");
-    // Back below the others in its columns, under Agents.
-    expect(cellsOf("forges")).toBe("0,12,2,5");
+    expect(column(0)).toEqual(["Today", "Due today", "Drive", "Forges"]);
+  });
+
+  it("shows a saved grid's cards in the designed columns, the extra ones under Drive", async () => {
+    // The grid an existing user kept: every card on screen.
+    localStorage.setItem(
+      "orbit.home.layout",
+      JSON.stringify({
+        version: 2,
+        cards: ["today", "mail", "tasks", "forges", "activity", "drive", "agents", "notes"].map(
+          (id, index) => ({ id, x: (index % 3) * 2, y: index, w: 2, h: 4, hidden: false }),
+        ),
+      }),
+    );
+    mockWorld({ connected: true });
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    for (const name of ["Drive", "Recent docs", "Agents", "Forges"]) await card(name);
+    expect(column(0)).toEqual(["Today", "Due today", "Drive", "Forges", "Agents", "Recent docs"]);
+    expect(column(1)).toEqual(["Inbox", "What changed"]);
+  });
+
+  it("moves, sends across and hides cards from a right-click on their header", async () => {
+    const user = userEvent.setup();
+    mockWorld({ connected: true });
+    const { unmount } = render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Drive");
+    const rightClick = async (name: string, item: string) => {
+      const header = (await card(name)).querySelector("header") as HTMLElement;
+      await user.pointer({ keys: "[MouseRight]", target: header });
+      await user.click(await screen.findByRole("menuitem", { name: item }));
+    };
+
+    await rightClick("Drive", "Move up");
+    expect(column(0)).toEqual(["Today", "Drive", "Due today"]);
+    await rightClick("Today", "Move to the right column");
+    expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
+    await rightClick("Due today", "Hide");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Due today" })).toBeNull());
+
+    unmount();
+    render(() => <HomeView paneIndex={0} focused={false} />);
+    await card("Drive");
+    expect(column(0)).toEqual(["Drive"]);
+    expect(column(1)).toEqual(["Inbox", "Today", "What changed"]);
 
     await user.click(screen.getByRole("button", { name: "Add card" }));
     await user.click(await screen.findByRole("menuitem", { name: "Reset layout" }));
     expect(localStorage.getItem("orbit.home.layout")).toBeNull();
-    await waitFor(() =>
-      expect(cardNames().slice(0, 4)).toEqual(["Today", "All inboxes", "Tasks", "Forges"]),
-    );
-  });
-
-  it("lays out only the cards on screen until the user arranges them", async () => {
-    mockWorld({ connected: false });
-    render(() => <HomeView paneIndex={0} focused={false} />);
-    await card("Agents");
-    await waitFor(() => expect(cellsOf("tasks")).toBe("0,0,2,4"));
-    expect(cellsOf("activity")).toBe("2,0,4,9");
-    expect(cellsOf("agents")).toBe("0,4,2,4");
+    await waitFor(() => expect(column(0)).toEqual(["Today", "Due today", "Drive"]));
   });
 });
