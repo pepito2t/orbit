@@ -4,14 +4,17 @@ use orbit_core::ports::BlockRepository;
 use orbit_core::{BlockKind, OffsetDateTime, Uuid};
 use orbit_store::mail::{
     Endpoint, FolderCursor, Gone, IncomingMail, MailAccount, MailAddress, MailFolder, Mailbox,
-    Outcome, Place, ServerState, UnreadCount, ACTION_MOVE, ACTION_SEEN, ACTION_STAR, ACTION_UNSTAR,
-    ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
+    MissingBody, Outcome, Place, ServerState, UnreadCount, ACTION_MOVE, ACTION_SEEN, ACTION_STAR,
+    ACTION_UNSTAR, ROLE_ARCHIVE, ROLE_INBOX, ROLE_JUNK, ROLE_TRASH,
 };
 use orbit_store::workspace::{home_feed, take_index_batch, ReadFilter};
 use orbit_store::Store;
 
 async fn setup() -> (Store, Uuid) {
-    let store = Store::in_memory().await.unwrap();
+    with_account(Store::in_memory().await.unwrap()).await
+}
+
+async fn with_account(store: Store) -> (Store, Uuid) {
     let endpoint = |host: &str| Endpoint {
         host: host.into(),
         port: 993,
@@ -185,7 +188,63 @@ async fn keeps_the_html_body() {
         .unwrap();
     assert_eq!(html_of(thread).as_deref(), Some("<p>Hello</p>"));
     let thread = store.mail().thread_messages(plain.thread_id).await.unwrap();
-    assert_eq!(html_of(thread), None);
+    assert_eq!(html_of(thread).as_deref(), Some(""));
+}
+
+#[tokio::test]
+async fn mail_stored_before_html_bodies_is_looked_up_once() {
+    let dir = std::env::temp_dir().join(format!("orbit-html-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("orbit.db");
+    let (store, account) = with_account(Store::open(&path).await.unwrap()).await;
+    let old = store
+        .mail()
+        .ingest(account, &mail(7, "old@x", "old@x", "news@x.com", 0))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(store
+        .mail()
+        .missing_bodies(old.thread_id)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // As a row stored before migration 0038 reads.
+    let raw = sqlx::SqlitePool::connect(&format!("sqlite://{}", path.display()))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE mail_messages SET html = NULL, body = ' ' WHERE id = ?")
+        .bind(old.message_id.to_string())
+        .execute(&raw)
+        .await
+        .unwrap();
+    raw.close().await;
+
+    let missing = store.mail().missing_bodies(old.thread_id).await.unwrap();
+    assert_eq!(
+        missing,
+        vec![MissingBody {
+            message: old.message_id,
+            account,
+            place: Some(("INBOX".into(), 7)),
+        }]
+    );
+    store
+        .mail()
+        .set_body(old.message_id, "Hello", "<p>Hello</p>")
+        .await
+        .unwrap();
+    let stored = store.mail().message(old.message_id).await.unwrap();
+    assert_eq!(stored.html.as_deref(), Some("<p>Hello</p>"));
+    assert_eq!(stored.body, "Hello");
+    assert!(store
+        .mail()
+        .missing_bodies(old.thread_id)
+        .await
+        .unwrap()
+        .is_empty());
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[tokio::test]
