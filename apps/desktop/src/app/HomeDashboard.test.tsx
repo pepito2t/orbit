@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import type {
   Block_Serialize,
   BlockSummary_Serialize,
@@ -14,9 +14,21 @@ import { addDays, localDay } from "./calendar";
 import { HomeView } from "./HomeView";
 import { activeRoute } from "./state";
 
+// Events placed "in 30 minutes" must stay on today's card whatever the hour the suite runs;
+// hoisted so the app's clock, created when its module loads, reads noon too.
+vi.hoisted(() => {
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  vi.useFakeTimers({ toFake: ["Date"], now: noon });
+});
+
 afterEach(() => {
   clearMocks();
   localStorage.clear();
+});
+
+afterAll(() => {
+  vi.useRealTimers();
 });
 
 const now = Date.now();
