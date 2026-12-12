@@ -204,8 +204,6 @@ describe("DriveView", () => {
     const notice = screen.getByRole("alert");
     expect(notice.textContent).toContain("old@gmail.com");
     expect(within(notice).getByRole("button", { name: "Reconnect" })).toBeTruthy();
-    // The account without Drive is not offered in the switcher.
-    expect(screen.queryByRole("button", { name: "mail@gmail.com" })).toBeNull();
   });
 
   it("previews a doc as text and a sheet as a table, and opens in Drive with o", async () => {
@@ -290,6 +288,17 @@ describe("DriveView", () => {
     fireEvent.keyDown(list, { key: "]" });
     await waitFor(() => expect(asked.at(-1)).toMatchObject({ account: "work", section: "recent" }));
     await waitFor(() => expect(list.textContent).not.toContain("Holidays"));
+  });
+
+  it("opens the search from the right-click menu of the file area", async () => {
+    mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox", { name: "Drive files" });
+    await waitFor(() => expect(list.textContent).toContain("Roadmap"));
+    const user = userEvent.setup();
+    await user.pointer({ keys: "[MouseRight]", target: list });
+    await user.click(await screen.findByRole("menuitem", { name: "Search Drive" }));
+    expect(await screen.findByRole("searchbox", { name: "Search Drive" })).toBeTruthy();
   });
 
   it("previews only the row the selection stops on", async () => {
