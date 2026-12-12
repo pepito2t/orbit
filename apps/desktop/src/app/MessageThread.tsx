@@ -809,7 +809,7 @@ function ChatSearch(props: {
           }}
           class="h-7 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-muted focus:outline-none [&::-webkit-search-cancel-button]:appearance-none"
         />
-        <Show when={asked() && results()}>
+        <Show when={asked() && !results.error && results()}>
           {(found) => (
             <span role="status" class="shrink-0 font-mono text-mono text-muted">
               {found().length}

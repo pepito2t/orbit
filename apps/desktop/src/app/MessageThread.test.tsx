@@ -25,6 +25,7 @@ function renderPane(
   handlers: {
     onSend?: (text: string, replyTo: string | number | null) => Promise<unknown>;
     onReact?: (message: ThreadMessage, emoji: string) => Promise<unknown>;
+    onSearch?: (query: string) => Promise<readonly ThreadMessage[]>;
   } = {},
 ) {
   const [list, setList] = createSignal(messages);
@@ -43,7 +44,7 @@ function renderPane(
       onSend={handlers.onSend ?? (async () => null)}
       onSendFile={async () => null}
       onReact={handlers.onReact ?? (async () => null)}
-      onSearch={async () => []}
+      onSearch={handlers.onSearch ?? (async () => [])}
     />
   ));
   return { setList, setChat };
@@ -184,5 +185,18 @@ describe("ChatPane", () => {
     expect(field.value).toBe("");
     setChat("chat:1");
     expect(field.value).toBe("Half a thought");
+  });
+
+  it("says when a search fails, and the chat stays usable", async () => {
+    renderPane([message(1)], false, {
+      onSearch: async () =>
+        Promise.reject({ kind: "Invalid", message: "Couldn't search the chat." }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Search in this chat" }));
+    fireEvent.input(screen.getByRole("searchbox", { name: "Search in this chat" }), {
+      target: { value: "crag" },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't search the chat.");
+    expect(screen.getByText("Message 1")).toBeTruthy();
   });
 });
