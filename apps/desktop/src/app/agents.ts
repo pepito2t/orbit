@@ -165,7 +165,9 @@ function resultTitle(text: string): string | null {
 }
 
 /** One line for a run of tool calls ("Read 4 documents"), and the items they touched. */
-export function summarizeTools(calls: { tool: string | null; input: string | null; text: string }[]): {
+export function summarizeTools(
+  calls: { tool?: string | null; input?: string | null; text: string }[],
+): {
   title: string;
   items: string[];
 } {

@@ -1,7 +1,7 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import FileText from "lucide-solid/icons/file-text";
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import FileText from "lucide-solid/icons/file-text";
 import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
 import { type ChatEntry, type ChatView, commands, type PendingCall } from "../bindings";
 import { t } from "../i18n";
@@ -130,27 +130,27 @@ export function AgentChat(props: {
             {(view) => (
               <>
                 <Show when={!props.header}>
-                <div class="flex items-center gap-2 text-meta text-muted">
-                  <span class="flex min-w-0 flex-1">
-                    <Chip>
-                      {[view().provider, view().model].filter(Boolean).join(" · ")}
-                      {view().orchestrator === "auto"
-                        ? ` · ${t("Orchestrator, automatic")}`
-                        : view().orchestrator
-                          ? ` · ${t("Orchestrator")}`
-                          : ""}
-                    </Chip>
-                  </span>
-                  <Show when={props.onContinue && !view().orchestrator}>
-                    <button
-                      type="button"
-                      onClick={() => props.onContinue?.(props.id)}
-                      class="shrink-0 rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                    >
-                      {t("Continue with another model")}
-                    </button>
-                  </Show>
-                </div>
+                  <div class="flex items-center gap-2 text-meta text-muted">
+                    <span class="flex min-w-0 flex-1">
+                      <Chip>
+                        {[view().provider, view().model].filter(Boolean).join(" · ")}
+                        {view().orchestrator === "auto"
+                          ? ` · ${t("Orchestrator, automatic")}`
+                          : view().orchestrator
+                            ? ` · ${t("Orchestrator")}`
+                            : ""}
+                      </Chip>
+                    </span>
+                    <Show when={props.onContinue && !view().orchestrator}>
+                      <button
+                        type="button"
+                        onClick={() => props.onContinue?.(props.id)}
+                        class="shrink-0 rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                      >
+                        {t("Continue with another model")}
+                      </button>
+                    </Show>
+                  </div>
                 </Show>
                 <ol class="flex flex-col gap-5">
                   <For each={steps()}>
@@ -295,7 +295,7 @@ function Entry(props: {
   onRegenerate: () => void;
 }): JSX.Element {
   return (
-    <Show when={props.entry.role !== "tool"}    >
+    <Show when={props.entry.role !== "tool"}>
       <li
         class="group flex flex-col gap-1.5"
         classList={{ "self-end max-w-[80%]": props.entry.role === "user" }}

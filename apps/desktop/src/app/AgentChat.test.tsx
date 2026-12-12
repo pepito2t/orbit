@@ -74,7 +74,9 @@ describe("AgentChat", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Adjust" }));
     await waitFor(() => expect(answers).toEqual([{ chatId: "c1", callId: "t2", approve: false }]));
-    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Message to the agent" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Message to the agent" }),
+    );
   });
 
   it("sums up a run of tool calls in one card naming what they read", async () => {

@@ -90,45 +90,6 @@ export function ConfirmCard(props: {
   );
 }
 
-/** `y` / `n` answer this card (false where they answer another one). */
-  keys?: boolean;
-}): JSX.Element {
-  return (
-    <div
-      role="alertdialog"
-      aria-label={t("Action to confirm")}
-      class="flex flex-col overflow-hidden rounded-card border border-border bg-elev-2"
-    >
-      <p class="flex items-center gap-2 border-b border-border bg-warning-soft px-3.5 py-2.5 font-semibold text-row">
-        <Pencil size={14} class="shrink-0 text-warning" aria-hidden="true" />
-        <span class="min-w-0 flex-1">{props.title}</span>
-      </p>
-      <pre class="max-h-60 overflow-auto whitespace-pre-wrap bg-elev-1 px-3.5 py-2.5 font-mono text-code text-text">
-        {props.input}
-      </pre>
-      <div class="flex items-center gap-2 border-t border-border px-3 py-2.5">
-        <button
-          type="button"
-          autofocus={props.keys !== false}
-          onClick={() => props.onAnswer(true)}
-          class={primaryButton}
-        >
-          {t("Accept")}
-        </button>
-        <button type="button" onClick={() => props.onAnswer(false)} class={secondaryButton}>
-          {t("Decline")}
-        </button>
-        <Show when={props.keys !== false}>
-          <span class="ml-auto flex items-center gap-1" aria-hidden="true">
-            <Kbd>Y</Kbd>
-            <Kbd>N</Kbd>
-          </span>
-        </Show>
-      </div>
-    </div>
-  );
-}
-
 /** `y` / `n` (and mod+Enter to accept) answer the first card, unless the user is typing. */
 export function answerKeys(
   first: () => { id: string } | undefined,
