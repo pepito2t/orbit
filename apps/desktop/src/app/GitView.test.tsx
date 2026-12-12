@@ -69,6 +69,7 @@ const refs: RefsView = {
     { name: "origin/main", current: false, remote: true, upstream: null, commit: "aaaa111" },
   ],
   remotes: ["origin"],
+  remote_urls: [{ name: "origin", url: "git@github.com:orbit/app.git" }],
   forge_repos: ["orbit/app"],
   tags: [{ name: "v1", commit: "aaaa111", message: "" }],
   stashes: [{ index: 0, commit: "5a5h", message: "On main: wip", at: 0 }],
@@ -479,6 +480,7 @@ describe("Forges module", () => {
     expect(await screen.findByText("Over SSH")).toBeTruthy();
     expect(await screen.findByText("Premier")).toBeTruthy();
     expect(screen.getByText("dev@box /srv/dayz")).toBeTruthy();
+    expect(screen.getByText("git@github.com:orbit/app.git")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open in Git" }));
     expect(await screen.findByText("main · dayz")).toBeTruthy();
   });

@@ -18,6 +18,8 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "Describe your change…": "Décrivez votre modification…",
   "Commit options": "Options du commit",
   "wants to merge into": "veut fusionner dans",
+  "wants to merge 1 commit into": "veut fusionner 1 commit dans",
+  "wants to merge {count} commits into": "veut fusionner {count} commits dans",
   from: "depuis",
   "Files changed": "Fichiers modifiés",
   commented: "a commenté",
