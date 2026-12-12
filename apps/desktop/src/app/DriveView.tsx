@@ -76,7 +76,7 @@ import { errorMessage } from "./errors";
 import { openExternal } from "./links";
 import { GoogleButton } from "./MailAccounts";
 import { focusPaneIfIdle, showError, showToast } from "./state";
-import { clock, relativeTime } from "./time-groups";
+import { clock, relativeTime, shortTime } from "./time-groups";
 
 const SEARCH_DELAY_MS = 300;
 const PREVIEW_DELAY_MS = 150;
@@ -674,10 +674,10 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
   );
 }
 
-/** "2h ago · Sam": when, and by whom when the owner is someone else. */
+/** "2h · Sam": when it changed, and its owner's first name. */
 function cardMeta(file: DriveFileView): string {
   const owner = file.owner?.split(" ")[0];
-  return [file.modified_at ? relativeTime(new Date(file.modified_at)) : null, owner]
+  return [file.modified_at ? shortTime(new Date(file.modified_at)) : null, owner]
     .filter(Boolean)
     .join(" · ");
 }
