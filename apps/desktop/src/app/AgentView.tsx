@@ -120,7 +120,7 @@ export function AgentView(): JSX.Element {
       >
         {(item) =>
           item.kind === "code_session" ? (
-            <div class="mx-auto w-full max-w-3xl min-h-0 flex-1 overflow-y-auto py-4">
+            <div class="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col py-4">
               <CodeSession id={item.id} onReview={openGitAt} onDeleted={() => setAgentItem(null)} />
             </div>
           ) : (
