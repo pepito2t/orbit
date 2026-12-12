@@ -116,10 +116,7 @@ const MENTIONS: Record<string, NotificationKind[]> = {
   agent: ["agent.confirm"],
 };
 
-function levelOf(
-  rules: readonly KindRule[],
-  mentions: readonly NotificationKind[] = [],
-): Level {
+function levelOf(rules: readonly KindRule[], mentions: readonly NotificationKind[] = []): Level {
   const on = rules.filter((rule) => rule.delivery === "system").map((rule) => rule.kind);
   if (on.length === 0) return "off";
   if (on.length === rules.length) return "all";
