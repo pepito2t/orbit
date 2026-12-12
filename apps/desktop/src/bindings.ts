@@ -68,6 +68,7 @@ export const commands = {
 	markRead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("mark_read", { id }, options),
 	setArchived: (id: string, archived: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_archived", { id, archived }, options),
 	getDoc: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<DocPayload_Serialize>("get_doc", { id }, options),
+	/**  `snapshot`: the editor's Loro edits since its last save (an update), or a full snapshot. */
 	saveDoc: (id: string, snapshot: number[] | null, markdown: string, mentions: MentionInput[], expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("save_doc", { id, snapshot, markdown, mentions, expectedModifiedMs }, options),
 	docsToRender: (skip: string[], options?: InvokeOptions) => __TAURI_INVOKE<DocRender_Serialize[]>("docs_to_render", { skip }, options),
 	/**
@@ -115,7 +116,11 @@ export const commands = {
 	notesFolderAvailable: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("notes_folder_available", undefined, options),
 	/**  Looks for the notes folder again now. Returns whether it is available. */
 	retryNotesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("retry_notes_folder", undefined, options),
-	search: (query: string, kinds: BlockKind[], tags: string[], allTags: boolean, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, kinds, tags, allTags, limit }, options),
+	/**
+	 *  Blocks first, by relevance; then events, closest to now; then chats and messages, newest
+	 *  first. Each part holds up to `limit` results.
+	 */
+	search: (query: string, filter: SearchFilter, limit: number, options?: InvokeOptions) => __TAURI_INVOKE<SearchResult[]>("search", { query, filter, limit }, options),
 	notificationSettings: (options?: InvokeOptions) => __TAURI_INVOKE<NotificationSettings_Serialize>("notification_settings", undefined, options),
 	setNotificationSettings: (settings: NotificationSettings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_notification_settings", { settings }, options),
 	setLocale: (locale: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_locale", { locale }, options),
@@ -319,6 +324,11 @@ export const commands = {
 	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
 	/**  Sends the review and its draft comments, on an explicit action only. */
 	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
+	/**
+	 *  Approves, or requests changes with `body`, on the head the forge reports now. No draft
+	 *  comments: the full review stays in the review page.
+	 */
+	forgeReviewVerdict: (id: string, verdict: VerdictInput, body: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_verdict", { id, verdict, body }, options),
 	/**  Whether and how the pull request can merge, read live. */
 	forgeMergeOptions: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MergeOptionsView_Serialize>("forge_merge_options", { id }, options),
 	/**  Merges the head the user saw. `Some`: merged, but the branch could not be deleted (why). */
@@ -2328,13 +2338,33 @@ export type ScheduledMail_Serialize = {
 	error: string | null,
 };
 
+/**
+ *  With no kind and no source, everything; else only those picked. Tags only apply to blocks,
+ *  so picking one leaves the other sources out.
+ */
+export type SearchFilter = {
+	kinds: BlockKind[],
+	sources: SearchSource[],
+	tags: string[],
+	all_tags: boolean,
+};
+
 export type SearchResult = {
-	id: string,
-	kind: BlockKind,
+	target: SearchTarget,
 	title: string,
 	snippet: string,
 	highlights: Highlight[],
 };
+
+/**  What is searched besides blocks. */
+export type SearchSource = "event" | "whatsapp" | "telegram";
+
+/**  Where a result leads. */
+export type SearchTarget = { type: "block"; id: string; kind: BlockKind } | 
+/**  An event (an occurrence, for a recurring one) by its id. */
+{ type: "event"; id: string } | { type: "whatsapp"; chat: string } | 
+/**  Chat ids cross IPC as JS numbers; every Telegram id fits one exactly. */
+{ type: "telegram"; chat: number | null };
 
 /**  Sent when the file changed outside Orbit; `error` when it no longer reads. */
 export type SettingsEvent = SettingsEvent_Serialize | SettingsEvent_Deserialize;
