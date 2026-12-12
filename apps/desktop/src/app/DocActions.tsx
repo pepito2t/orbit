@@ -7,7 +7,7 @@ import type { JSX } from "solid-js";
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { copyText } from "../ui/clipboard";
-import { iconButton, menuContent, menuItem, smallButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem } from "../ui/inputs";
 import { notifyDataChanged } from "./blocks";
 import { showError, showToast } from "./state";
 
@@ -42,6 +42,16 @@ export function DocActions(props: DocActionsProps): JSX.Element {
     <div class="flex items-center gap-1">
       <button
         type="button"
+        aria-label={t("Copy as Markdown")}
+        title={t("Copy as Markdown")}
+        disabled={props.markdown === undefined}
+        onClick={() => void copyMarkdown()}
+        class={`${iconButton} size-7`}
+      >
+        <Share2 size={15} />
+      </button>
+      <button
+        type="button"
         aria-pressed={props.favorite}
         aria-label={props.favorite ? t("Remove from favourites") : t("Add to favourites")}
         title={props.favorite ? t("Remove from favourites") : t("Add to favourites")}
@@ -51,8 +61,7 @@ export function DocActions(props: DocActionsProps): JSX.Element {
         <Star size={15} class={props.favorite ? "fill-current text-accent" : undefined} />
       </button>
       <DropdownMenu>
-        <DropdownMenu.Trigger class={smallButton}>
-          <Share2 size={13} />
+        <DropdownMenu.Trigger class="ml-1 inline-flex h-7 items-center rounded-key border border-border bg-elev-2 px-3 text-row font-medium text-text hover:bg-hover aria-expanded:bg-hover">
           {t("Share")}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

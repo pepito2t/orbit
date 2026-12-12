@@ -1,4 +1,5 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import Circle from "lucide-solid/icons/circle";
 import FileText from "lucide-solid/icons/file-text";
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import Plus from "lucide-solid/icons/plus";
@@ -20,10 +21,10 @@ import { isNotes, moduleMeta } from "./modules";
 import { NotesFolderNotice } from "./NotesFolderNotice";
 import { NotesTree } from "./NotesTree";
 import { persistedSet } from "./persisted-set";
-import { openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
+import { activeRoute, openBlock, setCreateKind, setSidebarOpen, updateLayout } from "./state";
 import type { BlockSummary } from "./summaries";
 import { TelegramSidebar } from "./TelegramSidebar";
-import { RowIcon } from "./tasks";
+import { RowIcon, statusMeta } from "./tasks";
 import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
@@ -131,7 +132,11 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
   );
 }
 
-function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }): JSX.Element {
+function RecentList(props: {
+  blocks: RecentItem[] | undefined;
+  empty: string;
+  icon?: (block: RecentItem) => JSX.Element;
+}): JSX.Element {
   return (
     <Show
       when={(props.blocks ?? []).length > 0}
@@ -144,9 +149,13 @@ function RecentList(props: { blocks: RecentItem[] | undefined; empty: string }):
               <button
                 type="button"
                 onClick={() => openBlock(block.id, false)}
-                class={`${listRow} h-7 px-2 text-muted hover:text-text`}
+                class={`${listRow} h-7 px-2 text-text`}
               >
-                <RowIcon id={block.id} kind={block.kind} size={14} />
+                {props.icon ? (
+                  props.icon(block)
+                ) : (
+                  <RowIcon id={block.id} kind={block.kind} size={14} />
+                )}
                 <span class="truncate">{displayTitle(block)}</span>
               </button>
             </li>
@@ -195,7 +204,7 @@ function NotesEntry(props: {
           onClick={() =>
             updateLayout((layout) => navigate(layout, { type: "module", module: props.module }))
           }
-          class={`${listRow} h-7 flex-1 px-1.5 font-medium text-muted hover:text-text aria-[current=page]:text-text`}
+          class={`${listRow} h-7 flex-1 px-1.5 text-text`}
         >
           {props.icon}
           <span class="flex-1 truncate">{label()}</span>
@@ -205,7 +214,7 @@ function NotesEntry(props: {
         </button>
       </div>
       <Show when={open()}>
-        <div class="flex min-h-0 flex-col pl-3">{props.children}</div>
+        <div class="flex min-h-0 flex-col">{props.children}</div>
       </Show>
     </section>
   );
@@ -214,47 +223,67 @@ function NotesEntry(props: {
 /** Notes: Tasks with its open count and recent tasks, then Docs with the vaults and recent docs. */
 function NotesSections(props: { module: ModuleId }): JSX.Element {
   const [tasks] = createResource(dataVersion, () => commands.listTaskSummaries());
-  const [recentTasks] = createResource(dataVersion, () =>
-    commands.listBlocks("task", RECENT_LIMIT),
-  );
   const [recentDocs] = createResource(dataVersion, () => commands.listBlocks("doc", RECENT_LIMIT));
   const [favorites] = createResource(dataVersion, () => commands.listFavorites());
-  const openCount = () => (ready(tasks) ?? []).filter(isOpen).length;
+  const openTasks = () =>
+    (ready(tasks) ?? [])
+      .filter(isOpen)
+      .sort((a, b) => b.block.updated_at.localeCompare(a.block.updated_at));
+  const statusOf = (id: string) => openTasks().find((task) => task.block.id === id)?.status;
+  // A doc open in the content shows no selected part: only the part's own view is "current".
+  const onPart = (part: ModuleId) => props.module === part && activeRoute()?.type !== "block";
 
   return (
     <>
       <div class="flex gap-1">
         <button type="button" onClick={() => setCreateKind("task")} class={newButton}>
-          <Plus size={15} class="text-muted" />
           <span class="truncate">{t("New task")}</span>
         </button>
         <button type="button" onClick={() => setCreateKind("doc")} class={newButton}>
-          <Plus size={15} class="text-muted" />
           <span class="truncate">{t("New doc")}</span>
         </button>
       </div>
       <nav aria-label={t("Notes")} class="flex min-h-0 flex-col gap-1 overflow-y-auto">
-        <Show when={(ready(favorites) ?? []).length > 0}>
-          <section aria-label={t("Favourites")} class="flex flex-col gap-0.5">
-            <SectionHeader plain as="div" title={t("Favourites")} class="px-1.5 pt-1" />
-            <RecentList blocks={ready(favorites)?.map((entry) => entry.block)} empty="" />
-          </section>
-        </Show>
         <NotesEntry
           module="tasks"
-          current={props.module === "tasks"}
-          icon={<SquareCheck size={14} />}
-          count={openCount()}
+          current={onPart("tasks")}
+          icon={<SquareCheck size={14} class="text-kind-task" />}
+          count={openTasks().length}
         >
-          <RecentList blocks={ready(recentTasks)} empty={moduleMeta("tasks").emptyHint} />
+          <RecentList
+            blocks={openTasks()
+              .slice(0, RECENT_LIMIT)
+              .map((task) => task.block)}
+            empty={moduleMeta("tasks").emptyHint}
+            icon={(block) => {
+              const meta = () => statusMeta(statusOf(block.id));
+              return (
+                <Circle
+                  size={14}
+                  class={`shrink-0 ${meta().colorClass}`}
+                  aria-label={meta().label}
+                />
+              );
+            }}
+          />
         </NotesEntry>
-        <NotesEntry module="docs" current={props.module === "docs"} icon={<FileText size={14} />}>
+        <NotesEntry
+          module="docs"
+          current={onPart("docs")}
+          icon={<FileText size={14} class="text-kind-doc" />}
+        >
           <NotesTree
             fallback={
               <RecentList blocks={ready(recentDocs)} empty={moduleMeta("docs").emptyHint} />
             }
           />
         </NotesEntry>
+        <Show when={(ready(favorites) ?? []).length > 0}>
+          <section aria-label={t("Favourites")} class="flex flex-col gap-0.5">
+            <SectionHeader plain as="div" title={t("Favourites")} class="px-1.5 pt-2" />
+            <RecentList blocks={ready(favorites)?.map((entry) => entry.block)} empty="" />
+          </section>
+        </Show>
       </nav>
       <NotesFolderNotice />
     </>

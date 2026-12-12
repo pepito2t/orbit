@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CreateDialog } from "./CreateDialog";
 import type { BlockSummary } from "./summaries";
 import { TaskBoard } from "./TaskBoard";
 
@@ -91,14 +92,43 @@ describe("TaskBoard", () => {
     pointAt.restore();
   });
 
-  it("shows no placeholder for empty fields", () => {
+  it("shows no placeholder for empty fields, and only an urgent priority", () => {
     render(() => (
       <TaskBoard
-        tasks={[task("a", "todo"), { ...task("b", "todo"), priority: "high" }]}
+        tasks={[
+          task("a", "todo"),
+          { ...task("b", "todo"), priority: "high" },
+          { ...task("c", "todo"), priority: "urgent" },
+        ]}
         onOpen={vi.fn()}
       />
     ));
     expect(screen.queryByLabelText("No priority")).toBeNull();
-    expect(screen.getByLabelText("High")).toBeTruthy();
+    expect(screen.queryByLabelText("High")).toBeNull();
+    expect(screen.getByLabelText("Urgent")).toBeTruthy();
+  });
+
+  it("creates a task straight in the column whose + was clicked", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    mockIPC((command, args) => {
+      calls.push({ command, args });
+      if (command === "create_block") return { ...task("new", "todo").block, title: "Ship" };
+      return null;
+    });
+    render(() => (
+      <>
+        <TaskBoard tasks={[]} onOpen={vi.fn()} />
+        <CreateDialog />
+      </>
+    ));
+    fireEvent.click(screen.getByRole("button", { name: "New task in Done" }));
+    fireEvent.input(await screen.findByLabelText("Title"), { target: { value: "Ship" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(calls.find((call) => call.command === "set_task_status")?.args).toMatchObject({
+        id: "new",
+        status: "done",
+      }),
+    );
   });
 });

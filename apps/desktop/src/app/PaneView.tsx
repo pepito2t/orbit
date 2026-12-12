@@ -114,7 +114,15 @@ export function PaneView(props: PaneViewProps): JSX.Element {
           />
         )}
       </Show>
-      <Show when={blockId() && props.pane.tabs?.includes(blockId() ?? "") ? blockId() : undefined}>
+      <Show
+        when={
+          blockId() &&
+          (props.pane.tabs?.length ?? 0) > 1 &&
+          props.pane.tabs?.includes(blockId() ?? "")
+            ? blockId()
+            : undefined
+        }
+      >
         {(id) => <DocTabs paneIndex={props.index} tabs={props.pane.tabs ?? []} current={id()} />}
       </Show>
       <Show when={blockId()} keyed>
