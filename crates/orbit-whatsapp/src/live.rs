@@ -1005,6 +1005,27 @@ impl WhatsAppApi for LiveWhatsApp {
         })
     }
 
+    fn find_number<'a>(
+        &'a self,
+        digits: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, WhatsAppError>> {
+        Box::pin(async move {
+            let found = self
+                .client
+                .contacts()
+                .is_on_whatsapp(&[Jid::pn(digits)])
+                .await
+                .map_err(|error| {
+                    tracing::warn!(%error, "WhatsApp number not checked");
+                    WhatsAppError::Unreachable
+                })?;
+            Ok(found
+                .into_iter()
+                .find(|result| result.is_registered)
+                .map(|result| result.jid.to_non_ad().to_string()))
+        })
+    }
+
     fn mark_read<'a>(
         &'a self,
         chat: &'a str,

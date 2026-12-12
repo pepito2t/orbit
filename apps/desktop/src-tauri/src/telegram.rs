@@ -15,8 +15,8 @@ use orbit_store::Store;
 use orbit_telegram::inbox::Inbox;
 use orbit_telegram::live::LiveTelegram;
 use orbit_telegram::{
-    Attachment, Chat, Downloaded, Incoming, MediaKind, Message, Presence, SignInStep, TelegramApi,
-    TelegramError, TelegramEvent, Upload,
+    Attachment, Chat, ChatQuery, Downloaded, Incoming, MediaKind, Message, Presence, SignInStep,
+    TelegramApi, TelegramError, TelegramEvent, Upload,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -663,6 +663,37 @@ async fn send_prepared(
         .map_err(failed)
 }
 
+/// Finds who the user wants to write to, and puts the chat in the list.
+async fn start_chat(state: &TelegramState, input: &str) -> Result<Chat, CommandError> {
+    let query = ChatQuery::parse(input).ok_or_else(|| {
+        CommandError::invalid("Type a @username, or a phone number with its country code.")
+    })?;
+    let client = state.signed_in_client().map_err(failed)?;
+    let chat = client
+        .find_chat(&query)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| CommandError::invalid("Nobody on Telegram has this username or number."))?;
+    state.chats().await.map_err(failed)?;
+    if let Some(inbox) = lock(&state.inbox).as_mut() {
+        inbox.open(chat.clone());
+    }
+    Ok(chat)
+}
+
+/// A chat with a @username or a phone number, ready to write in.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_start_chat(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    query: String,
+) -> Result<Chat, CommandError> {
+    let chat = start_chat(&state, &query).await?;
+    changed(&app, None);
+    Ok(chat)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn telegram_mark_read(
@@ -886,6 +917,25 @@ mod tests {
         fn mark_read(&self, _: i64) -> BoxFuture<'_, Result<(), TelegramError>> {
             Box::pin(async { Ok(()) })
         }
+        fn find_chat<'a>(
+            &'a self,
+            query: &'a ChatQuery,
+        ) -> BoxFuture<'a, Result<Option<Chat>, TelegramError>> {
+            Box::pin(async move {
+                Ok(
+                    (*query == ChatQuery::Username("lea_m".into())).then(|| Chat {
+                        id: 77,
+                        name: "Lea".into(),
+                        last: None,
+                        unread: 0,
+                        muted: false,
+                        photo: None,
+                        read_outbox: 0,
+                        presence: None,
+                    }),
+                )
+            })
+        }
         fn photo(&self, _: i64, _: i64) -> BoxFuture<'_, Result<Vec<u8>, TelegramError>> {
             Box::pin(async { Err(TelegramError::UnknownChat) })
         }
@@ -1032,6 +1082,30 @@ mod tests {
         assert_eq!(secrets.get(SESSION_KEY).unwrap(), None);
         assert!(!*lock(&state.signed_in));
         assert!(state.client().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_started_chat_joins_the_list_and_nobody_is_a_sentence() {
+        let state = TelegramState::default();
+        state.start(
+            Arc::new(Fake {
+                password: None,
+                reachable: true,
+                uploads: Mutex::default(),
+            }),
+            true,
+        );
+
+        let chat = start_chat(&state, "@lea_m").await.unwrap();
+        assert_eq!(chat.id, 77);
+        assert!(state
+            .chats()
+            .await
+            .unwrap()
+            .iter()
+            .any(|chat| chat.id == 77));
+        assert!(start_chat(&state, "@nobody_here").await.is_err());
+        assert!(start_chat(&state, "?").await.is_err());
     }
 
     #[test]

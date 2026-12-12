@@ -321,6 +321,12 @@ mod tests {
         ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
             Box::pin(async { Ok(()) })
         }
+        fn find_number<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<Option<String>, WhatsAppError>> {
+            Box::pin(async { Ok(None) })
+        }
         fn photo<'a>(
             &'a self,
             _: &'a str,

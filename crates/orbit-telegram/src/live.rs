@@ -7,20 +7,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use grammers_client::client::{LoginToken, PasswordToken, UpdateStream};
 use grammers_client::media::{Attribute, Downloadable, Media};
 use grammers_client::message::{InputMessage, InputReactions, Message as RawMessage};
-use grammers_client::peer::{Dialog, Peer};
+use grammers_client::peer::{Dialog, Peer, User};
 use grammers_client::sender::UpdatesConfiguration;
 use grammers_client::update::Update;
 use grammers_client::{tl, Client, InvocationError, SenderPool, SignInError};
 use grammers_session::storages::MemorySession;
-use grammers_session::types::{PeerId, PeerRef, UpdateState, UpdatesState};
+use grammers_session::types::{PeerId, PeerInfo, PeerRef, UpdateState, UpdatesState};
 use grammers_session::updates::UpdatesLike;
 use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    pack_waveform, session, unpack_waveform, Attachment, BoxFuture, Chat, Downloaded, Incoming,
-    MediaKind, Message, Presence, Quote, Reaction, SignInStep, TelegramApi, TelegramError,
-    TelegramEvent, Upload, Voice, MEDIA_LIMIT,
+    pack_waveform, session, unpack_waveform, Attachment, BoxFuture, Chat, ChatQuery, Downloaded,
+    Incoming, MediaKind, Message, Presence, Quote, Reaction, SignInStep, TelegramApi,
+    TelegramError, TelegramEvent, Upload, Voice, MEDIA_LIMIT,
 };
 
 const CHAT_LIMIT: usize = 100;
@@ -473,6 +473,47 @@ fn member_count(peer: &Peer) -> Option<u32> {
     count.and_then(|count| u32::try_from(count).ok())
 }
 
+/// A person or group found to start a chat with: nothing said in it yet.
+fn found_chat(peer: &Peer, now: i64, photo: Option<i64>) -> Chat {
+    let presence = match peer {
+        Peer::User(user) if !user.is_self() && !user.is_bot() => presence(user.status(), now),
+        _ => None,
+    };
+    Chat {
+        id: peer.id().bot_api_dialog_id_unchecked(),
+        name: peer_name(peer),
+        last: None,
+        unread: 0,
+        muted: false,
+        photo: photo.map(|id| id.to_string()),
+        read_outbox: 0,
+        presence,
+        members: member_count(peer),
+    }
+}
+
+impl LiveTelegram {
+    /// The user behind a phone number, kept in the session so the chat can be opened.
+    async fn resolve_phone(&self, phone: &str) -> Result<Option<Peer>, TelegramError> {
+        let request = tl::functions::contacts::ResolvePhone {
+            phone: phone.to_owned(),
+        };
+        let resolved = match self.client.invoke(&request).await {
+            Ok(tl::enums::contacts::ResolvedPeer::Peer(resolved)) => resolved,
+            Err(error) if error.is("PHONE_NOT_OCCUPIED") => return Ok(None),
+            Err(error) => return Err(invocation(error)),
+        };
+        let Some(user) = resolved.users.into_iter().next() else {
+            return Ok(None);
+        };
+        let peer = Peer::User(User::from_raw(&self.client, user));
+        if let Err(error) = self.session.cache_peer(PeerInfo::from(peer.clone())).await {
+            tracing::warn!(?error, "Telegram contact not kept in the session");
+        }
+        Ok(Some(peer))
+    }
+}
+
 impl TelegramApi for LiveTelegram {
     fn request_code<'a>(&'a self, phone: &'a str) -> BoxFuture<'a, Result<(), TelegramError>> {
         Box::pin(async move {
@@ -750,6 +791,29 @@ impl TelegramApi for LiveTelegram {
                 .await
                 .map_err(invocation)?;
             Ok(message(&sent))
+        })
+    }
+
+    fn find_chat<'a>(
+        &'a self,
+        query: &'a ChatQuery,
+    ) -> BoxFuture<'a, Result<Option<Chat>, TelegramError>> {
+        Box::pin(async move {
+            let peer = match query {
+                ChatQuery::Username(name) => self
+                    .client
+                    .resolve_username(name)
+                    .await
+                    .map_err(invocation)?,
+                ChatQuery::Phone(phone) => self.resolve_phone(phone).await?,
+            };
+            Ok(peer.map(|peer| {
+                let photo = profile_photo(&peer);
+                if let Some((id, dc)) = photo {
+                    lock(&self.photo_dcs).insert(id, dc);
+                }
+                found_chat(&peer, now_seconds(), photo.map(|(id, _)| id))
+            }))
         })
     }
 
