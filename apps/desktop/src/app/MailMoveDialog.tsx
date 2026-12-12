@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, type JSX, on } from "solid-js";
 import type { MailFolderRole, MailFolderView, MailTarget, ThreadView } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST } from "../ui/inputs";
 import { List } from "../ui/List";
 import { MAILBOX_LABELS, type MailPlace, placeTarget } from "./mail";
 
@@ -100,7 +100,7 @@ export function MailMoveDialog(props: {
             choose(index());
           }
         }}
-        class="mb-1 h-8 w-full rounded-md border border-border bg-bg px-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        class={`${field} mb-1 w-full`}
       />
       <div ref={list} class="h-64">
         <List

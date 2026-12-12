@@ -22,9 +22,10 @@ import {
 import { t } from "../i18n";
 import { AccountSwitcher, cycleAccount, type SwitchableAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { DETAIL_WIDTH } from "../ui/DetailPane";
-import { ErrorState, SkeletonText } from "../ui/Feedback";
-import { NO_TEXT_ASSIST } from "../ui/inputs";
+import { EmptyState, ErrorState, SkeletonText } from "../ui/Feedback";
+import { NO_TEXT_ASSIST, primaryButton, secondaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
@@ -181,18 +182,16 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
   };
 
   const tab = (value: "recent" | "starred", label: string) => (
-    <button
-      type="button"
-      aria-pressed={!folder() && !query() && section() === value}
+    <Chip
+      pressed={!folder() && !query() && section() === value}
       onClick={() => {
         setFolders([]);
         setSearch("");
         setSection(value);
       }}
-      class="h-6 rounded-md px-2 text-xs text-muted hover:text-text aria-pressed:bg-selected aria-pressed:text-text"
     >
       {label}
-    </button>
+    </Chip>
   );
 
   const [paneWidth, setPaneWidth] = createColumnWidth("detail-drive", DETAIL_WIDTH);
@@ -206,7 +205,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
         class="relative flex min-w-72 flex-1 flex-col"
         classList={{ "border-r border-border": previewOpen() }}
       >
-        <div class="flex flex-col gap-2 border-b border-border px-3 py-2">
+        <div class="flex flex-col gap-2 border-b border-border px-4 py-2.5">
           <div class="flex items-center gap-2">
             <span class="flex items-center gap-1">
               {tab("recent", t("Recent"))}
@@ -224,7 +223,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
               />
             </span>
           </div>
-          <label class="flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-2 focus-within:border-accent">
+          <label class="flex h-8 items-center gap-2 rounded-tile border border-border-strong bg-elev-2 px-2.5 focus-within:border-accent">
             <Search size={13} class="shrink-0 text-muted" />
             <input
               {...NO_TEXT_ASSIST}
@@ -245,15 +244,15 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                   focusList();
                 }
               }}
-              class="h-full flex-1 bg-transparent text-sm text-text placeholder:text-muted focus:outline-none"
+              class="h-full flex-1 bg-transparent text-row text-text placeholder:text-muted focus:outline-none"
             />
           </label>
           <Show when={folders().length > 0}>
-            <nav aria-label={t("Folder path")} class="flex min-w-0 items-center gap-1 text-xs">
+            <nav aria-label={t("Folder path")} class="flex min-w-0 items-center gap-1 text-row">
               <button
                 type="button"
                 onClick={() => setFolders([])}
-                class="shrink-0 text-muted hover:text-text"
+                class="shrink-0 font-semibold text-muted hover:text-text"
               >
                 {query() ? t("Results") : section() === "starred" ? t("Starred") : t("Recent")}
               </button>
@@ -265,7 +264,7 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
                       type="button"
                       aria-current={index() === folders().length - 1 ? "page" : undefined}
                       onClick={() => setFolders((stack) => stack.slice(0, index() + 1))}
-                      class="truncate text-muted hover:text-text aria-[current=page]:text-text"
+                      class="truncate text-muted hover:text-text aria-[current=page]:font-semibold aria-[current=page]:text-text"
                     >
                       {entry.name}
                     </button>
@@ -306,33 +305,29 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
             onOpen={(index) => open(items()[index])}
             empty={
               <Show when={accounts.state === "ready" && listing.state !== "pending"}>
-                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <Show
-                    when={enabled().length > 0}
-                    fallback={
-                      <>
-                        <p>{t("Turn Drive on for a Google account to see your files here.")}</p>
-                        <button
-                          type="button"
-                          onClick={() => openApps("drive")}
-                          class="h-8 rounded-md border border-border px-3 hover:text-text"
-                        >
-                          {t("Turn on Drive in Apps")}
-                        </button>
-                      </>
-                    }
-                  >
-                    <p>
-                      {folder()
+                <Show
+                  when={enabled().length > 0}
+                  fallback={
+                    <EmptyState
+                      tint="file"
+                      title={t("Turn Drive on for a Google account to see your files here.")}
+                      action={{ label: t("Turn on Drive in Apps"), run: () => openApps("drive") }}
+                    />
+                  }
+                >
+                  <EmptyState
+                    tint="file"
+                    title={
+                      folder()
                         ? t("This folder is empty.")
                         : query()
                           ? t("No files match “{query}”.", { query: query() })
                           : section() === "starred"
                             ? t("No starred files.")
-                            : t("No files yet.")}
-                    </p>
-                  </Show>
-                </div>
+                            : t("No files yet.")
+                    }
+                  />
+                </Show>
               </Show>
             }
             renderRow={(file) => (
@@ -396,16 +391,16 @@ function DriveRow(props: { file: DriveFileView; account?: DriveAccountView }): J
       class="flex w-full min-w-0 items-center gap-3 py-1"
       onClick={() => setPreviewOpen(true)}
     >
-      <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-hover">
-        <DriveIcon mimeType={props.file.mime_type} size={18} />
+      <span class="flex size-8 shrink-0 items-center justify-center rounded-tile border border-border bg-elev-2">
+        <DriveIcon mimeType={props.file.mime_type} size={16} />
       </span>
       <div class="flex min-w-0 flex-1 flex-col">
         <span class="truncate font-medium text-text">{props.file.name}</span>
-        <span class="truncate text-xs text-muted">{details()}</span>
+        <span class="truncate text-meta text-muted">{details()}</span>
       </div>
       <Show when={props.account}>
         {(account) => (
-          <span title={account().email} class="shrink-0 opacity-70">
+          <span title={account().email} class="shrink-0">
             <Avatar name={account().name || account().email} src={account().avatar} size={16} />
           </span>
         )}
@@ -426,8 +421,8 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
   };
 
   return (
-    <div class="flex w-full min-w-0 flex-col gap-4 p-8">
-      <div class="flex items-center gap-2 text-xs text-muted">
+    <div class="flex w-full min-w-0 flex-col gap-4 px-5 py-4">
+      <div class="flex items-center gap-2 text-meta text-muted">
         <DriveIcon mimeType={props.file.mime_type} size={13} />
         <span>{t(DRIVE_KINDS[kind()].label)}</span>
         <Show when={props.file.owner}>{(owner) => <span>· {owner()}</span>}</Show>
@@ -435,23 +430,15 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
           {(at) => <span>· {relativeTime(new Date(at()))}</span>}
         </Show>
       </div>
-      <h2 class="text-xl font-semibold tracking-tight break-words">{props.file.name}</h2>
+      <h2 class="text-title font-semibold break-words">{props.file.name}</h2>
       <div class="flex flex-wrap gap-2">
         <Show when={kind() === "folder"}>
-          <button
-            type="button"
-            onClick={() => props.onOpenFolder()}
-            class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
-          >
+          <button type="button" onClick={() => props.onOpenFolder()} class={primaryButton}>
             {t("Open folder")}
           </button>
         </Show>
-        <button
-          type="button"
-          onClick={() => openInDrive(props.file)}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
-        >
-          <ExternalLink size={12} /> {t("Open in Drive")}
+        <button type="button" onClick={() => openInDrive(props.file)} class={secondaryButton}>
+          <ExternalLink size={13} /> {t("Open in Drive")}
         </button>
       </div>
       <Show when={kind() !== "folder"}>
@@ -469,7 +456,7 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
             <Match when={rows()}>{(table) => <SheetTable rows={table()} />}</Match>
             <Match when={ready(preview)?.text}>
               {(text) => (
-                <pre class="font-sans text-sm leading-relaxed whitespace-pre-wrap break-words">
+                <pre class="font-sans text-row leading-relaxed whitespace-pre-wrap break-words">
                   {text()}
                 </pre>
               )}
@@ -479,12 +466,12 @@ function DrivePreview(props: { file: DriveFileView; onOpenFolder: () => void }):
                 <img
                   src={src()}
                   alt={t("Preview of {name}", { name: props.file.name })}
-                  class="max-h-96 rounded-md border border-border object-contain"
+                  class="max-h-96 rounded-card border border-border object-contain"
                 />
               )}
             </Match>
             <Match when={true}>
-              <p class="text-sm text-muted">{t("No preview for this file.")}</p>
+              <p class="text-row text-muted">{t("No preview for this file.")}</p>
             </Match>
           </Switch>
           <Show when={ready(preview)?.truncated}>

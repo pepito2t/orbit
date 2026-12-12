@@ -21,7 +21,16 @@ import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { createDialogSize, DialogResizeHandles } from "../ui/dialog-size";
 import { Spinner } from "../ui/Feedback";
-import { menuContent, menuItem, NO_TEXT_ASSIST } from "../ui/inputs";
+import {
+  dangerFillButton,
+  field,
+  ghostButton,
+  menuContent,
+  menuItem,
+  NO_TEXT_ASSIST,
+  primaryButton,
+  secondaryButton,
+} from "../ui/inputs";
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
@@ -53,7 +62,7 @@ const replaced = new Set<string>();
 const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
 
 const headerRow = "flex h-9 items-center gap-3 border-b border-border focus-within:border-accent";
-const headerLabel = "w-10 shrink-0 text-xs text-muted";
+const headerLabel = "w-10 shrink-0 text-meta text-muted";
 const headerInput = "h-full min-w-0 flex-1 bg-transparent text-text outline-none";
 
 /** New mail or reply. `⌘↵` sends; the conversation opens once it is sent. */
@@ -287,7 +296,7 @@ export function MailCompose(): JSX.Element {
           dropZone(element, (paths) => void attach(commands.droppedFiles(paths)));
         }}
         classList={{
-          "rounded-md ring-2 ring-accent": dropHover() !== null && dropHover() === zone,
+          "rounded-tile ring-2 ring-accent": dropHover() !== null && dropHover() === zone,
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -302,10 +311,7 @@ export function MailCompose(): JSX.Element {
         class="flex min-h-0 flex-1 flex-col gap-2"
       >
         <Show when={composing()?.byAgent}>
-          <p
-            role="note"
-            class="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs"
-          >
+          <p role="note" class="rounded-tile bg-accent-soft px-2.5 py-1.5 text-meta">
             {t("Drafted by an agent: check the recipients and text before sending.")}
           </p>
         </Show>
@@ -358,7 +364,7 @@ export function MailCompose(): JSX.Element {
           placeholder={t("Your message")}
           value={text()}
           onInput={(event) => setText(event.currentTarget.value)}
-          class="mt-1 min-h-24 flex-1 resize-none rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          class="mt-1 min-h-24 flex-1 resize-none rounded-card border border-border bg-elev-2 p-3 text-text placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <Show when={attachments().length > 0}>
           <ul aria-label={t("Attachments")} class="flex flex-wrap gap-1.5 text-xs">
@@ -395,7 +401,7 @@ export function MailCompose(): JSX.Element {
             type="button"
             title={t("Or drop files on this window")}
             onClick={() => void attach(commands.pickFiles())}
-            class="mr-auto flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:text-text"
+            class={`${ghostButton} mr-auto`}
           >
             <Paperclip size={13} /> {t("Attach")}
           </button>
@@ -410,14 +416,11 @@ export function MailCompose(): JSX.Element {
                 if (value) scheduleAt(new Date(value));
               }}
               onBlur={() => setPickingTime(false)}
-              class="h-8 rounded-md border border-border bg-bg px-1.5 text-xs text-text"
+              class={field}
             />
           </Show>
           <DropdownMenu>
-            <DropdownMenu.Trigger
-              disabled={sending()}
-              class="flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 hover:text-text disabled:opacity-60"
-            >
+            <DropdownMenu.Trigger disabled={sending()} class={ghostButton}>
               <Clock size={13} /> {t("Send later")}
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
@@ -435,11 +438,7 @@ export function MailCompose(): JSX.Element {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu>
-          <button
-            type="submit"
-            disabled={sending()}
-            class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
-          >
+          <button type="submit" disabled={sending()} class={primaryButton}>
             {sending() ? (
               <>
                 <Spinner /> {t("Sending…")}
@@ -465,15 +464,11 @@ export function MailCompose(): JSX.Element {
               type="button"
               autofocus
               onClick={() => setAskingDiscard(false)}
-              class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
+              class={secondaryButton}
             >
               {t("Keep editing")}
             </button>
-            <button
-              type="button"
-              onClick={close}
-              class="h-8 rounded-md bg-danger px-3 text-accent-contrast"
-            >
+            <button type="button" onClick={close} class={dangerFillButton}>
               {t("Discard message")}
             </button>
           </div>

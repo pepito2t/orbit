@@ -95,7 +95,7 @@ export function MailScheduled(): JSX.Element {
         <ul class="flex flex-col gap-1">
           <For each={items()}>
             {(mail) => (
-              <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
                 <div class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate">{mail.draft.subject || t("(no subject)")}</span>
                   <span class="truncate text-xs text-muted">
@@ -133,7 +133,7 @@ export function MailScheduled(): JSX.Element {
                     type="button"
                     autofocus
                     onClick={() => void remove(mail)}
-                    class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
+                    class="h-7 rounded-key bg-danger px-2 text-xs text-accent-contrast hover:opacity-90"
                   >
                     {t("Delete")}
                   </button>

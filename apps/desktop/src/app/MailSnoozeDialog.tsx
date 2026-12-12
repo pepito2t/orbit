@@ -82,7 +82,7 @@ export function MailSnoozeDialog(): JSX.Element {
           aria-label={t("Date and time")}
           value={custom()}
           onInput={(event) => setCustom(event.currentTarget.value)}
-          class="h-7 min-w-0 flex-1 rounded-md border border-border bg-bg px-1.5 text-xs"
+          class="h-7 min-w-0 flex-1 rounded-key border border-border-strong bg-elev-2 px-1.5 text-xs text-text focus:border-accent focus:outline-none"
         />
         <button type="submit" disabled={!custom()} class={smallButton}>
           {t("Snooze")}

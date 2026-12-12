@@ -210,7 +210,7 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
-    <div class="flex h-full w-full min-w-0 items-center gap-2 text-sm" onClick={props.onGo}>
+    <div class="flex h-full w-full min-w-0 items-center gap-2 text-row" onClick={props.onGo}>
       <Switch>
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
@@ -222,7 +222,7 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
               />
               <Avatar name={entry().account.name} src={entry().account.avatar} size={18} />
               <span
-                class="truncate text-xs font-medium"
+                class="truncate text-meta font-medium"
                 title={entry().account.name || entry().account.email}
               >
                 {entry().account.email}
@@ -233,7 +233,7 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
         <Match when={props.entry.kind === "problem" && props.entry}>
           {(entry) => (
             <>
-              <span class="min-w-0 flex-1 truncate pl-4 text-xs text-danger" role="alert">
+              <span class="min-w-0 flex-1 truncate pl-4 text-meta text-danger" role="alert">
                 {t(entry().problem.message)}
               </span>
               {/* The row's own click would only select it. */}

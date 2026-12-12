@@ -32,6 +32,10 @@ export interface ComposeInit {
 
 export const [composing, setComposing] = createSignal<ComposeInit | null>(null);
 
+export function composeNew(accountId?: string): void {
+  setComposing({ accountId, to: "", cc: "", subject: "", replyTo: null });
+}
+
 /** A held message (undo send, send later) went out, or could not. */
 export const OUTBOX_EVENT = "orbit://mail-outbox";
 

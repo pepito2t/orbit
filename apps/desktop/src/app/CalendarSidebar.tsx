@@ -2,6 +2,7 @@ import Check from "lucide-solid/icons/check";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
+import Plus from "lucide-solid/icons/plus";
 import {
   createEffect,
   createMemo,
@@ -17,7 +18,9 @@ import {
 import { type CalendarAccountView, type CalendarView, commands } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { iconButton, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
+import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { weekIsSynced, weekStart } from "./CalendarWeek";
 import {
@@ -32,6 +35,7 @@ import {
   pickDay,
   pickedDay,
   setCalendarAccount,
+  setEditingEvent,
   setInvitationsOnly,
 } from "./calendar";
 import { persistedSet } from "./persisted-set";
@@ -158,19 +162,38 @@ export function CalendarSidebar(): JSX.Element {
 
   return (
     <>
+      <Show when={(ready(accounts) ?? []).some((account) => account.enabled)}>
+        <button
+          type="button"
+          onClick={() =>
+            setEditingEvent({
+              day: pickedDay() ?? undefined,
+              accountId: calendarAccount() ?? undefined,
+            })
+          }
+          class={`${primaryButton} w-full`}
+        >
+          <Plus size={15} />
+          <span>{t("New event")}</span>
+        </button>
+      </Show>
       <MiniMonth />
-      <div class="flex h-5 items-center justify-between px-2">
-        <h3 class="text-xs font-medium text-muted">{t("Calendars")}</h3>
-        <Show when={someHidden()}>
-          <button
-            type="button"
-            onClick={() => showOnly(null)}
-            class="flex items-center gap-1 text-xs text-muted hover:text-text"
-          >
-            {t("Show all")}
-          </button>
-        </Show>
-      </div>
+      <SectionHeader
+        plain
+        title={t("Calendars")}
+        class="h-5 px-2"
+        action={
+          <Show when={someHidden()}>
+            <button
+              type="button"
+              onClick={() => showOnly(null)}
+              class="text-meta text-muted hover:text-text"
+            >
+              {t("Show all")}
+            </button>
+          </Show>
+        }
+      />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list inside */}
       <div class="-mx-2 min-h-0 flex-1" onKeyDown={onKeyDown}>
         <List
@@ -216,7 +239,7 @@ function SidebarRow(props: {
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Space, Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
     <div
-      class="flex h-full w-full min-w-0 items-center gap-2 text-sm"
+      class="flex h-full w-full min-w-0 items-center gap-2 text-row"
       classList={{ "opacity-50": dimmed() }}
       onClick={(event) => props.onAct(event.altKey)}
     >
@@ -229,7 +252,7 @@ function SidebarRow(props: {
                 {t("Invitations")}
               </span>
               <Show when={entry().count > 0}>
-                <span class="ml-auto shrink-0 text-xs text-muted tabular-nums">
+                <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
                   {entry().count}
                 </span>
               </Show>
@@ -371,13 +394,12 @@ function MiniMonth(): JSX.Element {
     event.preventDefault();
   };
 
-  const monthButton =
-    "flex size-6 items-center justify-center rounded text-muted hover:bg-hover hover:text-text";
+  const monthButton = `${iconButton} size-6`;
 
   return (
     <section class="flex flex-col gap-1 px-1">
       <div class="flex items-center gap-1 pl-1">
-        <h3 class="flex-1 truncate text-sm font-medium first-letter:uppercase">{title()}</h3>
+        <h3 class="flex-1 truncate text-row font-semibold first-letter:uppercase">{title()}</h3>
         <button
           type="button"
           aria-label={t("Previous month")}
@@ -389,7 +411,7 @@ function MiniMonth(): JSX.Element {
         <button
           type="button"
           onClick={() => pick(today())}
-          class="h-6 rounded px-1.5 text-xs text-muted hover:bg-hover hover:text-text"
+          class="h-6 rounded-key px-1.5 text-meta text-muted hover:bg-hover hover:text-text"
         >
           {t("Today")}
         </button>
@@ -409,7 +431,7 @@ function MiniMonth(): JSX.Element {
         aria-label={t(MINI_MONTH_LABEL)}
         aria-activedescendant={cellId(cursor())}
         onKeyDown={onKeyDown}
-        class="group w-full table-fixed rounded-md text-center text-xs outline-none"
+        class="group w-full table-fixed rounded-tile text-center text-meta outline-none"
       >
         <thead>
           <tr>
@@ -436,7 +458,7 @@ function MiniMonth(): JSX.Element {
                         aria-label={day}
                         aria-current={day === today() ? "date" : undefined}
                         onClick={() => pick(day)}
-                        class="relative flex h-7 w-full flex-col items-center justify-center rounded-md tabular-nums hover:bg-hover"
+                        class="relative flex h-7 w-full flex-col items-center justify-center rounded-key tabular-nums hover:bg-hover"
                         classList={{
                           "text-muted": day.slice(0, 7) !== month(),
                           "opacity-40": !synced(day),
