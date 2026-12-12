@@ -2,6 +2,7 @@ import { createVirtualizer } from "@tanstack/solid-virtual";
 import {
   createEffect,
   createMemo,
+  createSignal,
   createUniqueId,
   For,
   type JSX,
@@ -172,7 +173,11 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
     ),
   );
 
+  // WebKit counts a programmatic focus as focus-visible: outline the row only once keys move it.
+  const [keyed, setKeyed] = createSignal(false);
+
   const onKeyDown = (event: KeyboardEvent) => {
+    setKeyed(true);
     const page = Math.max(1, Math.floor((scrollElement?.clientHeight ?? 0) / rowHeight()));
     // vim: Ctrl-d / Ctrl-u move half a page.
     if (
@@ -249,7 +254,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           select(index);
           props.onRowMenu(index);
         }}
-        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-key px-2 text-row text-text hover:bg-hover data-[selected]:bg-selected group-focus-visible:data-[selected]:outline-[1.5px] group-focus-visible:data-[selected]:outline-accent group-focus-visible:data-[selected]:outline-offset-[-1.5px]"
+        class="absolute inset-x-2 top-0 flex cursor-default items-center rounded-key px-2 text-row text-text hover:bg-hover data-[selected]:bg-selected group-focus-visible:group-data-[keyed]:data-[selected]:outline-[1.5px] group-focus-visible:group-data-[keyed]:data-[selected]:outline-accent group-focus-visible:group-data-[keyed]:data-[selected]:outline-offset-[-1.5px]"
         style={style()}
       >
         {props.renderRow(props.items[index] as T, index)}
@@ -266,6 +271,8 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       aria-label={props.label}
       aria-activedescendant={rowId(props.selectedIndex)}
       onKeyDown={onKeyDown}
+      onPointerDown={() => setKeyed(false)}
+      data-keyed={keyed() ? "" : undefined}
       class="group h-full overflow-y-auto py-1 outline-none"
     >
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>

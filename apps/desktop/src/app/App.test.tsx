@@ -194,7 +194,7 @@ describe("App keyboard journey", () => {
     });
     await waitFor(() => expect(document.activeElement).toBe(created));
 
-    screen.getByRole("button", { name: "Light / dark theme" }).focus();
+    screen.getByRole("button", { name: "Settings" }).focus();
     press({ key: "Escape", code: "Escape" });
     expect(document.activeElement).toBe(created);
 

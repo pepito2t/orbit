@@ -6,7 +6,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Tag } from "../bindings";
 import { fuzzyFilter } from "../command/fuzzy";
 import { t } from "../i18n";
-import { TAG_COLORS } from "../theme/tag-colors";
+import { mutedColor, TAG_COLORS } from "../theme/tag-colors";
 import { Chip } from "../ui/Chip";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -104,7 +104,10 @@ export function TagPicker(props: TagPickerProps): JSX.Element {
                     onClick={() => toggle(tag)}
                     class="flex h-7 w-full items-center gap-2 rounded px-2 text-left hover:bg-hover"
                   >
-                    <span class="size-2 rounded-full" style={{ "background-color": tag.color }} />
+                    <span
+                      class="size-2 rounded-full"
+                      style={{ "background-color": mutedColor(tag.color) }}
+                    />
                     <span class="flex-1 truncate">{tag.name}</span>
                     <Show when={selectedIds().has(tag.id)}>
                       <Check size={14} class="text-accent" />

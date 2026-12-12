@@ -3,7 +3,7 @@ import { createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { type Agent, commands, type ProviderConfig, type Skill } from "../bindings";
 import { t } from "../i18n";
 import { BrandIcon } from "../ui/BrandIcon";
-import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton, switchInput } from "../ui/inputs";
 import { rememberProvider } from "./agents";
 import { AI_PRESETS, type AiPreset, CLAUDE_CODE, lookOf, presetOf } from "./ai-presets";
 import { ready } from "./blocks";
@@ -410,13 +410,7 @@ function Providers(props: { preset?: string }): JSX.Element {
                 </span>
               </Show>
             </div>
-            <label class="flex items-start gap-2 text-row">
-              <input
-                type="checkbox"
-                class="mt-1"
-                checked={current().reads_mail}
-                onChange={(event) => update({ reads_mail: event.currentTarget.checked })}
-              />
+            <label class="flex items-start justify-between gap-3 text-row">
               <span>
                 {t("Allow reading my mail")}
                 <span class="block text-meta text-muted">
@@ -425,14 +419,16 @@ function Providers(props: { preset?: string }): JSX.Element {
                   )}
                 </span>
               </span>
-            </label>
-            <label class="flex items-start gap-2 text-row">
               <input
                 type="checkbox"
-                class="mt-1"
-                checked={current().reads_calendar ?? false}
-                onChange={(event) => update({ reads_calendar: event.currentTarget.checked })}
+                role="switch"
+                aria-checked={current().reads_mail}
+                checked={current().reads_mail}
+                onChange={(event) => update({ reads_mail: event.currentTarget.checked })}
+                class={switchInput}
               />
+            </label>
+            <label class="flex items-start justify-between gap-3 text-row">
               <span>
                 {t("Allow reading my calendar")}
                 <span class="block text-meta text-muted">
@@ -441,14 +437,16 @@ function Providers(props: { preset?: string }): JSX.Element {
                   )}
                 </span>
               </span>
-            </label>
-            <label class="flex items-start gap-2 text-row">
               <input
                 type="checkbox"
-                class="mt-1"
-                checked={current().reads_messages ?? false}
-                onChange={(event) => update({ reads_messages: event.currentTarget.checked })}
+                role="switch"
+                aria-checked={current().reads_calendar ?? false}
+                checked={current().reads_calendar ?? false}
+                onChange={(event) => update({ reads_calendar: event.currentTarget.checked })}
+                class={switchInput}
               />
+            </label>
+            <label class="flex items-start justify-between gap-3 text-row">
               <span>
                 {t("Allow reading my WhatsApp and Telegram messages")}
                 <span class="block text-meta text-muted">
@@ -457,6 +455,14 @@ function Providers(props: { preset?: string }): JSX.Element {
                   )}
                 </span>
               </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={current().reads_messages ?? false}
+                checked={current().reads_messages ?? false}
+                onChange={(event) => update({ reads_messages: event.currentTarget.checked })}
+                class={switchInput}
+              />
             </label>
             <div class="flex gap-2">
               <button type="submit" disabled={busy()} class={primaryButton}>

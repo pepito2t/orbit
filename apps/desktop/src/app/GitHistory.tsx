@@ -22,7 +22,7 @@ import { GitDiff } from "./GitDiff";
 import { GraphCell } from "./GitGraph";
 import { commitActions, gitPlace, gitVersion, showActions } from "./git";
 import { focusPaneIfIdle } from "./state";
-import { relativeTime } from "./time-groups";
+import { shortTime } from "./time-groups";
 
 const HISTORY_LABEL = "History";
 
@@ -273,7 +273,7 @@ export function GitHistory(props: {
                 </span>
                 <span class="w-14 shrink-0 font-mono text-mono text-muted">{commit.short}</span>
                 <span class="w-24 shrink-0 truncate text-right font-mono text-mono text-muted">
-                  {relativeTime(new Date((commit.at ?? 0) * 1000))}
+                  {shortTime(new Date((commit.at ?? 0) * 1000))}
                 </span>
               </div>
             )}

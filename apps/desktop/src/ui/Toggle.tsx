@@ -16,11 +16,11 @@ export function Toggle(props: {
       title={props.label}
       disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
-      class="group/toggle relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full bg-muted transition-colors duration-[var(--dur)] aria-checked:bg-accent disabled:opacity-50"
+      class="group/toggle relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-muted transition-colors duration-[var(--dur)] aria-checked:bg-accent disabled:opacity-50"
     >
       <span
         aria-hidden="true"
-        class="ml-0.5 size-3.5 rounded-full bg-elev-2 shadow-card transition-transform duration-[var(--dur)] group-aria-checked/toggle:translate-x-3.5"
+        class="ml-[0.1875rem] size-3.5 rounded-full bg-elev-2 shadow-card transition-transform duration-[var(--dur)] group-aria-checked/toggle:translate-x-4 group-aria-checked/toggle:bg-accent-contrast"
       />
     </button>
   );

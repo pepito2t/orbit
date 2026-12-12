@@ -4,7 +4,7 @@ import { type CalendarAccountView, commands } from "../bindings";
 import { t } from "../i18n";
 import { settingAt, writeSetting } from "../settings/settings-file";
 import { Avatar } from "../ui/Avatar";
-import { field, NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { field, NO_TEXT_ASSIST, smallButton, switchInput } from "../ui/inputs";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
 import { caldavServerFor, calendarProviderOf } from "./calendar";
 import { errorMessage } from "./errors";
@@ -138,24 +138,28 @@ export function CalendarAccounts(): JSX.Element {
         </div>
       </div>
       <Show when={IN_APP_MEETINGS}>
-        <label class="flex items-center gap-2 text-row">
+        <label class="flex items-center justify-between gap-3 text-row">
+          {t("Open Google Meet in an Orbit window (off: in the browser)")}
           <input
             type="checkbox"
+            role="switch"
+            aria-checked={meetingsInOrbit()}
             checked={meetingsInOrbit()}
             onChange={(event) => setMeetingsInOrbit(event.currentTarget.checked)}
-            class="accent-[var(--accent)]"
+            class={switchInput}
           />
-          {t("Open Google Meet in an Orbit window (off: in the browser)")}
         </label>
       </Show>
-      <label class="flex items-center gap-2 text-row">
+      <label class="flex items-center justify-between gap-3 text-row">
+        {t("Create meeting notes when I join")}
         <input
           type="checkbox"
+          role="switch"
+          aria-checked={meetingNotesOn()}
           checked={meetingNotesOn()}
           onChange={(event) => writeSetting(MEETING_NOTES_ON, event.currentTarget.checked)}
-          class="accent-[var(--accent)]"
+          class={switchInput}
         />
-        {t("Create meeting notes when I join")}
       </label>
       <Show when={meetingNotesOn()}>
         <div class="flex flex-wrap items-center gap-2 pl-6 text-meta text-muted">

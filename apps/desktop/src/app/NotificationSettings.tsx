@@ -14,7 +14,7 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { Card } from "../ui/Card";
-import { checkbox, field, smallButton } from "../ui/inputs";
+import { field, smallButton, switchInput } from "../ui/inputs";
 import type { Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Choice } from "./AppearanceSettings";
@@ -168,15 +168,17 @@ function QuietHoursSettings(props: {
   onChange: (quiet: QuietHours) => void;
 }): JSX.Element {
   const toggle = (key: "enabled" | "weekends" | "allow_vip" | "allow_calendar", label: string) => (
-    <label class="flex items-center gap-2">
+    <label class="flex items-center justify-between gap-3">
+      {t(label)}
       <input
         type="checkbox"
+        role="switch"
+        aria-checked={props.quiet[key]}
         checked={props.quiet[key]}
         disabled={key !== "enabled" && !props.quiet.enabled}
         onChange={(event) => props.onChange({ ...props.quiet, [key]: event.currentTarget.checked })}
-        class={checkbox}
+        class={switchInput}
       />
-      {t(label)}
     </label>
   );
   const time = (key: "from" | "to", label: string) => (
@@ -195,6 +197,7 @@ function QuietHoursSettings(props: {
   return (
     <Card class="flex flex-col gap-2.5 text-row">
       <SectionHeader
+        plain
         title={t("Quiet hours")}
         action={
           <span class="font-mono text-mono text-muted">
@@ -314,15 +317,17 @@ export function NotificationSettingsPanel(): JSX.Element {
         <span>{t(KIND_TEXTS[rule.kind].title)}</span>
         <span class="text-meta text-muted">{t(KIND_TEXTS[rule.kind].hint)}</span>
       </div>
-      <label class="flex items-center gap-1.5 text-meta text-muted">
+      <label class="flex items-center justify-between gap-3 text-meta text-muted">
+        {t("Sound")}
         <input
           type="checkbox"
+          role="switch"
+          aria-checked={rule.sound}
           checked={rule.sound}
           disabled={rule.delivery !== "system"}
           onChange={(event) => setRule(current, { ...rule, sound: event.currentTarget.checked })}
-          class={checkbox}
+          class={switchInput}
         />
-        {t("Sound")}
       </label>
       <select
         aria-label={t(KIND_TEXTS[rule.kind].title)}
@@ -349,20 +354,22 @@ export function NotificationSettingsPanel(): JSX.Element {
           <>
             <div class="flex flex-col gap-4">
               <Card class="flex flex-col gap-2.5 text-row">
-                <SectionHeader title={t("When Orbit can interrupt you")} />
+                <SectionHeader plain title={t("When Orbit can interrupt you")} />
                 <p class="text-meta text-muted">
                   {t("A banner when Orbit is in the background, a toast when it's in front.")}
                 </p>
-                <label class="flex items-center gap-2">
+                <label class="flex items-center justify-between gap-3">
+                  {t("Do not disturb: no banners or toasts")}
                   <input
                     type="checkbox"
+                    role="switch"
+                    aria-checked={current().do_not_disturb}
                     checked={current().do_not_disturb}
                     onChange={(event) =>
                       void save({ ...current(), do_not_disturb: event.currentTarget.checked })
                     }
-                    class={checkbox}
+                    class={switchInput}
                   />
-                  {t("Do not disturb: no banners or toasts")}
                 </label>
                 <div class="flex items-center justify-end gap-2">
                   <Show
@@ -418,7 +425,7 @@ export function NotificationSettingsPanel(): JSX.Element {
                 onChange={(quiet) => void save({ ...current(), quiet_hours: quiet })}
               />
               <Card class="flex flex-col gap-2.5 text-row">
-                <SectionHeader title={t("Badges")} />
+                <SectionHeader plain title={t("Badges")} />
                 <p class="text-meta text-muted">
                   {t(
                     "A badge hides while you're in its app and comes back when something new arrives.",
@@ -458,8 +465,8 @@ export function NotificationSettingsPanel(): JSX.Element {
                 {(group) => (
                   <Card class="flex flex-col text-row">
                     <SectionHeader
+                      plain
                       title={t(group.title)}
-                      tint={group.tint}
                       class="mb-1"
                       action={
                         <Choice<Level>
@@ -513,9 +520,12 @@ export function NotificationSettingsPanel(): JSX.Element {
                             <h4 class="text-meta font-medium">{t("Accounts")}</h4>
                             <For each={ready(accounts) ?? []}>
                               {(account) => (
-                                <label class="flex items-center gap-2 text-meta">
+                                <label class="flex items-center justify-between gap-3 text-meta">
+                                  {account.email}
                                   <input
                                     type="checkbox"
+                                    role="switch"
+                                    aria-checked={!current().muted_accounts.includes(account.id)}
                                     checked={!current().muted_accounts.includes(account.id)}
                                     onChange={(event) =>
                                       void save({
@@ -527,9 +537,8 @@ export function NotificationSettingsPanel(): JSX.Element {
                                           : [...current().muted_accounts, account.id],
                                       })
                                     }
-                                    class={checkbox}
+                                    class={switchInput}
                                   />
-                                  {account.email}
                                 </label>
                               )}
                             </For>

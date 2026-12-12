@@ -321,6 +321,7 @@ function DataSettings(): JSX.Element {
           {(current) => (
             <Card class="flex flex-col gap-3" aria-label={t("Database (SQLite)")}>
               <SectionHeader
+                plain
                 title={t("On this device")}
                 action={
                   <span class="font-mono text-mono text-muted">Orbit {current().version}</span>
@@ -339,7 +340,7 @@ function DataSettings(): JSX.Element {
       <div class="flex flex-col gap-5">
         <MoveDataCard />
         <Card class="flex flex-col gap-3" aria-label={t("Notes folder (Markdown)")}>
-          <SectionHeader title={t("Notes")} tint="doc" />
+          <SectionHeader plain title={t("Notes")} />
           <NotesFolder />
         </Card>
       </div>
