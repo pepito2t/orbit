@@ -1,4 +1,4 @@
-/** French texts for Trello on the kanban (ADR 0059). */
+/** French texts for Trello on the kanban (ADR 0060). */
 export const FR_TRELLO: Readonly<Record<string, string>> = {
   Trello: "Trello",
   "Your boards on the Tasks kanban": "Tes tableaux sur le kanban des tâches",

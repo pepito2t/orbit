@@ -1,4 +1,4 @@
-//! Trello boards in the kanban (ADR 0059): sign-in with Orbit's API key and a user token kept in
+//! Trello boards in the kanban (ADR 0060): sign-in with Orbit's API key and a user token kept in
 //! the keychain, boards cached in memory, and the few writes the board makes.
 
 use std::collections::HashMap;

@@ -1,4 +1,4 @@
-# 0059. The kanban takes any columns; Trello boards show in it
+# 0060. The kanban takes any columns; Trello boards show in it
 
 Date: 2026-12-12 · Status: accepted
 
