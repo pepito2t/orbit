@@ -1,5 +1,8 @@
 import Archive from "lucide-solid/icons/archive";
+import AtSign from "lucide-solid/icons/at-sign";
 import ChevronRight from "lucide-solid/icons/chevron-right";
+import CircleUser from "lucide-solid/icons/circle-user";
+import Eye from "lucide-solid/icons/eye";
 import FileDiff from "lucide-solid/icons/file-diff";
 import Folder from "lucide-solid/icons/folder";
 import FolderPlus from "lucide-solid/icons/folder-plus";
@@ -12,6 +15,7 @@ import Tag from "lucide-solid/icons/tag";
 import Workflow from "lucide-solid/icons/workflow";
 import X from "lucide-solid/icons/x";
 import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import fourchetteIcon from "../assets/fourchette.svg";
 import {
   type BranchView,
@@ -108,6 +112,13 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
       };
   }
 }
+
+const INVOLVEMENT_ICONS: Record<string, typeof Inbox> = {
+  review_requested: Eye,
+  assigned: CircleUser,
+  authored: GitPullRequest,
+  mentioned: AtSign,
+};
 
 /** The inbox's own places: every account's PRs and issues, not one repo's. */
 const inInbox = (place: GitPlace): boolean => !inRepoTab(place);
@@ -279,7 +290,7 @@ export function GitSidebar(): JSX.Element {
         <List
           items={entries()}
           label={t(GIT_SIDEBAR_LABEL)}
-          rowHeight={28}
+          rowHeight={30}
           selectedIndex={selected()}
           onSelect={(index) => {
             const entry = entries()[index];
@@ -310,12 +321,16 @@ export function GitSidebar(): JSX.Element {
 function SidebarRow(props: { entry: Entry }): JSX.Element {
   const icon = "shrink-0 text-muted";
   return (
-    <div class="group/row flex w-full min-w-0 items-center gap-2 text-sm">
+    <div class="group/row flex w-full min-w-0 items-center gap-2 text-row">
       <Switch>
         <Match when={props.entry.kind === "inbox" && props.entry}>
           {(entry) => (
             <>
-              <Inbox size={14} class={icon} />
+              <Dynamic
+                component={INVOLVEMENT_ICONS[entry().involvement ?? ""] ?? Inbox}
+                size={14}
+                class={icon}
+              />
               <span class="truncate">{t(entry().label)}</span>
               <Count value={entry().count} />
             </>
@@ -365,7 +380,7 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
                   event.stopPropagation();
                   void closeRepo(entry().repo);
                 }}
-                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded text-muted hover:bg-hover hover:text-text group-hover/row:flex"
+                class="ml-auto hidden size-5 shrink-0 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text group-hover/row:flex"
               >
                 <X size={12} />
               </button>
@@ -448,7 +463,9 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
 function Count(props: { value: number }): JSX.Element {
   return (
     <Show when={props.value > 0}>
-      <span class="ml-auto shrink-0 text-xs text-muted tabular-nums">{props.value}</span>
+      <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
+        {props.value}
+      </span>
     </Show>
   );
 }
@@ -462,7 +479,7 @@ function FourchetteCredit(): JSX.Element {
       type="button"
       title={t("Inspired by Fourchette: open its repo")}
       onClick={() => openExternal(FOURCHETTE_URL)}
-      class="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-xs text-muted hover:bg-hover hover:text-text"
+      class="flex h-7 shrink-0 items-center gap-2 rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text"
     >
       <img src={fourchetteIcon} alt="" class="size-4 rounded" />
       <span>Fourchette</span>

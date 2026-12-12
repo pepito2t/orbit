@@ -331,6 +331,42 @@ describe("Forges module", () => {
     );
   });
 
+  it("stages a file from its checkbox and a whole section from its header", async () => {
+    const calls: unknown[] = [];
+    const file = (path: string, staged: string | null) => ({
+      path,
+      original: null,
+      staged,
+      unstaged: staged ? null : "modified",
+      untracked: false,
+      conflicted: false,
+    });
+    mockGit({ files: [file("a.ts", "modified"), file("b.ts", null), file("c.ts", null)] }, calls);
+    renderModule();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Stage b.ts" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_stage",
+        { repo: "/r/orbit", files: ["b.ts"], stage: true },
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Stage all" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_stage",
+        { repo: "/r/orbit", files: ["b.ts", "c.ts"], stage: true },
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Unstage all" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "git_stage",
+        { repo: "/r/orbit", files: ["a.ts"], stage: false },
+      ]),
+    );
+    expect(screen.getByRole("button", { name: "Commit 1 file" })).toBeTruthy();
+  });
+
   it("shows every remote as a folder, even unfetched, and folds it", async () => {
     mockGit({}, [], undefined, { ...refs, remotes: ["origin", "upstream"] });
     renderModule();

@@ -10,7 +10,9 @@ import {
 } from "solid-js";
 import { type CommitView, commands, type DiffView } from "../bindings";
 import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { ErrorState, SkeletonText } from "../ui/Feedback";
+import { field } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { loadState, ready } from "./blocks";
@@ -36,13 +38,14 @@ function countLines(file: DiffView, kind: "added" | "removed"): number {
 function DiffFileRow(props: { file: DiffView }): JSX.Element {
   const slash = () => props.file.path.lastIndexOf("/") + 1;
   return (
-    <div class="flex w-full min-w-0 items-center gap-2 text-sm" title={props.file.path}>
+    <div class="flex w-full min-w-0 items-center gap-2 text-row" title={props.file.path}>
       <span class="min-w-0 truncate">
         <span class="text-muted">{props.file.path.slice(0, slash())}</span>
         <span class="font-medium">{props.file.path.slice(slash())}</span>
       </span>
-      <span class="ml-auto shrink-0 font-mono text-[0.625rem] text-muted">
-        +{countLines(props.file, "added")} −{countLines(props.file, "removed")}
+      <span class="ml-auto flex shrink-0 gap-1.5 font-mono text-mono">
+        <span class="text-diff-added">+{countLines(props.file, "added")}</span>
+        <span class="text-danger">−{countLines(props.file, "removed")}</span>
       </span>
     </div>
   );
@@ -80,7 +83,7 @@ export function DiffFiles(props: { files: Resource<DiffView[]>; label: string })
                 <div class="hidden @[640px]:contents">
                   <ResizeHandle width={width()} onChange={setWidth} {...COMMIT_FILES_WIDTH} />
                 </div>
-                <div class="flex h-8 shrink-0 items-center border-b border-border px-2 text-xs text-muted">
+                <div class="flex h-8 shrink-0 items-center border-b border-border px-2 text-meta text-muted">
                   {t("{count} files", { count: files().length })} · +{totals().added} −
                   {totals().removed}
                 </div>
@@ -205,7 +208,7 @@ export function GitHistory(props: {
     <div class="relative flex min-h-0 flex-1" onKeyDown={onKeyDown}>
       <section class="flex min-w-0 flex-1 flex-col border-r border-border">
         <form
-          class="border-b border-border px-3 py-1.5"
+          class="border-b border-border px-3 py-2"
           onSubmit={(event) => {
             event.preventDefault();
             setQuery(draft().trim());
@@ -228,7 +231,7 @@ export function GitHistory(props: {
               setQuery("");
               focusList();
             }}
-            class="h-7 w-full rounded-md border border-border bg-bg px-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+            class={`${field} w-full`}
           />
         </form>
         <div class="min-h-0 flex-1">
@@ -252,20 +255,25 @@ export function GitHistory(props: {
                   <GraphCell commit={commit} width={graphWidth()} />
                 </Show>
                 <Show when={marked()?.id === commit.id}>
-                  <span class="shrink-0 rounded bg-accent px-1 text-[0.625rem] text-accent-contrast">
+                  <span class="shrink-0 rounded-full bg-accent px-2 text-meta text-accent-contrast">
                     {t("marked")}
                   </span>
                 </Show>
-                <span class="truncate">{commit.subject}</span>
+                <span class="min-w-32 flex-1 truncate text-text">{commit.subject}</span>
                 <For each={commit.refs.slice(0, 2)}>
                   {(ref) => (
-                    <span class="shrink-0 rounded border border-border px-1 text-[0.625rem] text-muted">
+                    <span class="max-w-40 min-w-0 shrink truncate rounded-full bg-accent-soft px-2 font-mono text-mono text-accent">
                       {ref.replace("HEAD -> ", "")}
                     </span>
                   )}
                 </For>
-                <span class="ml-auto shrink-0 text-xs text-muted">
-                  {commit.author} · {relativeTime(new Date((commit.at ?? 0) * 1000))}
+                <span class="flex w-26 shrink-0 items-center gap-1.5 text-meta text-muted">
+                  <Avatar name={commit.author} size={18} />
+                  <span class="truncate">{commit.author}</span>
+                </span>
+                <span class="w-14 shrink-0 font-mono text-mono text-muted">{commit.short}</span>
+                <span class="w-24 shrink-0 truncate text-right font-mono text-mono text-muted">
+                  {relativeTime(new Date((commit.at ?? 0) * 1000))}
                 </span>
               </div>
             )}

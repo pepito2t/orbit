@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import {
   commands,
+  type ForgeItemView,
   type ItemDetailView_Serialize as ItemDetailView,
   type JobView_Serialize as JobView,
   type PersonView_Serialize as PersonView,
@@ -19,12 +20,15 @@ import {
 } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
-import { iconButton } from "../ui/inputs";
+import { iconButton, primaryButton, secondaryButton } from "../ui/inputs";
+import { SectionHeader } from "../ui/SectionHeader";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeMarkdown } from "./ForgeMarkdown";
 import { StateIcon } from "./ForgeView";
+import { approve, canReview, forgeBusy, setChangesAsked } from "./forge-actions";
 import { reference } from "./forges";
 import { JobRow } from "./GitPipelines";
 import type { ItemTab } from "./git";
@@ -55,7 +59,7 @@ const REVIEW_TONES: Record<ReviewStateView, string> = {
 const details = new Map<string, ItemDetailView>();
 
 const tabClass = (selected: boolean) =>
-  `h-6 rounded-full border px-2.5 text-xs ${selected ? "border-accent text-text" : "border-border text-muted hover:text-text"}`;
+  `-mb-px h-10 border-b-2 px-1 text-row ${selected ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text"}`;
 
 /** An issue or pull request in Forges: its conversation, and a pull request's files. */
 export function ForgeItemDetail(props: {
@@ -116,7 +120,7 @@ export function ForgeItemDetail(props: {
 
   return (
     <div class="flex h-full min-h-0 flex-col">
-      <header class="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-2">
+      <header class="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-3">
         <button
           type="button"
           aria-label={t("Back to the list")}
@@ -127,7 +131,7 @@ export function ForgeItemDetail(props: {
           <ArrowLeft size={13} />
         </button>
         <Show when={isPull()}>
-          <div role="tablist" aria-label={t("Pull request")} class="flex items-center gap-1.5">
+          <div role="tablist" aria-label={t("Pull request")} class="ml-2 flex items-center gap-4">
             <button
               type="button"
               role="tab"
@@ -210,7 +214,7 @@ export function ForgeItemDetail(props: {
             }
           >
             {(shown) => (
-              <article class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+              <article class="mx-auto flex max-w-3xl flex-col gap-5 p-6">
                 <Show when={ready(item)}>
                   {(known) => (
                     <Summary
@@ -240,7 +244,11 @@ export function ForgeItemDetail(props: {
                   detail={shown()}
                   onFiles={isPull() ? () => props.onTab("files") : undefined}
                 />
-                <Composer id={props.id} onPosted={() => void refetch()} />
+                <Composer
+                  id={props.id}
+                  item={ready(item) ?? undefined}
+                  onPosted={() => void refetch()}
+                />
               </article>
             )}
           </Show>
@@ -268,7 +276,7 @@ function People(props: { people: PersonView[] }): JSX.Element {
 function Field(props: { label: string; children: JSX.Element }): JSX.Element {
   return (
     <>
-      <dt class="text-muted">{props.label}</dt>
+      <dt class="text-meta text-muted">{props.label}</dt>
       <dd class="min-w-0">{props.children}</dd>
     </>
   );
@@ -284,22 +292,22 @@ function Summary(props: {
     <header class="flex flex-col gap-3">
       <div class="flex items-start gap-2">
         <StateIcon item={props.stateItem} />
-        <h1 class="min-w-0 text-xl font-semibold tracking-tight select-text">{detail().title}</h1>
+        <h1 class="min-w-0 text-title font-semibold text-text select-text">{detail().title}</h1>
       </div>
-      <p class="flex flex-wrap items-center gap-1.5 text-sm text-muted">
+      <p class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
         <Avatar name={detail().author.login} src={detail().author.avatar} size={18} />
-        <span class="text-text">{detail().author.login}</span>
+        <span class="font-medium text-text">{detail().author.login}</span>
         <span>
-          · {props.reference} ·{" "}
+          · <span class="font-mono text-mono">{props.reference}</span> ·{" "}
           {t("opened {when}", { when: relativeTime(new Date(detail().created_at)) })} ·{" "}
           {t("updated {when}", { when: relativeTime(new Date(detail().updated_at)) })}
         </span>
       </p>
-      <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-sm">
+      <dl class="grid grid-cols-[max-content_1fr] items-center gap-x-4 gap-y-1.5 text-row">
         <Show when={detail().source_branch}>
           {(source) => (
             <Field label={t("Branches")}>
-              <span class="font-mono text-xs">
+              <span class="font-mono text-mono text-accent">
                 {source()} → {detail().target_branch}
               </span>
             </Field>
@@ -308,11 +316,7 @@ function Summary(props: {
         <Show when={detail().labels.length > 0}>
           <Field label={t("Labels")}>
             <span class="flex flex-wrap gap-1.5">
-              <For each={detail().labels}>
-                {(label) => (
-                  <span class="rounded-full border border-border px-1.5 text-xs">{label}</span>
-                )}
-              </For>
+              <For each={detail().labels}>{(label) => <Chip>{label}</Chip>}</For>
             </span>
           </Field>
         </Show>
@@ -329,7 +333,7 @@ function Summary(props: {
                   <span class="flex items-center gap-1">
                     <Avatar name={reviewer.person.login} src={reviewer.person.avatar} size={16} />
                     {reviewer.person.login}
-                    <span class={`text-xs ${REVIEW_TONES[reviewer.state]}`}>
+                    <span class={`text-meta ${REVIEW_TONES[reviewer.state]}`}>
                       {t(REVIEW_LABELS[reviewer.state])}
                     </span>
                   </span>
@@ -354,7 +358,7 @@ function Checks(props: {
 }): JSX.Element {
   return (
     <section aria-label={t("Checks")} class="flex flex-col gap-2">
-      <h2 class="text-sm font-medium">{t("Checks")}</h2>
+      <SectionHeader as="h2" title={t("Checks")} tint="forge" count={props.checks?.length} />
       <Show
         when={props.checks}
         fallback={
@@ -372,9 +376,9 @@ function Checks(props: {
         {(checks) => (
           <Show
             when={checks().length > 0}
-            fallback={<p class="text-sm text-muted">{t("No checks on the latest commit.")}</p>}
+            fallback={<p class="text-meta text-muted">{t("No checks on the latest commit.")}</p>}
           >
-            <ul class="flex flex-col rounded-md border border-border">
+            <ul class="flex flex-col overflow-hidden rounded-card border border-border bg-elev-2">
               <For each={checks()}>
                 {(check) => (
                   <li class="border-b border-border last:border-b-0">
@@ -383,7 +387,7 @@ function Checks(props: {
                       disabled={!check.url}
                       title={check.url ? t("Open on the web") : undefined}
                       onClick={() => openExternal(check.url)}
-                      class="flex w-full items-center px-3 py-1.5 text-left hover:bg-hover disabled:hover:bg-transparent"
+                      class="flex h-9 w-full items-center px-3.5 text-left text-row hover:bg-hover disabled:hover:bg-transparent"
                     >
                       <JobRow job={check} />
                     </button>
@@ -401,43 +405,48 @@ function Checks(props: {
 function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.Element {
   return (
     <section aria-label={t("Comments")} class="flex flex-col gap-3">
-      <h2 class="flex items-center gap-2 text-sm font-medium">
-        {t("Comments")}
-        <Show when={props.onFiles}>
-          {(onFiles) => (
-            <button
-              type="button"
-              onClick={() => onFiles()()}
-              class="ml-auto text-xs font-normal text-muted hover:text-text"
-            >
-              {t("Inline review comments are in Files")}
-            </button>
-          )}
-        </Show>
-      </h2>
+      <SectionHeader
+        as="h2"
+        title={t("Comments")}
+        tint="forge"
+        count={props.detail.timeline.length}
+        action={
+          <Show when={props.onFiles}>
+            {(onFiles) => (
+              <button
+                type="button"
+                onClick={() => onFiles()()}
+                class="shrink-0 text-meta text-accent hover:underline"
+              >
+                {t("Inline review comments are in Files")}
+              </button>
+            )}
+          </Show>
+        }
+      />
       <Show
         when={props.detail.timeline.length > 0}
-        fallback={<p class="text-sm text-muted">{t("No comments yet.")}</p>}
+        fallback={<p class="text-meta text-muted">{t("No comments yet.")}</p>}
       >
         <For each={props.detail.timeline}>
           {(entry) => (
             <article
               aria-label={t("Comment by {author}", { author: entry.author.login })}
-              class="flex gap-3"
+              class="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-elev-2 px-3.5 py-3"
             >
-              <Avatar name={entry.author.login} src={entry.author.avatar} size={24} />
-              <div class="flex min-w-0 flex-1 flex-col gap-1 rounded-md border border-border p-3">
-                <p class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                  <span class="font-medium text-text">{entry.author.login}</span>
+              <p class="flex flex-wrap items-center gap-2 text-meta text-muted">
+                <Avatar name={entry.author.login} src={entry.author.avatar} size={20} />
+                <span class="text-row font-medium text-text">{entry.author.login}</span>
+                <Show when={entry.review}>
+                  {(state) => (
+                    <span class={REVIEW_TONES[state()]}>{t(REVIEW_LABELS[state()])}</span>
+                  )}
+                </Show>
+                <span class="ml-auto font-mono text-mono">
                   {relativeTime(new Date(entry.created_at))}
-                  <Show when={entry.review}>
-                    {(state) => (
-                      <span class={`ml-auto ${REVIEW_TONES[state()]}`}>
-                        {t(REVIEW_LABELS[state()])}
-                      </span>
-                    )}
-                  </Show>
-                </p>
+                </span>
+              </p>
+              <div class="min-w-0">
                 <Show when={entry.body.trim()}>
                   <ForgeMarkdown
                     text={entry.body}
@@ -453,7 +462,13 @@ function Timeline(props: { detail: ItemDetailView; onFiles?: () => void }): JSX.
   );
 }
 
-function Composer(props: { id: string; onPosted: () => void }): JSX.Element {
+/** A comment, and on someone else's open pull request the review verdicts beside it. */
+function Composer(props: {
+  id: string;
+  item: ForgeItemView | undefined;
+  onPosted: () => void;
+}): JSX.Element {
+  const reviewable = () => (props.item ? canReview(props.item) : false);
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
   const send = async () => {
@@ -472,7 +487,7 @@ function Composer(props: { id: string; onPosted: () => void }): JSX.Element {
     }
   };
   return (
-    <div class="flex flex-col gap-2">
+    <div class="flex flex-col gap-2 rounded-card border border-border bg-elev-2 p-3 focus-within:border-accent">
       <textarea
         aria-label={t("Comment")}
         placeholder={t("Write a comment (Markdown)…")}
@@ -485,14 +500,32 @@ function Composer(props: { id: string; onPosted: () => void }): JSX.Element {
             void send();
           }
         }}
-        class="resize-y rounded-md border border-border bg-bg p-2.5 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+        class="resize-y bg-transparent px-1 text-row text-text placeholder:text-muted focus:outline-none"
       />
-      <div class="flex justify-end">
+      <div class="flex flex-wrap items-center gap-2">
+        <Show when={reviewable()}>
+          <button
+            type="button"
+            disabled={forgeBusy()}
+            onClick={() => void approve(props.id)}
+            class={primaryButton}
+          >
+            {t("Approve")}
+          </button>
+          <button
+            type="button"
+            disabled={forgeBusy()}
+            onClick={() => setChangesAsked(props.id)}
+            class={secondaryButton}
+          >
+            {t("Request changes")}
+          </button>
+        </Show>
         <button
           type="button"
           disabled={sending() || !text().trim()}
           onClick={() => void send()}
-          class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-accent-contrast disabled:opacity-60"
+          class={reviewable() ? secondaryButton : primaryButton}
         >
           <Show when={sending()}>
             <Spinner size={12} />

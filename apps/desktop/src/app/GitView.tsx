@@ -189,7 +189,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       classList={{ "ring-2 ring-inset ring-accent": dropHover() !== null && dropHover() === zone }}
       onKeyDown={onKeyDown}
     >
-      <div class="relative flex items-center gap-1.5 border-b border-border px-3 py-2">
+      <div class="relative flex h-11 shrink-0 items-center gap-1.5 border-b border-border px-3">
         <Show when={!sidebarOpen()}>
           <button
             type="button"
@@ -211,10 +211,10 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
               role="tab"
               aria-selected={!inRepoTab(shownPlace())}
               onClick={() => setGitPlace({ kind: "inbox" })}
-              class="flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs"
+              class="flex h-6.5 items-center gap-1.5 rounded-full border px-2.5 text-meta"
               classList={{
-                "border-accent text-text": !inRepoTab(shownPlace()),
-                "border-border text-muted hover:text-text": inRepoTab(shownPlace()),
+                "border-transparent bg-selected text-text": !inRepoTab(shownPlace()),
+                "border-border text-muted hover:bg-hover hover:text-text": inRepoTab(shownPlace()),
               }}
             >
               <Inbox size={12} /> {t("Inbox")}
@@ -222,10 +222,12 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
             <For each={ready(repos)}>
               {(entry) => (
                 <span
-                  class="flex h-6 items-center rounded-full border text-xs"
+                  class="flex h-6.5 items-center rounded-full border text-meta"
                   classList={{
-                    "border-accent text-text": repoShown(entry.path),
-                    "border-border text-muted hover:text-text": !repoShown(entry.path),
+                    "border-transparent bg-selected text-text": repoShown(entry.path),
+                    "border-border text-muted hover:bg-hover hover:text-text": !repoShown(
+                      entry.path,
+                    ),
                   }}
                 >
                   <button
@@ -316,9 +318,13 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     </span>
                   )}
                 </Show>
-                <span class="font-medium text-text">{current().branch ?? t("Detached HEAD")}</span>
+                <span class="font-mono text-mono font-medium text-text">
+                  {current().branch ?? t("Detached HEAD")}
+                </span>
                 <Show when={current().upstream}>
-                  ↑{current().ahead} ↓{current().behind}
+                  <span class="font-mono text-mono">
+                    ↑{current().ahead} ↓{current().behind}
+                  </span>
                 </Show>
                 <button
                   type="button"
@@ -401,7 +407,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                     <button
                       type="button"
                       onClick={() => abort(path)}
-                      class="h-6 rounded-md border border-border px-2 text-muted hover:text-text"
+                      class="h-6 rounded-key border border-border bg-elev-2 px-2 text-muted hover:bg-hover hover:text-text"
                     >
                       {t("Abort")}
                     </button>
@@ -409,7 +415,7 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
                       type="button"
                       disabled={conflicts() > 0}
                       onClick={() => runOperation(path, t("Continue"), { kind: "continue" })}
-                      class="h-6 rounded-md bg-accent px-2 text-accent-contrast disabled:opacity-60"
+                      class="h-6 rounded-key bg-accent px-2 text-accent-contrast hover:bg-accent-hover disabled:opacity-50"
                     >
                       {t("Continue")}
                     </button>

@@ -24,4 +24,11 @@ export const FR_FORGE_DETAIL: Readonly<Record<string, string>> = {
   "No comments yet.": "Aucun commentaire pour l'instant.",
   "Comment by {author}": "Commentaire de {author}",
   "Write a comment (Markdown)…": "Écrire un commentaire (Markdown)…",
+  "No forge linked yet": "Aucune forge liée pour l'instant",
+  "Stage all": "Tout indexer",
+  "Unstage all": "Tout retirer de l'index",
+  "Stage {file}": "Indexer {file}",
+  "Unstage {file}": "Retirer {file} de l'index",
+  "Commit 1 file": "Commiter 1 fichier",
+  "Commit {count} files": "Commiter {count} fichiers",
 };
