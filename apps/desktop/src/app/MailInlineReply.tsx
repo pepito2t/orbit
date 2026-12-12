@@ -20,6 +20,7 @@ import { errorMessage } from "./errors";
 import { deliverMail, type HeldMail } from "./MailCompose";
 import { SendLater } from "./MailSendLater";
 import { replyTarget, replyTo, setComposing } from "./mail";
+import { showToast } from "./state";
 
 const SEND_KEYS = formatBinding("mod+enter", IS_MAC)
   .map((chord) => chord.join(IS_MAC ? "" : "+"))
@@ -52,6 +53,16 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
       if (left <= 0) setHeld(null);
     }, 1000);
     onCleanup(() => clearInterval(timer));
+  });
+
+  // The reader closes (archived, another thread) while the message waits: the undo moves to a toast.
+  onCleanup(() => {
+    const current = held();
+    if (!current || secondsLeft() <= 0) return;
+    showToast(t("Sending…"), "info", {
+      actions: [{ label: t("Undo"), run: current.undo }],
+      closeAfterMs: secondsLeft() * 1000,
+    });
   });
 
   const init = () => {

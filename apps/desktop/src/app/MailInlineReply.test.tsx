@@ -32,6 +32,7 @@ function setup() {
   const queued: unknown[] = [];
   mockIPC((command, args) => {
     if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+    if (command === "unsend_mail") return true;
     if (command === "queue_mail") {
       queued.push((args as { draft: unknown }).draft);
       return "q1";
@@ -60,6 +61,11 @@ describe("MailInlineReply", () => {
       reply_to: "m1",
     });
     await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe(""));
+
+    expect((await screen.findByRole("status")).textContent).toContain("Sending in 5 s");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(composing()).toMatchObject({ text: "See you at 11:00" }));
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("opens the full composer with what was typed", async () => {
