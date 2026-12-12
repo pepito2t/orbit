@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { NotificationSettings_Serialize } from "../bindings";
 import { NOTIFICATION_KINDS, NotificationSettingsPanel } from "./NotificationSettings";
 
-afterEach(() => clearMocks());
+afterEach(() => {
+  clearMocks();
+  localStorage.clear();
+});
 
 const settings: NotificationSettings_Serialize = {
   rules: NOTIFICATION_KINDS.map((kind) => ({ kind, delivery: "system", sound: false })),
@@ -100,5 +103,51 @@ describe("notification settings", () => {
     await waitFor(() => expect(saved.at(-1)?.paused_until).toBeGreaterThan(Date.now()));
     fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
     await waitFor(() => expect(saved.at(-1)?.paused_until).toBeNull());
+  });
+
+  it("turns every badge off and brings the previous styles back", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    mockIPC((command, args) => {
+      if (command === "notification_settings") return settings;
+      if (command === "mail_accounts") return [];
+      if (command === "badge_counts") return { mail: 3 };
+      if (command === "telegram_status") return { available: true, signed_in: true, unread: 5 };
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+
+    expect(await screen.findByText("3 unread")).toBeTruthy();
+    expect(await screen.findByText("5 unread")).toBeTruthy();
+
+    const badges = await screen.findByRole("switch", { name: /Badges on the rail/ });
+    fireEvent.click(badges);
+    await waitFor(() =>
+      expect(Object.values(saved.at(-1)?.badges ?? {}).every((style) => style === "none")).toBe(
+        true,
+      ),
+    );
+    fireEvent.click(badges);
+    await waitFor(() => expect(saved.at(-1)?.badges).toEqual(settings.badges));
+  });
+
+  it("edits the quiet hours times from the popover", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    mockIPC((command, args) => {
+      if (command === "notification_settings")
+        return { ...settings, quiet_hours: { ...settings.quiet_hours, enabled: true } };
+      if (command === "mail_accounts") return [];
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Quiet hours, 20:00 to 08:00" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "All weekend" }));
+    await waitFor(() => expect(saved.at(-1)?.quiet_hours.weekends).toBe(true));
   });
 });

@@ -1,3 +1,4 @@
+import { Popover } from "@kobalte/core/popover";
 import Calendar from "lucide-solid/icons/calendar";
 import CircleCheck from "lucide-solid/icons/circle-check";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
@@ -26,6 +27,7 @@ import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Choice } from "./AppearanceSettings";
 import { ready } from "./blocks";
+import { localDay } from "./calendar";
 import { bumpNotifications } from "./state";
 
 const select =
@@ -150,6 +152,51 @@ function withLevel(
 }
 
 const HOUR_MS = 60 * 60 * 1000;
+/** Calendar reminders fall back to this lead when an event has none (`event_notices.rs`). */
+const DEFAULT_REMINDER_MINUTES = 10;
+const BADGES_BEFORE_OFF = "orbit.badges-before-off";
+const NO_BADGES: BadgeStyles = {
+  mail: "none",
+  calendar: "none",
+  tasks: "none",
+  forges: "none",
+  agent: "none",
+};
+const DEFAULT_BADGES: BadgeStyles = {
+  mail: "number",
+  calendar: "number",
+  tasks: "number",
+  forges: "number",
+  agent: "number",
+};
+
+/** The badge styles to bring back when badges are switched on again. */
+function badgesBeforeOff(): BadgeStyles {
+  try {
+    const saved = localStorage.getItem(BADGES_BEFORE_OFF);
+    return saved
+      ? { ...DEFAULT_BADGES, ...(JSON.parse(saved) as Partial<BadgeStyles>) }
+      : DEFAULT_BADGES;
+  } catch (failure) {
+    console.warn("cannot read the saved badge styles", failure);
+    return DEFAULT_BADGES;
+  }
+}
+
+/** Unread counts for the per-service rows; a service that can't answer shows nothing. */
+async function unreadCounts(): Promise<Record<string, number | undefined>> {
+  const optional = <T,>(promise: Promise<T>, what: string) =>
+    promise.catch((failure: unknown) => {
+      console.warn(`cannot read ${what} for notification settings`, failure);
+      return undefined;
+    });
+  const [counts, telegram, whatsapp] = await Promise.all([
+    optional(ipc.badgeCounts(localDay(new Date())), "badge counts"),
+    optional(ipc.telegramStatus(), "Telegram status"),
+    optional(ipc.whatsappStatus(), "WhatsApp status"),
+  ]);
+  return { mail: counts?.mail, telegram: telegram?.unread, whatsapp: whatsapp?.unread };
+}
 
 const BADGES: { key: keyof BadgeStyles; title: string }[] = [
   { key: "mail", title: "Mail" },
@@ -179,7 +226,7 @@ function QuietHoursSettings(props: {
   quiet: QuietHours;
   onChange: (quiet: QuietHours) => void;
 }): JSX.Element {
-  const toggle = (key: "enabled" | "weekends" | "allow_vip" | "allow_calendar", label: string) => (
+  const toggle = (key: "weekends" | "allow_vip" | "allow_calendar", label: string) => (
     <label class="flex items-center justify-between gap-3 text-meta text-muted">
       {t(label)}
       <input
@@ -187,7 +234,7 @@ function QuietHoursSettings(props: {
         role="switch"
         aria-checked={props.quiet[key]}
         checked={props.quiet[key]}
-        disabled={key !== "enabled" && !props.quiet.enabled}
+        disabled={!props.quiet.enabled}
         onChange={(event) => props.onChange({ ...props.quiet, [key]: event.currentTarget.checked })}
         class={switchInput}
       />
@@ -212,9 +259,27 @@ function QuietHoursSettings(props: {
         plain
         title={t("Quiet hours")}
         action={
-          <span class="font-mono text-mono text-muted">
-            {toTime(props.quiet.from)} → {toTime(props.quiet.to)}
-          </span>
+          <Popover placement="bottom-end" gutter={6}>
+            <Popover.Trigger
+              aria-label={t("Quiet hours, {from} to {to}", {
+                from: toTime(props.quiet.from),
+                to: toTime(props.quiet.to),
+              })}
+              class="rounded-key px-1 font-mono text-mono text-muted hover:bg-hover hover:text-text"
+            >
+              {toTime(props.quiet.from)} → {toTime(props.quiet.to)}
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content class="z-50 flex w-64 flex-col gap-2.5 rounded-card border border-border bg-elev-2 p-3 text-row shadow-dialog data-[expanded]:animate-pop-in">
+                <div class="flex items-center gap-2 text-meta text-muted">
+                  {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
+                </div>
+                {toggle("weekends", "All weekend")}
+                {toggle("allow_vip", "Let VIP mail through")}
+                {toggle("allow_calendar", "Let event reminders through")}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover>
         }
       />
       <SwitchRow
@@ -223,12 +288,6 @@ function QuietHoursSettings(props: {
         checked={props.quiet.enabled}
         onChange={(enabled) => props.onChange({ ...props.quiet, enabled })}
       />
-      <div class="flex items-center gap-2 text-meta text-muted">
-        {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
-      </div>
-      {toggle("weekends", "All weekend")}
-      {toggle("allow_vip", "Let VIP mail through")}
-      {toggle("allow_calendar", "Let event reminders through")}
     </Card>
   );
 }
@@ -318,6 +377,7 @@ function AddressList(props: {
 export function NotificationSettingsPanel(): JSX.Element {
   const [settings, { mutate }] = createResource(() => ipc.notificationSettings());
   const [accounts] = createResource(() => ipc.mailAccounts());
+  const [unread] = createResource(unreadCounts);
   const [error, setError] = createSignal<string | null>(null);
 
   const save = async (next: NotificationSettings) => {
@@ -388,6 +448,41 @@ export function NotificationSettingsPanel(): JSX.Element {
   const anySound = (current: NotificationSettings) =>
     current.rules.some((rule) => rule.sound && rule.delivery === "system");
   const link = "shrink-0 rounded-key px-1 text-meta font-medium text-accent hover:underline";
+  const anyBadge = (current: NotificationSettings) =>
+    Object.values(current.badges).some((style) => style !== "none");
+  const setBadgesOn = (current: NotificationSettings, on: boolean) => {
+    if (!on) localStorage.setItem(BADGES_BEFORE_OFF, JSON.stringify(current.badges));
+    void save({ ...current, badges: on ? badgesBeforeOff() : NO_BADGES });
+  };
+  const contextOf = (app: string): string | null => {
+    const count = ready(unread)?.[app];
+    switch (app) {
+      case "mail":
+      case "telegram":
+      case "whatsapp":
+        return count ? t("{count} unread", { count }) : null;
+      case "calendar":
+        return t("{minutes} min before", { minutes: DEFAULT_REMINDER_MINUTES });
+      case "forge":
+        return t("review requested");
+      case "agent":
+        return t("when a run ends");
+      default:
+        return null;
+    }
+  };
+  const levelChoice = (current: () => NotificationSettings, group: (typeof GROUPS)[number]) => (
+    <Choice<Level>
+      small
+      legend={t("{app} notifications", { app: t(group.title) })}
+      options={levels(group.app)}
+      value={levelOf(appRules(current(), group.app), MENTIONS[group.app])}
+      onChange={(level) => {
+        if (level === "custom") return;
+        void save({ ...current(), rules: withLevel(current().rules, group.app, level) });
+      }}
+    />
+  );
 
   return (
     <section
@@ -417,6 +512,12 @@ export function NotificationSettingsPanel(): JSX.Element {
                     })
                   }
                 />
+                <SwitchRow
+                  title={t("Badges on the rail")}
+                  hint={t("Counts on the rail icons, for what waits for you")}
+                  checked={anyBadge(current())}
+                  onChange={(on) => setBadgesOn(current(), on)}
+                />
               </Card>
               <QuietHoursSettings
                 quiet={current().quiet_hours}
@@ -441,41 +542,6 @@ export function NotificationSettingsPanel(): JSX.Element {
                   {t("Test notification")}
                 </button>
               </div>
-              <Card class="flex flex-col gap-2.5 px-4 text-row">
-                <SectionHeader plain title={t("Badges")} />
-                <p class="text-meta text-muted">
-                  {t(
-                    "A badge hides while you're in its app and comes back when something new arrives.",
-                  )}
-                </p>
-                <ul class="grid grid-cols-2 gap-2">
-                  <For each={BADGES}>
-                    {(badge) => (
-                      <li class="flex items-center justify-between gap-2">
-                        <span>{t(badge.title)}</span>
-                        <select
-                          aria-label={t("{app} badge", { app: t(badge.title) })}
-                          value={current().badges[badge.key]}
-                          onChange={(event) =>
-                            void save({
-                              ...current(),
-                              badges: {
-                                ...current().badges,
-                                [badge.key]: event.currentTarget.value as BadgeStyle,
-                              },
-                            })
-                          }
-                          class={select}
-                        >
-                          <For each={BADGE_STYLES}>
-                            {(option) => <option value={option.value}>{t(option.label)}</option>}
-                          </For>
-                        </select>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Card>
             </div>
             <div class="flex flex-col gap-2.5">
               <Card class="flex flex-col gap-1 px-4 text-row" aria-label={t("Per service")}>
@@ -518,7 +584,7 @@ export function NotificationSettingsPanel(): JSX.Element {
                   }
                 />
                 <ul class="flex flex-col">
-                  <For each={GROUPS}>
+                  <For each={GROUPS.filter((group) => group.app !== "system")}>
                     {(group) => (
                       <li class="flex h-11 items-center gap-2.5">
                         <Dynamic
@@ -528,19 +594,10 @@ export function NotificationSettingsPanel(): JSX.Element {
                           class={`shrink-0 ${TINT_TEXT[group.tint]}`}
                         />
                         <span class="flex-1 truncate">{t(group.title)}</span>
-                        <Choice<Level>
-                          small
-                          legend={t("{app} notifications", { app: t(group.title) })}
-                          options={levels(group.app)}
-                          value={levelOf(appRules(current(), group.app), MENTIONS[group.app])}
-                          onChange={(level) => {
-                            if (level === "custom") return;
-                            void save({
-                              ...current(),
-                              rules: withLevel(current().rules, group.app, level),
-                            });
-                          }}
-                        />
+                        <Show when={contextOf(group.app)}>
+                          {(text) => <span class="truncate text-meta text-muted">{text()}</span>}
+                        </Show>
+                        {levelChoice(current, group)}
                       </li>
                     )}
                   </For>
@@ -551,10 +608,52 @@ export function NotificationSettingsPanel(): JSX.Element {
                   {t("Fine-tune each kind of notification")}
                 </summary>
                 <div class="mt-2.5 flex flex-col gap-2.5">
+                  <Card class="flex flex-col gap-2.5 px-4 text-row">
+                    <SectionHeader plain title={t("Badges")} />
+                    <p class="text-meta text-muted">
+                      {t(
+                        "A badge hides while you're in its app and comes back when something new arrives.",
+                      )}
+                    </p>
+                    <ul class="grid grid-cols-2 gap-2">
+                      <For each={BADGES}>
+                        {(badge) => (
+                          <li class="flex items-center justify-between gap-2">
+                            <span>{t(badge.title)}</span>
+                            <select
+                              aria-label={t("{app} badge", { app: t(badge.title) })}
+                              value={current().badges[badge.key]}
+                              onChange={(event) =>
+                                void save({
+                                  ...current(),
+                                  badges: {
+                                    ...current().badges,
+                                    [badge.key]: event.currentTarget.value as BadgeStyle,
+                                  },
+                                })
+                              }
+                              class={select}
+                            >
+                              <For each={BADGE_STYLES}>
+                                {(option) => (
+                                  <option value={option.value}>{t(option.label)}</option>
+                                )}
+                              </For>
+                            </select>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </Card>
                   <For each={GROUPS}>
                     {(group) => (
                       <Card class="flex flex-col px-4 text-row">
-                        <SectionHeader plain title={t(group.title)} class="mb-1" />
+                        <SectionHeader
+                          plain
+                          title={t(group.title)}
+                          class="mb-1"
+                          action={group.app === "system" ? levelChoice(current, group) : undefined}
+                        />
                         <ul class="flex flex-col divide-y divide-border">
                           <For
                             each={current().rules.filter((rule) =>

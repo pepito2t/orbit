@@ -44,7 +44,7 @@
   --shadow-2: 0 10px 26px rgb(0 0 0 / 0.35);
   --shadow-3: 0 24px 60px rgb(0 0 0 / 0.45);
   --pane-shadow: var(--shadow-1);
-  --scrim: rgb(0 0 0 / 0.5);
+  --scrim: rgb(0 0 0 / 0.6);
 }
 
 [data-theme="light"] {
@@ -87,7 +87,7 @@
   --shadow-3: 0 24px 60px rgb(0 0 0 / 0.2);
   --pane-shadow: var(--shadow-1);
   /* Behind dialogs: dims the app without going grey-blue. */
-  --scrim: rgb(42 37 32 / 0.35);
+  --scrim: rgb(42 37 32 / 0.45);
 }
 
 /* Shapes and motion: the same in both modes. Radii are rem so text size and density scale them. */
