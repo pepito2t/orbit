@@ -6,7 +6,6 @@ import File from "lucide-solid/icons/file";
 import Headphones from "lucide-solid/icons/headphones";
 import Image from "lucide-solid/icons/image";
 import MapPin from "lucide-solid/icons/map-pin";
-import MessagesSquare from "lucide-solid/icons/messages-square";
 import Mic from "lucide-solid/icons/mic";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import Paperclip from "lucide-solid/icons/paperclip";
@@ -27,6 +26,7 @@ import {
 import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar, avatarColor } from "../ui/Avatar";
+import { EmptyState } from "../ui/Feedback";
 import { iconButton, NO_TEXT_ASSIST } from "../ui/inputs";
 import { MessageBubble } from "../ui/MessageBubble";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
@@ -113,16 +113,23 @@ export function useWindowFocused(): () => boolean {
 }
 
 /** A centered message where a chat would be: signed out, no chat picked. */
-export function ChatPlaceholder(props: { children: JSX.Element }): JSX.Element {
+export function ChatPlaceholder(props: {
+  title: string;
+  message?: string;
+  action?: { label: string; run: () => void };
+}): JSX.Element {
   return (
     <div class="flex h-full flex-col">
-      <div class="flex h-12 shrink-0 items-center px-4">
+      <div class="flex h-13 shrink-0 items-center px-4">
         <ShowSidebarButton />
       </div>
-      <div class="m-auto flex max-w-xs flex-col items-center gap-3 p-6 text-center text-muted">
-        <MessagesSquare size={28} stroke-width={1.5} />
-        {props.children}
-      </div>
+      <EmptyState
+        title={props.title}
+        message={props.message}
+        action={props.action}
+        tint="accent"
+        class="min-h-0 flex-1"
+      />
     </div>
   );
 }
@@ -170,7 +177,7 @@ function PreviewCard(props: { preview: LinkPreview }): JSX.Element {
         event.preventDefault();
         openExternal(props.preview.url);
       }}
-      class="flex flex-col gap-0.5 overflow-hidden rounded-lg bg-black/10 text-sm no-underline"
+      class="flex flex-col gap-0.5 overflow-hidden rounded-tile border border-border bg-elev-1 text-row text-text no-underline"
     >
       <Show when={props.preview.thumbnail}>
         {(thumbnail) => (
@@ -186,7 +193,7 @@ function PreviewCard(props: { preview: LinkPreview }): JSX.Element {
           {(title) => <span class="line-clamp-2 font-medium">{title()}</span>}
         </Show>
         <Show when={props.preview.description}>
-          {(description) => <span class="line-clamp-3 text-xs opacity-80">{description()}</span>}
+          {(description) => <span class="line-clamp-3 text-meta text-muted">{description()}</span>}
         </Show>
       </span>
     </a>
@@ -215,7 +222,7 @@ function Bubble(props: {
     <Show
       when={message().media !== "service"}
       fallback={
-        <p class="my-2 self-center px-6 text-center text-xs text-muted">
+        <p class="my-2 self-center px-6 text-center text-meta text-muted">
           {message().text || mediaLabel("service")}
         </p>
       }
@@ -231,9 +238,9 @@ function Bubble(props: {
         }}
       >
         <Show when={theirsInGroup()}>
-          <div class="w-7 shrink-0">
+          <div class="mb-5 w-6 shrink-0">
             <Show when={props.item.last}>
-              <Avatar name={sender()} size={28} />
+              <Avatar name={sender()} size={24} />
             </Show>
           </div>
         </Show>
@@ -241,12 +248,12 @@ function Bubble(props: {
           <MessageActions onReply={props.onReply} onReact={props.onReact} />
         </Show>
         <div
-          class="flex min-w-0 max-w-[min(36rem,100%)] flex-col"
+          class="flex min-w-0 max-w-[min(28rem,100%)] flex-col"
           classList={{ "items-end": mine() }}
         >
           <Show when={theirsInGroup() && props.item.first && sender()}>
             <span
-              class="mb-0.5 truncate px-3 text-xs font-medium"
+              class="mb-0.5 truncate px-1 text-meta font-semibold"
               style={{ color: avatarColor(sender()) }}
             >
               {sender()}
@@ -418,7 +425,7 @@ function Thread(props: {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
-        <div class="mx-auto flex min-h-full w-full max-w-3xl flex-col px-4 pt-2 pb-4">
+        <div class="flex min-h-full w-full flex-col px-7 pt-2 pb-4">
           <Show when={props.error}>
             <p role="alert" class="m-auto text-muted">
               {errorMessage(props.error, t("Couldn't load the messages."))}
@@ -449,7 +456,7 @@ function Thread(props: {
                       <Show when={day()}>
                         {(current) => (
                           <div class="sticky top-0 z-10 mt-3 flex justify-center py-1">
-                            <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-xs text-muted">
+                            <h3 class="rounded-full border border-border bg-bg px-2.5 py-0.5 text-meta font-medium text-muted">
                               {current().label}
                             </h3>
                           </div>
@@ -498,11 +505,11 @@ function Thread(props: {
           aria-label={t("Jump to the latest messages")}
           title={t("Jump to the latest messages")}
           onClick={jump}
-          class="absolute right-4 bottom-3 flex size-9 animate-pop-in items-center justify-center rounded-full border border-border bg-elev-1 text-muted shadow-pane hover:text-text"
+          class="absolute right-6 bottom-3 flex size-9 animate-pop-in items-center justify-center rounded-full border border-border bg-elev-2 text-muted shadow-menu hover:bg-hover hover:text-text"
         >
           <ArrowDown size={16} />
           <Show when={unseen() > 0}>
-            <span class="absolute -top-1.5 -right-1.5 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[0.625rem] leading-4 font-medium text-accent-contrast">
+            <span class="absolute -top-1.5 -right-1.5 flex min-w-4 items-center justify-center rounded-full bg-accent px-1 font-mono text-[0.625rem] leading-4 font-medium text-accent-contrast">
               {unseen() > 99 ? "99+" : unseen()}
             </span>
           </Show>
@@ -598,53 +605,53 @@ function Composer(props: {
   };
 
   return (
-    <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3">
-      <div class="flex flex-col rounded-xl border border-border bg-elev-1 p-1 focus-within:border-accent">
+    <div class="w-full shrink-0 px-4 pb-4">
+      <div class="flex flex-col rounded-card border border-border bg-elev-2 p-1.5 shadow-card focus-within:border-accent">
         <Show when={props.reply}>
           {(reply) => (
             <ReplyBar quote={reply()} author={props.replyAuthor} onCancel={props.onCancelReply} />
           )}
         </Show>
-        <div class="flex items-end gap-1">
+        <textarea
+          {...NO_TEXT_ASSIST}
+          ref={field}
+          aria-label={t("Message")}
+          placeholder={t("Write a message…")}
+          rows={1}
+          value={text()}
+          onInput={(event) => setText(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+              event.preventDefault();
+              void send();
+            } else if (event.key === "Escape" && props.reply) {
+              event.preventDefault();
+              event.stopPropagation();
+              props.onCancelReply();
+            }
+          }}
+          class="block max-h-40 min-h-8 w-full resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
+        />
+        <div class="flex items-center gap-1">
           <button
             type="button"
             aria-label={props.attachLabel}
             title={props.attachLabel}
             disabled={sending()}
             onClick={() => void files.review(commands.pickFiles())}
-            class={`${iconButton} size-8 shrink-0`}
+            class={`${iconButton} size-7 shrink-0`}
           >
-            <Paperclip size={16} />
+            <Paperclip size={15} />
           </button>
-          <textarea
-            {...NO_TEXT_ASSIST}
-            ref={field}
-            aria-label={t("Message")}
-            placeholder={t("Write a message…")}
-            rows={1}
-            value={text()}
-            onInput={(event) => setText(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-                event.preventDefault();
-                void send();
-              } else if (event.key === "Escape" && props.reply) {
-                event.preventDefault();
-                event.stopPropagation();
-                props.onCancelReply();
-              }
-            }}
-            class="block max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-text placeholder:text-muted focus:outline-none"
-          />
           <button
             type="button"
             aria-label={t("Send")}
             title={t("Send")}
             disabled={!text().trim() || sending()}
             onClick={() => void send()}
-            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast disabled:bg-transparent disabled:text-muted"
+            class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast hover:bg-accent-hover disabled:bg-hover disabled:text-muted"
           >
-            <Send size={16} />
+            <Send size={14} />
           </button>
         </div>
       </div>
@@ -711,14 +718,14 @@ export function ChatPane(props: {
       class="flex h-full min-w-0 flex-col"
       classList={{ "ring-2 ring-accent ring-inset": dropHover() !== null && dropHover() === pane }}
     >
-      <header class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+      <header class="flex h-13 shrink-0 items-center gap-2.5 border-b border-border px-4">
         <ShowSidebarButton />
         {props.avatar}
         <div class="flex min-w-0 flex-col">
-          <h2 class="truncate leading-tight font-medium">{props.name}</h2>
+          <h2 class="truncate text-body leading-tight font-semibold">{props.name}</h2>
           <div aria-live="polite">
             <Show when={props.typing}>
-              {(label) => <p class="truncate text-xs leading-tight text-accent">{label()}</p>}
+              {(label) => <p class="truncate text-meta leading-tight text-accent">{label()}</p>}
             </Show>
           </div>
         </div>
@@ -769,7 +776,7 @@ export function ChatListRow(props: {
       <div class="flex min-w-0 flex-1 flex-col">
         <div class="flex items-center gap-1.5">
           <span
-            class="truncate"
+            class="truncate text-row text-text"
             classList={{ "font-semibold": unread(), "font-medium": !unread() }}
           >
             {props.name}
@@ -780,7 +787,7 @@ export function ChatListRow(props: {
           <Show when={props.last}>
             {(last) => (
               <span
-                class="ml-auto shrink-0 text-xs"
+                class="ml-auto shrink-0 font-mono text-mono"
                 classList={{
                   "text-accent": unread() && !props.muted,
                   "text-muted": !unread() || props.muted,
@@ -796,7 +803,7 @@ export function ChatListRow(props: {
             when={props.typing}
             fallback={
               <span
-                class="truncate text-xs"
+                class="truncate text-meta"
                 classList={{ "text-text": unread(), "text-muted": !unread() }}
               >
                 <Show when={props.last && previewPrefix(props.last, props.group)}>
@@ -806,11 +813,11 @@ export function ChatListRow(props: {
               </span>
             }
           >
-            {(label) => <span class="truncate text-xs text-accent">{label()}</span>}
+            {(label) => <span class="truncate text-meta text-accent">{label()}</span>}
           </Show>
           <Show when={unread()}>
             <span
-              class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[0.625rem] leading-4 font-medium"
+              class="ml-auto flex min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-mono text-[0.625rem] leading-4 font-medium"
               classList={{
                 "bg-accent text-accent-contrast": !props.muted,
                 "bg-hover text-muted": props.muted,

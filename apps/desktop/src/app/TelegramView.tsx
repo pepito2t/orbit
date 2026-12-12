@@ -1,7 +1,6 @@
 import { createEffect, createMemo, createResource, type JSX, Show } from "solid-js";
 import { commands, type TelegramChat } from "../bindings";
 import { t } from "../i18n";
-import { smallButton } from "../ui/inputs";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ChatPane, ChatPlaceholder, useWindowFocused } from "./MessageThread";
@@ -36,7 +35,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
     <ChatPane
       chatKey={`telegram:${id()}`}
       name={props.chat.name}
-      avatar={<TelegramAvatar chat={props.chat} size={30} />}
+      avatar={<TelegramAvatar chat={props.chat} size={32} />}
       typing={typingLabel(props.chat)}
       group={id() < 0}
       messages={shown()}
@@ -69,23 +68,14 @@ export function TelegramView(props: { paneIndex: number; focused: boolean }): JS
       when={signedIn()}
       fallback={
         <Show when={status.state === "ready"}>
-          <ChatPlaceholder>
-            <p>{t("Connect your Telegram account to read and answer your chats here.")}</p>
-            <button type="button" class={smallButton} onClick={() => openApps("telegram")}>
-              {t("Connect Telegram")}
-            </button>
-          </ChatPlaceholder>
+          <ChatPlaceholder
+            title={t("Connect your Telegram account to read and answer your chats here.")}
+            action={{ label: t("Connect Telegram"), run: () => openApps("telegram") }}
+          />
         </Show>
       }
     >
-      <Show
-        when={open()}
-        fallback={
-          <ChatPlaceholder>
-            <p>{t("Pick a chat to read it.")}</p>
-          </ChatPlaceholder>
-        }
-      >
+      <Show when={open()} fallback={<ChatPlaceholder title={t("Pick a chat to read it.")} />}>
         {(chat) => <TelegramChatPane chat={chat()} />}
       </Show>
     </Show>

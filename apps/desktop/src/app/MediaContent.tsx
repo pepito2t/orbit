@@ -14,7 +14,7 @@ import {
 import { commands, type MessageMedia } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
-import { iconButton, smallButton } from "../ui/inputs";
+import { smallButton } from "../ui/inputs";
 import type { ThreadMessage } from "./messaging";
 import { showError } from "./state";
 import { mediaLabel } from "./telegram";
@@ -125,14 +125,16 @@ function InlinePicture(props: {
         type="button"
         aria-label={t("Open {label}", { label: mediaLabel(props.message.media ?? "photo") })}
         onClick={() => setOpen(true)}
-        class="block overflow-hidden rounded-lg"
+        class="block overflow-hidden rounded-tile"
       >
         <Show
           when={isPicture(media()) && media()?.url}
           fallback={
             <Show
               when={props.message.thumbnail}
-              fallback={<span class="block h-40 w-56 animate-pulse bg-black/10" />}
+              fallback={
+                <span class="block h-40 w-56 animate-pulse bg-hover motion-reduce:animate-none" />
+              }
             >
               {(thumbnail) => (
                 <img
@@ -170,7 +172,7 @@ function VideoCard(props: { message: ThreadMessage; load: LoadMedia }): JSX.Elem
         type="button"
         aria-label={t("Play {label}", { label: mediaLabel("video") })}
         onClick={show}
-        class="relative flex min-h-24 min-w-40 items-center justify-center overflow-hidden rounded-lg bg-black/20"
+        class="relative flex min-h-24 min-w-40 items-center justify-center overflow-hidden rounded-tile bg-hover"
       >
         <Show when={props.message.thumbnail}>
           {(thumbnail) => (
@@ -181,7 +183,7 @@ function VideoCard(props: { message: ThreadMessage; load: LoadMedia }): JSX.Elem
             />
           )}
         </Show>
-        <span class="absolute flex size-10 items-center justify-center rounded-full bg-black/50 text-white">
+        <span class="absolute flex size-10 items-center justify-center rounded-full bg-accent text-accent-contrast shadow-card">
           <Play size={18} aria-hidden="true" />
         </span>
       </button>
@@ -228,7 +230,11 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
         title={playing() ? t("Pause") : t("Play")}
         disabled={loading()}
         onClick={() => void toggle()}
-        class={`${iconButton} size-8 shrink-0 rounded-full bg-black/10 text-current`}
+        class="flex size-7 shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+        classList={{
+          "bg-accent text-accent-contrast hover:bg-accent-hover": !props.message.outgoing,
+          "bg-accent-contrast text-accent": props.message.outgoing,
+        }}
       >
         <Show when={playing()} fallback={<Play size={14} />}>
           <Pause size={14} />
@@ -247,7 +253,7 @@ function AudioPlayer(props: { message: ThreadMessage; load: LoadMedia }): JSX.El
         }}
         class="min-w-0 flex-1 accent-current"
       />
-      <span class="shrink-0 text-xs tabular-nums opacity-80">
+      <span class={`shrink-0 ${media() ? "font-mono text-mono" : "text-meta"}`}>
         {media()
           ? `${playTime(time())} / ${playTime(duration())}`
           : mediaLabel(props.message.media ?? "audio")}
