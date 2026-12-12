@@ -2203,6 +2203,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   send_scheduled_now: () => true,
   scheduled_mail_files: () => [],
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
+  load_mail_bodies: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   download_mail_attachment: () => "/Users/alex/Downloads/launch-plan-v3.pdf",
   snooze_mail_thread: () => null,
