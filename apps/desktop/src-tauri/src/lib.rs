@@ -213,6 +213,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             forge::forge_review_reply,
             forge::forge_review_resolve,
             forge::forge_review_submit,
+            forge_actions::forge_review_verdict,
             forge_actions::forge_merge_options,
             forge_actions::forge_merge,
             forge_actions::forge_set_open,

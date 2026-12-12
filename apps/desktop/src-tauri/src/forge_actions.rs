@@ -10,7 +10,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::error::CommandError;
-use crate::forge::{explain, item_client, item_kind, kick, pull_client, record, Client, Forge};
+use crate::forge::{
+    explain, item_client, item_kind, kick, pull_client, record, review_of, Client, Forge,
+    ReviewInput, ReviewRefs, VerdictInput,
+};
 use crate::mail::MailSecrets;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -77,7 +80,11 @@ impl From<MergeOptions> for MergeOptionsView {
 }
 
 impl Client {
-    async fn merge_options(&self, repo: &str, number: i64) -> Result<MergeOptions, ForgeError> {
+    pub(crate) async fn merge_options(
+        &self,
+        repo: &str,
+        number: i64,
+    ) -> Result<MergeOptions, ForgeError> {
         match &self.forge {
             Forge::GitHub(client) => client.merge_options(repo, number).await,
             Forge::GitLab(client) => client.merge_options(repo, number).await,
@@ -268,4 +275,42 @@ pub async fn forge_rerun_ci(
         refresh_later(&store, client, known);
     }
     Ok(u32::try_from(restarted).unwrap_or(u32::MAX))
+}
+
+/// Approves, or requests changes with `body`, on the head the forge reports now. No draft
+/// comments: the full review stays in the review page.
+#[tauri::command]
+#[specta::specta]
+pub async fn forge_review_verdict(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    id: Uuid,
+    verdict: VerdictInput,
+    body: String,
+) -> Result<(), CommandError> {
+    let (client, known) = pull_client(&store, &secrets, id).await?;
+    let head = client
+        .merge_options(&known.item.repo, known.item.number)
+        .await
+        .map_err(|error| client.failure("read the pull request", &error))?
+        .head;
+    let review = review_of(ReviewInput {
+        verdict,
+        body,
+        comments: Vec::new(),
+        refs: ReviewRefs {
+            base: head.clone(),
+            start: head.clone(),
+            head,
+        },
+    })?;
+    let submitted = client
+        .submit(&known.item.repo, known.item.number, &review)
+        .await
+        .map_err(|error| client.failure("submit review", &error))?;
+    if let Some(error) = submitted.error {
+        return Err(client.failure("submit review", &error));
+    }
+    refresh_later(&store, client, known);
+    Ok(())
 }

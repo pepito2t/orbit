@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NotificationView } from "../bindings";
+import { changesAsked } from "./forge-actions";
 import { openNotification } from "./Notifications";
 import { notificationActions } from "./notification-actions";
 import { layout } from "./state";
@@ -58,5 +59,14 @@ describe("notifications", () => {
           ["set_task_status", { id: "task-2", status: "done" }],
         ]),
       );
+  });
+
+  it("lets a review request be approved or answered with changes from its toast", () => {
+    const actions = notificationActions(
+      notice({ kind: "forge.review_requested", block_id: "pr-1" }),
+    );
+    expect(actions.map((action) => action.label)).toEqual(["Approve", "Request changes"]);
+    actions[1]?.run();
+    expect(changesAsked()).toBe("pr-1");
   });
 });

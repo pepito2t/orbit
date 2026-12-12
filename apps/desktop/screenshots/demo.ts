@@ -2011,6 +2011,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   forge_item_checks: () => itemChecks(),
   forge_review_reply: () => null,
   forge_review_resolve: () => null,
+  forge_review_verdict: () => null,
   forge_review_submit: () => ({ sent: 0, summary_sent: true, error: null }),
 
   git_repos: () => REPOS,

@@ -24,6 +24,10 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
   "Couldn't re-run the CI.": "Impossible de relancer la CI.",
   "Merged, but the branch was not deleted: {error}":
     "Fusionnée, mais la branche n'a pas été supprimée : {error}",
+  "Couldn't approve.": "Impossible d'approuver.",
+  "Changes requested": "Modifications demandées",
+  "Couldn't request changes.": "Impossible de demander des modifications.",
+  "What should change?": "Que faut-il changer ?",
   "Couldn't merge.": "Impossible de fusionner.",
   "Squash and merge": "Squash puis merge",
   "Rebase and merge": "Rebase puis merge",
