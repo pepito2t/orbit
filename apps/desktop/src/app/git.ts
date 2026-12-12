@@ -16,7 +16,8 @@ import { showToast, updateLayout } from "./state";
 /** What the Forges module shows, picked in its sidebar, its tabs or with 1 / 2. */
 export type GitPlace =
   /** The forge inbox; `repos` keeps the open repo's PRs and issues only (`owner/name`). */
-  | { kind: "inbox"; involvement?: string; repos?: readonly string[] }
+  /** `forgeRepo`: one repo's items, picked under its account (the inbox's, not a repo tab). */
+  | { kind: "inbox"; involvement?: string; repos?: readonly string[]; forgeRepo?: string }
   | { kind: "changes" }
   /** `ref`: the sidebar entry (branch, tag) that led to `commit`. */
   | { kind: "history"; commit?: string; ref?: string }

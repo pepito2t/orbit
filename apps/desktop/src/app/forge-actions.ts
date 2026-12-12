@@ -21,6 +21,9 @@ export function hideForgePage(id: string): void {
   });
 }
 
+/** Whether the item's page is open somewhere: its merge dialog then lives there. */
+export const hasForgePage = (id: string): boolean => pages().has(id);
+
 export function focusedForgeItem(): ForgeItemView | undefined {
   const route = activeRoute();
   return route?.type === "block" ? pages().get(route.id) : undefined;

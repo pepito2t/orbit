@@ -28,6 +28,8 @@ const pull: ForgeItemView = {
   ci: "failure",
   labels: ["sync"],
   updated_at: new Date().toISOString(),
+  additions: null,
+  deletions: null,
   in_inbox: true,
 };
 
@@ -81,6 +83,15 @@ function mockForge(item: ForgeItemView, calls: string[] = []) {
     if (command === "forge_accounts") return [];
     if (command === "forge_item_detail") return { ...detail, state: item.state };
     if (command === "forge_item_checks") return [check];
+    if (command === "forge_merge_options")
+      return {
+        methods: ["merge"],
+        head: "abc",
+        delete_branch: null,
+        checking: false,
+        blocked: null,
+        warning: null,
+      };
     if (command === "open_external") calls.push(`open ${(args as { url: string }).url}`);
     return null;
   });
@@ -115,6 +126,29 @@ describe("ForgeItemDetail", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Files" }));
     expect(onTab).toHaveBeenCalledWith("files");
+  });
+
+  it("merges from the header of an open pull request", async () => {
+    const calls: string[] = [];
+    mockForge(pull, calls);
+    render(() => (
+      <ForgeItemDetail id="b12" tab="conversation" onTab={() => {}} onLeave={() => {}} />
+    ));
+    fireEvent.click(await screen.findByRole("button", { name: "Merge" }));
+    const dialog = await screen.findByRole("dialog", { name: "Merge the pull request" });
+    const confirm = within(dialog).getByRole("button", { name: "Merge" });
+    await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls).toContain("forge_merge"));
+  });
+
+  it("offers no merge on a merged pull request", async () => {
+    mockForge({ ...pull, state: "merged" });
+    render(() => (
+      <ForgeItemDetail id="b12" tab="conversation" onTab={() => {}} onLeave={() => {}} />
+    ));
+    await screen.findByRole("region", { name: "Description" });
+    expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
   });
 
   it("opens links in the system browser and renders no HTML from the body", async () => {

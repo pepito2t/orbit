@@ -372,18 +372,33 @@ export function GitView(props: { paneIndex: number; focused: boolean }): JSX.Ele
       </Show>
       <Show when={reviewPlace()}>
         {(place) => (
-          <Show when={place().id} keyed>
-            {(id) => (
-              <div class="min-h-0 flex-1">
-                <ForgeItemDetail
-                  id={id}
-                  tab={place().tab}
-                  onTab={(tab) => setGitPlace({ ...place(), tab })}
-                  onLeave={() => setGitPlace(place().from ?? { kind: "inbox" })}
-                />
-              </div>
-            )}
-          </Show>
+          <div class="flex min-h-0 flex-1">
+            {/* The list it was opened from stays beside it, when the pane is wide enough. */}
+            <Show when={place().from}>
+              {(from) => (
+                <div class="hidden w-96 shrink-0 border-r border-border @4xl:block">
+                  <ForgeView
+                    paneIndex={props.paneIndex}
+                    focused={false}
+                    filter={from()}
+                    current={place().id}
+                  />
+                </div>
+              )}
+            </Show>
+            <Show when={place().id} keyed>
+              {(id) => (
+                <div class="min-h-0 min-w-0 flex-1">
+                  <ForgeItemDetail
+                    id={id}
+                    tab={place().tab}
+                    onTab={(tab) => setGitPlace({ ...place(), tab })}
+                    onLeave={() => setGitPlace(place().from ?? { kind: "inbox" })}
+                  />
+                </div>
+              )}
+            </Show>
+          </div>
         )}
       </Show>
       <Show when={!inboxPlace() && !reviewPlace() && active()} keyed>
