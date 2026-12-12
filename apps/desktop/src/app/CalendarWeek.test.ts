@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
-import { isoWeek, placeDay, weekIsSynced, weekStart } from "./CalendarWeek";
+import { eventMeta, isoWeek, placeDay, weekIsSynced, weekStart } from "./CalendarWeek";
 
 const timed = (start: Date, end: Date) =>
   ({ id: "e", all_day: false, start: start.toISOString(), end: end.toISOString() }) as EventView;
@@ -10,11 +10,38 @@ describe("week view", () => {
     expect(weekStart(new Date(2026, 11, 13, 15)).getDate()).toBe(7); // Sunday 13 → Monday 7
     const late = timed(new Date(2026, 11, 8, 23), new Date(2026, 11, 9, 1));
     const [tuesday] = placeDay([late], new Date(2026, 11, 8));
-    expect(tuesday?.top).toBe(23 * 44);
-    expect(tuesday?.height).toBe(44);
+    expect(tuesday?.top).toBe(23 * 75);
+    expect(tuesday?.height).toBe(75);
     const [wednesday] = placeDay([late], new Date(2026, 11, 9));
     expect(wednesday?.top).toBe(0);
     expect(placeDay([late], new Date(2026, 11, 10))).toEqual([]);
+  });
+});
+
+describe("event card meta", () => {
+  const person = (name: string | null, email: string, is_self = false) => ({
+    name,
+    email,
+    response: "accepted",
+    organizer: false,
+    is_self,
+  });
+
+  it("names the place, else the call, then the other guests by first name", () => {
+    const meeting = {
+      location: null,
+      meet: "https://meet.google.com/abc-defg-hij",
+      attendees: [
+        person("Maya Chen", "maya@example.com"),
+        person(null, "sam@example.com"),
+        person("Alex Morgan", "alex@example.com", true),
+      ],
+    } as unknown as EventView;
+    expect(eventMeta(meeting)).toBe("Google Meet · Maya, sam");
+    expect(eventMeta({ ...meeting, location: "Studio room 2", attendees: [] })).toBe(
+      "Studio room 2",
+    );
+    expect(eventMeta({ ...meeting, meet: null, attendees: [] })).toBe("");
   });
 });
 
@@ -42,10 +69,10 @@ describe("week view across a DST change", () => {
     const evening = timed(new Date(2026, 9, 25, 20), new Date(2026, 9, 25, 21));
     const late = timed(new Date(2026, 9, 25, 23), new Date(2026, 9, 26, 1));
     const [placedEvening, placedLate] = placeDay([evening, late], day);
-    expect(placedEvening?.top).toBe(20 * 44);
-    expect(placedEvening?.height).toBe(44);
-    expect(placedLate?.top).toBe(23 * 44);
-    expect(placedLate?.height).toBe(44);
+    expect(placedEvening?.top).toBe(20 * 75);
+    expect(placedEvening?.height).toBe(75);
+    expect(placedLate?.top).toBe(23 * 75);
+    expect(placedLate?.height).toBe(75);
   });
 });
 

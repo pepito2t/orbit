@@ -224,27 +224,29 @@ const SHOTS: Shot[] = [
     route: { type: "module", module: "drive" },
     prepare: async (page) => {
       const files = page.getByRole("listbox", { name: "Drive files" });
-      await visible(files.getByText("Pricing model"));
+      await visible(files.getByRole("option", { name: /Pricing model/ }));
       await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
+      await page.getByRole("listbox", { name: "Drive places" }).getByText("My Drive").click();
+      await visible(files.getByRole("option", { name: /Dune palette/ }));
+      await files.getByRole("option", { name: /Studio contract/ }).click();
+      await page.mouse.move(0, 0);
+      await visible(page.getByText("Drop files here", { exact: false }));
+    },
+  },
+  {
+    name: "drive-list",
+    route: { type: "module", module: "drive" },
+    storage: { "orbit.drive.layout": "list" },
+    onDemand: true,
+    prepare: async (page) => {
+      const files = page.getByRole("listbox", { name: "Drive files" });
+      await visible(files.getByText("Pricing model"));
       await files.getByText("Lumen roadmap 2027").click();
       await visible(
         page
           .getByRole("complementary", { name: "Preview" })
           .getByText("Q1: offline sync", { exact: false }),
       );
-    },
-  },
-  {
-    name: "drive-grid",
-    route: { type: "module", module: "drive" },
-    storage: { "orbit.drive.layout": "grid" },
-    onDemand: true,
-    prepare: async (page) => {
-      const files = page.getByRole("listbox", { name: "Drive files" });
-      await visible(files.getByRole("option", { name: /Pricing model/ }));
-      await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
-      await files.getByRole("option", { name: /Lumen roadmap 2027/ }).click();
-      await visible(page.getByRole("button", { name: "Upload" }));
     },
   },
   {

@@ -1,4 +1,5 @@
-import Check from "lucide-solid/icons/check";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import MailQuestion from "lucide-solid/icons/mail-question-mark";
@@ -14,11 +15,10 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { type CalendarAccountView, type CalendarView, commands } from "../bindings";
+import { type CalendarView, commands } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { mutedColor } from "../theme/tag-colors";
-import { Avatar } from "../ui/Avatar";
-import { iconButton, primaryButton } from "../ui/inputs";
+import { iconButton, menuContent, menuItem, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
@@ -38,19 +38,15 @@ import {
   setEditingEvent,
   setInvitationsOnly,
 } from "./calendar";
-import { persistedSet } from "./persisted-set";
 import { focusPaneElement, setSidebarOpen, showError, showToast } from "./state";
 
 /** Labels of the sidebar's two parts: `b` focuses the calendars, `d` the mini month. */
 export const CALENDAR_LIST_LABEL = "Calendars";
 export const MINI_MONTH_LABEL = "Go to a date";
 
-const COLLAPSED_KEY = "orbit.calendar.collapsed";
-
 type Entry =
-  | { kind: "invitations"; key: string; count: number }
-  | { kind: "account"; key: string; account: CalendarAccountView; collapsed: boolean }
-  | { kind: "calendar"; key: string; calendar: CalendarView };
+  | { kind: "calendar"; key: string; calendar: CalendarView }
+  | { kind: "invitations"; key: string; count: number };
 
 const [focusWanted, setFocusWanted] = createSignal<string | null>(null);
 
@@ -74,47 +70,35 @@ function showOnly(id: string | null): void {
   commands.showOnlyCalendar(id).then(notifyDataChanged).catch(changeFailed);
 }
 
+const filterAccount = (accountId: string) =>
+  setCalendarAccount(calendarAccount() === accountId ? null : accountId);
+
 /**
- * The Calendar sidebar: a mini month to jump to a day, then the calendars by account, each
- * with a checkbox in its own color.
+ * The Calendar sidebar: a mini month to jump to a day, then every calendar with a hollow square in
+ * its own color, and the invitations waiting for an answer.
  */
 export function CalendarSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.calendarAccounts());
   const [calendars] = createResource(dataVersion, () => commands.calendars(null));
   const [counts] = createResource(dataVersion, () => commands.badgeCounts(localDay(new Date())));
-  const [collapsed, toggleCollapsedId] = persistedSet(COLLAPSED_KEY);
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
 
   const entries = createMemo<Entry[]>(() => {
-    const list: Entry[] = [];
-    const all = ready(calendars) ?? [];
-    // Always there: its count follows the shown calendars, so a row that came and went would
-    // shift every calendar under the pointer between two clicks.
-    if (all.length > 0)
-      list.push({
-        kind: "invitations",
-        key: "invitations",
-        count: ready(counts)?.invitations ?? 0,
-      });
-    for (const account of ready(accounts) ?? []) {
-      const own = all.filter((calendar) => calendar.account_id === account.account_id);
-      if (own.length === 0) continue;
-      const closed = collapsed().has(account.account_id);
-      list.push({ kind: "account", key: account.account_id, account, collapsed: closed });
-      if (closed) continue;
-      for (const calendar of own) list.push({ kind: "calendar", key: calendar.id, calendar });
-    }
+    const list: Entry[] = (ready(calendars) ?? []).map((calendar) => ({
+      kind: "calendar",
+      key: calendar.id,
+      calendar,
+    }));
+    // Last, so its row coming and going never moves a calendar under the pointer.
+    const count = ready(counts)?.invitations ?? 0;
+    if (count > 0) list.push({ kind: "invitations", key: "invitations", count });
     return list;
   });
-  // Nothing picked yet: the first calendar, so `b` then Space toggles it.
-  const selected = () => {
-    const picked = entries().findIndex((entry) => entry.key === selectedKey());
-    if (picked >= 0) return picked;
-    return Math.max(
+  const selected = () =>
+    Math.max(
       0,
-      entries().findIndex((entry) => entry.kind === "calendar"),
+      entries().findIndex((entry) => entry.key === selectedKey()),
     );
-  };
 
   // The list only exists once its rows have loaded: focus waits for them.
   createEffect(() => {
@@ -127,26 +111,14 @@ export function CalendarSidebar(): JSX.Element {
   });
   onCleanup(() => setFocusWanted(null));
   const someHidden = () => (ready(calendars) ?? []).some((calendar) => !calendar.selected);
-
-  const toggleCollapsed = (accountId: string) => {
-    toggleCollapsedId(accountId);
-    setSelectedKey(accountId);
-  };
-  const filterAccount = (accountId: string) =>
-    setCalendarAccount(calendarAccount() === accountId ? null : accountId);
+  const multiAccount = () => new Set((ready(calendars) ?? []).map((c) => c.account_id)).size > 1;
 
   const act = (entry: Entry) => {
     if (entry.kind === "invitations") setInvitationsOnly(!invitationsOnly());
-    else if (entry.kind === "account") toggleCollapsed(entry.account.account_id);
     else toggleShown(entry.calendar);
   };
   const open = (index: number) => {
-    const entry = entries()[index];
-    if (entry?.kind === "account") {
-      filterAccount(entry.account.account_id);
-      return;
-    }
-    if (entry?.kind === "invitations") setInvitationsOnly(true);
+    if (entries()[index]?.kind === "invitations") setInvitationsOnly(true);
     focusPaneElement();
   };
 
@@ -173,32 +145,17 @@ export function CalendarSidebar(): JSX.Element {
           }
           class={`${primaryButton} w-full`}
         >
-          <span>{t("New event")}</span>
+          {t("New event")}
         </button>
       </Show>
       <MiniMonth />
-      <SectionHeader
-        plain
-        title={t("Calendars")}
-        class="h-5 px-2"
-        action={
-          <Show when={someHidden()}>
-            <button
-              type="button"
-              onClick={() => showOnly(null)}
-              class="text-meta text-muted hover:text-text"
-            >
-              {t("Show all")}
-            </button>
-          </Show>
-        }
-      />
+      <SectionHeader plain title={t("Calendars")} class="mt-1 h-5 px-1" />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: keys bubble up from the list inside */}
       <div class="-mx-2 min-h-0 flex-1" onKeyDown={onKeyDown}>
         <List
           items={entries()}
           label={t(CALENDAR_LIST_LABEL)}
-          rowHeight={28}
+          rowHeight={30}
           selectedIndex={selected()}
           onSelect={(index) => setSelectedKey(entries()[index]?.key ?? null)}
           onOpen={open}
@@ -206,12 +163,11 @@ export function CalendarSidebar(): JSX.Element {
             <SidebarRow
               entry={entry}
               filtered={calendarAccount()}
+              menu={{ someHidden: someHidden(), multiAccount: multiAccount() }}
               onAct={(alt) => {
                 if (alt && entry.kind === "calendar") showOnly(entry.calendar.id);
-                else if (entry.kind === "account") filterAccount(entry.account.account_id);
                 else act(entry);
               }}
-              onCollapse={toggleCollapsed}
             />
           )}
         />
@@ -220,25 +176,70 @@ export function CalendarSidebar(): JSX.Element {
   );
 }
 
+function CalendarMenu(props: {
+  calendar: CalendarView;
+  someHidden: boolean;
+  multiAccount: boolean;
+}): JSX.Element {
+  return (
+    // The row's own click would show or hide the calendar.
+    // biome-ignore lint/a11y/noStaticElementInteractions: stops the click reaching the row
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the button inside has the keys
+    <span class="ml-auto flex shrink-0" onClick={(event) => event.stopPropagation()}>
+      {/* Non-modal: picking an entry re-renders the rows under it; a modal menu left the app aria-hidden. */}
+      <DropdownMenu modal={false}>
+        <DropdownMenu.Trigger
+          tabIndex={-1}
+          aria-label={t("Options for {name}", { name: props.calendar.name })}
+          title={t("More options")}
+          class={`${iconButton} size-5`}
+        >
+          <ChevronDown size={13} />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content class={menuContent}>
+            <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(props.calendar.id)}>
+              {t("Show only this one")}
+            </DropdownMenu.Item>
+            <Show when={props.someHidden}>
+              <DropdownMenu.Item class={menuItem} onSelect={() => showOnly(null)}>
+                {t("Show all")}
+              </DropdownMenu.Item>
+            </Show>
+            <Show when={props.multiAccount}>
+              <DropdownMenu.Item
+                class={menuItem}
+                onSelect={() => filterAccount(props.calendar.account_id)}
+              >
+                {calendarAccount() === props.calendar.account_id
+                  ? t("Show every account")
+                  : t("Only this account")}
+              </DropdownMenu.Item>
+            </Show>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
+    </span>
+  );
+}
+
 function SidebarRow(props: {
   entry: Entry;
   /** The account the view is limited to, if any. */
   filtered: string | null;
+  menu: { someHidden: boolean; multiAccount: boolean };
   /** A click; `alt`: Option/Alt was held. */
   onAct: (alt: boolean) => void;
-  onCollapse: (accountId: string) => void;
 }): JSX.Element {
   const dimmed = () =>
     props.filtered !== null &&
-    props.entry.kind !== "invitations" &&
-    (props.entry.kind === "account"
-      ? props.entry.account.account_id
-      : props.entry.calendar.account_id) !== props.filtered;
+    props.entry.kind === "calendar" &&
+    props.entry.calendar.account_id !== props.filtered;
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Space, Enter)
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
     <div
-      class="flex h-full w-full min-w-0 items-center gap-2 text-row"
+      class="flex h-full w-full min-w-0 items-center gap-2.5 text-row"
       classList={{ "opacity-50": dimmed() }}
       onClick={(event) => props.onAct(event.altKey)}
     >
@@ -250,44 +251,8 @@ function SidebarRow(props: {
               <span class="truncate" classList={{ "text-accent": invitationsOnly() }}>
                 {t("Invitations")}
               </span>
-              <Show when={entry().count > 0}>
-                <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
-                  {entry().count}
-                </span>
-              </Show>
-            </>
-          )}
-        </Match>
-        <Match when={props.entry.kind === "account" && props.entry}>
-          {(entry) => (
-            <>
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={entry().collapsed ? t("Expand") : t("Collapse")}
-                aria-expanded={!entry().collapsed}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  props.onCollapse(entry().account.account_id);
-                }}
-                class="-ml-1 flex size-4 shrink-0 items-center justify-center rounded text-muted hover:text-text"
-              >
-                <ChevronRight
-                  size={12}
-                  class="transition-transform"
-                  classList={{ "rotate-90": !entry().collapsed }}
-                />
-              </button>
-              <Avatar name={entry().account.name} src={entry().account.avatar} size={18} />
-              <span
-                class="truncate text-xs"
-                classList={{
-                  "font-semibold text-text": props.filtered === entry().account.account_id,
-                  "text-muted": props.filtered !== entry().account.account_id,
-                }}
-                title={entry().account.name}
-              >
-                {entry().account.email}
+              <span class="ml-auto shrink-0 font-mono text-mono text-muted tabular-nums">
+                {entry().count}
               </span>
             </>
           )}
@@ -298,25 +263,24 @@ function SidebarRow(props: {
               <span
                 aria-hidden="true"
                 title={t("Option-click: show only this one")}
-                class="ml-4 flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border-2"
+                class="size-3.5 shrink-0 rounded-[4px] border-2"
                 style={{
-                  "border-color": mutedColor(entry().calendar.color ?? "var(--accent)"),
-                  background: entry().calendar.selected
+                  "border-color": entry().calendar.selected
                     ? mutedColor(entry().calendar.color ?? "var(--accent)")
-                    : "transparent",
-                  color: "var(--on-color)",
+                    : "var(--border-strong)",
                 }}
-              >
-                <Show when={entry().calendar.selected}>
-                  <Check size={10} stroke-width={3.5} />
-                </Show>
-              </span>
+              />
               <span class="truncate" classList={{ "text-muted": !entry().calendar.selected }}>
                 {entry().calendar.name}
                 <Show when={!entry().calendar.selected}>
                   <span class="sr-only"> ({t("hidden")})</span>
                 </Show>
               </span>
+              <CalendarMenu
+                calendar={entry().calendar}
+                someHidden={props.menu.someHidden}
+                multiAccount={props.menu.multiAccount}
+              />
             </>
           )}
         </Match>
@@ -343,8 +307,11 @@ function MiniMonth(): JSX.Element {
     ({ from, to, account }) =>
       commands.events(parseDay(from).toISOString(), parseDay(to).toISOString(), from, to, account),
   );
+  // Only the weeks holding days of the month: four to six rows.
   const weeks = createMemo(() =>
-    Array.from({ length: 6 }, (_, index) => grid().slice(index * 7, index * 7 + 7)),
+    Array.from({ length: 6 }, (_, index) => grid().slice(index * 7, index * 7 + 7)).filter((week) =>
+      week.some((day) => day.slice(0, 7) === month()),
+    ),
   );
   const dots = createMemo(() => busyDays(ready(events) ?? [], first(), last()));
   const today = () => localDay(new Date());
@@ -409,13 +376,6 @@ function MiniMonth(): JSX.Element {
         </button>
         <button
           type="button"
-          onClick={() => pick(today())}
-          class="h-6 rounded-key px-1.5 text-meta text-muted hover:bg-hover hover:text-text"
-        >
-          {t("Today")}
-        </button>
-        <button
-          type="button"
           aria-label={t("Next month")}
           onClick={() => setCursor(addMonths(cursor(), 1))}
           class={monthButton}
@@ -436,7 +396,7 @@ function MiniMonth(): JSX.Element {
           <tr>
             <For each={weekdays()}>
               {(weekday) => (
-                <th scope="col" class="pb-1 text-[0.625rem] font-normal text-muted">
+                <th scope="col" class="pb-1.5 text-[0.625rem] font-normal text-muted">
                   {weekday}
                 </th>
               )}
@@ -450,34 +410,29 @@ function MiniMonth(): JSX.Element {
                 <For each={week}>
                   {(day) => (
                     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: a gridcell, inside role="grid"
-                    <td id={cellId(day)} aria-selected={day === cursor()} class="p-0">
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-label={day}
-                        aria-current={day === today() ? "date" : undefined}
-                        onClick={() => pick(day)}
-                        class="relative flex h-7 w-full flex-col items-center justify-center rounded-key tabular-nums hover:bg-hover"
-                        classList={{
-                          "text-muted": day.slice(0, 7) !== month(),
-                          "opacity-40": !synced(day),
-                          "bg-selected": day === pickedDay(),
-                          "group-focus:ring-1 group-focus:ring-accent": day === cursor(),
-                        }}
-                      >
-                        <span
-                          class="flex size-5 items-center justify-center rounded-full"
+                    <td id={cellId(day)} aria-selected={day === cursor()} class="p-0.5">
+                      <Show when={day.slice(0, 7) === month()}>
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-label={day}
+                          aria-current={day === today() ? "date" : undefined}
+                          onClick={() => pick(day)}
+                          class="relative flex h-6 w-full items-center justify-center rounded-key tabular-nums"
                           classList={{
                             "bg-accent font-semibold text-accent-contrast": day === today(),
+                            "hover:bg-hover": day !== today(),
+                            "opacity-40": !synced(day),
+                            "bg-selected": day === pickedDay() && day !== today(),
+                            "group-focus:ring-1 group-focus:ring-accent": day === cursor(),
                           }}
                         >
                           {Number(day.slice(8))}
-                        </span>
-                        <span
-                          class="absolute bottom-0.5 size-1 rounded-full"
-                          classList={{ "bg-muted": dots().has(day) }}
-                        />
-                      </button>
+                          <Show when={dots().has(day) && day !== today()}>
+                            <span class="absolute -bottom-px size-[3px] rounded-full bg-accent" />
+                          </Show>
+                        </button>
+                      </Show>
                     </td>
                   )}
                 </For>

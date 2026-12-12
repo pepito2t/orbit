@@ -1,7 +1,8 @@
-import ChevronRight from "lucide-solid/icons/chevron-right";
 import Clock from "lucide-solid/icons/clock";
 import Folder from "lucide-solid/icons/folder";
+import HardDrive from "lucide-solid/icons/hard-drive";
 import Star from "lucide-solid/icons/star";
+import Users from "lucide-solid/icons/users";
 import {
   createEffect,
   createMemo,
@@ -13,10 +14,13 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { commands, type DriveAccountView, type DriveProblem } from "../bindings";
 import { t } from "../i18n";
+import { scaledPixels } from "../theme/appearance";
 import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
+import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, ready } from "./blocks";
 import {
   browseDrive,
@@ -27,46 +31,43 @@ import {
   driveFolders,
   driveSearch,
   driveSection,
+  setDriveFolders,
+  setDriveSearch,
+  setDriveSection,
   storageSize,
 } from "./drive";
 import { GoogleButton } from "./MailAccounts";
-import { persistedSet } from "./persisted-set";
 import { focusPaneElement, showError, showToast } from "./state";
 
-const COLLAPSED_KEY = "orbit.drive.collapsed";
-const INDENT_PX = 14;
+type Place = "mydrive" | DriveSectionName;
+
+const PLACES: { place: Place; label: string; icon: Icon }[] = [
+  { place: "mydrive", label: "My Drive", icon: HardDrive },
+  { place: "shared", label: "Shared with me", icon: Users },
+  { place: "recent", label: "Recent", icon: Clock },
+  { place: "starred", label: "Starred", icon: Star },
+];
+
+type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
 type Entry =
-  | { kind: "account"; key: string; account: DriveAccountView; collapsed: boolean }
   | { kind: "problem"; key: string; problem: DriveProblem }
-  | { kind: "place"; key: string; accountId: string; section: DriveSectionName }
-  | {
-      kind: "folder";
-      key: string;
-      folder: DriveFolder;
-      /** From "My Drive" down to this folder. */
-      path: DriveFolder[];
-      depth: number;
-      expanded: boolean;
-      /** Whether it may have subfolders: unknown until it has been opened once. */
-      foldable: boolean;
-    };
+  | { kind: "folder"; key: string; folder: DriveFolder; account?: DriveAccountView };
+
+const ROW_HEIGHT = 28;
 
 const folderKey = (accountId: string, id: string) => `${accountId}:${id}`;
 
-// Subfolders already read, kept for the session: only what is opened is ever asked for.
+// Top folders already read, kept for the session; asked again after a reconnect.
 const [subfolders, setSubfolders] = createSignal<ReadonlyMap<string, DriveFolder[]>>(new Map());
 const [problems, setProblems] = createSignal<ReadonlyMap<string, DriveProblem>>(new Map());
-const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(new Set());
 const loading = new Set<string>();
-const seeded = new Set<string>();
 
-async function loadSubfolders(accountId: string, id: string): Promise<void> {
-  const key = folderKey(accountId, id);
-  if (loading.has(key)) return;
-  loading.add(key);
+async function loadTopFolders(accountId: string): Promise<void> {
+  if (loading.has(accountId)) return;
+  loading.add(accountId);
   try {
-    const answer = await commands.driveFiles(accountId, "folders", id);
+    const answer = await commands.driveFiles(accountId, "folders", DRIVE_ROOT);
     const problem = answer.problems[0];
     setProblems((now) => {
       const next = new Map(now);
@@ -77,134 +78,148 @@ async function loadSubfolders(accountId: string, id: string): Promise<void> {
     if (!problem)
       setSubfolders((now) =>
         new Map(now).set(
-          key,
+          accountId,
           answer.files.map((file) => ({ accountId, id: file.id, name: file.name })),
         ),
       );
   } catch (failure) {
     showError(failure, t("Couldn't load this folder."));
   } finally {
-    loading.delete(key);
+    loading.delete(accountId);
   }
 }
 
-function expand(accountId: string, id: string): void {
-  const key = folderKey(accountId, id);
-  setExpanded((now) => new Set(now).add(key));
-  if (!untrack(subfolders).has(key)) void loadSubfolders(accountId, id);
+const myDrive = (accountId: string): DriveFolder => ({
+  accountId,
+  id: DRIVE_ROOT,
+  name: t("My Drive"),
+});
+
+/** Where the view is, as a place: anywhere in My Drive, or a section with no folder open. */
+function currentPlace(): Place | null {
+  const folders = driveFolders();
+  if (folders[0]?.id === DRIVE_ROOT) return "mydrive";
+  return folders.length === 0 && !driveSearch() ? driveSection() : null;
 }
 
-function toggleExpanded(accountId: string, id: string): void {
-  const key = folderKey(accountId, id);
-  if (expanded().has(key))
-    setExpanded((now) => {
-      const next = new Set(now);
-      next.delete(key);
-      return next;
-    });
-  else expand(accountId, id);
-}
-
-/** The Drive sidebar: one collapsible group per account, with Recent, Starred and "My Drive" as a lazy tree. */
+/** The Drive sidebar: My Drive, Shared, Recent and Starred, then the top folders, then storage. */
 export function DriveSidebar(): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.driveAccounts());
   const enabled = () => (ready(accounts) ?? []).filter((account) => account.enabled);
-  const [collapsed, toggleCollapsed] = persistedSet(COLLAPSED_KEY);
-  const [cursorKey, setCursorKey] = createSignal<string | null>(null);
+  /** The accounts the view shows: the one picked, else all. */
+  const scoped = () => {
+    const picked = enabled().filter((account) => account.account_id === driveAccount());
+    return picked.length > 0 ? picked : enabled();
+  };
+  // Keyboard cursors; without one, a list marks where the view is, or nothing.
+  const [placeCursor, setPlaceCursor] = createSignal<number | null>(null);
+  const [folderCursor, setFolderCursor] = createSignal<string | null>(null);
 
-  // "My Drive" opens by itself, and is asked again after a reconnect or a failed first read.
   createEffect(() => {
     dataVersion();
-    for (const account of enabled()) {
-      const id = account.account_id;
-      if (!seeded.has(id)) {
-        seeded.add(id);
-        expand(id, DRIVE_ROOT);
-      } else if (!untrack(subfolders).has(folderKey(id, DRIVE_ROOT)))
-        void loadSubfolders(id, DRIVE_ROOT);
-    }
-  });
-
-  // Opening a folder from the list opens the tree down to it.
-  createEffect(() => {
-    for (const folder of driveFolders().slice(0, -1)) expand(folder.accountId, folder.id);
+    for (const account of enabled())
+      if (!untrack(subfolders).has(account.account_id)) void loadTopFolders(account.account_id);
   });
 
   const entries = createMemo<Entry[]>(() => {
     const list: Entry[] = [];
-    for (const account of enabled()) {
+    const several = scoped().length > 1;
+    for (const account of scoped()) {
       const id = account.account_id;
-      const closed = collapsed().has(id);
-      list.push({ kind: "account", key: id, account, collapsed: closed });
-      if (closed) continue;
       const problem = problems().get(id);
       if (problem) list.push({ kind: "problem", key: `${id}:problem`, problem });
-      for (const section of ["recent", "starred"] as const)
-        list.push({ kind: "place", key: `${id}:${section}`, accountId: id, section });
-      const addFolder = (folder: DriveFolder, path: DriveFolder[], depth: number) => {
-        const key = folderKey(id, folder.id);
-        const children = subfolders().get(key);
-        const open = expanded().has(key);
+      for (const folder of subfolders().get(id) ?? [])
         list.push({
           kind: "folder",
-          key,
+          key: folderKey(id, folder.id),
           folder,
-          path,
-          depth,
-          expanded: open,
-          foldable: children === undefined || children.length > 0,
+          account: several ? account : undefined,
         });
-        if (open) for (const child of children ?? []) addFolder(child, [...path, child], depth + 1);
-      };
-      const root = { accountId: id, id: DRIVE_ROOT, name: t("My Drive") };
-      addFolder(root, [root], 0);
     }
     return list;
   });
 
-  const here = (): string | null => {
-    const folder = driveFolders().at(-1);
-    if (folder) return folderKey(folder.accountId, folder.id);
-    const account = driveAccount();
-    return account && !driveSearch() ? `${account}:${driveSection()}` : null;
-  };
-  createEffect(() => {
-    here();
-    setCursorKey(null);
-  });
-  const selected = () =>
-    Math.max(
-      0,
-      entries().findIndex((entry) => entry.key === (cursorKey() ?? here())),
-    );
-
-  const go = (entry: Entry) => {
-    if (entry.kind === "account") toggleCollapsed(entry.account.account_id);
-    else if (entry.kind === "place") browseDrive(entry.accountId, entry.section, []);
-    else if (entry.kind === "folder") {
-      browseDrive(entry.folder.accountId, driveSection(), entry.path);
-      expand(entry.folder.accountId, entry.folder.id);
+  const openPlace = (place: Place) => {
+    if (place === "mydrive") {
+      const account = scoped()[0]?.account_id;
+      if (account) browseDrive(account, driveSection(), [myDrive(account)]);
+      return;
     }
+    setDriveSearch("");
+    setDriveFolders([]);
+    setDriveSection(place);
   };
+  const openFolder = (folder: DriveFolder) =>
+    browseDrive(folder.accountId, driveSection(), [myDrive(folder.accountId), folder]);
+
+  createEffect(() => {
+    currentPlace();
+    driveFolders();
+    setPlaceCursor(null);
+    setFolderCursor(null);
+  });
+  const selectedFolder = () => entries().findIndex((entry) => entry.key === folderCursor());
+  const placeIndex = () =>
+    placeCursor() ?? PLACES.findIndex((entry) => entry.place === currentPlace());
 
   return (
     <>
-      <div class="-mx-2 min-h-0 flex-1">
+      <div
+        class="-mx-2 shrink-0"
+        style={{ height: `${scaledPixels(ROW_HEIGHT) * PLACES.length}px` }}
+      >
         <List
-          items={entries()}
-          label={t("Drive folders")}
-          rowHeight={28}
-          selectedIndex={selected()}
-          onSelect={(index) => setCursorKey(entries()[index]?.key ?? null)}
+          items={PLACES}
+          label={t("Drive places")}
+          rowHeight={ROW_HEIGHT}
+          selectedIndex={placeIndex()}
+          onSelect={setPlaceCursor}
           onOpen={(index) => {
-            const entry = entries()[index];
+            const entry = PLACES[index];
             if (!entry) return;
-            go(entry);
-            if (entry.kind !== "account") focusPaneElement();
+            openPlace(entry.place);
+            focusPaneElement();
           }}
-          renderRow={(entry) => <SidebarRow entry={entry} onGo={() => go(entry)} />}
+          renderRow={(entry) => (
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the list owns the keys (Enter)
+            // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
+            <div
+              class="flex h-full w-full min-w-0 items-center gap-2 text-row"
+              onClick={() => openPlace(entry.place)}
+            >
+              <Dynamic component={entry.icon} size={14} class="shrink-0 text-muted" />
+              <span class="truncate">{t(entry.label)}</span>
+            </div>
+          )}
         />
       </div>
+      <Show when={entries().length > 0}>
+        <SectionHeader plain title={t("Folders")} class="mt-2 h-5 px-1" />
+        <div
+          class="-mx-2 min-h-0 shrink"
+          style={{ height: `${scaledPixels(ROW_HEIGHT) * entries().length}px` }}
+        >
+          <List
+            items={entries()}
+            label={t("Drive folders")}
+            rowHeight={ROW_HEIGHT}
+            selectedIndex={selectedFolder()}
+            onSelect={(index) => setFolderCursor(entries()[index]?.key ?? null)}
+            onOpen={(index) => {
+              const entry = entries()[index];
+              if (entry?.kind !== "folder") return;
+              openFolder(entry.folder);
+              focusPaneElement();
+            }}
+            renderRow={(entry) => (
+              <SidebarRow
+                entry={entry}
+                onGo={() => entry.kind === "folder" && openFolder(entry.folder)}
+              />
+            )}
+          />
+        </div>
+      </Show>
       <StorageMeter
         accountId={driveFolders().at(-1)?.accountId ?? driveAccount() ?? enabled()[0]?.account_id}
       />
@@ -225,10 +240,8 @@ function StorageMeter(props: { accountId: string | undefined }): JSX.Element {
   return (
     <Show when={ready(quota)}>
       {(current) => (
-        <div class="flex flex-col gap-1.5 border-t border-border px-1 pt-3">
-          <span class="text-meta font-semibold tracking-wide text-muted uppercase">
-            {t("Storage")}
-          </span>
+        <div class="mt-2 flex flex-col gap-1.5 px-1">
+          <SectionHeader plain title={t("Storage")} class="h-5" />
           <Show when={share() !== null}>
             <div
               role="progressbar"
@@ -261,28 +274,10 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
     // biome-ignore lint/a11y/noStaticElementInteractions: the row is a listbox option
     <div class="flex h-full w-full min-w-0 items-center gap-2 text-row" onClick={props.onGo}>
       <Switch>
-        <Match when={props.entry.kind === "account" && props.entry}>
-          {(entry) => (
-            <>
-              <Chevron
-                open={!entry().collapsed}
-                label={entry().collapsed ? t("Expand") : t("Collapse")}
-                onToggle={props.onGo}
-              />
-              <Avatar name={entry().account.name} src={entry().account.avatar} size={18} />
-              <span
-                class="truncate text-meta font-medium"
-                title={entry().account.name || entry().account.email}
-              >
-                {entry().account.email}
-              </span>
-            </>
-          )}
-        </Match>
         <Match when={props.entry.kind === "problem" && props.entry}>
           {(entry) => (
             <>
-              <span class="min-w-0 flex-1 truncate pl-4 text-meta text-danger" role="alert">
+              <span class="min-w-0 flex-1 truncate text-meta text-danger" role="alert">
                 {t(entry().problem.message)}
               </span>
               {/* The row's own click would only select it. */}
@@ -299,68 +294,28 @@ function SidebarRow(props: { entry: Entry; onGo: () => void }): JSX.Element {
             </>
           )}
         </Match>
-        <Match when={props.entry.kind === "place" && props.entry}>
-          {(entry) => (
-            <>
-              <span class="w-4 shrink-0" />
-              <Show
-                when={entry().section === "recent"}
-                fallback={<Star size={14} class="shrink-0 text-muted" />}
-              >
-                <Clock size={14} class="shrink-0 text-muted" />
-              </Show>
-              <span class="truncate">
-                {entry().section === "recent" ? t("Recent") : t("Starred")}
-              </span>
-            </>
-          )}
-        </Match>
         <Match when={props.entry.kind === "folder" && props.entry}>
           {(entry) => (
             <>
-              <span class="shrink-0" style={{ width: `${entry().depth * INDENT_PX}px` }} />
-              <Chevron
-                open={entry().expanded}
-                label={entry().expanded ? t("Collapse") : t("Expand")}
-                hidden={!entry().foldable}
-                onToggle={() => toggleExpanded(entry().folder.accountId, entry().folder.id)}
-              />
               <Folder size={14} class="shrink-0 text-muted" />
-              <span class="truncate" title={entry().folder.name}>
+              <span class="min-w-0 flex-1 truncate" title={entry().folder.name}>
                 {entry().folder.name}
               </span>
+              <Show when={entry().account}>
+                {(account) => (
+                  <span title={account().email} class="shrink-0">
+                    <Avatar
+                      name={account().name || account().email}
+                      src={account().avatar}
+                      size={14}
+                    />
+                  </span>
+                )}
+              </Show>
             </>
           )}
         </Match>
       </Switch>
     </div>
-  );
-}
-
-function Chevron(props: {
-  open: boolean;
-  label: string;
-  hidden?: boolean;
-  onToggle: () => void;
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      tabIndex={-1}
-      aria-label={props.label}
-      aria-expanded={props.open}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onToggle();
-      }}
-      class="flex size-4 shrink-0 items-center justify-center rounded text-muted hover:text-text"
-      classList={{ invisible: props.hidden }}
-    >
-      <ChevronRight
-        size={12}
-        class="transition-transform"
-        classList={{ "rotate-90": props.open }}
-      />
-    </button>
   );
 }

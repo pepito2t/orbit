@@ -1274,6 +1274,8 @@ export type DriveQuota_Serialize = {
 };
 
 export type DriveSection = "recent" | "starred" | 
+/**  Files others shared with the user. */
+"shared" | 
 /**  `query` is the text searched. */
 "search" | 
 /**  `query` is the folder's id. */

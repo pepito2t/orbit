@@ -386,7 +386,17 @@ const DRIVE_FILES: DriveFileView_Serialize[] = [
     60 * 48,
     "Lumen Studio",
   ),
-  driveFile("acct-mail", "hero", "Hero shot.png", "image/png", 60 * 72, ME.name),
+  driveFile("acct-mail", "hero", "Hero shot.png", "image/png", 60 * 100, ME.name),
+  driveFile("acct-mail", "palette", "Dune palette", "image/png", 60 * 120, "Mei Lin"),
+  driveFile("acct-mail", "notes", "Meeting notes", `${GOOGLE_APPS}document`, 60 * 140, ME.name),
+  driveFile(
+    "acct-drive-studio",
+    "playbook",
+    "Support playbook",
+    `${GOOGLE_APPS}document`,
+    60 * 144,
+    "Sofia Alvarez",
+  ),
 ];
 
 const folder = (accountId: string, id: string, name: string) =>

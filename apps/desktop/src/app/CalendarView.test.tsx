@@ -6,12 +6,13 @@ import type { EventView } from "../bindings";
 import { expectResizable } from "../ui/expect-resizable";
 import { CalendarView } from "./CalendarView";
 import { editingEvent, setEditingEvent, setInvitationsOnly } from "./calendar";
-import { toast } from "./state";
+import { setSidebarOpen, toast } from "./state";
 
 afterEach(() => {
   clearMocks();
   setEditingEvent(null);
   setInvitationsOnly(false);
+  setSidebarOpen(true);
   localStorage.removeItem("orbit.calendar.view");
 });
 
@@ -146,10 +147,12 @@ describe("CalendarView", () => {
     );
   });
 
-  it("New event in the toolbar opens the editor", async () => {
+  it("New event in the toolbar menu opens the editor", async () => {
     mockCalendar();
     render(() => <CalendarView paneIndex={0} focused={false} />);
-    fireEvent.click(await screen.findByRole("button", { name: "New event" }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "More options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New event" }));
     expect(editingEvent()).not.toBeNull();
   });
 
@@ -379,7 +382,9 @@ describe("CalendarView", () => {
       ]),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "New meeting" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "More options" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New meeting" }));
     await waitFor(() => expect(toast()?.message).toMatch(/Meeting (link copied|ready)/));
   });
 
@@ -410,6 +415,8 @@ describe("CalendarView", () => {
       }
       return null;
     });
+    // The sidebar lists the invitations; the bar shows them only while it is hidden.
+    setSidebarOpen(false);
     render(() => <CalendarView paneIndex={0} focused={false} />);
     const user = userEvent.setup();
 

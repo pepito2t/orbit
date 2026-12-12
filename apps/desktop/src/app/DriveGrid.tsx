@@ -1,9 +1,9 @@
-import { createEffect, For, type JSX, Match, Switch } from "solid-js";
+import { createEffect, For, type JSX, Match, Show, Switch } from "solid-js";
 import { ErrorState, SkeletonRows } from "../ui/Feedback";
 
-const MIN_CARD_REM = 11;
+const MIN_CARD_REM = 13;
 
-/** Cards in a wrapping grid, one selected; arrows move over the grid, Enter opens. */
+/** Cards in a wrapping grid, one selected; arrows move over the grid, Enter opens. Cards with the same `sectionOf` sit under its heading. */
 export function DriveGrid<T>(props: {
   items: readonly T[];
   label: string;
@@ -11,9 +11,10 @@ export function DriveGrid<T>(props: {
   selectedIndex: number;
   onSelect: (index: number) => void;
   onOpen: (index: number) => void;
-  /** A pointer click on a card, once selected; keyboard moves never call it. */
-  onRowClick?: (index: number) => void;
   renderCard: (item: T) => JSX.Element;
+  sectionOf?: (item: T) => string;
+  /** After the cards, across the whole width. */
+  footer?: JSX.Element;
   empty?: JSX.Element;
   loading?: boolean;
   error?: string | null;
@@ -61,28 +62,48 @@ export function DriveGrid<T>(props: {
           tabindex={0}
           aria-label={props.label}
           onKeyDown={onKeyDown}
-          class="grid h-full content-start gap-3 overflow-auto p-4 focus-visible:outline-none"
+          class="grid h-full content-start gap-3 overflow-auto px-4 pt-3 pb-4 focus-visible:outline-none"
           style={{ "grid-template-columns": `repeat(auto-fill, minmax(${MIN_CARD_REM}rem, 1fr))` }}
         >
           <For each={props.items}>
-            {(item, index) => (
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the grid owns the keys (Enter)
-              <div
-                role="option"
-                tabindex={-1}
-                aria-selected={index() === props.selectedIndex}
-                data-row-key={props.keyOf(item)}
-                onClick={() => {
-                  props.onSelect(index());
-                  props.onRowClick?.(index());
-                }}
-                onDblClick={() => props.onOpen(index())}
-                class="min-w-0 cursor-default rounded-card border border-border bg-elev-2 p-3 hover:bg-hover aria-selected:border-accent aria-selected:bg-selected"
-              >
-                {props.renderCard(item)}
-              </div>
-            )}
+            {(item, index) => {
+              const section = () => props.sectionOf?.(item);
+              const opensSection = () => {
+                const before = props.items[index() - 1];
+                return (
+                  section() !== undefined && (!before || props.sectionOf?.(before) !== section())
+                );
+              };
+              return (
+                <>
+                  <Show when={opensSection()}>
+                    <h3
+                      role="presentation"
+                      class="col-span-full -mb-1 text-row font-semibold text-text"
+                      classList={{ "mt-2": index() > 0 }}
+                    >
+                      {section()}
+                    </h3>
+                  </Show>
+                  {/* biome-ignore lint/a11y/useKeyWithClickEvents: the grid owns the keys (Enter) */}
+                  <div
+                    role="option"
+                    tabindex={-1}
+                    aria-selected={index() === props.selectedIndex}
+                    data-row-key={props.keyOf(item)}
+                    onClick={() => props.onSelect(index())}
+                    onDblClick={() => props.onOpen(index())}
+                    class="min-w-0 cursor-default rounded-card border border-border bg-elev-2 p-3 hover:bg-hover aria-selected:border-[1.5px] aria-selected:border-accent aria-selected:p-[11.5px]"
+                  >
+                    {props.renderCard(item)}
+                  </div>
+                </>
+              );
+            }}
           </For>
+          <Show when={props.footer}>
+            <div class="col-span-full">{props.footer}</div>
+          </Show>
         </div>
       </Match>
     </Switch>

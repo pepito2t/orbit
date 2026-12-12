@@ -16,4 +16,11 @@ export const FR_CALENDAR: Readonly<Record<string, string>> = {
   Space: "Espace",
   "Starting soon: {title} at {time}": "Bientôt : {title} à {time}",
   "Invitations waiting: {count}": "Invitations en attente : {count}",
+  "Selected event": "Événement sélectionné",
+  Going: "Participe",
+  Organizer: "Organisateur",
+  Declined: "Refusé",
+  "Show only this one": "Afficher celui-ci seulement",
+  "Only this account": "Ce compte seulement",
+  "Options for {name}": "Options de {name}",
 };

@@ -5,6 +5,7 @@ import type { DriveAccountView, DriveFileView } from "../bindings";
 import { DriveSidebar } from "./DriveSidebar";
 import {
   driveFolders,
+  driveSection,
   setDriveAccount,
   setDriveFolders,
   setDriveSearch,
@@ -72,46 +73,43 @@ function mockDrive(tree: Record<string, DriveFileView[]>, broken: string[] = [])
 }
 
 describe("DriveSidebar", () => {
-  it("lists My Drive lazily: a folder's children are read when it is expanded, once", async () => {
+  it("lists My Drive, Shared, Recent and Starred, then each account's top folders", async () => {
     mockDrive({
       "a1:root": [folder("a1", "proj", "Projects")],
-      "a1:proj": [folder("a1", "arch", "Archive")],
+      "a2:root": [folder("a2", "brand", "Brand")],
     });
     render(() => <DriveSidebar />);
-    const list = await screen.findByRole("listbox", { name: "Drive folders" });
-    await waitFor(() => expect(list.textContent).toContain("Projects"));
-    expect(list.textContent).toContain("a1@gmail.com");
-    expect(list.textContent).toContain("Recent");
-    expect(list.textContent).toContain("Starred");
-    expect(list.textContent).not.toContain("Archive");
-    expect(asked).toEqual(["a1:root"]);
+    const places = await screen.findByRole("listbox", { name: "Drive places" });
+    expect(places.textContent).toBe("My DriveShared with meRecentStarred");
+    const folders = await screen.findByRole("listbox", { name: "Drive folders" });
+    await waitFor(() => expect(folders.textContent).toContain("Brand"));
+    expect(folders.textContent).toContain("Projects");
+    expect(asked.sort()).toEqual(["a1:root", "a2:root"]);
 
-    fireEvent.click(within(list).getByRole("button", { name: "Expand" }));
-    await waitFor(() => expect(list.textContent).toContain("Archive"));
-    fireEvent.click(within(list).getAllByRole("button", { name: "Collapse" })[1] as HTMLElement);
-    fireEvent.click(within(list).getByRole("button", { name: "Expand" }));
-    expect(asked).toEqual(["a1:root", "a1:proj"]);
+    fireEvent.click(within(places).getByText("Shared with me"));
+    expect(driveSection()).toBe("shared");
+    expect(driveFolders()).toEqual([]);
+    expect(within(places).getByRole("option", { selected: true }).textContent).toBe(
+      "Shared with me",
+    );
   });
 
-  it("opens a folder in the list with the path from My Drive, and Recent clears it", async () => {
-    mockDrive({
-      "a2:root": [folder("a2", "proj", "Projects")],
-      "a2:proj": [folder("a2", "arch", "Archive")],
-    });
+  it("opens a top folder under My Drive, which stays marked", async () => {
+    // A new account id: top folders stay cached for the session.
+    mockDrive({ "c1:root": [folder("c1", "proj", "Projects")] });
     render(() => <DriveSidebar />);
-    const list = await screen.findByRole("listbox", { name: "Drive folders" });
-    await waitFor(() => expect(list.textContent).toContain("Projects"));
-    fireEvent.click(within(list).getByText("Projects"));
+    const folders = await screen.findByRole("listbox", { name: "Drive folders" });
+    await waitFor(() => expect(folders.textContent).toContain("Projects"));
+    fireEvent.click(within(folders).getByText("Projects"));
     expect(driveFolders().map((entry) => entry.id)).toEqual(["root", "proj"]);
-    await waitFor(() => expect(list.textContent).toContain("Archive"));
-    const current = list.querySelector("[data-selected]");
-    expect(current?.textContent).toContain("Projects");
+    const places = screen.getByRole("listbox", { name: "Drive places" });
+    expect(within(places).getByRole("option", { selected: true }).textContent).toBe("My Drive");
 
-    fireEvent.click(within(list).getByText("Recent"));
+    fireEvent.click(within(places).getByText("Recent"));
     expect(driveFolders()).toEqual([]);
   });
 
-  it("groups each Drive account and keeps a failing one's Reconnect in the sidebar", async () => {
+  it("keeps a failing account's Reconnect in the sidebar beside the others' folders", async () => {
     mockDrive(
       {
         "b1:root": [folder("b1", "w", "Work")],
@@ -122,8 +120,6 @@ describe("DriveSidebar", () => {
     render(() => <DriveSidebar />);
     const list = await screen.findByRole("listbox", { name: "Drive folders" });
     await waitFor(() => expect(list.textContent).toContain("Work"));
-    expect(list.textContent).toContain("b1@gmail.com");
-    expect(list.textContent).toContain("b2@gmail.com");
     await waitFor(() => expect(list.textContent).toContain("Google sign-in expired."));
     expect(within(list).getByRole("button", { name: "Reconnect" })).toBeTruthy();
   });
