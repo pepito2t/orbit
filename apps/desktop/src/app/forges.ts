@@ -8,9 +8,9 @@ export const INBOX_LABEL = "Pull requests & issues";
 
 export const INVOLVEMENT_LABELS: Record<string, string> = {
   review_requested: "To review",
-  assigned: "Assigned",
-  authored: "Mine",
-  mentioned: "Mentions",
+  assigned: "Assigned to me",
+  authored: "My pull requests",
+  mentioned: "Mentioned",
 };
 
 const ORDER = ["review_requested", "assigned", "authored", "mentioned"];

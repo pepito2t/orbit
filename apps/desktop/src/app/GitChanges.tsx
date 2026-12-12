@@ -1,14 +1,18 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
+import Check from "lucide-solid/icons/check";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import FileIcon from "lucide-solid/icons/file";
 import { createMemo, createResource, createSignal, type JSX, type Resource, Show } from "solid-js";
 import { commands, type DiffView, type FileView, type StatusView } from "../bindings";
 import { t } from "../i18n";
 import { SkeletonText } from "../ui/Feedback";
-import { checkbox, primaryButton } from "../ui/inputs";
+import { checkbox, iconButton, menuContent, menuItem, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
-import { SectionHeader } from "../ui/SectionHeader";
 import { loadState, ready } from "./blocks";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
+import { PaneHeader, RepoMenu, SidebarButton } from "./GitHeader";
 import {
   commitDraft,
   discard,
@@ -44,7 +48,18 @@ function splitPath(path: string): { name: string; folder: string } {
   return { name: path.slice(slash + 1), folder: slash < 0 ? "" : path.slice(0, slash + 1) };
 }
 
-const FILES_WIDTH = { initial: 320, min: 220, max: 520 };
+const FILES_WIDTH = { initial: 403, min: 220, max: 560 };
+
+/** The commit message as a summary line and a description under a blank line. */
+export function splitMessage(message: string): { summary: string; body: string } {
+  const at = message.indexOf("\n");
+  if (at < 0) return { summary: message, body: "" };
+  return { summary: message.slice(0, at), body: message.slice(at + 1).replace(/^\n/, "") };
+}
+
+export function joinMessage(summary: string, body: string): string {
+  return body ? `${summary}\n\n${body}` : summary;
+}
 
 /** Changed files to stage (whole, or line by line in the diff) and the commit form. */
 export function GitChanges(props: {
@@ -82,6 +97,22 @@ export function GitChanges(props: {
   const draft = commitDraft;
   const setDraft = (change: Partial<ReturnType<typeof commitDraft>>) =>
     setCommitDraft({ ...commitDraft(), ...change });
+
+  const message = () => splitMessage(draft().message);
+  const setMessage = (summary: string, body: string) =>
+    setDraft({ message: joinMessage(summary, body) });
+  const onMessageKey = (event: KeyboardEvent) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
+      // Enter in the summary goes on to the description, as it would without the form.
+      event.preventDefault();
+      const description = event.target.nextElementSibling;
+      if (description instanceof HTMLElement) description.focus();
+    }
+    if (event.key === "Escape") focusList();
+  };
 
   const focusList = () =>
     document.querySelector<HTMLElement>(`[aria-label="${t(FILES_LABEL)}"]`)?.focus();
@@ -161,6 +192,17 @@ export function GitChanges(props: {
         class="relative flex min-w-0 shrink-0 flex-col border-r border-border"
       >
         <ResizeHandle width={width()} onChange={setWidth} {...FILES_WIDTH} />
+        <PaneHeader>
+          <SidebarButton />
+          <h2 class="shrink-0 text-body font-semibold text-text">{t("Changes")}</h2>
+          <span class="min-w-0 truncate text-meta text-muted">
+            {[ready(props.status)?.branch, props.path.split(/[\\/]/).pop()]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span class="ml-auto" />
+          <RepoMenu path={props.path} status={ready(props.status)} />
+        </PaneHeader>
         <div class="min-h-0 flex-1">
           <List
             items={rows()}
@@ -174,24 +216,19 @@ export function GitChanges(props: {
             onOpen={() => focusDiff()}
             sectionOf={(row) => row.section}
             renderSection={(section) => (
-              <SectionHeader
-                plain
-                as="div"
-                title={section}
-                count={sectionRows(section).length}
-                class="w-full"
-                action={
-                  <Show when={section !== t("Conflicts")}>
-                    <button
-                      type="button"
-                      onClick={() => toggleSection(section)}
-                      class="ml-auto shrink-0 text-meta font-normal tracking-normal text-accent normal-case hover:underline"
-                    >
-                      {section === t("Staged") ? t("Unstage all") : t("Stage all")}
-                    </button>
-                  </Show>
-                }
-              />
+              <span class="flex w-full min-w-0 items-center gap-2">
+                {section}
+                <span class="font-mono text-mono">{sectionRows(section).length}</span>
+                <Show when={section !== t("Conflicts")}>
+                  <button
+                    type="button"
+                    onClick={() => toggleSection(section)}
+                    class="ml-auto shrink-0 text-meta font-normal tracking-normal text-accent normal-case hover:underline"
+                  >
+                    {section === t("Staged") ? t("Unstage all") : t("Stage all")}
+                  </button>
+                </Show>
+              </span>
             )}
             empty={
               <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
@@ -217,6 +254,7 @@ export function GitChanges(props: {
                   onClick={(event) => event.stopPropagation()}
                   onChange={() => toggleFile(row)}
                 />
+                <FileIcon size={14} class="shrink-0 text-muted" />
                 <span class="flex min-w-0 flex-1 items-baseline">
                   <span class="shrink-0 text-text">{splitPath(row.file.path).name}</span>
                   <span class="ml-1.5 truncate text-meta text-muted">
@@ -241,49 +279,74 @@ export function GitChanges(props: {
             commit();
           }}
         >
-          <textarea
-            id="git-message"
-            aria-label={t("Commit message")}
-            placeholder={t("Commit message")}
-            rows={3}
-            value={draft().message}
-            onInput={(event) => setDraft({ message: event.currentTarget.value })}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                commit();
-              }
-              if (event.key === "Escape") focusList();
-            }}
-            class="resize-y rounded-tile border border-border-strong bg-elev-2 px-2.5 py-2 text-row text-text placeholder:text-muted focus:border-accent focus:outline-none"
-          />
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 text-meta text-muted">
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                class={checkbox}
-                checked={draft().amend}
-                onChange={(event) => setDraft({ amend: event.currentTarget.checked })}
-              />{" "}
-              {t("Amend last commit")}
-            </label>
-            <label class="flex items-center gap-1.5">
-              <input
-                type="checkbox"
-                class={checkbox}
-                checked={draft().signOff}
-                onChange={(event) => setDraft({ signOff: event.currentTarget.checked })}
-              />{" "}
-              {t("Sign off (Signed-off-by)")}
-            </label>
+          <div class="flex flex-col gap-1 rounded-card border border-border bg-elev-2 px-3 py-2 focus-within:border-accent">
+            <input
+              id="git-message"
+              aria-label={t("Commit summary")}
+              placeholder={t("Summary")}
+              value={message().summary}
+              onInput={(event) => setMessage(event.currentTarget.value, message().body)}
+              onKeyDown={onMessageKey}
+              class="bg-transparent text-row text-text placeholder:text-muted focus:outline-none"
+            />
+            <textarea
+              aria-label={t("Commit description")}
+              placeholder={t("Describe your change…")}
+              rows={1}
+              value={message().body}
+              onInput={(event) => setMessage(message().summary, event.currentTarget.value)}
+              onKeyDown={onMessageKey}
+              class="max-h-40 resize-none bg-transparent text-meta text-text [field-sizing:content] placeholder:text-muted focus:outline-none"
+            />
           </div>
-          <button type="submit" disabled={gitBusy() !== null} class={`${primaryButton} w-full`}>
-            {stagedCount() === 1
-              ? t("Commit 1 file")
-              : stagedCount() > 1
-                ? t("Commit {count} files", { count: stagedCount() })
-                : t("Commit")}
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button type="submit" disabled={gitBusy() !== null} class={`${primaryButton} flex-1`}>
+              {draft().amend
+                ? t("Amend last commit")
+                : stagedCount() === 1
+                  ? t("Commit 1 file")
+                  : stagedCount() > 1
+                    ? t("Commit {count} files", { count: stagedCount() })
+                    : t("Commit")}
+            </button>
+            <DropdownMenu>
+              <DropdownMenu.Trigger
+                aria-label={t("Commit options")}
+                title={t("Commit options")}
+                class={`${iconButton} size-7`}
+              >
+                <ChevronDown size={14} />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class={menuContent}>
+                  <DropdownMenu.CheckboxItem
+                    class={menuItem}
+                    checked={draft().amend}
+                    onChange={(amend) => setDraft({ amend })}
+                  >
+                    <span class="flex w-4 justify-center">
+                      <DropdownMenu.ItemIndicator>
+                        <Check size={13} />
+                      </DropdownMenu.ItemIndicator>
+                    </span>
+                    {t("Amend last commit")}
+                  </DropdownMenu.CheckboxItem>
+                  <DropdownMenu.CheckboxItem
+                    class={menuItem}
+                    checked={draft().signOff}
+                    onChange={(signOff) => setDraft({ signOff })}
+                  >
+                    <span class="flex w-4 justify-center">
+                      <DropdownMenu.ItemIndicator>
+                        <Check size={13} />
+                      </DropdownMenu.ItemIndicator>
+                    </span>
+                    {t("Sign off (Signed-off-by)")}
+                  </DropdownMenu.CheckboxItem>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu>
+          </div>
         </form>
       </section>
       <section class="flex min-w-0 flex-1 flex-col">
@@ -299,6 +362,7 @@ export function GitChanges(props: {
               </Show>
               <GitDiff
                 diff={ready(diff) ?? null}
+                numbers={false}
                 staged={current()?.staged ?? false}
                 onApply={applyLines}
                 onLeave={focusList}

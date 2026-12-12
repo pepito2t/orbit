@@ -11,7 +11,7 @@ import {
 import { t } from "../i18n";
 import { errorMessage } from "./errors";
 import { navigate } from "./layout";
-import { showToast, updateLayout } from "./state";
+import { layout, showToast, updateLayout } from "./state";
 
 /** What the Forges module shows, picked in its sidebar, its tabs or with 1 / 2. */
 export type GitPlace =
@@ -26,17 +26,20 @@ export type GitPlace =
   | { kind: "pipelines" }
   /** An issue or pull request (its block id), on its conversation or a pull request's files;
    * needs no local repo. `from`: the list it was opened from, which leaving it goes back to. */
-  | { kind: "review"; id: string; tab: ItemTab; from?: InboxPlace };
+  | { kind: "review"; id: string; tab: ItemTab; from?: InboxPlace }
+  /** A repo over SSH at a glance: its commits, remotes, branches and working tree. */
+  | { kind: "overview" };
 
-export type ItemTab = "conversation" | "files";
+export type ItemTab = "conversation" | "files" | "checks";
 
 export type InboxPlace = Extract<GitPlace, { kind: "inbox" }>;
 
 /** Whether a place belongs to the open repo's tab rather than the whole inbox. */
-export const inRepoTab = (place: GitPlace): boolean =>
-  place.kind === "review"
-    ? Boolean(place.from?.repos)
-    : place.kind !== "inbox" || Boolean(place.repos);
+export function inRepoTab(place: GitPlace): boolean {
+  if (place.kind === "review") return Boolean(place.from?.repos);
+  if (place.kind === "inbox") return Boolean(place.repos);
+  return place.kind !== "overview";
+}
 
 export interface GitAction {
   label: string;
@@ -61,11 +64,26 @@ const REPO_KEY = "orbit.git.repo";
 
 const [repo, setRepoSignal] = createSignal<string | null>(localStorage.getItem(REPO_KEY));
 export const gitRepo = repo;
-/** A repo opens on its graph. */
-export const [gitPlace, setGitPlace] = createSignal<GitPlace>({ kind: "history" });
+/** Each split keeps its own place; a split never set shows the last place picked anywhere. The
+ * sidebar and the keys act on the focused split. A repo opens on its graph. */
+const [places, setPlaces] = createSignal<{ last: GitPlace; byPane: Record<string, GitPlace> }>({
+  last: repo()?.startsWith("ssh://") ? { kind: "overview" } : { kind: "history" },
+  byPane: {},
+});
+// Keyed by the pane's id, not its index: closing a split shifts the indexes after it.
+const paneId = (index: number) => layout.panes[index]?.id ?? "";
+export const gitPlaceIn = (pane: number): GitPlace =>
+  places().byPane[paneId(pane)] ?? places().last;
+export const gitPlace = (): GitPlace => gitPlaceIn(layout.focused);
+export function setGitPlace(place: GitPlace, pane: number = layout.focused): void {
+  setPlaces((current) => ({ last: place, byPane: { ...current.byPane, [paneId(pane)]: place } }));
+}
 /** With no repo open, only the inbox is left to show. */
-export const shownPlace = (): GitPlace =>
-  repo() || gitPlace().kind === "review" ? gitPlace() : { kind: "inbox" };
+export const shownPlaceIn = (pane: number): GitPlace => {
+  const place = gitPlaceIn(pane);
+  return repo() || place.kind === "review" ? place : { kind: "inbox" };
+};
+export const shownPlace = (): GitPlace => shownPlaceIn(layout.focused);
 export const [gitVersion, setGitVersion] = createSignal(0);
 /** Asked from the sidebar, run by the Forges view: add a local folder, or one over SSH. */
 export const [repoAddRequest, requestRepoAdd] = createSignal<"local" | "ssh" | null>(null);
@@ -98,13 +116,15 @@ export function setGitRepo(path: string | null): void {
   const place = gitPlace();
   // The whole inbox and a review stay; anything else belonged to the previous repo.
   const stays = place.kind === "review" || (place.kind === "inbox" && !place.repos);
-  if (!stays) setGitPlace({ kind: "history" });
+  if (!stays) setGitPlace(path && remoteHost(path) ? { kind: "overview" } : { kind: "history" });
 }
 
-/** The repo's graph rather than the inbox. */
+/** The repo's graph rather than the inbox; a repo over SSH opens on its overview. */
 export function showRepo(path: string | null): void {
   setGitRepo(path);
-  if (gitPlace().kind === "inbox") setGitPlace({ kind: "history" });
+  if (path && remoteHost(path)) setGitPlace({ kind: "overview" });
+  else if (gitPlace().kind === "inbox" || gitPlace().kind === "overview")
+    setGitPlace({ kind: "history" });
 }
 
 /** Opens Forges on an issue or pull request (its block id), keeping the list it came from. */

@@ -26,7 +26,8 @@ interface ListProps<T> {
   /** A right-click on a row, once selected; the browser's own menu stays closed. */
   onRowMenu?: (index: number) => void;
   renderRow: (item: T, index: number) => JSX.Element;
-  sectionOf?: (item: T) => string;
+  /** `undefined`: the row sits under no heading (rows before the first section). */
+  sectionOf?: (item: T) => string | undefined;
   /** How a section's heading shows; its plain label otherwise. */
   renderSection?: (section: string) => JSX.Element;
   empty?: JSX.Element;
