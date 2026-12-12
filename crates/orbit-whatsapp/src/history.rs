@@ -371,11 +371,15 @@ mod tests {
         let store = MessageStore::open(&folder().join("messages.db"))
             .await
             .unwrap();
-        let history = Arc::new(History::new(
-            phone.clone(),
-            store,
-            Duration::from_millis(200),
-        ));
+        // Only a left-unanswered request needs the timeout to fire; an answered one writes to
+        // SQLite first, which under load can outlast a short wait.
+        let unanswered = script.values().flatten().any(Option::is_none);
+        let timeout = if unanswered {
+            Duration::from_millis(200)
+        } else {
+            Duration::from_secs(10)
+        };
+        let history = Arc::new(History::new(phone.clone(), store, timeout));
         let answering = Arc::clone(&history);
         tokio::spawn(async move {
             let mut script: HashMap<String, _> = script
