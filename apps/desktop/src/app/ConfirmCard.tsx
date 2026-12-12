@@ -27,7 +27,7 @@ export function ConfirmCard(props: {
         <span class="min-w-0 flex-1">{props.title}</span>
         <Show when={props.changes?.length}>
           {(count) => (
-            <span class="inline-flex h-5.5 shrink-0 items-center rounded-full border border-border px-2 font-normal text-meta whitespace-nowrap text-muted">
+            <span class="inline-flex h-5.5 shrink-0 items-center rounded-full border border-border bg-elev-1 px-2 font-normal text-meta whitespace-nowrap text-muted">
               {count() === 1 ? t("1 change") : t("{count} changes", { count: count() })}
             </span>
           )}
@@ -82,7 +82,7 @@ export function ConfirmCard(props: {
         </Show>
         <Show when={props.keys !== false}>
           <span class="ml-auto" aria-hidden="true">
-            <Shortcut keys="mod+enter" />
+            <Shortcut keys="mod+enter" plain />
           </span>
         </Show>
       </div>

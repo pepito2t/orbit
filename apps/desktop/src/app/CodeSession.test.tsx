@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CodeSessionView } from "../bindings";
 import { setLanguage } from "../i18n";
@@ -87,9 +88,13 @@ describe("CodeSession", () => {
       if (command === "delete_code_session") deletes.push(args);
       return null;
     });
+    const user = userEvent.setup();
     render(() => <CodeSession id="s1" onDeleted={() => (deleted = true)} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete session" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete and remove the separate copy" }));
+    await user.click(await screen.findByRole("button", { name: "More actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Delete and remove the separate copy" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(deletes).toEqual([{ id: "s1", removeWorktree: true }]));
     await waitFor(() => expect(deleted).toBe(true));
   });

@@ -120,9 +120,12 @@ export function AgentView(): JSX.Element {
       >
         {(item) =>
           item.kind === "code_session" ? (
-            <div class="mx-auto flex w-full max-w-3xl min-h-0 flex-1 flex-col py-4">
-              <CodeSession id={item.id} onReview={openGitAt} onDeleted={() => setAgentItem(null)} />
-            </div>
+            <CodeSession
+              id={item.id}
+              titled
+              onReview={openGitAt}
+              onDeleted={() => setAgentItem(null)}
+            />
           ) : (
             <ChatPage
               id={item.id}
@@ -169,7 +172,7 @@ function ChatPage(props: { id: string; onContinue: (chat: Block_Serialize) => vo
             <header class="-mx-4 flex items-center gap-2 border-b border-border px-4 py-2.5">
               <OrbitRing size={18} tint="agent" />
               <h1 class="min-w-0 truncate font-semibold text-body">{title()}</h1>
-              <span class="min-w-0 max-w-60 truncate rounded-full border border-border px-2 py-0.5 text-meta text-muted">
+              <span class="min-w-0 max-w-60 truncate rounded-full border border-border bg-elev-2 px-2 py-0.5 text-meta text-muted">
                 {modelLabel(view)}
               </span>
               <span class="flex-1" />

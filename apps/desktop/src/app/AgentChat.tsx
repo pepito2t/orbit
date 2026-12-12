@@ -1,4 +1,3 @@
-import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileText from "lucide-solid/icons/file-text";
 import GitBranch from "lucide-solid/icons/git-branch";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
@@ -242,9 +241,9 @@ function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
   const failed = () => props.calls.some((call) => call.error);
   return (
     <li>
-      <details class="group/tool rounded-card border border-border bg-elev-2">
+      <details class="rounded-card border border-border bg-elev-2">
         <summary class="flex cursor-default items-start gap-2.5 px-3 py-2.5">
-          <FileText size={14} class="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+          <FileText size={14} class="mt-0.5 shrink-0 text-kind-doc" aria-hidden="true" />
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="font-semibold text-row text-text">
               {summary().title}
@@ -259,11 +258,6 @@ function ToolSummary(props: { calls: ChatEntry[] }): JSX.Element {
           <Show when={took()}>
             {(text) => <span class="mt-0.5 shrink-0 font-mono text-mono text-muted">{text()}</span>}
           </Show>
-          <ChevronRight
-            size={13}
-            class="mt-0.5 shrink-0 text-faint group-open/tool:rotate-90"
-            aria-hidden="true"
-          />
         </summary>
         <For each={props.calls}>
           {(call) => (
@@ -325,9 +319,7 @@ function Entry(props: {
           <OrbitRing size={14} tint="agent" />
           {t("Agent")}
           <Show when={props.entry.time}>
-            {(time) => (
-              <span class="font-mono font-normal text-mono text-muted">{timeOfDay(time())}</span>
-            )}
+            {(time) => <span class="font-normal text-meta text-muted">{timeOfDay(time())}</span>}
           </Show>
         </p>
       </Show>
@@ -338,7 +330,7 @@ function Entry(props: {
         {props.entry.text}
       </p>
       <Show when={props.entry.role === "user" && props.entry.time}>
-        {(time) => <span class="self-end font-mono text-mono text-muted">{timeOfDay(time())}</span>}
+        {(time) => <span class="self-end text-meta text-muted">{timeOfDay(time())}</span>}
       </Show>
       <Show when={props.entry.role === "assistant" && !props.busy}>
         <div class="flex gap-1">
