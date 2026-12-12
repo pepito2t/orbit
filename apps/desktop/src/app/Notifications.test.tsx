@@ -69,4 +69,16 @@ describe("notifications", () => {
     actions[1]?.run();
     expect(changesAsked()).toBe("pr-1");
   });
+
+  it("lets a failing CI be re-run from its toast", async () => {
+    const calls: [string, unknown][] = [];
+    mockIPC((command, args) => {
+      calls.push([command, args]);
+      return 1;
+    });
+    const actions = notificationActions(notice({ kind: "forge.ci_failed", block_id: "pr-1" }));
+    expect(actions.map((action) => action.label)).toEqual(["Re-run failed CI"]);
+    actions[0]?.run();
+    await expect.poll(() => calls).toContainEqual(["forge_rerun_ci", { id: "pr-1" }]);
+  });
 });

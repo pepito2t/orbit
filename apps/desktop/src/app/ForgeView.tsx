@@ -26,7 +26,7 @@ import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
 import { dataVersion, loadState, notifyDataChanged, ready } from "./blocks";
-import { approve, canReview, setChangesAsked } from "./forge-actions";
+import { approve, canRerunCi, canReview, rerunCi, setChangesAsked } from "./forge-actions";
 import {
   activeForgeAccount,
   CI_LABELS,
@@ -146,6 +146,9 @@ export function ForgeView(props: {
               { label: t("Approve"), run: () => void approve(id) },
               { label: t("Request changes"), run: () => setChangesAsked(id) },
             ]
+          : []),
+        ...(canRerunCi(item)
+          ? [{ label: t("Re-run failed CI"), run: () => void rerunCi(id) }]
           : []),
         { label: t("Open in browser"), run: () => openExternal(item.url) },
         { label: t("Create task"), run: () => void itemToTask(id) },

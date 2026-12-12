@@ -77,9 +77,12 @@ export function toggleDraft(item: ForgeItemView): Promise<void> {
   }, t("Couldn't change its state."));
 }
 
-export function rerunCi(item: ForgeItemView): Promise<void> {
+export const canRerunCi = (item: ForgeItemView): boolean =>
+  isOpenPull(item) && item.ci === "failure";
+
+export function rerunCi(id: string): Promise<void> {
   return act(async () => {
-    const restarted = await ipc.forgeRerunCi(item.block_id);
+    const restarted = await ipc.forgeRerunCi(id);
     showToast(
       restarted > 0 ? t("Failed CI restarted") : t("No failed CI to re-run."),
       restarted > 0 ? "success" : "info",
@@ -161,8 +164,8 @@ export function forgeCommands(): Command[] {
       title: "Re-run failed CI",
       group,
       keys: ["shift+b"],
-      when: on((item) => isOpenPull(item) && item.ci === "failure"),
-      run: run(rerunCi),
+      when: on(canRerunCi),
+      run: run((item) => rerunCi(item.block_id)),
     },
     {
       id: "forge.close",

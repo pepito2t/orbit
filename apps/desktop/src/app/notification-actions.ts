@@ -2,7 +2,7 @@ import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
 import { openAgent } from "./agents";
 import { addDays, localDay } from "./calendar";
-import { approve, setChangesAsked } from "./forge-actions";
+import { approve, rerunCi, setChangesAsked } from "./forge-actions";
 import { replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
 import { inMinutes, tomorrowAt } from "./reminders";
@@ -138,6 +138,9 @@ export function notificationActions(notification: NotificationView): ToastAction
       { label: t("Approve"), run: () => void approve(block) },
       { label: t("Request changes"), run: () => setChangesAsked(block) },
     );
+  }
+  if (notification.kind === "forge.ci_failed" && block) {
+    actions.push({ label: t("Re-run failed CI"), run: () => void rerunCi(block) });
   }
   if (app === "agent") {
     actions.push({ label: t("Open the agent"), run: () => openAgent(notification.data) });

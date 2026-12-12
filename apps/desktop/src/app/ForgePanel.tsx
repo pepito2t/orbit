@@ -260,7 +260,7 @@ function ItemActions(props: {
               <button
                 type="button"
                 disabled={forgeBusy()}
-                onClick={() => void rerunCi(props.item)}
+                onClick={() => void rerunCi(props.item.block_id)}
                 class={button}
               >
                 {t("Re-run failed CI")}
