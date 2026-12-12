@@ -72,4 +72,11 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Someone is typing…": "Quelqu'un écrit…",
   "No cache folder for Telegram photos.": "Pas de dossier de cache pour les photos Telegram.",
   "Unknown photo.": "Photo inconnue.",
+  React: "Réagir",
+  "React with {emoji}": "Réagir avec {emoji}",
+  "Replying to {name}": "Réponse à {name}",
+  "a message": "un message",
+  "Cancel the reply": "Annuler la réponse",
+  You: "Toi",
+  "Couldn't react to the message.": "Impossible de réagir au message.",
 };

@@ -37,6 +37,30 @@ pub enum MediaKind {
     Other,
 }
 
+/// The message a reply answers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "TelegramQuote")]
+pub struct Quote {
+    pub id: i32,
+    /// Answers one of the user's own messages.
+    pub mine: bool,
+    pub sender: Option<String>,
+    pub text: String,
+    pub media: Option<MediaKind>,
+}
+
+/// An emoji people reacted with, and how many; custom and paid reactions are left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "TelegramReaction")]
+pub struct Reaction {
+    pub emoji: String,
+    pub count: u32,
+    /// The user chose this one.
+    pub mine: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "TelegramMessage")]
@@ -51,6 +75,9 @@ pub struct Message {
     /// The text, or a media's caption.
     pub text: String,
     pub media: Option<MediaKind>,
+    /// The message this one answers, when it is in the same chat.
+    pub reply: Option<Box<Quote>>,
+    pub reactions: Vec<Reaction>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
@@ -87,6 +114,10 @@ pub enum TelegramEvent {
     Read {
         chat: i64,
         unread: u32,
+    },
+    /// A message's reactions changed.
+    Reactions {
+        chat: i64,
     },
     /// Someone started or stopped typing in a chat. `who` is set in groups, when known.
     Typing {
@@ -190,11 +221,20 @@ pub trait TelegramApi: Send + Sync {
     fn chats(&self) -> BoxFuture<'_, Result<Vec<Chat>, TelegramError>>;
     /// The latest messages of a chat, oldest first.
     fn messages(&self, chat: i64) -> BoxFuture<'_, Result<Vec<Message>, TelegramError>>;
+    /// Sends `text`, as a reply to the message `reply_to` when given.
     fn send<'a>(
         &'a self,
         chat: i64,
         text: &'a str,
+        reply_to: Option<i32>,
     ) -> BoxFuture<'a, Result<Message, TelegramError>>;
+    /// The user's reaction to a message, replacing theirs; an empty `emoji` takes it back.
+    fn react<'a>(
+        &'a self,
+        chat: i64,
+        message: i32,
+        emoji: &'a str,
+    ) -> BoxFuture<'a, Result<(), TelegramError>>;
     /// Uploads the file and sends it to the chat, `caption` being the message text.
     fn send_file<'a>(
         &'a self,

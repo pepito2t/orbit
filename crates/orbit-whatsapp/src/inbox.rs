@@ -238,6 +238,24 @@ impl Inbox {
                 }
                 None => Update::Nothing,
             },
+            WhatsAppEvent::Reaction {
+                chat,
+                message,
+                sender,
+                emoji,
+            } => {
+                let reacted = self
+                    .chats
+                    .get_mut(&chat)
+                    .and_then(|entry| entry.messages.iter_mut().find(|known| known.id == message));
+                match reacted {
+                    Some(reacted) => {
+                        reacted.react(sender.as_deref(), &emoji);
+                        Update::Changed(Some(chat))
+                    }
+                    None => Update::Nothing,
+                }
+            }
             WhatsAppEvent::Muted { chat, until } => match self.chats.get_mut(&chat) {
                 Some(entry) => {
                     entry.saved.mute_until = until;
@@ -416,6 +434,8 @@ mod tests {
             text: format!("message {id}"),
             media: None,
             preview: None,
+            reply: None,
+            reactions: Vec::new(),
             at,
         }
     }
@@ -494,6 +514,26 @@ mod tests {
         let muted = WhatsAppEvent::Message(message(CLUB, "c1", NOW, false));
         assert_eq!(inbox.apply(muted, NOW), Update::Changed(Some(CLUB.into())));
         assert_eq!(inbox.chats(NOW)[0].unread, 6);
+        assert_eq!(inbox.unread(NOW), 2);
+    }
+
+    #[test]
+    fn a_reaction_shows_on_its_message_without_counting_as_unread() {
+        let mut inbox = inbox();
+        let react = |message: &str, emoji: &str| WhatsAppEvent::Reaction {
+            chat: ANA.into(),
+            message: message.into(),
+            sender: Some(ANA.into()),
+            emoji: emoji.into(),
+        };
+        assert_eq!(
+            inbox.apply(react("a1", "👍"), NOW),
+            Update::Changed(Some(ANA.into()))
+        );
+        assert_eq!(inbox.messages(ANA)[0].reactions.len(), 1);
+        assert_eq!(inbox.apply(react("unknown", "👍"), NOW), Update::Nothing);
+        inbox.apply(react("a1", ""), NOW);
+        assert!(inbox.messages(ANA)[0].reactions.is_empty());
         assert_eq!(inbox.unread(NOW), 2);
     }
 

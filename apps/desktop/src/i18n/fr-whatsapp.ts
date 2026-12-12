@@ -63,4 +63,6 @@ export const FR_WHATSAPP: Readonly<Record<string, string>> = {
   "Files up to 100 MB can be sent.": "Les fichiers jusqu'à 100 Mo peuvent être envoyés.",
   "Only files can be sent, not folders.":
     "Seuls les fichiers peuvent être envoyés, pas les dossiers.",
+  "The message to answer is gone.": "Le message auquel répondre n'existe plus.",
+  "The message is gone.": "Le message n'existe plus.",
 };

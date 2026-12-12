@@ -261,6 +261,10 @@ fn listen(app: &AppHandle, generation: u64) {
                     }
                     changed(&app, None);
                 }
+                Ok(TelegramEvent::Reactions { chat }) => {
+                    retry = RETRY_MIN;
+                    changed(&app, Some(chat));
+                }
                 Ok(TelegramEvent::Typing {
                     chat,
                     who,
@@ -457,6 +461,7 @@ pub async fn telegram_send(
     state: State<'_, TelegramState>,
     chat: f64,
     text: String,
+    reply_to: Option<i32>,
 ) -> Result<Message, CommandError> {
     let chat = chat_id(chat);
     let text = text.trim();
@@ -464,8 +469,28 @@ pub async fn telegram_send(
         return Err(CommandError::invalid("Write a message first."));
     }
     let client = state.signed_in_client().map_err(failed)?;
-    let sent = client.send(chat, text).await.map_err(failed)?;
+    let sent = client.send(chat, text, reply_to).await.map_err(failed)?;
     Ok(record_sent(&app, &state, chat, sent))
+}
+
+/// The user's reaction to a message, replacing theirs; an empty `emoji` takes it back.
+#[tauri::command]
+#[specta::specta]
+pub async fn telegram_react(
+    app: AppHandle,
+    state: State<'_, TelegramState>,
+    chat: f64,
+    message: i32,
+    emoji: String,
+) -> Result<(), CommandError> {
+    let chat = chat_id(chat);
+    let client = state.signed_in_client().map_err(failed)?;
+    client
+        .react(chat, message, emoji.trim())
+        .await
+        .map_err(failed)?;
+    changed(&app, Some(chat));
+    Ok(())
 }
 
 fn record_sent(app: &AppHandle, state: &TelegramState, chat: i64, sent: Message) -> Message {
@@ -708,7 +733,20 @@ mod tests {
         fn messages(&self, _: i64) -> BoxFuture<'_, Result<Vec<Message>, TelegramError>> {
             Box::pin(async { Ok(Vec::new()) })
         }
-        fn send<'a>(&'a self, _: i64, _: &'a str) -> BoxFuture<'a, Result<Message, TelegramError>> {
+        fn send<'a>(
+            &'a self,
+            _: i64,
+            _: &'a str,
+            _: Option<i32>,
+        ) -> BoxFuture<'a, Result<Message, TelegramError>> {
+            Box::pin(async { Err(TelegramError::UnknownChat) })
+        }
+        fn react<'a>(
+            &'a self,
+            _: i64,
+            _: i32,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<(), TelegramError>> {
             Box::pin(async { Err(TelegramError::UnknownChat) })
         }
         fn send_file<'a>(
@@ -731,6 +769,8 @@ mod tests {
                     sender: None,
                     text: caption.to_owned(),
                     media: None,
+                    reply: None,
+                    reactions: Vec::new(),
                     at: 0,
                 })
             })
@@ -927,6 +967,8 @@ mod tests {
             sender: Some("Ana".into()),
             text: String::new(),
             media: Some(MediaKind::Photo),
+            reply: None,
+            reactions: Vec::new(),
             at: 0,
         };
         let group = notice(Locale::Fr, "Climbing club", &message);

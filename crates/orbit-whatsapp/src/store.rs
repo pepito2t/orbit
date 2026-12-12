@@ -1,12 +1,12 @@
 //! The messages kept on disk: one SQLite file per linked account, beside its chat list, read only
-//! by the user (0600 on unix). Text, sender, time, id, the media's kind and a link's preview;
-//! never the media.
+//! by the user (0600 on unix). Text, sender, time, id, the media's kind, a link's preview, the
+//! quoted message and the reactions; never the media.
 
 use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 
-use crate::{LinkPreview, MediaKind, Message};
+use crate::{LinkPreview, MediaKind, Message, Quote, Reaction};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS messages (
     media TEXT,
     at INTEGER NOT NULL,
     preview TEXT,
+    reply TEXT,
+    reactions TEXT,
     PRIMARY KEY (chat, id)
 );
 CREATE INDEX IF NOT EXISTS messages_by_time ON messages (chat, at, id);
@@ -72,10 +74,33 @@ type Row = (
     Option<String>,
     i64,
     Option<String>,
+    Option<String>,
+    Option<String>,
 );
 
+/// Columns added after the first release: older files get them at opening.
+const ADDED_COLUMNS: [(&str, &str); 3] = [
+    ("preview", "ALTER TABLE messages ADD COLUMN preview TEXT"),
+    ("reply", "ALTER TABLE messages ADD COLUMN reply TEXT"),
+    (
+        "reactions",
+        "ALTER TABLE messages ADD COLUMN reactions TEXT",
+    ),
+];
+
+/// A query reading [`Row`]s; a macro so the SQL stays a `&'static str`, as sqlx asks.
+macro_rules! select {
+    ($rest:literal) => {
+        concat!(
+            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, ",
+            "reactions ",
+            $rest
+        )
+    };
+}
+
 fn message(row: Row) -> Message {
-    let (id, chat, outgoing, sender, sender_id, text, media, at, preview) = row;
+    let (id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, reactions) = row;
     Message {
         id,
         chat,
@@ -86,12 +111,20 @@ fn message(row: Row) -> Message {
         media: media.and_then(|media| serde_json::from_str::<MediaKind>(&media).ok()),
         preview: preview
             .and_then(|preview| serde_json::from_str::<Box<LinkPreview>>(&preview).ok()),
+        reply: reply.and_then(|reply| serde_json::from_str::<Box<Quote>>(&reply).ok()),
+        reactions: reactions
+            .and_then(|reactions| serde_json::from_str(&reactions).ok())
+            .unwrap_or_default(),
         at,
     }
 }
 
-fn preview_text(preview: Option<&LinkPreview>) -> Option<String> {
-    preview.and_then(|preview| serde_json::to_string(preview).ok())
+fn json<T: serde::Serialize + ?Sized>(value: Option<&T>) -> Option<String> {
+    value.and_then(|value| serde_json::to_string(value).ok())
+}
+
+fn reactions_text(reactions: &[Reaction]) -> Option<String> {
+    json((!reactions.is_empty()).then_some(reactions))
 }
 
 fn media_text(media: Option<MediaKind>) -> Option<String> {
@@ -125,15 +158,15 @@ impl MessageStore {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
         }
         sqlx::raw_sql(SCHEMA).execute(&pool).await?;
-        // Files made before link previews have no such column.
-        let has_preview: Option<(String,)> =
-            sqlx::query_as("SELECT name FROM pragma_table_info('messages') WHERE name = 'preview'")
-                .fetch_optional(&pool)
-                .await?;
-        if has_preview.is_none() {
-            sqlx::raw_sql("ALTER TABLE messages ADD COLUMN preview TEXT")
-                .execute(&pool)
-                .await?;
+        for (column, add) in ADDED_COLUMNS {
+            let present: Option<(String,)> =
+                sqlx::query_as("SELECT name FROM pragma_table_info('messages') WHERE name = ?")
+                    .bind(column)
+                    .fetch_optional(&pool)
+                    .await?;
+            if present.is_none() {
+                sqlx::raw_sql(add).execute(&pool).await?;
+            }
         }
         let has_text_index: Option<(String,)> =
             sqlx::query_as("SELECT name FROM sqlite_master WHERE name = 'messages_text'")
@@ -154,8 +187,9 @@ impl MessageStore {
         let mut added = 0;
         for message in messages {
             added += sqlx::query(
-                "INSERT OR IGNORE INTO messages (chat, id, outgoing, sender, sender_id, text, media, at, preview)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO messages
+                 (chat, id, outgoing, sender, sender_id, text, media, at, preview, reply, reactions)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&message.chat)
             .bind(&message.id)
@@ -165,7 +199,9 @@ impl MessageStore {
             .bind(&message.text)
             .bind(media_text(message.media))
             .bind(message.at)
-            .bind(preview_text(message.preview.as_deref()))
+            .bind(json(message.preview.as_deref()))
+            .bind(json(message.reply.as_deref()))
+            .bind(reactions_text(&message.reactions))
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -176,10 +212,9 @@ impl MessageStore {
 
     /// The chat's latest messages, oldest first.
     pub async fn latest(&self, chat: &str, limit: u32) -> Result<Vec<Message>, StoreError> {
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
-             WHERE chat = ? ORDER BY at DESC, id DESC LIMIT ?",
-        )
+        let rows: Vec<Row> = sqlx::query_as(select!(
+            "FROM messages WHERE chat = ? ORDER BY at DESC, id DESC LIMIT ?"
+        ))
         .bind(chat)
         .bind(limit)
         .fetch_all(&self.pool)
@@ -189,12 +224,12 @@ impl MessageStore {
 
     /// Each chat's latest message, in one query: the chat list's previews.
     pub async fn last_of_each(&self) -> Result<Vec<Message>, StoreError> {
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM (
-                 SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC) AS newest
-                 FROM messages
-             ) WHERE newest = 1",
-        )
+        let rows: Vec<Row> = sqlx::query_as(select!(
+            "FROM (
+                     SELECT *, ROW_NUMBER() OVER (PARTITION BY chat ORDER BY at DESC, id DESC)
+                     AS newest FROM messages
+                 ) WHERE newest = 1"
+        ))
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(message).collect())
@@ -209,9 +244,9 @@ impl MessageStore {
         limit: u32,
     ) -> Result<Vec<Message>, StoreError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
-             WHERE chat = ?1 AND (at, id) < (SELECT at, id FROM messages WHERE chat = ?1 AND id = ?2)
-             ORDER BY at DESC, id DESC LIMIT ?3",
+            select!("FROM messages
+                 WHERE chat = ?1 AND (at, id) < (SELECT at, id FROM messages WHERE chat = ?1 AND id = ?2)
+                 ORDER BY at DESC, id DESC LIMIT ?3"),
         )
         .bind(chat)
         .bind(id)
@@ -231,14 +266,14 @@ impl MessageStore {
         until: Option<i64>,
         limit: u32,
     ) -> Result<Vec<Message>, StoreError> {
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
+        let rows: Vec<Row> = sqlx::query_as(select!(
+            "FROM messages
              WHERE (?1 IS NULL OR chat = ?1)
                AND (?2 IS NULL OR instr(lower(text), lower(?2)) > 0)
                AND (?3 IS NULL OR at >= ?3)
                AND (?4 IS NULL OR at < ?4)
-             ORDER BY at DESC, id DESC LIMIT ?5",
-        )
+             ORDER BY at DESC, id DESC LIMIT ?5"
+        ))
         .bind(chat)
         .bind(words)
         .bind(since)
@@ -250,10 +285,9 @@ impl MessageStore {
     }
 
     pub async fn oldest(&self, chat: &str) -> Result<Option<Message>, StoreError> {
-        let row: Option<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
-             WHERE chat = ? ORDER BY at ASC, id ASC LIMIT 1",
-        )
+        let row: Option<Row> = sqlx::query_as(select!(
+            "FROM messages WHERE chat = ? ORDER BY at ASC, id ASC LIMIT 1"
+        ))
         .bind(chat)
         .fetch_optional(&self.pool)
         .await?;
@@ -266,16 +300,47 @@ impl MessageStore {
         let Some(query) = prefix_query(text) else {
             return Ok(Vec::new());
         };
-        let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview FROM messages
+        let rows: Vec<Row> = sqlx::query_as(select!(
+            "FROM messages
              WHERE (chat, id) IN (SELECT chat, id FROM messages_text WHERE messages_text MATCH ?)
-             ORDER BY at DESC, id DESC LIMIT ?",
-        )
+             ORDER BY at DESC, id DESC LIMIT ?"
+        ))
         .bind(query)
         .bind(limit)
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(message).collect())
+    }
+
+    pub async fn message_by_id(&self, chat: &str, id: &str) -> Result<Option<Message>, StoreError> {
+        let row: Option<Row> = sqlx::query_as(select!("FROM messages WHERE chat = ? AND id = ?"))
+            .bind(chat)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(message))
+    }
+
+    /// Sets `sender`'s reaction to a stored message (see [`Message::react`]); a message not
+    /// stored is left alone.
+    pub async fn react(
+        &self,
+        chat: &str,
+        id: &str,
+        sender: Option<&str>,
+        emoji: &str,
+    ) -> Result<(), StoreError> {
+        let Some(mut message) = self.message_by_id(chat, id).await? else {
+            return Ok(());
+        };
+        message.react(sender, emoji);
+        sqlx::query("UPDATE messages SET reactions = ? WHERE chat = ? AND id = ?")
+            .bind(reactions_text(&message.reactions))
+            .bind(chat)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// The phone said it has nothing older than what is stored.
@@ -320,6 +385,8 @@ pub(crate) mod tests {
             text: format!("message {id}"),
             media: None,
             preview: None,
+            reply: None,
+            reactions: Vec::new(),
             at,
         }
     }
@@ -358,6 +425,13 @@ pub(crate) mod tests {
             description: None,
             thumbnail: Some("AQID".into()),
         }));
+        photo.reply = Some(Box::new(Quote {
+            id: "m1".into(),
+            mine: true,
+            text: "message m1".into(),
+            media: None,
+        }));
+        photo.react(Some(ANA), "👍");
         let batch = [
             message(ANA, "m3", 30),
             photo.clone(),
@@ -497,6 +571,35 @@ pub(crate) mod tests {
         let kept = store.latest("c", 5).await.unwrap();
         assert_eq!(ids(&kept), ["m1"]);
         assert_eq!(kept[0].preview, None);
+        assert_eq!(kept[0].reply, None);
+        assert!(kept[0].reactions.is_empty());
+        store.close().await;
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_reaction_updates_the_stored_message_and_survives_a_reopen() {
+        let dir = folder();
+        let file = dir.join("messages.db");
+        let store = MessageStore::open(&file).await.unwrap();
+        store.insert(&[message(ANA, "m1", 10)]).await.unwrap();
+        store.react(ANA, "m1", Some(ANA), "❤️").await.unwrap();
+        store.react(ANA, "m1", None, "👍").await.unwrap();
+        store.react(ANA, "unknown", None, "👍").await.unwrap();
+        store.close().await;
+
+        let store = MessageStore::open(&file).await.unwrap();
+        let mut expected = message(ANA, "m1", 10);
+        expected.react(Some(ANA), "❤️");
+        expected.react(None, "👍");
+        assert_eq!(
+            store.message_by_id(ANA, "m1").await.unwrap(),
+            Some(expected)
+        );
+        store.react(ANA, "m1", None, "").await.unwrap();
+        let kept = store.message_by_id(ANA, "m1").await.unwrap().unwrap();
+        assert_eq!(kept.reactions.len(), 1);
+        assert_eq!(store.message_by_id(ANA, "unknown").await.unwrap(), None);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();
     }

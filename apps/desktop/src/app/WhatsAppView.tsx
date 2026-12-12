@@ -155,8 +155,11 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       top={<OlderRow loading={loadingOlder()} end={end()} onLoad={() => void loadOlder()} />}
       onNearTop={() => void loadOlder()}
       attachLabel={t("Send a photo or file")}
-      onSend={(text) => commands.whatsappSend(id(), text)}
+      onSend={(text, replyTo) =>
+        commands.whatsappSend(id(), text, replyTo === null ? null : String(replyTo))
+      }
       onSendFile={(path, caption) => commands.whatsappSendFile(id(), path, caption)}
+      onReact={(message, emoji) => commands.whatsappReact(id(), String(message.id), emoji)}
     />
   );
 }

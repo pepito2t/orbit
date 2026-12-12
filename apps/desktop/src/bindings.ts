@@ -406,7 +406,9 @@ export const commands = {
 	telegramSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_sign_out", undefined, options),
 	telegramChats: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramChat_Serialize[]>("telegram_chats", undefined, options),
 	telegramMessages: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_messages", { chat }, options),
-	telegramSend: (chat: number | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text }, options),
+	telegramSend: (chat: number | null, text: string, replyTo: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text, replyTo }, options),
+	/**  The user's reaction to a message, replacing theirs; an empty `emoji` takes it back. */
+	telegramReact: (chat: number | null, message: number, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_react", { chat, message, emoji }, options),
 	/**
 	 *  Sends a file the user picked or dropped: a small image as a photo, anything else as a
 	 *  document; `caption` is the composer's text. A JPEG, PNG, HEIC or WebP goes without its
@@ -433,7 +435,8 @@ export const commands = {
 	 *  which can take up to half a minute.
 	 */
 	whatsappOlder: (chat: string, before: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppOlder_Serialize>("whatsapp_older", { chat, before }, options),
-	whatsappSend: (chat: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text }, options),
+	whatsappSend: (chat: string, text: string, replyTo: string | null, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send", { chat, text, replyTo }, options),
+	whatsappReact: (chat: string, message: string, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_react", { chat, message, emoji }, options),
 	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
 	whatsappSendFile: (chat: string, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_file", { chat, path, caption }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
@@ -2539,6 +2542,9 @@ export type TelegramMessage_Deserialize = {
 	/**  The text, or a media's caption. */
 	text: string,
 	media?: TelegramMedia | null,
+	/**  The message this one answers, when it is in the same chat. */
+	reply?: TelegramQuote_Deserialize | null,
+	reactions: TelegramReaction[],
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2553,8 +2559,42 @@ export type TelegramMessage_Serialize = {
 	/**  The text, or a media's caption. */
 	text: string,
 	media: TelegramMedia | null,
+	/**  The message this one answers, when it is in the same chat. */
+	reply: TelegramQuote_Serialize | null,
+	reactions: TelegramReaction[],
 	/**  Unix seconds. */
 	at: number | null,
+};
+
+/**  The message a reply answers. */
+export type TelegramQuote = TelegramQuote_Serialize | TelegramQuote_Deserialize;
+
+/**  The message a reply answers. */
+export type TelegramQuote_Deserialize = {
+	id: number,
+	/**  Answers one of the user's own messages. */
+	mine: boolean,
+	sender?: string | null,
+	text: string,
+	media?: TelegramMedia | null,
+};
+
+/**  The message a reply answers. */
+export type TelegramQuote_Serialize = {
+	id: number,
+	/**  Answers one of the user's own messages. */
+	mine: boolean,
+	sender: string | null,
+	text: string,
+	media: TelegramMedia | null,
+};
+
+/**  An emoji people reacted with, and how many; custom and paid reactions are left out. */
+export type TelegramReaction = {
+	emoji: string,
+	count: number,
+	/**  The user chose this one. */
+	mine: boolean,
 };
 
 export type TelegramSignInStep = TelegramSignInStep_Serialize | TelegramSignInStep_Deserialize;
@@ -2733,6 +2773,9 @@ export type WhatsAppMessage_Deserialize = {
 	media?: WhatsAppMedia | null,
 	/**  Boxed: most messages have none, and `Message` is passed around by value. */
 	preview?: WhatsAppLinkPreview_Deserialize | null,
+	/**  The message this one answers. */
+	reply?: WhatsAppQuote_Deserialize | null,
+	reactions: WhatsAppReaction[],
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2749,6 +2792,9 @@ export type WhatsAppMessage_Serialize = {
 	media: WhatsAppMedia | null,
 	/**  Boxed: most messages have none, and `Message` is passed around by value. */
 	preview: WhatsAppLinkPreview_Serialize | null,
+	/**  The message this one answers. */
+	reply: WhatsAppQuote_Serialize | null,
+	reactions: WhatsAppReaction[],
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2793,6 +2839,35 @@ export type WhatsAppPairing_Serialize = {
 export type WhatsAppQr = {
 	size: number,
 	dark: boolean[],
+};
+
+/**  The message a reply quotes, as the reply itself carries it. */
+export type WhatsAppQuote = WhatsAppQuote_Serialize | WhatsAppQuote_Deserialize;
+
+/**  The message a reply quotes, as the reply itself carries it. */
+export type WhatsAppQuote_Deserialize = {
+	id: string,
+	/**  Quotes one of the user's own messages. */
+	mine: boolean,
+	text: string,
+	media?: WhatsAppMedia | null,
+};
+
+/**  The message a reply quotes, as the reply itself carries it. */
+export type WhatsAppQuote_Serialize = {
+	id: string,
+	/**  Quotes one of the user's own messages. */
+	mine: boolean,
+	text: string,
+	media: WhatsAppMedia | null,
+};
+
+/**  A message's reactions as the window shows them: each emoji once, with its count. */
+export type WhatsAppReaction = {
+	emoji: string,
+	count: number,
+	/**  The user chose this one. */
+	mine: boolean,
 };
 
 export type WhatsAppStatus = WhatsAppStatus_Serialize | WhatsAppStatus_Deserialize;

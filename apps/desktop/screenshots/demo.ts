@@ -1687,6 +1687,8 @@ const telegramMessage = (
   sender: null,
   text: "",
   media: null,
+  reply: null,
+  reactions: [],
   at: seconds(minutes),
   ...fields,
 });
@@ -1698,6 +1700,14 @@ const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
   telegramMessage(MAYA_CHAT, 41, 182, {
     text: "Yes, in the launch plan. Tiers look good.",
     outgoing: true,
+    reply: {
+      id: 40,
+      mine: false,
+      sender: "Maya Chen",
+      text: "Morning! Did the pricing numbers land?",
+      media: null,
+    },
+    reactions: [{ emoji: "👍", count: 1, mine: false }],
   }),
   telegramMessage(MAYA_CHAT, 42, 181, {
     media: "photo",
@@ -1772,6 +1782,8 @@ const whatsappMessage = (
   text: "",
   media: null,
   preview: null,
+  reply: null,
+  reactions: [],
   at: seconds(minutes),
   ...fields,
 });
@@ -1788,6 +1800,11 @@ const CLIMB_MESSAGES: WhatsAppMessage_Serialize[] = [
   whatsappMessage(CLIMB_CHAT, "c4", 60 * 49, {
     text: "Count me in, I can drive three people.",
     outgoing: true,
+    reply: { id: "c1", mine: false, text: "Who's in for the crag on Saturday?", media: null },
+    reactions: [
+      { emoji: "🙏", count: 2, mine: false },
+      { emoji: "👍", count: 1, mine: false },
+    ],
   }),
   whatsappMessage(CLIMB_CHAT, "c5", 60 * 26, {
     media: "photo",
@@ -2075,6 +2092,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
         ),
   telegram_mark_read: () => null,
   telegram_send: () => null,
+  telegram_react: () => null,
   telegram_send_code: () => null,
   telegram_sign_in: () => ({ step: "password", hint: "first bike" }),
   telegram_check_password: () => null,
@@ -2092,6 +2110,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_watch: () => null,
   whatsapp_mark_read: () => null,
   whatsapp_send: () => null,
+  whatsapp_react: () => null,
   whatsapp_send_file: () => null,
   whatsapp_sign_in: () => null,
   whatsapp_pair_phone: () => null,

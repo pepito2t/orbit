@@ -50,6 +50,67 @@ pub struct LinkPreview {
     pub thumbnail: Option<String>,
 }
 
+/// The message a reply quotes, as the reply itself carries it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppQuote")]
+pub struct Quote {
+    pub id: String,
+    /// Quotes one of the user's own messages.
+    pub mine: bool,
+    pub text: String,
+    pub media: Option<MediaKind>,
+}
+
+/// One person's reaction to a message; each person has at most one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reaction {
+    /// The reactor's JID, `None` for the user.
+    pub sender: Option<String>,
+    pub emoji: String,
+}
+
+/// A message's reactions as the window shows them: each emoji once, with its count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "WhatsAppReaction")]
+pub struct ReactionCount {
+    pub emoji: String,
+    pub count: u32,
+    /// The user chose this one.
+    pub mine: bool,
+}
+
+/// Counts the reactions by emoji, in the order they first came.
+pub fn reaction_counts(reactions: &[Reaction]) -> Vec<ReactionCount> {
+    let mut counts: Vec<ReactionCount> = Vec::new();
+    for reaction in reactions {
+        let mine = reaction.sender.is_none();
+        match counts
+            .iter_mut()
+            .find(|count| count.emoji == reaction.emoji)
+        {
+            Some(count) => {
+                count.count += 1;
+                count.mine |= mine;
+            }
+            None => counts.push(ReactionCount {
+                emoji: reaction.emoji.clone(),
+                count: 1,
+                mine,
+            }),
+        }
+    }
+    counts
+}
+
+fn serialize_reactions<S: serde::Serializer>(
+    reactions: &[Reaction],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    reaction_counts(reactions).serialize(serializer)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename = "WhatsAppMessage")]
@@ -68,9 +129,38 @@ pub struct Message {
     pub media: Option<MediaKind>,
     /// Boxed: most messages have none, and `Message` is passed around by value.
     pub preview: Option<Box<LinkPreview>>,
+    /// The message this one answers.
+    pub reply: Option<Box<Quote>>,
+    #[serde(serialize_with = "serialize_reactions")]
+    #[cfg_attr(feature = "specta", specta(type = Vec<ReactionCount>))]
+    pub reactions: Vec<Reaction>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
+}
+
+impl Message {
+    /// Sets `sender`'s reaction, replacing their previous one; an empty `emoji` removes it.
+    pub fn react(&mut self, sender: Option<&str>, emoji: &str) {
+        self.reactions
+            .retain(|reaction| reaction.sender.as_deref() != sender);
+        if !emoji.is_empty() {
+            self.reactions.push(Reaction {
+                sender: sender.map(str::to_owned),
+                emoji: emoji.to_owned(),
+            });
+        }
+    }
+
+    /// Who wrote it, as a reply or a reaction names them: `own` for the user's messages, the
+    /// sender in a group, else the other person of the chat.
+    pub fn author(&self, own: &str) -> String {
+        if self.outgoing {
+            own.to_owned()
+        } else {
+            self.sender_id.clone().unwrap_or_else(|| self.chat.clone())
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -149,6 +239,14 @@ pub enum WhatsAppEvent {
         chat: String,
         until: i64,
     },
+    /// Someone reacted to a message, or took their reaction back (an empty `emoji`).
+    Reaction {
+        chat: String,
+        message: String,
+        /// The reactor's JID, `None` for the user (from another device).
+        sender: Option<String>,
+        emoji: String,
+    },
     /// Someone started or stopped typing. `sender` is set in groups.
     Typing {
         chat: String,
@@ -210,11 +308,19 @@ pub trait WhatsAppApi: Send + Sync {
         &'a self,
         phone: &'a str,
     ) -> BoxFuture<'a, Result<String, WhatsAppError>>;
+    /// Sends `text`, as a reply quoting `reply` when given.
     fn send<'a>(
         &'a self,
         chat: &'a str,
         text: &'a str,
+        reply: Option<&'a Message>,
     ) -> BoxFuture<'a, Result<Message, WhatsAppError>>;
+    /// The user's reaction to `message`; an empty `emoji` takes it back.
+    fn react<'a>(
+        &'a self,
+        message: &'a Message,
+        emoji: &'a str,
+    ) -> BoxFuture<'a, Result<(), WhatsAppError>>;
     /// A photo (with `caption`) or a file, as [`Attachment::kind`] decides.
     fn send_file<'a>(
         &'a self,
@@ -272,6 +378,45 @@ mod tests {
         assert_eq!(fallback_name("1203630@g.us"), "1203630");
         assert!(is_group("1203630@g.us"));
         assert!(!is_group("33612345678@s.whatsapp.net"));
+    }
+
+    #[test]
+    fn each_person_keeps_one_reaction_and_counts_group_by_emoji() {
+        let mut message = Message {
+            id: "m".into(),
+            chat: "c".into(),
+            outgoing: false,
+            sender: None,
+            sender_id: None,
+            text: String::new(),
+            media: None,
+            preview: None,
+            reply: None,
+            reactions: Vec::new(),
+            at: 0,
+        };
+        message.react(Some("ana"), "👍");
+        message.react(Some("ben"), "❤️");
+        message.react(None, "👍");
+        message.react(Some("ben"), "👍");
+        assert_eq!(
+            reaction_counts(&message.reactions),
+            [ReactionCount {
+                emoji: "👍".into(),
+                count: 3,
+                mine: true
+            }]
+        );
+        message.react(None, "");
+        message.react(Some("ana"), "😂");
+        let counts = reaction_counts(&message.reactions);
+        assert_eq!(
+            counts
+                .iter()
+                .map(|count| (count.emoji.as_str(), count.count, count.mine))
+                .collect::<Vec<_>>(),
+            [("👍", 1, false), ("😂", 1, false)]
+        );
     }
 
     #[test]

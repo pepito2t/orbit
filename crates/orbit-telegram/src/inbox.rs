@@ -82,6 +82,8 @@ mod tests {
             sender: None,
             text: format!("message {id}"),
             media: None,
+            reply: None,
+            reactions: Vec::new(),
             at: 1_700_000_000 + i64::from(id),
         }
     }

@@ -279,7 +279,15 @@ mod tests {
             &'a self,
             _: &'a str,
             _: &'a str,
+            _: Option<&'a Message>,
         ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+            Box::pin(async { Err(WhatsAppError::Refused) })
+        }
+        fn react<'a>(
+            &'a self,
+            _: &'a Message,
+            _: &'a str,
+        ) -> BoxFuture<'a, Result<(), WhatsAppError>> {
             Box::pin(async { Err(WhatsAppError::Refused) })
         }
         fn send_file<'a>(
