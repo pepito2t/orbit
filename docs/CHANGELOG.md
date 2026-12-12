@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Settings › Apps opens the app you pick.** Picking Trello, Mail or any other app after GitHub showed GitHub's sign-in under the new app's name; each app now shows its own panel (#209).
 - **Orbit for Windows again.** Each release ships `Orbit_X.Y.Z_x64-setup.exe` beside the macOS builds; it is not signed, so SmartScreen asks once at the first launch. A Windows installer can also be built on a Linux machine (docs/RELEASING.md).
 - **Links in mail are clickable.** Web addresses in a plain-text mail open in the browser.
 - **Mail shows attachments on the list and downloads them.** A paperclip marks a conversation with attachments, and each attachment card has a Download button: the file goes to Downloads (a taken name gets " (2)"), and its folder opens. The mail stays unread on the server.
