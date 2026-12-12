@@ -14,6 +14,7 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "No sign-in in progress.": "Aucune connexion en cours.",
   "This request no longer awaits an answer.": "Cette demande n'attend plus de réponse.",
   "Unknown conversation.": "Conversation inconnue.",
+  "The agent is still answering: stop it first.": "L'agent répond encore : arrête-le d'abord.",
   "Name and model are required.": "Nom et modèle sont requis.",
   "An https address is required (or a server on this computer).":
     "Adresse https requise (ou un serveur sur cet ordinateur).",

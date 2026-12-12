@@ -3,8 +3,9 @@ import { createEffect, createSignal, onCleanup } from "solid-js";
 import type { AgentEvent, ClientClock, HandedFile } from "../bindings";
 import { t } from "../i18n";
 import { setCodeKind, setPanelCode, setPanelMode } from "./code";
+import { navigate } from "./layout";
 import { setComposing } from "./mail";
-import { showToast } from "./state";
+import { showToast, updateLayout } from "./state";
 
 /** Text the model is writing right now, per chat (cleared once the turn is saved). */
 const [streams, setStreams] = createSignal<Record<string, string>>({});
@@ -143,6 +144,30 @@ export function openAgent(target: { chat?: string | null; session?: string | nul
     setPanelChat(target.chat ?? null);
   }
   setPanelOpen(true);
+}
+
+/** What the Agent module shows: a conversation, a code session, or a new conversation. */
+export interface AgentItem {
+  kind: "agent_chat" | "code_session";
+  id: string;
+}
+const [agentItem, setAgentItem] = createSignal<AgentItem | null>(null);
+/** Text put in the Agent module's new-conversation composer ("Ask the agent" in the palette). */
+const [agentDraft, setAgentDraft] = createSignal("");
+
+export { agentDraft, agentItem, setAgentDraft, setAgentItem };
+
+/** Opens the Agent module on a new conversation with `text` ready to send. */
+export function askAgent(text: string): void {
+  setAgentItem(null);
+  setAgentDraft(text);
+  updateLayout((current) => navigate(current, { type: "module", module: "agent" }));
+}
+
+/** Forgets a deleted conversation wherever it is shown. */
+export function forgetChat(id: string): void {
+  if (panelChat() === id) setPanelChat(null);
+  if (agentItem()?.id === id) setAgentItem(null);
 }
 
 /** The block the user is looking at in Orbit, offered to the agent as context. */

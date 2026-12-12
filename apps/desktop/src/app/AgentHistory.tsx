@@ -2,15 +2,49 @@ import Plus from "lucide-solid/icons/plus";
 import { createSignal, type JSX, type Resource, Show } from "solid-js";
 import { type Block_Serialize, commands } from "../bindings";
 import { t } from "../i18n";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { field, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { RowMenu } from "../ui/RowMenu";
+import { forgetChat } from "./agents";
 import { BlockIcon, displayTitle, loadState, notifyDataChanged, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { showToast } from "./state";
 import { chatGroup, relativeTime } from "./time-groups";
 
-/** The panel's past conversations (or code sessions) by date: a click opens one. */
+/** Deletes a conversation for good; false when it failed (the toast says why). */
+export async function deleteChat(id: string): Promise<boolean> {
+  try {
+    await commands.deleteAgentChat(id);
+    forgetChat(id);
+    notifyDataChanged();
+    return true;
+  } catch (failure) {
+    showToast(errorMessage(failure, t("Couldn't delete the conversation.")), "error");
+    return false;
+  }
+}
+
+/** Asks before deleting the conversation `id`, when set. */
+export function DeleteChatDialog(props: { id: string | null; onClose: () => void }): JSX.Element {
+  return (
+    <ConfirmDialog
+      open={props.id !== null}
+      title={t("Delete this conversation?")}
+      message={t("Its messages are removed from this device. This can't be undone.")}
+      confirmLabel={t("Delete")}
+      danger
+      onConfirm={() => {
+        const id = props.id;
+        props.onClose();
+        if (id) void deleteChat(id);
+      }}
+      onCancel={props.onClose}
+    />
+  );
+}
+
+/** Past conversations (or code sessions) by date: a click opens one. */
 export function AgentHistory(props: {
   label: string;
   newLabel: string;
@@ -18,8 +52,11 @@ export function AgentHistory(props: {
   onRetry: () => void;
   current: string | null;
   onOpen: (id: string | null) => void;
+  /** The section of an entry; by default its date group. */
+  sectionOf?: (entry: Block_Serialize) => string;
 }): JSX.Element {
   const [renaming, setRenaming] = createSignal<string | null>(null);
+  const [deleting, setDeleting] = createSignal<string | null>(null);
   const list = () => ready(props.entries) ?? [];
   const [selected, setSelected] = createSignal<number | null>(null);
   const open = (index: number) => {
@@ -47,7 +84,12 @@ export function AgentHistory(props: {
       </button>
       <RowMenu
         class="-mx-3 min-h-0 flex-1"
-        itemsFor={(id) => [[{ label: t("Rename…"), run: () => setRenaming(id) }]]}
+        itemsFor={(id) => [
+          [{ label: t("Rename…"), run: () => setRenaming(id) }],
+          list().find((entry) => entry.id === id)?.kind === "agent_chat"
+            ? [{ label: t("Delete…"), danger: true, run: () => setDeleting(id) }]
+            : [],
+        ]}
       >
         <List
           items={list()}
@@ -58,7 +100,7 @@ export function AgentHistory(props: {
           onSelect={setSelected}
           onRowClick={open}
           onOpen={open}
-          sectionOf={(entry) => chatGroup(new Date(entry.updated_at))}
+          sectionOf={props.sectionOf ?? ((entry) => chatGroup(new Date(entry.updated_at)))}
           empty={<p class="px-4 py-2 text-xs text-muted">{t("No conversations.")}</p>}
           renderRow={(entry) => (
             <div
@@ -103,6 +145,7 @@ export function AgentHistory(props: {
           )}
         />
       </RowMenu>
+      <DeleteChatDialog id={deleting()} onClose={() => setDeleting(null)} />
     </div>
   );
 }

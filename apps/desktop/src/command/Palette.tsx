@@ -1,6 +1,7 @@
 import Search from "lucide-solid/icons/search";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import { createEffect, createSignal, createUniqueId, For, type JSX, on, Show } from "solid-js";
+import { askAgent } from "../app/agents";
 import { type Block, displayTitle } from "../app/blocks";
 import { DriveIcon } from "../app/DriveView";
 import { createDebounced, driveKey, setDriveRequest } from "../app/drive";
@@ -11,6 +12,7 @@ import { relativeTime } from "../app/time-groups";
 import { type BlockKind, type DriveFileView, commands as ipc } from "../bindings";
 import { t } from "../i18n";
 import type { Command } from "../keymap/keymap";
+import { Chip } from "../ui/Chip";
 import { Dialog } from "../ui/Dialog";
 import { listRow, NO_TEXT_ASSIST } from "../ui/inputs";
 import { Kbd } from "../ui/Kbd";
@@ -52,12 +54,24 @@ export function groupByKind(blocks: Block[]): Block[] {
   return groups.flatMap((group) => blocks.filter((block) => groupLabel(block.kind) === group));
 }
 
+/** The group an item is listed and filtered under. */
+function groupOf(item: Item): string {
+  if (item.type === "command") return t("Commands");
+  if (item.type === "drive") return t("Google Drive");
+  return groupLabel(item.block.kind);
+}
+
 /** The group title over an item, when it starts a new group. */
 function groupTitle(item: Item, previous: Item | undefined): string | null {
-  if (item.type === "command") return previous ? null : t("Commands");
-  if (item.type === "drive") return previous?.type === "drive" ? null : t("Google Drive");
-  const title = groupLabel(item.block.kind);
-  return previous?.type === "block" && groupLabel(previous.block.kind) === title ? null : title;
+  const title = groupOf(item);
+  return previous && groupOf(previous) === title ? null : title;
+}
+
+/** Each group among `items` with how many it holds, in list order. */
+function groupCounts(items: Item[]): { group: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(groupOf(item), (counts.get(groupOf(item)) ?? 0) + 1);
+  return [...counts].map(([group, count]) => ({ group, count }));
 }
 
 interface PaletteProps {
@@ -71,6 +85,7 @@ export function Palette(props: PaletteProps): JSX.Element {
   const [query, setQuery] = createSignal("");
   const [blocks, setBlocks] = createSignal<Block[]>([]);
   const [active, setActive] = createSignal(0);
+  const [filter, setFilter] = createSignal<string | null>(null);
   const [driveFiles, setDriveFiles] = createSignal<DriveFileView[]>([]);
   const listId = createUniqueId();
   let latestRequest = 0;
@@ -83,11 +98,25 @@ export function Palette(props: PaletteProps): JSX.Element {
       (command) => command.title,
     ).slice(0, COMMAND_LIMIT);
 
-  const items = (): Item[] => [
+  const allItems = (): Item[] => [
     ...visibleCommands().map((command): Item => ({ type: "command", command })),
     ...groupByKind(blocks()).map((block): Item => ({ type: "block", block })),
     ...driveFiles().map((file): Item => ({ type: "drive", file })),
   ];
+  const groups = () => groupCounts(allItems());
+  // A filter whose group the new results lack shows everything again.
+  const activeFilter = () => {
+    const chosen = filter();
+    return groups().some((entry) => entry.group === chosen) ? chosen : null;
+  };
+  const items = (): Item[] => {
+    const chosen = activeFilter();
+    return chosen ? allItems().filter((item) => groupOf(item) === chosen) : allItems();
+  };
+  const pickFilter = (group: string | null) => {
+    setFilter(group);
+    setActive(0);
+  };
 
   // Drive is asked live, never indexed: only once the user pauses, and its failure hides nothing else.
   const driveQuery = createDebounced(() => (props.open ? query().trim() : ""), DRIVE_DELAY_MS);
@@ -132,6 +161,13 @@ export function Palette(props: PaletteProps): JSX.Element {
   const close = () => {
     props.onOpenChange(false);
     setQuery("");
+    setFilter(null);
+  };
+
+  const ask = () => {
+    const text = query().trim();
+    close();
+    setTimeout(() => askAgent(text), 0);
   };
 
   const choose = (item: Item | undefined, inNewPane: boolean) => {
@@ -155,6 +191,9 @@ export function Palette(props: PaletteProps): JSX.Element {
     if (next || previous) {
       event.preventDefault();
       if (count > 0) setActive((index) => (index + (next ? 1 : count - 1)) % count);
+    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      ask();
     } else if (event.key === "Enter") {
       event.preventDefault();
       choose(items()[active()], event.shiftKey);
@@ -191,6 +230,31 @@ export function Palette(props: PaletteProps): JSX.Element {
           <Kbd>{t("Esc")}</Kbd>
         </button>
       </div>
+      <Show when={groups().length > 0}>
+        <fieldset
+          aria-label={t("Filter results")}
+          class="flex flex-wrap gap-1.5 border-b border-border px-4 py-2"
+        >
+          <Chip
+            pressed={activeFilter() === null}
+            count={allItems().length}
+            onClick={() => pickFilter(null)}
+          >
+            {t("All")}
+          </Chip>
+          <For each={groups()}>
+            {(entry) => (
+              <Chip
+                pressed={activeFilter() === entry.group}
+                count={entry.count}
+                onClick={() => pickFilter(entry.group)}
+              >
+                {entry.group}
+              </Chip>
+            )}
+          </For>
+        </fieldset>
+      </Show>
       <div
         id={listId}
         role="listbox"
@@ -257,18 +321,30 @@ export function Palette(props: PaletteProps): JSX.Element {
         </Show>
       </div>
       <div class="flex h-9 items-center gap-4 border-t border-border px-4 text-meta text-muted">
-        <span class="flex items-center gap-1.5">
+        <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <Kbd>↑↓</Kbd>
           {t("navigate")}
         </span>
-        <span class="flex items-center gap-1.5">
+        <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <Kbd>↵</Kbd>
           {t("open")}
         </span>
-        <span class="flex items-center gap-1.5">
+        <span class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <Shortcut keys="shift+enter" />
           {t("open in a split")}
         </span>
+        <button
+          type="button"
+          onClick={ask}
+          class="ml-auto flex min-w-0 items-center gap-1.5 rounded-key px-1.5 py-0.5 text-accent hover:bg-hover"
+        >
+          <span class="truncate">
+            {query().trim()
+              ? t("Ask the agent about “{text}”", { text: query().trim() })
+              : t("Ask the agent")}
+          </span>
+          <Shortcut keys="mod+enter" />
+        </button>
       </div>
     </Dialog>
   );

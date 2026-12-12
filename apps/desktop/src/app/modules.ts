@@ -1,3 +1,4 @@
+import Bot from "lucide-solid/icons/bot";
 import Calendar from "lucide-solid/icons/calendar";
 import FileText from "lucide-solid/icons/file-text";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
@@ -151,6 +152,19 @@ export const MODULES: ModuleMeta[] = [
     creates: null,
     get emptyHint() {
       return t("Nothing waiting for you.");
+    },
+  },
+  {
+    id: "agent",
+    get label() {
+      return t("Agent");
+    },
+    icon: Bot,
+    goKeys: "g a",
+    kind: "agent_chat",
+    creates: null,
+    get emptyHint() {
+      return t("No conversations.");
     },
   },
 ];

@@ -39,7 +39,7 @@ import { showToast } from "./state";
 const HISTORY_LIMIT = 1000;
 
 /** Starts a chat and returns its id, or null (the toast says why). */
-async function startChat(
+export async function startChat(
   message: AgentMessage,
   orchestrator: "ask" | "auto" | null = null,
 ): Promise<string | null> {
