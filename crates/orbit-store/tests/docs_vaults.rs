@@ -365,6 +365,37 @@ async fn a_task_reminder_keeps_its_time_of_day() {
 }
 
 #[tokio::test]
+async fn assignees_and_favourites_show_in_summaries() {
+    use orbit_store::workspace::{list_favorites, set_favorite, set_task_assignees, summarize};
+    let store = Store::in_memory().await.unwrap();
+    let task = block(&store, BlockKind::Task, "Ship it").await;
+    let doc = block(&store, BlockKind::Doc, "Plan").await;
+    set_task_assignees(
+        &store,
+        task.id,
+        &["Maya".into(), " maya".into(), "Sam".into()],
+    )
+    .await
+    .unwrap();
+    let summary = summarize(&store, vec![task.clone()])
+        .await
+        .unwrap()
+        .remove(0);
+    assert_eq!(summary.assignees, ["Maya", "Sam"]);
+    set_task_assignees(&store, task.id, &[]).await.unwrap();
+    let summary = summarize(&store, vec![task]).await.unwrap().remove(0);
+    assert!(summary.assignees.is_empty());
+
+    assert!(list_favorites(&store).await.unwrap().is_empty());
+    set_favorite(&store, doc.id, true).await.unwrap();
+    let favorites = list_favorites(&store).await.unwrap();
+    assert_eq!(favorites.len(), 1);
+    assert!(favorites[0].favorite);
+    set_favorite(&store, doc.id, false).await.unwrap();
+    assert!(list_favorites(&store).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn notes_folder_docs_are_orbit_docs_and_sync_as_blocks() {
     use orbit_store::workspace::summarize;
     let store = Store::in_memory().await.unwrap();

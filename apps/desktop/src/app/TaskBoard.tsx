@@ -2,6 +2,7 @@ import Calendar from "lucide-solid/icons/calendar";
 import { createMemo, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
 import { commands, type TaskStatus } from "../bindings";
 import { t } from "../i18n";
+import { AssigneeStack } from "./assignees";
 import { displayTitle, notifyDataChanged } from "./blocks";
 import type { BlockSummary } from "./summaries";
 import { TagPill } from "./tags";
@@ -198,7 +199,14 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                     classList={{ "opacity-40": dragging()?.id === task.block.id }}
                   >
                     <span class="line-clamp-2">{displayTitle(task.block)}</span>
-                    <Show when={task.priority || task.due || task.tags.length > 0}>
+                    <Show
+                      when={
+                        task.priority ||
+                        task.due ||
+                        task.tags.length > 0 ||
+                        task.assignees.length > 0
+                      }
+                    >
                       <span class="flex flex-wrap items-center gap-1.5 text-meta font-normal text-muted">
                         <Show when={task.priority}>
                           <PriorityIcon priority={task.priority} size={13} />
@@ -215,6 +223,9 @@ export function TaskBoard(props: TaskBoardProps): JSX.Element {
                           )}
                         </Show>
                         <For each={task.tags.slice(0, 3)}>{(tag) => <TagPill tag={tag} />}</For>
+                        <span class="ml-auto">
+                          <AssigneeStack names={task.assignees} size={18} />
+                        </span>
                       </span>
                     </Show>
                   </div>

@@ -28,6 +28,8 @@ describe("MentionPill", () => {
               due: null,
               remind_at: null,
               tags: [],
+              assignees: [],
+              favorite: false,
               in_vault: false,
             },
           ]

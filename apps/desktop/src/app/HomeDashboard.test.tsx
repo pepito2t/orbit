@@ -42,6 +42,8 @@ const task = (id: string, title: string, due: string | null): BlockSummary_Seria
   due,
   remind_at: null,
   tags: [],
+  assignees: [],
+  favorite: false,
   in_vault: false,
 });
 

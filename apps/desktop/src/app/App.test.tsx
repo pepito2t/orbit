@@ -50,6 +50,8 @@ beforeAll(() => {
             due: null,
             remind_at: null,
             tags: [],
+            assignees: [],
+            favorite: false,
             in_vault: false,
           }));
       case "home_feed":
@@ -61,6 +63,8 @@ beforeAll(() => {
             due: null,
             remind_at: null,
             tags: [],
+            assignees: [],
+            favorite: false,
             in_vault: false,
           },
           unread: true,
@@ -80,6 +84,8 @@ beforeAll(() => {
             due: null,
             remind_at: null,
             tags: [],
+            assignees: [],
+            favorite: false,
             in_vault: false,
           }));
       case "get_doc":

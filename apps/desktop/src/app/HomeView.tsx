@@ -51,6 +51,7 @@ const READ_STATES: { value: ReadState; label: string }[] = [
     },
   },
 ];
+const FOCUS_KEY = "orbit.home.focus";
 const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agent_chat"];
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
 
@@ -62,13 +63,18 @@ interface HomeViewProps {
 export function HomeView(props: HomeViewProps): JSX.Element {
   let filters: HTMLDivElement | undefined;
   const [readState, setReadState] = createSignal<ReadState>("all");
+  const [focus, setFocus] = createSignal(localStorage.getItem(FOCUS_KEY) === "on");
+  const toggleFocus = () => {
+    setFocus(!focus());
+    localStorage.setItem(FOCUS_KEY, focus() ? "on" : "off");
+  };
   const [kinds, setKinds] = createSignal<BlockKind[]>([]);
   /** Items done or archived here, hidden before the backend confirms (optimistic). */
   const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const [feed, { refetch: refetchFeed }] = createResource(
-    () => ({ read: readState(), kinds: kinds(), version: dataVersion() }),
+    () => ({ read: focus() ? "unread" : readState(), kinds: kinds(), version: dataVersion() }),
     ({ read, kinds }) => commands.homeFeed(read, kinds),
   );
   const items = createMemo(() =>
@@ -196,6 +202,8 @@ export function HomeView(props: HomeViewProps): JSX.Element {
     >
       <HomeDashboard
         paneIndex={props.paneIndex}
+        focus={focus()}
+        onToggleFocus={toggleFocus}
         activity={
           <section
             aria-label={t("Home")}
@@ -211,8 +219,11 @@ export function HomeView(props: HomeViewProps): JSX.Element {
               <For each={READ_STATES}>
                 {(state) => (
                   <Chip
-                    pressed={readState() === state.value}
-                    onClick={() => setReadState(state.value)}
+                    pressed={(focus() ? "unread" : readState()) === state.value}
+                    onClick={() => {
+                      setReadState(state.value);
+                      if (focus()) toggleFocus();
+                    }}
                   >
                     {state.label}
                   </Chip>

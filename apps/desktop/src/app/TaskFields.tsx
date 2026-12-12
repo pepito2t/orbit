@@ -6,6 +6,7 @@ import { createSignal, For, type JSX, Show } from "solid-js";
 import { commands, type Priority, type TaskStatus } from "../bindings";
 import { locale, t } from "../i18n";
 import { menuContent, menuItem } from "../ui/inputs";
+import { AssigneePicker } from "./assignees";
 import { notifyDataChanged } from "./blocks";
 import { inMinutes, nextMondayAt, todayAt, tomorrowAt } from "./reminders";
 import { showError } from "./state";
@@ -196,6 +197,8 @@ export function TaskFields(props: { summary: BlockSummary }): JSX.Element {
           <X size={12} />
         </button>
       </Show>
+
+      <AssigneePicker blockId={id()} selected={props.summary.assignees} />
 
       <ReminderField id={id()} at={props.summary.remind_at} />
 

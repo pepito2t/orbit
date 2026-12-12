@@ -86,6 +86,9 @@ pub trait PropertyRepository {
         &self,
         blocks: &[Uuid],
     ) -> impl Future<Output = Result<Vec<Property>, Self::Error>> + Send;
+    /// Ids of the blocks that have a property `key`.
+    fn blocks_with(&self, key: &str)
+        -> impl Future<Output = Result<Vec<Uuid>, Self::Error>> + Send;
     fn remove(
         &self,
         block: Uuid,

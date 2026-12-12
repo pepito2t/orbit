@@ -23,6 +23,8 @@ const task = (
     due,
     remind_at: remindAt,
     tags: [],
+    assignees: [],
+    favorite: false,
     in_vault: false,
   }) as BlockSummary_Serialize;
 
