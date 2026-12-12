@@ -1,6 +1,6 @@
 # 0033 — Google Drive, read-only
 
-- Status: accepted
+- Status: accepted; the scope and read-only stance are amended by 0055 (uploads)
 - Date: 2026-12-09
 
 ## Context

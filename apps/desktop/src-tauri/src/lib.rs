@@ -174,6 +174,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             drive::drive_files,
             drive::drive_preview,
             drive::turn_off_drive,
+            drive::drive_quota,
+            drive::drive_pick_upload,
+            drive::drive_upload,
             mail::credentials::cancel_google_sign_in,
             providers::detect_mail_servers,
             providers::connect_icloud,
@@ -295,6 +298,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         ])
         .typ::<agent::AgentEvent>()
         .typ::<code::CodeEvent>()
+        .typ::<drive::DriveUploadEvent>()
         .typ::<notifications::NotificationsEvent>()
         .typ::<settings_file::SettingsEvent>()
         .constant("ICLOUD_DOMAINS", orbit_mail::autoconfig::ICLOUD_DOMAINS)

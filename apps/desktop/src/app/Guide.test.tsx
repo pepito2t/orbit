@@ -65,7 +65,7 @@ describe("connection guides", () => {
     fireEvent.click(screen.getByRole("button", { name: /Copy Scopes/ }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
-        "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive.readonly",
+        "https://mail.google.com/\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/drive",
       ),
     );
     expect(await screen.findByText("Copied")).toBeTruthy();

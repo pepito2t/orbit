@@ -28,7 +28,7 @@ export function DriveAccounts(): JSX.Element {
     <section class="flex flex-col gap-4">
       <p class="text-muted">
         {t(
-          "Read-only: Orbit lists, searches and previews your files. Nothing is copied: each view asks Google again.",
+          "Orbit lists, searches and previews your files, and uploads new ones. It never changes or deletes a file. Nothing is copied: each view asks Google again.",
         )}
       </p>
       <Show
@@ -50,7 +50,11 @@ export function DriveAccounts(): JSX.Element {
                 <div class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate">{account.email}</span>
                   <span class="text-xs text-muted">
-                    {account.enabled ? t("Drive on") : t("Drive off")}
+                    {!account.enabled
+                      ? t("Drive off")
+                      : account.can_upload
+                        ? t("Drive on")
+                        : t("Drive on, reading only: reconnect to allow uploads")}
                   </span>
                 </div>
                 <Show

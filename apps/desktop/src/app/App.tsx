@@ -43,6 +43,7 @@ import { dataVersion, displayTitle, notifyDataChanged, ready } from "./blocks";
 import { CreateDialog } from "./CreateDialog";
 import { listenToCode, OPEN_GIT_EVENT } from "./code";
 import { appCommands } from "./commands";
+import { listenToUploads } from "./drive-uploads";
 import { listenToDrops } from "./drop";
 import { EventDialog } from "./EventDialog";
 import { openGitAt } from "./git";
@@ -117,6 +118,7 @@ export function App(): JSX.Element {
     keepListening("file drops", listenToDrops());
     keepListening("agents", listenToAgents());
     keepListening("code sessions", listenToCode());
+    keepListening("Drive uploads", listenToUploads());
     onCleanup(() => {
       window.removeEventListener("keydown", onKeyDownCapture, true);
       window.removeEventListener("keydown", onKeyDown);

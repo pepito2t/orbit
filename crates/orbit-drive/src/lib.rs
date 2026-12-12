@@ -1,5 +1,6 @@
-//! Google Drive API v3, read-only: recent, starred and searched files, a folder's children, the
-//! text of Docs, Sheets (first sheet as CSV) and Slides, and thumbnails. Endpoints are passed in,
+//! Google Drive API v3: recent, starred and searched files, a folder's children, the text of
+//! Docs, Sheets (first sheet as CSV) and Slides, thumbnails, the storage quota, new folders and
+//! resumable uploads. Orbit never changes or deletes an existing file. Endpoints are passed in,
 //! so tests run against a fake server. Nothing is stored: callers ask again when they need it.
 
 use std::time::Duration;
@@ -37,6 +38,9 @@ pub enum DriveError {
     /// Google refuses to export files over 10 MB.
     #[error("too large to export")]
     TooLarge,
+    /// The account has no room left for the upload.
+    #[error("storage full")]
+    StorageFull,
     #[error("network error: {0}")]
     Network(String),
     #[error("unexpected answer: {0}")]
@@ -51,12 +55,14 @@ impl From<reqwest::Error> for DriveError {
 
 pub struct Endpoints {
     pub api: String,
+    pub upload: String,
 }
 
 impl Endpoints {
     pub fn google() -> Self {
         Endpoints {
             api: "https://www.googleapis.com/drive/v3".into(),
+            upload: "https://www.googleapis.com/upload/drive/v3".into(),
         }
     }
 }
@@ -101,6 +107,32 @@ pub struct DriveFile {
     #[serde(default)]
     pub starred: bool,
 }
+
+/// How much of the account's storage is used, in bytes. No limit for unlimited plans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Quota {
+    pub used: u64,
+    pub limit: Option<u64>,
+}
+
+/// Where the bytes of one upload go; Google's session URL is the credential for its chunks.
+#[derive(Debug, Clone)]
+pub struct UploadSession {
+    url: String,
+    total: u64,
+}
+
+/// What Google answered to one chunk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Chunk {
+    /// More bytes are expected.
+    More,
+    /// The file is created.
+    Done,
+}
+
+/// Chunks of a resumable upload must be multiples of 256 KiB.
+pub const UPLOAD_CHUNK_BYTES: usize = 8 * 1024 * 1024;
 
 /// A file's text, cut at `MAX_TEXT_BYTES`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +204,7 @@ async fn check(response: reqwest::Response) -> Result<reqwest::Response, DriveEr
             DriveError::MissingScope
         }
         403 if has("exportSizeLimitExceeded") => DriveError::TooLarge,
+        403 if has("storageQuotaExceeded") => DriveError::StorageFull,
         404 => DriveError::NotFound,
         other => DriveError::Protocol(format!("{other} {}", reasons.join(","))),
     })
@@ -271,8 +304,22 @@ async fn read_capped(
     Ok((bytes, false))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct About {
+    storage_quota: StorageQuota,
+}
+
+#[derive(Deserialize)]
+struct StorageQuota {
+    /// Decimal strings, as Google sends 64-bit numbers.
+    limit: Option<String>,
+    usage: Option<String>,
+}
+
 pub struct DriveClient {
     api: String,
+    upload: String,
     http: reqwest::Client,
 }
 
@@ -280,6 +327,7 @@ impl DriveClient {
     pub fn new(endpoints: &Endpoints) -> Result<Self, DriveError> {
         Ok(DriveClient {
             api: endpoints.api.trim_end_matches('/').to_owned(),
+            upload: endpoints.upload.trim_end_matches('/').to_owned(),
             http: reqwest::Client::builder().timeout(TIMEOUT).build()?,
         })
     }
@@ -344,6 +392,116 @@ impl DriveClient {
         .json()
         .await
         .map_err(|error| DriveError::Protocol(error.to_string()))
+    }
+
+    pub async fn quota(&self, token: &str) -> Result<Quota, DriveError> {
+        let about: About = check(
+            self.http
+                .get(format!("{}/about", self.api))
+                .bearer_auth(token)
+                .query(&[("fields", "storageQuota(limit,usage)")])
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| DriveError::Protocol(error.to_string()))?;
+        let bytes = |text: Option<String>| text.and_then(|text| text.parse::<u64>().ok());
+        Ok(Quota {
+            used: bytes(about.storage_quota.usage).unwrap_or_default(),
+            // Google sends no limit, or 0, for unlimited plans.
+            limit: bytes(about.storage_quota.limit).filter(|limit| *limit > 0),
+        })
+    }
+
+    /// A new folder in `parent` (a folder id, or `root`).
+    pub async fn create_folder(
+        &self,
+        token: &str,
+        parent: &str,
+        name: &str,
+    ) -> Result<DriveFile, DriveError> {
+        if !is_id(parent) {
+            return Err(DriveError::NotFound);
+        }
+        check(
+            self.http
+                .post(format!("{}/files", self.api))
+                .bearer_auth(token)
+                .query(&[("fields", FIELDS), ("supportsAllDrives", "true")])
+                .json(&serde_json::json!({ "name": name, "mimeType": FOLDER, "parents": [parent] }))
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| DriveError::Protocol(error.to_string()))
+    }
+
+    /// Opens a resumable upload of `total` bytes into `parent`; Drive guesses the type from the name.
+    pub async fn start_upload(
+        &self,
+        token: &str,
+        parent: &str,
+        name: &str,
+        total: u64,
+    ) -> Result<UploadSession, DriveError> {
+        if !is_id(parent) {
+            return Err(DriveError::NotFound);
+        }
+        let response = check(
+            self.http
+                .post(format!("{}/files", self.upload))
+                .bearer_auth(token)
+                .query(&[
+                    ("uploadType", "resumable"),
+                    ("fields", FIELDS),
+                    ("supportsAllDrives", "true"),
+                ])
+                .header("X-Upload-Content-Length", total)
+                .json(&serde_json::json!({ "name": name, "parents": [parent] }))
+                .send()
+                .await?,
+        )
+        .await?;
+        let url = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| DriveError::Protocol("no upload session".into()))?
+            .to_owned();
+        Ok(UploadSession { url, total })
+    }
+
+    /// Sends `bytes`, which start at `offset` of the file. The last chunk (or an empty file's
+    /// only one) completes the upload.
+    pub async fn upload_chunk(
+        &self,
+        session: &UploadSession,
+        offset: u64,
+        bytes: Vec<u8>,
+    ) -> Result<Chunk, DriveError> {
+        let end = offset + bytes.len() as u64;
+        let range = if session.total == 0 {
+            "bytes */0".to_owned()
+        } else {
+            format!("bytes {offset}-{}/{}", end - 1, session.total)
+        };
+        let response = self
+            .http
+            .put(&session.url)
+            .header(reqwest::header::CONTENT_RANGE, range)
+            .body(bytes)
+            .send()
+            .await?;
+        // 308 "Resume Incomplete" is how Google asks for the next chunk.
+        if response.status().as_u16() == 308 {
+            return Ok(Chunk::More);
+        }
+        check(response).await?;
+        Ok(Chunk::Done)
     }
 
     /// The file's text, or `None` for a kind that has none (PDF, image, folder…).

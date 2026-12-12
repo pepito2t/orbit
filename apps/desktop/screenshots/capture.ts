@@ -283,6 +283,19 @@ const SHOTS: Shot[] = [
     },
   },
   {
+    name: "drive-grid",
+    route: { type: "module", module: "drive" },
+    storage: { "orbit.drive.layout": "grid" },
+    onDemand: true,
+    prepare: async (page) => {
+      const files = page.getByRole("listbox", { name: "Drive files" });
+      await visible(files.getByRole("option", { name: /Pricing model/ }));
+      await visible(page.getByRole("listbox", { name: "Drive folders" }).getByText("Brand assets"));
+      await files.getByRole("option", { name: /Lumen roadmap 2027/ }).click();
+      await visible(page.getByRole("button", { name: "Upload" }));
+    },
+  },
+  {
     name: "forges",
     route: { type: "module", module: "forges" },
     storage: { "orbit.git.repo": REPO },

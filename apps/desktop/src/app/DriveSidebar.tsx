@@ -27,6 +27,7 @@ import {
   driveFolders,
   driveSearch,
   driveSection,
+  storageSize,
 } from "./drive";
 import { GoogleButton } from "./MailAccounts";
 import { persistedSet } from "./persisted-set";
@@ -187,22 +188,70 @@ export function DriveSidebar(): JSX.Element {
   };
 
   return (
-    <div class="-mx-2 min-h-0 flex-1">
-      <List
-        items={entries()}
-        label={t("Drive folders")}
-        rowHeight={28}
-        selectedIndex={selected()}
-        onSelect={(index) => setCursorKey(entries()[index]?.key ?? null)}
-        onOpen={(index) => {
-          const entry = entries()[index];
-          if (!entry) return;
-          go(entry);
-          if (entry.kind !== "account") focusPaneElement();
-        }}
-        renderRow={(entry) => <SidebarRow entry={entry} onGo={() => go(entry)} />}
+    <>
+      <div class="-mx-2 min-h-0 flex-1">
+        <List
+          items={entries()}
+          label={t("Drive folders")}
+          rowHeight={28}
+          selectedIndex={selected()}
+          onSelect={(index) => setCursorKey(entries()[index]?.key ?? null)}
+          onOpen={(index) => {
+            const entry = entries()[index];
+            if (!entry) return;
+            go(entry);
+            if (entry.kind !== "account") focusPaneElement();
+          }}
+          renderRow={(entry) => <SidebarRow entry={entry} onGo={() => go(entry)} />}
+        />
+      </div>
+      <StorageMeter
+        accountId={driveFolders().at(-1)?.accountId ?? driveAccount() ?? enabled()[0]?.account_id}
       />
-    </div>
+    </>
+  );
+}
+
+/** How much of the account's Google storage is used: asked again whenever Drive's data changes. */
+function StorageMeter(props: { accountId: string | undefined }): JSX.Element {
+  const [quota] = createResource(
+    () => (props.accountId ? { account: props.accountId, version: dataVersion() } : false),
+    ({ account }) => commands.driveQuota(account),
+  );
+  const share = () => {
+    const current = ready(quota);
+    return current?.limit ? Math.min(100, ((current.used ?? 0) / current.limit) * 100) : null;
+  };
+  return (
+    <Show when={ready(quota)}>
+      {(current) => (
+        <div class="flex flex-col gap-1.5 border-t border-border px-1 pt-3">
+          <span class="text-meta font-semibold tracking-wide text-muted uppercase">
+            {t("Storage")}
+          </span>
+          <Show when={share() !== null}>
+            <div
+              role="progressbar"
+              aria-label={t("Storage used")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(share() ?? 0)}
+              class="h-1 overflow-hidden rounded-full bg-hover"
+            >
+              <div class="h-full bg-accent" style={{ width: `${share()}%` }} />
+            </div>
+          </Show>
+          <span class="text-meta text-muted">
+            {current().limit
+              ? t("{used} of {limit} used", {
+                  used: storageSize(current().used ?? 0),
+                  limit: storageSize(current().limit ?? 0),
+                })
+              : t("{used} used", { used: storageSize(current().used ?? 0) })}
+          </span>
+        </div>
+      )}
+    </Show>
   );
 }
 

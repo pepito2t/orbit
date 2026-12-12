@@ -14,6 +14,7 @@ const account = (id: string, email: string, enabled: boolean): DriveAccountView 
   email,
   avatar: null,
   enabled,
+  can_upload: enabled,
 });
 
 function mockAccounts(turnOn: () => unknown = () => null) {

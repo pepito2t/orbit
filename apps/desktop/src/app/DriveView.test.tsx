@@ -8,6 +8,7 @@ import { DriveView } from "./DriveView";
 import {
   setDriveAccount,
   setDriveFolders,
+  setDriveLayout,
   setDriveRequest,
   setDriveSearch,
   setDriveSection,
@@ -22,14 +23,21 @@ afterEach(() => {
   setDriveSearch("");
   setDriveSection("recent");
   setPreviewOpen(false);
+  setDriveLayout("list");
 });
 
-const account = (id: string, email: string, enabled = true): DriveAccountView => ({
+const account = (
+  id: string,
+  email: string,
+  enabled = true,
+  canUpload = enabled,
+): DriveAccountView => ({
   account_id: id,
   name: email.split("@")[0] ?? email,
   email,
   avatar: null,
   enabled,
+  can_upload: canUpload,
 });
 
 const file = (
@@ -61,14 +69,15 @@ interface Asked {
   query: string | null;
 }
 
-function mockDrive() {
+function mockDrive(readOnlyWork = false) {
   const asked: Asked[] = [];
+  const uploads: unknown[] = [];
   const opened: string[] = [];
   const previewed: string[] = [];
   mockIPC((command, args) => {
     if (command === "drive_accounts")
       return [
-        account("work", "work@gmail.com"),
+        account("work", "work@gmail.com", true, !readOnlyWork),
         account("home", "home@gmail.com"),
         account("mail", "mail@gmail.com", false),
       ];
@@ -115,12 +124,46 @@ function mockDrive() {
     if (command === "google_client_settings")
       return { client_id: "", has_secret: false, builtin: true };
     if (command === "open_external") opened.push((args as { url: string }).url);
+    if (command === "drive_pick_upload") return ["/home/me/report.pdf"];
+    if (command === "drive_upload") uploads.push(args);
     return null;
   });
-  return { asked, opened, previewed };
+  return { asked, opened, previewed, uploads };
 }
 
 describe("DriveView", () => {
+  it("shows the files as cards in the grid layout and remembers the choice", async () => {
+    mockDrive();
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    await screen.findByRole("listbox", { name: "Drive files" });
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    await waitFor(() => expect(screen.getAllByRole("option").length).toBe(4));
+    expect(screen.getByRole("option", { name: /Roadmap/ })).toBeTruthy();
+    expect(localStorage.getItem("orbit.drive.layout")).toBe("grid");
+  });
+
+  it("uploads the files the user picks into My Drive for the chosen account", async () => {
+    const { uploads } = mockDrive();
+    setDriveAccount("work");
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Upload" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Upload files…" }));
+    await waitFor(() =>
+      expect(uploads).toEqual([
+        { account: "work", parent: "root", paths: ["/home/me/report.pdf"] },
+      ]),
+    );
+  });
+
+  it("asks an account turned on before uploads to reconnect instead of offering Upload", async () => {
+    mockDrive(true);
+    setDriveAccount("work");
+    render(() => <DriveView paneIndex={0} focused={false} />);
+    expect(await screen.findByRole("button", { name: "Allow uploads" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Upload" })).toBeNull();
+  });
+
   it("lists folders first, with owner, time and size under the name", async () => {
     mockDrive();
     render(() => <DriveView paneIndex={0} focused={false} />);

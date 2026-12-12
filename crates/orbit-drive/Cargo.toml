@@ -1,6 +1,6 @@
 [package]
 name = "orbit-drive"
-description = "Google Drive API v3 client, read-only: file lists, search, text export, thumbnails."
+description = "Google Drive API v3 client: file lists, search, text export, thumbnails, quota, uploads."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,11 +10,11 @@ publish.workspace = true
 [dependencies]
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "json", "query"] }
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
-serde_json.workspace = true
 tokio.workspace = true
 
 [lints]

@@ -2,19 +2,22 @@
 //! lists, text and thumbnails are asked from Google each time and live only in the window.
 
 use std::future::Future;
+use std::path::PathBuf;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use orbit_core::Uuid;
-use orbit_drive::{DriveClient, DriveError, DriveFile, Endpoints, Listing};
+use orbit_drive::{Chunk, DriveClient, DriveError, DriveFile, Endpoints, Listing};
 use orbit_mail::Credential;
 use orbit_store::mail::MailAccount;
 use orbit_store::Store;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::io::AsyncReadExt;
 
+use crate::drop::DroppedPaths;
 use crate::error::CommandError;
-use crate::google::{self, DRIVE_SCOPE};
+use crate::google::{self, DriveAccess, DRIVE_READONLY_SCOPE, DRIVE_SCOPE};
 use crate::mail::credentials::{credential_for, GoogleState, AUTH_GOOGLE};
 use crate::mail::secrets::Secrets;
 use crate::mail::MailSecrets;
@@ -24,6 +27,9 @@ const MAX_AGENT_CHARS: usize = 50_000;
 /// What one message carries from Drive in all, like the cap on dropped files.
 pub const MAX_AGENT_TOTAL_CHARS: usize = 150_000;
 const REFERENCE_PREFIX: &str = "drive:";
+pub const UPLOAD_EVENT: &str = "drive-upload";
+/// A folder of thousands of files is more likely a mistake (a build folder) than a wish.
+const MAX_UPLOAD_FILES: usize = 5_000;
 
 #[derive(Debug, Serialize, specta::Type)]
 pub struct DriveAccountView {
@@ -33,6 +39,8 @@ pub struct DriveAccountView {
     pub avatar: Option<String>,
     /// The Drive permission is granted.
     pub enabled: bool,
+    /// The permission includes uploading: accounts turned on before uploads must reconnect.
+    pub can_upload: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
@@ -86,8 +94,16 @@ pub struct DrivePreview {
     pub thumbnail: Option<String>,
 }
 
+fn drive_access(account: &MailAccount) -> Option<DriveAccess> {
+    if account.auth == AUTH_GOOGLE {
+        google::drive_access(&account.scopes)
+    } else {
+        None
+    }
+}
+
 fn has_drive(account: &MailAccount) -> bool {
-    account.auth == AUTH_GOOGLE && google::granted(&account.scopes, DRIVE_SCOPE)
+    drive_access(account).is_some()
 }
 
 fn view(account: Uuid, file: DriveFile) -> DriveFileView {
@@ -118,6 +134,7 @@ fn describe(error: DriveError) -> String {
         }
         DriveError::NotFound => "File not found in Drive.".into(),
         DriveError::TooLarge => "Too large to preview.".into(),
+        DriveError::StorageFull => "Your Google storage is full.".into(),
         DriveError::Network(_) => "Google Drive unreachable.".into(),
         DriveError::Protocol(detail) => {
             tracing::warn!(%detail, "Drive answered unexpectedly");
@@ -296,6 +313,7 @@ pub async fn drive_accounts(
         .filter(|account| account.auth == AUTH_GOOGLE)
         .map(|account| DriveAccountView {
             enabled: has_drive(&account),
+            can_upload: drive_access(&account) == Some(DriveAccess::Full),
             account_id: account.id,
             name: account.name,
             email: account.email,
@@ -358,12 +376,320 @@ pub async fn turn_off_drive(store: State<'_, Store>, account_id: Uuid) -> Result
     let scopes: Vec<&str> = account
         .scopes
         .split_whitespace()
-        .filter(|scope| *scope != DRIVE_SCOPE)
+        .filter(|scope| *scope != DRIVE_SCOPE && *scope != DRIVE_READONLY_SCOPE)
         .collect();
     store
         .mail()
         .set_account_auth(account.id, &account.auth, None, Some(&scopes.join(" ")))
         .await?;
+    Ok(())
+}
+
+#[derive(Debug, Serialize, specta::Type)]
+pub struct DriveQuota {
+    #[specta(type = f64)]
+    pub used: u64,
+    /// None for plans with unlimited storage.
+    #[specta(type = f64)]
+    pub limit: Option<u64>,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_quota(
+    store: State<'_, Store>,
+    secrets: State<'_, MailSecrets>,
+    google_state: State<'_, GoogleState>,
+    account: Uuid,
+) -> Result<DriveQuota, CommandError> {
+    let drive = drive_client()?;
+    let google = Google {
+        store: &store,
+        secrets: secrets.0.as_ref(),
+        state: &google_state,
+        drive: &drive,
+    };
+    let account = google.account(account).await?;
+    let quota = google
+        .call(&account, |token| {
+            let drive = &drive;
+            async move { drive.quota(&token).await }
+        })
+        .await
+        .map_err(CommandError::invalid)?;
+    Ok(DriveQuota {
+        used: quota.used,
+        limit: quota.limit,
+    })
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadSource {
+    Files,
+    Folder,
+}
+
+/// Opens a file or folder picker (from Rust: the page never chooses paths); empty when cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_pick_upload(
+    app: AppHandle,
+    dropped: State<'_, DroppedPaths>,
+    source: UploadSource,
+) -> Result<Vec<String>, CommandError> {
+    let picked = crate::drop::file_dialog(&app, move |dialog| match source {
+        UploadSource::Files => dialog.blocking_pick_files(),
+        UploadSource::Folder => dialog.blocking_pick_folder().map(|folder| vec![folder]),
+    })
+    .await?
+    .unwrap_or_default();
+    let paths = picked
+        .into_iter()
+        .map(|file| file.into_path().map_err(CommandError::internal))
+        .collect::<Result<Vec<_>, _>>()?;
+    dropped.remember(&paths);
+    Ok(paths
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum UploadState {
+    Queued,
+    Running,
+    Done,
+    Failed,
+}
+
+/// Progress of one file being uploaded; the window follows them by `id`.
+#[derive(Debug, Clone, Serialize, specta::Type)]
+pub struct DriveUploadEvent {
+    pub id: String,
+    pub account_id: Uuid,
+    pub name: String,
+    #[specta(type = f64)]
+    pub sent: u64,
+    #[specta(type = f64)]
+    pub total: u64,
+    pub state: UploadState,
+    pub error: Option<String>,
+}
+
+struct Pending {
+    event: DriveUploadEvent,
+    local: PathBuf,
+    parent: String,
+}
+
+fn emit_upload<R: tauri::Runtime>(app: &AppHandle<R>, event: &DriveUploadEvent) {
+    if let Err(error) = app.emit(UPLOAD_EVENT, event) {
+        tracing::warn!(%error, "drive upload event not delivered");
+    }
+}
+
+fn failed(account_id: Uuid, name: String, error: String) -> DriveUploadEvent {
+    DriveUploadEvent {
+        id: Uuid::now_v7().to_string(),
+        account_id,
+        name,
+        sent: 0,
+        total: 0,
+        state: UploadState::Failed,
+        error: Some(error),
+    }
+}
+
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+impl Google<'_> {
+    /// Creates the folders under `parent` and lists the files to send, in order. Anything that
+    /// can't be read becomes a failed entry beside the others.
+    async fn plan_upload<R: tauri::Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        account: &MailAccount,
+        parent: &str,
+        paths: Vec<PathBuf>,
+    ) -> Vec<Pending> {
+        let mut files = Vec::new();
+        let mut work: Vec<(PathBuf, String)> = paths
+            .into_iter()
+            .rev()
+            .map(|path| (path, parent.to_owned()))
+            .collect();
+        let give_up = |name: String, message: &str| {
+            emit_upload(app, &failed(account.id, name, message.to_owned()));
+        };
+        while let Some((path, parent_id)) = work.pop() {
+            let name = file_name(&path);
+            // Symlinks are skipped: they could lead out of the folder the user chose.
+            let metadata = match tokio::fs::symlink_metadata(&path).await {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    tracing::warn!(%error, "cannot read an upload candidate");
+                    give_up(name, "Couldn't read this file.");
+                    continue;
+                }
+            };
+            if metadata.is_symlink() {
+                continue;
+            }
+            if metadata.is_dir() {
+                let created = self
+                    .call(account, |token| {
+                        let (drive, parent_id, name) = (self.drive, &parent_id, &name);
+                        async move { drive.create_folder(&token, parent_id, name).await }
+                    })
+                    .await;
+                let created = match created {
+                    Ok(created) => created,
+                    Err(message) => {
+                        give_up(name, &message);
+                        continue;
+                    }
+                };
+                match tokio::fs::read_dir(&path).await {
+                    Ok(mut entries) => {
+                        while let Ok(Some(entry)) = entries.next_entry().await {
+                            work.push((entry.path(), created.id.clone()));
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "cannot list an upload folder");
+                        give_up(name, "Couldn't read this folder.");
+                    }
+                }
+            } else if metadata.is_file() {
+                if files.len() >= MAX_UPLOAD_FILES {
+                    give_up(name, "Too many files: upload fewer than 5,000 at once.");
+                    return files;
+                }
+                let event = DriveUploadEvent {
+                    id: Uuid::now_v7().to_string(),
+                    account_id: account.id,
+                    name,
+                    sent: 0,
+                    total: metadata.len(),
+                    state: UploadState::Queued,
+                    error: None,
+                };
+                emit_upload(app, &event);
+                files.push(Pending {
+                    event,
+                    local: path,
+                    parent: parent_id,
+                });
+            }
+        }
+        files
+    }
+
+    async fn send_file(
+        &self,
+        account: &MailAccount,
+        pending: &Pending,
+        progress: impl Fn(u64),
+    ) -> Result<(), String> {
+        let total = pending.event.total;
+        let session = self
+            .call(account, |token| {
+                let drive = self.drive;
+                let (parent, name) = (&pending.parent, &pending.event.name);
+                async move { drive.start_upload(&token, parent, name, total).await }
+            })
+            .await?;
+        let mut file = tokio::fs::File::open(&pending.local)
+            .await
+            .map_err(|_| "Couldn't read this file.".to_owned())?;
+        let mut offset = 0u64;
+        loop {
+            let size = usize::try_from(total - offset)
+                .unwrap_or(usize::MAX)
+                .min(orbit_drive::UPLOAD_CHUNK_BYTES);
+            let mut chunk = vec![0u8; size];
+            file.read_exact(&mut chunk)
+                .await
+                .map_err(|_| "The file changed while uploading.".to_owned())?;
+            match self
+                .drive
+                .upload_chunk(&session, offset, chunk)
+                .await
+                .map_err(describe)?
+            {
+                Chunk::Done => return Ok(()),
+                Chunk::More if offset + (size as u64) < total => {
+                    offset += size as u64;
+                    progress(offset);
+                }
+                Chunk::More => return Err("Google Drive error.".to_owned()),
+            }
+        }
+    }
+}
+
+/// Uploads files and folders into `parent` (a folder id, or `root` for My Drive), one file at a
+/// time. Returns at once: progress comes as `drive-upload` events.
+#[tauri::command]
+#[specta::specta]
+pub async fn drive_upload(
+    app: AppHandle,
+    store: State<'_, Store>,
+    dropped: State<'_, DroppedPaths>,
+    account: Uuid,
+    parent: String,
+    paths: Vec<String>,
+) -> Result<(), CommandError> {
+    let account = store.mail().account(account).await?;
+    if drive_access(&account) != Some(DriveAccess::Full) {
+        return Err(CommandError::invalid(
+            "Uploading needs a new permission: allow uploads for this account first.",
+        ));
+    }
+    let paths = paths
+        .iter()
+        .map(|path| dropped.allowed(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let drive = drive_client()?;
+    tauri::async_runtime::spawn(async move {
+        let store = app.state::<Store>();
+        let secrets = app.state::<MailSecrets>();
+        let google_state = app.state::<GoogleState>();
+        let google = Google {
+            store: &store,
+            secrets: secrets.0.as_ref(),
+            state: &google_state,
+            drive: &drive,
+        };
+        let queue = google.plan_upload(&app, &account, &parent, paths).await;
+        for mut pending in queue {
+            pending.event.state = UploadState::Running;
+            emit_upload(&app, &pending.event);
+            let progress = |sent: u64| {
+                let mut event = pending.event.clone();
+                event.sent = sent;
+                emit_upload(&app, &event);
+            };
+            let result = google.send_file(&account, &pending, progress).await;
+            match result {
+                Ok(()) => {
+                    pending.event.sent = pending.event.total;
+                    pending.event.state = UploadState::Done;
+                }
+                Err(message) => {
+                    pending.event.state = UploadState::Failed;
+                    pending.event.error = Some(message);
+                }
+            }
+            emit_upload(&app, &pending.event);
+        }
+    });
     Ok(())
 }
 
@@ -555,7 +881,11 @@ mod tests {
             secrets.set(&account.id.to_string(), "1//refresh").unwrap();
             state.remember(account.id, token(access));
         }
-        let drive = DriveClient::new(&Endpoints { api: base }).unwrap();
+        let drive = DriveClient::new(&Endpoints {
+            upload: format!("{base}/upload"),
+            api: base,
+        })
+        .unwrap();
         let google = Google {
             store: &store,
             secrets: &secrets,
@@ -606,9 +936,10 @@ mod tests {
         assert!(!has_drive(&google_account("a@gmail.com", google::SCOPES)));
         assert!(has_drive(&google_account(
             "a@gmail.com",
-            &google::scopes_to_ask(true)
+            &google::scopes_to_ask(Some(DriveAccess::Read))
         )));
-        let mut password = google_account("a@x.com", &google::scopes_to_ask(true));
+        let mut password =
+            google_account("a@x.com", &google::scopes_to_ask(Some(DriveAccess::Full)));
         password.auth = "password".into();
         assert!(!has_drive(&password));
     }

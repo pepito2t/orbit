@@ -15,8 +15,11 @@ use tokio::sync::Notify;
 pub const SCOPES: &str =
     "https://mail.google.com/ https://www.googleapis.com/auth/calendar openid email profile";
 pub const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar";
-/// Asked only when the user turns Drive on: someone who only wants mail never sees it.
-pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
+/// Asked only when the user turns Drive on: someone who only wants mail never sees it. It lets
+/// Orbit upload into any folder; the code only ever creates files (ADR 0055).
+pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive";
+/// What Drive was turned on with before uploads: still read, but cannot upload.
+pub const DRIVE_READONLY_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(300);
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
@@ -123,13 +126,32 @@ pub fn granted(scopes: &str, scope: &str) -> bool {
     scopes.split_whitespace().any(|granted| granted == scope)
 }
 
+/// What an account may do in Drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveAccess {
+    Read,
+    /// Read and upload.
+    Full,
+}
+
+/// The Drive access a list of granted permissions holds, if any.
+pub fn drive_access(scopes: &str) -> Option<DriveAccess> {
+    if granted(scopes, DRIVE_SCOPE) {
+        Some(DriveAccess::Full)
+    } else if granted(scopes, DRIVE_READONLY_SCOPE) {
+        Some(DriveAccess::Read)
+    } else {
+        None
+    }
+}
+
 /// What to ask for. Desktop apps get no incremental authorization from Google: an account with
 /// Drive asks for it again on every reconnect, or the new token would leave it out.
-pub fn scopes_to_ask(drive: bool) -> String {
-    if drive {
-        format!("{SCOPES} {DRIVE_SCOPE}")
-    } else {
-        SCOPES.to_owned()
+pub fn scopes_to_ask(drive: Option<DriveAccess>) -> String {
+    match drive {
+        Some(DriveAccess::Full) => format!("{SCOPES} {DRIVE_SCOPE}"),
+        Some(DriveAccess::Read) => format!("{SCOPES} {DRIVE_READONLY_SCOPE}"),
+        None => SCOPES.to_owned(),
     }
 }
 
@@ -637,16 +659,25 @@ mod tests {
 
     #[test]
     fn turning_drive_on_asks_again_for_everything_already_granted() {
-        let scopes = scopes_to_ask(true);
+        let scopes = scopes_to_ask(Some(DriveAccess::Full));
         for scope in SCOPES.split(' ') {
             assert!(granted(&scopes, scope), "{scope} kept");
         }
-        assert!(granted(&scopes, DRIVE_SCOPE));
-        assert!(!granted(&scopes_to_ask(false), DRIVE_SCOPE));
+        assert_eq!(drive_access(&scopes), Some(DriveAccess::Full));
+        assert_eq!(drive_access(&scopes_to_ask(None)), None);
         assert!(!granted(
-            "https://www.googleapis.com/auth/drive.readonly.extra",
+            "https://www.googleapis.com/auth/drive.extra",
             DRIVE_SCOPE
         ));
+    }
+
+    #[test]
+    fn an_account_turned_on_before_uploads_keeps_reading_and_is_not_widened_by_a_reconnect() {
+        let old = format!("{SCOPES} {DRIVE_READONLY_SCOPE}");
+        assert_eq!(drive_access(&old), Some(DriveAccess::Read));
+        let again = scopes_to_ask(drive_access(&old));
+        assert_eq!(drive_access(&again), Some(DriveAccess::Read));
+        assert!(!granted(&again, DRIVE_SCOPE));
     }
 
     #[test]
