@@ -72,32 +72,11 @@ describe("mailEntries", () => {
     last_sync_at: null,
     last_error: null,
   });
-  const keys = (accounts: MailAccountView[]) =>
-    mailEntries(accounts, [], new Set()).map((entry) => entry.key);
+  const keys = (accounts: MailAccountView[], scope: string | null = null) =>
+    mailEntries(accounts, [], new Set(), [], scope).map((entry) => entry.key);
 
-  it("puts the inboxes of every account first, then one group per account", () => {
+  it("lists the boxes of every account, then the accounts", () => {
     expect(keys([account("a"), account("b"), account("cal", false)])).toEqual([
-      "all:inbox",
-      "all:signal",
-      "all:noise",
-      "all:snoozed",
-      "all:archive",
-      "account:a",
-      "a:inbox",
-      "a:sent",
-      "a:archive",
-      "a:trash",
-      "account:b",
-      "b:inbox",
-      "b:sent",
-      "b:archive",
-      "b:trash",
-    ]);
-  });
-
-  it("folds the unified section into a single account's group", () => {
-    expect(keys([account("a")])).toEqual([
-      "account:a",
       "all:inbox",
       "all:signal",
       "all:noise",
@@ -105,7 +84,25 @@ describe("mailEntries", () => {
       "all:sent",
       "all:archive",
       "all:trash",
+      "account:a",
+      "account:b",
     ]);
+  });
+
+  it("narrows the boxes to the account picked as scope", () => {
+    expect(keys([account("a"), account("b")], "b")).toEqual([
+      "b:inbox",
+      "b:signal",
+      "b:noise",
+      "b:snoozed",
+      "b:sent",
+      "b:archive",
+      "b:trash",
+      "account:a",
+      "account:b",
+    ]);
+    const scoped = mailEntries([account("a"), account("b")], [], new Set(), [], "b");
+    expect(scoped.filter((entry) => entry.kind === "account" && entry.scoped)).toHaveLength(1);
   });
 
   const folder = (
@@ -140,7 +137,7 @@ describe("mailEntries", () => {
     folder("a", "Clients"),
   ];
 
-  it("shows the special folders an account has, then its own folders as a tree", () => {
+  it("shows the special folders the scope has, then the scope's own folders as a tree", () => {
     const counts = [
       {
         account_id: "a",
@@ -159,27 +156,22 @@ describe("mailEntries", () => {
       { account_id: "a", folder: "[Gmail]/Spam", role: "spam" as const, category: null, unread: 4 },
       { account_id: "a", folder: "srv:Projects/Orbit", role: null, category: null, unread: 5 },
     ];
-    const entries = mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS);
+    const entries = mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS, "a");
     expect(rows(entries)).toEqual([
-      "All inboxes 3",
+      "Inbox 3",
       "Important 2",
       "Other 1",
       "Snoozed",
-      "Archived",
-      "account:a",
-      "Inbox 3",
       "Sent",
+      "Archived",
       "Spam",
+      "account:a",
+      "account:b",
       "Clients",
       "Projects",
       "  Orbit 5",
       "+Travel",
       "  2026",
-      "account:b",
-      "Inbox",
-      "Sent",
-      "Archived",
-      "Trash",
     ]);
     const orbit = entries.find((entry) => entry.kind === "mailbox" && entry.label === "Orbit");
     expect(orbit?.kind === "mailbox" && orbit.place).toEqual({
@@ -187,18 +179,23 @@ describe("mailEntries", () => {
       mailbox: "folder",
       folder: "srv:Projects/Orbit",
     });
+    // Every account at once: their folders would mix, so none show.
+    expect(
+      rows(mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS)),
+    ).not.toContain("Clients");
   });
 
-  it("folds a parent folder and keeps the folders of a single account under it", () => {
+  it("folds a parent folder, and shows a single account's folders without a scope", () => {
     const collapsed = new Set(["folder:a:Projects", "folder:a:Travel"]);
     expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS))).toEqual([
-      "account:a",
       "Inbox",
       "Important",
       "Other",
       "Snoozed",
       "Sent",
+      "Archived",
       "Spam",
+      "account:a",
       "Clients",
       "Projects",
       "+Travel",

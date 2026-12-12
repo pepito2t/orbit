@@ -116,7 +116,7 @@ describe("Sidebar", () => {
     render(() => <Sidebar module="mail" />);
     const list = await screen.findByRole("listbox", { name: "Mailboxes" });
     await waitFor(() => expect(list.textContent).toContain("work@orbit.test"));
-    expect(list.textContent).toContain("All inboxes");
+    expect(list.textContent).toContain("Inbox");
     expect(screen.queryByText("Recent")).toBeNull();
   });
 

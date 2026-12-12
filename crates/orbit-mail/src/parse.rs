@@ -102,6 +102,17 @@ pub fn parse_message(raw: &[u8]) -> Option<ParsedMessage> {
     })
 }
 
+/// The name and decoded bytes of the `index`-th named attachment, counted like `attachments`.
+pub fn attachment_data(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> {
+    let message = MessageParser::default().parse(raw)?;
+    // Bound to a local so the iterator borrowing `message` is dropped before it.
+    let found = message
+        .attachments()
+        .filter_map(|part| Some((part.attachment_name()?.to_owned(), part.decoded().to_vec())))
+        .nth(index);
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +166,40 @@ Content-Type: text/html; charset=utf-8\r\n\
         assert_eq!(message.precedence.as_deref(), Some("bulk"));
         assert!(message.text.contains("Hello"));
         assert!(!message.text.contains("<b>"));
+    }
+
+    #[test]
+    fn reads_an_attachment_by_its_place_among_named_ones() {
+        let outgoing = crate::Outgoing {
+            from: Address {
+                name: None,
+                address: "me@orbit.test".into(),
+            },
+            to: vec![Address {
+                name: None,
+                address: "ana@orbit.test".into(),
+            }],
+            cc: Vec::new(),
+            subject: "Files".into(),
+            text: "Two files.".into(),
+            in_reply_to: None,
+            references: Vec::new(),
+            attachments: vec![
+                crate::OutgoingFile {
+                    name: "a.txt".into(),
+                    data: b"first".to_vec(),
+                },
+                crate::OutgoingFile {
+                    name: "pricing.xlsx".into(),
+                    data: vec![0, 159, 146, 150],
+                },
+            ],
+        };
+        let (_, raw) = crate::build_message(&outgoing).unwrap();
+        assert_eq!(
+            attachment_data(&raw, 1),
+            Some(("pricing.xlsx".into(), vec![0, 159, 146, 150]))
+        );
+        assert_eq!(attachment_data(&raw, 2), None);
     }
 }

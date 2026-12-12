@@ -1,5 +1,6 @@
 //! Mail: accounts, the background sync worker, and the commands behind the Mail module.
 
+pub mod attachments;
 pub mod credentials;
 pub mod outbox;
 pub mod secrets;
@@ -487,6 +488,8 @@ pub struct ThreadView {
     pub messages: u32,
     pub unread: u32,
     pub starred: bool,
+    /// One of its messages carries a file.
+    pub has_attachments: bool,
     pub labels: Vec<String>,
     /// When a snoozed conversation comes back.
     pub snoozed_until: Option<String>,
@@ -767,6 +770,7 @@ pub async fn mail_threads(
                 messages: thread.messages,
                 unread: thread.unread,
                 starred: thread.starred,
+                has_attachments: thread.has_attachments,
                 labels: thread.labels,
                 snoozed_until: thread.snoozed_until.map(rfc3339),
             })
