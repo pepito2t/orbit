@@ -13,9 +13,10 @@ mod thread;
 pub use classify::{classify, Category};
 pub use imap::{
     append_message, batches, connect, features, fetch_attachment, fetch_batch, find_by_message_id,
-    find_folders, gmail_copies, gmail_noise, list_changes, message_ids, move_message, set_flag,
-    transfer, uid_validity, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState,
-    ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
+    find_folders, gmail_copies, gmail_noise, list_changes, message_ids, move_message, refetch,
+    set_flag, transfer, uid_validity, xoauth2_payload, Features, FetchedMessage, FolderRole,
+    FolderState, ImapSession, Listing, MailFlag, RemoteFolder, RemoteMessage, Removed,
+    MAX_MESSAGE_BYTES,
 };
 pub use parse::{attachment_data, parse_message, Address, Attachment, ParsedMessage};
 pub use smtp::{

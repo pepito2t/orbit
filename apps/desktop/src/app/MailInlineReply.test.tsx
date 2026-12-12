@@ -15,6 +15,7 @@ const received: MailView = {
   cc: [],
   sent_at: new Date().toISOString(),
   body: "Numbers look right.",
+  html: null,
   attachments: [],
   truncated: false,
   outgoing: false,

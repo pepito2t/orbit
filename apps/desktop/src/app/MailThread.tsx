@@ -30,8 +30,16 @@ import { errorMessage } from "./errors";
 import { back } from "./layout";
 import { linkify } from "./linkify";
 import { openExternal } from "./links";
+import { MailHtml } from "./MailHtml";
 import { MailInlineReply } from "./MailInlineReply";
-import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
+import {
+  personName,
+  replyTarget,
+  replyTo,
+  setComposing,
+  setSnoozing,
+  threadMessages,
+} from "./mail";
 import { chatTime } from "./messaging";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showError, showToast, updateLayout } from "./state";
@@ -136,7 +144,7 @@ export function MailThread(props: {
   const pinned = () => props.title !== undefined;
   const [messages] = createResource(
     () => ({ id: props.id, version: dataVersion() }),
-    ({ id }) => commands.mailThread(id),
+    ({ id }) => threadMessages(id),
   );
 
   let opened: string | null = null;
@@ -463,11 +471,18 @@ function MailMessage(props: { message: MailView }): JSX.Element {
             </p>
           }
         >
-          <div class="whitespace-pre-wrap break-words leading-relaxed">
-            <For each={linkify(props.message.body)}>
-              {(part) => (part.href ? <MailLink {...part} /> : part.text)}
-            </For>
-          </div>
+          <Show
+            when={props.message.html}
+            fallback={
+              <div class="whitespace-pre-wrap break-words leading-relaxed">
+                <For each={linkify(props.message.body)}>
+                  {(part) => (part.href ? <MailLink {...part} /> : part.text)}
+                </For>
+              </div>
+            }
+          >
+            {(html) => <MailHtml html={html()} subject={props.message.subject} />}
+          </Show>
         </Show>
         <Show when={props.message.attachments.length > 0}>
           <ul aria-label={t("Attachments")} class="flex flex-wrap gap-2">
