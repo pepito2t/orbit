@@ -456,7 +456,9 @@ const SHOTS: Shot[] = [
       await chat.getByRole("button", { name: "Reply" }).last().click();
       await chat
         .getByRole("textbox", { name: "Message" })
-        .fill("Perfect, I'll bring the quickdraws.\nAnd the guidebook.\nSee you at 8:15 at the station.");
+        .fill(
+          "Perfect, I'll bring the quickdraws.\nAnd the guidebook.\nSee you at 8:15 at the station.",
+        );
       await visible(chat.getByText("Replying to Lea"));
     },
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
