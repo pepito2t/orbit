@@ -1,9 +1,11 @@
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import ArrowDown from "lucide-solid/icons/arrow-down";
 import BellOff from "lucide-solid/icons/bell-off";
 import ChartBarBig from "lucide-solid/icons/chart-bar-big";
 import Check from "lucide-solid/icons/check";
 import CheckCheck from "lucide-solid/icons/check-check";
 import Contact from "lucide-solid/icons/contact";
+import Ellipsis from "lucide-solid/icons/ellipsis";
 import File from "lucide-solid/icons/file";
 import Headphones from "lucide-solid/icons/headphones";
 import Image from "lucide-solid/icons/image";
@@ -32,7 +34,7 @@ import { commands, type HandedFile, type TelegramMedia } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { EmptyState } from "../ui/Feedback";
-import { iconButton, NO_TEXT_ASSIST, rowStates } from "../ui/inputs";
+import { iconButton, menuContent, menuItem, NO_TEXT_ASSIST, rowStates } from "../ui/inputs";
 import { MessageBubble } from "../ui/MessageBubble";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { AttachmentPreview, createPendingFiles } from "./AttachmentPreview";
@@ -238,6 +240,13 @@ function DeliveryTicks(props: { status: Delivery; plain?: boolean }): JSX.Elemen
   );
 }
 
+/** An entry of a chat's "···" menu. */
+export interface ChatAction {
+  label: string;
+  run: () => void;
+  disabled?: boolean;
+}
+
 /** How a messenger lays out its bubbles: WhatsApp quotes above, Telegram's time inside. */
 export interface BubbleStyle {
   timeInside?: boolean;
@@ -397,6 +406,7 @@ function Thread(props: {
   group: boolean;
   bubbleStyle: BubbleStyle;
   typing: string | null;
+  typist: string | null;
   empty: string;
   top?: JSX.Element;
   onNearTop?: () => void;
@@ -574,9 +584,18 @@ function Thread(props: {
               </For>
             </RowMenu>
           </Show>
-          <p aria-live="polite" class="truncate px-1 text-meta text-muted">
-            <Show when={props.typing}>{(label) => <span class="mt-3 block">{label()}</span>}</Show>
-          </p>
+          <div aria-live="polite">
+            <Show when={props.typing}>
+              {(label) => (
+                <p class="mt-3 flex items-center gap-2 px-1 text-meta text-muted">
+                  <Show when={props.typist}>
+                    {(name) => <Avatar name={name()} size={16} />}
+                  </Show>
+                  <span class="truncate">{label()}</span>
+                </p>
+              )}
+            </Show>
+          </div>
         </div>
       </div>
       <Show when={!following()}>
@@ -746,6 +765,16 @@ function Composer(props: {
               class={`${iconButton} size-7 shrink-0`}
             >
               <Paperclip size={15} />
+            </button>
+            <button
+              type="button"
+              aria-label={t("Send a photo or video")}
+              title={t("Send a photo or video")}
+              disabled={sending()}
+              onClick={() => void files.review(commands.pickPhotos())}
+              class={`${iconButton} size-7 shrink-0`}
+            >
+              <Image size={15} />
             </button>
           </VoiceRecorder>
         </div>
@@ -925,9 +954,15 @@ export function ChatPane(props: {
   name: string;
   avatar: JSX.Element;
   typing: string | null;
+  /** Who types, for the avatar beside the typing line; null when unknown. */
+  typist?: string | null;
   /** "online", "last seen…": shown under the name; a group shows who wrote lately. */
   presence?: string | null;
   group: boolean;
+  /** A group's size, when known. */
+  members?: number | null;
+  /** More entries for the "···" menu, after Search and the sidebar. */
+  actions?: readonly ChatAction[];
   bubbleStyle?: BubbleStyle;
   messages: readonly ThreadMessage[] | undefined;
   error: unknown;
@@ -960,8 +995,18 @@ export function ChatPane(props: {
       { defer: true },
     ),
   );
-  const subline = () =>
-    props.presence ?? (props.group ? recentSenders(props.messages ?? []) : null);
+  const subline = () => {
+    if (props.presence || !props.group) return props.presence;
+    const size = props.members ? t("{count} people", { count: props.members }) : "";
+    return [size, recentSenders(props.messages ?? [])].filter(Boolean).join(" · ");
+  };
+  const menu = (): ChatAction[] => [
+    { label: t("Search in this chat"), run: () => setSearching(true) },
+    sidebarOpen()
+      ? { label: t("Hide the sidebar"), run: () => setSidebarOpen(false) }
+      : { label: t("Show the sidebar"), run: () => setSidebarOpen(true) },
+    ...(props.actions ?? []),
+  ];
   const replyAuthor = () => {
     const quote = replying();
     if (!quote) return null;
@@ -1003,6 +1048,30 @@ export function ChatPane(props: {
         >
           <Search size={15} />
         </button>
+        <DropdownMenu>
+          <DropdownMenu.Trigger
+            aria-label={t("More options")}
+            title={t("More options")}
+            class={`${iconButton} size-7 shrink-0`}
+          >
+            <Ellipsis size={15} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content class={menuContent}>
+              <For each={menu()}>
+                {(action) => (
+                  <DropdownMenu.Item
+                    class={menuItem}
+                    disabled={action.disabled}
+                    onSelect={action.run}
+                  >
+                    {action.label}
+                  </DropdownMenu.Item>
+                )}
+              </For>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu>
       </header>
       <Show when={searching()}>
         <ChatSearch
@@ -1024,6 +1093,7 @@ export function ChatPane(props: {
         group={props.group}
         bubbleStyle={props.bubbleStyle ?? {}}
         typing={props.typing}
+        typist={props.typist ?? null}
         empty={props.empty}
         top={props.top}
         onNearTop={props.onNearTop}

@@ -32,6 +32,7 @@ impl Inbox {
                 muted: false,
                 photo: None,
                 read_outbox: 0,
+                members: None,
                 presence: None,
             },
         };
@@ -113,6 +114,7 @@ mod tests {
             muted,
             photo: None,
             read_outbox: 0,
+            members: None,
             presence: None,
         }
     }

@@ -1794,6 +1794,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     photo: null,
     read_outbox: 41,
     presence: { online: false, last_seen: seconds(2) },
+    members: null,
   },
   {
     id: TEAM_CHAT,
@@ -1807,6 +1808,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     photo: null,
     read_outbox: 0,
     presence: null,
+    members: 8,
   },
   {
     id: 5_550_202,
@@ -1817,6 +1819,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     photo: null,
     read_outbox: 0,
     presence: null,
+    members: null,
   },
   {
     id: -1_009_876_543,
@@ -1827,6 +1830,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     photo: null,
     read_outbox: 0,
     presence: null,
+    members: 12,
   },
   {
     id: 5_550_303,
@@ -1837,6 +1841,7 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     photo: null,
     read_outbox: 0,
     presence: null,
+    members: null,
   },
 ];
 
@@ -1913,6 +1918,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     last: CLIMB_MESSAGES.at(-1) ?? null,
     unread: 1,
     muted: false,
+    members: 6,
   },
   {
     id: "41790000001@s.whatsapp.net",
@@ -1924,6 +1930,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     }),
     unread: 0,
     muted: false,
+    members: null,
   },
   {
     id: "41790000002@s.whatsapp.net",
@@ -1932,6 +1939,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     last: whatsappMessage("41790000002@s.whatsapp.net", "b1", 60 * 5, { media: "photo" }),
     unread: 2,
     muted: false,
+    members: null,
   },
   {
     id: "120363000000000002@g.us",
@@ -1943,6 +1951,7 @@ const WHATSAPP_CHATS: WhatsAppChat_Serialize[] = [
     }),
     unread: 12,
     muted: true,
+    members: 48,
   },
 ];
 
@@ -2140,6 +2149,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   }),
   drive_quota: () => ({ used: 4_200_000_000, limit: 15_000_000_000 }),
   drive_pick_upload: () => [],
+  pick_files: () => [],
+  pick_photos: () => [],
   drive_upload: () => null,
   drive_preview: (args) => ({
     text: DRIVE_TEXT[String(args.fileId)] ?? null,

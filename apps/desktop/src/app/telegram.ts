@@ -70,11 +70,17 @@ export function updateTyping(update: TypingUpdate): void {
 }
 
 /** "Ana is typing…" while someone types in the chat, else null. */
-export function typingLabel(chat: TelegramChat): string | null {
+/** Who is typing in the chat: undefined when nobody, null when Telegram didn't say who. */
+export function typist(chat: TelegramChat): string | null | undefined {
   const id = chat.id ?? 0;
   const current = typing();
-  if (!current.has(id)) return null;
-  const who = current.get(id) ?? (id > 0 ? chat.name : null);
+  if (!current.has(id)) return undefined;
+  return current.get(id) ?? (id > 0 ? chat.name : null);
+}
+
+export function typingLabel(chat: TelegramChat): string | null {
+  const who = typist(chat);
+  if (who === undefined) return null;
   return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
 }
 
