@@ -486,6 +486,8 @@ export const commands = {
 	/**  Sends what the window recorded as a voice message. */
 	telegramSendVoice: (chat: number | null, pcm: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send_voice", { chat, pcm }, options),
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
+	/**  A chat with a @username or a phone number, ready to write in. */
+	telegramStartChat: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramChat_Serialize>("telegram_start_chat", { query }, options),
 	/**  A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`]. */
 	telegramPhoto: (chat: number | null, photo: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_photo", { chat, photo }, options),
 	whatsappStatus: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppStatus_Serialize>("whatsapp_status", undefined, options),
@@ -519,6 +521,8 @@ export const commands = {
 	/**  Sends what the window recorded as a voice message. */
 	whatsappSendVoice: (chat: string, pcm: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_voice", { chat, pcm }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
+	/**  A chat with a phone number, ready to write in; returns the chat's id. */
+	whatsappStartChat: (phone: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("whatsapp_start_chat", { phone }, options),
 	/**  Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus. */
 	whatsappWatch: (chat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_watch", { chat }, options),
 	/**  A chat's small profile photo as a `data:` URL, or null without one. */

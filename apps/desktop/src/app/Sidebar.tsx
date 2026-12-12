@@ -17,6 +17,7 @@ import { GitSidebar } from "./GitSidebar";
 import { type ModuleId, navigate } from "./layout";
 import { MailSidebar } from "./MailSidebar";
 import { isNotes, moduleMeta } from "./modules";
+import { type Messenger, setNewChatFor } from "./NewChatDialog";
 import { NotesFolderNotice } from "./NotesFolderNotice";
 import { NotesTree } from "./NotesTree";
 import { persistedSet } from "./persisted-set";
@@ -53,6 +54,8 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const [moduleWidth, setModuleWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
   const [chatWidth, setChatWidth] = createColumnWidth("sidebar.chats", CHAT_SIDEBAR_WIDTH);
   const width = () => (isChats(props.module) ? chatWidth() : moduleWidth());
+  const chatModule = (): Messenger | null =>
+    props.module === "whatsapp" || props.module === "telegram" ? props.module : null;
   const setWidth = (next: number) =>
     isChats(props.module) ? setChatWidth(next) : setModuleWidth(next);
   const [recent] = createResource(
@@ -70,6 +73,19 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
       <div class="flex items-center justify-between px-2">
         <h2 class="text-body font-semibold">{title()}</h2>
         <span class="flex items-center gap-1">
+          <Show when={chatModule()}>
+            {(messenger) => (
+              <button
+                type="button"
+                aria-label={t("New chat")}
+                title={t("New chat")}
+                onClick={() => setNewChatFor(messenger())}
+                class={`${iconButton} size-6`}
+              >
+                <Plus size={13} />
+              </button>
+            )}
+          </Show>
           <button
             type="button"
             aria-label={t("Hide the sidebar")}

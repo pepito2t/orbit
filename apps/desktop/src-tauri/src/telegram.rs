@@ -932,6 +932,7 @@ mod tests {
                         photo: None,
                         read_outbox: 0,
                         presence: None,
+                        members: None,
                     }),
                 )
             })

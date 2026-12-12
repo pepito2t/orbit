@@ -170,4 +170,11 @@ export const FR_RUST: Readonly<Record<string, string>> = {
   "Couldn't change the menu bar icon.": "Impossible de changer l'icône de la barre des menus.",
   "A vault with this folder name exists: rename the folder first.":
     "Un coffre porte déjà ce nom de dossier : renomme d'abord le dossier.",
+  "Type a @username, or a phone number with its country code.":
+    "Tape un @nom d'utilisateur, ou un numéro de téléphone avec l'indicatif du pays.",
+  "Nobody on Telegram has this username or number.":
+    "Personne sur Telegram n'a ce nom d'utilisateur ni ce numéro.",
+  "Type a phone number with its country code, like +41 79 123 45 67.":
+    "Tape un numéro de téléphone avec l'indicatif du pays, par exemple +41 79 123 45 67.",
+  "This number isn't on WhatsApp.": "Ce numéro n'est pas sur WhatsApp.",
 };
