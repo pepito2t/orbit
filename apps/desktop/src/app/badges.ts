@@ -56,6 +56,18 @@ export function visibleBadge(
   return style === "dot" ? { ...badge, value: null } : badge;
 }
 
+export type TrayAttention = "meeting" | "mail" | "telegram" | "other";
+
+/** What colors the menu bar icon's core: a meeting, then mail, then Telegram, then the rest. */
+export function trayAttention(
+  badges: Record<string, Badge | null | undefined>,
+): TrayAttention | null {
+  if (badges.calendar && badges.calendar.value === null) return "meeting";
+  if (badges.mail) return "mail";
+  if (badges.telegram) return "telegram";
+  return Object.values(badges).some(Boolean) ? "other" : null;
+}
+
 const isBadged = (module: ModuleId | "agents" | undefined): module is BadgedModule =>
   module !== undefined && module in STYLE_KEYS;
 

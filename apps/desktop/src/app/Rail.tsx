@@ -2,14 +2,15 @@ import Moon from "lucide-solid/icons/moon";
 import Plus from "lucide-solid/icons/plus";
 import Settings from "lucide-solid/icons/settings";
 import Sun from "lucide-solid/icons/sun";
-import { createResource, For, type JSX, Show } from "solid-js";
+import { createEffect, createMemo, createResource, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { commands } from "../bindings";
 import { t } from "../i18n";
+import { motion } from "../theme/appearance";
 import { theme, toggleTheme } from "../theme/theme";
 import { Avatar } from "../ui/Avatar";
 import { openApps } from "./AppsSettings";
-import { type Badge, useRailBadges } from "./badges";
+import { type Badge, trayAttention, useRailBadges } from "./badges";
 import { dataVersion, ready } from "./blocks";
 import { creatableKind } from "./commands";
 import { type ModuleId, navigate } from "./layout";
@@ -92,6 +93,33 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         (module.id !== "whatsapp" || whatsapp()?.signed_in),
     );
 
+  const moduleBadge = (id: ModuleId): Badge | null =>
+    id === "telegram"
+      ? telegramBadge(telegram()?.unread, props.activeModule === "telegram")
+      : id === "whatsapp"
+        ? whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp")
+        : badges.badge(id);
+
+  const trayColor = createMemo(() =>
+    trayAttention(
+      Object.fromEntries(
+        [...modules().map((module) => module.id), "agents" as const].map((id) => [
+          id,
+          id === "agents" ? badges.badge(id) : moduleBadge(id),
+        ]),
+      ),
+    ),
+  );
+
+  createEffect(() => {
+    const animate =
+      motion() !== "reduce" &&
+      !(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    commands.setTrayAttention(trayColor(), animate).catch((error: unknown) => {
+      console.warn("cannot color the menu bar icon", error);
+    });
+  });
+
   return (
     <nav aria-label={t("Modules")} class="flex w-14 shrink-0 flex-col items-center gap-1 py-2">
       <RailButton title="Create" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
@@ -106,13 +134,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
               props.activeModule === module.id ||
               (isNotes(module.id) && isNotes(props.activeModule))
             }
-            badge={
-              module.id === "telegram"
-                ? telegramBadge(telegram()?.unread, props.activeModule === "telegram")
-                : module.id === "whatsapp"
-                  ? whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp")
-                  : badges.badge(module.id)
-            }
+            badge={moduleBadge(module.id)}
             onClick={() =>
               updateLayout((current) => navigate(current, { type: "module", module: module.id }))
             }

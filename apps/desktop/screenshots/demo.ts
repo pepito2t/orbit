@@ -1972,6 +1972,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   notification_settings: () => NOTIFICATION_SETTINGS,
   notify_task_due: () => false,
   badge_counts: () => BADGE_COUNTS,
+  set_tray_attention: () => null,
   set_utc_offset: () => null,
   set_task_reminder: () => null,
   notify_due_today: () => false,
