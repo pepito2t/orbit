@@ -69,8 +69,8 @@ export function AboutSettings(): JSX.Element {
             <Show when={ready(info)}>
               {(current) => (
                 <span class="text-meta text-muted">
-                  {current().updates ? t("Release build") : t("Development build")} ·{" "}
-                  {current().os} {current().arch}
+                  {current().updates ? t("Release build") : t("Development build")} · {current().os}{" "}
+                  {current().arch}
                 </span>
               )}
             </Show>
@@ -132,11 +132,7 @@ export function AboutSettings(): JSX.Element {
               "Send the diagnostics with the report. Nothing leaves this computer until you send it.",
             )}
           </p>
-          <button
-            type="button"
-            class={button}
-            onClick={() => void reportBug()}
-          >
+          <button type="button" class={button} onClick={() => void reportBug()}>
             {t("Report a bug")}
           </button>
         </Card>

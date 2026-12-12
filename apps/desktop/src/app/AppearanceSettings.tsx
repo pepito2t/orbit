@@ -93,8 +93,8 @@ const APP_ICON_NAMES: Record<AppIcon, string> = {
 /** A segmented control: a sunken track, the pressed choice raised on paper. */
 const segmentTrack = "flex w-fit flex-wrap gap-0.5 rounded-tile bg-hover p-0.5";
 const segmentStates =
-  "rounded-key text-row text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border-strong disabled:opacity-50";
-const segment = `h-7 px-3 ${segmentStates}`;
+  "rounded-key text-muted hover:text-text aria-pressed:bg-elev-2 aria-pressed:text-text aria-pressed:shadow-card aria-pressed:ring-1 aria-pressed:ring-border-strong disabled:opacity-50";
+const segment = `h-7 px-3 text-row ${segmentStates}`;
 
 interface Option<T> {
   value: T;
@@ -108,6 +108,8 @@ export function Choice<T extends string>(props: {
   value: T;
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Dense rows: 22 px tall, meta-sized labels. */
+  small?: boolean;
 }): JSX.Element {
   return (
     <fieldset class={segmentTrack} disabled={props.disabled}>
@@ -118,7 +120,7 @@ export function Choice<T extends string>(props: {
             type="button"
             aria-pressed={props.value === option.value}
             onClick={() => props.onChange(option.value)}
-            class={segment}
+            class={props.small ? `h-5.5 px-2 text-meta ${segmentStates}` : segment}
           >
             {option.label}
           </button>
@@ -551,7 +553,7 @@ export function AppearanceSettings(): JSX.Element {
                   type="button"
                   aria-pressed={layoutMode() === option}
                   onClick={() => setLayoutMode(option)}
-                  class={`${segmentStates} inline-flex h-9 items-center gap-2 pr-3 pl-1.5`}
+                  class={`${segmentStates} inline-flex h-9 items-center gap-2 pr-3 pl-1.5 text-row`}
                 >
                   <LayoutPreview airy={option === "airy"} />
                   {option === "airy" ? t("Airy") : t("Compact")}

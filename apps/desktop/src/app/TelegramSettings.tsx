@@ -1,4 +1,4 @@
-import CircleAlert from "lucide-solid/icons/alert-circle";
+import Info from "lucide-solid/icons/info";
 import Lock from "lucide-solid/icons/lock";
 import { createResource, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { commands } from "../bindings";
@@ -170,7 +170,7 @@ export function TelegramSettings(): JSX.Element {
                   classList={{ "tracking-[0.4em]": step() === "code" }}
                 />
                 <Show when={error()}>
-                  <CircleAlert
+                  <Info
                     size={15}
                     aria-hidden="true"
                     class="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-danger"
@@ -187,7 +187,7 @@ export function TelegramSettings(): JSX.Element {
             </div>
             <Show when={error()}>
               <p role="alert" class="flex items-center gap-1.5 text-meta text-danger">
-                <CircleAlert size={13} aria-hidden="true" class="shrink-0" />
+                <Info size={13} aria-hidden="true" class="shrink-0" />
                 {error()}
               </p>
             </Show>
