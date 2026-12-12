@@ -119,7 +119,11 @@ export function DriveView(props: { paneIndex: number; focused: boolean }): JSX.E
       },
     ({ account, section, query }) => commands.driveFiles(account, section, query),
   );
-  const items = createMemo(() => sortFiles(ready(listing)?.files ?? [], driveSort()));
+  // Search results come in Drive's relevance order: only a sort by name changes it.
+  const items = createMemo(() => {
+    const files = ready(listing)?.files ?? [];
+    return query() && !folder() && driveSort() === "modified" ? files : sortFiles(files, driveSort());
+  });
   const problems = () => ready(listing)?.problems ?? [];
 
   const [selectedKey, setSelectedKey] = createSignal<string | null>(null);
