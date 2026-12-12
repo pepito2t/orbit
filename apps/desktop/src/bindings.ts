@@ -61,6 +61,9 @@ export const commands = {
 	setTaskDue: (id: string, due: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_due", { id, due }, options),
 	/**  When to remind the user of a task (RFC 3339); `None` removes the reminder. */
 	setTaskReminder: (id: string, at: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_reminder", { id, at }, options),
+	setTaskAssignees: (id: string, names: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_task_assignees", { id, names }, options),
+	setFavorite: (id: string, favorite: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_favorite", { id, favorite }, options),
+	listFavorites: (options?: InvokeOptions) => __TAURI_INVOKE<BlockSummary_Serialize[]>("list_favorites", undefined, options),
 	listTags: (options?: InvokeOptions) => __TAURI_INVOKE<Tag[]>("list_tags", undefined, options),
 	createTag: (name: string, color: string, options?: InvokeOptions) => __TAURI_INVOKE<Tag>("create_tag", { name, color }, options),
 	setBlockTags: (id: string, tags: string[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_block_tags", { id, tags }, options),
@@ -614,6 +617,9 @@ export type BlockSummary_Deserialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at?: string | null,
 	tags: Tag[],
+	/**  Names of the people a task is assigned to. */
+	assignees: string[],
+	favorite: boolean,
 	/**
 	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
 	 *  are written as `[[title]]`.
@@ -631,6 +637,9 @@ export type BlockSummary_Serialize = {
 	/**  When to remind the user of the task (RFC 3339, UTC). */
 	remind_at: string | null,
 	tags: Tag[],
+	/**  Names of the people a task is assigned to. */
+	assignees: string[],
+	favorite: boolean,
 	/**
 	 *  True for docs mirroring a file of a user's vault (not the notes folder); mentions of them
 	 *  are written as `[[title]]`.

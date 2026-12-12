@@ -169,6 +169,35 @@ pub async fn set_task_reminder(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn set_task_assignees(
+    store: State<'_, Store>,
+    id: Uuid,
+    names: Vec<String>,
+) -> Result<(), CommandError> {
+    workspace::set_task_assignees(&store, id, &names).await?;
+    mark_seen(&store).await;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn set_favorite(
+    store: State<'_, Store>,
+    id: Uuid,
+    favorite: bool,
+) -> Result<(), CommandError> {
+    workspace::set_favorite(&store, id, favorite).await?;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_favorites(store: State<'_, Store>) -> Result<Vec<BlockSummary>, CommandError> {
+    Ok(workspace::list_favorites(&store).await?)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn list_tags(store: State<'_, Store>) -> Result<Vec<Tag>, CommandError> {
     Ok(store.tags().list().await?)
 }

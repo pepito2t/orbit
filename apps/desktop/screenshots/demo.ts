@@ -84,6 +84,8 @@ interface DemoBlock {
   priority: Priority | null;
   due: string | null;
   tags: Tag[];
+  assignees: string[];
+  favorite: boolean;
   in_vault: boolean;
   unread: boolean;
 }
@@ -112,6 +114,8 @@ function addBlock(
     priority: null,
     due: null,
     tags: [],
+    assignees: [],
+    favorite: false,
     in_vault: false,
     unread: false,
     ...extra,
@@ -121,7 +125,7 @@ function addBlock(
 
 const due = (days: number): string => localDay(dayAt(days, 12));
 
-const PLAN = addBlock(1, "doc", "Lumen 2.0 launch plan", 2, { unread: true });
+const PLAN = addBlock(1, "doc", "Lumen 2.0 launch plan", 2, { unread: true, favorite: true });
 const SYNC_NOTES = addBlock(2, "doc", "Weekly sync — notes", 95);
 const RESEARCH = addBlock(3, "doc", "Onboarding research summary", 60 * 20);
 const PRICING_COPY = addBlock(4, "doc", "Pricing page copy", 60 * 26, { unread: true });
@@ -133,6 +137,7 @@ const PRICING_TASK = addBlock(10, "task", "Finalize pricing tiers", 18, {
   priority: "high",
   due: due(0),
   tags: [TAGS.launch as Tag],
+  assignees: ["Maya Chen", "Sam Okafor"],
   unread: true,
 });
 const DEMO_VIDEO = addBlock(11, "task", "Record product demo video", 140, {
@@ -140,11 +145,13 @@ const DEMO_VIDEO = addBlock(11, "task", "Record product demo video", 140, {
   priority: "medium",
   due: due(2),
   tags: [TAGS.marketing as Tag],
+  assignees: ["Priya Raman"],
 });
 const RENAME_BUG = addBlock(12, "task", "Fix sync conflict on rename", 35, {
   status: "in_progress",
   priority: "urgent",
   tags: [TAGS.bug as Tag, TAGS.backend as Tag],
+  assignees: ["Sam Okafor"],
   unread: true,
 });
 const RELEASE_NOTES = addBlock(13, "task", "Write release notes", 60 * 3, {
@@ -185,6 +192,7 @@ addBlock(19, "task", "Accessibility audit of Settings", 60 * 8, {
   priority: "high",
   due: due(1),
   tags: [TAGS.design as Tag],
+  assignees: ["Maya Chen"],
 });
 addBlock(21, "task", "Translate the help center", 60 * 90, {
   status: "cancelled",
@@ -222,6 +230,8 @@ const summaryOf = (entry: DemoBlock): BlockSummary_Serialize => ({
   due: entry.due,
   remind_at: null,
   tags: entry.tags,
+  assignees: entry.assignees,
+  favorite: entry.favorite,
   in_vault: entry.in_vault,
 });
 const link = (id: string): string => `[${byId(id)?.block.title ?? ""}](orbit://block/${id})`;
@@ -1926,6 +1936,17 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     sorted()
       .filter((entry) => entry.block.kind === "task")
       .map(summaryOf),
+  list_favorites: () => blocks.filter((entry) => entry.favorite).map(summaryOf),
+  set_favorite: (args) => {
+    const entry = byId(String(args.id));
+    if (entry) entry.favorite = Boolean(args.favorite);
+    return null;
+  },
+  set_task_assignees: (args) => {
+    const entry = byId(String(args.id));
+    if (entry) entry.assignees = args.names as string[];
+    return null;
+  },
   list_tags: () => Object.values(TAGS),
   home_feed: (args): FeedItem_Serialize[] => {
     const kinds = (args.kinds as BlockKind[] | undefined) ?? [];

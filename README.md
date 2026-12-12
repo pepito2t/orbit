@@ -61,6 +61,8 @@ Every action has a button, a click or a right-click menu. Keyboard shortcuts exi
 
 One feed of everything that changed, grouped by time, with unread dots, filters by kind and a live preview. A right-click marks a task done or archives anything else, and the change can be undone.
 
+"Only what matters" narrows Home to unread items and what is due, and Refresh reloads every card.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/home-feed-dark.webp">
@@ -75,6 +77,8 @@ One search for docs, tasks, mail, pull requests and issues (by title, repo, numb
 ### Docs and backlinks
 
 Docs and tasks share one module, Notes: its sidebar lists Tasks, with the open count and recent tasks, then Docs, with recent docs and the Markdown vaults.
+
+Tasks can be assigned to people, filtered by assignee and sorted by priority, due date or last update. A doc can be shared (copied as Markdown or saved as a `.md` file) and starred; favourites sit at the top of the sidebar.
 
 A rich text editor with tables, task lists and `/` blocks. Type `@` to mention any block: the mention is a live pill that keeps the current title and task status. Each doc lists its references, the blocks that mention it and the sentence they do it in. Every doc is also a `.md` file in the notes folder (Settings › Data), so any editor or LLM can read and edit it: Orbit merges those edits and syncs them like its own. Mentions are written as `[Title](orbit://block/<id>)` links. Folders of Markdown files (an Obsidian vault, for instance) mount as docs, `[[wikilinks]]` included, and stay plain files on disk. Drop images and files from the Finder into a doc: images show inline, other files become a chip, and both are copied next to the doc.
 

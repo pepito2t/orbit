@@ -213,6 +213,7 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
     commands.listBlocks("task", RECENT_LIMIT),
   );
   const [recentDocs] = createResource(dataVersion, () => commands.listBlocks("doc", RECENT_LIMIT));
+  const [favorites] = createResource(dataVersion, () => commands.listFavorites());
   const openCount = () => (ready(tasks) ?? []).filter(isOpen).length;
 
   return (
@@ -228,6 +229,12 @@ function NotesSections(props: { module: ModuleId }): JSX.Element {
         </button>
       </div>
       <nav aria-label={t("Notes")} class="flex min-h-0 flex-col gap-1 overflow-y-auto">
+        <Show when={(ready(favorites) ?? []).length > 0}>
+          <section aria-label={t("Favourites")} class="flex flex-col gap-0.5">
+            <SectionHeader plain as="div" title={t("Favourites")} class="px-1.5 pt-1" />
+            <RecentList blocks={ready(favorites)?.map((entry) => entry.block)} empty="" />
+          </section>
+        </Show>
         <NotesEntry
           module="tasks"
           current={props.module === "tasks"}

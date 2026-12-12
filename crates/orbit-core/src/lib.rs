@@ -18,7 +18,8 @@ pub use property::{Property, PropertyValue};
 pub use summary::BlockSummary;
 pub use tag::Tag;
 pub use task::{
-    parse_due_date, Priority, TaskStatus, DUE_KEY, PRIORITY_KEY, REMIND_KEY, STATUS_KEY,
+    join_assignees, normalize_assignees, parse_due_date, split_assignees, Priority, TaskStatus,
+    ASSIGNEES_KEY, DUE_KEY, FAVORITE_KEY, PRIORITY_KEY, REMIND_KEY, STATUS_KEY,
 };
 
 pub use time::OffsetDateTime;

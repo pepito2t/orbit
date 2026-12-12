@@ -15,6 +15,7 @@ import { FR_MAIL_SEND } from "./fr-mail-send";
 import { FR_MEETING_NOTES } from "./fr-meeting-notes";
 import { FR_MEETINGS } from "./fr-meetings";
 import { FR_MOUSE } from "./fr-mouse";
+import { FR_NOTES_TASKS } from "./fr-notes-tasks";
 import { FR_NOTIFICATIONS } from "./fr-notifications";
 import { FR_PIPELINES } from "./fr-pipelines";
 import { FR_PROVIDERS } from "./fr-providers";
@@ -45,6 +46,7 @@ export const FR: Readonly<Record<string, string>> = {
   ...FR_MEETINGS,
   ...FR_MOUSE,
   ...FR_NOTIFICATIONS,
+  ...FR_NOTES_TASKS,
   ...FR_PROVIDERS,
   ...FR_REDESIGN_AGENT,
   ...FR_CONNECTIONS,

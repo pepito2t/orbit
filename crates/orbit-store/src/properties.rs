@@ -101,6 +101,14 @@ impl PropertyRepository for SqliteProperties {
         rows.into_iter().map(PropertyRow::into_property).collect()
     }
 
+    async fn blocks_with(&self, key: &str) -> Result<Vec<Uuid>, StoreError> {
+        let ids: Vec<(String,)> = sqlx::query_as("SELECT block_id FROM properties WHERE key = ?")
+            .bind(key)
+            .fetch_all(&self.pool)
+            .await?;
+        ids.into_iter().map(|(id,)| parse_uuid(&id)).collect()
+    }
+
     async fn remove(&self, block: Uuid, key: &str) -> Result<(), StoreError> {
         sqlx::query("DELETE FROM properties WHERE block_id = ? AND key = ?")
             .bind(block.to_string())

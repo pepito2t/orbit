@@ -5,8 +5,9 @@ use orbit_core::ports::{
     BlockRepository, DocRepository, PropertyRepository, TagRepository, VaultRepository,
 };
 use orbit_core::{
-    Block, BlockKind, BlockSummary, CoreError, OffsetDateTime, Priority, Property, PropertyValue,
-    Tag, TaskStatus, Uuid, DUE_KEY, PRIORITY_KEY, REMIND_KEY, STATUS_KEY,
+    join_assignees, normalize_assignees, split_assignees, Block, BlockKind, BlockSummary,
+    CoreError, OffsetDateTime, Priority, Property, PropertyValue, Tag, TaskStatus, Uuid,
+    ASSIGNEES_KEY, DUE_KEY, FAVORITE_KEY, PRIORITY_KEY, REMIND_KEY, STATUS_KEY,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -125,6 +126,54 @@ pub async fn set_task_reminder(
     touch(store, id).await
 }
 
+/// Who a task is assigned to; an empty list removes the assignment.
+pub async fn set_task_assignees(
+    store: &Store,
+    id: Uuid,
+    names: &[String],
+) -> Result<(), StoreError> {
+    let names = normalize_assignees(names);
+    if names.is_empty() {
+        store.properties().remove(id, ASSIGNEES_KEY).await?;
+    } else {
+        let value = PropertyValue::Text(join_assignees(&names));
+        store
+            .properties()
+            .set(&Property::new(id, ASSIGNEES_KEY, value)?)
+            .await?;
+    }
+    touch(store, id).await
+}
+
+/// Marking a favourite leaves the "edited" time alone: it is not a change to the content.
+pub async fn set_favorite(store: &Store, id: Uuid, favorite: bool) -> Result<(), StoreError> {
+    existing(store, id).await?;
+    if favorite {
+        store
+            .properties()
+            .set(&select(id, FAVORITE_KEY, "true")?)
+            .await?;
+    } else {
+        store.properties().remove(id, FAVORITE_KEY).await?;
+    }
+    Ok(())
+}
+
+/// Favourite blocks that are still around, most recently edited first.
+pub async fn list_favorites(store: &Store) -> Result<Vec<BlockSummary>, StoreError> {
+    let ids = store.properties().blocks_with(FAVORITE_KEY).await?;
+    let blocks = store
+        .blocks()
+        .get_many(&ids)
+        .await?
+        .into_iter()
+        .filter(|block| block.archived_at.is_none())
+        .collect();
+    let mut favorites = summarize(store, blocks).await?;
+    favorites.sort_by_key(|a| std::cmp::Reverse(a.block.updated_at));
+    Ok(favorites)
+}
+
 /// One query per table for all blocks, never one per block.
 pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSummary>, StoreError> {
     let ids: Vec<Uuid> = blocks.iter().map(|block| block.id).collect();
@@ -166,6 +215,11 @@ pub async fn summarize(store: &Store, blocks: Vec<Block>) -> Result<Vec<BlockSum
                     _ => None,
                 },
                 tags: tags_by_block.get(&block.id).cloned().unwrap_or_default(),
+                assignees: match property(ASSIGNEES_KEY) {
+                    Some(PropertyValue::Text(stored)) => split_assignees(stored),
+                    _ => Vec::new(),
+                },
+                favorite: property(FAVORITE_KEY).is_some(),
                 in_vault: in_vault.contains(&block.id),
                 block,
             }

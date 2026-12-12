@@ -22,6 +22,7 @@ import {
   notifyDataChanged,
   ready,
 } from "./blocks";
+import { DocActions } from "./DocActions";
 import { errorMessage } from "./errors";
 import { ForgePanel } from "./ForgePanel";
 import { back, dropCurrentRoute, withTab } from "./layout";
@@ -125,15 +126,25 @@ export function BlockView(props: BlockViewProps): JSX.Element {
       <Show when={!inAgentPanel(ready(summary)?.block.kind) && ready(summary)}>
         {(current) => (
           <article class="mx-auto flex max-w-3xl flex-col gap-4 px-10 py-10">
-            <div class="flex h-6 items-center gap-1.5 self-start rounded-full border border-border px-2.5 text-meta text-muted">
-              <BlockIcon kind={current().block.kind} size={14} />
-              {KIND_META[current().block.kind].label}
-              <Show when={ready(doc)?.vault}>
-                {(vault) => (
-                  <span class="flex items-center gap-1" title={vault().rel_path}>
-                    · <FolderOpen size={12} /> {vault().vault_name}
-                  </span>
-                )}
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex h-6 items-center gap-1.5 self-start rounded-full border border-border px-2.5 text-meta text-muted">
+                <BlockIcon kind={current().block.kind} size={14} />
+                {KIND_META[current().block.kind].label}
+                <Show when={ready(doc)?.vault}>
+                  {(vault) => (
+                    <span class="flex items-center gap-1" title={vault().rel_path}>
+                      · <FolderOpen size={12} /> {vault().vault_name}
+                    </span>
+                  )}
+                </Show>
+              </div>
+              <Show when={current().block.kind === "doc"}>
+                <DocActions
+                  id={current().block.id}
+                  title={displayTitle(current().block)}
+                  favorite={current().favorite}
+                  markdown={ready(doc)?.markdown}
+                />
               </Show>
             </div>
             <Title block={current().block} renamable={!current().in_vault} />

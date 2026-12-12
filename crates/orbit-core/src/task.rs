@@ -10,6 +10,33 @@ pub const STATUS_KEY: &str = "status";
 pub const PRIORITY_KEY: &str = "priority";
 pub const DUE_KEY: &str = "due";
 pub const REMIND_KEY: &str = "remind_at";
+pub const ASSIGNEES_KEY: &str = "assignees";
+pub const FAVORITE_KEY: &str = "favorite";
+
+const ASSIGNEE_SEPARATOR: char = '\n';
+
+/// Trimmed, non-empty, without repeats (case-insensitive), in the order given.
+pub fn normalize_assignees<S: AsRef<str>>(names: &[S]) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for name in names.iter().map(|name| name.as_ref().trim()) {
+        let known = kept
+            .iter()
+            .any(|seen| seen.to_lowercase() == name.to_lowercase());
+        if !name.is_empty() && !known {
+            kept.push(name.to_owned());
+        }
+    }
+    kept
+}
+
+/// Assignee names are stored in one text property, one per line.
+pub fn join_assignees(names: &[String]) -> String {
+    names.join(&ASSIGNEE_SEPARATOR.to_string())
+}
+
+pub fn split_assignees(stored: &str) -> Vec<String> {
+    normalize_assignees(&stored.split(ASSIGNEE_SEPARATOR).collect::<Vec<_>>())
+}
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $text:literal),+ $(,)? }) => {
@@ -118,6 +145,14 @@ mod tests {
         ] {
             assert!(parse_due_date(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn assignees_are_trimmed_deduplicated_and_survive_storage() {
+        let names = normalize_assignees(&[" Maya ", "", "maya", "Sam"]);
+        assert_eq!(names, ["Maya", "Sam"]);
+        assert_eq!(split_assignees(&join_assignees(&names)), names);
+        assert!(split_assignees("").is_empty());
     }
 
     #[test]

@@ -4,6 +4,7 @@ import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
 import GripHorizontal from "lucide-solid/icons/grip-horizontal";
 import Plus from "lucide-solid/icons/plus";
+import RefreshCw from "lucide-solid/icons/refresh-cw";
 import Video from "lucide-solid/icons/video";
 import {
   createContext,
@@ -30,6 +31,7 @@ import {
 } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import {
   card as cardSurface,
   iconButton,
@@ -41,7 +43,7 @@ import {
 import { OrbitRing, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { agentVersion, openAgent, setPanelOpen } from "./agents";
-import { BlockIcon, dataVersion, displayTitle } from "./blocks";
+import { BlockIcon, dataVersion, displayTitle, notifyDataChanged } from "./blocks";
 import {
   agendaOrder,
   eventColor,
@@ -399,6 +401,9 @@ interface HomeDashboardProps {
   paneIndex: number;
   /** The feed, shown in the Activity card. */
   activity: JSX.Element;
+  /** "Only what matters": the tasks card keeps what is due. */
+  focus: boolean;
+  onToggleFocus: () => void;
 }
 
 /** Home: cards the user arranges; each loads on its own and hides when its app is off. */
@@ -503,7 +508,13 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     tasks: () => (
       <Show when={tasks()}>
         {(all) => (
-          <TasksCard tasks={all()} today={today()} onOpen={open} onTitle={() => go("tasks")} />
+          <TasksCard
+            tasks={all()}
+            today={today()}
+            focus={props.focus}
+            onOpen={open}
+            onTitle={() => go("tasks")}
+          />
         )}
       </Show>
     ),
@@ -754,31 +765,42 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
     <BoardContext.Provider value={board}>
       <div ref={scroller} class="@container h-full min-w-0 flex-1 overflow-y-auto">
         <div ref={page} class="flex flex-col gap-5 px-4 pt-5 pb-8 @2xl:px-6 @2xl:pt-7">
-          <header class="flex flex-col gap-1 px-1">
-            <div class="flex items-center gap-2.5">
-              <OrbitRing size={24} />
-              <h1 class="text-display">{greeting(clock())}</h1>
+          <header class="flex items-start justify-between gap-3 px-1">
+            <div class="flex min-w-0 flex-col gap-1">
+              <div class="flex items-center gap-2.5">
+                <OrbitRing size={24} />
+                <h1 class="text-display">{greeting(clock())}</h1>
+              </div>
+              <p class="flex flex-wrap items-baseline gap-x-1.5 text-row text-muted">
+                <span>{longDate(clock())}</span>
+                <Show when={needsYou() > 0}>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {needsYou() === 1
+                      ? t("1 thing needs you")
+                      : t("{count} things need you", { count: needsYou() })}
+                  </span>
+                </Show>
+                <Show when={nothingConnected()}>
+                  <button
+                    type="button"
+                    onClick={connect}
+                    class="underline-offset-2 hover:text-text hover:underline"
+                  >
+                    {t("Connect mail and calendar…")}
+                  </button>
+                </Show>
+              </p>
             </div>
-            <p class="flex flex-wrap items-baseline gap-x-1.5 text-row text-muted">
-              <span>{longDate(clock())}</span>
-              <Show when={needsYou() > 0}>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {needsYou() === 1
-                    ? t("1 thing needs you")
-                    : t("{count} things need you", { count: needsYou() })}
-                </span>
-              </Show>
-              <Show when={nothingConnected()}>
-                <button
-                  type="button"
-                  onClick={connect}
-                  class="underline-offset-2 hover:text-text hover:underline"
-                >
-                  {t("Connect mail and calendar…")}
-                </button>
-              </Show>
-            </p>
+            <div class="flex shrink-0 items-center gap-2">
+              <Chip pressed={props.focus} onClick={props.onToggleFocus}>
+                {t("Only what matters")}
+              </Chip>
+              <button type="button" class={smallButton} onClick={notifyDataChanged}>
+                <RefreshCw size={13} />
+                {t("Refresh")}
+              </button>
+            </div>
           </header>
           <div class="@container">
             <div
@@ -962,13 +984,15 @@ function TodayCard(props: {
 function TasksCard(props: {
   tasks: BlockSummary_Serialize[];
   today: string;
+  focus: boolean;
   onOpen: (id: string, event: MouseEvent) => void;
   onTitle: () => void;
 }): JSX.Element {
   const glance = createMemo(() => taskGlance(props.tasks, props.today));
   const due = () => glance().due.slice(0, MAX_TASKS);
-  const next = () => glance().next.slice(0, Math.max(0, MAX_TASKS - due().length));
-  const more = () => glance().due.length + glance().next.length - due().length - next().length;
+  const nextTasks = () => (props.focus ? [] : glance().next);
+  const next = () => nextTasks().slice(0, Math.max(0, MAX_TASKS - due().length));
+  const more = () => glance().due.length + nextTasks().length - due().length - next().length;
   const taskRow = (task: BlockSummary_Serialize) => {
     const when = () =>
       task.due ? formatDue(task.due, parseDay(props.today)) : { label: "", overdue: false };
@@ -991,7 +1015,11 @@ function TasksCard(props: {
     <Card
       id="tasks"
       count={glance().due.length}
-      quiet={glance().due.length === 0 && glance().next.length === 0 && t("No open tasks")}
+      quiet={
+        glance().due.length === 0 &&
+        nextTasks().length === 0 &&
+        (props.focus ? t("Nothing due") : t("No open tasks"))
+      }
       onTitle={props.onTitle}
     >
       <For each={due()}>{taskRow}</For>
