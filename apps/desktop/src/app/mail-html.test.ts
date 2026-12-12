@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clickedLink, mailFrame } from "./mail-html";
+import { clickedLink, fitZoom, mailFrame } from "./mail-html";
 
 const NEWSLETTER = `<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=https://evil.example">
 <style>.content { max-width: 600px; }</style><script>alert(1)</script></head>
@@ -65,5 +65,18 @@ describe("clickedLink", () => {
     expect(clickedLink(doc.querySelectorAll("a")[1] ?? null)).toBeNull();
     expect(clickedLink(doc.querySelector("p"))).toBeNull();
     expect(clickedLink(null)).toBeNull();
+  });
+});
+
+describe("fitZoom", () => {
+  it("shrinks a mail wider than its frame to the frame's width", () => {
+    expect(fitZoom(800, 400)).toBe(0.5);
+  });
+
+  it("leaves a mail that fits, or an unmeasured one, at full size", () => {
+    expect(fitZoom(400, 600)).toBe(1);
+    expect(fitZoom(600, 600)).toBe(1);
+    expect(fitZoom(0, 600)).toBe(1);
+    expect(fitZoom(800, 0)).toBe(1);
   });
 });
