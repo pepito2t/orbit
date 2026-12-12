@@ -475,7 +475,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               onClick={create}
               class={`${iconButton} size-6`}
             >
-              <Plus size={14} />
+              <Plus size={13} />
             </button>
           </Show>
           <Show when={enabled().some((entry) => entry.provider === "google")}>
@@ -486,7 +486,7 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
               onClick={() => void startInstantMeeting()}
               class={`${iconButton} size-6`}
             >
-              <Video size={14} />
+              <Video size={13} />
             </button>
           </Show>
           <button
@@ -848,7 +848,7 @@ function EventDetails(props: {
           onClick={props.onClose}
           class={`${iconButton} size-6`}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </header>
       <div class="flex min-h-0 w-full flex-1 flex-col gap-4 overflow-y-auto p-8">

@@ -95,7 +95,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   return (
     <nav aria-label={t("Modules")} class="flex w-13 shrink-0 flex-col items-center gap-1 py-2">
       <RailButton title="Create" onClick={() => setCreateKind(creatableKind() ?? "doc")}>
-        <Plus size={18} />
+        <Plus size={17} />
       </RailButton>
       <div class="my-1 h-px w-6 bg-border" />
       <For each={modules()}>
@@ -123,7 +123,7 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
       </For>
       <div class="mt-auto flex flex-col gap-1">
         <RailButton title="Light / dark theme" onClick={toggleTheme}>
-          {theme() === "dark" ? <Moon size={16} /> : <Sun size={16} />}
+          {theme() === "dark" ? <Moon size={17} /> : <Sun size={17} />}
         </RailButton>
         <RailButton title="Settings" onClick={() => setSettingsOpen(true)}>
           <Settings size={17} />
