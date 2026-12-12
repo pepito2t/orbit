@@ -302,6 +302,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             telegram::telegram_send_file,
             telegram::telegram_send_voice,
             telegram::telegram_mark_read,
+            telegram::telegram_start_chat,
             telegram::telegram_photo,
             whatsapp::whatsapp_status,
             whatsapp::whatsapp_sign_in,
@@ -319,6 +320,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             whatsapp::whatsapp_send_file,
             whatsapp::whatsapp_send_voice,
             whatsapp::whatsapp_mark_read,
+            whatsapp::whatsapp_start_chat,
             whatsapp::whatsapp_watch,
             whatsapp::whatsapp_photo,
         ])

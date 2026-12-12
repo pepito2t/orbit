@@ -412,6 +412,12 @@ pub trait WhatsAppApi: Send + Sync {
         chat: &'a str,
         messages: &'a [Message],
     ) -> BoxFuture<'a, Result<(), WhatsAppError>>;
+    /// The chat id of the WhatsApp account behind a phone number (digits only, with the country
+    /// code), `None` when the number has none.
+    fn find_number<'a>(
+        &'a self,
+        digits: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, WhatsAppError>>;
     /// The small JPEG of a chat's profile photo, `None` without one (or hidden from the user).
     fn photo<'a>(&'a self, chat: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>, WhatsAppError>>;
     /// Online in this chat, to be told when someone types in it; `None` goes offline again so
@@ -433,6 +439,17 @@ pub trait WhatsAppApi: Send + Sync {
     fn close(&self) -> BoxFuture<'_, ()>;
 }
 
+/// A phone number as typed ("+41 79 123 45 67") down to its digits; `None` when too short to be
+/// one.
+pub fn phone_digits(input: &str) -> Option<String> {
+    let input = input.trim();
+    let allowed = input
+        .chars()
+        .all(|char| char.is_ascii_digit() || matches!(char, '+' | ' ' | '-' | '(' | ')' | '.'));
+    let digits: String = input.chars().filter(char::is_ascii_digit).collect();
+    (allowed && (6..=15).contains(&digits.len())).then_some(digits)
+}
+
 /// What stands for a JID without a known name: the phone number, else the bare id.
 pub fn fallback_name(id: &str) -> String {
     match id.split_once('@') {
@@ -449,6 +466,16 @@ pub fn is_group(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typed_phone_number_keeps_only_its_digits() {
+        assert_eq!(
+            phone_digits(" +41 (79) 123-45-67 ").as_deref(),
+            Some("41791234567")
+        );
+        assert_eq!(phone_digits("12345"), None);
+        assert_eq!(phone_digits("lea"), None);
+    }
 
     #[test]
     fn a_chat_without_a_name_shows_its_number() {
