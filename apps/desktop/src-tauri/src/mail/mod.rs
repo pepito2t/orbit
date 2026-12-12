@@ -61,12 +61,58 @@ pub fn start(app: &AppHandle) {
         let store = app.state::<Store>().inner().clone();
         let secrets = app.state::<MailSecrets>().0.clone();
         loop {
+            wake_snoozed(&app, &store).await;
             let google_state = app.state::<GoogleState>();
             sync_all(&app, &store, secrets.as_ref(), &google_state).await;
             // Either a kick or the timer: both lead to the next pass.
-            let _ = tokio::time::timeout(SYNC_EVERY, WAKE.notified()).await;
+            let wait = until_next_snooze(&store).await.min(SYNC_EVERY);
+            let _ = tokio::time::timeout(wait, WAKE.notified()).await;
         }
     });
+}
+
+/// Snoozed conversations due now come back unread, with a notification.
+async fn wake_snoozed(app: &AppHandle, store: &Store) {
+    let woken = match store.mail().wake_snoozed(OffsetDateTime::now_utc()).await {
+        Ok(woken) => woken,
+        Err(error) => {
+            tracing::error!(%error, "cannot wake snoozed mail");
+            return;
+        }
+    };
+    if woken.is_empty() {
+        return;
+    }
+    mark_seen(store).await;
+    let title = notifications::tr(notifications::locale(store).await, "Back from snooze");
+    let notices = woken
+        .into_iter()
+        .map(|(thread, subject)| Notice {
+            kind: NotificationKind::MailSnoozed,
+            block_id: Some(thread),
+            dedupe_key: format!(
+                "mail:snooze:{thread}:{}",
+                OffsetDateTime::now_utc().unix_timestamp()
+            ),
+            title: title.to_owned(),
+            body: subject,
+            data: NoticeData::default(),
+        })
+        .collect();
+    notifications::notify(app, store, notices).await;
+}
+
+async fn until_next_snooze(store: &Store) -> Duration {
+    match store.mail().next_snooze_at().await {
+        Ok(Some(at)) => {
+            Duration::try_from(at - OffsetDateTime::now_utc()).unwrap_or(Duration::ZERO)
+        }
+        Ok(None) => SYNC_EVERY,
+        Err(error) => {
+            tracing::error!(%error, "cannot read snoozed mail");
+            SYNC_EVERY
+        }
+    }
 }
 
 /// What the user can act on, without server internals.
@@ -260,6 +306,7 @@ pub enum Mailbox {
     Spam,
     Trash,
     Folder,
+    Snoozed,
 }
 
 impl From<Mailbox> for orbit_store::mail::Mailbox {
@@ -274,6 +321,7 @@ impl From<Mailbox> for orbit_store::mail::Mailbox {
             Mailbox::Spam => Self::Junk,
             Mailbox::Trash => Self::Trash,
             Mailbox::Folder => Self::Folder,
+            Mailbox::Snoozed => Self::Snoozed,
         }
     }
 }
@@ -440,6 +488,8 @@ pub struct ThreadView {
     pub unread: u32,
     pub starred: bool,
     pub labels: Vec<String>,
+    /// When a snoozed conversation comes back.
+    pub snoozed_until: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -693,6 +743,7 @@ pub async fn mail_threads(
                 unread: thread.unread,
                 starred: thread.starred,
                 labels: thread.labels,
+                snoozed_until: thread.snoozed_until.map(rfc3339),
             })
         })
         .collect()
@@ -836,6 +887,29 @@ pub async fn untrash_mail_thread(store: State<'_, Store>, id: Uuid) -> Result<()
     store.mail().untrash_thread(id).await?;
     mark_seen(&store).await;
     kick();
+    Ok(())
+}
+
+/// Snoozes a conversation until `until` (RFC 3339), or brings it back now (`None`). Local to
+/// this device: the server keeps it in the inbox (ADR 0052).
+#[tauri::command]
+#[specta::specta]
+pub async fn snooze_mail_thread(
+    store: State<'_, Store>,
+    id: Uuid,
+    until: Option<String>,
+) -> Result<(), CommandError> {
+    let until = until
+        .map(|text| {
+            OffsetDateTime::parse(&text, &time::format_description::well_known::Rfc3339)
+                .map_err(|_| CommandError::invalid("Invalid date."))
+        })
+        .transpose()?;
+    if until.is_some_and(|until| until <= OffsetDateTime::now_utc()) {
+        return Err(CommandError::invalid("Pick a time in the future."));
+    }
+    store.mail().snooze_thread(id, until).await?;
+    mark_seen(&store).await;
     Ok(())
 }
 

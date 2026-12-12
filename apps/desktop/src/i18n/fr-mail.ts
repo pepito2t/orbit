@@ -17,4 +17,17 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Show senders' photos (Gravatar)": "Afficher les photos des expéditeurs (Gravatar)",
   "Turned on, Orbit asks Gravatar for a photo of each sender, sending a hash of their address.":
     "Activé, Orbit demande à Gravatar une photo de chaque expéditeur, en envoyant une empreinte de son adresse.",
+  Snoozed: "En attente",
+  "Snooze…": "Mettre en attente…",
+  "Snooze until…": "Mettre en attente jusqu'à…",
+  Snooze: "Mettre en attente",
+  Unsnooze: "Remettre dans la boîte de réception",
+  "Snoozed until {time}": "En attente jusqu'au {time}",
+  "Back in the inbox": "De retour dans la boîte de réception",
+  "Couldn't snooze.": "Impossible de mettre en attente.",
+  "Date and time": "Date et heure",
+  "Snoozed mail back": "Retour des messages en attente",
+  "A conversation you snoozed comes back to the inbox.":
+    "Une conversation mise en attente revient dans la boîte de réception.",
+  "Pick a time in the future.": "Choisissez un moment à venir.",
 };

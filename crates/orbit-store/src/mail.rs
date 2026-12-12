@@ -175,6 +175,8 @@ pub struct ThreadSummary {
     pub starred: bool,
     /// The user's own Gmail labels (system ones like `\\Inbox` left out).
     pub labels: Vec<String>,
+    /// When a snoozed conversation comes back to the inbox.
+    pub snoozed_until: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -282,6 +284,8 @@ pub enum Mailbox {
     Junk,
     Trash,
     Folder,
+    /// Conversations snoozed on this device, the soonest back first.
+    Snoozed,
 }
 
 /// Where a conversation is moved from or to: a special folder of its account, or a folder by name.
@@ -315,7 +319,7 @@ impl Mailbox {
             Mailbox::Drafts => (None, Some(ROLE_DRAFTS)),
             Mailbox::Junk => (None, Some(ROLE_JUNK)),
             Mailbox::Trash => (None, Some(ROLE_TRASH)),
-            Mailbox::Folder => (None, None),
+            Mailbox::Folder | Mailbox::Snoozed => (None, None),
         }
     }
 }
@@ -520,6 +524,7 @@ struct ThreadRow {
     unread: i64,
     starred: i64,
     labels: String,
+    snoozed_until: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -1612,9 +1617,11 @@ impl SqliteMail {
 
         if !new_thread {
             // Writing in a thread makes it Signal; otherwise the newest inbox mail decides.
+            // A new answer in the inbox wakes a snoozed thread, as in Gmail.
             sqlx::query(
                 "UPDATE mail_threads
                  SET last_at = max(last_at, ?2),
+                     snoozed_until = CASE WHEN ?4 AND ?5 THEN NULL ELSE snoozed_until END,
                      category = CASE
                          WHEN EXISTS (SELECT 1 FROM mail_messages
                                       WHERE thread_id = ?1 AND outgoing = 1 AND draft = 0)
@@ -1627,6 +1634,7 @@ impl SqliteMail {
             .bind(sent_at)
             .bind(&mail.category)
             .bind(in_inbox)
+            .bind(!mail.outgoing && !mail.draft)
             .execute(&mut *transaction)
             .await?;
             sqlx::query("UPDATE blocks SET updated_at = max(updated_at, ?) WHERE id = ?")
@@ -1738,7 +1746,7 @@ impl SqliteMail {
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let role = if archived { ROLE_ARCHIVE } else { ROLE_INBOX };
-        self.list_threads(Some(category), Some(role), None, account, limit)
+        self.list_threads(Some(category), Some(role), None, account, limit, false)
             .await
     }
 
@@ -1752,10 +1760,11 @@ impl SqliteMail {
         limit: u32,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let (category, role) = mailbox.criteria();
-        if role.is_none() && folder.is_none() {
+        let snoozed = mailbox == Mailbox::Snoozed;
+        if role.is_none() && folder.is_none() && !snoozed {
             return Ok(Vec::new());
         }
-        self.list_threads(category, role, folder, account, limit)
+        self.list_threads(category, role, folder, account, limit, snoozed)
             .await
     }
 
@@ -1779,6 +1788,7 @@ impl SqliteMail {
              JOIN mail_places p ON p.message_id = m.id
              JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
              WHERE m.seen = 0 AND m.outgoing = 0
+               AND (f.role IS NOT 'inbox' OR t.snoozed_until IS NULL)
                AND (f.role IS NOT 'archive' OR NOT EXISTS (
                    SELECT 1 FROM mail_messages im JOIN mail_places ip ON ip.message_id = im.id
                    JOIN mail_folders inf ON inf.account_id = ip.account_id AND inf.name = ip.folder
@@ -1803,7 +1813,8 @@ impl SqliteMail {
 
     /// `role` keeps conversations with mail in the account's folder of that role, else `folder`
     /// names the folder. The archive leaves out what is also in the inbox, and takes in mail
-    /// that is in no known folder (it left the inbox from another device).
+    /// that is in no known folder (it left the inbox from another device). The inbox leaves
+    /// out snoozed conversations; `snoozed` lists only them, wherever they are.
     async fn list_threads(
         &self,
         category: Option<&str>,
@@ -1811,6 +1822,7 @@ impl SqliteMail {
         folder: Option<&str>,
         account: Option<Uuid>,
         limit: u32,
+        snoozed: bool,
     ) -> Result<Vec<ThreadSummary>, StoreError> {
         let rows: Vec<ThreadRow> = sqlx::query_as(
             "SELECT t.block_id AS id, t.account_id, b.title AS subject, t.category, t.last_at,
@@ -1832,13 +1844,16 @@ impl SqliteMail {
                             WHERE m.thread_id = t.block_id AND m.flagged = 1) AS starred,
                     (SELECT json_group_array(DISTINCT j.value)
                      FROM mail_messages m, json_each(m.labels_json) j
-                     WHERE m.thread_id = t.block_id AND substr(j.value, 1, 1) <> '\\') AS labels
+                     WHERE m.thread_id = t.block_id AND substr(j.value, 1, 1) <> '\\') AS labels,
+                    t.snoozed_until
                  FROM mail_threads t
                  JOIN blocks b ON b.id = t.block_id
                  JOIN mail_accounts a ON a.id = t.account_id
                  WHERE (?1 IS NULL OR t.category = ?1)
                    AND (?4 IS NULL OR t.account_id = ?4)
-                   AND (EXISTS (SELECT 1 FROM mail_messages m
+                   AND CASE WHEN ?6 THEN t.snoozed_until IS NOT NULL
+                       ELSE (?2 IS NOT 'inbox' OR t.snoozed_until IS NULL) END
+                   AND (?6 OR EXISTS (SELECT 1 FROM mail_messages m
                                 JOIN mail_places p ON p.message_id = m.id
                                 JOIN mail_folders f
                                     ON f.account_id = p.account_id AND f.name = p.folder
@@ -1852,7 +1867,7 @@ impl SqliteMail {
                         SELECT 1 FROM mail_messages m JOIN mail_places p ON p.message_id = m.id
                         JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
                         WHERE m.thread_id = t.block_id AND f.role = 'inbox'))
-                 ORDER BY t.last_at DESC
+                 ORDER BY CASE WHEN ?6 THEN t.snoozed_until END, t.last_at DESC
                  LIMIT ?5",
         )
         .bind(category)
@@ -1860,6 +1875,7 @@ impl SqliteMail {
         .bind(folder)
         .bind(account.map(|id| id.to_string()))
         .bind(limit)
+        .bind(snoozed)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter()
@@ -1878,6 +1894,7 @@ impl SqliteMail {
                     unread: count(row.unread)?,
                     starred: row.starred != 0,
                     labels: serde_json::from_str(&row.labels)?,
+                    snoozed_until: row.snoozed_until.map(from_millis).transpose()?,
                 })
             })
             .collect()
@@ -1890,7 +1907,8 @@ impl SqliteMail {
              JOIN mail_messages m ON m.thread_id = t.block_id
              JOIN mail_places p ON p.message_id = m.id
              JOIN mail_folders f ON f.account_id = p.account_id AND f.name = p.folder
-             WHERE t.category = ? AND f.role = 'inbox' AND m.seen = 0 AND m.outgoing = 0",
+             WHERE t.category = ? AND f.role = 'inbox' AND m.seen = 0 AND m.outgoing = 0
+               AND t.snoozed_until IS NULL",
         )
         .bind(category)
         .fetch_one(&self.pool)
@@ -2162,6 +2180,13 @@ impl SqliteMail {
                 }
             }
         }
+        if moved > 0 {
+            // Filed somewhere on purpose: a snooze no longer applies, as in Gmail.
+            sqlx::query("UPDATE mail_threads SET snoozed_until = NULL WHERE block_id = ?")
+                .bind(&thread_text)
+                .execute(&mut *transaction)
+                .await?;
+        }
         refresh_placement(&mut transaction, &thread_text).await?;
         transaction.commit().await?;
         Ok(moved)
@@ -2239,6 +2264,71 @@ impl SqliteMail {
         )
         .await
         .map(|_| ())
+    }
+
+    /// Snoozes the conversation until `until`, or brings it back now (`None`).
+    pub async fn snooze_thread(
+        &self,
+        thread: Uuid,
+        until: Option<OffsetDateTime>,
+    ) -> Result<(), StoreError> {
+        let updated = sqlx::query("UPDATE mail_threads SET snoozed_until = ? WHERE block_id = ?")
+            .bind(until.map(to_millis))
+            .bind(thread.to_string())
+            .execute(&self.pool)
+            .await?;
+        if updated.rows_affected() == 0 {
+            return Err(StoreError::NotFound(format!("mail thread {thread}")));
+        }
+        Ok(())
+    }
+
+    /// Brings back the conversations snoozed until `now` or earlier: on top of the inbox and of
+    /// Home, unread. Returns them with their subject.
+    pub async fn wake_snoozed(
+        &self,
+        now: OffsetDateTime,
+    ) -> Result<Vec<(Uuid, String)>, StoreError> {
+        let now = to_millis(now);
+        let mut transaction = crate::begin_write(&self.pool).await?;
+        let due: Vec<(String, String)> = sqlx::query_as(
+            "SELECT t.block_id, b.title FROM mail_threads t JOIN blocks b ON b.id = t.block_id
+             WHERE t.snoozed_until <= ?",
+        )
+        .bind(now)
+        .fetch_all(&mut *transaction)
+        .await?;
+        for (thread, _) in &due {
+            sqlx::query(
+                "UPDATE mail_threads SET snoozed_until = NULL, last_at = max(last_at, ?)
+                 WHERE block_id = ?",
+            )
+            .bind(now)
+            .bind(thread)
+            .execute(&mut *transaction)
+            .await?;
+            sqlx::query("UPDATE blocks SET updated_at = max(updated_at, ?) WHERE id = ?")
+                .bind(now)
+                .bind(thread)
+                .execute(&mut *transaction)
+                .await?;
+        }
+        transaction.commit().await?;
+        let mut woken = Vec::with_capacity(due.len());
+        for (thread, title) in due {
+            let thread = parse_uuid(&thread)?;
+            self.set_thread_seen(thread, false).await?;
+            woken.push((thread, title));
+        }
+        Ok(woken)
+    }
+
+    /// When the next snoozed conversation comes back, if any.
+    pub async fn next_snooze_at(&self) -> Result<Option<OffsetDateTime>, StoreError> {
+        let (next,): (Option<i64>,) = sqlx::query_as("SELECT min(snoozed_until) FROM mail_threads")
+            .fetch_one(&self.pool)
+            .await?;
+        next.map(from_millis).transpose()
     }
 
     pub async fn pending(&self, account: Uuid) -> Result<Vec<PendingAction>, StoreError> {

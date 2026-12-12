@@ -30,6 +30,8 @@ pub enum NotificationKind {
     MailVip,
     #[serde(rename = "mail.other")]
     MailOther,
+    #[serde(rename = "mail.snoozed")]
+    MailSnoozed,
     #[serde(rename = "calendar.reminder")]
     CalendarReminder,
     #[serde(rename = "calendar.invite")]
@@ -73,11 +75,12 @@ pub enum NotificationKind {
 use NotificationKind as K;
 
 impl NotificationKind {
-    pub const ALL: [NotificationKind; 23] = [
+    pub const ALL: [NotificationKind; 24] = [
         K::MailImportant,
         K::MailDirect,
         K::MailVip,
         K::MailOther,
+        K::MailSnoozed,
         K::CalendarReminder,
         K::CalendarInvite,
         K::CalendarChanged,
@@ -105,6 +108,7 @@ impl NotificationKind {
             K::MailDirect => "mail.direct",
             K::MailVip => "mail.vip",
             K::MailOther => "mail.other",
+            K::MailSnoozed => "mail.snoozed",
             K::CalendarReminder => "calendar.reminder",
             K::CalendarInvite => "calendar.invite",
             K::CalendarChanged => "calendar.changed",

@@ -64,6 +64,8 @@ describe("MailSidebar", () => {
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: null, mailbox: "noise" });
     fireEvent.keyDown(list, { key: "j" });
+    expect(mailPlace()).toEqual({ account: null, mailbox: "snoozed" });
+    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "j" });
     // On an account row: the list keeps showing the archive.
     expect(selectedText()).toContain("work@orbit.test2");
