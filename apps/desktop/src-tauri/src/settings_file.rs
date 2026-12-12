@@ -85,7 +85,7 @@ impl SettingsFile {
         file
     }
 
-    fn read_text(&self) -> String {
+    pub(crate) fn read_text(&self) -> String {
         std::fs::read_to_string(&self.path).unwrap_or_else(|error| {
             if error.kind() != std::io::ErrorKind::NotFound {
                 tracing::warn!(%error, "cannot read settings.json");
@@ -316,6 +316,44 @@ pub async fn write_setting(
         })?;
     apply_native(&app, &file.value());
     Ok(())
+}
+
+/// Replaces `settings.json` with a file the user picks, an export's for instance; the windows
+/// read it again. False when the picker is cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_settings(
+    app: AppHandle,
+    file: State<'_, Arc<SettingsFile>>,
+) -> Result<bool, CommandError> {
+    let Some(picked) = crate::drop::file_dialog(&app, |dialog| {
+        dialog
+            .add_filter("settings.json", &["json"])
+            .blocking_pick_file()
+    })
+    .await?
+    else {
+        return Ok(false);
+    };
+    let path = picked.into_path().map_err(CommandError::internal)?;
+    let text = tokio::fs::read_to_string(&path).await.map_err(|error| {
+        tracing::warn!(%error, "cannot read the settings to import");
+        CommandError::invalid("Couldn't read this file.")
+    })?;
+    let settings = parse(&text)
+        .map_err(|_| CommandError::invalid("This file isn't an Orbit settings.json."))?;
+    {
+        let _editing = file.editing.lock().map_err(CommandError::internal)?;
+        file.write(&pretty(&settings)).map_err(|error| {
+            tracing::warn!(%error, "cannot write settings.json");
+            CommandError::invalid("Couldn't save the settings.")
+        })?;
+    }
+    apply_native(&app, &settings);
+    if let Err(error) = app.emit(SETTINGS_EVENT, SettingsEvent { error: None }) {
+        tracing::warn!(%error, "cannot announce the imported settings");
+    }
+    Ok(true)
 }
 
 #[tauri::command]
