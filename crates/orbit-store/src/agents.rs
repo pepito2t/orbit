@@ -123,6 +123,15 @@ impl SqliteAgents {
         Ok(())
     }
 
+    /// Deletes the chat, its history and its block (search drops it through the block trigger).
+    pub async fn delete(&self, id: Uuid) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM blocks WHERE id = ? AND kind = 'agent_chat'")
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// The words of the conversation (not tool results), for search.
     pub async fn chat_text(&self, id: Uuid) -> Result<String, StoreError> {
         Ok(self

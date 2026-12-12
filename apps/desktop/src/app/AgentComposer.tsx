@@ -66,10 +66,12 @@ export function AgentComposer(props: {
   acceptFiles?: boolean;
   /** Blocks already referenced when the composer opens. */
   initialContext?: Block_Serialize[];
+  /** Text already in the field when the composer opens. */
+  initialText?: string;
   onSend: (message: AgentMessage) => Promise<boolean>;
 }): JSX.Element {
   let field: HTMLTextAreaElement | undefined;
-  const [text, setText] = createSignal("");
+  const [text, setText] = createSignal(props.initialText ?? "");
   const [context, setContext] = createSignal<Block_Serialize[]>(props.initialContext ?? []);
   const [driveContext, setDriveContext] = createSignal<DriveFileView[]>([]);
   const [skill, setSkill] = createSignal<string | null>(null);

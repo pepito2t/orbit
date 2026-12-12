@@ -759,6 +759,24 @@ pub async fn cancel_agent(
     })
 }
 
+/// Deletes a conversation for good; refused while the agent is still answering in it.
+#[tauri::command]
+#[specta::specta]
+pub async fn delete_agent_chat(
+    store: State<'_, Store>,
+    state: State<'_, AgentState>,
+    id: String,
+) -> Result<(), CommandError> {
+    let id = parse_chat(&id)?;
+    if state.with(|runs| runs.contains_key(&id))? {
+        return Err(CommandError::invalid(
+            "The agent is still answering: stop it first.",
+        ));
+    }
+    store.agents().delete(id).await?;
+    Ok(())
+}
+
 /// A new message from the composer, or the last one sent again (regenerate).
 enum UserTurn {
     New {

@@ -2105,6 +2105,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   ai_providers: () => PROVIDERS,
   agent_skills: () => SKILLS,
   agent_chat: (args) => (args.id === CHAT.id ? CHAT : SECOND_CHAT),
+  delete_agent_chat: () => null,
   code_agents: () => CODE_AGENTS,
   code_session: () => CODE_SESSION,
   code_children: () => [],

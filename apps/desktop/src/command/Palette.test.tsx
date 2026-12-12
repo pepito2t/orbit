@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
+import { agentDraft } from "../app/agents";
 import { driveRequest } from "../app/drive";
+import { activeRoute } from "../app/state";
 import type { Block_Serialize } from "../bindings";
 import { groupByKind, Palette } from "./Palette";
 
@@ -96,13 +98,54 @@ describe("Palette", () => {
     fireEvent.input(input, { target: { value: "r" } });
     fireEvent.input(input, { target: { value: "ro" } });
     fireEvent.input(input, { target: { value: "road" } });
-    expect(await screen.findByText("Google Drive")).toBeTruthy();
-    expect(screen.getByRole("option", { name: /Roadmap 2027/ })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: /Roadmap 2027/ })).toBeTruthy();
     expect(asked).toEqual(["road"]);
 
     fireEvent.keyDown(input, { key: "Enter" });
     expect(closed).toBe(true);
     await delay(10);
     expect(driveRequest()).toEqual({ query: "road", key: "work:doc1" });
+  });
+
+  it("narrows the results to one group with its chip, and All shows them all again", async () => {
+    mockIPC((command) =>
+      command === "list_blocks"
+        ? [block("d1", "Pricing model"), { ...block("t1", "Finalize pricing"), kind: "task" }]
+        : null,
+    );
+    render(() => (
+      <Palette open onOpenChange={() => {}} commands={() => []} onOpenBlock={() => {}} />
+    ));
+    await screen.findByText("Pricing model");
+    const chips = screen.getByRole("group", { name: "Filter results" });
+
+    fireEvent.click(within(chips).getByRole("button", { name: /Tasks/ }));
+    expect(screen.queryByText("Pricing model")).toBeNull();
+    expect(screen.getByText("Finalize pricing")).toBeTruthy();
+
+    fireEvent.click(within(chips).getByRole("button", { name: /All/ }));
+    expect(screen.getByText("Pricing model")).toBeTruthy();
+  });
+
+  it("hands the typed text to the agent module", async () => {
+    mockIPC(() => []);
+    let closed = false;
+    render(() => (
+      <Palette
+        open
+        onOpenChange={(open) => {
+          closed = !open;
+        }}
+        commands={() => []}
+        onOpenBlock={() => {}}
+      />
+    ));
+    const input = await screen.findByRole("combobox");
+    fireEvent.input(input, { target: { value: "pricing changes" } });
+    fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+    expect(closed).toBe(true);
+    await delay(10);
+    expect(agentDraft()).toBe("pricing changes");
+    expect(activeRoute()).toEqual({ type: "module", module: "agent" });
   });
 });

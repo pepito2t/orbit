@@ -417,6 +417,30 @@ const SHOTS: Shot[] = [
     crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
   },
   {
+    name: "agent-module",
+    route: { type: "module", module: "agent" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page
+        .getByRole("listbox", { name: "Conversations" })
+        .getByText("Plan the launch week")
+        .click();
+      await visible(page.getByRole("region", { name: "Conversation" }));
+    },
+  },
+  {
+    name: "palette-filters",
+    route: { type: "module", module: "home" },
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("listbox", { name: "Home" }).getByText("Lumen 2.0 launch plan"));
+      await page.keyboard.press("Meta+KeyK");
+      await page.getByRole("combobox").fill("pric");
+      await visible(page.getByRole("group", { name: "Filter results" }));
+    },
+    crops: [{ name: "dialog", target: (page) => page.getByRole("dialog"), margin: 0 }],
+  },
+  {
     name: "settings-apps",
     route: { type: "module", module: "home" },
     prepare: async (page) => {

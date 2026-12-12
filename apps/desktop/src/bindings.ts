@@ -27,6 +27,8 @@ export const commands = {
 	sendAgentMessage: (chatId: string, message: string, context: string[], files: string[], skill: string | null, clock: ClientClock, options?: InvokeOptions) => __TAURI_INVOKE<null>("send_agent_message", { chatId, message, context, files, skill, clock }, options),
 	answerAgentCall: (chatId: string, callId: string, approve: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("answer_agent_call", { chatId, callId, approve }, options),
 	cancelAgent: (chatId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_agent", { chatId }, options),
+	/**  Deletes a conversation for good; refused while the agent is still answering in it. */
+	deleteAgentChat: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_agent_chat", { id }, options),
 	/**
 	 *  Answers the last message again: the history goes back to it, and it is resent as it was
 	 *  (with the date and the quoted context of that time).

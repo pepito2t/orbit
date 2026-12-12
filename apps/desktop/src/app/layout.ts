@@ -9,6 +9,7 @@ export const MODULE_IDS = [
   "drive",
   "tasks",
   "forges",
+  "agent",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -356,7 +357,7 @@ export function toggleMaximize(layout: Layout): Layout {
 }
 
 /** Repos became part of Forges, and Agents the agent panel: a layout saved before still opens. */
-const RENAMED_MODULES: Record<string, ModuleId> = { repos: "forges", agents: "home" };
+const RENAMED_MODULES: Record<string, ModuleId> = { repos: "forges", agents: "agent" };
 
 function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;
