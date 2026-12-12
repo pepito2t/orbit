@@ -43,7 +43,7 @@ export function ConfirmCard(props: {
       >
         {(changes) => (
           <Show when={changes().length > 0}>
-            <ul aria-label={t("Changes")} class="max-h-60 overflow-auto py-1 font-mono text-code">
+            <ul aria-label={t("Changes")} class="max-h-60 overflow-auto font-mono text-code">
               <For each={changes()}>
                 {(line) => (
                   <li class="flex gap-3 bg-success-soft px-3.5 py-1 text-text">
