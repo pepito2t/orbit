@@ -90,8 +90,6 @@ describe("AccountSettings", () => {
     expect(await screen.findByText("Ana Martins")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
     await waitFor(() => expect(saved.at(-1)).toEqual({ name: "Ana Martins", avatar: null }));
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo" })).toBeNull());
   });
 });
