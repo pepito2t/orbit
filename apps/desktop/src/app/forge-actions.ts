@@ -87,6 +87,27 @@ export function rerunCi(item: ForgeItemView): Promise<void> {
   }, t("Couldn't re-run the CI."));
 }
 
+export const canReview = (item: ForgeItemView): boolean =>
+  isOpenPull(item) && item.involvement !== "authored";
+
+/** The pull request whose "request changes" comment is being asked for. */
+export const [changesAsked, setChangesAsked] = createSignal<string | null>(null);
+
+export function approve(id: string): Promise<void> {
+  return act(async () => {
+    await ipc.forgeReviewVerdict(id, "approve", "");
+    showToast(t("Approved"), "success");
+  }, t("Couldn't approve."));
+}
+
+export function requestChanges(id: string, body: string): Promise<void> {
+  return act(async () => {
+    await ipc.forgeReviewVerdict(id, "request_changes", body);
+    setChangesAsked(null);
+    showToast(t("Changes requested"), "success");
+  }, t("Couldn't request changes."));
+}
+
 export function merge(
   id: string,
   method: MergeMethodView,

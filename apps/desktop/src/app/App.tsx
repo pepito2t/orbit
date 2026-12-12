@@ -49,6 +49,7 @@ import { moduleForKind } from "./modules";
 import { useNotificationEvents, useReminders } from "./Notifications";
 import { PaneView } from "./PaneView";
 import { Rail } from "./Rail";
+import { RequestChangesDialog } from "./RequestChangesDialog";
 import { renderPendingDocs } from "./renderer";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
@@ -284,6 +285,7 @@ export function App(): JSX.Element {
       <CreateDialog />
       <MailCompose />
       <EventDialog />
+      <RequestChangesDialog />
     </div>
   );
 }

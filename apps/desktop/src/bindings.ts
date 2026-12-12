@@ -305,6 +305,11 @@ export const commands = {
 	forgeReviewResolve: (id: string, thread: string, resolved: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_resolve", { id, thread, resolved }, options),
 	/**  Sends the review and its draft comments, on an explicit action only. */
 	forgeReviewSubmit: (id: string, review: ReviewInput_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<SubmittedView_Serialize>("forge_review_submit", { id, review }, options),
+	/**
+	 *  Approves, or requests changes with `body`, on the head the forge reports now. No draft
+	 *  comments: the full review stays in the review page.
+	 */
+	forgeReviewVerdict: (id: string, verdict: VerdictInput, body: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forge_review_verdict", { id, verdict, body }, options),
 	/**  Whether and how the pull request can merge, read live. */
 	forgeMergeOptions: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MergeOptionsView_Serialize>("forge_merge_options", { id }, options),
 	/**  Merges the head the user saw. `Some`: merged, but the branch could not be deleted (why). */

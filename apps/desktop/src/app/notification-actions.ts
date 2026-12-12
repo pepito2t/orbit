@@ -2,6 +2,7 @@ import { commands, type NotificationView } from "../bindings";
 import { t } from "../i18n";
 import { openAgent } from "./agents";
 import { addDays, localDay } from "./calendar";
+import { approve, setChangesAsked } from "./forge-actions";
 import { replyTo, setComposing } from "./mail";
 import { joinMeeting } from "./meetings";
 import { inMinutes, tomorrowAt } from "./reminders";
@@ -131,6 +132,12 @@ export function notificationActions(notification: NotificationView): ToastAction
       label: t("Open"),
       run: () => void run(() => openLink(url), t("Couldn't open the link.")),
     });
+  }
+  if (notification.kind === "forge.review_requested" && block) {
+    actions.push(
+      { label: t("Approve"), run: () => void approve(block) },
+      { label: t("Request changes"), run: () => setChangesAsked(block) },
+    );
   }
   if (app === "agent") {
     actions.push({ label: t("Open the agent"), run: () => openAgent(notification.data) });

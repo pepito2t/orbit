@@ -104,7 +104,7 @@ impl Client {
         }
     }
 
-    async fn submit(
+    pub(crate) async fn submit(
         &self,
         repo: &str,
         number: i64,
@@ -1257,7 +1257,7 @@ pub struct SubmittedView {
     pub error: Option<String>,
 }
 
-fn review_of(input: ReviewInput) -> Result<Review, CommandError> {
+pub(crate) fn review_of(input: ReviewInput) -> Result<Review, CommandError> {
     let verdict = match input.verdict {
         VerdictInput::Approve => Verdict::Approve,
         VerdictInput::RequestChanges => Verdict::RequestChanges,
