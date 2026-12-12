@@ -35,7 +35,11 @@ export function MailHtml(props: { html: string; subject: string }): JSX.Element 
         <div class="flex items-center gap-2 text-meta text-muted">
           <ImageOff size={14} class="shrink-0" />
           <span>{t("Images from the web are hidden to protect your privacy.")}</span>
-          <button type="button" class={`${smallButton} shrink-0 whitespace-nowrap`} onClick={() => setAllowImages(true)}>
+          <button
+            type="button"
+            class={`${smallButton} shrink-0 whitespace-nowrap`}
+            onClick={() => setAllowImages(true)}
+          >
             {t("Load images")}
           </button>
         </div>
