@@ -125,8 +125,11 @@ export function CalendarView(props: { paneIndex: number; focused: boolean }): JS
     );
   };
   const [week, setWeek] = createSignal(weekStart(new Date()));
-  createEffect(() => setShownWeek(view() === "week" ? week() : null));
-  onCleanup(() => setShownWeek(null));
+  // The sidebar follows the focused pane: with two calendars side by side, the one in use.
+  createEffect(() => {
+    if (props.focused) setShownWeek(view() === "week" ? week() : null);
+  });
+  onCleanup(() => props.focused && setShownWeek(null));
   const shiftedWeek = (step: number) => {
     const next = new Date(week());
     next.setDate(next.getDate() + 7 * step);
