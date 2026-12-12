@@ -189,6 +189,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             providers::connect_icloud,
             providers::connect_caldav,
             account::current_user,
+            account::update_profile,
             account::github_client_configured,
             account::set_github_client_id,
             account::start_github_sign_in,

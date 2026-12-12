@@ -49,7 +49,7 @@ Release builds signed for the in-app updater offer each new version on startup, 
   </picture>
 </p>
 
-On first launch Orbit asks you to sign in with GitHub (device flow: you type a code on github.com). The session stays in the OS keychain and the app keeps working offline.
+On first launch Orbit asks you to sign in with GitHub (device flow: you type a code on github.com). The session stays in the OS keychain and the app keeps working offline. Settings › Orbit account changes the display name and photo Orbit shows for you.
 
 ## Features
 

@@ -1,23 +1,46 @@
+import Camera from "lucide-solid/icons/camera";
 import LogOut from "lucide-solid/icons/log-out";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createEffect, createResource, createSignal, type JSX, onCleanup, Show } from "solid-js";
-import { commands } from "../bindings";
+import { commands, type OrbitUser } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
 import { Card } from "../ui/Card";
-import { field, NO_TEXT_ASSIST, secondaryButton, smallButton } from "../ui/inputs";
+import { field, ghostButton, NO_TEXT_ASSIST, secondaryButton, smallButton } from "../ui/inputs";
 import { SectionHeader } from "../ui/SectionHeader";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { GuideLauncher } from "./Guide";
+import { shrinkPhoto } from "./profile-photo";
 import { showError } from "./state";
 import { relativeTime } from "./time-groups";
 
 /** Who is signed in. Signing out returns to the welcome screen; the workspace stays. */
 export function AccountSettings(): JSX.Element {
-  const [user] = createResource(() => commands.currentUser());
+  const [user, { mutate }] = createResource(() => commands.currentUser());
   const [error, setError] = createSignal<string | null>(null);
+  let photoInput: HTMLInputElement | undefined;
+
+  const saveProfile = async (name: string, avatar: string | null) => {
+    try {
+      mutate(await commands.updateProfile(name, avatar));
+      setError(null);
+    } catch (failure) {
+      console.error("update_profile failed", failure);
+      setError(errorMessage(failure, t("Couldn't save your profile.")));
+    }
+  };
+
+  const pickPhoto = async (current: OrbitUser, file: File | undefined) => {
+    if (!file) return;
+    try {
+      await saveProfile(current.name ?? "", await shrinkPhoto(file));
+    } catch (failure) {
+      console.error("cannot read the photo", failure);
+      setError(t("This photo can't be used."));
+    }
+  };
 
   const signOut = async () => {
     try {
@@ -49,9 +72,50 @@ export function AccountSettings(): JSX.Element {
                   {current().email ? ` · ${current().email}` : ""}
                 </span>
               </div>
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                class="hidden"
+                onChange={(event) => {
+                  void pickPhoto(current(), event.currentTarget.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+              <button type="button" onClick={() => photoInput?.click()} class={secondaryButton}>
+                <Camera size={14} /> {t("Change photo")}
+              </button>
               <button type="button" onClick={() => void signOut()} class={secondaryButton}>
                 <LogOut size={14} /> {t("Sign out")}
               </button>
+            </div>
+          )}
+        </Show>
+        <Show when={ready(user)}>
+          {(current) => (
+            <div class="flex items-end gap-2">
+              <label class="flex min-w-0 flex-1 flex-col gap-1.5 text-meta text-muted">
+                {t("Display name")}
+                <input
+                  {...NO_TEXT_ASSIST}
+                  value={current().name ?? ""}
+                  placeholder={current().login}
+                  maxlength={100}
+                  onChange={(event) =>
+                    void saveProfile(event.currentTarget.value, current().avatar)
+                  }
+                  class={`${field} text-row`}
+                />
+              </label>
+              <Show when={current().avatar}>
+                <button
+                  type="button"
+                  onClick={() => void saveProfile(current().name ?? "", null)}
+                  class={ghostButton}
+                >
+                  {t("Remove photo")}
+                </button>
+              </Show>
             </div>
           )}
         </Show>
