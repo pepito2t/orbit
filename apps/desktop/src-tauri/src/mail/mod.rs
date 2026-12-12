@@ -17,8 +17,8 @@ use orbit_mail::{
     Address, Credential, MailError, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };
 use orbit_store::mail::{
-    Endpoint, IncomingMail, MailAccount, MailAddress, MailFolder, Place, StoredMail, ROLE_ARCHIVE,
-    ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT, ROLE_TRASH,
+    Endpoint, IncomingMail, MailAccount, MailAddress, MailAttachment, MailFolder, Place,
+    StoredMail, ROLE_ARCHIVE, ROLE_DRAFTS, ROLE_INBOX, ROLE_JUNK, ROLE_SENT, ROLE_TRASH,
 };
 use orbit_store::{workspace, Store};
 use serde::{Deserialize, Serialize};
@@ -508,6 +508,24 @@ impl From<MailAddress> for AddressView {
 }
 
 #[derive(Debug, Serialize, specta::Type)]
+pub struct AttachmentView {
+    pub name: String,
+    /// Bytes; unknown for mail synced before sizes were kept.
+    pub size: Option<u32>,
+}
+
+pub(super) fn stored_attachments(parsed: &orbit_mail::ParsedMessage) -> Vec<MailAttachment> {
+    parsed
+        .attachments
+        .iter()
+        .map(|a| MailAttachment {
+            name: a.name.clone(),
+            size: Some(a.size),
+        })
+        .collect()
+}
+
+#[derive(Debug, Serialize, specta::Type)]
 pub struct MailView {
     pub id: Uuid,
     pub account_id: Uuid,
@@ -519,7 +537,7 @@ pub struct MailView {
     pub cc: Vec<AddressView>,
     pub sent_at: String,
     pub body: String,
-    pub attachments: Vec<String>,
+    pub attachments: Vec<AttachmentView>,
     pub truncated: bool,
     pub outgoing: bool,
     /// Not sent yet (from the Drafts folder).
@@ -541,7 +559,14 @@ impl From<StoredMail> for MailView {
             cc: mail.cc.into_iter().map(Into::into).collect(),
             sent_at: rfc3339(mail.sent_at),
             body: mail.body,
-            attachments: mail.attachments,
+            attachments: mail
+                .attachments
+                .into_iter()
+                .map(|a| AttachmentView {
+                    name: a.name,
+                    size: a.size.and_then(|size| u32::try_from(size).ok()),
+                })
+                .collect(),
             truncated: mail.truncated,
             outgoing: mail.outgoing,
             draft: mail.draft,
@@ -1199,7 +1224,7 @@ async fn file_sent_mail(
                 references: parsed.references.clone(),
                 sent_at: OffsetDateTime::now_utc(),
                 body: parsed.text.clone(),
-                attachments: parsed.attachment_names.clone(),
+                attachments: stored_attachments(&parsed),
                 truncated: false,
                 seen: true,
                 outgoing: true,

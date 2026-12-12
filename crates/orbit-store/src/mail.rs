@@ -110,7 +110,7 @@ pub struct IncomingMail {
     pub references: Vec<String>,
     pub sent_at: OffsetDateTime,
     pub body: String,
-    pub attachments: Vec<String>,
+    pub attachments: Vec<MailAttachment>,
     pub truncated: bool,
     pub seen: bool,
     pub outgoing: bool,
@@ -179,6 +179,28 @@ pub struct ThreadSummary {
     pub snoozed_until: Option<OffsetDateTime>,
 }
 
+/// Stored as JSON; rows from before sizes were kept hold a bare name string.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MailAttachment {
+    pub name: String,
+    pub size: Option<u64>,
+}
+
+impl<'de> Deserialize<'de> for MailAttachment {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Name(String),
+            Sized { name: String, size: Option<u64> },
+        }
+        Ok(match Stored::deserialize(deserializer)? {
+            Stored::Name(name) => MailAttachment { name, size: None },
+            Stored::Sized { name, size } => MailAttachment { name, size },
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredMail {
     pub id: Uuid,
@@ -193,7 +215,7 @@ pub struct StoredMail {
     pub references: Vec<String>,
     pub sent_at: OffsetDateTime,
     pub body: String,
-    pub attachments: Vec<String>,
+    pub attachments: Vec<MailAttachment>,
     pub truncated: bool,
     pub seen: bool,
     pub outgoing: bool,
@@ -2628,5 +2650,29 @@ impl SqliteMail {
         }
         transaction.commit().await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MailAttachment;
+
+    #[test]
+    fn attachments_stored_before_sizes_were_kept_still_read() {
+        let read: Vec<MailAttachment> =
+            serde_json::from_str(r#"["old.pdf", {"name": "new.pdf", "size": 3}]"#).unwrap();
+        assert_eq!(
+            read,
+            [
+                MailAttachment {
+                    name: "old.pdf".into(),
+                    size: None
+                },
+                MailAttachment {
+                    name: "new.pdf".into(),
+                    size: Some(3)
+                },
+            ]
+        );
     }
 }

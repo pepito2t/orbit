@@ -1,12 +1,23 @@
 import AlarmClock from "lucide-solid/icons/alarm-clock";
 import Archive from "lucide-solid/icons/archive";
 import Paperclip from "lucide-solid/icons/paperclip";
+import Printer from "lucide-solid/icons/printer";
 import Reply from "lucide-solid/icons/reply";
 import ReplyAll from "lucide-solid/icons/reply-all";
 import SquareCheck from "lucide-solid/icons/square-check";
 import Star from "lucide-solid/icons/star";
 import Trash from "lucide-solid/icons/trash";
-import { createEffect, createResource, For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
+import { Portal } from "solid-js/web";
 import { commands, type MailView } from "../bindings";
 import { intlLocale, t } from "../i18n";
 import { isEditable } from "../keymap/keymap";
@@ -16,9 +27,11 @@ import { ErrorState, SkeletonText } from "../ui/Feedback";
 import { card, iconButton } from "../ui/inputs";
 import { TINT_TEXT } from "../ui/OrbitRing";
 import { dataVersion, notifyDataChanged, ready } from "./blocks";
+import { fileSize } from "./drop";
 import { errorMessage } from "./errors";
 import { back } from "./layout";
-import { personName, replyTo, setComposing, setSnoozing } from "./mail";
+import { MailInlineReply } from "./MailInlineReply";
+import { personName, replyTarget, replyTo, setComposing, setSnoozing } from "./mail";
 import { senderPhoto } from "./sender-photos";
 import { openBlock, pushUndo, showToast, updateLayout } from "./state";
 import { relativeTime } from "./time-groups";
@@ -30,7 +43,7 @@ export async function replyToThread(id: string, all: boolean): Promise<void> {
       commands.mailThread(id),
       commands.mailAccounts(),
     ]);
-    const message = [...messages].reverse().find((m) => !m.outgoing) ?? messages.at(-1);
+    const message = replyTarget(messages);
     const myAddresses = accounts.map((account) => account.email);
     if (message) setComposing(replyTo(message, all, myAddresses));
   } catch (failure) {
@@ -98,6 +111,17 @@ export function MailThread(props: {
         .then(notifyDataChanged)
         .catch((error: unknown) => console.warn("open_mail_thread failed", error));
     }
+  });
+
+  const [printing, setPrinting] = createSignal(false);
+  const print = () => {
+    setPrinting(true);
+    window.print();
+  };
+  onMount(() => {
+    const done = () => setPrinting(false);
+    window.addEventListener("afterprint", done);
+    onCleanup(() => window.removeEventListener("afterprint", done));
   });
 
   const reply = (all: boolean) => void replyToThread(props.id, all);
@@ -235,6 +259,9 @@ export function MailThread(props: {
           >
             <AlarmClock size={15} />
           </ToolbarButton>
+          <ToolbarButton label={t("Print")} onClick={print}>
+            <Printer size={15} />
+          </ToolbarButton>
           <span aria-hidden="true" class="mx-1 h-4 w-px bg-border" />
           <ToolbarButton label={t("Task")} onClick={() => void toTask()}>
             <SquareCheck size={15} />
@@ -268,7 +295,31 @@ export function MailThread(props: {
         <SkeletonText label={t("Thread")} lines={6} />
       </Show>
       <For each={ready(messages)}>{(message) => <MailMessage message={message} />}</For>
+      <Show when={ready(messages)}>
+        {(loaded) => (
+          <>
+            <MailInlineReply threadId={props.id} messages={loaded()} />
+            <Show when={printing()}>
+              <PrintSheet messages={loaded()} />
+            </Show>
+          </>
+        )}
+      </Show>
     </section>
+  );
+}
+
+/** What `window.print()` prints: the app is hidden for print and this sheet, in light colours, shows. */
+function PrintSheet(props: { messages: MailView[] }): JSX.Element {
+  return (
+    <Portal>
+      <div data-theme="light" data-print-sheet class="hidden bg-bg p-4 text-text print:block">
+        <h1 class="mb-4 text-display">{props.messages[0]?.subject}</h1>
+        <div class="flex flex-col gap-4">
+          <For each={props.messages}>{(message) => <MailMessage message={message} />}</For>
+        </div>
+      </div>
+    </Portal>
   );
 }
 
@@ -318,10 +369,13 @@ function MailMessage(props: { message: MailView }): JSX.Element {
         <Show when={props.message.attachments.length > 0}>
           <ul class="flex flex-wrap gap-2">
             <For each={props.message.attachments}>
-              {(name) => (
+              {(attachment) => (
                 <li class="flex h-10 max-w-64 items-center gap-2 rounded-tile border border-border bg-elev-2 px-2.5 text-meta">
                   <Paperclip size={14} class={`shrink-0 ${TINT_TEXT.file}`} />
-                  <span class="truncate">{name}</span>
+                  <span class="truncate">{attachment.name}</span>
+                  <Show when={attachment.size != null}>
+                    <span class="shrink-0 text-muted">{fileSize(attachment.size ?? 0)}</span>
+                  </Show>
                 </li>
               )}
             </For>

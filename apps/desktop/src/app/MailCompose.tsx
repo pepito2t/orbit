@@ -1,6 +1,4 @@
-import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import { listen } from "@tauri-apps/api/event";
-import Clock from "lucide-solid/icons/clock";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Paperclip from "lucide-solid/icons/paperclip";
@@ -23,10 +21,7 @@ import { createDialogSize, DialogResizeHandles } from "../ui/dialog-size";
 import { Spinner } from "../ui/Feedback";
 import {
   dangerFillButton,
-  field,
   ghostButton,
-  menuContent,
-  menuItem,
   NO_TEXT_ASSIST,
   primaryButton,
   secondaryButton,
@@ -34,8 +29,9 @@ import {
 import { notifyDataChanged, ready } from "./blocks";
 import { dropHover, dropZone, fileSize } from "./drop";
 import { errorMessage } from "./errors";
+import { SendLater } from "./MailSendLater";
 import { type ComposeInit, composing, OUTBOX_EVENT, setComposing, undoSendSeconds } from "./mail";
-import { formatWhen, nextMondayAt, tomorrowAt } from "./reminders";
+import { formatWhen } from "./reminders";
 import { dismissToast, openBlock, showError, showToast } from "./state";
 
 interface OutboxEvent {
@@ -44,7 +40,7 @@ interface OutboxEvent {
 }
 
 /** What the composer held when a message was queued, to reopen it as it was. */
-interface Held {
+export interface Held {
   init: ComposeInit;
   accountId: string;
   to: string;
@@ -60,6 +56,80 @@ const held = new Map<string, Held>();
 const replaced = new Set<string>();
 
 const SIZE_RANGE = { width: 672, height: 560, minWidth: 480, minHeight: 360 };
+
+/**
+ * Sends the message, or with `at` schedules it; otherwise holds it for the undo-send delay.
+ * Shared by the composer and the reading pane's inline reply.
+ */
+export async function deliverMail(mail: Held, at?: Date): Promise<"done" | "too-late"> {
+  const { init } = mail;
+  const draft = {
+    account_id: mail.accountId,
+    to: mail.to,
+    cc: mail.cc,
+    subject: mail.subject,
+    text: mail.text,
+    reply_to: init.replyTo,
+    attachments: mail.attachments.map((file) => file.path),
+    from_draft: init.fromDraft ?? null,
+  };
+  const delay = undoSendSeconds();
+  if (init.replacing && !replaced.has(init.replacing)) {
+    if (!(await commands.unsendMail(init.replacing))) return "too-late";
+    replaced.add(init.replacing);
+  }
+  if (at) {
+    await commands.queueMail(draft, at.toISOString());
+    notifyDataChanged();
+    showToast(t("Scheduled for {time}", { time: formatWhen(at) }), "success");
+    return "done";
+  }
+  if (delay > 0) {
+    const sendAt = new Date(Date.now() + delay * 1000).toISOString();
+    const id = await commands.queueMail(draft, sendAt);
+    held.set(id, mail);
+    showToast(t("Sending…"), "info", {
+      actions: [{ label: t("Undo"), run: () => void takeBackHeld(id) }],
+      closeAfterMs: delay * 1000,
+    });
+    return "done";
+  }
+  const thread = await commands.sendMail(draft);
+  notifyDataChanged();
+  showToast(t("Message sent"), "success");
+  if (!init.replyTo && thread) openBlock(thread, false);
+  return "done";
+}
+
+/** Undo send, or editing a message that could not go: it leaves the outbox and reopens. */
+async function takeBackHeld(id: string): Promise<void> {
+  dismissToast();
+  const kept = held.get(id);
+  if (!kept) return;
+  if (composing()) {
+    showToast(t("Finish the message you are writing first."));
+    return;
+  }
+  try {
+    if (!(await commands.unsendMail(id))) {
+      showToast(t("Too late: the message is already sent."));
+      return;
+    }
+    held.delete(id);
+    setComposing({
+      ...kept.init,
+      accountId: kept.accountId,
+      to: kept.to,
+      cc: kept.cc,
+      subject: kept.subject,
+      text: kept.text,
+      attachments: kept.attachments,
+      restored: true,
+    });
+  } catch (failure) {
+    showError(failure, t("Couldn't undo."));
+  }
+}
 
 const headerRow = "flex h-9 items-center gap-3 border-b border-border focus-within:border-accent";
 const headerLabel = "w-10 shrink-0 text-meta text-muted";
@@ -118,6 +188,7 @@ export function MailCompose(): JSX.Element {
     const init = composing();
     if (!init) return false;
     return (
+      init.restored === true ||
       to() !== init.to ||
       cc() !== init.cc ||
       subject() !== init.subject ||
@@ -126,37 +197,6 @@ export function MailCompose(): JSX.Element {
       // Its scheduled original is gone: closing would lose the message.
       (init.replacing !== undefined && replaced.has(init.replacing))
     );
-  };
-
-  const restore = (kept: Held) => {
-    setComposing(kept.init);
-    setAccountId(kept.accountId);
-    setTo(kept.to);
-    setCc(kept.cc);
-    setSubject(kept.subject);
-    setText(kept.text);
-    setAttachments(kept.attachments);
-  };
-
-  /** Undo send, or editing a message that could not go: it leaves the outbox and reopens. */
-  const takeBack = async (id: string) => {
-    dismissToast();
-    const kept = held.get(id);
-    if (!kept) return;
-    if (composing()) {
-      showToast(t("Finish the message you are writing first."));
-      return;
-    }
-    try {
-      if (!(await commands.unsendMail(id))) {
-        showToast(t("Too late: the message is already sent."));
-        return;
-      }
-      held.delete(id);
-      restore(kept);
-    } catch (failure) {
-      showError(failure, t("Couldn't undo."));
-    }
   };
 
   onMount(() => {
@@ -169,7 +209,7 @@ export function MailCompose(): JSX.Element {
         return;
       }
       showToast(t("Couldn't send: {error}", { error: t(payload.error) }), "error", {
-        actions: [{ label: t("Edit"), run: () => void takeBack(payload.id) }],
+        actions: [{ label: t("Edit"), run: () => void takeBackHeld(payload.id) }],
       });
     });
     onCleanup(() => {
@@ -193,36 +233,9 @@ export function MailCompose(): JSX.Element {
       return;
     }
     setSending(true);
-    const draft = {
-      account_id: accountId(),
-      to: to(),
-      cc: cc(),
-      subject: subject(),
-      text: text(),
-      reply_to: init.replyTo,
-      attachments: attachments().map((file) => file.path),
-      from_draft: init.fromDraft ?? null,
-    };
-    const delay = undoSendSeconds();
     try {
-      if (init.replacing && !replaced.has(init.replacing)) {
-        if (!(await commands.unsendMail(init.replacing))) {
-          setError(t("Too late: the message is already sent."));
-          return;
-        }
-        replaced.add(init.replacing);
-      }
-      if (at) {
-        await commands.queueMail(draft, at.toISOString());
-        close();
-        notifyDataChanged();
-        showToast(t("Scheduled for {time}", { time: formatWhen(at) }), "success");
-        return;
-      }
-      if (delay > 0) {
-        const sendAt = new Date(Date.now() + delay * 1000).toISOString();
-        const id = await commands.queueMail(draft, sendAt);
-        held.set(id, {
+      const outcome = await deliverMail(
+        {
           init,
           accountId: accountId(),
           to: to(),
@@ -230,19 +243,11 @@ export function MailCompose(): JSX.Element {
           subject: subject(),
           text: text(),
           attachments: attachments(),
-        });
-        close();
-        showToast(t("Sending…"), "info", {
-          actions: [{ label: t("Undo"), run: () => void takeBack(id) }],
-          closeAfterMs: delay * 1000,
-        });
-        return;
-      }
-      const thread = await commands.sendMail(draft);
-      close();
-      notifyDataChanged();
-      showToast(t("Message sent"), "success");
-      if (!init.replyTo && thread) openBlock(thread, false);
+        },
+        at,
+      );
+      if (outcome === "too-late") setError(t("Too late: the message is already sent."));
+      else close();
     } catch (failure) {
       console.error("send_mail failed", failure);
       setError(errorMessage(failure, t("Couldn't send.")));
@@ -251,18 +256,7 @@ export function MailCompose(): JSX.Element {
     }
   };
 
-  const [pickingTime, setPickingTime] = createSignal(false);
-  const laterPicks = () => [
-    { label: t("Tomorrow, 9:00"), at: tomorrowAt(9) },
-    { label: t("Next Monday, 9:00"), at: nextMondayAt(9) },
-  ];
-  const scheduleAt = (at: Date) => {
-    if (at <= new Date()) {
-      setError(t("Pick a time in the future."));
-      return;
-    }
-    void submit(at);
-  };
+  const scheduleAt = (at: Date) => void submit(at);
 
   const dialogSize = createDialogSize("mail-compose", SIZE_RANGE);
 
@@ -405,39 +399,11 @@ export function MailCompose(): JSX.Element {
           >
             <Paperclip size={13} /> {t("Attach")}
           </button>
-          <Show when={pickingTime()}>
-            <input
-              type="datetime-local"
-              aria-label={t("Send at")}
-              ref={(input) => queueMicrotask(() => input.focus())}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                setPickingTime(false);
-                if (value) scheduleAt(new Date(value));
-              }}
-              onBlur={() => setPickingTime(false)}
-              class={field}
-            />
-          </Show>
-          <DropdownMenu>
-            <DropdownMenu.Trigger disabled={sending()} class={ghostButton}>
-              <Clock size={13} /> {t("Send later")}
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content class={menuContent}>
-                <For each={laterPicks()}>
-                  {(pick) => (
-                    <DropdownMenu.Item class={menuItem} onSelect={() => scheduleAt(pick.at)}>
-                      {pick.label}
-                    </DropdownMenu.Item>
-                  )}
-                </For>
-                <DropdownMenu.Item class={menuItem} onSelect={() => setPickingTime(true)}>
-                  {t("Pick a time…")}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu>
+          <SendLater
+            disabled={sending()}
+            onSchedule={scheduleAt}
+            onPast={() => setError(t("Pick a time in the future."))}
+          />
           <button type="submit" disabled={sending()} class={primaryButton}>
             {sending() ? (
               <>

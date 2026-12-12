@@ -433,6 +433,7 @@ function thread(
     unread?: number;
     starred?: boolean;
     labels?: string[];
+    attachments?: { name: string; size: number }[];
     account?: MailAccountView_Serialize;
     subject?: string;
     archived?: boolean;
@@ -452,7 +453,7 @@ function thread(
       cc: [],
       sent_at: ago(message.minutesAgo),
       body: message.body,
-      attachments: [],
+      attachments: index === 1 ? (options.attachments ?? []) : [],
       truncated: false,
       outgoing: message.from === "me",
       draft: false,
@@ -510,7 +511,12 @@ const THREADS: DemoThread[] = [
       },
       { minutesAgo: 12, body: LAUNCH_EMAIL },
     ],
-    { unread: 1, starred: true, labels: ["Launch"] },
+    {
+      unread: 1,
+      starred: true,
+      labels: ["Launch"],
+      attachments: [{ name: "launch-plan-v3.pdf", size: 384 * 1024 }],
+    },
   ),
   thread(
     uuid(31),
@@ -2022,6 +2028,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   mail_folders: () => MAIL_FOLDERS,
   move_mail_thread: () => null,
   set_mail_thread_seen: () => null,
+  send_mail: () => null,
   queue_mail: () => "00000000-0000-7000-8000-000000000001",
   unsend_mail: () => true,
   scheduled_mail: () => [],

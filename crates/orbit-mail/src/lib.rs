@@ -17,7 +17,7 @@ pub use imap::{
     uid_validity, xoauth2_payload, Features, FetchedMessage, FolderRole, FolderState, ImapSession,
     Listing, MailFlag, RemoteFolder, RemoteMessage, Removed, MAX_MESSAGE_BYTES,
 };
-pub use parse::{parse_message, Address, ParsedMessage};
+pub use parse::{parse_message, Address, Attachment, ParsedMessage};
 pub use smtp::{
     build_message, check_smtp, content_type_of, send, Outgoing, OutgoingFile, MAX_ATTACHMENTS_BYTES,
 };

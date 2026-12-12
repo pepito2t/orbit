@@ -267,7 +267,15 @@ mod tests {
 
         let parsed = crate::parse_message(&raw).unwrap();
         assert_eq!(parsed.text, "Voici les fichiers.");
-        assert_eq!(parsed.attachment_names, vec!["budget.pdf", "notes.txt"]);
+        let described: Vec<_> = parsed
+            .attachments
+            .iter()
+            .map(|a| (a.name.as_str(), a.size))
+            .collect();
+        assert_eq!(
+            described,
+            [("budget.pdf", pdf.len() as u64), ("notes.txt", 10)]
+        );
         let message = mail_parser::MessageParser::default().parse(&raw).unwrap();
         let first = message.attachments().next().unwrap();
         assert_eq!(first.decoded().as_ref(), pdf.as_slice());
@@ -289,7 +297,13 @@ mod tests {
         let text = String::from_utf8_lossy(&raw);
         assert!(text.contains("filename*"), "RFC 2231 parameter expected");
         assert!(!text.contains("Résumé"), "headers stay ASCII");
-        assert_eq!(crate::parse_message(&raw).unwrap().attachment_names, names);
+        let read: Vec<_> = crate::parse_message(&raw)
+            .unwrap()
+            .attachments
+            .into_iter()
+            .map(|a| a.name)
+            .collect();
+        assert_eq!(read, names);
     }
 
     #[test]

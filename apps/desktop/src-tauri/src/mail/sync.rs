@@ -681,7 +681,7 @@ async fn store_message(
         references: references_of(&parsed),
         sent_at,
         body: parsed.text.clone(),
-        attachments: parsed.attachment_names.clone(),
+        attachments: super::stored_attachments(&parsed),
         truncated: fetched.truncated,
         seen: fetched.seen || outgoing,
         outgoing,

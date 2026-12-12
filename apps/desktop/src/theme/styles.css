@@ -5,6 +5,12 @@
 @custom-variant airy (&:where([data-layout="airy"] *));
 @custom-variant glass (&:where([data-glass] *));
 
+@media print {
+  #root {
+    display: none;
+  }
+}
+
 /* Reduced motion's stand-in for pop-in: the fade without the movement. */
 @keyframes fade-in {
   from {

@@ -527,6 +527,20 @@ export type AppInfo = {
 	updates: boolean,
 };
 
+export type AttachmentView = AttachmentView_Serialize | AttachmentView_Deserialize;
+
+export type AttachmentView_Deserialize = {
+	name: string,
+	/**  Bytes; unknown for mail synced before sizes were kept. */
+	size?: number | null,
+};
+
+export type AttachmentView_Serialize = {
+	name: string,
+	/**  Bytes; unknown for mail synced before sizes were kept. */
+	size: number | null,
+};
+
 export type AttendeeView = AttendeeView_Serialize | AttendeeView_Deserialize;
 
 export type AttendeeView_Deserialize = {
@@ -1818,7 +1832,7 @@ export type MailView_Deserialize = {
 	cc: AddressView_Deserialize[],
 	sent_at: string,
 	body: string,
-	attachments: string[],
+	attachments: AttachmentView_Deserialize[],
 	truncated: boolean,
 	outgoing: boolean,
 	/**  Not sent yet (from the Drafts folder). */
@@ -1839,7 +1853,7 @@ export type MailView_Serialize = {
 	cc: AddressView_Serialize[],
 	sent_at: string,
 	body: string,
-	attachments: string[],
+	attachments: AttachmentView_Serialize[],
 	truncated: boolean,
 	outgoing: boolean,
 	/**  Not sent yet (from the Drafts folder). */
