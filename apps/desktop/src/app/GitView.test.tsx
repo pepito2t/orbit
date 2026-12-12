@@ -122,14 +122,19 @@ const renderModule = () =>
 
 describe("Forges module", () => {
   it("opens repos as tabs and switches with ] and [", async () => {
-    mockGit();
+    const calls: unknown[][] = [];
+    mockGit({}, calls);
     renderModule();
     const orbit = await screen.findByRole("tab", { name: "orbit" });
     await waitFor(() => expect(orbit.getAttribute("aria-selected")).toBe("true"));
+    // The switch runs in the same tick as the key; only the repo's own loads trail behind.
+    await waitFor(() => expect(calls.some(([command]) => command === "git_status")).toBe(true));
     fireEvent.keyDown(screen.getByRole("region", { name: "Forges" }), { key: "]" });
-    expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true");
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "site" }).getAttribute("aria-selected")).toBe("true"),
+    );
     fireEvent.keyDown(screen.getByRole("region", { name: "Forges" }), { key: "[" });
-    expect(orbit.getAttribute("aria-selected")).toBe("true");
+    await waitFor(() => expect(orbit.getAttribute("aria-selected")).toBe("true"));
   });
 
   it("keeps the repo's tab selected on its pull requests and their reviews", async () => {

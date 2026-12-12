@@ -906,21 +906,32 @@ JSON
     }
 
     /// Two writes announced, then the fake waits as for their results, which never come.
-    const TWO_WRITES: &str = r#"cat <<'JSON'
+    const TWO_WRITES: &str = r#"echo $$ > "$(dirname "$0")/pid"
+cat <<'JSON'
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_a","name":"mcp__orbit__create_task","input":{"title":"A"}}]}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_b","name":"mcp__orbit__create_task","input":{"title":"B"}}]}}
 JSON
-echo $$ > "$(dirname "$0")/pid"
 sleep 30
 "#;
 
-    fn gone(dir: &Path) -> bool {
-        let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
-        !std::process::Command::new("/bin/kill")
-            .args(["-0", pid.trim()])
-            .status()
-            .unwrap()
-            .success()
+    /// The fake CLI's pid file may not exist yet under load, and its process takes a moment to
+    /// leave after the signal.
+    async fn gone(dir: &Path) -> bool {
+        for _ in 0..250 {
+            let pid = std::fs::read_to_string(dir.join("pid")).unwrap_or_default();
+            if !pid.trim().is_empty() {
+                let alive = std::process::Command::new("/bin/kill")
+                    .args(["-0", pid.trim()])
+                    .status()
+                    .unwrap()
+                    .success();
+                if !alive {
+                    return true;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
     }
 
     #[tokio::test]
@@ -954,7 +965,7 @@ sleep 30
         .await
         .expect("the refusal stopped the CLI");
         assert_eq!(outcome.unwrap(), Outcome::Refused);
-        assert!(gone(&dir), "the fake CLI was stopped");
+        assert!(gone(&dir).await, "the fake CLI was stopped");
         assert_eq!(tasks(&store).await, 1);
         let shown = super::super::entries(&history, &[]);
         let calls: Vec<_> = shown.iter().filter(|entry| entry.role == "tool").collect();
@@ -992,7 +1003,7 @@ sleep 30
         .await
         .expect("Stop ended the turn");
         assert_eq!(outcome.unwrap_err(), "Stopped.");
-        assert!(gone(&dir), "the fake CLI was stopped");
+        assert!(gone(&dir).await, "the fake CLI was stopped");
         assert!(
             !cli.dir.read_dir().unwrap().any(|_| true),
             "the turn's channel files are gone"
@@ -1050,7 +1061,7 @@ exit 1
         assert_eq!(outcome.unwrap(), Outcome::IterationCap);
         assert!(replies[..cap].iter().all(|reply| !reply.error));
         assert!(replies[cap].error && replies[cap].text.contains("too many steps"));
-        assert!(gone(&dir), "the fake CLI was stopped");
+        assert!(gone(&dir).await, "the fake CLI was stopped");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

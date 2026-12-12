@@ -4702,7 +4702,6 @@ dependencies = [
  "quick-xml",
  "rustls-platform-verifier",
  "thiserror 2.0.21",
- "time",
  "tokio",
  "tokio-rustls",
 ]
