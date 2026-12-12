@@ -287,6 +287,10 @@ Hexagonal: `orbit-core` holds the domain without I/O, and adapters implement its
 
 Design documents: the spec in [`docs/SPEC.md`](docs/SPEC.md), decisions in [`docs/adr/`](docs/adr), what each phase shipped in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), and how to release in [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## Reporting a bug
+
+In Orbit, choose **Report a bug** in Settings › About or in the command palette (`⌘K` / `Ctrl+K`). Your browser opens a GitHub issue form with the Orbit version, your operating system and how many accounts each service has linked (counts only: no names, addresses or messages). Describe what happened and submit. Without the app, use [the bug form](https://github.com/pepito2t/orbit/issues/new?template=bug.yml).
+
 ## Contributing
 
 Issues and pull requests are welcome; for anything large, open an issue first. Before a pull request, run the checks above. Commits follow [Conventional Commits](https://www.conventionalcommits.org/), and structural decisions get an ADR in `docs/adr/`.

@@ -547,6 +547,10 @@ export type AppInfo = {
 	executable_path: string,
 	/**  Whether this build may look for updates: release builds only. */
 	updates: boolean,
+	/**  `windows`, `macos` or `linux`, for bug reports. */
+	os: string,
+	/**  `x86_64` or `aarch64`, for bug reports. */
+	arch: string,
 };
 
 export type AttachmentView = AttachmentView_Serialize | AttachmentView_Deserialize;

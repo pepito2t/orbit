@@ -5,6 +5,7 @@ import { resetTextSize, stepTextSize } from "../theme/appearance";
 import { toggleTheme } from "../theme/theme";
 import { toggleAgentPanel } from "./agents";
 import { notifyDataChanged } from "./blocks";
+import { reportBug } from "./bug-report";
 import { forgeCommands } from "./forge-actions";
 import { gitRepo, openGitAt } from "./git";
 import {
@@ -323,6 +324,12 @@ export function appCommands(): Command[] {
             .exportMarkdown(route.id)
             .catch((error: unknown) => showError(error, t("Couldn't export Markdown.")));
       },
+    },
+    {
+      id: "help.reportBug",
+      title: "Report a bug",
+      group: "General",
+      run: () => void reportBug(),
     },
     {
       id: "theme.toggle",

@@ -11,7 +11,6 @@ import Send from "lucide-solid/icons/send";
 import Sparkles from "lucide-solid/icons/sparkles";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/Feedback";
@@ -19,13 +18,14 @@ import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
 import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
 import { SectionHeader } from "../ui/SectionHeader";
 import { AiSettings } from "./AiSettings";
-import { AI_PRESETS, lookOf } from "./ai-presets";
+import { AI_PRESETS } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
 import { DriveAccounts } from "./DriveAccounts";
 import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
+import { linkedCounts } from "./linked-apps";
 import { MailAccounts } from "./MailAccounts";
 import { NotesTree } from "./NotesTree";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
@@ -209,39 +209,7 @@ function AppPanel(props: { id: string }): JSX.Element {
 
 /** Settings › Apps: what Orbit can link, built-in first, the rest marked "Soon". */
 export function AppsSettings(): JSX.Element {
-  const [linked] = createResource(dataVersion, async () => {
-    const [mail, calendars, drives, forges, providers, vaults, telegram, whatsapp] =
-      await Promise.all([
-        commands.mailAccounts(),
-        commands.calendarAccounts(),
-        commands.driveAccounts(),
-        commands.forgeAccounts(),
-        commands.aiProviders(),
-        commands.listVaults(),
-        commands.telegramStatus(),
-        commands.whatsappStatus(),
-      ]);
-    return {
-      mail: mail.length,
-      calendar: calendars.filter((account) => account.enabled).length,
-      drive: drives.filter((account) => account.enabled).length,
-      github: forges.filter((account) => account.kind === "github").length,
-      gitlab: forges.filter((account) => account.kind === "gitlab").length,
-      ...Object.fromEntries(
-        AI_PRESETS.map((preset) => [
-          `ai-${preset.id}`,
-          providers.filter((entry) =>
-            preset.id === "custom"
-              ? lookOf(entry.config) === undefined
-              : lookOf(entry.config)?.id === preset.id,
-          ).length,
-        ]),
-      ),
-      vaults: vaults.length,
-      telegram: telegram.signed_in ? 1 : 0,
-      whatsapp: whatsapp.signed_in ? 1 : 0,
-    } as Record<string, number>;
-  });
+  const [linked] = createResource(dataVersion, linkedCounts);
   const [query, setQuery] = createSignal("");
   const opened = () => APPS.find((app) => app.id === openedApp() && !app.soon);
   const linkedCount = (id: string) => ready(linked)?.[id] ?? 0;
