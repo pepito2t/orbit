@@ -1,14 +1,8 @@
-import EyeOff from "lucide-solid/icons/eye-off";
 import FileCog from "lucide-solid/icons/file-cog";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import blackAppIcon from "../../src-tauri/icons/app/black.png";
-import lightAppIcon from "../../src-tauri/icons/app/light.png";
 import whiteAppIcon from "../../src-tauri/icons/app/white.png";
-import darkAppIcon from "../../src-tauri/icons/icon.png";
-import coreIcon from "../../src-tauri/icons/tray/core.svg";
-import filledIcon from "../../src-tauri/icons/tray/filled.svg";
-import markIcon from "../../src-tauri/icons/tray/mark.svg";
 import { type LanguageChoice, languageChoice, setLanguage, t } from "../i18n";
 import { openSettingsFile } from "../settings/settings-file";
 import {
@@ -44,7 +38,6 @@ import {
   setTextSize,
   setTrayIcon,
   TEXT_SIZES,
-  type TrayIcon,
   textSize,
   trayIcon,
 } from "../theme/appearance";
@@ -71,25 +64,14 @@ const ACCENT_NAMES: Record<(typeof ACCENTS)[number], string> = {
 };
 
 export const APP_ICON_IMAGES: Record<AppIcon, string> = {
-  dark: darkAppIcon,
-  light: lightAppIcon,
   black: blackAppIcon,
   white: whiteAppIcon,
 };
 
 const APP_ICON_NAMES: Record<AppIcon, string> = {
-  dark: "Dark",
-  light: "Light",
   black: "Black",
   white: "White",
 };
-
-const TRAY_OPTIONS: { value: TrayIcon; label: string; image?: string }[] = [
-  { value: "mark", label: "Mark", image: markIcon },
-  { value: "filled", label: "Filled", image: filledIcon },
-  { value: "core", label: "Core", image: coreIcon },
-  { value: "hidden", label: "Hidden" },
-];
 
 const segment =
   "h-8 rounded-md border border-border px-3 text-muted aria-pressed:border-accent aria-pressed:text-text disabled:opacity-50";
@@ -240,41 +222,6 @@ function AppIconPicker(): JSX.Element {
           >
             <img src={APP_ICON_IMAGES[icon]} alt="" class="size-10" />
             {t(APP_ICON_NAMES[icon])}
-          </button>
-        )}
-      </For>
-    </fieldset>
-  );
-}
-
-function TrayIconPicker(): JSX.Element {
-  return (
-    <fieldset class="flex flex-wrap gap-2">
-      <legend class="sr-only">{t("Menu bar icon")}</legend>
-      <For each={TRAY_OPTIONS}>
-        {(option) => (
-          <button
-            type="button"
-            aria-pressed={trayIcon() === option.value}
-            onClick={() => setTrayIcon(option.value)}
-            class="flex w-18 flex-col items-center gap-1.5 rounded-lg border border-border p-2 text-xs text-muted aria-pressed:border-accent aria-pressed:text-text"
-          >
-            <span class="flex h-8 w-12 items-center justify-center rounded-md bg-elev-2">
-              <Show
-                when={option.image}
-                fallback={<EyeOff size={16} aria-hidden="true" class="text-muted" />}
-              >
-                {(image) => (
-                  // Drawn like macOS draws a template image: its shape in the text colour.
-                  <span
-                    aria-hidden="true"
-                    class="size-5 bg-text"
-                    style={{ mask: `url("${image()}") center / contain no-repeat` }}
-                  />
-                )}
-              </Show>
-            </span>
-            {t(option.label)}
           </button>
         )}
       </For>
@@ -439,7 +386,15 @@ export function AppearanceSettings(): JSX.Element {
           title={t("Menu bar icon")}
           hint={t("On Windows, the icon sits in the notification area.")}
         >
-          <TrayIconPicker />
+          <Choice
+            legend={t("Menu bar icon")}
+            options={translated([
+              { value: "mark", label: "Shown" },
+              { value: "hidden", label: "Hidden" },
+            ] as const)}
+            value={trayIcon()}
+            onChange={setTrayIcon}
+          />
         </Setting>
       </Section>
 

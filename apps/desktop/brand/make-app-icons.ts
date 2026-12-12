@@ -1,5 +1,5 @@
-// Builds the four app icons (the brand marks on a macOS-grid tile) as 1024px PNGs, for
-// `pnpm tauri icon` (the dark one, the bundle's) and src-tauri/icons/app/ (the others).
+// Builds the two app icons (the brand marks on a macOS-grid tile) as 1024px PNGs, for
+// `pnpm tauri icon` (the black one, the bundle's) and src-tauri/icons/app/.
 // Usage: node brand/make-app-icons.ts <output dir>
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -11,8 +11,6 @@ const out = process.argv[2] ?? "/tmp/orbit-app-icons";
 mkdirSync(out, { recursive: true });
 
 const VARIANTS = {
-  dark: { background: "linear-gradient(160deg,#2a2a33,#0b0b0e)", edge: "rgba(255,255,255,.08)", mark: "mark-dark.svg" },
-  light: { background: "linear-gradient(160deg,#ffffff,#e6e7ee)", edge: "rgba(0,0,0,.10)", mark: "mark-light.svg" },
   black: { background: "#000000", edge: "rgba(255,255,255,.10)", mark: "mark-white.svg" },
   white: { background: "#ffffff", edge: "rgba(0,0,0,.10)", mark: "mark-black.svg" },
 };

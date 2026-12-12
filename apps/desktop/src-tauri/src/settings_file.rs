@@ -417,9 +417,9 @@ mod tests {
 
     #[test]
     fn native_choices_fall_back_to_defaults() {
-        let settings = initial(TrayIconChoice::Core, AppIconChoice::Light, true);
-        assert_eq!(tray_choice(&settings), TrayIconChoice::Core);
-        assert_eq!(app_icon_choice(&settings), AppIconChoice::Light);
+        let settings = initial(TrayIconChoice::Hidden, AppIconChoice::White, true);
+        assert_eq!(tray_choice(&settings), TrayIconChoice::Hidden);
+        assert_eq!(app_icon_choice(&settings), AppIconChoice::White);
         let odd = json!({ "appearance": { "menuBarIcon": "neon", "appIcon": 3 } });
         assert_eq!(tray_choice(&odd), TrayIconChoice::default());
         assert_eq!(app_icon_choice(&odd), AppIconChoice::default());

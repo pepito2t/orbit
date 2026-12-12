@@ -308,9 +308,8 @@ export const FR_B: Readonly<Record<string, string>> = {
   "On Windows, the icon sits in the notification area.":
     "Sous Windows, l'icône se trouve dans la zone de notification.",
   Mark: "Logo",
-  Filled: "Plein",
-  Core: "Noyau",
   Hidden: "Masquée",
+  Shown: "Affichée",
   "Reset appearance": "Réinitialiser l'apparence",
   "Appearance reset.": "Apparence réinitialisée.",
   Undo: "Annuler",

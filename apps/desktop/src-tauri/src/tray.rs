@@ -24,18 +24,14 @@ const ICON_KEY: &str = "tray_icon";
 pub(crate) enum TrayIconChoice {
     #[default]
     Mark,
-    Filled,
-    Core,
     Hidden,
 }
 
 impl TrayIconChoice {
     pub(crate) fn parse(code: &str) -> Option<Self> {
         match code {
-            // "tile", the framed icon, was dropped: users who picked it get the mark.
-            "tile" | "mark" => Some(Self::Mark),
-            "filled" => Some(Self::Filled),
-            "core" => Some(Self::Core),
+            // "tile", "filled" and "core" were dropped: users who picked them get the mark.
+            "tile" | "filled" | "core" | "mark" => Some(Self::Mark),
             "hidden" => Some(Self::Hidden),
             _ => None,
         }
@@ -44,8 +40,6 @@ impl TrayIconChoice {
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Mark => "mark",
-            Self::Filled => "filled",
-            Self::Core => "core",
             Self::Hidden => "hidden",
         }
     }
@@ -55,8 +49,6 @@ impl TrayIconChoice {
     fn image(self) -> tauri::Result<Image<'static>> {
         Image::from_bytes(match self {
             Self::Mark | Self::Hidden => include_bytes!("../icons/tray/mark.png"),
-            Self::Filled => include_bytes!("../icons/tray/filled.png"),
-            Self::Core => include_bytes!("../icons/tray/core.png"),
         })
     }
 }
@@ -167,7 +159,7 @@ mod tests {
 
     #[test]
     fn parses_only_known_icons_and_round_trips() {
-        for code in ["mark", "filled", "core", "hidden"] {
+        for code in ["mark", "hidden"] {
             let choice = TrayIconChoice::parse(code);
             assert_eq!(choice.map(TrayIconChoice::code), Some(code));
         }
@@ -175,6 +167,8 @@ mod tests {
             assert_eq!(TrayIconChoice::parse(unknown), None);
         }
         assert_eq!(TrayIconChoice::parse("tile"), Some(TrayIconChoice::Mark));
+        assert_eq!(TrayIconChoice::parse("filled"), Some(TrayIconChoice::Mark));
+        assert_eq!(TrayIconChoice::parse("core"), Some(TrayIconChoice::Mark));
         assert_eq!(TrayIconChoice::default(), TrayIconChoice::Mark);
     }
 }
