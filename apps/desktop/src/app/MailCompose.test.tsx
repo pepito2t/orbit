@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { writeSetting } from "../settings/settings-file";
 import { handleDrop } from "./drop";
 import { MailCompose } from "./MailCompose";
-import { composing, setComposing } from "./mail";
+import { composing, setComposing, UNDO_SEND } from "./mail";
+import { toast } from "./state";
 
 afterEach(() => {
   setComposing(null);
+  writeSetting(UNDO_SEND, null);
   clearMocks();
 });
 
@@ -40,9 +43,9 @@ describe("MailCompose", () => {
           size: 2048,
         }));
       if (command === "pick_files") return [{ path: "/tmp/b.txt", name: "b.txt", size: 10 }];
-      if (command === "send_mail") {
+      if (command === "queue_mail") {
         sent.push((args as { draft: unknown }).draft);
-        return null;
+        return "q1";
       }
       return null;
     });
@@ -68,6 +71,7 @@ describe("MailCompose", () => {
   });
 
   it("sends from a server draft so it leaves the drafts once sent", async () => {
+    writeSetting(UNDO_SEND, 0);
     const sent: unknown[] = [];
     mockIPC((command, args) => {
       if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
@@ -87,6 +91,32 @@ describe("MailCompose", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({ from_draft: "d1", reply_to: null });
+  });
+
+  it("holds a sent message for undo, and undo reopens it as it was", async () => {
+    const calls: { command: string; args: unknown }[] = [];
+    mockIPC((command, args) => {
+      calls.push({ command, args });
+      if (command === "mail_accounts") return [{ id: "acc", email: "me@orbit.test" }];
+      if (command === "queue_mail") return "q1";
+      if (command === "unsend_mail") return true;
+      return null;
+    });
+    render(() => <MailCompose />);
+    setComposing({ accountId: "acc", to: "ana@y.com", cc: "", subject: "Plan", replyTo: null });
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Message" }), "See you");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(composing()).toBeNull());
+    expect(calls.some((call) => call.command === "send_mail")).toBe(false);
+
+    const undo = toast()?.actions?.find((action) => action.label === "Undo");
+    if (!undo) throw new Error("no undo");
+    undo.run();
+    await waitFor(() => expect(composing()).not.toBeNull());
+    expect(calls.find((call) => call.command === "unsend_mail")?.args).toEqual({ id: "q1" });
+    const text = await screen.findByRole("textbox", { name: "Message" });
+    expect((text as HTMLTextAreaElement).value).toBe("See you");
   });
 
   it("asks before closing over unsent text, and closes at once when nothing changed", async () => {

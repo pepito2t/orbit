@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Undo send in Mail.** After Send, a toast offers Undo for 5 seconds (off, 5, 10 or 20 s in Settings › Apps › Mail); Undo reopens the message as it was. A held message is kept on disk: quitting Orbit sends it at once, and a crash sends it at the next launch.
 - **Fix: Forges asked to reconnect GitHub every day.** When Orbit's GitHub OAuth App issues expiring tokens (8 h), the sign-in now keeps GitHub's refresh token and Orbit renews the token by itself, as it already did for GitLab. An account signed in before this fix needs one last "Reconnect".
 - **Fix: chat threads lost messages and mixed chats up.** A WhatsApp chat no longer opens a gap in the middle after older messages are loaded and new ones arrive. Opening another Telegram or WhatsApp chat shows placeholders until its messages load instead of the previous chat's messages, and "Loading older messages…" no longer follows you to the next WhatsApp chat. Text selected in a thread now stays selected when a message arrives or the minute ticks.
 - **Fix: "Move sender" failed silently** when the mail thread couldn't be read; it now says "Couldn't move this sender."

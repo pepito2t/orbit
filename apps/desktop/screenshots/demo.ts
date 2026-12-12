@@ -1962,6 +1962,8 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   mail_folders: () => MAIL_FOLDERS,
   move_mail_thread: () => null,
   set_mail_thread_seen: () => null,
+  queue_mail: () => "00000000-0000-7000-8000-000000000001",
+  unsend_mail: () => true,
   mail_thread: (args) => THREADS.find((entry) => entry.view.id === args.id)?.messages ?? [],
   open_mail_thread: () => null,
   google_client_settings: () => ({ client_id: "", has_secret: false, builtin: true }),

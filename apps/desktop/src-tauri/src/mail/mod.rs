@@ -1,9 +1,11 @@
 //! Mail: accounts, the background sync worker, and the commands behind the Mail module.
 
 pub mod credentials;
+pub mod outbox;
 pub mod secrets;
 pub(crate) mod sync;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -53,6 +55,7 @@ pub fn kick() {
 }
 
 pub fn start(app: &AppHandle) {
+    outbox::start(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = app.state::<Store>().inner().clone();
@@ -502,7 +505,7 @@ impl From<StoredMail> for MailView {
     }
 }
 
-#[derive(Debug, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 pub struct Draft {
     pub account_id: Uuid,
     /// Addresses separated by commas or semicolons.
@@ -527,8 +530,12 @@ async fn read_attachments(
         .iter()
         .map(|path| dropped.allowed(path))
         .collect::<Result<Vec<_>, _>>()?;
+    read_files(&paths).await
+}
+
+async fn read_files(paths: &[PathBuf]) -> Result<Vec<OutgoingFile>, CommandError> {
     let mut total = 0u64;
-    for path in &paths {
+    for path in paths {
         total += tokio::fs::metadata(path).await?.len();
     }
     if total > MAX_ATTACHMENTS_BYTES as u64 {
@@ -541,7 +548,7 @@ async fn read_attachments(
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "file".into()),
-            data: tokio::fs::read(&path).await?,
+            data: tokio::fs::read(path).await?,
         });
     }
     Ok(files)
@@ -943,17 +950,30 @@ pub async fn send_mail(
     draft: Draft,
 ) -> Result<Option<Uuid>, CommandError> {
     let attachments = read_attachments(&dropped, &draft.attachments).await?;
-    let account = store.mail().account(draft.account_id).await?;
-    let credential = credential_for(&store, secrets.0.as_ref(), &google_state, &account)
-        .await
-        .map_err(CommandError::invalid)?;
+    deliver(
+        &store,
+        secrets.0.as_ref(),
+        &google_state,
+        &draft,
+        attachments,
+    )
+    .await
+}
+
+/// The message as it goes out; fails on recipients the user has to fix.
+async fn compose(
+    store: &Store,
+    account: &MailAccount,
+    draft: &Draft,
+    attachments: Vec<OutgoingFile>,
+) -> Result<Outgoing, CommandError> {
     let to = recipients(&draft.to)?;
     let cc = recipients(&draft.cc)?;
     if to.is_empty() && cc.is_empty() {
         return Err(CommandError::invalid("Add at least one recipient."));
     }
-    let (in_reply_to, references) = reply_headers(&store, draft.reply_to, draft.from_draft).await?;
-    let (message, raw) = build_message(&Outgoing {
+    let (in_reply_to, references) = reply_headers(store, draft.reply_to, draft.from_draft).await?;
+    Ok(Outgoing {
         from: Address {
             name: Some(account.name.clone()),
             address: account.email.clone(),
@@ -961,12 +981,27 @@ pub async fn send_mail(
         to,
         cc,
         subject: draft.subject.trim().to_owned(),
-        text: draft.text,
+        text: draft.text.clone(),
         in_reply_to,
         references,
         attachments,
     })
-    .map_err(|error| CommandError::invalid(describe(&error)))?;
+}
+
+async fn deliver(
+    store: &Store,
+    secrets: &dyn Secrets,
+    google_state: &GoogleState,
+    draft: &Draft,
+    attachments: Vec<OutgoingFile>,
+) -> Result<Option<Uuid>, CommandError> {
+    let account = store.mail().account(draft.account_id).await?;
+    let credential = credential_for(store, secrets, google_state, &account)
+        .await
+        .map_err(CommandError::invalid)?;
+    let outgoing = compose(store, &account, draft, attachments).await?;
+    let (message, raw) =
+        build_message(&outgoing).map_err(|error| CommandError::invalid(describe(&error)))?;
     send(
         &server_config(
             &account.smtp,
@@ -979,17 +1014,17 @@ pub async fn send_mail(
     .map_err(|error| CommandError::invalid(describe(&error)))?;
 
     // Sent for real from here: a local failure must not tell the user to send it again.
-    let thread = match file_sent_mail(&store, &account, &raw).await {
+    let thread = match file_sent_mail(store, &account, &raw).await {
         Ok(thread) => thread,
         Err(error) => {
             tracing::error!(%error, "sent mail could not be stored locally");
             None
         }
     };
-    if let Err(error) = after_sending(&store, draft.reply_to, draft.from_draft).await {
+    if let Err(error) = after_sending(store, draft.reply_to, draft.from_draft).await {
         tracing::warn!(%error, "answered flag or draft cleanup not recorded");
     }
-    mark_seen(&store).await;
+    mark_seen(store).await;
     if !server_keeps_sent_copy(&account.imap.host) {
         // Filed by the next pass, which retries until the server has it.
         let queued = match store.mail().folder(account.id, ROLE_SENT).await {

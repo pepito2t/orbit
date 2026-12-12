@@ -147,6 +147,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             mail::set_sender_category,
             mail::clear_sender_category,
             mail::send_mail,
+            mail::outbox::queue_mail,
+            mail::outbox::unsend_mail,
             mail::mail_to_task,
             mail::star_mail_thread,
             mail::trash_mail_thread,
@@ -538,8 +540,14 @@ pub fn run() -> anyhow::Result<()> {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .context("tauri runtime failed")
+        .build(tauri::generate_context!())
+        .context("tauri runtime failed")?
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { code, api, .. } = &event {
+                mail::outbox::on_exit_requested(app, *code, api);
+            }
+        });
+    Ok(())
 }
 
 #[cfg(test)]
