@@ -3,7 +3,16 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import FileDiff from "lucide-solid/icons/file-diff";
 import TriangleAlert from "lucide-solid/icons/triangle-exclamation-point";
 import Wrench from "lucide-solid/icons/wrench";
-import { createResource, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 import { commands, type Item, type Mode, type PendingCall } from "../bindings";
 import { t } from "../i18n";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
@@ -92,6 +101,8 @@ export function PromptBox(props: {
   );
 }
 
+const FOLLOW_SLACK = 48;
+
 /** A coding agent at work in a repository. Its output is shown as plain text, never as HTML. */
 export function CodeSession(props: {
   id: string;
@@ -133,123 +144,150 @@ export function CodeSession(props: {
   };
   const review = (folder: string) => (props.onReview ? props.onReview(folder) : openGitAt(folder));
   const first = () => ready(session)?.pending[0];
+  // Follows the newest output, unless the user scrolled up to read.
+  let scroller: HTMLDivElement | undefined;
+  let following = true;
+  const onScroll = () => {
+    if (scroller) {
+      following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
+    }
+  };
+  createEffect(() => {
+    const view = ready(session);
+    void [view?.items.length, view?.pending.length, view?.running, live()];
+    if (following && scroller) scroller.scrollTop = scroller.scrollHeight;
+  });
   const onKeyDown = answerKeys(first, (approve) => {
     const call = first();
     if (call) void answer(call, approve);
   });
 
   return (
-    <section aria-label={t("Code session")} class="flex flex-col gap-4" onKeyDown={onKeyDown}>
-      <Show when={session.state === "pending"}>
-        <SkeletonText label={t("Code session")} />
-      </Show>
-      <Show when={session.error}>
-        <ErrorState
-          message={errorMessage(session.error, t("Couldn't read the session."))}
-          onRetry={refetch}
-        />
-      </Show>
-      <Show when={ready(session)}>
-        {(view) => (
-          <>
-            <div class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
-              <span class="font-semibold text-text">{AGENT_NAMES[view().agent]}</span>
-              <span>·</span>
-              <span class="truncate" title={view().folder}>
-                {repoName(view().repo)}
-                {view().branch ? ` · ${view().branch}` : ""}
-              </span>
-              <ModeChip mode={view().mode} />
-            </div>
-            <div class={`flex flex-col gap-1 ${card} p-3 text-meta`}>
-              <div class="flex items-center gap-2">
-                <span class="flex-1 font-semibold text-row text-text">{t("Edited files")}</span>
-                <button type="button" onClick={() => review(view().folder)} class={smallButton}>
-                  <FileDiff size={12} /> {t("Review changes")}
-                </button>
-              </div>
-              <ul class="flex flex-col">
-                <For
-                  each={editedFiles(view().items)}
-                  fallback={<li class="text-muted">{t("None reported yet.")}</li>}
-                >
-                  {(path) => <li class="truncate font-mono text-muted">{path}</li>}
+    <section
+      aria-label={t("Code session")}
+      class="flex h-full min-h-0 flex-1 flex-col"
+      onKeyDown={onKeyDown}
+    >
+      <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto pb-3">
+        <div class="flex flex-col gap-4">
+          <Show when={session.state === "pending"}>
+            <SkeletonText label={t("Code session")} />
+          </Show>
+          <Show when={session.error}>
+            <ErrorState
+              message={errorMessage(session.error, t("Couldn't read the session."))}
+              onRetry={refetch}
+            />
+          </Show>
+          <Show when={ready(session)}>
+            {(view) => (
+              <>
+                <div class="flex flex-wrap items-center gap-1.5 text-meta text-muted">
+                  <span class="font-semibold text-text">{AGENT_NAMES[view().agent]}</span>
+                  <span>·</span>
+                  <span class="truncate" title={view().folder}>
+                    {repoName(view().repo)}
+                    {view().branch ? ` · ${view().branch}` : ""}
+                  </span>
+                  <ModeChip mode={view().mode} />
+                </div>
+                <div class={`flex flex-col gap-1 ${card} p-3 text-meta`}>
+                  <div class="flex items-center gap-2">
+                    <span class="flex-1 font-semibold text-row text-text">{t("Edited files")}</span>
+                    <button type="button" onClick={() => review(view().folder)} class={smallButton}>
+                      <FileDiff size={12} /> {t("Review changes")}
+                    </button>
+                  </div>
+                  <ul class="flex flex-col">
+                    <For
+                      each={editedFiles(view().items)}
+                      fallback={<li class="text-muted">{t("None reported yet.")}</li>}
+                    >
+                      {(path) => <li class="truncate font-mono text-muted">{path}</li>}
+                    </For>
+                  </ul>
+                </div>
+                <ol class="flex flex-col gap-3">
+                  <For each={view().items}>{(item) => <SessionItem item={item} />}</For>
+                  <Show when={live()}>
+                    <li class="whitespace-pre-wrap text-body text-text">{live()}</li>
+                  </Show>
+                </ol>
+                <For each={view().pending}>
+                  {(call, index) => (
+                    <ConfirmCard
+                      keys={index() === 0}
+                      title={t("{agent} asks to use {tool}", {
+                        agent: AGENT_NAMES[view().agent],
+                        tool: call.name,
+                      })}
+                      input={call.input}
+                      onAnswer={(approve) => void answer(call, approve)}
+                    />
+                  )}
                 </For>
-              </ul>
-            </div>
-            <ol class="flex flex-col gap-3">
-              <For each={view().items}>{(item) => <SessionItem item={item} />}</For>
-              <Show when={live()}>
-                <li class="whitespace-pre-wrap text-body text-text">{live()}</li>
-              </Show>
-            </ol>
-            <For each={view().pending}>
-              {(call, index) => (
-                <ConfirmCard
-                  keys={index() === 0}
-                  title={t("{agent} asks to use {tool}", {
-                    agent: AGENT_NAMES[view().agent],
-                    tool: call.name,
-                  })}
-                  input={call.input}
-                  onAnswer={(approve) => void answer(call, approve)}
-                />
-              )}
-            </For>
-            <Show when={view().running}>
-              <div class="flex items-center gap-2 text-meta text-muted">
-                <span class="flex items-center gap-1.5">
-                  <Spinner /> {t("The agent is working…")}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void commands.stopCodeSession(props.id)}
-                  class={smallButton}
-                >
-                  {t("Stop")}
-                </button>
-              </div>
-            </Show>
-            <PromptBox placeholder={t("Reply…")} busy={view().running} onSend={send} />
-            <div class="flex flex-wrap items-center gap-2 text-meta text-muted">
-              <Show
-                when={deleting()}
-                fallback={
-                  <button
-                    type="button"
-                    onClick={() => setDeleting(true)}
-                    class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                  >
-                    {t("Delete session")}
-                  </button>
-                }
-              >
-                <span>{t("Delete this session?")}</span>
-                <button type="button" onClick={() => void remove(false)} class={smallButton}>
-                  {t("Delete")}
-                </button>
-                <Show when={view().branch}>
-                  {(branch) => (
+                <Show when={view().running}>
+                  <div class="flex items-center gap-2 text-meta text-muted">
+                    <span class="flex items-center gap-1.5">
+                      <Spinner /> {t("The agent is working…")}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => void remove(true)}
-                      title={t("The {branch} branch is kept.", { branch: branch() })}
-                      class="rounded-key border border-danger/60 px-2 py-0.5 text-danger hover:bg-danger-soft"
+                      onClick={() => void commands.stopCodeSession(props.id)}
+                      class={smallButton}
                     >
-                      {t("Delete and remove the separate copy")}
+                      {t("Stop")}
                     </button>
-                  )}
+                  </div>
                 </Show>
-                <button
-                  type="button"
-                  onClick={() => setDeleting(false)}
-                  class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
-                >
-                  {t("Cancel")}
-                </button>
-              </Show>
-            </div>
-          </>
+                <div class="flex flex-wrap items-center gap-2 text-meta text-muted">
+                  <Show
+                    when={deleting()}
+                    fallback={
+                      <button
+                        type="button"
+                        onClick={() => setDeleting(true)}
+                        class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                      >
+                        {t("Delete session")}
+                      </button>
+                    }
+                  >
+                    <span>{t("Delete this session?")}</span>
+                    <button type="button" onClick={() => void remove(false)} class={smallButton}>
+                      {t("Delete")}
+                    </button>
+                    <Show when={view().branch}>
+                      {(branch) => (
+                        <button
+                          type="button"
+                          onClick={() => void remove(true)}
+                          title={t("The {branch} branch is kept.", { branch: branch() })}
+                          class="rounded-key border border-danger/60 px-2 py-0.5 text-danger hover:bg-danger-soft"
+                        >
+                          {t("Delete and remove the separate copy")}
+                        </button>
+                      )}
+                    </Show>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(false)}
+                      class="rounded-key px-1.5 py-0.5 hover:bg-hover hover:text-text"
+                    >
+                      {t("Cancel")}
+                    </button>
+                  </Show>
+                </div>
+              </>
+            )}
+          </Show>
+        </div>
+      </div>
+      <Show when={ready(session)}>
+        {(view) => (
+          <div class="shrink-0">
+            <PromptBox placeholder={t("Reply…")} busy={view().running} onSend={send} />
+          </div>
         )}
       </Show>
     </section>
