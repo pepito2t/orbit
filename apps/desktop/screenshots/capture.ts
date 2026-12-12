@@ -444,6 +444,24 @@ const SHOTS: Shot[] = [
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
   },
   {
+    name: "whatsapp-composer",
+    route: { type: "module", module: "whatsapp" },
+    storage: { "orbit.demo.whatsapp": "linked" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Climbing Saturday").click();
+      const chat = page.getByRole("region", { name: "Climbing Saturday" });
+      await chat.getByText("See you there!").hover();
+      await chat.getByRole("button", { name: "Reply" }).last().click();
+      await chat
+        .getByRole("textbox", { name: "Message" })
+        .fill("Perfect, I'll bring the quickdraws.\nAnd the guidebook.\nSee you at 8:15 at the station.");
+      await visible(chat.getByText("Replying to Lea"));
+    },
+    crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
+  },
+  {
     name: "telegram-sign-in",
     route: { type: "module", module: "home" },
     storage: { "orbit.demo.telegram": "signed-out" },

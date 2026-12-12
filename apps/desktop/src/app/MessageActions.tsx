@@ -118,7 +118,7 @@ export function QuoteCard(props: {
   );
 }
 
-/** Beside the send button while replying: who is answered, and a way to cancel. */
+/** Above the composer's field while replying: who is answered, and a way to cancel. */
 export function ReplyLabel(props: {
   quote: ThreadQuote;
   author: string | null;
