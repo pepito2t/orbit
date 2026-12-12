@@ -14,6 +14,7 @@ import SquareKanban from "lucide-solid/icons/square-kanban";
 import { type Component, createResource, createSignal, For, type JSX, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../i18n";
+import { IS_MAC } from "../keymap/keymap";
 import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/Feedback";
 import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
@@ -294,9 +295,6 @@ export function AppsSettings(): JSX.Element {
               </button>
             )}
           </For>
-          <p class="px-2 py-1.5 text-meta text-muted">
-            {t("More apps are coming with the marketplace.")}
-          </p>
         </nav>
       </div>
       <Show
@@ -324,9 +322,14 @@ export function AppsSettings(): JSX.Element {
                 <h3 class="truncate text-[0.9375rem] font-semibold">{t(app.name)}</h3>
                 <p class="truncate text-meta text-muted">
                   {linkedCount(app.id) > 0
-                    ? t("{linked} on this device", {
-                        linked: linkedLabel(app, linkedCount(app.id)),
-                      })
+                    ? t(
+                        IS_MAC
+                          ? "{linked} connected on this Mac"
+                          : "{linked} connected on this device",
+                        {
+                          linked: linkedLabel(app, linkedCount(app.id)),
+                        },
+                      )
                     : t(app.tagline)}
                 </p>
               </div>

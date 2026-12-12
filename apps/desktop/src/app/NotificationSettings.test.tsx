@@ -105,6 +105,37 @@ describe("notification settings", () => {
     await waitFor(() => expect(saved.at(-1)?.paused_until).toBeNull());
   });
 
+  it("reads Mail as All while Mail in Other stays off, and leaves it alone", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    const otherOff = {
+      ...settings,
+      rules: settings.rules.map((rule) =>
+        rule.kind === "mail.other" ? { ...rule, delivery: "muted" as const } : rule,
+      ),
+    };
+    mockIPC((command, args) => {
+      if (command === "notification_settings") return otherOff;
+      if (command === "mail_accounts") return [];
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+
+    const mail = await screen.findByRole("group", { name: "Mail notifications" });
+    expect(within(mail).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(within(mail).getByRole("button", { name: "Off" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const mailRules = saved[0]?.rules.filter((rule) => rule.kind.startsWith("mail.")) ?? [];
+    expect(mailRules.every((rule) => rule.delivery === "muted")).toBe(true);
+    fireEvent.click(within(mail).getByRole("button", { name: "All" }));
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(saved[1]?.rules.find((rule) => rule.kind === "mail.other")?.delivery).toBe("muted");
+  });
+
   it("turns every badge off and brings the previous styles back", async () => {
     const saved: NotificationSettings_Serialize[] = [];
     mockIPC((command, args) => {

@@ -233,7 +233,7 @@ export function ForgeAccounts(props: { only?: ForgeKind }): JSX.Element {
         when={accounts().length > 0}
         fallback={<p class="text-muted">{t("No work account connected.")}</p>}
       >
-        <ul class="flex flex-col gap-1.5">
+        <ul class="flex flex-col gap-1">
           <For each={accounts()}>
             {(account) => (
               <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 py-1 pr-1.5 pl-2.5">

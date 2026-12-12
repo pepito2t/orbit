@@ -119,6 +119,9 @@ const GROUPS: {
   { app: "system", title: "Orbit", tint: "muted", icon: Info },
 ];
 
+/** Apps whose level lives only under "Fine-tune", off the per-service list. */
+const SET_IN_FINE_TUNE = ["task", "system"];
+
 type Level = "all" | "mentions" | "off" | "custom";
 
 /** The kinds "Mentions" keeps for each app: what is addressed to you. */
@@ -130,7 +133,11 @@ const MENTIONS: Record<string, NotificationKind[]> = {
   agent: ["agent.confirm"],
 };
 
-function levelOf(rules: readonly KindRule[], mentions: readonly NotificationKind[] = []): Level {
+/** Kinds off by default that the level picker leaves alone: they're set under "Fine-tune". */
+const OPT_IN: NotificationKind[] = ["mail.other"];
+
+function levelOf(allRules: readonly KindRule[], mentions: readonly NotificationKind[] = []): Level {
+  const rules = allRules.filter((rule) => !OPT_IN.includes(rule.kind));
   const on = rules.filter((rule) => rule.delivery === "system").map((rule) => rule.kind);
   if (on.length === 0) return "off";
   if (on.length === rules.length) return "all";
@@ -145,7 +152,7 @@ function withLevel(
 ): KindRule[] {
   const mentions = MENTIONS[app] ?? [];
   return rules.map((rule) => {
-    if (!rule.kind.startsWith(`${app}.`)) return rule;
+    if (!rule.kind.startsWith(`${app}.`) || OPT_IN.includes(rule.kind)) return rule;
     const on = level === "all" || (level === "mentions" && mentions.includes(rule.kind));
     return { ...rule, delivery: on ? "system" : "muted" };
   });
@@ -584,7 +591,7 @@ export function NotificationSettingsPanel(): JSX.Element {
                   }
                 />
                 <ul class="flex flex-col">
-                  <For each={GROUPS.filter((group) => group.app !== "system")}>
+                  <For each={GROUPS.filter((group) => !SET_IN_FINE_TUNE.includes(group.app))}>
                     {(group) => (
                       <li class="flex h-11 items-center gap-2.5">
                         <Dynamic
@@ -652,7 +659,11 @@ export function NotificationSettingsPanel(): JSX.Element {
                           plain
                           title={t(group.title)}
                           class="mb-1"
-                          action={group.app === "system" ? levelChoice(current, group) : undefined}
+                          action={
+                            SET_IN_FINE_TUNE.includes(group.app)
+                              ? levelChoice(current, group)
+                              : undefined
+                          }
                         />
                         <ul class="flex flex-col divide-y divide-border">
                           <For
