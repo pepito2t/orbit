@@ -26,6 +26,8 @@ export interface ComposeInit {
   fromDraft?: string;
   /** Files already attached (a scheduled message being edited). */
   attachments?: HandedFile[];
+  /** Taken back from the outbox: what it holds is saved nowhere else. */
+  restored?: boolean;
   /** The scheduled message this edits: it leaves the outbox when this one is sent. */
   replacing?: string;
 }
@@ -68,6 +70,11 @@ function withPrefix(subject: string): string {
 /** The addresses an answer goes to: Reply-To when the sender set one. */
 function senderTarget(message: MailView): AddressView[] {
   return message.reply_to.length > 0 ? message.reply_to : [message.from];
+}
+
+/** What a reply answers: the thread's last received message, or its last one. */
+export function replyTarget(messages: MailView[]): MailView | undefined {
+  return [...messages].reverse().find((m) => !m.outgoing) ?? messages.at(-1);
 }
 
 /** Answers the sender (or, for my own message, its recipients); "all" keeps everyone in copy. */
