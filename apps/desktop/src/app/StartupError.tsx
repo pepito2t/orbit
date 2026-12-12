@@ -8,7 +8,7 @@ export function StartupError(props: { message: string }): JSX.Element {
       role="alert"
       class="flex h-full flex-col items-center justify-center gap-4 bg-bg p-10 text-center"
     >
-      <OrbitMark size={32} tone="mono" class="text-muted" />
+      <OrbitMark size={32} class="text-muted" />
       <h1 class="text-lg font-semibold">{t("Orbit couldn't open your workspace")}</h1>
       <pre class="max-w-2xl overflow-x-auto rounded-md border border-border bg-elev-1 p-3 text-left font-mono text-xs whitespace-pre-wrap text-muted">
         {props.message}

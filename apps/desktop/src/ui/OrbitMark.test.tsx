@@ -3,21 +3,22 @@ import { describe, expect, it } from "vitest";
 import { OrbitMark } from "./OrbitMark";
 
 describe("OrbitMark", () => {
-  it("draws the inner orbit in the theme's accent when asked", () => {
-    const { container } = render(() => <OrbitMark tone="accent" />);
-    const stops = [...container.querySelectorAll("stop")].map((stop) => stop.getAttribute("style"));
-    expect(stops).toHaveLength(2);
-    expect(stops.every((style) => style?.includes("var(--accent)"))).toBe(true);
-  });
-
-  it("keeps the fixed violet by default and no gradient in mono", () => {
+  it("is decorative without a label and announced with one", () => {
     const { container } = render(() => (
       <>
         <OrbitMark />
-        <OrbitMark tone="mono" />
+        <OrbitMark label="Loading" />
       </>
     ));
-    expect(container.querySelectorAll("stop")).toHaveLength(2);
-    expect(container.querySelector("stop")?.getAttribute("stop-color")).toBe("#9A8FFF");
+    const [decorative, labelled] = [...container.querySelectorAll("svg")];
+    expect(decorative?.getAttribute("aria-hidden")).toBe("true");
+    expect(labelled?.getAttribute("role")).toBe("img");
+    expect(labelled?.getAttribute("aria-label")).toBe("Loading");
+  });
+
+  it("is drawn only in the text colour", () => {
+    const { container } = render(() => <OrbitMark />);
+    expect(container.querySelector("stop")).toBeNull();
+    expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,6}/i);
   });
 });
