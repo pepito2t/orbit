@@ -1,10 +1,14 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 import type { EventView } from "../bindings";
 import { intlLocale, t } from "../i18n";
-import { eventColor, eventTitle, localDay, localTime } from "./calendar";
+import { eventColor, eventTitle, localDay } from "./calendar";
+import { videoProvider } from "./meetings";
 import { clock } from "./time-groups";
 
-const HOUR = 44;
+const HOUR = 75;
+/** Cards sit inside their hour band: a gap above and below keeps back-to-back events apart. */
+const CARD_GAP_TOP = 2;
+const CARD_GAP_BOTTOM = 3;
 const weekday = (day: Date) =>
   new Intl.DateTimeFormat(intlLocale(), { weekday: "short" }).format(day);
 
@@ -66,8 +70,18 @@ export function placeDay(events: readonly EventView[], day: Date): Placed[] {
     .map((entry) => {
       const top = clockHours(entry.from);
       const bottom = entry.to === dayEnd ? 24 : clockHours(entry.to);
-      return { event: entry.event, top: top * HOUR, height: Math.max((bottom - top) * HOUR, 18) };
+      return { event: entry.event, top: top * HOUR, height: Math.max((bottom - top) * HOUR, 24) };
     });
+}
+
+/** A card's second line: where it happens, then who else is in it ("Meet · Maya, Sam"). */
+export function eventMeta(event: EventView): string {
+  const place = event.location || (event.meet ? videoProvider(event.meet) : null);
+  const people = event.attendees
+    .filter((person) => !person.is_self)
+    .map((person) => (person.name ?? person.email).split(/[\s@]/)[0])
+    .join(", ");
+  return [place, people].filter(Boolean).join(" · ");
 }
 
 /** All-day events covering `day` (end date exclusive). */
@@ -101,61 +115,79 @@ export function CalendarWeek(props: {
   );
   const today = () => localDay(clock());
   const isToday = (day: Date) => localDay(day) === today();
-  const showsToday = () => days().some(isToday);
-  /** Minutes since midnight, for the line across today's column. */
+  const todayColumn = () => days().findIndex(isToday);
+  /** Minutes since midnight, for the line from today's column to the end of the week. */
   const nowMinutes = () => clock().getHours() * 60 + clock().getMinutes();
   let scroller: HTMLDivElement | undefined;
   queueMicrotask(() => {
     // The week opens on the current hour when it holds today, else on the working day.
-    const hour = showsToday() ? Math.max(0, clock().getHours() - 2) : 7;
+    const hour = todayColumn() >= 0 ? Math.max(0, clock().getHours() - 1) : 8;
     if (scroller) scroller.scrollTop = HOUR * hour;
   });
 
-  /** `tall`: room for a two-line title above the time. */
-  const eventButton = (
-    event: EventView,
-    style: JSX.CSSProperties,
-    compact: boolean,
-    tall = false,
-  ) => (
+  // A getter, so the spread props follow the selection.
+  const selectable = (event: EventView) => ({
+    "data-row-key": props.keyOf(event),
+    get "aria-pressed"() {
+      return props.selectedKey === props.keyOf(event);
+    },
+    title: eventTitle(event),
+    onClick: (click: MouseEvent) => {
+      click.stopPropagation();
+      props.onSelect(event);
+    },
+    onDblClick: () => props.onOpen(event),
+  });
+
+  const allDayChip = (event: EventView) => (
     <button
       type="button"
-      data-row-key={props.keyOf(event)}
-      aria-pressed={props.selectedKey === props.keyOf(event)}
-      onClick={(click) => {
-        click.stopPropagation();
-        props.onSelect(event);
-      }}
-      onDblClick={() => props.onOpen(event)}
-      title={eventTitle(event)}
-      style={style}
-      class="flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-1.5 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft"
-      classList={{ "opacity-50 line-through": event.declined, "pt-1": !compact }}
+      {...selectable(event)}
+      class="flex h-[18px] min-w-0 items-center gap-1 rounded-key border border-border bg-elev-2 px-1.5 text-left text-meta leading-tight font-semibold hover:bg-hover aria-pressed:border-accent aria-pressed:bg-accent-soft"
+      classList={{ "opacity-50 line-through": event.declined }}
     >
-      <Show when={!compact}>
-        <span
-          aria-hidden="true"
-          class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
-          style={{ background: eventColor(event) }}
-        />
-      </Show>
-      <span class="flex min-w-0 items-center gap-1 font-semibold">
-        <Show when={compact}>
-          <span
-            aria-hidden="true"
-            class="size-1.5 shrink-0 rounded-full"
-            style={{ background: eventColor(event) }}
-          />
-        </Show>
-        <span class="min-w-0" classList={{ truncate: !tall, "line-clamp-2 break-words": tall }}>
-          {eventTitle(event)}
-        </span>
-      </span>
-      <Show when={!compact && event.start}>
-        {(start) => <span class="block text-muted">{localTime(new Date(start()))}</span>}
-      </Show>
+      <span
+        aria-hidden="true"
+        class="size-1.5 shrink-0 rounded-full"
+        style={{ background: eventColor(event) }}
+      />
+      <span class="min-w-0 truncate">{eventTitle(event)}</span>
     </button>
   );
+
+  const eventCard = (placed: Placed) => {
+    const height = () => placed.height - CARD_GAP_TOP - CARD_GAP_BOTTOM;
+    return (
+      <button
+        type="button"
+        {...selectable(placed.event)}
+        style={{ top: `${placed.top + CARD_GAP_TOP}px`, height: `${height()}px` }}
+        class="absolute inset-x-1.5 flex flex-col overflow-hidden rounded-key border border-border bg-elev-2 px-2 text-left text-meta leading-tight hover:bg-hover aria-pressed:border-[1.5px] aria-pressed:border-accent aria-pressed:bg-accent-soft"
+        classList={{
+          "opacity-50 line-through": placed.event.declined,
+          "pt-1.5": height() >= 30,
+          "justify-center": height() < 30,
+        }}
+      >
+        <Show when={height() >= 30}>
+          <span
+            aria-hidden="true"
+            class="mb-1 h-0.5 w-3.5 shrink-0 rounded-full"
+            style={{ background: eventColor(placed.event) }}
+          />
+        </Show>
+        <span
+          class="min-w-0 text-row leading-tight font-semibold"
+          classList={{ truncate: height() < 50, "line-clamp-2 break-words": height() >= 50 }}
+        >
+          {eventTitle(placed.event)}
+        </span>
+        <Show when={height() >= 50 && eventMeta(placed.event)}>
+          {(meta) => <span class="mt-0.5 truncate text-muted">{meta()}</span>}
+        </Show>
+      </button>
+    );
+  };
 
   return (
     <section
@@ -165,17 +197,17 @@ export function CalendarWeek(props: {
       aria-label={t("Week")}
       class="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
     >
-      <div class="grid grid-cols-[3rem_repeat(7,1fr)] border-b border-border text-meta">
+      <div class="grid grid-cols-[3.25rem_repeat(7,1fr)] border-b border-border text-meta">
         <span />
         <For each={days()}>
           {(day) => (
-            <div class="flex min-w-0 flex-col gap-0.5 p-1">
+            <div class="flex min-w-0 flex-col gap-0.5 px-1.5 pt-1.5 pb-1">
               <span
                 aria-current={isToday(day) ? "date" : undefined}
                 class="flex flex-col items-center gap-0.5 pb-1"
               >
                 <span
-                  class="text-label"
+                  class="text-meta font-medium"
                   classList={{ "text-accent": isToday(day), "text-muted": !isToday(day) }}
                 >
                   {weekday(day)}
@@ -187,33 +219,35 @@ export function CalendarWeek(props: {
                   {day.getDate()}
                 </span>
               </span>
-              <For each={allDayOn(props.events, localDay(day))}>
-                {(event) => eventButton(event, { height: "18px" }, true)}
-              </For>
+              <For each={allDayOn(props.events, localDay(day))}>{allDayChip}</For>
             </div>
           )}
         </For>
       </div>
       <div ref={scroller} class="min-h-0 flex-1 overflow-y-auto">
-        <div class="grid grid-cols-[3rem_repeat(7,1fr)]" style={{ height: `${HOUR * 24}px` }}>
+        <div
+          class="relative grid grid-cols-[3.25rem_repeat(7,1fr)]"
+          style={{ height: `${HOUR * 24}px` }}
+        >
           <div class="relative">
             <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
               {(hour) => (
                 <span
-                  class="absolute right-1.5 font-mono text-[0.625rem] text-muted"
-                  style={{ top: `${hour * HOUR - 6}px` }}
+                  class="absolute left-2 font-mono text-[0.625rem] text-muted"
+                  style={{ top: `${hour * HOUR + 4}px` }}
                 >
-                  {hour === 0 ? "" : `${hour}:00`}
+                  {`${hour}:00`}
                 </span>
               )}
             </For>
           </div>
           <For each={days()}>
-            {(day) => (
+            {(day, index) => (
               // biome-ignore lint/a11y/noStaticElementInteractions: a mouse shortcut; keyboard users create with `c`.
               // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users create with `c` from the agenda.
               <div
-                class="relative border-l border-border bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_43px,var(--border)_43px,var(--border)_44px)]"
+                class="relative border-border bg-[repeating-linear-gradient(to_bottom,var(--border)_0,var(--border)_1px,transparent_1px,transparent_75px)]"
+                classList={{ "border-l": index() > 0 }}
                 onClick={(click) => {
                   const offset = click.offsetY;
                   const minutes = Math.floor((offset / HOUR) * 2) * 30;
@@ -221,35 +255,23 @@ export function CalendarWeek(props: {
                   props.onCreate(localDay(day), time);
                 }}
               >
-                <Show when={isToday(day)}>
-                  <div
-                    role="presentation"
-                    data-now-line
-                    class="pointer-events-none absolute inset-x-0 z-10 h-px bg-danger"
-                    style={{ top: `${(nowMinutes() / 60) * HOUR}px` }}
-                  >
-                    <span class="absolute -top-[3px] -left-1 size-[7px] rounded-full bg-danger" />
-                  </div>
-                </Show>
-                <For each={placeDay(props.events, day)}>
-                  {(placed) =>
-                    eventButton(
-                      placed.event,
-                      {
-                        position: "absolute",
-                        top: `${placed.top}px`,
-                        height: `${placed.height}px`,
-                        left: "2px",
-                        right: "2px",
-                      },
-                      placed.height < 34,
-                      placed.height >= 60,
-                    )
-                  }
-                </For>
+                <For each={placeDay(props.events, day)}>{eventCard}</For>
               </div>
             )}
           </For>
+          <Show when={todayColumn() >= 0}>
+            <div
+              role="presentation"
+              data-now-line
+              class="pointer-events-none absolute right-0 z-10 h-px bg-danger"
+              style={{
+                top: `${(nowMinutes() / 60) * HOUR}px`,
+                left: `calc(3.25rem + (100% - 3.25rem) * ${todayColumn()} / 7)`,
+              }}
+            >
+              <span class="absolute -top-[3px] -left-[3px] size-[7px] rounded-full bg-danger" />
+            </div>
+          </Show>
         </div>
       </div>
     </section>

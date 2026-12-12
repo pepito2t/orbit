@@ -27,11 +27,11 @@ type Icon = (props: { size?: number; class?: string }) => JSX.Element;
 
 export const DRIVE_KINDS: Record<DriveKind, { icon: Icon; color: string; label: string }> = {
   doc: { icon: FileText, color: "text-kind-doc", label: "Document" },
-  sheet: { icon: FileSpreadsheet, color: "text-kind-task", label: "Spreadsheet" },
-  slides: { icon: Presentation, color: "text-kind-mail", label: "Presentation" },
+  sheet: { icon: FileSpreadsheet, color: "text-kind-file", label: "Spreadsheet" },
+  slides: { icon: Presentation, color: "text-kind-file", label: "Presentation" },
   pdf: { icon: FileType, color: "text-danger", label: "PDF" },
   image: { icon: FileImage, color: "text-kind-person", label: "Image" },
-  folder: { icon: Folder, color: "text-muted", label: "Folder" },
+  folder: { icon: Folder, color: "text-kind-forge", label: "Folder" },
   other: { icon: File, color: "text-kind-file", label: "File" },
 };
 
@@ -106,7 +106,7 @@ export interface DriveFolder {
 /** Drive's name for the top of "My Drive". */
 export const DRIVE_ROOT = "root";
 
-export type DriveSectionName = "recent" | "starred";
+export type DriveSectionName = "recent" | "starred" | "shared";
 
 const ACCOUNT_KEY = "orbit.drive.account";
 
@@ -144,12 +144,39 @@ export type DriveLayout = "list" | "grid";
 const LAYOUT_KEY = "orbit.drive.layout";
 
 export const [driveLayout, setDriveLayoutState] = createSignal<DriveLayout>(
-  localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "list",
+  localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "grid",
 );
 
 export function setDriveLayout(layout: DriveLayout): void {
   setDriveLayoutState(layout);
   localStorage.setItem(LAYOUT_KEY, layout);
+}
+
+export type DriveSort = "modified" | "name";
+
+export const [driveSort, setDriveSort] = createSignal<DriveSort>("modified");
+
+const isFolder = (file: DriveFileView) => driveKind(file.mime_type) === "folder";
+
+/** Latest change first; by name, folders lead as in Drive. */
+export function sortFiles(files: readonly DriveFileView[], sort: DriveSort): DriveFileView[] {
+  if (sort === "modified")
+    // Google's times are all UTC with the same format: text order is time order.
+    return [...files].sort((a, b) => (b.modified_at ?? "").localeCompare(a.modified_at ?? ""));
+  const byName = new Intl.Collator(intlLocale(), { numeric: true, sensitivity: "base" });
+  return [...files].sort(
+    (a, b) => Number(isFolder(b)) - Number(isFolder(a)) || byName.compare(a.name, b.name),
+  );
+}
+
+const DAY_MS = 86_400_000;
+
+/** The grid's heading for a file changed at `at`: Recent (three days), this week, or earlier. */
+export function driveGroup(at: string | null | undefined, now: Date): string {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const time = at ? new Date(at).getTime() : 0;
+  if (time >= today - 3 * DAY_MS) return "Recent";
+  return time >= today - 6 * DAY_MS ? "Earlier this week" : "Earlier";
 }
 
 /** Storage as Google shows it: "4.2 GB", "15 GB" (decimal units, like Drive's own). */

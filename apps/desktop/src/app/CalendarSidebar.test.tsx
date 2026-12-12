@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { Show } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { EventView } from "../bindings";
@@ -86,7 +87,7 @@ describe("CalendarSidebar", () => {
     await waitFor(() => expect(list.textContent).toContain("Home"));
     expect(list.textContent).toContain("Invitations2");
 
-    // Invitations, me@gmail.com, Me, Team, me@icloud.com, Home: the first calendar is selected.
+    // Me, Team, Home, then Invitations: the first calendar is selected.
     fireEvent.keyDown(list, { key: " " });
     fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "s" });
@@ -102,20 +103,30 @@ describe("CalendarSidebar", () => {
     fireEvent.click(screen.getByText("Home"), { altKey: true });
     await waitFor(() => expect(calls.at(-1)).toEqual(["show_only_calendar", { id: "cal-home" }]));
 
-    // The click selected Home; up to its account's header, then collapse it.
-    for (let step = 0; step < 4; step += 1) fireEvent.keyDown(list, { key: "k" });
-    fireEvent.keyDown(list, { key: " " });
-    await waitFor(() => expect(list.textContent).not.toContain("Team"));
-    fireEvent.keyDown(list, { key: "Enter" });
-    expect(calendarAccount()).toBe("a1");
-
-    fireEvent.keyDown(list, { key: "k" });
+    // The click selected Home; the next row is the invitations.
+    fireEvent.keyDown(list, { key: "j" });
     fireEvent.keyDown(list, { key: "Enter" });
     expect(invitationsOnly()).toBe(true);
     expect(await screen.findByText("No invitation waiting for an answer.")).toBeTruthy();
   });
 
-  it("keeps every row in place when showing a calendar changes the invitation count", async () => {
+  it("limits the view to a calendar's account from its menu", async () => {
+    const calls: unknown[][] = [];
+    mockCalendars(calls);
+    render(() => <Sidebar module="calendar" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Options for Team" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Only this account" }));
+    expect(calendarAccount()).toBe("a1");
+    expect(calls).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Options for Home" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Show only this one" }));
+    await waitFor(() => expect(calls).toEqual([["show_only_calendar", { id: "cal-home" }]]));
+  });
+
+  it("adds the invitations after the calendars, so no calendar moves", async () => {
     const calls: unknown[][] = [];
     let pending = 0;
     mockCalendars(calls, [], () => pending);
@@ -127,15 +138,14 @@ describe("CalendarSidebar", () => {
         .getAllByRole("option")
         .map((row) => row.textContent);
     const before = rows();
-    expect(before[0]).toBe("Invitations");
+    expect(before).toEqual(["Me", "Team", "Home (hidden)"]);
 
     pending = 3;
     fireEvent.click(screen.getByText("Home"));
     await waitFor(() =>
       expect(calls).toEqual([["set_calendar_shown", { id: "cal-home", shown: true }]]),
     );
-    await waitFor(() => expect(rows()[0]).toBe("Invitations3"));
-    expect(rows().slice(1)).toEqual(before.slice(1));
+    await waitFor(() => expect(rows()).toEqual([...before, "Invitations3"]));
   });
 
   it("jumps to the day picked in the mini month", async () => {

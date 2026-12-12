@@ -197,16 +197,20 @@ async fn searches_by_name_and_content_without_sorting() {
 }
 
 #[tokio::test]
-async fn lists_starred_files_and_a_folder() {
+async fn lists_starred_and_shared_files_and_a_folder() {
     let (base, seen) = fake_drive().await;
     let drive = client(&base);
     drive.files("good", Listing::Starred).await.unwrap();
+    drive.files("good", Listing::Shared).await.unwrap();
     drive
         .files("good", Listing::Folder("folder_1"))
         .await
         .unwrap();
     let seen = seen.lock().unwrap();
     assert!(seen[0]["q"].contains("starred = true"));
+    assert!(seen
+        .iter()
+        .any(|query| query["q"] == "trashed = false and sharedWithMe = true"));
     let folder = seen
         .iter()
         .find(|query| query["q"].contains("in parents"))
