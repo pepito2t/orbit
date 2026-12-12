@@ -22,14 +22,21 @@ export function avatarColor(key: string): string {
   return TAG_COLORS[hash % TAG_COLORS.length] as string;
 }
 
-/** A photo when there is one and it loads, else round initials tinted by kind (a person by default). */
+/**
+ * A photo when there is one and it loads, else round initials tinted by kind (a person by
+ * default), or plain on a neutral fill.
+ */
 export function Avatar(props: {
   name: string;
   src?: string | null;
   size?: number;
-  tint?: Tint;
+  tint?: Tint | "neutral";
 }): JSX.Element {
   const size = () => props.size ?? 24;
+  const fill = () =>
+    props.tint === "neutral"
+      ? "bg-hover text-text"
+      : `text-elev-2 ${TINT_BG[props.tint ?? "person"]}`;
   const [broken, setBroken] = createSignal<string | null>(null);
   return (
     <Show
@@ -37,7 +44,7 @@ export function Avatar(props: {
       fallback={
         <span
           aria-hidden="true"
-          class={`flex shrink-0 items-center justify-center rounded-full font-semibold text-elev-2 ${TINT_BG[props.tint ?? "person"]}`}
+          class={`flex shrink-0 items-center justify-center rounded-full font-semibold ${fill()}`}
           style={{
             width: `${size()}px`,
             height: `${size()}px`,

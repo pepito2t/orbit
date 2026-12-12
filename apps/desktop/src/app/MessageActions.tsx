@@ -91,10 +91,14 @@ export function ReactionRow(props: {
 const quoteText = (quote: ThreadQuote) =>
   quote.text.trim() || (quote.media ? mediaLabel(quote.media) : "");
 
-/** The answered message inside a reply's bubble; a click shows it when it is loaded. */
+/**
+ * The answered message, "Lea: text" on one line; a click shows it when it is loaded. Accent
+ * inside the bubble, or a neutral strip above it.
+ */
 export function QuoteCard(props: {
   quote: ThreadQuote;
   author: string | null;
+  neutral?: boolean;
   onShow?: () => void;
 }): JSX.Element {
   return (
@@ -102,40 +106,38 @@ export function QuoteCard(props: {
       type="button"
       disabled={!props.onShow}
       onClick={() => props.onShow?.()}
-      class="flex min-w-0 flex-col rounded-key border-l-2 border-accent bg-accent-soft px-2 py-1 text-left text-meta text-accent"
+      class="min-w-0 truncate rounded-key px-2 py-1 text-left text-meta"
+      classList={{
+        "border-l-2 border-accent bg-accent-soft text-accent": !props.neutral,
+        "bg-hover text-muted": props.neutral,
+      }}
     >
-      <Show when={props.author}>
-        {(author) => <span class="truncate font-semibold">{author()}</span>}
-      </Show>
-      <span class="line-clamp-2">{quoteText(props.quote)}</span>
+      <Show when={props.author}>{(author) => `${author()}: `}</Show>
+      {quoteText(props.quote)}
     </button>
   );
 }
 
-/** Above the composer while replying: the answered message, and a way to cancel. */
-export function ReplyBar(props: {
+/** Beside the send button while replying: who is answered, and a way to cancel. */
+export function ReplyLabel(props: {
   quote: ThreadQuote;
   author: string | null;
   onCancel: () => void;
 }): JSX.Element {
   return (
-    <div class="flex items-center gap-2 px-1.5 pt-0.5 pb-1 text-row">
-      <Reply size={14} aria-hidden="true" class="shrink-0 text-accent" />
-      <div class="flex min-w-0 flex-1 flex-col rounded-key border-l-2 border-accent bg-accent-soft px-2 py-1">
-        <span class="truncate text-meta font-semibold text-accent">
-          {t("Replying to {name}", { name: props.author ?? t("a message") })}
-        </span>
-        <span class="truncate text-muted">{quoteText(props.quote)}</span>
-      </div>
+    <>
+      <span title={quoteText(props.quote)} class="truncate text-meta text-accent">
+        {t("Replying to {name}", { name: props.author ?? t("a message") })}
+      </span>
       <button
         type="button"
         aria-label={t("Cancel the reply")}
         title={t("Cancel the reply")}
         onClick={() => props.onCancel()}
-        class={`${iconButton} size-7 shrink-0`}
+        class={`${iconButton} size-6 shrink-0`}
       >
-        <X size={14} />
+        <X size={13} />
       </button>
-    </div>
+    </>
   );
 }

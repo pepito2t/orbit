@@ -59,6 +59,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       typing={typingLabel(props.chat)}
       presence={presence()}
       group={id() < 0}
+      bubbleStyle={{ timeInside: true }}
       messages={shown()}
       error={messages.error}
       empty={t("No messages yet.")}

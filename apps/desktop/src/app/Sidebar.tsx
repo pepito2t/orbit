@@ -29,6 +29,9 @@ import { WhatsAppSidebar } from "./WhatsAppSidebar";
 
 const RECENT_LIMIT = 12;
 const SIDEBAR_WIDTH = { initial: 240, min: 180, max: 420 };
+/** Chat lists are wider: a name, the last message and the time share each row. */
+const CHAT_SIDEBAR_WIDTH = { ...SIDEBAR_WIDTH, initial: 316 };
+const isChats = (module: ModuleId): boolean => module === "whatsapp" || module === "telegram";
 
 interface RecentItem {
   id: string;
@@ -48,7 +51,11 @@ const isOpen = (task: BlockSummary) => task.status !== "done" && task.status !==
 export function Sidebar(props: { module: ModuleId }): JSX.Element {
   const meta = () => moduleMeta(props.module);
   const title = () => (isNotes(props.module) ? t("Notes") : meta().label);
-  const [width, setWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
+  const [moduleWidth, setModuleWidth] = createColumnWidth("sidebar", SIDEBAR_WIDTH);
+  const [chatWidth, setChatWidth] = createColumnWidth("sidebar.chats", CHAT_SIDEBAR_WIDTH);
+  const width = () => (isChats(props.module) ? chatWidth() : moduleWidth());
+  const setWidth = (next: number) =>
+    isChats(props.module) ? setChatWidth(next) : setModuleWidth(next);
   const [recent] = createResource(
     () => hasRecents(props.module) && { module: props.module, version: dataVersion() },
     ({ module }) => loadRecents(module),
@@ -127,7 +134,11 @@ export function Sidebar(props: { module: ModuleId }): JSX.Element {
           <RecentList blocks={ready(recent)} empty={meta().emptyHint} />
         </section>
       </Show>
-      <ResizeHandle width={width()} onChange={setWidth} {...SIDEBAR_WIDTH} />
+      <ResizeHandle
+        width={width()}
+        onChange={setWidth}
+        {...(isChats(props.module) ? CHAT_SIDEBAR_WIDTH : SIDEBAR_WIDTH)}
+      />
     </aside>
   );
 }
