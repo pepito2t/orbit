@@ -216,14 +216,14 @@ Every kind of notification (mail to you, VIP mail, invitations, event reminders,
 
 ### Apps
 
-Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet.
+Settings › Apps links the services Orbit talks to: Mail and Calendar (Google, iCloud, any IMAP or CalDAV server), Google Drive, Telegram, WhatsApp, GitHub, GitLab, local Git, AI providers, MCP clients and Markdown vaults. They are separate from your Orbit account. GitHub and gitlab.com accounts connect in one click (a code to approve in the browser); GitHub Enterprise and self-managed GitLab take a personal access token. Apps marked "Soon" are not built yet. Each service shows a neutral line icon, tinted by what it brings (mail, forge, agent, files…), rather than its brand colours.
 
 Google Drive (turned on per Google account) lists recent and starred files and folders, searches by name or content, previews text, sheets and thumbnails, and hands a file to the agent. It uploads files and whole folders (the Upload button, or drop them on the view), shows how much of your storage is used, and offers a list or a grid. Orbit only creates what you upload: it never edits or deletes a file. Accounts turned on before uploads existed keep reading and show "Allow uploads", which signs in again once.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-dark.webp">
-    <img alt="Settings › Apps: a grid of linkable services with their brand icons" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp">
+    <img alt="Settings › Apps: the linkable services, each with a line icon" src="https://github.com/pepito2t/orbit/releases/download/readme-assets/settings-apps-dialog-light.webp">
   </picture>
 </p>
 
