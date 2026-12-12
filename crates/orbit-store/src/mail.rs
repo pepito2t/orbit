@@ -173,6 +173,7 @@ pub struct ThreadSummary {
     pub messages: u32,
     pub unread: u32,
     pub starred: bool,
+    pub has_attachments: bool,
     /// The user's own Gmail labels (system ones like `\\Inbox` left out).
     pub labels: Vec<String>,
     /// When a snoozed conversation comes back to the inbox.
@@ -545,6 +546,7 @@ struct ThreadRow {
     messages: i64,
     unread: i64,
     starred: i64,
+    has_attachments: i64,
     labels: String,
     snoozed_until: Option<i64>,
 }
@@ -1426,6 +1428,17 @@ impl SqliteMail {
         Ok(known)
     }
 
+    /// A folder and UID where the server holds this message, to download it again.
+    pub async fn message_location(&self, id: Uuid) -> Result<Option<(String, u32)>, StoreError> {
+        let row: Option<(String, i64)> = sqlx::query_as(
+            "SELECT folder, uid FROM mail_memberships WHERE message_id = ? ORDER BY folder LIMIT 1",
+        )
+        .bind(id.to_string())
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|(folder, at)| Ok((folder, uid(at)?))).transpose()
+    }
+
     /// Oldest UID stored for this folder: the start of the range to reconcile.
     pub async fn oldest_uid(&self, account: Uuid, folder: &str) -> Result<Option<u32>, StoreError> {
         let (oldest,): (Option<i64>,) = sqlx::query_as(
@@ -1864,6 +1877,9 @@ impl SqliteMail {
                      WHERE m.thread_id = t.block_id AND m.seen = 0 AND m.outgoing = 0) AS unread,
                     EXISTS (SELECT 1 FROM mail_messages m
                             WHERE m.thread_id = t.block_id AND m.flagged = 1) AS starred,
+                    EXISTS (SELECT 1 FROM mail_messages m
+                            WHERE m.thread_id = t.block_id
+                              AND json_array_length(m.attachments_json) > 0) AS has_attachments,
                     (SELECT json_group_array(DISTINCT j.value)
                      FROM mail_messages m, json_each(m.labels_json) j
                      WHERE m.thread_id = t.block_id AND substr(j.value, 1, 1) <> '\\') AS labels,
@@ -1915,6 +1931,7 @@ impl SqliteMail {
                     messages: count(row.messages)?,
                     unread: count(row.unread)?,
                     starred: row.starred != 0,
+                    has_attachments: row.has_attachments != 0,
                     labels: serde_json::from_str(&row.labels)?,
                     snoozed_until: row.snoozed_until.map(from_millis).transpose()?,
                 })

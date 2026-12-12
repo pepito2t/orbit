@@ -51,6 +51,7 @@ const thread = (id: string, subject: string): ThreadView => ({
   messages: 1,
   unread: 1,
   starred: false,
+  has_attachments: false,
   labels: [],
 });
 
@@ -193,16 +194,17 @@ describe("Mail keys", () => {
     await waitFor(() => expect(called(calls, "archive_mail_thread")[0]?.args.id).toBe("t1"));
   });
 
-  it("with the mouse: a click reads, the reader's close button goes back, compose starts a message", async () => {
-    const { user, list } = await setup();
+  it("with the mouse: a click reads, the reader's Close goes back, compose starts a message", async () => {
+    const { user, list } = await setup({ sidebar: true });
     await user.click(within(list).getByText("Promo"));
     await screen.findByRole("article", { name: "Promo" });
-    await user.click(screen.getByRole("button", { name: "Back to list" }));
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Close" }));
     expect(screen.queryByRole("article")).toBeNull();
     expect(document.activeElement).toBe(list);
 
     setComposing(null);
-    await user.click(screen.getByRole("button", { name: "New message" }));
+    await user.click(screen.getByRole("button", { name: "New mail" }));
     expect(composing()).toMatchObject({ subject: "", replyTo: null });
   });
 
