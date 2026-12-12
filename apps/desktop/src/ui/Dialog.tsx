@@ -89,7 +89,7 @@ export function Dialog(props: DialogProps): JSX.Element {
                 </div>
                 <div class="flex items-center gap-2">
                   {props.actions}
-                  <DialogPrimitive.CloseButton class={`${iconButton} size-7`}>
+                  <DialogPrimitive.CloseButton class={`${iconButton} size-7 border border-border`}>
                     <span class="sr-only">{t("Close")}</span>
                     <X size={14} aria-hidden="true" />
                   </DialogPrimitive.CloseButton>

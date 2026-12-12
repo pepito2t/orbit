@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { languageChoice, locale, setLanguage } from "../i18n";
 import type { Command } from "../keymap/keymap";
 import { keysFor, resetAllShortcuts, setShortcut, withOverrides } from "../keymap/overrides";
+import { openApps } from "./AppsSettings";
 import { SettingsDialog } from "./Settings";
-import { setSettingsOpen, setSettingsSection } from "./state";
+import { setOpenedApp, setSettingsOpen, setSettingsSection } from "./state";
 
 const commands: Command[] = [
   { id: "create", title: "Create", group: "General", keys: ["c"], run: vi.fn() },
@@ -15,6 +16,7 @@ const commands: Command[] = [
 
 afterEach(() => {
   setSettingsOpen(false);
+  setOpenedApp(null);
   setSettingsSection("appearance");
   resetAllShortcuts();
   setLanguage("system");
@@ -25,18 +27,20 @@ async function openShortcuts() {
   mockIPC((command) =>
     command === "app_info"
       ? { version: "0.1.0", database_path: "/data/orbit.db", executable_path: "/Apps/Orbit" }
-      : [],
+      : command === "current_user"
+        ? null
+        : [],
   );
   setSettingsOpen(true);
   render(() => <SettingsDialog commands={withOverrides(commands)} />);
   await userEvent.setup().click(await screen.findByRole("tab", { name: "Shortcuts" }));
 }
 
-const editButtons = () => screen.getAllByRole("button", { name: "Edit" });
+const editButtons = () => screen.getAllByRole("button", { name: /^Edit / });
 
 describe("Settings", () => {
   it("takes focus when opened, arrows move between sections, Tab stays inside", async () => {
-    mockIPC(() => []);
+    mockIPC((command) => (command === "current_user" ? null : []));
     const user = userEvent.setup();
     render(() => (
       <>
@@ -98,10 +102,9 @@ describe("Settings", () => {
     expect((whatsapp as HTMLButtonElement).disabled).toBe(false);
     expect(whatsapp.textContent).not.toContain("Soon");
     expect(
-      (screen.getByRole("button", { name: /^M?\s*Mail\s*Gmail, iCloud/ }) as HTMLButtonElement)
-        .disabled,
+      (screen.getByRole("button", { name: /^Mail\s*OAuth · IMAP/ }) as HTMLButtonElement).disabled,
     ).toBe(false);
-    expect(screen.getByRole("button", { name: /Calendar\s*Google, iCloud/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Calendar\s*OAuth · CalDAV/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Google\s*Gmail/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /Claude and MCP clients/ }));
     await screen.findByText(
@@ -109,8 +112,16 @@ describe("Settings", () => {
     );
   });
 
+  it('opens Settings on the AI providers from openApps("ai")', async () => {
+    mockIPC((command) => (command === "current_user" ? null : []));
+    openApps("ai");
+    render(() => <SettingsDialog commands={commands} />);
+    await screen.findByRole("tab", { name: "Apps", selected: true });
+    expect(await screen.findByRole("region", { name: "AI providers" })).toBeTruthy();
+  });
+
   it("switches the language from Appearance and back to the computer's", async () => {
-    mockIPC(() => []);
+    mockIPC((command) => (command === "current_user" ? null : []));
     setSettingsOpen(true);
     render(() => <SettingsDialog commands={commands} />);
     const user = userEvent.setup();

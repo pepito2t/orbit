@@ -21,7 +21,6 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "A banner when Orbit is in the background, a toast when it's in front.":
     "Une bannière quand Orbit est en arrière-plan, un toast quand il est au premier plan.",
   "No banners or toasts at these times.": "Pas de bannières ni de toasts à ces heures.",
-  "Do not disturb: no banners or toasts": "Ne pas déranger : ni bannières ni toasts",
   "Event reminders": "Rappels d'événements",
   "At the event's reminder times, else 10 minutes before.":
     "Aux rappels de l'événement, sinon 10 minutes avant.",
