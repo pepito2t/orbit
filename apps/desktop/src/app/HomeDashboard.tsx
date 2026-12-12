@@ -20,7 +20,6 @@ import {
   type DriveFileView,
   type EventView,
   type ForgeItemView,
-  type MailAccountView,
   type Priority,
   type ThreadView,
 } from "../bindings";
@@ -91,8 +90,6 @@ type Connected<T> = T | null;
 interface MailGlance {
   unread: number;
   threads: ThreadView[];
-  /** Set with two mail accounts or more: each row then says whose mail it is. */
-  accounts: MailAccountView[] | null;
 }
 
 interface ForgeGlance {
@@ -127,7 +124,6 @@ async function loadMail(): Promise<Connected<MailGlance>> {
     threads: threads
       .filter((thread, index) => thread.unread > 0 || index < MIN_INBOX)
       .slice(0, MAX_MAILS),
-    accounts: withMail.length > 1 ? withMail : null,
   };
 }
 
@@ -418,25 +414,11 @@ export function HomeDashboard(props: HomeDashboardProps): JSX.Element {
                   class={`${listRow} h-10.5 gap-3 px-2`}
                   onClick={(event) => open(thread.id, event)}
                 >
-                  <span class="relative shrink-0">
-                    <Avatar
-                      name={thread.people[0] ?? t("Me")}
-                      src={senderPhoto(thread.sender)}
-                      size={20}
-                    />
-                    <Show
-                      when={glance().accounts?.find((account) => account.id === thread.account_id)}
-                    >
-                      {(account) => (
-                        <span
-                          title={account().email}
-                          class="absolute -right-1 -bottom-1 rounded-full ring-2 ring-elev-2"
-                        >
-                          <Avatar name={account().name} src={account().avatar} size={10} />
-                        </span>
-                      )}
-                    </Show>
-                  </span>
+                  <Avatar
+                    name={thread.people[0] ?? t("Me")}
+                    src={senderPhoto(thread.sender)}
+                    size={20}
+                  />
                   <span
                     class="w-28 shrink-0 truncate"
                     classList={{ "font-semibold": thread.unread > 0 }}

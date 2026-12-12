@@ -6,6 +6,7 @@ import {
   createSignal,
   For,
   type JSX,
+  onCleanup,
   Show,
 } from "solid-js";
 import { type BlockKind, commands, type FeedItem, type ReadState } from "../bindings";
@@ -31,7 +32,7 @@ import {
 import { HomeDashboard } from "./HomeDashboard";
 import { BlockPreview } from "./ModuleView";
 import { focusPaneIfIdle, openBlock, pushUndo, showToast } from "./state";
-import { StatusIcon, statusMeta } from "./tasks";
+import { statusMeta } from "./tasks";
 import { shortTime, timeGroup } from "./time-groups";
 
 const READ_STATES: { value: ReadState; label: string }[] = [
@@ -59,6 +60,17 @@ const KIND_FILTERS: BlockKind[] = ["doc", "task", "mail_thread", "person", "agen
 const SHORT_LABELS: Partial<Record<BlockKind, string>> = { mail_thread: "Mail" };
 const FEED_ROW_HEIGHT = 46;
 const SECTION_TINTS: Tint[] = ["accent", "forge", "file", "agent"];
+
+/** A kind colour as a tile: a tinted fill and edge, never a solid one (README rule 3). */
+const TILE: Record<string, string> = {
+  "text-kind-doc": "border-kind-doc/25 bg-kind-doc/12",
+  "text-kind-task": "border-kind-task/25 bg-kind-task/12",
+  "text-kind-mail": "border-kind-mail/25 bg-kind-mail/12",
+  "text-kind-agent": "border-kind-agent/25 bg-kind-agent/12",
+  "text-kind-file": "border-kind-file/25 bg-kind-file/12",
+  "text-kind-person": "border-kind-person/25 bg-kind-person/12",
+  "text-kind-forge": "border-kind-forge/25 bg-kind-forge/12",
+};
 
 const kindLabel = (kind: BlockKind) => t(SHORT_LABELS[kind] ?? KIND_META[kind].label);
 const sectionOf = (item: FeedItem) => timeGroup(new Date(item.summary.block.updated_at));
@@ -90,6 +102,11 @@ export function HomeView(props: HomeViewProps): JSX.Element {
   };
   const [kinds, setKinds] = createSignal<BlockKind[]>([]);
   const [filtersOpen, setFiltersOpen] = createSignal(false);
+  // The feed takes focus on load; its outline waits for a key, as :focus-visible would.
+  const [keyboardUsed, setKeyboardUsed] = createSignal(false);
+  const noteKeyboard = () => setKeyboardUsed(true);
+  window.addEventListener("keydown", noteKeyboard, { once: true });
+  onCleanup(() => window.removeEventListener("keydown", noteKeyboard));
   /** Closing the filters goes back to every activity. */
   const showFilters = (open: boolean) => {
     setFiltersOpen(open);
@@ -283,7 +300,10 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                 </For>
               </div>
             </Show>
-            <RowMenu class="-mx-2 min-h-0 flex-1" itemsFor={rowMenu}>
+            <RowMenu
+              class={`-mx-2 min-h-0 flex-1 ${keyboardUsed() ? "" : "[&_[role=option]]:outline-none!"}`}
+              itemsFor={rowMenu}
+            >
               <List
                 items={items()}
                 {...loadState(feed, refetchFeed)}
@@ -323,13 +343,10 @@ export function HomeView(props: HomeViewProps): JSX.Element {
                     data-row-key={item.summary.block.id}
                     class="flex w-full min-w-0 items-center gap-2.5"
                   >
-                    <span class="flex size-6.5 shrink-0 items-center justify-center rounded-tile border border-border bg-elev-2">
-                      <Show
-                        when={item.summary.block.kind === "task"}
-                        fallback={<BlockIcon kind={item.summary.block.kind} size={14} />}
-                      >
-                        <StatusIcon status={item.summary.status} size={14} />
-                      </Show>
+                    <span
+                      class={`flex size-6.5 shrink-0 items-center justify-center rounded-tile border ${TILE[KIND_META[item.summary.block.kind].colorClass] ?? "border-border bg-elev-2"}`}
+                    >
+                      <BlockIcon kind={item.summary.block.kind} size={14} />
                     </span>
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="truncate" classList={{ "font-medium": item.unread }}>
