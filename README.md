@@ -201,7 +201,7 @@ Tools: `search_blocks`, `read_block`, `list_tasks`, `create_task`, `update_task`
 
 ### Notifications and badges
 
-Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
+Every kind of notification (mail to you, VIP mail, invitations, event reminders, review requests, failing CI, an agent waiting for you, an account to reconnect…) can be a system banner or off, with or without sound. Clicking a banner opens its item; with Orbit in front, a toast shows instead, with actions like Archive, Join or Done. Badges on the rail say where something waits and hide once you've looked; a dot on the Agent button says an agent is waiting for you. Each service has one switch (All, Mentions, Off) above its detailed rules, and "Mute for an hour" pauses everything until the hour is up. Quiet hours hold banners back in the evening and at weekends, and a burst of mail becomes one banner.
 
 <p align="center">
   <picture>

@@ -1695,6 +1695,7 @@ const NOTIFICATION_SETTINGS: NotificationSettings_Serialize = {
     agent: "dot",
   },
   summary_hour: 9,
+  paused_until: null,
   quiet_hours: {
     enabled: false,
     from: 20 * 60,
