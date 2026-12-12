@@ -1,4 +1,4 @@
-import { render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,8 +8,10 @@ import {
   density,
   layoutMode,
   resetAppearance,
+  textSize,
   trayIcon,
 } from "../theme/appearance";
+import { themePreference } from "../theme/theme";
 import { AppearanceSettings } from "./AppearanceSettings";
 
 let calls: [string, unknown][] = [];
@@ -34,11 +36,11 @@ describe("Appearance settings", () => {
     const user = userEvent.setup();
     render(() => <AppearanceSettings />);
     await user.click(screen.getByRole("button", { name: "Airy" }));
-    await user.click(screen.getByRole("button", { name: "Spacious" }));
+    await user.click(screen.getByRole("button", { name: "Roomy" }));
     expect(layoutMode()).toBe("airy");
     expect(density()).toBe("spacious");
     expect(document.documentElement.dataset.layout).toBe("airy");
-    expect(pressed("Spacious")).toBe("true");
+    expect(pressed("Roomy")).toBe("true");
   });
 
   it("a theme sets its pieces; changing one shows it as custom", async () => {
@@ -87,9 +89,24 @@ describe("Appearance settings", () => {
     render(() => <AppearanceSettings />);
     expect(screen.getByText("Not available on this system.")).toBeTruthy();
     expect(
-      (screen.getByRole("button", { name: "On" }) as HTMLButtonElement).closest("fieldset")
-        ?.disabled,
+      (screen.getByRole("switch", { name: "Glass window" }) as HTMLButtonElement).disabled,
     ).toBe(true);
+  });
+
+  it("picks light, dark or the system's mode from the theme tiles", async () => {
+    const user = userEvent.setup();
+    render(() => <AppearanceSettings />);
+    await user.click(screen.getByRole("button", { name: "Dark" }));
+    expect(themePreference()).toBe("dark");
+    await user.click(screen.getByRole("button", { name: "Auto" }));
+    expect(themePreference()).toBe("system");
+  });
+
+  it("the slider sets the text size", () => {
+    render(() => <AppearanceSettings />);
+    fireEvent.input(screen.getByRole("slider", { name: "Text size" }), { target: { value: "3" } });
+    expect(textSize()).toBe("15");
+    expect(screen.getByText(/15 px text/)).toBeTruthy();
   });
 
   it("resets the appearance, with an undo", async () => {

@@ -7,6 +7,7 @@ import HardDrive from "lucide-solid/icons/hard-drive";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
 import Plug from "lucide-solid/icons/plug";
+import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import Sparkles from "lucide-solid/icons/sparkles";
 import SquareKanban from "lucide-solid/icons/square-kanban";
@@ -17,9 +18,7 @@ import { Chip } from "../ui/Chip";
 import { EmptyState } from "../ui/Feedback";
 import { card, field, listRow, NO_TEXT_ASSIST } from "../ui/inputs";
 import { TINT_TEXT, type Tint } from "../ui/OrbitRing";
-import { SectionHeader } from "../ui/SectionHeader";
 import { AiSettings } from "./AiSettings";
-import { AI_PRESETS } from "./ai-presets";
 import { dataVersion, ready } from "./blocks";
 import { CalendarAccounts } from "./CalendarAccounts";
 import { ClaudeSettings } from "./ClaudeSettings";
@@ -28,10 +27,10 @@ import { ForgeAccounts } from "./ForgeAccounts";
 import { GuideLauncher } from "./Guide";
 import { linkedCounts } from "./linked-apps";
 import { MailAccounts } from "./MailAccounts";
-import { NotesTree } from "./NotesTree";
 import { openedApp, setOpenedApp, setSettingsOpen } from "./state";
 import { TelegramSettings } from "./TelegramSettings";
 import { TrelloSettings } from "./TrelloSettings";
+import { VaultSettings } from "./VaultSettings";
 import { WhatsAppSettings } from "./WhatsAppSettings";
 
 export interface AppEntry {
@@ -41,11 +40,12 @@ export interface AppEntry {
   /** A neutral line icon, tinted by the kind of thing the app brings. */
   icon: Component<{ size?: number; strokeWidth?: number }>;
   tint: Tint;
-  category: "Communication" | "Development" | "AI" | "Notes and files";
+  /** How it signs in, shown in mono under the name: "OAuth · GitHub", "Phone + code". */
+  method: string;
+  /** What a linked item is called: accounts, or folders for vaults. */
+  unit?: "folders";
   /** Not built yet: shown greyed with "Soon". */
   soon?: boolean;
-  /** The connection guide, when it is shared with other apps. */
-  guide?: string;
 }
 
 /**
@@ -58,7 +58,7 @@ export const APPS: AppEntry[] = [
     tagline: "Gmail, iCloud or any IMAP server",
     icon: Mail,
     tint: "mail",
-    category: "Communication",
+    method: "OAuth · IMAP",
   },
   {
     id: "calendar",
@@ -66,7 +66,7 @@ export const APPS: AppEntry[] = [
     tagline: "Google, iCloud or any CalDAV server",
     icon: Calendar,
     tint: "mail",
-    category: "Communication",
+    method: "OAuth · CalDAV",
   },
   {
     id: "github",
@@ -74,7 +74,7 @@ export const APPS: AppEntry[] = [
     tagline: "Issues, pull requests, reviews and CI",
     icon: GitPullRequest,
     tint: "forge",
-    category: "Development",
+    method: "OAuth · GitHub",
   },
   {
     id: "gitlab",
@@ -82,7 +82,7 @@ export const APPS: AppEntry[] = [
     tagline: "Issues, merge requests and pipelines",
     icon: GitMerge,
     tint: "forge",
-    category: "Development",
+    method: "OAuth · GitLab",
   },
   {
     id: "git",
@@ -90,26 +90,23 @@ export const APPS: AppEntry[] = [
     tagline: "Your local repos: stage, commit, push",
     icon: GitBranch,
     tint: "forge",
-    category: "Development",
+    method: "SSH key",
   },
-  ...AI_PRESETS.map(
-    (preset): AppEntry => ({
-      id: `ai-${preset.id}`,
-      name: preset.id === "custom" ? "Other AI provider" : preset.label,
-      tagline: preset.needsKey ? "Models via API key" : "Models on this computer, no key",
-      icon: Sparkles,
-      tint: "agent",
-      category: "AI",
-      guide: "ai",
-    }),
-  ),
+  {
+    id: "ai",
+    name: "AI providers",
+    tagline: "Claude, ChatGPT, Gemini or models on this computer",
+    icon: Sparkles,
+    tint: "agent",
+    method: "API key",
+  },
   {
     id: "mcp",
     name: "Claude and MCP clients",
     tagline: "Claude Code, Claude Desktop, opencode",
     icon: Plug,
     tint: "agent",
-    category: "AI",
+    method: "Local server",
   },
   {
     id: "vaults",
@@ -117,7 +114,8 @@ export const APPS: AppEntry[] = [
     tagline: "Obsidian and note folders",
     icon: Folder,
     tint: "doc",
-    category: "Notes and files",
+    method: "Local folder",
+    unit: "folders",
   },
   {
     id: "whatsapp",
@@ -125,7 +123,7 @@ export const APPS: AppEntry[] = [
     tagline: "Your chats in Orbit",
     icon: MessageCircle,
     tint: "person",
-    category: "Communication",
+    method: "QR code · phone",
   },
   {
     id: "telegram",
@@ -133,7 +131,7 @@ export const APPS: AppEntry[] = [
     tagline: "Chats and channels",
     icon: Send,
     tint: "person",
-    category: "Communication",
+    method: "Phone + code",
   },
   {
     id: "drive",
@@ -141,7 +139,7 @@ export const APPS: AppEntry[] = [
     tagline: "Recent files, search and previews",
     icon: HardDrive,
     tint: "file",
-    category: "Notes and files",
+    method: "OAuth · Google",
   },
   {
     id: "trello",
@@ -149,18 +147,28 @@ export const APPS: AppEntry[] = [
     tagline: "Your boards on the Tasks kanban",
     icon: SquareKanban,
     tint: "task",
-    category: "Notes and files",
+    method: "OAuth · Trello",
   },
 ];
 
 const FORGE_APPS = ["github", "gitlab"];
 
-const CATEGORIES: AppEntry["category"][] = [
-  "Communication",
-  "Development",
-  "AI",
-  "Notes and files",
-];
+const GUIDE_INSIDE = ["telegram", "vaults"];
+
+const SIGN_IN_APPS = ["github", "gitlab", "telegram", "whatsapp"];
+
+/** "3 accounts", "1 folder": what is linked, counted in the app's own unit. */
+const linkedLabel = (app: AppEntry, count: number): string =>
+  app.unit === "folders"
+    ? count === 1
+      ? t("{count} folder", { count })
+      : t("{count} folders", { count })
+    : count === 1
+      ? t("{count} account", { count })
+      : t("{count} accounts", { count });
+
+const callToAction = (app: AppEntry): string =>
+  SIGN_IN_APPS.includes(app.id) ? t("Sign in") : t("Connect");
 
 function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
   const size = () => props.size ?? 32;
@@ -176,8 +184,9 @@ function Tile(props: { app: AppEntry; size?: number }): JSX.Element {
 }
 
 function AppPanel(props: { id: string }): JSX.Element {
-  if (props.id.startsWith("ai-")) return <AiSettings preset={props.id.slice(3)} />;
   switch (props.id) {
+    case "ai":
+      return <AiSettings />;
     case "mail":
       return <MailAccounts />;
     case "calendar":
@@ -191,15 +200,7 @@ function AppPanel(props: { id: string }): JSX.Element {
     case "mcp":
       return <ClaudeSettings />;
     case "vaults":
-      return (
-        <NotesTree
-          fallback={
-            <p class="px-2 text-xs text-muted">
-              {t("Add an Obsidian folder to edit your notes here.")}
-            </p>
-          }
-        />
-      );
+      return <VaultSettings />;
     case "telegram":
       return <TelegramSettings />;
     case "whatsapp":
@@ -225,75 +226,72 @@ export function AppsSettings(): JSX.Element {
   const [query, setQuery] = createSignal("");
   const opened = () => APPS.find((app) => app.id === openedApp() && !app.soon);
   const linkedCount = (id: string) => ready(linked)?.[id] ?? 0;
-  const matching = (category: AppEntry["category"]) => {
+  const matching = () => {
     const needle = query().trim().toLowerCase();
-    return APPS.filter(
-      (app) => app.category === category && (!needle || t(app.name).toLowerCase().includes(needle)),
-    );
+    return APPS.filter((app) => !needle || t(app.name).toLowerCase().includes(needle));
+  };
+  const subline = (app: AppEntry) => {
+    const count = linkedCount(app.id);
+    return `${t(app.method)} · ${count > 0 ? linkedLabel(app, count) : callToAction(app)}`;
   };
 
   return (
-    <div class="grid h-full min-h-0 grid-cols-[minmax(15rem,21rem)_1fr] gap-5">
-      <div class="flex min-h-0 flex-col gap-3">
-        <input
-          {...NO_TEXT_ASSIST}
-          type="search"
-          aria-label={t("Search services")}
-          placeholder={t("Search services")}
-          value={query()}
-          onInput={(event) => setQuery(event.currentTarget.value)}
-          class={`${field} w-full shrink-0`}
-        />
+    <div class="grid h-full min-h-0 grid-cols-[minmax(15rem,21.5rem)_1fr] gap-4">
+      <div class="flex min-h-0 flex-col gap-2">
+        <label class="relative shrink-0">
+          <Search
+            size={14}
+            aria-hidden="true"
+            class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted"
+          />
+          <input
+            {...NO_TEXT_ASSIST}
+            type="search"
+            aria-label={t("Search services")}
+            placeholder={t("Search services")}
+            value={query()}
+            onInput={(event) => setQuery(event.currentTarget.value)}
+            class={`${field} w-full pl-8`}
+          />
+        </label>
         <nav
           aria-label={t("Apps")}
-          class={`${card} flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1.5`}
+          class={`${card} flex max-h-full min-h-0 flex-col gap-0.5 self-start overflow-y-auto p-1 w-full`}
         >
-          <For each={CATEGORIES.filter((category) => matching(category).length > 0)}>
-            {(category) => (
-              <div class="flex flex-col gap-0.5">
-                <SectionHeader plain as="div" title={t(category)} class="px-2 pt-1.5 pb-1" />
-                <For each={matching(category)}>
-                  {(app) => (
-                    <button
-                      type="button"
-                      disabled={app.soon}
-                      data-selected={opened()?.id === app.id ? "" : undefined}
-                      onClick={() => setOpenedApp(app.id)}
-                      class={`${listRow} h-12 px-2 text-text disabled:opacity-45`}
-                    >
-                      <Tile app={app} size={30} />
-                      <span class="flex min-w-0 flex-1 flex-col">
-                        <span class="flex items-center gap-2 truncate font-medium">
-                          {t(app.name)}
-                          <Show when={app.soon}>
-                            <Chip>{t("Soon")}</Chip>
-                          </Show>
-                        </span>
-                        <span class="truncate text-meta text-muted">{t(app.tagline)}</span>
+          <For each={matching()}>
+            {(app) => (
+              <button
+                type="button"
+                disabled={app.soon}
+                title={t(app.tagline)}
+                data-selected={opened()?.id === app.id ? "" : undefined}
+                onClick={() => setOpenedApp(app.id)}
+                class={`${listRow} h-11 shrink-0 px-2 text-text disabled:opacity-45`}
+              >
+                <Tile app={app} size={28} />
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="flex items-center gap-2 truncate font-medium">
+                    {t(app.name)}
+                    <Show when={app.soon}>
+                      <Chip>{t("Soon")}</Chip>
+                    </Show>
+                  </span>
+                  <span class="truncate font-mono text-mono text-muted">{subline(app)}</span>
+                </span>
+                <Show
+                  when={linkedCount(app.id) > 0}
+                  fallback={
+                    <Show when={!app.soon}>
+                      <span class="shrink-0 text-meta font-medium text-accent">
+                        {callToAction(app)}
                       </span>
-                      <Show
-                        when={linkedCount(app.id) > 0}
-                        fallback={
-                          <Show when={!app.soon}>
-                            <span class="shrink-0 text-meta text-accent">{t("Connect")}</span>
-                          </Show>
-                        }
-                      >
-                        <span
-                          title={t("{count} linked", { count: linkedCount(app.id) })}
-                          class="flex shrink-0 items-center gap-1.5 font-mono text-mono text-muted"
-                        >
-                          {linkedCount(app.id)}
-                          <span aria-hidden="true" class="size-1.5 rounded-full bg-success" />
-                          <span class="sr-only">
-                            {t("{count} linked", { count: linkedCount(app.id) })}
-                          </span>
-                        </span>
-                      </Show>
-                    </button>
-                  )}
-                </For>
-              </div>
+                    </Show>
+                  }
+                >
+                  <span aria-hidden="true" class="mr-1 size-1.5 shrink-0 rounded-full bg-success" />
+                  <span class="sr-only">{t("{count} linked", { count: linkedCount(app.id) })}</span>
+                </Show>
+              </button>
             )}
           </For>
           <p class="px-2 py-1.5 text-meta text-muted">
@@ -317,22 +315,34 @@ export function AppsSettings(): JSX.Element {
         {(app) => (
           <section
             aria-label={t(app().name)}
-            class={`${card} flex min-h-0 flex-col gap-4 overflow-y-auto p-5`}
+            class={`${card} flex min-h-0 flex-col gap-4 overflow-y-auto px-4.5 pt-4 pb-4.5`}
           >
             <div class="flex items-center gap-3">
               <Tile app={app()} size={36} />
               <div class="min-w-0 flex-1">
-                <h3 class="truncate text-body font-semibold">{t(app().name)}</h3>
-                <p class="truncate text-meta text-muted">{t(app().tagline)}</p>
+                <h3 class="truncate text-[0.9375rem] font-semibold">{t(app().name)}</h3>
+                <p class="truncate text-meta text-muted">
+                  {linkedCount(app().id) > 0
+                    ? t("{linked} on this device", {
+                        linked: linkedLabel(app(), linkedCount(app().id)),
+                      })
+                    : t(app().tagline)}
+                </p>
               </div>
-              <Show when={linkedCount(app().id) > 0}>
-                <Chip dot="accent">{t("{count} linked", { count: linkedCount(app().id) })}</Chip>
-              </Show>
+              <span class="inline-flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
+                {t(app().method)}
+              </span>
             </div>
             <AppPanel id={app().id} />
-            {/* Forge and AI panels keep their guide inside "Advanced", beside the manual path. */}
-            <Show when={!FORGE_APPS.includes(app().id) && !app().id.startsWith("ai-")}>
-              <GuideLauncher id={app().guide ?? app().id} />
+            {/* Forge and AI panels keep their guide inside "Advanced"; the others place it themselves. */}
+            <Show
+              when={
+                !FORGE_APPS.includes(app().id) &&
+                app().id !== "ai" &&
+                !GUIDE_INSIDE.includes(app().id)
+              }
+            >
+              <GuideLauncher id={app().id} />
             </Show>
           </section>
         )}
