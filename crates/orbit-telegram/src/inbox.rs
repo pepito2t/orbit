@@ -99,6 +99,7 @@ mod tests {
             media: None,
             reply: None,
             reactions: Vec::new(),
+            voice: None,
             at: 1_700_000_000 + i64::from(id),
         }
     }

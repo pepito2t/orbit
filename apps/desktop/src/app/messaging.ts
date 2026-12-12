@@ -50,6 +50,8 @@ export interface ThreadMessage {
   thumbnail?: string | null;
   /** Set on the user's own messages. */
   status?: Delivery | null;
+  /** A voice message's length and bars, each from 0 to 100. */
+  voice?: { seconds: number; waveform: number[] } | null;
   at: number | null;
 }
 

@@ -67,6 +67,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
         commands.telegramSend(id(), text, replyTo === null ? null : Number(replyTo))
       }
       onSendFile={(path, caption) => commands.telegramSendFile(id(), path, caption)}
+      onSendVoice={(pcm) => commands.telegramSendVoice(id(), pcm)}
       onReact={(message, emoji) => commands.telegramReact(id(), Number(message.id), emoji)}
       loadMedia={(message) => commands.telegramMedia(id(), Number(message.id))}
       onSearch={(query) => commands.telegramSearch(id(), query)}

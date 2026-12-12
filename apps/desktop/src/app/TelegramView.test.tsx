@@ -30,6 +30,7 @@ const message = (chat: number, id: number, fields: Partial<TelegramMessage>): Te
   media: null,
   reply: null,
   reactions: [],
+  voice: null,
   at: NOW - 60,
   ...fields,
 });

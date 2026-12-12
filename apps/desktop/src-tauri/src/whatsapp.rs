@@ -32,6 +32,7 @@ use crate::error::CommandError;
 use crate::media_cache::{self, MessageMedia};
 use crate::notifications::{self, Locale, Notice, NoticeData, NotificationKind};
 use crate::search::{found, snippet_of, SearchResult, SearchTarget};
+use crate::voice_note;
 
 /// Something changed: the sign-in, the chat list, or a chat's messages. Carries the chat id, if
 /// one.
@@ -100,7 +101,7 @@ enum Outcome {
     },
     Typing(Typing),
     Presence(PresenceChange),
-    Notify(Message),
+    Notify(Box<Message>),
     /// Connected for the first time this launch: time to ask for older messages.
     Backfill,
     /// Only the saved list changed.
@@ -936,6 +937,28 @@ pub async fn whatsapp_send_file(
     Ok(sent)
 }
 
+/// Sends what the window recorded as a voice message.
+#[tauri::command]
+#[specta::specta]
+pub async fn whatsapp_send_voice(
+    app: AppHandle,
+    state: State<'_, WhatsAppState>,
+    chat: String,
+    pcm: String,
+) -> Result<Message, CommandError> {
+    let client = state.signed_in_client().map_err(failed)?;
+    let note = voice_note::prepare(pcm).await?;
+    let sent = client
+        .send_voice(&chat, note.ogg, note.seconds, note.waveform)
+        .await
+        .map_err(failed)?;
+    let event = WhatsAppEvent::Message(sent.clone());
+    keep(&state, &event).await;
+    lock(&state.inbox).apply(event, now());
+    changed(&app, Some(&chat));
+    Ok(sent)
+}
+
 async fn mark_read(state: &WhatsAppState, chat: &str) -> Result<(), WhatsAppError> {
     let client = state.signed_in_client()?;
     // The receipts name the unread messages: they must be in memory.
@@ -1201,6 +1224,15 @@ mod tests {
                 Ok(sent)
             })
         }
+        fn send_voice<'a>(
+            &'a self,
+            _: &'a str,
+            _: Vec<u8>,
+            _: u32,
+            _: Vec<u8>,
+        ) -> BoxFuture<'a, Result<Message, WhatsAppError>> {
+            Box::pin(async { Err(WhatsAppError::Unreachable) })
+        }
         fn mark_read<'a>(
             &'a self,
             _: &'a str,
@@ -1254,6 +1286,7 @@ mod tests {
             media_ref: None,
             reactions: Vec::new(),
             status: None,
+            voice: None,
             at: NOW,
         }
     }

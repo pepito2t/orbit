@@ -78,9 +78,49 @@ pub struct Message {
     /// The message this one answers, when it is in the same chat.
     pub reply: Option<Box<Quote>>,
     pub reactions: Vec<Reaction>,
+    /// A voice message's length and waveform, from the message itself.
+    pub voice: Option<Voice>,
     /// Unix seconds.
     #[cfg_attr(feature = "specta", specta(type = f64))]
     pub at: i64,
+}
+
+/// A voice message's length and the bars to draw, each from 0 to 100.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename = "TelegramVoice")]
+pub struct Voice {
+    pub seconds: u32,
+    pub waveform: Vec<u8>,
+}
+
+/// Levels from 0 to 100 as Telegram stores a voice message's waveform: 5 bits each (0 to 31),
+/// packed from the lowest bit.
+pub fn pack_waveform(levels: &[u8]) -> Vec<u8> {
+    let mut packed = vec![0u8; (levels.len() * 5).div_ceil(8)];
+    for (index, level) in levels.iter().enumerate() {
+        let value = u16::from((*level).min(100)) * 31 / 100;
+        let bit = index * 5;
+        let [low, high] = (value << (bit % 8)).to_le_bytes();
+        packed[bit / 8] |= low;
+        if let Some(next) = packed.get_mut(bit / 8 + 1) {
+            *next |= high;
+        }
+    }
+    packed
+}
+
+/// A voice message's waveform from Telegram, as levels from 0 to 100.
+pub fn unpack_waveform(packed: &[u8]) -> Vec<u8> {
+    (0..packed.len() * 8 / 5)
+        .map(|index| {
+            let bit = index * 5;
+            let low = u16::from(packed[bit / 8]);
+            let high = u16::from(packed.get(bit / 8 + 1).copied().unwrap_or(0));
+            let value = ((low | high << 8) >> (bit % 8)) & 0x1f;
+            u8::try_from(value * 100 / 31).unwrap_or(100)
+        })
+        .collect()
 }
 
 /// When a person was last online; `last_seen` is `None` when they hide it ("recently").
@@ -283,6 +323,14 @@ pub trait TelegramApi: Send + Sync {
         message: i32,
         emoji: &'a str,
     ) -> BoxFuture<'a, Result<(), TelegramError>>;
+    /// Sends an Ogg Opus recording as a voice message; `waveform` holds levels from 0 to 100.
+    fn send_voice<'a>(
+        &'a self,
+        chat: i64,
+        ogg: Vec<u8>,
+        seconds: u32,
+        waveform: &'a [u8],
+    ) -> BoxFuture<'a, Result<Message, TelegramError>>;
     /// Uploads the file and sends it to the chat, `caption` being the message text.
     fn send_file<'a>(
         &'a self,
@@ -313,6 +361,18 @@ mod tests {
         assert_eq!(choose("anim.gif", 10), Attachment::Document);
         assert_eq!(choose("notes", 10), Attachment::Document);
         assert_eq!(choose("film.mp4", MAX_DOCUMENT_BYTES), Attachment::Document);
+    }
+
+    #[test]
+    fn a_waveform_survives_telegrams_five_bit_packing() {
+        let levels = [0, 100, 50, 3, 97, 100, 0, 33];
+        let packed = pack_waveform(&levels);
+        assert_eq!(packed.len(), 5);
+        let back = unpack_waveform(&packed);
+        assert_eq!(back.len(), levels.len());
+        for (sent, got) in levels.iter().zip(back) {
+            assert!(sent.abs_diff(got) <= 4, "{sent} came back as {got}");
+        }
     }
 
     #[test]

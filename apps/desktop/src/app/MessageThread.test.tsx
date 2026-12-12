@@ -4,8 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { openExternal } from "./links";
 import { ChatPane } from "./MessageThread";
 import type { ThreadMessage } from "./messaging";
+import { toast } from "./state";
+import { startRecording } from "./voice-recorder";
 
 vi.mock("./links", () => ({ openExternal: vi.fn() }));
+vi.mock("./voice-recorder", async (actual) => ({
+  ...(await actual<typeof import("./voice-recorder")>()),
+  startRecording: vi.fn(),
+}));
 
 // Noon today: "now minus ten minutes" would be yesterday just after midnight.
 const NOW = Math.floor(new Date().setHours(12, 0, 0, 0) / 1000);
@@ -26,6 +32,7 @@ function renderPane(
     onSend?: (text: string, replyTo: string | number | null) => Promise<unknown>;
     onReact?: (message: ThreadMessage, emoji: string) => Promise<unknown>;
     onSearch?: (query: string) => Promise<readonly ThreadMessage[]>;
+    onSendVoice?: (pcm: string) => Promise<unknown>;
   } = {},
 ) {
   const [list, setList] = createSignal(messages);
@@ -43,6 +50,7 @@ function renderPane(
       attachLabel="Attach a file"
       onSend={handlers.onSend ?? (async () => null)}
       onSendFile={async () => null}
+      onSendVoice={handlers.onSendVoice ?? (async () => null)}
       onReact={handlers.onReact ?? (async () => null)}
       onSearch={handlers.onSearch ?? (async () => [])}
     />
@@ -198,5 +206,59 @@ describe("ChatPane", () => {
     });
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn't search the chat.");
     expect(screen.getByText("Message 1")).toBeTruthy();
+  });
+
+  it("records a voice message, shows its live waveform, and sends what was heard", async () => {
+    const onSendVoice = vi.fn(async () => null);
+    vi.mocked(startRecording).mockImplementation(async (onLevel) => {
+      onLevel(0.5);
+      return { stop: () => new Int16Array([1, -1]), cancel: vi.fn() };
+    });
+    renderPane([message(1)], false, { onSendVoice });
+
+    fireEvent.click(screen.getByRole("button", { name: "Record a voice message" }));
+    const bar = await screen.findByRole("group", { name: "Recording" });
+    expect(within(bar).getByText("0:00")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+
+    fireEvent.click(within(bar).getByRole("button", { name: "Send the voice message" }));
+    await waitFor(() => expect(onSendVoice).toHaveBeenCalledWith(btoa("\u0001\u0000\u00ff\u00ff")));
+    expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
+  });
+
+  it("drops a recording without sending it", async () => {
+    const onSendVoice = vi.fn(async () => null);
+    const cancel = vi.fn();
+    vi.mocked(startRecording).mockResolvedValue({ stop: () => new Int16Array(), cancel });
+    renderPane([message(1)], false, { onSendVoice });
+
+    fireEvent.click(screen.getByRole("button", { name: "Record a voice message" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete the recording" }));
+    expect(cancel).toHaveBeenCalled();
+    expect(onSendVoice).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Send" })).toBeTruthy();
+  });
+
+  it("drops a recording when another chat opens", async () => {
+    const onSendVoice = vi.fn(async () => null);
+    const cancel = vi.fn();
+    vi.mocked(startRecording).mockResolvedValue({ stop: () => new Int16Array(), cancel });
+    const { setChat } = renderPane([message(1)], false, { onSendVoice });
+
+    fireEvent.click(screen.getByRole("button", { name: "Record a voice message" }));
+    await screen.findByRole("group", { name: "Recording" });
+    setChat("chat:2");
+    expect(cancel).toHaveBeenCalled();
+    expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
+    expect(onSendVoice).not.toHaveBeenCalled();
+  });
+
+  it("tells how to allow the microphone when macOS refuses it", async () => {
+    vi.mocked(startRecording).mockRejectedValue(new DOMException("denied", "NotAllowedError"));
+    renderPane([message(1)], false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record a voice message" }));
+    await waitFor(() => expect(toast()?.message).toMatch(/Allow it in System Settings/));
+    expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
   });
 });

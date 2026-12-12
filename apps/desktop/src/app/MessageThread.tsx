@@ -61,6 +61,7 @@ import {
 } from "./messaging";
 import { setSidebarOpen, showError, sidebarOpen } from "./state";
 import { at, mediaLabel } from "./telegram";
+import { VoiceRecorder } from "./VoiceRecorder";
 
 /** Within this many pixels of an end, the thread counts as being there. */
 const EDGE_PX = 40;
@@ -578,6 +579,7 @@ function Composer(props: {
   onCancelReply: () => void;
   onSend: (text: string) => Promise<unknown>;
   onSendFile: (path: string, caption: string) => Promise<unknown>;
+  onSendVoice: (pcm: string) => Promise<unknown>;
 }): JSX.Element {
   let field: HTMLTextAreaElement | undefined;
   const [text, setText] = createSignal(draft(props.chatKey));
@@ -682,26 +684,34 @@ function Composer(props: {
           class="block max-h-40 min-h-8 w-full resize-none bg-transparent px-1.5 py-1 text-body text-text placeholder:text-muted focus:outline-none"
         />
         <div class="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label={props.attachLabel}
-            title={props.attachLabel}
+          <VoiceRecorder
+            chatKey={props.chatKey}
             disabled={sending()}
-            onClick={() => void files.review(commands.pickFiles())}
-            class={`${iconButton} size-7 shrink-0`}
+            onSend={props.onSendVoice}
+            send={
+              <button
+                type="button"
+                aria-label={t("Send")}
+                title={t("Send")}
+                disabled={!text().trim() || sending()}
+                onClick={() => void send()}
+                class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast hover:bg-accent-hover disabled:bg-hover disabled:text-muted"
+              >
+                <Send size={14} />
+              </button>
+            }
           >
-            <Paperclip size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label={t("Send")}
-            title={t("Send")}
-            disabled={!text().trim() || sending()}
-            onClick={() => void send()}
-            class="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast hover:bg-accent-hover disabled:bg-hover disabled:text-muted"
-          >
-            <Send size={14} />
-          </button>
+            <button
+              type="button"
+              aria-label={props.attachLabel}
+              title={props.attachLabel}
+              disabled={sending()}
+              onClick={() => void files.review(commands.pickFiles())}
+              class={`${iconButton} size-7 shrink-0`}
+            >
+              <Paperclip size={15} />
+            </button>
+          </VoiceRecorder>
         </div>
       </div>
       <AttachmentPreview
@@ -891,6 +901,7 @@ export function ChatPane(props: {
   /** `replyTo` is the answered message's id. */
   onSend: (text: string, replyTo: string | number | null) => Promise<unknown>;
   onSendFile: (path: string, caption: string) => Promise<unknown>;
+  onSendVoice: (pcm: string) => Promise<unknown>;
   /** An empty `emoji` takes the user's reaction back. */
   onReact: (message: ThreadMessage, emoji: string) => Promise<unknown>;
   /** Without it, media show as a word. */
@@ -995,6 +1006,7 @@ export function ChatPane(props: {
         onCancelReply={() => setReplying(null)}
         onSend={send}
         onSendFile={props.onSendFile}
+        onSendVoice={props.onSendVoice}
       />
     </section>
   );

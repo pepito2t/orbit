@@ -445,6 +445,8 @@ export const commands = {
 	 *  metadata.
 	 */
 	telegramSendFile: (chat: number | null, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send_file", { chat, path, caption }, options),
+	/**  Sends what the window recorded as a voice message. */
+	telegramSendVoice: (chat: number | null, pcm: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send_voice", { chat, pcm }, options),
 	telegramMarkRead: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_mark_read", { chat }, options),
 	/**  A chat's small profile photo as a `data:` URL; `photo` is [`Chat::photo`]. */
 	telegramPhoto: (chat: number | null, photo: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("telegram_photo", { chat, photo }, options),
@@ -476,6 +478,8 @@ export const commands = {
 	messageMediaSave: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("message_media_save", { key }, options),
 	/**  Sends a file the user picked or dropped: a photo with `caption` under it, or a file. */
 	whatsappSendFile: (chat: string, path: string, caption: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_file", { chat, path, caption }, options),
+	/**  Sends what the window recorded as a voice message. */
+	whatsappSendVoice: (chat: string, pcm: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize>("whatsapp_send_voice", { chat, pcm }, options),
 	whatsappMarkRead: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_mark_read", { chat }, options),
 	/**  Online in the open chat so its typing shows; `None` when it closes or Orbit loses focus. */
 	whatsappWatch: (chat: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_watch", { chat }, options),
@@ -2683,6 +2687,8 @@ export type TelegramMessage_Deserialize = {
 	/**  The message this one answers, when it is in the same chat. */
 	reply?: TelegramQuote_Deserialize | null,
 	reactions: TelegramReaction[],
+	/**  A voice message's length and waveform, from the message itself. */
+	voice?: TelegramVoice | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2700,6 +2706,8 @@ export type TelegramMessage_Serialize = {
 	/**  The message this one answers, when it is in the same chat. */
 	reply: TelegramQuote_Serialize | null,
 	reactions: TelegramReaction[],
+	/**  A voice message's length and waveform, from the message itself. */
+	voice: TelegramVoice | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2768,6 +2776,12 @@ export type TelegramStatus = {
 	signed_in: boolean,
 	/**  Unread messages outside muted chats, for the rail badge. */
 	unread: number,
+};
+
+/**  A voice message's length and the bars to draw, each from 0 to 100. */
+export type TelegramVoice = {
+	seconds: number,
+	waveform: number[],
 };
 
 export type ThreadView = ThreadView_Serialize | ThreadView_Deserialize;
@@ -2946,6 +2960,8 @@ export type WhatsAppMessage_Deserialize = {
 	reactions: WhatsAppReaction[],
 	/**  How far one of the user's messages got; `None` for received ones. */
 	status?: WhatsAppDelivery | null,
+	/**  A voice message's length and waveform, from the message itself. */
+	voice?: WhatsAppVoice | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2969,6 +2985,8 @@ export type WhatsAppMessage_Serialize = {
 	reactions: WhatsAppReaction[],
 	/**  How far one of the user's messages got; `None` for received ones. */
 	status: WhatsAppDelivery | null,
+	/**  A voice message's length and waveform, from the message itself. */
+	voice: WhatsAppVoice | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -3060,6 +3078,12 @@ export type WhatsAppStatus_Serialize = {
 	pairing: WhatsAppPairing_Serialize | null,
 	/**  Unread messages outside muted chats, for the rail badge. */
 	unread: number,
+};
+
+/**  A voice message's length and the bars to draw, each from 0 to 100. */
+export type WhatsAppVoice = {
+	seconds: number,
+	waveform: number[],
 };
 
 export type WikiTarget = {

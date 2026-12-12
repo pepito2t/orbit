@@ -7,7 +7,7 @@ use std::path::Path;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 
-use crate::{Delivery, LinkPreview, MediaKind, MediaRef, Message, Quote, Reaction};
+use crate::{Delivery, LinkPreview, MediaKind, MediaRef, Message, Quote, Reaction, Voice};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -82,10 +82,11 @@ type Row = (
     Option<String>,
     Option<String>,
     Option<i64>,
+    Option<String>,
 );
 
 /// Columns added after the first release: older files get them at opening.
-const ADDED_COLUMNS: [(&str, &str); 6] = [
+const ADDED_COLUMNS: [(&str, &str); 7] = [
     ("preview", "ALTER TABLE messages ADD COLUMN preview TEXT"),
     ("reply", "ALTER TABLE messages ADD COLUMN reply TEXT"),
     (
@@ -101,6 +102,7 @@ const ADDED_COLUMNS: [(&str, &str); 6] = [
         "ALTER TABLE messages ADD COLUMN media_ref TEXT",
     ),
     ("status", "ALTER TABLE messages ADD COLUMN status INTEGER"),
+    ("voice", "ALTER TABLE messages ADD COLUMN voice TEXT"),
 ];
 
 /// A query reading [`Row`]s; a macro so the SQL stays a `&'static str`, as sqlx asks.
@@ -108,7 +110,7 @@ macro_rules! select {
     ($rest:literal) => {
         concat!(
             "SELECT id, chat, outgoing, sender, sender_id, text, media, at, preview, reply, ",
-            "reactions, thumbnail, media_ref, status ",
+            "reactions, thumbnail, media_ref, status, voice ",
             $rest
         )
     };
@@ -130,6 +132,7 @@ fn message(row: Row) -> Message {
         thumbnail,
         media_ref,
         status,
+        voice,
     ) = row;
     Message {
         id,
@@ -148,6 +151,7 @@ fn message(row: Row) -> Message {
         thumbnail,
         media_ref: media_ref.and_then(|media| serde_json::from_str::<Box<MediaRef>>(&media).ok()),
         status: status.and_then(delivery),
+        voice: voice.and_then(|voice| serde_json::from_str::<Voice>(&voice).ok()),
         at,
     }
 }
@@ -240,8 +244,8 @@ impl MessageStore {
             added += sqlx::query(
                 "INSERT OR IGNORE INTO messages
                  (chat, id, outgoing, sender, sender_id, text, media, at, preview, reply, reactions,
-                  thumbnail, media_ref, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  thumbnail, media_ref, status, voice)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&message.chat)
             .bind(&message.id)
@@ -257,6 +261,7 @@ impl MessageStore {
             .bind(&message.thumbnail)
             .bind(json(message.media_ref.as_deref()))
             .bind(message.status.map(delivery_rank))
+            .bind(json(message.voice.as_ref()))
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -468,6 +473,7 @@ pub(crate) mod tests {
             media_ref: None,
             reactions: Vec::new(),
             status: None,
+            voice: None,
             at,
         }
     }
@@ -697,12 +703,17 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
-    async fn a_sent_messages_status_only_moves_forward_and_received_ones_have_none() {
+    async fn a_sent_messages_status_only_moves_forward_and_its_voice_is_kept() {
         let dir = folder();
         let store = MessageStore::open(&dir.join("messages.db")).await.unwrap();
         let mut sent = message(ANA, "s1", 10);
         sent.outgoing = true;
         sent.status = Some(Delivery::Sent);
+        let voice = Voice {
+            seconds: 7,
+            waveform: vec![0, 40, 100],
+        };
+        sent.voice = Some(voice.clone());
         store.insert(&[sent, message(ANA, "r1", 11)]).await.unwrap();
         let ids = ["s1".to_owned(), "r1".to_owned()];
         store.set_status(ANA, &ids, Delivery::Read).await.unwrap();
@@ -715,6 +726,8 @@ pub(crate) mod tests {
             async move { store.message_by_id(ANA, id).await.unwrap().unwrap().status }
         };
         assert_eq!(status("s1").await, Some(Delivery::Read));
+        let kept = store.message_by_id(ANA, "s1").await.unwrap().unwrap();
+        assert_eq!(kept.voice, Some(voice));
         assert_eq!(status("r1").await, None);
         store.close().await;
         std::fs::remove_dir_all(&dir).unwrap();

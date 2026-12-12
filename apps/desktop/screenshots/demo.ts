@@ -1740,8 +1740,16 @@ const telegramMessage = (
   media: null,
   reply: null,
   reactions: [],
+  voice: null,
   at: seconds(minutes),
   ...fields,
+});
+/** A voice message's bars, loud and quiet in turn like speech. */
+const voiceNote = (length: number) => ({
+  seconds: length,
+  waveform: Array.from({ length: 64 }, (_, index) =>
+    Math.round(15 + 80 * Math.abs(Math.sin(index * 0.7) * Math.sin(index * 0.13 + 0.4))),
+  ),
 });
 const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
   telegramMessage(MAYA_CHAT, 40, 190, {
@@ -1770,6 +1778,7 @@ const MAYA_MESSAGES: TelegramMessage_Serialize[] = [
     text: "Can you send the deck before the pricing workshop?\nI'd like to read it on the train.",
     sender: "Maya Chen",
   }),
+  telegramMessage(MAYA_CHAT, 45, 2, { media: "voice", outgoing: true, voice: voiceNote(23) }),
 ];
 const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
   {
@@ -1847,6 +1856,7 @@ const whatsappMessage = (
   reactions: [],
   thumbnail: null,
   status: fields.outgoing ? "read" : null,
+  voice: null,
   at: seconds(minutes),
   ...fields,
 });
@@ -1875,7 +1885,11 @@ const CLIMB_MESSAGES: WhatsAppMessage_Serialize[] = [
     sender: "Lea",
   }),
   whatsappMessage(CLIMB_CHAT, "c6", 60 * 25 + 58, { text: "Shiny", sender: "Lea" }),
-  whatsappMessage(CLIMB_CHAT, "c7", 60 * 2, { media: "voice", sender: "Tomas" }),
+  whatsappMessage(CLIMB_CHAT, "c7", 60 * 2, {
+    media: "voice",
+    sender: "Tomas",
+    voice: voiceNote(14),
+  }),
   whatsappMessage(CLIMB_CHAT, "c8", 32, {
     text: "Meet at the station at 8:15 then?",
     outgoing: true,
@@ -2198,6 +2212,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     ).reverse(),
   telegram_mark_read: () => null,
   telegram_send: () => null,
+  telegram_send_voice: () => null,
   telegram_react: () => null,
   telegram_media: () => DEMO_PICTURE,
   message_media_open: () => null,
@@ -2228,6 +2243,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   whatsapp_react: () => null,
   whatsapp_media: () => DEMO_PICTURE,
   whatsapp_send_file: () => null,
+  whatsapp_send_voice: () => null,
   whatsapp_sign_in: () => null,
   whatsapp_pair_phone: () => null,
   whatsapp_sign_out: () => null,
