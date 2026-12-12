@@ -1,0 +1,59 @@
+import ImageOff from "lucide-solid/icons/image-off";
+import { createMemo, createSignal, type JSX, onCleanup, Show } from "solid-js";
+import { t } from "../i18n";
+import { smallButton } from "../ui/inputs";
+import { openExternal } from "./links";
+import { clickedLink, mailFrame } from "./mail-html";
+
+/** An HTML mail on a light sheet, in a frame that runs no script and loads web images only on request. */
+export function MailHtml(props: { html: string; subject: string }): JSX.Element {
+  const [allowImages, setAllowImages] = createSignal(false);
+  const frame = createMemo(() => mailFrame(props.html, allowImages()));
+  let observer: ResizeObserver | undefined;
+  onCleanup(() => observer?.disconnect());
+
+  const watchFrame = (element: HTMLIFrameElement) => {
+    const doc = element.contentDocument;
+    if (!doc) return;
+    const resize = () => {
+      element.style.height = `${doc.documentElement.scrollHeight}px`;
+    };
+    resize();
+    observer?.disconnect();
+    observer = new ResizeObserver(resize);
+    observer.observe(doc.body);
+    doc.addEventListener("click", (event) => {
+      event.preventDefault();
+      const href = clickedLink(event.target);
+      if (href) openExternal(href);
+    });
+  };
+
+  return (
+    <div class="flex flex-col gap-2">
+      <Show when={frame().remoteImages && !allowImages()}>
+        <div class="flex items-center gap-2 text-meta text-muted">
+          <ImageOff size={14} class="shrink-0" />
+          <span>{t("Images from the web are hidden to protect your privacy.")}</span>
+          <button
+            type="button"
+            class={`${smallButton} shrink-0 whitespace-nowrap`}
+            onClick={() => setAllowImages(true)}
+          >
+            {t("Load images")}
+          </button>
+        </div>
+      </Show>
+      <div data-theme="light" class="overflow-hidden rounded-tile border border-border bg-bg">
+        {/* allow-same-origin without allow-scripts: nothing in the mail runs, while Orbit can size the frame and catch link clicks. */}
+        <iframe
+          title={props.subject}
+          sandbox="allow-same-origin"
+          srcdoc={frame().srcdoc}
+          class="block h-0 w-full"
+          onLoad={(event) => watchFrame(event.currentTarget)}
+        />
+      </div>
+    </div>
+  );
+}

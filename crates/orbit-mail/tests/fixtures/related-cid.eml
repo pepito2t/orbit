@@ -1,0 +1,33 @@
+From: Camille <camille@example.com>
+To: thomas@orbit.test
+Subject: Logo proposal
+Date: Mon, 07 Dec 2026 10:00:00 +0100
+Message-ID: <related@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="outer"
+
+--outer
+Content-Type: text/plain; charset=utf-8
+
+Here is the new logo.
+
+--outer
+Content-Type: multipart/related; boundary="inner"
+
+--inner
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Here is the <b>new logo</b>:</p><img src="cid:logo@example.com" alt="Logo"></body></html>
+
+--inner
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <logo@example.com>
+Content-Disposition: inline; filename="logo.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+awAAAABJRU5ErkJggg==
+
+--inner--
+
+--outer--

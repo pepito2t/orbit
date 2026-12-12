@@ -179,6 +179,11 @@ export const commands = {
 	mailSenderPhotos: (emails: string[], options?: InvokeOptions) => __TAURI_INVOKE<(string | null)[]>("mail_sender_photos", { emails }, options),
 	mailUnreadCounts: (options?: InvokeOptions) => __TAURI_INVOKE<MailUnread_Serialize[]>("mail_unread_counts", undefined, options),
 	mailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("mail_thread", { id }, options),
+	/**
+	 *  Fetches, once, the bodies of the conversation's messages stored before Orbit kept HTML, then
+	 *  returns the conversation. A failure is logged and the stored text stays.
+	 */
+	loadMailBodies: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<MailView_Serialize[]>("load_mail_bodies", { id }, options),
 	/**  Opening a conversation reads it: here at once, on the server at the next pass. */
 	openMailThread: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_mail_thread", { id }, options),
 	/**  Saves an attachment to Downloads and shows it in the file manager. */
@@ -2004,6 +2009,11 @@ export type MailView_Deserialize = {
 	cc: AddressView_Deserialize[],
 	sent_at: string,
 	body: string,
+	/**
+	 *  The HTML body, unsanitized: the reader sanitizes it. Empty for plain text mail; `None`
+	 *  when stored before Orbit kept HTML (`load_mail_bodies` fetches it).
+	 */
+	html?: string | null,
 	attachments: AttachmentView_Deserialize[],
 	truncated: boolean,
 	outgoing: boolean,
@@ -2025,6 +2035,11 @@ export type MailView_Serialize = {
 	cc: AddressView_Serialize[],
 	sent_at: string,
 	body: string,
+	/**
+	 *  The HTML body, unsanitized: the reader sanitizes it. Empty for plain text mail; `None`
+	 *  when stored before Orbit kept HTML (`load_mail_bodies` fetches it).
+	 */
+	html: string | null,
 	attachments: AttachmentView_Serialize[],
 	truncated: boolean,
 	outgoing: boolean,

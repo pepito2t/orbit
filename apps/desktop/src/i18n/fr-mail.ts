@@ -46,4 +46,7 @@ export const FR_MAIL: Readonly<Record<string, string>> = {
   "Download {name}": "Télécharger {name}",
   Download: "Télécharger",
   "Has attachments": "Contient des pièces jointes",
+  "Images from the web are hidden to protect your privacy.":
+    "Les images venant du web sont masquées pour protéger votre vie privée.",
+  "Load images": "Charger les images",
 };
