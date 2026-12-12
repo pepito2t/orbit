@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
 import type { NotificationSettings_Serialize } from "../bindings";
@@ -20,6 +20,7 @@ const settings: NotificationSettings_Serialize = {
     agent: "dot",
   },
   summary_hour: 9,
+  paused_until: null,
   quiet_hours: {
     enabled: false,
     from: 1200,
@@ -57,5 +58,38 @@ describe("notification settings", () => {
 
     fireEvent.click(screen.getAllByRole("checkbox", { name: "Quiet hours" })[0] as HTMLElement);
     await waitFor(() => expect(saved.at(-1)?.quiet_hours.enabled).toBe(true));
+  });
+
+  it("sets a whole service to mentions only, and mutes everything for an hour", async () => {
+    const saved: NotificationSettings_Serialize[] = [];
+    mockIPC((command, args) => {
+      if (command === "notification_settings") return settings;
+      if (command === "mail_accounts") return [];
+      if (command === "set_notification_settings") {
+        saved.push((args as { settings: NotificationSettings_Serialize }).settings);
+      }
+      return null;
+    });
+    render(() => <NotificationSettingsPanel />);
+
+    const forges = await screen.findByRole("group", { name: "Forges notifications" });
+    expect(within(forges).getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(within(forges).getByRole("button", { name: "Mentions" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const forgeOn = saved[0]?.rules
+      .filter((rule) => rule.kind.startsWith("forge.") && rule.delivery === "system")
+      .map((rule) => rule.kind);
+    expect(forgeOn).toEqual(["forge.review_requested", "forge.mentioned", "forge.assigned"]);
+    expect(saved[0]?.rules.find((rule) => rule.kind === "mail.other")?.delivery).toBe("system");
+    expect(
+      within(forges).getByRole("button", { name: "Mentions" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mute for an hour" }));
+    await waitFor(() => expect(saved.at(-1)?.paused_until).toBeGreaterThan(Date.now()));
+    fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(saved.at(-1)?.paused_until).toBeNull());
   });
 });

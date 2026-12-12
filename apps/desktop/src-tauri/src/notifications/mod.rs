@@ -384,10 +384,11 @@ async fn deliver(
 ) {
     let now = OffsetDateTime::now_utc();
     let local = now.to_offset(local_offset());
+    let now_ms = (now.unix_timestamp_nanos() / 1_000_000) as i64;
     let created: Vec<_> = created
         .into_iter()
         .filter(|(notice, _)| {
-            !settings.do_not_disturb && !settings.quiet_hours.silences(notice.kind, local)
+            !settings.is_paused(now_ms) && !settings.quiet_hours.silences(notice.kind, local)
         })
         .collect();
     if main_window_in_front(app) {
@@ -398,7 +399,6 @@ async fn deliver(
         return;
     }
     let locale = locale(store).await;
-    let now_ms = (now.unix_timestamp_nanos() / 1_000_000) as i64;
     let shown = match BURSTS.lock() {
         Ok(mut bursts) => banners(&created, locale, &mut bursts, now_ms),
         Err(_) => banners(&created, locale, &mut HashMap::new(), now_ms),

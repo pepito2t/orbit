@@ -2041,6 +2041,8 @@ export type NotificationSettings_Deserialize = {
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour?: number,
 	quiet_hours?: QuietHours_Deserialize,
+	/**  No banners or toasts until this time (Unix milliseconds): "Mute for an hour". */
+	paused_until?: number | null,
 };
 
 export type NotificationSettings_Serialize = {
@@ -2058,6 +2060,8 @@ export type NotificationSettings_Serialize = {
 	/**  The local hour of the morning summary of tasks due today. */
 	summary_hour: number,
 	quiet_hours: QuietHours_Serialize,
+	/**  No banners or toasts until this time (Unix milliseconds): "Mute for an hour". */
+	paused_until: number | null,
 };
 
 export type NotificationView = NotificationView_Serialize | NotificationView_Deserialize;
