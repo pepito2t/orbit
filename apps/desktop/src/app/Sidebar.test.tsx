@@ -57,6 +57,17 @@ function mockData(listed: unknown[]) {
           favorite: false,
           in_vault: false,
         },
+        {
+          block: block("t2", "task", "Fini"),
+          status: "done",
+          priority: null,
+          due: null,
+          remind_at: null,
+          tags: [],
+          assignees: [],
+          favorite: false,
+          in_vault: false,
+        },
       ];
     }
     return [];
@@ -64,14 +75,14 @@ function mockData(listed: unknown[]) {
 }
 
 describe("Sidebar", () => {
-  it("groups Tasks, with its open count and recent tasks, and Docs under Notes", async () => {
+  it("groups Tasks, with its open count and open tasks, and Docs under Notes", async () => {
     const listed: unknown[] = [];
     mockData(listed);
     render(() => <Sidebar module="tasks" />);
     await screen.findByText("Livrer");
     await screen.findByText("Roadmap");
     expect(screen.getByRole("heading", { name: "Notes" })).toBeTruthy();
-    expect(listed.sort()).toEqual(["doc", "task"]);
+    expect(listed).toEqual(["doc"]);
     const tasks = screen.getByRole("button", { name: /^Tasks/ });
     expect(tasks.getAttribute("aria-current")).toBe("page");
     await waitFor(() => expect(tasks.textContent).toBe("Tasks1"));
@@ -79,6 +90,7 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New doc" })).toBeTruthy();
     await waitFor(() => expect(screen.getByLabelText("To do")).toBeTruthy());
+    expect(screen.queryByText("Fini")).toBeNull();
   });
 
   it("marks Docs as current on the Docs part, under the same Notes sidebar", async () => {

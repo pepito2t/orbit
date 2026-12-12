@@ -1,12 +1,20 @@
 import { createSignal, For, type JSX, Show } from "solid-js";
-import { type BlockKind, commands } from "../bindings";
+import { type BlockKind, commands, type TaskStatus } from "../bindings";
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { NO_TEXT_ASSIST } from "../ui/inputs";
 import { BlockIcon, KIND_META, notifyDataChanged } from "./blocks";
-import { createKind, openBlock, setCreateKind } from "./state";
+import { createKind, openBlock, setCreateKind, showError } from "./state";
 
 const CREATABLE: BlockKind[] = ["doc", "task"];
+
+/** Status a new task starts in, set by a status column's "+" (To do otherwise). */
+const [newTaskStatus, setNewTaskStatus] = createSignal<TaskStatus | null>(null);
+
+export function createTaskIn(status: TaskStatus): void {
+  setNewTaskStatus(status);
+  setCreateKind("task");
+}
 
 export function CreateDialog(): JSX.Element {
   const [title, setTitle] = createSignal("");
@@ -16,6 +24,7 @@ export function CreateDialog(): JSX.Element {
 
   const close = () => {
     setCreateKind(null);
+    setNewTaskStatus(null);
     setTitle("");
     setError(null);
   };
@@ -26,6 +35,12 @@ export function CreateDialog(): JSX.Element {
     setSaving(true);
     try {
       const block = await commands.createBlock(kind(), title());
+      const status = newTaskStatus();
+      if (kind() === "task" && status && status !== "todo") {
+        await commands
+          .setTaskStatus(block.id, status)
+          .catch((failure: unknown) => showError(failure, t("Couldn't move the task.")));
+      }
       notifyDataChanged();
       close();
       openBlock(block.id, false);
