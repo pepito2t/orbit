@@ -4,7 +4,9 @@ import { createEffect, createResource, createSignal, type JSX, onCleanup, Show }
 import { commands } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
-import { NO_TEXT_ASSIST, smallButton } from "../ui/inputs";
+import { Card } from "../ui/Card";
+import { field, NO_TEXT_ASSIST, secondaryButton, smallButton } from "../ui/inputs";
+import { SectionHeader } from "../ui/SectionHeader";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
@@ -28,49 +30,50 @@ export function AccountSettings(): JSX.Element {
   };
 
   return (
-    <section class="flex flex-col gap-4">
-      <div>
-        <h3 class="font-medium">{t("Your Orbit account")}</h3>
-        <p class="mt-1 text-muted">
+    <section
+      aria-label={t("Your Orbit account")}
+      class="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start gap-5"
+    >
+      <Card class="flex flex-col gap-4 p-4">
+        <SectionHeader title={t("Your Orbit account")} tint="person" />
+        <Show when={ready(user)}>
+          {(current) => (
+            <div class="flex items-center gap-3.5">
+              <Avatar name={current().name ?? current().login} src={current().avatar} size={52} />
+              <div class="flex min-w-0 flex-1 flex-col">
+                <span class="truncate text-title font-semibold">
+                  {current().name ?? current().login}
+                </span>
+                <span class="truncate text-meta text-muted">
+                  {t("Signed in with GitHub (@{login})", { login: current().login })}
+                  {current().email ? ` · ${current().email}` : ""}
+                </span>
+              </div>
+              <button type="button" onClick={() => void signOut()} class={secondaryButton}>
+                <LogOut size={14} /> {t("Sign out")}
+              </button>
+            </div>
+          )}
+        </Show>
+        <p class="border-t border-border pt-3 text-meta text-muted">
           {t(
             "Your identity in Orbit and sync between your devices. GitHub shares only your profile and email.",
           )}
         </p>
-      </div>
-      <Show when={ready(user)}>
-        {(current) => (
-          <div class="flex items-center gap-3 rounded-lg border border-accent/40 bg-accent/5 p-4">
-            <Avatar name={current().name ?? current().login} src={current().avatar} size={40} />
-            <div class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate font-medium">{current().name ?? current().login}</span>
-              <span class="truncate text-xs text-muted">
-                {t("Signed in with GitHub (@{login})", { login: current().login })}
-                {current().email ? ` · ${current().email}` : ""}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              class="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-sm text-muted hover:text-text"
-            >
-              <LogOut size={14} /> {t("Sign out")}
-            </button>
-          </div>
-        )}
-      </Show>
-      <button
-        type="button"
-        onClick={() => openApps("github")}
-        class="w-fit text-xs text-accent hover:underline"
-      >
-        {t("Link a work GitHub account in Apps →")}
-      </button>
+        <button
+          type="button"
+          onClick={() => openApps("github")}
+          class="w-fit text-meta text-accent hover:underline"
+        >
+          {t("Link a work GitHub account in Apps →")}
+        </button>
+        <Show when={error()}>
+          <p role="alert" class="text-meta text-danger">
+            {error()}
+          </p>
+        </Show>
+      </Card>
       <SyncSettings />
-      <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
-          {error()}
-        </p>
-      </Show>
     </section>
   );
 }
@@ -109,8 +112,8 @@ function SyncSettings(): JSX.Element {
       .catch((failure: unknown) => showError(failure, t("Couldn't turn sync off.")));
 
   return (
-    <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
-      <h3 class="font-medium">{t("Sync between devices")}</h3>
+    <Card class="flex flex-col gap-3 p-4 text-row">
+      <SectionHeader title={t("Sync between devices")} />
       <form onSubmit={save} class="flex gap-2">
         <input
           {...NO_TEXT_ASSIST}
@@ -118,7 +121,7 @@ function SyncSettings(): JSX.Element {
           placeholder={t("https://sync.your-domain.com (empty: this device only)")}
           value={url()}
           onInput={(event) => setUrl(event.currentTarget.value)}
-          class="h-8 flex-1 rounded-md border border-border bg-bg px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+          class={`${field} min-w-0 flex-1`}
         />
         <button type="submit" class={smallButton}>
           {t("Save")}
@@ -126,7 +129,7 @@ function SyncSettings(): JSX.Element {
       </form>
       <Show when={ready(status)}>
         {(current) => (
-          <div class="flex items-center gap-3 text-xs">
+          <div class="flex items-center gap-3 text-meta">
             <span
               class="flex-1"
               classList={{
@@ -168,7 +171,7 @@ function SyncSettings(): JSX.Element {
       <GuideLauncher id="sync" />
       <Show when={ready(status)?.url && ready(status)?.other_user}>
         {(login) => (
-          <div role="alert" class="flex flex-col gap-2 rounded-md border border-border p-3 text-xs">
+          <div role="alert" class="flex flex-col gap-2 rounded-tile bg-warning-soft p-3 text-meta">
             <p>
               {t(
                 "Signed in as @{login}, but this device last synced as another GitHub account. Nothing is sent until you choose.",
@@ -187,15 +190,15 @@ function SyncSettings(): JSX.Element {
         )}
       </Show>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t(
           "Docs, tasks, tags and links sync; mail and settings stay on each device. When edits collide, the last one sent wins field by field; docs merge without loss.",
         )}
       </p>
-    </div>
+    </Card>
   );
 }

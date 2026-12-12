@@ -24,8 +24,9 @@ import { showSuccess } from "./state";
 import { relativeTime } from "./time-groups";
 
 export const primaryButton =
-  "inline-flex h-8 items-center gap-2 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60";
-const cancelButton = "h-8 rounded-md border border-border px-3 text-muted hover:text-text";
+  "inline-flex h-8 items-center gap-2 rounded-key bg-accent px-3 text-accent-contrast disabled:opacity-60";
+const cancelButton =
+  "h-8 rounded-key border border-border bg-elev-2 px-3 text-row text-text hover:bg-hover";
 
 /** Where Apple lists app-specific passwords (Sign-In and Security). */
 export const APPLE_APP_PASSWORDS = "https://appleid.apple.com/account/manage";
@@ -112,7 +113,7 @@ export function MailAccounts(): JSX.Element {
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
             {(account) => (
-              <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
                 <Avatar name={account.name || account.email} src={account.avatar} size={28} />
                 <div class="flex min-w-0 flex-1 flex-col">
                   <span class="flex items-center gap-2 truncate">
@@ -120,7 +121,7 @@ export function MailAccounts(): JSX.Element {
                     <ProviderBadge provider={account.provider} />
                   </span>
                   <span
-                    class="text-xs"
+                    class="text-meta"
                     classList={{
                       "text-danger": !!account.last_error,
                       "text-muted": !account.last_error,
@@ -153,7 +154,7 @@ export function MailAccounts(): JSX.Element {
                     </button>
                   }
                 >
-                  <span class="text-xs text-muted">{t("Nothing is deleted on the server.")}</span>
+                  <span class="text-meta text-muted">{t("Nothing is deleted on the server.")}</span>
                   <button type="button" class={smallButton} onClick={() => setToRemove(null)}>
                     {t("Cancel")}
                   </button>
@@ -161,7 +162,7 @@ export function MailAccounts(): JSX.Element {
                     type="button"
                     autofocus
                     onClick={() => void remove(account)}
-                    class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
+                    class="h-7 rounded-key bg-danger px-2 text-meta text-accent-contrast"
                   >
                     {t("Remove")}
                   </button>
@@ -173,7 +174,7 @@ export function MailAccounts(): JSX.Element {
       </Show>
 
       <div class="flex flex-col gap-2">
-        <h3 class="text-xs text-muted">{t("Add an account")}</h3>
+        <h3 class="text-meta text-muted">{t("Add an account")}</h3>
         <div class="flex flex-wrap items-center gap-2">
           <GoogleButton label={t("Sign in with Google")} onError={setError} />
           <button type="button" class={smallButton} onClick={() => setAdding("icloud")}>
@@ -185,7 +186,7 @@ export function MailAccounts(): JSX.Element {
         </div>
       </div>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
@@ -196,12 +197,12 @@ export function MailAccounts(): JSX.Element {
         <OtherMailForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
-      <label class="flex items-center gap-2 text-sm">
+      <label class="flex items-center gap-2 text-row">
         {t("Undo send")}
         <select
           value={undoSendSeconds()}
           onChange={(event) => writeSetting(UNDO_SEND, Number(event.currentTarget.value))}
-          class="h-7 rounded-md border border-border bg-bg px-1.5 text-xs"
+          class="h-7 rounded-key border border-border-strong bg-elev-2 px-1.5 text-meta"
         >
           <For each={UNDO_SEND_CHOICES}>
             {(seconds) => (
@@ -212,7 +213,7 @@ export function MailAccounts(): JSX.Element {
           </For>
         </select>
       </label>
-      <label class="flex items-center gap-2 text-sm">
+      <label class="flex items-center gap-2 text-row">
         <input
           type="checkbox"
           checked={senderPhotosOn()}
@@ -221,12 +222,12 @@ export function MailAccounts(): JSX.Element {
         />
         {t("Show senders' photos (Gravatar)")}
       </label>
-      <p class="-mt-3 pl-6 text-xs text-muted">
+      <p class="-mt-3 pl-6 text-meta text-muted">
         {t(
           "Turned on, Orbit asks Gravatar for a photo of each sender, sending a hash of their address.",
         )}
       </p>
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t(
           "Passwords and Google tokens stay in your system keychain. Mail is never sent through MCP; an agent reads it only with the AI providers you allow.",
         )}
@@ -272,7 +273,7 @@ export function GoogleButton(props: {
     <Show
       when={!unavailable()}
       fallback={
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {t(
             "Google sign-in isn't available in this build: use your own Google Cloud client (Advanced).",
           )}
@@ -291,7 +292,7 @@ export function GoogleButton(props: {
           </button>
         }
       >
-        <span class="flex items-center gap-2 text-xs text-muted">
+        <span class="flex items-center gap-2 text-meta text-muted">
           {t("Waiting for Google in your browser…")}
           <button
             type="button"
@@ -353,13 +354,13 @@ export function GoogleAdvanced(): JSX.Element {
       {(current) => (
         <details
           onToggle={() => setClientId(current().client_id)}
-          class="rounded-lg border border-border p-3 text-sm"
+          class="rounded-card border border-border bg-elev-2 p-3 text-row"
         >
-          <summary class="cursor-pointer text-xs text-muted">
+          <summary class="cursor-pointer text-meta text-muted">
             {t("Advanced: use your own Google Cloud client")}
           </summary>
           <form onSubmit={save} class="mt-3 flex flex-col gap-2">
-            <p class="text-xs text-muted">
+            <p class="text-meta text-muted">
               {current().builtin
                 ? t(
                     "Orbit signs in with its own Google client. Use yours only if your organization requires it; accounts then reconnect once.",
@@ -389,7 +390,7 @@ export function GoogleAdvanced(): JSX.Element {
               class={field}
             />
             <Show when={saveError()}>
-              <p role="alert" class="text-xs text-danger">
+              <p role="alert" class="text-meta text-danger">
                 {saveError()}
               </p>
             </Show>
@@ -474,15 +475,15 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
     <form
       onSubmit={submit}
       aria-label={t("Connect iCloud")}
-      class="flex flex-col gap-3 rounded-lg border border-border p-4"
+      class="flex flex-col gap-3 rounded-card border border-border bg-elev-2 p-4"
     >
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t("Apple requires an app-specific password. It covers mail and calendars.")}
       </p>
       <button
         type="button"
         onClick={() => openExternal(APPLE_APP_PASSWORDS)}
-        class="w-fit text-xs text-accent hover:underline"
+        class="w-fit text-meta text-accent hover:underline"
       >
         {t("Create an app-specific password")}
       </button>
@@ -501,7 +502,7 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
           />
         }
       >
-        <p class="flex items-center gap-2 text-xs text-muted">
+        <p class="flex items-center gap-2 text-meta text-muted">
           {email()}
           <button type="button" class={smallButton} onClick={() => setEditEmail(true)}>
             {t("Edit")}
@@ -518,7 +519,7 @@ export function ICloudForm(props: { onClose: () => void }): JSX.Element {
         class={field}
       />
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
@@ -613,7 +614,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
 
   const server = (kind: "imap" | "smtp") => (
     <fieldset class="grid grid-cols-[1fr_5rem_8rem] gap-2">
-      <legend class="mb-1 text-xs text-muted">
+      <legend class="mb-1 text-meta text-muted">
         {kind === "imap" ? t("Incoming (IMAP)") : t("Outgoing (SMTP)")}
       </legend>
       <input
@@ -652,7 +653,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
     <form
       onSubmit={submit}
       aria-label={t("Connect a mail account")}
-      class="flex flex-col gap-3 rounded-lg border border-border p-4"
+      class="flex flex-col gap-3 rounded-card border border-border bg-elev-2 p-4"
     >
       <input
         {...NO_TEXT_ASSIST}
@@ -675,27 +676,27 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         class={field}
       />
       <Show when={detected() === "looking"}>
-        <p class="flex items-center gap-2 text-xs text-muted">
+        <p class="flex items-center gap-2 text-meta text-muted">
           <Spinner /> {t("Looking up the servers…")}
         </p>
       </Show>
       <Show when={detected() === "found"}>
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {t("Servers: {imap} and {smtp}", { imap: form().imap_host, smtp: form().smtp_host })}
         </p>
       </Show>
       <Show when={detected() === "unknown"}>
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {t("Unknown provider: enter the servers from its help page.")}
         </p>
       </Show>
       <Show when={detected() === "looking" || fromIspdb()}>
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {t("Looks up the servers in Thunderbird's public database")}
         </p>
       </Show>
-      <details open={detected() === "unknown"} class="text-sm">
-        <summary class="cursor-pointer text-xs text-muted">{t("Advanced")}</summary>
+      <details open={detected() === "unknown"} class="text-row">
+        <summary class="cursor-pointer text-meta text-muted">{t("Advanced")}</summary>
         <div class="mt-3 flex flex-col gap-3">
           <input
             {...NO_TEXT_ASSIST}
@@ -710,7 +711,7 @@ function OtherMailForm(props: { onClose: () => void }): JSX.Element {
         </div>
       </details>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>

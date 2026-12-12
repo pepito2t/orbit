@@ -12,11 +12,15 @@ import {
   type QuietHours_Serialize as QuietHours,
 } from "../bindings";
 import { t } from "../i18n";
-import { smallButton } from "../ui/inputs";
+import { Card } from "../ui/Card";
+import { checkbox, field, smallButton } from "../ui/inputs";
+import type { Tint } from "../ui/OrbitRing";
+import { SectionHeader } from "../ui/SectionHeader";
 import { ready } from "./blocks";
 import { bumpNotifications } from "./state";
 
-const select = "h-7 rounded-md border border-border bg-bg px-1.5 text-xs";
+const select =
+  "h-7 rounded-key border border-border-strong bg-elev-2 px-1.5 text-meta text-text focus:border-accent focus:outline-none";
 
 const DELIVERIES: { value: Delivery; label: string }[] = [
   { value: "system", label: "Banner" },
@@ -88,15 +92,15 @@ const KIND_TEXTS: Record<NotificationKind, { title: string; hint: string }> = {
 
 export const NOTIFICATION_KINDS = Object.keys(KIND_TEXTS) as NotificationKind[];
 
-const GROUPS: { app: string; title: string }[] = [
-  { app: "mail", title: "Mail" },
-  { app: "calendar", title: "Calendar" },
-  { app: "task", title: "Tasks" },
-  { app: "forge", title: "Forges" },
-  { app: "telegram", title: "Telegram" },
-  { app: "whatsapp", title: "WhatsApp" },
-  { app: "agent", title: "Agent" },
-  { app: "system", title: "Orbit" },
+const GROUPS: { app: string; title: string; tint: Tint }[] = [
+  { app: "mail", title: "Mail", tint: "mail" },
+  { app: "calendar", title: "Calendar", tint: "muted" },
+  { app: "task", title: "Tasks", tint: "task" },
+  { app: "forge", title: "Forges", tint: "forge" },
+  { app: "telegram", title: "Telegram", tint: "person" },
+  { app: "whatsapp", title: "WhatsApp", tint: "person" },
+  { app: "agent", title: "Agent", tint: "agent" },
+  { app: "system", title: "Orbit", tint: "muted" },
 ];
 
 const BADGES: { key: keyof BadgeStyles; title: string }[] = [
@@ -134,7 +138,7 @@ function QuietHoursSettings(props: {
         checked={props.quiet[key]}
         disabled={key !== "enabled" && !props.quiet.enabled}
         onChange={(event) => props.onChange({ ...props.quiet, [key]: event.currentTarget.checked })}
-        class="accent-[var(--accent)]"
+        class={checkbox}
       />
       {t(label)}
     </label>
@@ -149,21 +153,28 @@ function QuietHoursSettings(props: {
         const minutes = fromTime(event.currentTarget.value);
         if (minutes !== null) props.onChange({ ...props.quiet, [key]: minutes });
       }}
-      class="h-7 rounded-md border border-border bg-bg px-1.5 text-xs disabled:opacity-50"
+      class={`${select} disabled:opacity-50`}
     />
   );
   return (
-    <div class="flex flex-col gap-2">
-      <h3 class="font-medium">{t("Quiet hours")}</h3>
-      <p class="text-xs text-muted">{t("No banners or toasts at these times.")}</p>
+    <Card class="flex flex-col gap-2.5 text-row">
+      <SectionHeader
+        title={t("Quiet hours")}
+        action={
+          <span class="font-mono text-mono text-muted">
+            {toTime(props.quiet.from)} → {toTime(props.quiet.to)}
+          </span>
+        }
+      />
+      <p class="text-meta text-muted">{t("No banners or toasts at these times.")}</p>
       {toggle("enabled", "Quiet hours")}
-      <div class="flex items-center gap-2 text-xs">
+      <div class="flex items-center gap-2 text-meta">
         {t("From")} {time("from", "Quiet from")} {t("to")} {time("to", "Quiet until")}
       </div>
       {toggle("weekends", "All weekend")}
       {toggle("allow_vip", "Let VIP mail through")}
       {toggle("allow_calendar", "Let event reminders through")}
-    </div>
+    </Card>
   );
 }
 
@@ -182,12 +193,12 @@ function AddressList(props: {
   };
   return (
     <div class="flex flex-col gap-1.5">
-      <h4 class="text-xs font-medium">{t(props.title)}</h4>
-      <p class="text-xs text-muted">{t(props.hint)}</p>
+      <h4 class="text-meta font-medium">{t(props.title)}</h4>
+      <p class="text-meta text-muted">{t(props.hint)}</p>
       <ul class="flex flex-wrap gap-1.5">
         <For each={props.addresses}>
           {(address) => (
-            <li class="flex h-6 items-center gap-1 rounded-md bg-hover pr-1 pl-2 text-xs">
+            <li class="flex h-6 items-center gap-1 rounded-full bg-hover pr-1 pl-2.5 text-meta">
               {address}
               <button
                 type="button"
@@ -214,7 +225,7 @@ function AddressList(props: {
           onInput={(event) => setDraft(event.currentTarget.value)}
           placeholder="name@example.com"
           aria-label={t(props.title)}
-          class="h-7 w-64 rounded-md border border-border bg-bg px-2 text-xs"
+          class={`${field} w-64`}
         />
         <button type="submit" class={smallButton}>
           {t("Add")}
@@ -251,15 +262,15 @@ export function NotificationSettingsPanel(): JSX.Element {
     <li class="flex items-center gap-3 py-2">
       <div class="flex min-w-0 flex-1 flex-col">
         <span>{t(KIND_TEXTS[rule.kind].title)}</span>
-        <span class="text-xs text-muted">{t(KIND_TEXTS[rule.kind].hint)}</span>
+        <span class="text-meta text-muted">{t(KIND_TEXTS[rule.kind].hint)}</span>
       </div>
-      <label class="flex items-center gap-1 text-xs text-muted">
+      <label class="flex items-center gap-1.5 text-meta text-muted">
         <input
           type="checkbox"
           checked={rule.sound}
           disabled={rule.delivery !== "system"}
           onChange={(event) => setRule(current, { ...rule, sound: event.currentTarget.checked })}
-          class="accent-[var(--accent)]"
+          class={checkbox}
         />
         {t("Sound")}
       </label>
@@ -279,159 +290,173 @@ export function NotificationSettingsPanel(): JSX.Element {
   );
 
   return (
-    <section class="flex flex-col gap-5">
+    <section
+      aria-label={t("Notifications")}
+      class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] items-start gap-5"
+    >
       <Show when={ready(settings)}>
         {(current) => (
           <>
-            <p class="text-xs text-muted">
-              {t("A banner when Orbit is in the background, a toast when it's in front.")}
-            </p>
-            <For each={GROUPS}>
-              {(group) => (
-                <div class="flex flex-col">
-                  <h3 class="font-medium">{t(group.title)}</h3>
-                  <ul class="flex flex-col divide-y divide-border">
-                    <For
-                      each={current().rules.filter((rule) => rule.kind.startsWith(`${group.app}.`))}
-                    >
-                      {(rule) => ruleRow(current(), rule)}
-                    </For>
-                  </ul>
-                  <Show when={group.app === "task"}>
-                    <label class="mt-2 flex items-center gap-2 text-xs">
-                      {t("Morning summary of today's tasks at")}
-                      <select
-                        value={current().summary_hour}
-                        onChange={(event) =>
-                          void save({
-                            ...current(),
-                            summary_hour: Number(event.currentTarget.value),
-                          })
-                        }
-                        class={select}
+            <div class="flex flex-col gap-4">
+              <Card class="flex flex-col gap-2.5 text-row">
+                <SectionHeader title={t("When Orbit can interrupt you")} />
+                <p class="text-meta text-muted">
+                  {t("A banner when Orbit is in the background, a toast when it's in front.")}
+                </p>
+                <label class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={current().do_not_disturb}
+                    onChange={(event) =>
+                      void save({ ...current(), do_not_disturb: event.currentTarget.checked })
+                    }
+                    class={checkbox}
+                  />
+                  {t("Do not disturb: no banners or toasts")}
+                </label>
+                <div class="flex justify-end">
+                  <button
+                    type="button"
+                    class={smallButton}
+                    onClick={() =>
+                      ipc.sendTestNotification().catch((failure: unknown) => {
+                        console.error("test notification failed", failure);
+                        setError(t("The test notification failed."));
+                      })
+                    }
+                  >
+                    <Bell size={12} /> {t("Send a test notification")}
+                  </button>
+                </div>
+              </Card>
+              <QuietHoursSettings
+                quiet={current().quiet_hours}
+                onChange={(quiet) => void save({ ...current(), quiet_hours: quiet })}
+              />
+              <Card class="flex flex-col gap-2.5 text-row">
+                <SectionHeader title={t("Badges")} />
+                <p class="text-meta text-muted">
+                  {t(
+                    "A badge hides while you're in its app and comes back when something new arrives.",
+                  )}
+                </p>
+                <ul class="grid grid-cols-2 gap-2">
+                  <For each={BADGES}>
+                    {(badge) => (
+                      <li class="flex items-center justify-between gap-2">
+                        <span>{t(badge.title)}</span>
+                        <select
+                          aria-label={t("{app} badge", { app: t(badge.title) })}
+                          value={current().badges[badge.key]}
+                          onChange={(event) =>
+                            void save({
+                              ...current(),
+                              badges: {
+                                ...current().badges,
+                                [badge.key]: event.currentTarget.value as BadgeStyle,
+                              },
+                            })
+                          }
+                          class={select}
+                        >
+                          <For each={BADGE_STYLES}>
+                            {(option) => <option value={option.value}>{t(option.label)}</option>}
+                          </For>
+                        </select>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Card>
+            </div>
+            <div class="flex flex-col gap-4">
+              <For each={GROUPS}>
+                {(group) => (
+                  <Card class="flex flex-col text-row">
+                    <SectionHeader title={t(group.title)} tint={group.tint} class="mb-1" />
+                    <ul class="flex flex-col divide-y divide-border">
+                      <For
+                        each={current().rules.filter((rule) =>
+                          rule.kind.startsWith(`${group.app}.`),
+                        )}
                       >
-                        <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
-                          {(hour) => (
-                            <option value={hour}>{`${String(hour).padStart(2, "0")}:00`}</option>
-                          )}
-                        </For>
-                      </select>
-                    </label>
-                  </Show>
-                  <Show when={group.app === "mail"}>
-                    <div class="mt-2 flex flex-col gap-3">
-                      <Show when={(ready(accounts) ?? []).length > 1}>
-                        <div class="flex flex-col gap-1.5">
-                          <h4 class="text-xs font-medium">{t("Accounts")}</h4>
-                          <For each={ready(accounts) ?? []}>
-                            {(account) => (
-                              <label class="flex items-center gap-2 text-xs">
-                                <input
-                                  type="checkbox"
-                                  checked={!current().muted_accounts.includes(account.id)}
-                                  onChange={(event) =>
-                                    void save({
-                                      ...current(),
-                                      muted_accounts: event.currentTarget.checked
-                                        ? current().muted_accounts.filter((id) => id !== account.id)
-                                        : [...current().muted_accounts, account.id],
-                                    })
-                                  }
-                                  class="accent-[var(--accent)]"
-                                />
-                                {account.email}
-                              </label>
+                        {(rule) => ruleRow(current(), rule)}
+                      </For>
+                    </ul>
+                    <Show when={group.app === "task"}>
+                      <label class="mt-2 flex items-center gap-2 text-meta">
+                        {t("Morning summary of today's tasks at")}
+                        <select
+                          value={current().summary_hour}
+                          onChange={(event) =>
+                            void save({
+                              ...current(),
+                              summary_hour: Number(event.currentTarget.value),
+                            })
+                          }
+                          class={select}
+                        >
+                          <For each={Array.from({ length: 24 }, (_, hour) => hour)}>
+                            {(hour) => (
+                              <option value={hour}>{`${String(hour).padStart(2, "0")}:00`}</option>
                             )}
                           </For>
-                        </div>
-                      </Show>
-                      <AddressList
-                        title="VIP"
-                        hint="Their mail is “VIP mail”, wherever it is sorted."
-                        addresses={current().vip}
-                        onChange={(vip) => void save({ ...current(), vip })}
-                      />
-                      <AddressList
-                        title="Muted senders"
-                        hint="Their mail never notifies."
-                        addresses={current().muted_senders}
-                        onChange={(muted) => void save({ ...current(), muted_senders: muted })}
-                      />
-                    </div>
-                  </Show>
-                </div>
-              )}
-            </For>
-            <QuietHoursSettings
-              quiet={current().quiet_hours}
-              onChange={(quiet) => void save({ ...current(), quiet_hours: quiet })}
-            />
-            <div class="flex flex-col gap-2">
-              <h3 class="font-medium">{t("Badges")}</h3>
-              <p class="text-xs text-muted">
-                {t(
-                  "A badge hides while you're in its app and comes back when something new arrives.",
+                        </select>
+                      </label>
+                    </Show>
+                    <Show when={group.app === "mail"}>
+                      <div class="mt-2 flex flex-col gap-3">
+                        <Show when={(ready(accounts) ?? []).length > 1}>
+                          <div class="flex flex-col gap-1.5">
+                            <h4 class="text-meta font-medium">{t("Accounts")}</h4>
+                            <For each={ready(accounts) ?? []}>
+                              {(account) => (
+                                <label class="flex items-center gap-2 text-meta">
+                                  <input
+                                    type="checkbox"
+                                    checked={!current().muted_accounts.includes(account.id)}
+                                    onChange={(event) =>
+                                      void save({
+                                        ...current(),
+                                        muted_accounts: event.currentTarget.checked
+                                          ? current().muted_accounts.filter(
+                                              (id) => id !== account.id,
+                                            )
+                                          : [...current().muted_accounts, account.id],
+                                      })
+                                    }
+                                    class={checkbox}
+                                  />
+                                  {account.email}
+                                </label>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                        <AddressList
+                          title="VIP"
+                          hint="Their mail is “VIP mail”, wherever it is sorted."
+                          addresses={current().vip}
+                          onChange={(vip) => void save({ ...current(), vip })}
+                        />
+                        <AddressList
+                          title="Muted senders"
+                          hint="Their mail never notifies."
+                          addresses={current().muted_senders}
+                          onChange={(muted) => void save({ ...current(), muted_senders: muted })}
+                        />
+                      </div>
+                    </Show>
+                  </Card>
                 )}
-              </p>
-              <ul class="grid grid-cols-2 gap-2">
-                <For each={BADGES}>
-                  {(badge) => (
-                    <li class="flex items-center justify-between gap-2">
-                      <span>{t(badge.title)}</span>
-                      <select
-                        aria-label={t("{app} badge", { app: t(badge.title) })}
-                        value={current().badges[badge.key]}
-                        onChange={(event) =>
-                          void save({
-                            ...current(),
-                            badges: {
-                              ...current().badges,
-                              [badge.key]: event.currentTarget.value as BadgeStyle,
-                            },
-                          })
-                        }
-                        class={select}
-                      >
-                        <For each={BADGE_STYLES}>
-                          {(option) => <option value={option.value}>{t(option.label)}</option>}
-                        </For>
-                      </select>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </div>
-            <label class="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={current().do_not_disturb}
-                onChange={(event) =>
-                  void save({ ...current(), do_not_disturb: event.currentTarget.checked })
-                }
-                class="accent-[var(--accent)]"
-              />
-              {t("Do not disturb: no banners or toasts")}
-            </label>
-            <div>
-              <button
-                type="button"
-                class={smallButton}
-                onClick={() =>
-                  ipc.sendTestNotification().catch((failure: unknown) => {
-                    console.error("test notification failed", failure);
-                    setError(t("The test notification failed."));
-                  })
-                }
-              >
-                <Bell size={12} /> {t("Send a test notification")}
-              </button>
+              </For>
             </div>
           </>
         )}
       </Show>
       <Show when={error() ?? (settings.error ? t("Couldn't read settings.") : null)}>
         {(message) => (
-          <p role="alert" class="text-xs text-danger">
+          <p role="alert" class="col-span-2 text-meta text-danger">
             {message()}
           </p>
         )}

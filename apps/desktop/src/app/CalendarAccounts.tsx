@@ -67,7 +67,7 @@ export function CalendarAccounts(): JSX.Element {
         <ul class="flex flex-col gap-1">
           <For each={accounts()}>
             {(account) => (
-              <li class="flex items-center gap-3 rounded-md border border-border px-3 py-2">
+              <li class="flex items-center gap-3 rounded-tile border border-border bg-elev-2 px-3 py-2">
                 <Avatar name={account.name || account.email} src={account.avatar} size={28} />
                 <div class="flex min-w-0 flex-1 flex-col">
                   <span class="flex items-center gap-2 truncate">
@@ -80,7 +80,7 @@ export function CalendarAccounts(): JSX.Element {
                       (!account.enabled && "Calendar permission missing: reconnect Google.")
                     }
                   >
-                    {(problem) => <span class="text-xs text-danger">{t(problem())}</span>}
+                    {(problem) => <span class="text-meta text-danger">{t(problem())}</span>}
                   </Show>
                 </div>
                 <Show when={account.provider === "google" && (!account.enabled || account.error)}>
@@ -104,7 +104,7 @@ export function CalendarAccounts(): JSX.Element {
                     </button>
                   }
                 >
-                  <span class="text-xs text-muted">
+                  <span class="text-meta text-muted">
                     {t("Its mail goes too. Nothing is deleted on the server.")}
                   </span>
                   <button type="button" class={smallButton} onClick={() => setToRemove(null)}>
@@ -114,7 +114,7 @@ export function CalendarAccounts(): JSX.Element {
                     type="button"
                     autofocus
                     onClick={() => void remove(account)}
-                    class="h-7 rounded-md bg-danger px-2 text-xs text-accent-contrast"
+                    class="h-7 rounded-key bg-danger px-2 text-meta text-accent-contrast"
                   >
                     {t("Remove")}
                   </button>
@@ -126,7 +126,7 @@ export function CalendarAccounts(): JSX.Element {
       </Show>
 
       <div class="flex flex-col gap-2">
-        <h3 class="text-xs text-muted">{t("Add a calendar")}</h3>
+        <h3 class="text-meta text-muted">{t("Add a calendar")}</h3>
         <div class="flex flex-wrap items-center gap-2">
           <GoogleButton label={t("Sign in with Google")} onError={setError} />
           <button type="button" class={smallButton} onClick={() => setAdding("icloud")}>
@@ -138,7 +138,7 @@ export function CalendarAccounts(): JSX.Element {
         </div>
       </div>
       <Show when={IN_APP_MEETINGS}>
-        <label class="flex items-center gap-2 text-sm">
+        <label class="flex items-center gap-2 text-row">
           <input
             type="checkbox"
             checked={meetingsInOrbit()}
@@ -148,7 +148,7 @@ export function CalendarAccounts(): JSX.Element {
           {t("Open Google Meet in an Orbit window (off: in the browser)")}
         </label>
       </Show>
-      <label class="flex items-center gap-2 text-sm">
+      <label class="flex items-center gap-2 text-row">
         <input
           type="checkbox"
           checked={meetingNotesOn()}
@@ -158,7 +158,7 @@ export function CalendarAccounts(): JSX.Element {
         {t("Create meeting notes when I join")}
       </label>
       <Show when={meetingNotesOn()}>
-        <div class="flex flex-wrap items-center gap-2 pl-6 text-xs text-muted">
+        <div class="flex flex-wrap items-center gap-2 pl-6 text-meta text-muted">
           <span class="min-w-0 truncate" title={notesFolder() ?? undefined}>
             {notesFolder() ?? t("In the notes folder")}
           </span>
@@ -177,7 +177,7 @@ export function CalendarAccounts(): JSX.Element {
         </div>
       </Show>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
@@ -188,7 +188,7 @@ export function CalendarAccounts(): JSX.Element {
         <CalDavForm onClose={() => setAdding(null)} />
       </Show>
       <GoogleAdvanced />
-      <p class="text-xs text-muted">
+      <p class="text-meta text-muted">
         {t("Passwords and Google tokens stay in your system keychain.")}
       </p>
     </section>
@@ -237,7 +237,7 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
     <form
       onSubmit={submit}
       aria-label={t("Connect a CalDAV calendar")}
-      class="flex flex-col gap-3 rounded-lg border border-border p-4"
+      class="flex flex-col gap-3 rounded-card border border-border bg-elev-2 p-4"
     >
       <input
         {...NO_TEXT_ASSIST}
@@ -258,18 +258,18 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
         class={field}
       />
       <Show when={provider() === "google"}>
-        <p class="text-xs text-muted">{t('Google address: use "Sign in with Google" above.')}</p>
+        <p class="text-meta text-muted">{t('Google address: use "Sign in with Google" above.')}</p>
       </Show>
       <Show when={provider() === "icloud"}>
-        <p class="text-xs text-muted">{t("iCloud address: use + iCloud above.")}</p>
+        <p class="text-meta text-muted">{t("iCloud address: use + iCloud above.")}</p>
       </Show>
       <Show when={unknown()}>
-        <p class="text-xs text-muted">
+        <p class="text-meta text-muted">
           {t("Unknown provider: enter the server address from its help page.")}
         </p>
       </Show>
-      <details open={unknown()} class="text-sm">
-        <summary class="cursor-pointer text-xs text-muted">{t("Advanced")}</summary>
+      <details open={unknown()} class="text-row">
+        <summary class="cursor-pointer text-meta text-muted">{t("Advanced")}</summary>
         <div class="mt-3 flex flex-col gap-3">
           <input
             {...NO_TEXT_ASSIST}
@@ -290,7 +290,7 @@ function CalDavForm(props: { onClose: () => void }): JSX.Element {
         </div>
       </details>
       <Show when={error()}>
-        <p role="alert" class="text-xs text-danger">
+        <p role="alert" class="text-meta text-danger">
           {error()}
         </p>
       </Show>
