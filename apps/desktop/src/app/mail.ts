@@ -1,14 +1,14 @@
 import { createSignal } from "solid-js";
-import { commands } from "../bindings";
-import type {
-  AddressView,
-  HandedFile,
-  MailAccountView,
-  Mailbox,
-  MailFolderView,
-  MailTarget,
-  MailUnread,
-  MailView,
+import {
+  type AddressView,
+  commands,
+  type HandedFile,
+  type MailAccountView,
+  type Mailbox,
+  type MailFolderView,
+  type MailTarget,
+  type MailUnread,
+  type MailView,
 } from "../bindings";
 import { settingAt } from "../settings/settings-file";
 import { persistedSet } from "./persisted-set";
