@@ -61,7 +61,7 @@ import { MessageBubble } from "../ui/MessageBubble";
 import { SectionHeader } from "../ui/SectionHeader";
 import { Toggle } from "../ui/Toggle";
 import { ready } from "./blocks";
-import { bumpNotifications } from "./state";
+import { bumpNotifications, showError } from "./state";
 
 const PRESET_NAMES: Record<Preset, string> = {
   orbit: "Orbit",
@@ -443,8 +443,8 @@ function RailCountsRow(): JSX.Element {
       await ipc.setNotificationSettings(next);
       bumpNotifications();
     } catch (failure) {
-      console.error("set_notification_settings failed", failure);
       mutate(current);
+      showError(failure, t("Couldn't save these settings."));
     }
   };
   return (
