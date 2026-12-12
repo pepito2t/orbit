@@ -17,6 +17,7 @@ import {
 import { t } from "../i18n";
 import { Dialog } from "../ui/Dialog";
 import { SkeletonText, Spinner } from "../ui/Feedback";
+import { checkbox, primaryButton, radio, secondaryButton } from "../ui/inputs";
 import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeDetails } from "./ForgeView";
@@ -44,8 +45,6 @@ const METHOD_LABELS: Record<MergeMethodView, string> = {
 const CHECKING = "The forge is still checking whether it can merge.";
 const RECHECK_AFTER_MS = 2000;
 const MAX_RECHECKS = 5;
-const button =
-  "inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text disabled:opacity-60";
 
 /** The live state of an issue or pull request on its page, and a comment box. */
 export function ForgePanel(props: { id: string }): JSX.Element {
@@ -129,7 +128,7 @@ export function ForgePanel(props: { id: string }): JSX.Element {
           when={item.state !== "pending"}
           fallback={<SkeletonText label={t("Pull request")} lines={3} />}
         >
-          <p class="rounded-lg border border-dashed border-border p-4 text-muted">
+          <p class="rounded-card border border-dashed border-border p-4 text-meta text-muted">
             {t(
               "Connect the GitHub / GitLab account for this repo to see its status on this device.",
             )}
@@ -140,7 +139,7 @@ export function ForgePanel(props: { id: string }): JSX.Element {
       {(known) => (
         <section
           aria-label={t("Status")}
-          class="flex flex-col gap-3 rounded-lg border border-border"
+          class="flex flex-col gap-3 rounded-card border border-border bg-elev-2"
         >
           <ForgeDetails
             item={known()}
@@ -202,14 +201,14 @@ export function ForgePanel(props: { id: string }): JSX.Element {
                   void send();
                 }
               }}
-              class="resize-y rounded-md border border-border bg-bg p-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none"
+              class="resize-y rounded-tile border border-border-strong bg-elev-2 px-2.5 py-2 text-row text-text placeholder:text-muted focus:border-accent focus:outline-none"
             />
             <div class="flex justify-end">
               <button
                 type="button"
                 disabled={sending() || !comment().trim()}
                 onClick={() => void send()}
-                class="h-8 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
+                class={primaryButton}
               >
                 {sending() ? (
                   <>
@@ -244,7 +243,7 @@ function ItemActions(props: {
               type="button"
               disabled={!props.mergeReady || forgeBusy()}
               onClick={() => setMergeAsked(props.item.block_id)}
-              class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast disabled:opacity-60"
+              class={primaryButton}
             >
               {t("Merge")}
             </button>
@@ -252,7 +251,7 @@ function ItemActions(props: {
               type="button"
               disabled={forgeBusy()}
               onClick={() => void toggleDraft(props.item)}
-              class={button}
+              class={secondaryButton}
             >
               {props.item.state === "draft" ? t("Ready for review") : t("Mark as draft")}
             </button>
@@ -261,7 +260,7 @@ function ItemActions(props: {
                 type="button"
                 disabled={forgeBusy()}
                 onClick={() => void rerunCi(props.item.block_id)}
-                class={button}
+                class={secondaryButton}
               >
                 {t("Re-run failed CI")}
               </button>
@@ -271,14 +270,14 @@ function ItemActions(props: {
             type="button"
             disabled={forgeBusy()}
             onClick={() => void toggleOpen(props.item)}
-            class={button}
+            class={secondaryButton}
           >
             {isOpen(props.item) ? t("Close") : t("Reopen")}
           </button>
         </div>
         <Show when={isOpenPull(props.item) && props.mergeBlocked}>
           {(reason) => (
-            <p class="flex items-center gap-2 text-xs text-muted">
+            <p class="flex items-center gap-2 text-meta text-muted">
               <span>{t("Can't merge: {reason}", { reason: reason() })}</span>
               <button type="button" onClick={() => props.onRecheck()} class="hover:text-text">
                 {t("Check again")}
@@ -287,7 +286,7 @@ function ItemActions(props: {
           )}
         </Show>
         <Show when={isOpenPull(props.item) && props.mergeWarning}>
-          {(warning) => <p class="text-xs text-muted">{warning()}</p>}
+          {(warning) => <p class="text-meta text-muted">{warning()}</p>}
         </Show>
       </div>
     </Show>
@@ -329,6 +328,7 @@ function MergeForm(props: {
             <label class="flex items-center gap-2">
               <input
                 type="radio"
+                class={radio}
                 name="merge-method"
                 value={choice}
                 checked={method() === choice}
@@ -344,6 +344,7 @@ function MergeForm(props: {
         <label class="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
+            class={checkbox}
             checked={deleteBranch()}
             onChange={(event) => setDeleteBranch(event.currentTarget.checked)}
           />
@@ -357,18 +358,10 @@ function MergeForm(props: {
       </Show>
       <Show when={props.warning}>{(warning) => <p class="text-sm text-muted">{warning()}</p>}</Show>
       <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => props.onCancel()}
-          class="h-8 rounded-md border border-border px-3 text-muted hover:text-text"
-        >
+        <button type="button" onClick={() => props.onCancel()} class={secondaryButton}>
           {t("Cancel")}
         </button>
-        <button
-          type="submit"
-          disabled={props.busy || props.blocked !== null}
-          class="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-sm text-accent-contrast disabled:opacity-60"
-        >
+        <button type="submit" disabled={props.busy || props.blocked !== null} class={primaryButton}>
           <Show when={props.busy}>
             <Spinner size={12} />
           </Show>

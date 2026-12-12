@@ -1,5 +1,7 @@
 import CircleCheck from "lucide-solid/icons/circle-check";
+import CircleDashed from "lucide-solid/icons/circle-dashed";
 import CircleDot from "lucide-solid/icons/circle-dot";
+import CircleX from "lucide-solid/icons/circle-x";
 import ExternalLink from "lucide-solid/icons/external-link";
 import GitMerge from "lucide-solid/icons/git-merge";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
@@ -20,8 +22,12 @@ import { commands, type ForgeItemView } from "../bindings";
 import { t } from "../i18n";
 import { cycleAccount } from "../ui/AccountSwitcher";
 import { Avatar } from "../ui/Avatar";
+import { Chip } from "../ui/Chip";
 import { closeOnEscape, DetailPane } from "../ui/DetailPane";
+import { EmptyState } from "../ui/Feedback";
+import { primaryButton, secondaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
+import { OrbitRing } from "../ui/OrbitRing";
 import { RowMenu, type RowMenuItem } from "../ui/RowMenu";
 import { openApps } from "./AppsSettings";
 import { reportSelection } from "./agents";
@@ -65,6 +71,36 @@ export function CiBadge(props: { ci?: string | null }): JSX.Element {
   );
 }
 
+/** The checks' verdict as the forges draw it: a ringed tick, cross or dashed ring. */
+export function CiIcon(props: { ci?: string | null; size?: number }): JSX.Element {
+  return (
+    <Show when={props.ci}>
+      {(ci) => (
+        <span
+          role="img"
+          aria-label={t(CI_LABELS[ci()] ?? ci())}
+          title={t(CI_LABELS[ci()] ?? ci())}
+          class="flex shrink-0"
+          classList={{
+            "text-success": ci() === "success",
+            "text-danger": ci() === "failure",
+            "text-warning": ci() !== "success" && ci() !== "failure",
+          }}
+        >
+          <Switch fallback={<CircleDashed size={props.size ?? 14} />}>
+            <Match when={ci() === "success"}>
+              <CircleCheck size={props.size ?? 14} />
+            </Match>
+            <Match when={ci() === "failure"}>
+              <CircleX size={props.size ?? 14} />
+            </Match>
+          </Switch>
+        </span>
+      )}
+    </Show>
+  );
+}
+
 export async function itemToTask(id: string): Promise<void> {
   try {
     const task = await commands.forgeItemToTask(id);
@@ -88,6 +124,7 @@ export function ForgeView(props: {
   const activeAccount = () => activeForgeAccount(switchable());
   const isGitlab = (accountId: string) =>
     ready(accounts)?.find((entry) => entry.id === accountId)?.kind === "gitlab";
+  const showsAccount = () => switchable().length > 1 && activeAccount() === null;
 
   const [inbox, { refetch: refetchInbox }] = createResource(
     () => ({ account: activeAccount(), version: dataVersion() }),
@@ -181,7 +218,7 @@ export function ForgeView(props: {
             items={items()}
             {...loadState(inbox, refetchInbox)}
             label={t(INBOX_LABEL)}
-            rowHeight={68}
+            rowHeight={58}
             selectedIndex={selected()}
             onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
             onRowClick={(index) => {
@@ -197,45 +234,51 @@ export function ForgeView(props: {
             sectionOf={(item) => t(INVOLVEMENT_LABELS[item.involvement] ?? "Other")}
             empty={
               <Show when={inbox.state === "ready" && accounts.state === "ready"}>
-                <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                  <Show
-                    when={(ready(accounts) ?? []).length > 0}
-                    fallback={
-                      <>
-                        <p>
-                          {props.onAddRepo
-                            ? t("Link GitHub or GitLab for your PRs and issues, or add a Git repo.")
-                            : t("Connect GitHub or GitLab to see your PRs and issues.")}
-                        </p>
-                        <div class="flex flex-wrap justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openApps("github")}
-                            class="h-8 rounded-md border border-border px-3 hover:text-text"
-                          >
-                            {t("Link GitHub or GitLab in Apps")}
-                          </button>
-                          <Show when={props.onAddRepo}>
-                            {(addRepo) => (
-                              <button
-                                type="button"
-                                onClick={() => addRepo()()}
-                                class="h-8 rounded-md border border-border px-3 hover:text-text"
-                              >
-                                {t("Add a repo")}
-                              </button>
-                            )}
-                          </Show>
-                        </div>
-                      </>
-                    }
-                  >
-                    <p>{t("Nothing waiting for you. Nice work.")}</p>
-                  </Show>
-                </div>
+                <Show
+                  when={(ready(accounts) ?? []).length > 0}
+                  fallback={
+                    <div class="flex h-full flex-col items-center justify-center gap-1.5 p-6 text-center">
+                      <OrbitRing size={44} tint="forge" class="mb-2" />
+                      <p class="text-row font-medium text-text">{t("No forge linked yet")}</p>
+                      <p class="max-w-72 text-meta text-muted">
+                        {props.onAddRepo
+                          ? t("Link GitHub or GitLab for your PRs and issues, or add a Git repo.")
+                          : t("Connect GitHub or GitLab to see your PRs and issues.")}
+                      </p>
+                      <div class="mt-2 flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openApps("github")}
+                          class={secondaryButton}
+                        >
+                          {t("Link GitHub or GitLab in Apps")}
+                        </button>
+                        <Show when={props.onAddRepo}>
+                          {(addRepo) => (
+                            <button
+                              type="button"
+                              onClick={() => addRepo()()}
+                              class={secondaryButton}
+                            >
+                              {t("Add a repo")}
+                            </button>
+                          )}
+                        </Show>
+                      </div>
+                    </div>
+                  }
+                >
+                  <EmptyState title={t("Nothing waiting for you. Nice work.")} tint="forge" />
+                </Show>
               </Show>
             }
-            renderRow={(item) => <ForgeRow item={item} gitlab={isGitlab(item.account_id)} />}
+            renderRow={(item) => (
+              <ForgeRow
+                item={item}
+                gitlab={isGitlab(item.account_id)}
+                showAccount={showsAccount()}
+              />
+            )}
           />
         </RowMenu>
       </section>
@@ -303,36 +346,39 @@ export function StateIcon(props: { item: ForgeItemView }): JSX.Element {
   );
 }
 
-/** As in Fourchette: state, title and labels, a byline, then checks and author on the right. */
-function ForgeRow(props: { item: ForgeItemView; gitlab: boolean }): JSX.Element {
+/** Title and age, then the reference, repo, labels and account; author and checks on the right. */
+function ForgeRow(props: {
+  item: ForgeItemView;
+  gitlab: boolean;
+  showAccount: boolean;
+}): JSX.Element {
   return (
-    <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-start gap-3 py-1.5">
+    <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-start gap-2.5 py-2">
       <StateIcon item={props.item} />
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span class="truncate font-medium text-text">{props.item.title}</span>
-        <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
-          <For each={props.item.labels.slice(0, 4)}>
-            {(label) => (
-              <span class="max-w-28 shrink-0 truncate rounded-full border border-border px-1.5 text-[0.625rem]">
-                {label}
-              </span>
-            )}
-          </For>
-          <span class="min-w-0 truncate">
-            {[
-              reference(props.item, props.gitlab),
-              t("by {author}", { author: props.item.author }),
-              t("updated {when}", { when: relativeTime(new Date(props.item.updated_at)) }),
-            ].join(" · ")}
+      <div class="flex min-w-0 flex-1 flex-col gap-1">
+        <span class="flex min-w-0 items-baseline gap-2">
+          <span class="min-w-0 flex-1 truncate font-medium text-text">{props.item.title}</span>
+          <span class="shrink-0 font-mono text-mono text-muted">
+            {relativeTime(new Date(props.item.updated_at))}
+          </span>
+        </span>
+        <span class="flex min-w-0 items-center gap-2 text-meta text-muted">
+          <span class="min-w-0 truncate font-mono text-mono">
+            {reference(props.item, props.gitlab)}
+          </span>
+          <span class="shrink-0">{t("by {author}", { author: props.item.author })}</span>
+          <Show when={props.showAccount}>
+            <span class="shrink-0 font-mono text-mono">@{props.item.account_login}</span>
+          </Show>
+          <For each={props.item.labels.slice(0, 3)}>{(label) => <Chip>{label}</Chip>}</For>
+          <span class="ml-auto flex shrink-0 items-center gap-1.5">
+            <span title={props.item.author}>
+              <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
+            </span>
+            <CiIcon ci={props.item.ci} />
           </span>
         </span>
       </div>
-      <span class="mt-0.5 flex shrink-0 items-center gap-2">
-        <CiBadge ci={props.item.ci} />
-        <span title={props.item.author}>
-          <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
-        </span>
-      </span>
     </div>
   );
 }
@@ -344,14 +390,18 @@ export function ForgeDetails(props: {
   actions?: JSX.Element;
 }): JSX.Element {
   return (
-    <div class="relative flex w-full flex-col gap-4 p-8">
-      <div class="flex items-center gap-2 text-xs text-muted">
-        {reference(props.item, props.gitlab)} · {props.item.state}
-        <CiBadge ci={props.item.ci} />
+    <div class="relative flex w-full flex-col gap-3 p-6">
+      <div class="flex items-center gap-2 text-meta text-muted">
+        <span class="font-mono text-mono">{reference(props.item, props.gitlab)}</span>·
+        {t(STATE_LABELS[props.item.state] ?? props.item.state)}
+        <CiIcon ci={props.item.ci} />
         <Show when={props.item.ci}>{(ci) => <span>{t(CI_LABELS[ci()] ?? ci())}</span>}</Show>
       </div>
-      <h2 class="text-xl font-semibold tracking-tight">{props.item.title}</h2>
-      <p class="flex items-center gap-1.5 text-sm text-muted">
+      <h2 class="flex items-start gap-2 text-title font-semibold text-text">
+        <StateIcon item={props.item} />
+        {props.item.title}
+      </h2>
+      <p class="flex items-center gap-1.5 text-meta text-muted">
         <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
         {t("by {author}", { author: props.item.author })}
       </p>
@@ -359,7 +409,9 @@ export function ForgeDetails(props: {
         <ul class="flex flex-wrap gap-1.5">
           <For each={props.item.labels}>
             {(label) => (
-              <li class="rounded border border-border px-1.5 py-0.5 text-xs text-muted">{label}</li>
+              <li>
+                <Chip>{label}</Chip>
+              </li>
             )}
           </For>
         </ul>
@@ -369,22 +421,18 @@ export function ForgeDetails(props: {
           <button
             type="button"
             onClick={() => openReview(props.item.block_id)}
-            class="inline-flex h-7 items-center gap-1.5 rounded-md bg-accent px-2 text-xs text-accent-contrast"
+            class={primaryButton}
           >
             {t("Review")}
           </button>
         </Show>
-        <button
-          type="button"
-          onClick={() => openExternal(props.item.url)}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
-        >
+        <button type="button" onClick={() => openExternal(props.item.url)} class={secondaryButton}>
           <ExternalLink size={12} /> {t("Open")}
         </button>
         <button
           type="button"
           onClick={() => void itemToTask(props.item.block_id)}
-          class="inline-flex h-7 items-center gap-1.5 rounded-md border border-border px-2 text-xs text-muted hover:text-text"
+          class={secondaryButton}
         >
           {t("Task")}
         </button>

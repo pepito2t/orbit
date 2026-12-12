@@ -179,7 +179,8 @@ describe("ForgeView", () => {
     expect(within(list).getByRole("img", { name: "Merged" })).toBeTruthy();
     expect(within(list).getByRole("img", { name: "Closed" })).toBeTruthy();
     expect(list.textContent).toContain("bugsync");
-    expect(list.textContent).toContain("#12 · by camille · updated");
+    expect(list.textContent).toContain("orbit/app#12");
+    expect(list.textContent).toContain("by camille");
   });
 
   it("invites to connect an account when there is none", async () => {

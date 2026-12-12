@@ -2,8 +2,10 @@ import { createMemo, createResource, createSignal, type JSX, type Resource, Show
 import { commands, type DiffView, type FileView, type StatusView } from "../bindings";
 import { t } from "../i18n";
 import { SkeletonText } from "../ui/Feedback";
+import { checkbox, primaryButton } from "../ui/inputs";
 import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
+import { SectionHeader } from "../ui/SectionHeader";
 import { loadState, ready } from "./blocks";
 import { GitBlame } from "./GitBlame";
 import { GitDiff } from "./GitDiff";
@@ -35,6 +37,12 @@ const LETTER: Record<string, string> = {
 };
 
 const FILES_LABEL = "Changed files";
+
+/** The file's name, then its folder, dimmed, as Finder and the forges show it. */
+function splitPath(path: string): { name: string; folder: string } {
+  const slash = path.lastIndexOf("/");
+  return { name: path.slice(slash + 1), folder: slash < 0 ? "" : path.slice(0, slash + 1) };
+}
 
 const FILES_WIDTH = { initial: 320, min: 220, max: 520 };
 
@@ -81,6 +89,13 @@ export function GitChanges(props: {
 
   const toggleFile = (row: Row) =>
     void runGit(t("Stage"), () => commands.gitStage(props.path, [row.file.path], !row.staged));
+  const sectionRows = (section: string) => rows().filter((row) => row.section === section);
+  const stagedCount = () => sectionRows(t("Staged")).length;
+  const toggleSection = (section: string) => {
+    const stage = section !== t("Staged");
+    const paths = sectionRows(section).map((row) => row.file.path);
+    void runGit(t("Stage"), () => commands.gitStage(props.path, paths, stage));
+  };
   const canDiscard = (row: Row) => !row.staged && !row.file.conflicted;
   const canBlame = (row: Row) => !row.file.untracked && row.file.staged !== "added";
   const applyLines = (hunk: number, lines: number[], stage: boolean) => {
@@ -158,6 +173,26 @@ export function GitChanges(props: {
             }}
             onOpen={() => focusDiff()}
             sectionOf={(row) => row.section}
+            renderSection={(section) => (
+              <SectionHeader
+                plain
+                as="div"
+                title={section}
+                count={sectionRows(section).length}
+                class="w-full"
+                action={
+                  <Show when={section !== t("Conflicts")}>
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(section)}
+                      class="ml-auto shrink-0 text-meta font-normal tracking-normal text-accent normal-case hover:underline"
+                    >
+                      {section === t("Staged") ? t("Unstage all") : t("Stage all")}
+                    </button>
+                  </Show>
+                }
+              />
+            )}
             empty={
               <p tabIndex={-1} data-autofocus class="p-4 text-sm text-muted outline-none">
                 {t("Nothing to commit.")}
@@ -168,23 +203,39 @@ export function GitChanges(props: {
               if (row) actions(row);
             }}
             renderRow={(row) => (
-              <div class="flex w-full min-w-0 items-center gap-2">
-                <span class="w-4 shrink-0 text-center font-mono text-xs text-muted">
+              <div class="flex w-full min-w-0 items-center gap-2" title={row.file.path}>
+                <input
+                  type="checkbox"
+                  tabIndex={-1}
+                  class={checkbox}
+                  checked={row.staged}
+                  aria-label={
+                    row.staged
+                      ? t("Unstage {file}", { file: row.file.path })
+                      : t("Stage {file}", { file: row.file.path })
+                  }
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={() => toggleFile(row)}
+                />
+                <span class="flex min-w-0 flex-1 items-baseline">
+                  <span class="shrink-0 text-text">{splitPath(row.file.path).name}</span>
+                  <span class="ml-1.5 truncate text-meta text-muted">
+                    {splitPath(row.file.path).folder}
+                  </span>
+                </span>
+                <span class="w-4 shrink-0 text-center font-mono text-mono text-muted">
                   {row.file.conflicted
                     ? "!"
                     : row.file.untracked
                       ? "?"
                       : (LETTER[(row.staged ? row.file.staged : row.file.unstaged) ?? ""] ?? "")}
                 </span>
-                <span class="truncate" title={row.file.path}>
-                  {row.file.path}
-                </span>
               </div>
             )}
           />
         </div>
         <form
-          class="flex flex-col gap-2 border-t border-border p-3"
+          class="flex flex-col gap-2 border-t border-border p-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             commit();
@@ -204,33 +255,35 @@ export function GitChanges(props: {
               }
               if (event.key === "Escape") focusList();
             }}
-            class="resize-y rounded-md border border-border bg-bg p-2 text-sm text-text placeholder:text-muted focus:border-accent focus:outline-none"
+            class="resize-y rounded-tile border border-border-strong bg-elev-2 px-2.5 py-2 text-row text-text placeholder:text-muted focus:border-accent focus:outline-none"
           />
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-            <label class="flex items-center gap-1">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 text-meta text-muted">
+            <label class="flex items-center gap-1.5">
               <input
                 type="checkbox"
+                class={checkbox}
                 checked={draft().amend}
                 onChange={(event) => setDraft({ amend: event.currentTarget.checked })}
               />{" "}
               {t("Amend last commit")}
             </label>
-            <label class="flex items-center gap-1">
+            <label class="flex items-center gap-1.5">
               <input
                 type="checkbox"
+                class={checkbox}
                 checked={draft().signOff}
                 onChange={(event) => setDraft({ signOff: event.currentTarget.checked })}
               />{" "}
               {t("Sign off (Signed-off-by)")}
             </label>
-            <button
-              type="submit"
-              disabled={gitBusy() !== null}
-              class="ml-auto h-7 rounded-md bg-accent px-3 text-accent-contrast disabled:opacity-60"
-            >
-              {t("Commit")}
-            </button>
           </div>
+          <button type="submit" disabled={gitBusy() !== null} class={`${primaryButton} w-full`}>
+            {stagedCount() === 1
+              ? t("Commit 1 file")
+              : stagedCount() > 1
+                ? t("Commit {count} files", { count: stagedCount() })
+                : t("Commit")}
+          </button>
         </form>
       </section>
       <section class="flex min-w-0 flex-1 flex-col">
