@@ -146,7 +146,7 @@ export function ForgeItemDetail(props: {
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation
-    <div class="@container flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
+    <div class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
       <header class="flex shrink-0 flex-col gap-2.5 px-5 pt-3 pb-3.5">
         <div class="flex min-h-9 items-center gap-2">
           <button

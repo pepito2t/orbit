@@ -165,9 +165,7 @@ export function GitHistory(props: {
   const [diff] = createResource(
     () => {
       const commit = selected();
-      return commit && !comparing() && (opened() || blame())
-        ? { repo: props.path, id: commit.id }
-        : false;
+      return commit && !comparing() ? { repo: props.path, id: commit.id } : false;
     },
     ({ repo, id }) => commands.gitCommitDiff(repo, id),
   );

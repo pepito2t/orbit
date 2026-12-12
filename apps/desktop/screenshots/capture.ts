@@ -87,7 +87,7 @@ const showForgeRepo = async (page: Page, split: number, repo: string) => {
   const inbox = forgesSidebar(page).getByRole("option", { name: "Forges inbox" });
   if (await inbox.count()) await inbox.click();
   await forgesSidebar(page)
-    .getByRole("option", { name: new RegExp(`^${repo}\\d*$`) })
+    .getByRole("option", { name: new RegExp(`^${repo}(\\s*\\d+)?$`) })
     .click();
 };
 const openSettings = async (page: Page, section: string) => {
