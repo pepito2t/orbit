@@ -112,12 +112,14 @@ export async function itemToTask(id: string): Promise<void> {
   }
 }
 
-/** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. */
+/** The forge inbox; `onAddRepo` is offered too while Forges has no repo either. `current`: the
+ * item under review beside the list, which moving in the list opens instead. */
 export function ForgeView(props: {
   paneIndex: number;
   focused: boolean;
   filter?: InboxFilter;
   onAddRepo?: () => void;
+  current?: string;
 }): JSX.Element {
   const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const switchable = () => switchableForges(ready(accounts) ?? []);
@@ -134,6 +136,9 @@ export function ForgeView(props: {
     inboxOrder((ready(inbox) ?? []).filter((item) => inInbox(item, props.filter ?? {}))),
   );
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  createEffect(() => {
+    if (props.current) setSelectedId(props.current);
+  });
   const selected = createMemo(() => {
     const index = items().findIndex((item) => item.block_id === selectedId());
     return index === -1 ? 0 : index;
@@ -220,7 +225,11 @@ export function ForgeView(props: {
             label={t(INBOX_LABEL)}
             rowHeight={58}
             selectedIndex={selected()}
-            onSelect={(index) => setSelectedId(items()[index]?.block_id ?? null)}
+            onSelect={(index) => {
+              const id = items()[index]?.block_id ?? null;
+              setSelectedId(id);
+              if (props.current && id && id !== props.current) openItem(id);
+            }}
             onRowClick={(index) => {
               const item = items()[index];
               if (item) openItem(item.block_id);
@@ -277,6 +286,7 @@ export function ForgeView(props: {
                 item={item}
                 gitlab={isGitlab(item.account_id)}
                 showAccount={showsAccount()}
+                compact={props.current !== undefined}
               />
             )}
           />
@@ -346,11 +356,31 @@ export function StateIcon(props: { item: ForgeItemView }): JSX.Element {
   );
 }
 
-/** Title and age, then the reference, repo, labels and account; author and checks on the right. */
+/** Lines a pull request adds and removes, once a sync has read them. */
+function LineCounts(props: { item: ForgeItemView }): JSX.Element {
+  return (
+    <Show when={props.item.additions != null && props.item.deletions != null}>
+      <span
+        class="shrink-0 font-mono text-mono"
+        title={t("{added} lines added, {removed} removed", {
+          added: props.item.additions ?? 0,
+          removed: props.item.deletions ?? 0,
+        })}
+      >
+        <span class="text-diff-added">+{props.item.additions}</span>{" "}
+        <span class="text-danger">−{props.item.deletions}</span>
+      </span>
+    </Show>
+  );
+}
+
+/** Title and age, then the reference, repo, labels and account; author and checks on the right.
+ * `compact`: beside a review, without the author's name and the labels. */
 function ForgeRow(props: {
   item: ForgeItemView;
   gitlab: boolean;
   showAccount: boolean;
+  compact?: boolean;
 }): JSX.Element {
   return (
     <div data-row-key={props.item.block_id} class="flex w-full min-w-0 items-start gap-2.5 py-2">
@@ -366,12 +396,17 @@ function ForgeRow(props: {
           <span class="min-w-0 truncate font-mono text-mono">
             {reference(props.item, props.gitlab)}
           </span>
-          <span class="shrink-0">{t("by {author}", { author: props.item.author })}</span>
+          <Show when={!props.compact}>
+            <span class="shrink-0">{t("by {author}", { author: props.item.author })}</span>
+          </Show>
           <Show when={props.showAccount}>
             <span class="shrink-0 font-mono text-mono">@{props.item.account_login}</span>
           </Show>
-          <For each={props.item.labels.slice(0, 3)}>{(label) => <Chip>{label}</Chip>}</For>
+          <Show when={!props.compact}>
+            <For each={props.item.labels.slice(0, 3)}>{(label) => <Chip>{label}</Chip>}</For>
+          </Show>
           <span class="ml-auto flex shrink-0 items-center gap-1.5">
+            <LineCounts item={props.item} />
             <span title={props.item.author}>
               <Avatar name={props.item.author} src={props.item.author_avatar} size={18} />
             </span>

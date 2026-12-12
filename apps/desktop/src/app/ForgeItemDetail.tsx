@@ -24,11 +24,20 @@ import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { iconButton, primaryButton, secondaryButton } from "../ui/inputs";
 import { SectionHeader } from "../ui/SectionHeader";
-import { ready } from "./blocks";
+import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeMarkdown } from "./ForgeMarkdown";
+import { createMergeCheck, MergeDialog } from "./ForgePanel";
 import { StateIcon } from "./ForgeView";
-import { approve, canReview, forgeBusy, setChangesAsked } from "./forge-actions";
+import {
+  approve,
+  canReview,
+  forgeBusy,
+  hasForgePage,
+  isOpenPull,
+  setChangesAsked,
+  setMergeAsked,
+} from "./forge-actions";
 import { reference } from "./forges";
 import { JobRow } from "./GitPipelines";
 import type { ItemTab } from "./git";
@@ -69,13 +78,17 @@ export function ForgeItemDetail(props: {
   onLeave: () => void;
 }): JSX.Element {
   const [item] = createResource(
-    () => props.id,
-    (id) => commands.forgeItem(id),
+    () => ({ id: props.id, version: dataVersion() }),
+    ({ id }) => commands.forgeItem(id),
   );
   const [accounts] = createResource(() => commands.forgeAccounts());
   const gitlab = () =>
     ready(accounts)?.find((entry) => entry.id === ready(item)?.account_id)?.kind === "gitlab";
   const isPull = () => ready(item)?.kind === "pull_request";
+  const mergeCheck = createMergeCheck(
+    () => props.id,
+    () => ready(item),
+  );
 
   const [detail, { refetch }] = createResource(
     () => props.id,
@@ -155,6 +168,24 @@ export function ForgeItemDetail(props: {
         <span class="ml-auto flex items-center gap-1">
           <Show when={detail.loading}>
             <Spinner size={12} label={t("Refreshing…")} />
+          </Show>
+          <Show when={ready(item)}>
+            {(known) => (
+              <Show when={isOpenPull(known())}>
+                <button
+                  type="button"
+                  disabled={forgeBusy()}
+                  title={mergeCheck.blocked() ?? t("Merge the pull request")}
+                  onClick={() => setMergeAsked(props.id)}
+                  class={`${primaryButton} mr-1`}
+                >
+                  {t("Merge")}
+                </button>
+                <Show when={!hasForgePage(props.id)}>
+                  <MergeDialog id={props.id} check={mergeCheck} />
+                </Show>
+              </Show>
+            )}
           </Show>
           <button
             type="button"

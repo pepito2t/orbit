@@ -1483,6 +1483,9 @@ export type ForgeItemView_Deserialize = {
 	author_avatar?: string | null,
 	involvement: string,
 	ci?: string | null,
+	/**  Lines a pull request adds and removes, once a sync has read them. */
+	additions?: number | null,
+	deletions?: number | null,
 	labels: string[],
 	updated_at: string,
 	in_inbox: boolean,
@@ -1504,6 +1507,9 @@ export type ForgeItemView_Serialize = {
 	author_avatar: string | null,
 	involvement: string,
 	ci: string | null,
+	/**  Lines a pull request adds and removes, once a sync has read them. */
+	additions: number | null,
+	deletions: number | null,
 	labels: string[],
 	updated_at: string,
 	in_inbox: boolean,

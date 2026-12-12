@@ -25,6 +25,8 @@ const item: ForgeItemView = {
   ci: "failure",
   labels: [],
   updated_at: new Date().toISOString(),
+  additions: null,
+  deletions: null,
   in_inbox: true,
 };
 
@@ -181,6 +183,28 @@ describe("ForgeView", () => {
     expect(list.textContent).toContain("bugsync");
     expect(list.textContent).toContain("orbit/app#12");
     expect(list.textContent).toContain("by camille");
+  });
+
+  it("beside a review, shows line counts and opens the item the cursor moves to", async () => {
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [];
+      if (command === "forge_inbox")
+        return [
+          { ...item, additions: 38, deletions: 4 },
+          { ...item, block_id: "b13", number: 13, title: "Fusion" },
+        ];
+      return null;
+    });
+    const from = { kind: "inbox" } as const;
+    setGitPlace({ kind: "review", id: "b12", tab: "files", from });
+    render(() => <ForgeView paneIndex={0} focused={false} filter={{}} current="b12" />);
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Fusion"));
+    expect(list.textContent).toContain("+38 −4");
+    expect(list.textContent).not.toContain("by camille");
+
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(gitPlace()).toEqual({ kind: "review", id: "b13", tab: "conversation", from });
   });
 
   it("invites to connect an account when there is none", async () => {

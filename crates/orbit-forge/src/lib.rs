@@ -117,6 +117,9 @@ pub struct ForgeItem {
     pub updated_at: OffsetDateTime,
     pub involvement: Involvement,
     pub ci: Option<CiState>,
+    /// Lines added and removed by a pull request, when Orbit read them (with its CI).
+    pub additions: Option<i64>,
+    pub deletions: Option<i64>,
     pub labels: Vec<String>,
 }
 
@@ -162,9 +165,7 @@ pub(crate) fn http() -> Result<reqwest::Client, ForgeError> {
 }
 
 /// CI is a detail: a token not allowed to read it (403) must not stop the rest of the sync.
-pub(crate) fn optional_ci(
-    ci: Result<Option<CiState>, ForgeError>,
-) -> Result<Option<CiState>, ForgeError> {
+pub(crate) fn optional_ci<T>(ci: Result<Option<T>, ForgeError>) -> Result<Option<T>, ForgeError> {
     match ci {
         Err(ForgeError::Protocol(_) | ForgeError::MissingScopes(_)) => Ok(None),
         other => other,

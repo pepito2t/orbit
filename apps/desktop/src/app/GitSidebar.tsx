@@ -20,14 +20,25 @@ import fourchetteIcon from "../assets/fourchette.svg";
 import {
   type BranchView,
   commands,
+  type ForgeAccountView,
+  type ForgeItemView,
   type RepoEntry,
   type StashView,
   type TagView,
 } from "../bindings";
 import { t } from "../i18n";
+import { Avatar } from "../ui/Avatar";
 import { List } from "../ui/List";
 import { dataVersion, ready } from "./blocks";
-import { INBOX_LABEL, INVOLVEMENT_LABELS } from "./forges";
+import {
+  activeForgeAccount,
+  forgeAccount,
+  INBOX_LABEL,
+  INVOLVEMENT_LABELS,
+  reposByAccount,
+  setForgeAccount,
+  switchableForges,
+} from "./forges";
 import {
   branchActions,
   closeRepo,
@@ -62,20 +73,27 @@ type Entry = { key: string; section: string } & (
   | { kind: "tag"; tag: TagView }
   | { kind: "stash"; stash: StashView }
   | { kind: "repo"; repo: RepoEntry; active: boolean }
+  /** `account` null: every account. */
+  | { kind: "account"; account: ForgeAccountView | null; count: number; active: boolean }
+  | { kind: "forgeRepo"; account: string; repo: string; count: number }
   | { kind: "add"; how: "local" | "ssh" }
 );
 
 /** Rows that act on a click instead of showing a place. */
-type ActionEntry = Extract<Entry, { kind: "remote" | "repo" | "add" }>;
+type ActionEntry = Extract<Entry, { kind: "remote" | "repo" | "add" | "account" }>;
 const acts = (entry: Entry): entry is ActionEntry =>
-  entry.kind === "remote" || entry.kind === "repo" || entry.kind === "add";
+  entry.kind === "remote" ||
+  entry.kind === "repo" ||
+  entry.kind === "add" ||
+  entry.kind === "account";
 
 function placeKey(place: GitPlace): string {
   switch (place.kind) {
     case "inbox":
+      if (place.forgeRepo) return `forge-repo:${forgeAccount() ?? ""}:${place.forgeRepo}`;
       return place.repos ? "pulls" : `inbox:${place.involvement ?? ""}`;
     case "review":
-      return place.from?.repos ? "pulls" : "inbox:";
+      return place.from ? placeKey(place.from) : "inbox:";
     case "changes":
       return "changes";
     case "pipelines":
@@ -93,6 +111,8 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
       return { kind: "inbox", involvement: entry.involvement };
     case "pulls":
       return { kind: "inbox", repos: entry.repos };
+    case "forgeRepo":
+      return { kind: "inbox", forgeRepo: entry.repo };
     case "changes":
       return { kind: "changes" };
     case "pipelines":
@@ -131,6 +151,7 @@ const [collapsedRemotes, toggleRemote] = persistedSet("orbit.git.collapsed-remot
  */
 export function GitSidebar(): JSX.Element {
   const [inbox] = createResource(dataVersion, () => commands.forgeInbox(null));
+  const [accounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const [refs] = createResource(
     () => (gitRepo() ? { repo: gitRepo() as string, version: gitVersion() } : false),
     ({ repo }) => commands.gitRefs(repo),
@@ -142,20 +163,61 @@ export function GitSidebar(): JSX.Element {
   const current = () =>
     ready(refs)?.branches.find((branch) => branch.current && !branch.remote)?.name ?? null;
   const repoEntries = (): Entry[] => {
-    const section = t("Repositories");
+    const local = t("Repositories");
+    const ssh = t("Repos over SSH");
+    const entry = (repo: RepoEntry, section: string): Entry => ({
+      key: `repo:${repo.path}`,
+      section,
+      kind: "repo",
+      repo,
+      active: repo.path === gitRepo() && !inInbox(shownPlace()),
+    });
+    const known = ready(repos) ?? [];
     return [
-      ...(ready(repos) ?? []).map(
-        (repo): Entry => ({
-          key: `repo:${repo.path}`,
-          section,
-          kind: "repo",
-          repo,
-          active: repo.path === gitRepo() && !inInbox(shownPlace()),
-        }),
-      ),
-      { key: "add:local", section, kind: "add", how: "local" },
-      { key: "add:ssh", section, kind: "add", how: "ssh" },
+      ...known.filter((repo) => !remoteHost(repo.path)).map((repo) => entry(repo, local)),
+      { key: "add:local", section: local, kind: "add", how: "local" },
+      ...known.filter((repo) => remoteHost(repo.path)).map((repo) => entry(repo, ssh)),
+      { key: "add:ssh", section: ssh, kind: "add", how: "ssh" },
     ];
+  };
+  /** Each linked account, then the repos where it has items: picking one narrows the inbox. */
+  const accountEntries = (items: readonly ForgeItemView[]): Entry[] => {
+    const linked = ready(accounts) ?? [];
+    if (linked.length === 0) return [];
+    const section = t("Accounts");
+    const active = activeForgeAccount(switchableForges(linked));
+    const byAccount = reposByAccount(items);
+    const list: Entry[] = [];
+    if (linked.length > 1)
+      list.push({
+        key: "account:",
+        section,
+        kind: "account",
+        account: null,
+        count: items.length,
+        active: active === null,
+      });
+    for (const account of linked) {
+      const repos = byAccount.get(account.id) ?? [];
+      list.push({
+        key: `account:${account.id}`,
+        section,
+        kind: "account",
+        account,
+        count: repos.reduce((sum, entry) => sum + entry.count, 0),
+        active: active === account.id,
+      });
+      for (const { repo, count } of repos)
+        list.push({
+          key: `forge-repo:${account.id}:${repo}`,
+          section,
+          kind: "forgeRepo",
+          account: account.id,
+          repo,
+          count,
+        });
+    }
+    return list;
   };
 
   const entries = createMemo<Entry[]>(() => {
@@ -178,7 +240,8 @@ export function GitSidebar(): JSX.Element {
     }
     const path = gitRepo();
     const loaded = ready(refs);
-    if (!path || inInbox(shownPlace())) return [...inboxEntries, ...repoEntries()];
+    if (!path || inInbox(shownPlace()))
+      return [...inboxEntries, ...accountEntries(items), ...repoEntries()];
     const name = path.split(/[\\/]/).pop() ?? path;
     const list: Entry[] = [{ key: "changes", section: name, kind: "changes" }];
     const repos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
@@ -252,7 +315,10 @@ export function GitSidebar(): JSX.Element {
   const act = (entry: ActionEntry) => {
     if (entry.kind === "remote") toggleRemote(entry.name);
     else if (entry.kind === "repo") showRepo(entry.repo.path);
-    else requestRepoAdd(entry.how);
+    else if (entry.kind === "account") {
+      setForgeAccount(entry.account?.id ?? null);
+      setGitPlace({ kind: "inbox" });
+    } else requestRepoAdd(entry.how);
   };
   const showRepoActions = (repo: RepoEntry) =>
     showActions(repo.name, [
@@ -297,6 +363,7 @@ export function GitSidebar(): JSX.Element {
             if (!entry) return;
             if (acts(entry)) return setFolderCursor(entry.key);
             setFolderCursor(null);
+            if (entry.kind === "forgeRepo") setForgeAccount(entry.account);
             setGitPlace(placeOf(entry));
           }}
           onRowClick={(index) => {
@@ -384,6 +451,42 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
               >
                 <X size={12} />
               </button>
+            </>
+          )}
+        </Match>
+        <Match when={props.entry.kind === "account" && props.entry}>
+          {(entry) => (
+            <Show
+              when={entry().account}
+              fallback={
+                <>
+                  <Inbox size={14} class={icon} />
+                  <span class="truncate" classList={{ "font-semibold": entry().active }}>
+                    {t("All accounts")}
+                  </span>
+                  <Count value={entry().count} />
+                </>
+              }
+            >
+              {(account) => (
+                <>
+                  <Avatar name={account().login} src={account().avatar} size={16} />
+                  <span class="truncate" classList={{ "font-semibold": entry().active }}>
+                    @{account().login}
+                  </span>
+                  <Count value={entry().count} />
+                </>
+              )}
+            </Show>
+          )}
+        </Match>
+        <Match when={props.entry.kind === "forgeRepo" && props.entry}>
+          {(entry) => (
+            <>
+              <span class="w-4 shrink-0" />
+              <GitBranch size={14} class={icon} />
+              <span class="truncate font-mono text-mono">{entry().repo}</span>
+              <Count value={entry().count} />
             </>
           )}
         </Match>

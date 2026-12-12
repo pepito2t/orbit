@@ -66,42 +66,10 @@ export function ForgePanel(props: { id: string }): JSX.Element {
     ),
   );
   onCleanup(() => hideForgePage(props.id));
-  // A string key: a new object on every item read would fetch the options twice per change.
-  const [options, { refetch: recheck }] = createResource(
-    () => {
-      const known = ready(item);
-      return known && isOpenPull(known) ? `${known.block_id}:${dataVersion()}` : false;
-    },
-    () => commands.forgeMergeOptions(props.id),
+  const check = createMergeCheck(
+    () => props.id,
+    () => ready(item),
   );
-  // GitHub works out mergeability in the background: ask again a few times while it does.
-  let rechecks = 0;
-  createEffect(() => {
-    if (options.loading) return;
-    if (!ready(options)?.checking) {
-      rechecks = 0;
-      return;
-    }
-    if (rechecks >= MAX_RECHECKS) return;
-    const timer = setTimeout(() => {
-      rechecks += 1;
-      void recheck();
-    }, RECHECK_AFTER_MS);
-    onCleanup(() => clearTimeout(timer));
-  });
-  /** Why the merge is not possible now, if it is not. */
-  const mergeBlocked = (): string | null => {
-    if (options.error)
-      return errorMessage(options.error, t("Couldn't check whether it can merge."));
-    const known = ready(options);
-    if (!known) return null;
-    if (known.blocked) return t(known.blocked);
-    return known.checking ? t(CHECKING) : null;
-  };
-  const mergeWarning = (): string | null => {
-    const warning = ready(options)?.warning;
-    return warning ? t(warning) : null;
-  };
   const [comment, setComment] = createSignal("");
   const [sending, setSending] = createSignal(false);
 
@@ -147,47 +115,14 @@ export function ForgePanel(props: { id: string }): JSX.Element {
             actions={
               <ItemActions
                 item={known()}
-                mergeReady={ready(options) !== undefined && mergeBlocked() === null}
-                mergeBlocked={mergeBlocked()}
-                mergeWarning={mergeWarning()}
-                onRecheck={() => {
-                  rechecks = 0;
-                  void recheck();
-                }}
+                mergeReady={check.ready()}
+                mergeBlocked={check.blocked()}
+                mergeWarning={check.warning()}
+                onRecheck={check.recheck}
               />
             }
           />
-          <Dialog
-            open={mergeAsked() === props.id}
-            onOpenChange={(open) => !open && setMergeAsked(null)}
-            title={t("Merge the pull request")}
-            class="max-w-md p-5"
-          >
-            <Show
-              when={ready(options)}
-              fallback={
-                <Show
-                  when={mergeBlocked()}
-                  fallback={<SkeletonText label={t("Merge the pull request")} lines={3} />}
-                >
-                  {(reason) => <p class="text-sm text-danger">{reason()}</p>}
-                </Show>
-              }
-            >
-              {(choices) => (
-                <MergeForm
-                  options={choices()}
-                  blocked={mergeBlocked()}
-                  warning={mergeWarning()}
-                  busy={forgeBusy()}
-                  onMerge={(method, deleteBranch) =>
-                    void merge(props.id, method, choices().head, deleteBranch)
-                  }
-                  onCancel={() => setMergeAsked(null)}
-                />
-              )}
-            </Show>
-          </Dialog>
+          <MergeDialog id={props.id} check={check} />
           <div class="flex flex-col gap-2 border-t border-border p-4">
             <textarea
               aria-label={t("Comment")}
@@ -223,6 +158,103 @@ export function ForgePanel(props: { id: string }): JSX.Element {
         </section>
       )}
     </Show>
+  );
+}
+
+/** Whether an open pull request can merge now, asked again while the forge works it out. */
+export function createMergeCheck(
+  id: () => string,
+  item: () => ForgeItemView | null | undefined,
+): MergeCheck {
+  // A string key: a new object on every item read would fetch the options twice per change.
+  const [options, { refetch }] = createResource(
+    () => {
+      const known = item();
+      return known && isOpenPull(known) ? `${known.block_id}:${dataVersion()}` : false;
+    },
+    () => commands.forgeMergeOptions(id()),
+  );
+  // GitHub works out mergeability in the background: ask again a few times while it does.
+  let rechecks = 0;
+  createEffect(() => {
+    if (options.loading) return;
+    if (!ready(options)?.checking) {
+      rechecks = 0;
+      return;
+    }
+    if (rechecks >= MAX_RECHECKS) return;
+    const timer = setTimeout(() => {
+      rechecks += 1;
+      void refetch();
+    }, RECHECK_AFTER_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
+  const blocked = (): string | null => {
+    if (options.error)
+      return errorMessage(options.error, t("Couldn't check whether it can merge."));
+    const known = ready(options);
+    if (!known) return null;
+    if (known.blocked) return t(known.blocked);
+    return known.checking ? t(CHECKING) : null;
+  };
+  return {
+    options: () => ready(options),
+    blocked,
+    warning: () => {
+      const warning = ready(options)?.warning;
+      return warning ? t(warning) : null;
+    },
+    ready: () => ready(options) !== undefined && blocked() === null,
+    recheck: () => {
+      rechecks = 0;
+      void refetch();
+    },
+  };
+}
+
+export interface MergeCheck {
+  options: () => MergeOptionsView | undefined;
+  /** Why the merge is not possible now, if it is not. */
+  blocked: () => string | null;
+  warning: () => string | null;
+  ready: () => boolean;
+  recheck: () => void;
+}
+
+/** The merge's method and branch choices, open while `mergeAsked` names this pull request. */
+export function MergeDialog(props: { id: string; check: MergeCheck }): JSX.Element {
+  return (
+    <Dialog
+      open={mergeAsked() === props.id}
+      onOpenChange={(open) => !open && setMergeAsked(null)}
+      title={t("Merge the pull request")}
+      class="max-w-md p-5"
+    >
+      <Show
+        when={props.check.options()}
+        fallback={
+          <Show
+            when={props.check.blocked()}
+            fallback={<SkeletonText label={t("Merge the pull request")} lines={3} />}
+          >
+            {(reason) => <p class="text-sm text-danger">{reason()}</p>}
+          </Show>
+        }
+      >
+        {(choices) => (
+          <MergeForm
+            options={choices()}
+            blocked={props.check.blocked()}
+            warning={props.check.warning()}
+            busy={forgeBusy()}
+            onMerge={(method, deleteBranch) =>
+              void merge(props.id, method, choices().head, deleteBranch)
+            }
+            onCancel={() => setMergeAsked(null)}
+          />
+        )}
+      </Show>
+    </Dialog>
   );
 }
 

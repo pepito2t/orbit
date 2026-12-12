@@ -203,6 +203,8 @@ pub(crate) fn record(host: &str, item: ForgeItem) -> ItemRecord {
             .ci
             .and_then(|ci| serde_json::to_value(ci).ok())
             .map(to_text),
+        additions: item.additions,
+        deletions: item.deletions,
         labels: item.labels,
         updated_at: item.updated_at,
     }
@@ -617,6 +619,11 @@ pub struct ForgeItemView {
     pub author_avatar: Option<String>,
     pub involvement: String,
     pub ci: Option<String>,
+    /// Lines a pull request adds and removes, once a sync has read them.
+    #[specta(type = Option<f64>)]
+    pub additions: Option<i64>,
+    #[specta(type = Option<f64>)]
+    pub deletions: Option<i64>,
     pub labels: Vec<String>,
     pub updated_at: String,
     pub in_inbox: bool,
@@ -640,6 +647,8 @@ impl From<StoredItem> for ForgeItemView {
             author_avatar: item.author_avatar,
             involvement: item.involvement,
             ci: item.ci,
+            additions: item.additions,
+            deletions: item.deletions,
             labels: item.labels,
             updated_at: rfc3339(item.updated_at),
             in_inbox: stored.in_inbox,
@@ -1668,6 +1677,8 @@ mod tests {
             author_avatar: None,
             involvement: involvement.into(),
             ci: ci.map(str::to_owned),
+            additions: None,
+            deletions: None,
             labels: Vec::new(),
             updated_at: OffsetDateTime::UNIX_EPOCH,
         }

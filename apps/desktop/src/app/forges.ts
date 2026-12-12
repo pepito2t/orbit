@@ -41,12 +41,35 @@ export interface InboxFilter {
   involvement?: string;
   /** `owner/name` paths, matched regardless of case. */
   repos?: readonly string[];
+  /** One forge repo, picked under its account in the sidebar: the inbox's, not a repo tab's. */
+  forgeRepo?: string;
 }
 
 export function inInbox(item: ForgeItemView, filter: InboxFilter): boolean {
   if (filter.involvement && item.involvement !== filter.involvement) return false;
+  if (filter.forgeRepo && item.repo !== filter.forgeRepo) return false;
   const repo = item.repo.toLowerCase();
   return !filter.repos || filter.repos.some((path) => path.toLowerCase() === repo);
+}
+
+/** Each account's repos in the inbox, with how many items each has there, busiest first. */
+export function reposByAccount(
+  items: readonly ForgeItemView[],
+): Map<string, { repo: string; count: number }[]> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const item of items) {
+    const repos = counts.get(item.account_id) ?? new Map<string, number>();
+    repos.set(item.repo, (repos.get(item.repo) ?? 0) + 1);
+    counts.set(item.account_id, repos);
+  }
+  return new Map(
+    [...counts].map(([account, repos]) => [
+      account,
+      [...repos]
+        .map(([repo, count]) => ({ repo, count }))
+        .sort((a, b) => b.count - a.count || a.repo.localeCompare(b.repo)),
+    ]),
+  );
 }
 
 const ACCOUNT_KEY = "orbit.forge.account";

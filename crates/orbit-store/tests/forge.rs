@@ -36,6 +36,8 @@ fn pr(number: i64, title: &str, state: &str, ci: Option<&str>) -> ItemRecord {
         author_avatar: Some("https://avatars.example/camille".into()),
         involvement: "review_requested".into(),
         ci: ci.map(Into::into),
+        additions: Some(38),
+        deletions: Some(4),
         labels: vec!["urgent".into()],
         updated_at: OffsetDateTime::from_unix_timestamp(1_796_600_000 + number).unwrap(),
     }

@@ -87,6 +87,8 @@ struct WirePull {
     #[serde(default)]
     draft: bool,
     state: Option<String>,
+    additions: Option<i64>,
+    deletions: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -376,6 +378,8 @@ impl GitHub {
                     updated_at: parse_time(&wire.updated_at)?,
                     involvement,
                     ci: None,
+                    additions: None,
+                    deletions: None,
                     labels: wire.labels.into_iter().map(|label| label.name).collect(),
                 });
             }
@@ -386,15 +390,25 @@ impl GitHub {
             .filter(|item| item.kind == ItemKind::PullRequest)
             .take(CI_LOOKUPS)
         {
-            item.ci = optional_ci(self.ci(&item.repo, item.number).await)?;
+            self.read_pull(item).await?;
         }
         Ok(Inbox { items, complete })
     }
 
+    /// A pull request's line counts and CI; left unknown when the forge won't tell.
+    async fn read_pull(&self, item: &mut ForgeItem) -> Result<(), ForgeError> {
+        let path = format!("/repos/{}/pulls/{}", item.repo, item.number);
+        let Some(pull) = optional_ci(self.json::<WirePull>(&path).await.map(Some))? else {
+            return Ok(());
+        };
+        item.additions = pull.additions;
+        item.deletions = pull.deletions;
+        item.ci = optional_ci(self.ci(&item.repo, &pull.head.sha).await)?;
+        Ok(())
+    }
+
     /// Check runs and old-style commit statuses together: a red or pending one of either wins.
-    async fn ci(&self, repo: &str, number: i64) -> Result<Option<CiState>, ForgeError> {
-        let pull: WirePull = self.json(&format!("/repos/{repo}/pulls/{number}")).await?;
-        let sha = pull.head.sha;
+    async fn ci(&self, repo: &str, sha: &str) -> Result<Option<CiState>, ForgeError> {
         let (runs, complete) = pages::<RunsAnswer, WireRun>(MAX_PAGES, |_| {
             self.get(&format!("/repos/{repo}/commits/{sha}/check-runs"))
         })
@@ -465,6 +479,8 @@ impl GitHub {
             updated_at: parse_time(&wire.updated_at)?,
             involvement: Involvement::Mentioned,
             ci: None,
+            additions: None,
+            deletions: None,
             labels: wire.labels.into_iter().map(|label| label.name).collect(),
         };
         if kind == ItemKind::PullRequest {
@@ -478,8 +494,10 @@ impl GitHub {
             } else {
                 state
             };
+            item.additions = pull.additions;
+            item.deletions = pull.deletions;
             if item.state == "open" || item.state == "draft" {
-                item.ci = optional_ci(self.ci(repo, number).await)?;
+                item.ci = optional_ci(self.ci(repo, &pull.head.sha).await)?;
             }
         }
         Ok(item)

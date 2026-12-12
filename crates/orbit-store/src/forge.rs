@@ -39,6 +39,8 @@ pub struct ItemRecord {
     pub author_avatar: Option<String>,
     pub involvement: String,
     pub ci: Option<String>,
+    pub additions: Option<i64>,
+    pub deletions: Option<i64>,
     pub labels: Vec<String>,
     pub updated_at: OffsetDateTime,
 }
@@ -99,6 +101,8 @@ struct ItemRow {
     author_avatar: Option<String>,
     involvement: String,
     ci: Option<String>,
+    additions: Option<i64>,
+    deletions: Option<i64>,
     labels_json: String,
     updated_at: i64,
     in_inbox: i64,
@@ -123,6 +127,8 @@ impl ItemRow {
                 author_avatar: self.author_avatar,
                 involvement: self.involvement,
                 ci: self.ci,
+                additions: self.additions,
+                deletions: self.deletions,
                 labels: serde_json::from_str(&self.labels_json)?,
                 updated_at: from_millis(self.updated_at)?,
             },
@@ -135,7 +141,7 @@ macro_rules! item_query {
         concat!(
             "SELECT f.block_id, b.kind, b.title, f.account_id, a.login AS account_login, a.host,
                     f.repo, f.number, f.state, f.url, f.author, f.author_avatar, f.involvement, f.ci,
-                    f.labels_json, f.updated_at, f.in_inbox
+                    f.additions, f.deletions, f.labels_json, f.updated_at, f.in_inbox
              FROM forge_items f JOIN blocks b ON b.id = f.block_id
              JOIN forge_accounts a ON a.id = f.account_id ",
             $rest
@@ -260,8 +266,9 @@ impl SqliteForge {
             .await?;
             sqlx::query(
                 "INSERT INTO forge_items (block_id, account_id, repo, number, state, url, author,
-                     author_avatar, involvement, ci, labels_json, updated_at, in_inbox)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     author_avatar, involvement, ci, additions, deletions, labels_json, updated_at,
+                     in_inbox)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (block_id) DO UPDATE SET
                      account_id = CASE WHEN forge_items.in_inbox = 1 THEN forge_items.account_id
                                        ELSE excluded.account_id END,
@@ -271,7 +278,8 @@ impl SqliteForge {
                      involvement = CASE WHEN forge_items.in_inbox = 0 AND excluded.in_inbox = 1
                                         THEN excluded.involvement
                                         ELSE forge_items.involvement END,
-                     ci = excluded.ci, labels_json = excluded.labels_json,
+                     ci = excluded.ci, additions = excluded.additions,
+                     deletions = excluded.deletions, labels_json = excluded.labels_json,
                      updated_at = excluded.updated_at,
                      in_inbox = max(forge_items.in_inbox, excluded.in_inbox)",
             )
@@ -285,6 +293,8 @@ impl SqliteForge {
             .bind(&item.author_avatar)
             .bind(&item.involvement)
             .bind(&item.ci)
+            .bind(item.additions)
+            .bind(item.deletions)
             .bind(serde_json::to_string(&item.labels)?)
             .bind(updated)
             .bind(inbox)

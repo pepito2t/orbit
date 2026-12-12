@@ -398,6 +398,8 @@ impl GitLab {
                         updated_at: parse_time(&wire.updated_at)?,
                         involvement,
                         ci: None,
+                        additions: None,
+                        deletions: None,
                         labels: wire.labels,
                     },
                     wire.project_id,
@@ -411,6 +413,12 @@ impl GitLab {
             .take(CI_LOOKUPS)
         {
             item.ci = optional_ci(self.pipeline(*project, item.number).await)?;
+            if let Some((added, removed)) =
+                optional_ci(self.line_counts(&item.repo, item.number).await)?
+            {
+                item.additions = Some(added);
+                item.deletions = Some(removed);
+            }
         }
         Ok(Inbox {
             items: items.into_iter().map(|(item, _)| item).collect(),
@@ -425,6 +433,27 @@ impl GitLab {
         Ok(detail
             .head_pipeline
             .map(|pipeline| ci_state(&pipeline.status)))
+    }
+
+    /// Lines added and removed by a merge request: only the GraphQL API totals them.
+    async fn line_counts(&self, repo: &str, iid: i64) -> Result<Option<(i64, i64)>, ForgeError> {
+        let root = self.api.strip_suffix("/v4").unwrap_or(&self.api);
+        let answer: serde_json::Value = check(
+            self.authorized(self.http.post(format!("{root}/graphql")))
+                .json(&json!({
+                    "query": "query($path: ID!, $iid: String!) { project(fullPath: $path) { \
+                              mergeRequest(iid: $iid) { diffStatsSummary { additions deletions } } } }",
+                    "variables": { "path": repo, "iid": iid.to_string() },
+                }))
+                .send()
+                .await?,
+        )
+        .await?
+        .json()
+        .await
+        .map_err(|error| ForgeError::Protocol(error.to_string()))?;
+        let stats = &answer["data"]["project"]["mergeRequest"]["diffStatsSummary"];
+        Ok(stats["additions"].as_i64().zip(stats["deletions"].as_i64()))
     }
 }
 
@@ -638,6 +667,8 @@ impl GitLab {
             updated_at: parse_time(&text("updated_at"))?,
             involvement: Involvement::Mentioned,
             ci,
+            additions: None,
+            deletions: None,
             labels: detail
                 .get("labels")
                 .and_then(serde_json::Value::as_array)

@@ -115,6 +115,8 @@ const pull = (
   ci: null,
   labels: [],
   updated_at: at(-30),
+  additions: null,
+  deletions: null,
   in_inbox: true,
   ...extra,
 });

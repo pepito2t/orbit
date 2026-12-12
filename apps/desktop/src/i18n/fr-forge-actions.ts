@@ -9,6 +9,8 @@ export const FR_FORGE_ACTIONS: Readonly<Record<string, string>> = {
   "This deletes the branch on the server, for everyone who uses it.":
     "Cela supprime la branche sur le serveur, pour tous ceux qui l'utilisent.",
   "Merge the pull request": "Fusionner la pull request",
+  "Repos over SSH": "Dépôts en SSH",
+  "{added} lines added, {removed} removed": "{added} lignes ajoutées, {removed} supprimées",
   "Mark as draft / ready for review": "Passer en brouillon / prête pour relecture",
   "Re-run failed CI": "Relancer la CI en échec",
   "Close / reopen": "Fermer / rouvrir",
