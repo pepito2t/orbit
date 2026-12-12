@@ -173,6 +173,22 @@ export function setMailPlace(place: MailPlace): void {
   remember(PLACE_KEY, place);
 }
 
+const [splitPlaces, setSplitPlaces] = createSignal<ReadonlyMap<number, MailPlace>>(new Map());
+
+/**
+ * Each split shows its own place; the first pane shows the remembered one, and another follows
+ * it until it picks its own. shortcut: keyed by pane index, so closing a split can hand a place
+ * to its neighbour; key by pane id if panes get one.
+ */
+export function placeOfPane(pane: number): MailPlace {
+  return (pane > 0 ? splitPlaces().get(pane) : undefined) ?? mailPlace();
+}
+
+export function setPlaceOfPane(pane: number, place: MailPlace): void {
+  if (pane === 0) setMailPlace(place);
+  else setSplitPlaces(new Map(splitPlaces()).set(pane, place));
+}
+
 /** Folded sidebar rows: account ids and folder keys (`folder:<account>:<path>`). */
 export const [collapsedRows, toggleCollapsed] = persistedSet(COLLAPSED_KEY);
 
@@ -186,15 +202,19 @@ export interface Fold {
   collapsed: boolean;
 }
 
+/** The sidebar's parts: the boxes of the current scope, the accounts, then the scope's folders. */
+export type MailSection = "boxes" | "accounts" | "labels";
+
 export type MailEntry =
-  | { kind: "account"; key: string; account: MailAccountView; unread: number; collapsed: boolean }
+  /** Picks which account the boxes show; picked again, back to every account. */
+  | { kind: "account"; key: string; account: MailAccountView; unread: number; scoped: boolean }
   | {
       kind: "mailbox";
       key: string;
+      section: MailSection;
       place: MailPlace;
       label: string;
       unread: number;
-      all: boolean;
       depth: number;
       fold?: Fold;
     }
@@ -299,10 +319,10 @@ function folderEntries(
       entries.push({
         kind: "mailbox",
         key: placeKey(place),
+        section: "labels",
         place,
         label,
         unread,
-        all: false,
         depth,
         fold,
       });
@@ -313,58 +333,68 @@ function folderEntries(
   return entries;
 }
 
-const UNIFIED: Mailbox[] = ["inbox", "signal", "noise", "snoozed", "archive"];
-const PER_ACCOUNT: Mailbox[] = ["inbox", "drafts", "sent", "archive", "spam", "trash"];
+const BOXES: Mailbox[] = [
+  "inbox",
+  "signal",
+  "noise",
+  "snoozed",
+  "sent",
+  "drafts",
+  "archive",
+  "spam",
+  "trash",
+];
+/** Shown whatever the server calls its folders. */
+const ALWAYS: Mailbox[] = ["inbox", "signal", "noise", "snoozed", "archive"];
 /** Before an account's first sync, its folders are unknown. */
-const PER_ACCOUNT_UNKNOWN: Mailbox[] = ["inbox", "sent", "archive", "trash"];
+const BEFORE_SYNC: Mailbox[] = ["sent", "trash"];
 
 /**
- * The sidebar rows: every account's inboxes together first, then one group per account with its
- * special folders and its own folders. With a single account, its group holds everything and its
- * special places stay account-less (the same mail).
+ * The sidebar rows: the boxes of `scope` (one account, or every account with `null`), the
+ * accounts, then the scope's own folders. Every account at once shows no folders unless there
+ * is only one account.
  */
 export function mailEntries(
   accounts: readonly MailAccountView[],
   counts: readonly MailUnread[],
   collapsed: ReadonlySet<string>,
   folders: readonly MailFolderView[] = [],
+  scope: string | null = null,
 ): MailEntry[] {
   const withMail = accounts.filter((account) => account.has_mail);
-  const single = withMail.length === 1;
-  const mailbox = (account: string | null, box: Mailbox, all: boolean): MailEntry => {
-    const place = { account, mailbox: box };
-    const label = all && box === "inbox" ? "All inboxes" : MAILBOX_LABELS[box];
+  const scoped = withMail.find((account) => account.id === scope);
+  const inScope = scoped ? [scoped] : withMail;
+  const shown = (box: Mailbox) =>
+    ALWAYS.includes(box) ||
+    inScope.some((account) => {
+      const own = folders.filter((folder) => folder.account_id === account.id);
+      return own.length === 0 ? BEFORE_SYNC.includes(box) : own.some((f) => f.role === box);
+    });
+  const entries: MailEntry[] = BOXES.filter(shown).map((box) => {
+    const place = { account: scoped?.id ?? null, mailbox: box };
     return {
       kind: "mailbox",
       key: placeKey(place),
+      section: "boxes",
       place,
-      label,
+      label: MAILBOX_LABELS[box],
       unread: unreadIn(place, counts),
-      all,
       depth: 0,
     };
-  };
-  const entries: MailEntry[] = single ? [] : UNIFIED.map((box) => mailbox(null, box, true));
+  });
   for (const account of withMail) {
-    const isCollapsed = collapsed.has(account.id);
     entries.push({
       kind: "account",
       key: `account:${account.id}`,
       account,
       unread: unreadIn({ account: account.id, mailbox: "inbox" }, counts),
-      collapsed: isCollapsed,
+      scoped: account === scoped,
     });
-    if (isCollapsed) continue;
-    const own = folders.filter((folder) => folder.account_id === account.id);
-    const special =
-      own.length === 0
-        ? PER_ACCOUNT_UNKNOWN
-        : PER_ACCOUNT.filter((box) => own.some((folder) => folder.role === box));
-    const boxes: Mailbox[] = single
-      ? ["inbox", "signal", "noise", "snoozed", ...special.filter((box) => box !== "inbox")]
-      : special;
-    for (const box of boxes) entries.push(mailbox(single ? null : account.id, box, false));
-    entries.push(...folderEntries(account.id, own, counts, collapsed));
+  }
+  const labelled = scoped ?? (withMail.length === 1 ? withMail[0] : undefined);
+  if (labelled) {
+    const own = folders.filter((folder) => folder.account_id === labelled.id);
+    entries.push(...folderEntries(labelled.id, own, counts, collapsed));
   }
   return entries;
 }

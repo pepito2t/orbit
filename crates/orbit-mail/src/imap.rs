@@ -668,6 +668,30 @@ pub async fn fetch_batch(
     Ok(fetched)
 }
 
+/// The name and bytes of the `index`-th attachment of message `uid` in `folder`, downloaded in
+/// full (nothing marked read); `None` when the message or the attachment is gone.
+pub async fn fetch_attachment(
+    session: &mut ImapSession,
+    folder: &str,
+    uid: u32,
+    index: usize,
+) -> Result<Option<(String, Vec<u8>)>, MailError> {
+    session.select(folder).await?;
+    let bodies: Vec<Vec<u8>> = session
+        .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
+        .await?
+        .try_filter_map(|fetch| async move {
+            Ok((fetch.uid == Some(uid))
+                .then(|| fetch.body().map(<[u8]>::to_vec))
+                .flatten())
+        })
+        .try_collect()
+        .await?;
+    Ok(bodies
+        .first()
+        .and_then(|raw| crate::parse::attachment_data(raw, index)))
+}
+
 const MESSAGE_ID_BATCH: usize = 500;
 
 /// The Message-ID of each of `uids` in `folder` (headers only, nothing marked read), to find

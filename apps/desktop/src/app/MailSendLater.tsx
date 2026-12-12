@@ -1,5 +1,4 @@
 import { DropdownMenu } from "@kobalte/core/dropdown-menu";
-import Clock from "lucide-solid/icons/clock";
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { t } from "../i18n";
 import { field, ghostButton, menuContent, menuItem } from "../ui/inputs";
@@ -38,7 +37,7 @@ export function SendLater(props: {
       </Show>
       <DropdownMenu>
         <DropdownMenu.Trigger disabled={props.disabled} class={ghostButton}>
-          <Clock size={13} /> {t("Send later")}
+          {t("Send later")}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class={menuContent}>

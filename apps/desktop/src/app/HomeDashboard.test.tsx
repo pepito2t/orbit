@@ -89,6 +89,7 @@ const thread = (id: string, from: string, subject: string): ThreadView => ({
   messages: 1,
   unread: 1,
   starred: false,
+  has_attachments: false,
   labels: [],
 });
 

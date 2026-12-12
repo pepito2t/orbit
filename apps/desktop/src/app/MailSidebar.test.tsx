@@ -53,34 +53,36 @@ const selectedText = () =>
     ?.textContent;
 
 describe("MailSidebar", () => {
-  it("moves through mailboxes with j, folds an account with Enter, and counts unread", async () => {
+  it("moves through the boxes with j, scopes to an account with Enter, and counts unread", async () => {
     mockMail();
     render(() => <MailSidebar />);
     const list = await screen.findByRole("listbox", { name: "Mailboxes" });
     await waitFor(() => expect(list.textContent).toContain("home@orbit.test"));
     expect(selectedText()).toBe("Important2");
-    expect(list.textContent).toContain("All inboxes3");
+    expect(list.textContent).toContain("Inbox3");
 
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: null, mailbox: "noise" });
-    fireEvent.keyDown(list, { key: "j" });
-    expect(mailPlace()).toEqual({ account: null, mailbox: "snoozed" });
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "j" });
-    // On an account row: the list keeps showing the archive.
+    for (let step = 0; step < 5; step++) fireEvent.keyDown(list, { key: "j" });
+    // On an account row: the list keeps showing the trash.
     expect(selectedText()).toContain("work@orbit.test2");
-    expect(mailPlace()).toEqual({ account: null, mailbox: "archive" });
+    expect(mailPlace()).toEqual({ account: null, mailbox: "trash" });
 
-    const sentRows = () => list.querySelectorAll("[role='option']").length;
-    const before = sentRows();
     fireEvent.keyDown(list, { key: "Enter" });
-    await waitFor(() => expect(sentRows()).toBe(before - 4));
-    expect(localStorage.getItem("orbit.mail.collapsed")).toBe('["a1"]');
+    expect(mailPlace()).toEqual({ account: "a1", mailbox: "trash" });
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(mailPlace()).toEqual({ account: null, mailbox: "trash" });
+  });
 
-    fireEvent.keyDown(list, { key: "j" });
-    fireEvent.keyDown(list, { key: "j" });
-    expect(mailPlace()).toEqual({ account: "a2", mailbox: "inbox" });
-    expect(selectedText()).toBe("Inbox1");
+  it("scopes to an account on click, and back to every account on a second click", async () => {
+    mockMail();
+    render(() => <MailSidebar />);
+    const list = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(list.textContent).toContain("home@orbit.test"));
+    fireEvent.click(screen.getAllByText("home@orbit.test")[0] as HTMLElement);
+    expect(mailPlace()).toEqual({ account: "a2", mailbox: "signal" });
+    fireEvent.click(screen.getAllByText("home@orbit.test")[0] as HTMLElement);
+    expect(mailPlace()).toEqual({ account: null, mailbox: "signal" });
   });
 
   it("follows a place chosen from the thread list", async () => {
@@ -111,10 +113,5 @@ describe("MailSidebar", () => {
 
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a1", mailbox: "folder", folder: "Projects/Orbit" });
-
-    fireEvent.keyDown(list, { key: "j" });
-    expect(selectedText()).toContain("home@orbit.test");
-    fireEvent.keyDown(list, { key: "h" });
-    await waitFor(() => expect(list.textContent).not.toContain("Trash"));
   });
 });
