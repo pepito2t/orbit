@@ -1,4 +1,4 @@
-# 0058. Voice messages: recorded in the window, encoded to Ogg Opus in Rust
+# 0057. Voice messages: recorded in the window, encoded to Ogg Opus in Rust
 
 Status: accepted (#165)
 
