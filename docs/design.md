@@ -6,6 +6,7 @@ The tokens, themes and rules are in [ADR 0054](adr/0054-warm-design-system.md); 
 
 - Colours only through tokens (Tailwind `bg-elev-2`, `text-muted`, `border-border`…). A kind colour is a dot, a tile, a 2 px bar or a ring, never a fill; the accent is the only fill.
 - Window, rail and content on `bg`; sidebars and list panels on `elev-1`; cards, inputs, menus and dialogs on `elev-2`.
+- `text-faint` (about 2.4:1 light, 3.2:1 dark) is for decorative marks only: rings, separators, icons next to a label. Anything read, placeholders included, is `text-muted` or stronger.
 - Hover is `bg-hover`, selection `bg-selected`, keyboard focus a 1.5 px accent outline. Never an elevation for a state.
 - Radii: `rounded-key` (6) small buttons, keycaps; `rounded-tile` (9) inputs, tiles, menus; `rounded-card` (12) cards, bubbles; `rounded-dialog` (18) dialogs; `rounded-full` chips and avatars.
 - Type: `text-display`, `text-title`, `text-body`, `text-row`, `text-meta`, `text-label uppercase`, `font-mono text-mono` for times, counts and keys, `text-code`.

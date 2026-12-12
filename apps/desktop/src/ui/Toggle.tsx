@@ -16,7 +16,7 @@ export function Toggle(props: {
       title={props.label}
       disabled={props.disabled}
       onClick={() => props.onChange(!props.checked)}
-      class="group/toggle relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full bg-border-strong transition-colors duration-[var(--dur)] aria-checked:bg-accent disabled:opacity-50"
+      class="group/toggle relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full bg-muted transition-colors duration-[var(--dur)] aria-checked:bg-accent disabled:opacity-50"
     >
       <span
         aria-hidden="true"

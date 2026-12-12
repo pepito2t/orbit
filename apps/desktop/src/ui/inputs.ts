@@ -11,7 +11,7 @@ export const NO_TEXT_ASSIST = {
 
 /** Text field: set `aria-invalid` for the error state; `disabled` greys it. */
 export const field =
-  "h-8 rounded-tile border border-border-strong bg-elev-2 px-2.5 text-text placeholder:text-faint focus:border-accent focus:outline-none focus:ring-[0.5px] focus:ring-accent aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger disabled:cursor-not-allowed disabled:bg-hover disabled:text-muted";
+  "h-8 rounded-tile border border-border-strong bg-elev-2 px-2.5 text-text placeholder:text-muted focus:border-accent focus:outline-none focus:ring-[0.5px] focus:ring-accent aria-[invalid=true]:border-danger aria-[invalid=true]:ring-danger disabled:cursor-not-allowed disabled:bg-hover disabled:text-muted";
 
 const button =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-key px-3 text-row font-medium transition-colors duration-[var(--dur)] disabled:pointer-events-none disabled:opacity-50";
