@@ -508,6 +508,17 @@ function Thread(props: {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   };
 
+  // A growing composer shrinks the thread: keep the latest message in view instead of
+  // leaving the reader "scrolled up" with the jump button over the last bubble.
+  onMount(() => {
+    if (!scroller) return;
+    const observer = new ResizeObserver(() => {
+      if (following() && scroller) scroller.scrollTop = scroller.scrollHeight;
+    });
+    observer.observe(scroller);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <div class="relative flex min-h-0 flex-1 flex-col">
       <div ref={scroller} onScroll={onScroll} class="min-h-0 flex-1 overflow-y-auto">
