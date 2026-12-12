@@ -43,6 +43,7 @@ function renderPane(
       onSend={handlers.onSend ?? (async () => null)}
       onSendFile={async () => null}
       onReact={handlers.onReact ?? (async () => null)}
+      onSearch={async () => []}
     />
   ));
   return { setList, setChat };

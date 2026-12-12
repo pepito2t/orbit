@@ -478,6 +478,20 @@ const SHOTS: Shot[] = [
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
   },
   {
+    name: "telegram-search",
+    route: { type: "module", module: "telegram" },
+    full: false,
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
+      const chat = page.getByRole("region", { name: "Maya Chen" });
+      await chat.getByRole("button", { name: "Search in this chat" }).click();
+      await chat.getByRole("searchbox", { name: "Search in this chat" }).fill("deck");
+      await visible(chat.getByRole("list", { name: "Search results" }));
+    },
+    crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
+  },
+  {
     name: "whatsapp",
     route: { type: "module", module: "whatsapp" },
     storage: { "orbit.demo.whatsapp": "linked" },

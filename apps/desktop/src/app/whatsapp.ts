@@ -5,11 +5,13 @@ import { t } from "../i18n";
 import type { Badge } from "./badges";
 import { ready } from "./blocks";
 import { navigate } from "./layout";
+import type { Presence } from "./messaging";
 import { updateLayout } from "./state";
 import { mediaLabel, TYPING_LAPSE_MS } from "./telegram";
 
 const WHATSAPP_EVENT = "orbit://whatsapp";
 const WHATSAPP_TYPING_EVENT = "orbit://whatsapp/typing";
+const WHATSAPP_PRESENCE_EVENT = "orbit://whatsapp/presence";
 
 interface TypingUpdate {
   chat: string;
@@ -72,6 +74,12 @@ export function whatsappTypingLabel(chat: WhatsAppChat): string | null {
   return who ? t("{name} is typing…", { name: who }) : t("Someone is typing…");
 }
 
+const [presences, setPresences] = createSignal<ReadonlyMap<string, Presence | null>>(new Map());
+
+/** The other person's presence, once WhatsApp told it: it does while the chat is open. */
+export const whatsappPresence = (chat: WhatsAppChat): Presence | null =>
+  chat.group ? null : (presences().get(chat.id) ?? null);
+
 const photos = new Map<string, Promise<string | null>>();
 
 /** The chat's small profile photo as a `data:` URL, asked once per chat; null without one. */
@@ -107,9 +115,18 @@ export function useWhatsAppStatus() {
       console.warn("cannot listen to WhatsApp typing", error);
       return () => {};
     });
+    const stopPresence = listen<{ chat: string; presence: Presence | null }>(
+      WHATSAPP_PRESENCE_EVENT,
+      (event) =>
+        setPresences((current) => new Map(current).set(event.payload.chat, event.payload.presence)),
+    ).catch((error: unknown) => {
+      console.warn("cannot listen to WhatsApp presence", error);
+      return () => {};
+    });
     onCleanup(() => {
       void stop.then((unlisten) => unlisten());
       void stopTypingEvents.then((unlisten) => unlisten());
+      void stopPresence.then((unlisten) => unlisten());
     });
   });
   const [status] = createResource(version, () => commands.whatsappStatus());

@@ -432,6 +432,8 @@ export const commands = {
 	telegramSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_sign_out", undefined, options),
 	telegramChats: (options?: InvokeOptions) => __TAURI_INVOKE<TelegramChat_Serialize[]>("telegram_chats", undefined, options),
 	telegramMessages: (chat: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_messages", { chat }, options),
+	/**  The chat's messages holding `query`, newest first, as Telegram finds them. */
+	telegramSearch: (chat: number | null, query: string, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize[]>("telegram_search", { chat, query }, options),
 	telegramSend: (chat: number | null, text: string, replyTo: number | null, options?: InvokeOptions) => __TAURI_INVOKE<TelegramMessage_Serialize>("telegram_send", { chat, text, replyTo }, options),
 	/**  The user's reaction to a message, replacing theirs; an empty `emoji` takes it back. */
 	telegramReact: (chat: number | null, message: number, emoji: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("telegram_react", { chat, message, emoji }, options),
@@ -458,6 +460,8 @@ export const commands = {
 	whatsappSignOut: (options?: InvokeOptions) => __TAURI_INVOKE<null>("whatsapp_sign_out", undefined, options),
 	whatsappChats: (options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppChat_Serialize[]>("whatsapp_chats", undefined, options),
 	whatsappMessages: (chat: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize[]>("whatsapp_messages", { chat }, options),
+	/**  The chat's messages kept on this computer that hold `query`, newest first. */
+	whatsappSearch: (chat: string, query: string, options?: InvokeOptions) => __TAURI_INVOKE<WhatsAppMessage_Serialize[]>("whatsapp_search", { chat, query }, options),
 	/**
 	 *  Messages before `before` (the oldest one shown): from the disk, else asked from the phone,
 	 *  which can take up to half a minute.
@@ -2633,6 +2637,10 @@ export type TelegramChat_Deserialize = {
 	 *  a JS number.
 	 */
 	photo?: string | null,
+	/**  The newest of the user's messages the other side has read. */
+	read_outbox: number,
+	/**  The other person's presence, in a one-to-one chat that shows it. */
+	presence?: TelegramPresence_Deserialize | null,
 };
 
 export type TelegramChat_Serialize = {
@@ -2647,6 +2655,10 @@ export type TelegramChat_Serialize = {
 	 *  a JS number.
 	 */
 	photo: string | null,
+	/**  The newest of the user's messages the other side has read. */
+	read_outbox: number,
+	/**  The other person's presence, in a one-to-one chat that shows it. */
+	presence: TelegramPresence_Serialize | null,
 };
 
 /**  What a message holds besides its text. The media is downloaded only when shown. */
@@ -2690,6 +2702,23 @@ export type TelegramMessage_Serialize = {
 	reactions: TelegramReaction[],
 	/**  Unix seconds. */
 	at: number | null,
+};
+
+/**  When a person was last online; `last_seen` is `None` when they hide it ("recently"). */
+export type TelegramPresence = TelegramPresence_Serialize | TelegramPresence_Deserialize;
+
+/**  When a person was last online; `last_seen` is `None` when they hide it ("recently"). */
+export type TelegramPresence_Deserialize = {
+	online: boolean,
+	/**  Unix seconds. */
+	last_seen?: number | null,
+};
+
+/**  When a person was last online; `last_seen` is `None` when they hide it ("recently"). */
+export type TelegramPresence_Serialize = {
+	online: boolean,
+	/**  Unix seconds. */
+	last_seen: number | null,
 };
 
 /**  The message a reply answers. */
@@ -2862,6 +2891,9 @@ export type WhatsAppChat_Serialize = {
 	muted: boolean,
 };
 
+/**  How far a sent message got, in order: a later step never goes back. */
+export type WhatsAppDelivery = "sent" | "delivered" | "read";
+
 /**  Why a page of older messages came back empty. */
 export type WhatsAppHistoryEnd = 
 /**  The phone has nothing older: this is the start of the conversation. */
@@ -2912,6 +2944,8 @@ export type WhatsAppMessage_Deserialize = {
 	/**  A photo's or video's small JPEG preview, base64. */
 	thumbnail?: string | null,
 	reactions: WhatsAppReaction[],
+	/**  How far one of the user's messages got; `None` for received ones. */
+	status?: WhatsAppDelivery | null,
 	/**  Unix seconds. */
 	at: number | null,
 };
@@ -2933,6 +2967,8 @@ export type WhatsAppMessage_Serialize = {
 	/**  A photo's or video's small JPEG preview, base64. */
 	thumbnail: string | null,
 	reactions: WhatsAppReaction[],
+	/**  How far one of the user's messages got; `None` for received ones. */
+	status: WhatsAppDelivery | null,
 	/**  Unix seconds. */
 	at: number | null,
 };

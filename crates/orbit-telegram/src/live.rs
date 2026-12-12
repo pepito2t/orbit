@@ -18,12 +18,13 @@ use grammers_session::Session;
 use tokio::sync::mpsc;
 
 use crate::{
-    session, Attachment, BoxFuture, Chat, Downloaded, Incoming, MediaKind, Message, Quote,
-    Reaction, SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload, MEDIA_LIMIT,
+    session, Attachment, BoxFuture, Chat, Downloaded, Incoming, MediaKind, Message, Presence,
+    Quote, Reaction, SignInStep, TelegramApi, TelegramError, TelegramEvent, Upload, MEDIA_LIMIT,
 };
 
 const CHAT_LIMIT: usize = 100;
 const MESSAGE_LIMIT: usize = 50;
+const SEARCH_LIMIT: usize = 50;
 
 pub struct LiveTelegram {
     client: Client,
@@ -288,6 +289,54 @@ fn read_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
     })
 }
 
+/// The other side of a chat read the user's messages; a forum topic's read is left out.
+fn outbox_event(update: &tl::enums::Update) -> Option<TelegramEvent> {
+    let (peer, max_id) = match update {
+        tl::enums::Update::ReadHistoryOutbox(read) => (PeerId::from(&read.peer), read.max_id),
+        tl::enums::Update::ReadChannelOutbox(read) => {
+            (PeerId::channel(read.channel_id)?, read.max_id)
+        }
+        _ => return None,
+    };
+    Some(TelegramEvent::OutboxRead {
+        chat: peer.bot_api_dialog_id_unchecked(),
+        max_id,
+    })
+}
+
+/// What a person shows of their presence; "last week" and "last month" are too vague to show.
+fn presence(status: &tl::enums::UserStatus, now: i64) -> Option<Presence> {
+    use tl::enums::UserStatus as Status;
+    match status {
+        Status::Online(online) => {
+            let until = i64::from(online.expires);
+            Some(Presence {
+                online: until > now,
+                last_seen: (until <= now).then_some(until),
+            })
+        }
+        Status::Offline(offline) => Some(Presence {
+            online: false,
+            last_seen: Some(i64::from(offline.was_online)),
+        }),
+        Status::Recently(_) => Some(Presence {
+            online: false,
+            last_seen: None,
+        }),
+        Status::Empty | Status::LastWeek(_) | Status::LastMonth(_) => None,
+    }
+}
+
+fn presence_event(update: &tl::enums::Update, now: i64) -> Option<TelegramEvent> {
+    let tl::enums::Update::UserStatus(update) = update else {
+        return None;
+    };
+    Some(TelegramEvent::Presence {
+        chat: PeerId::user(update.user_id)?.bot_api_dialog_id_unchecked(),
+        presence: presence(&update.status, now),
+    })
+}
+
 /// Someone typing in a chat, or stopping: the chat, who (in a group) and whether they still are.
 /// Forum topics and other actions (recording a voice message…) are left out.
 fn typing_event(update: &tl::enums::Update) -> Option<(i64, Option<i64>, bool)> {
@@ -355,15 +404,23 @@ impl Downloadable for ProfilePhoto {
 }
 
 fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
-    let (unread, muted) = match &dialog.raw {
+    let (unread, muted, read_outbox) = match &dialog.raw {
         tl::enums::Dialog::Dialog(raw) => {
             let tl::enums::PeerNotifySettings::Settings(settings) = &raw.notify_settings;
             let muted = settings
                 .mute_until
                 .is_some_and(|until| i64::from(until) > now);
-            (u32::try_from(raw.unread_count).unwrap_or(0), muted)
+            (
+                u32::try_from(raw.unread_count).unwrap_or(0),
+                muted,
+                raw.read_outbox_max_id,
+            )
         }
-        _ => (0, false),
+        _ => (0, false, 0),
+    };
+    let presence = match dialog.peer() {
+        Peer::User(user) if !user.is_self() && !user.is_bot() => presence(user.status(), now),
+        _ => None,
     };
     Chat {
         id: dialog.peer_id().bot_api_dialog_id_unchecked(),
@@ -372,6 +429,8 @@ fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
         unread,
         muted,
         photo: photo.map(|id| id.to_string()),
+        read_outbox,
+        presence,
     }
 }
 
@@ -502,6 +561,26 @@ impl TelegramApi for LiveTelegram {
                 .await
                 .map_err(invocation)?;
             Ok(message(&sent))
+        })
+    }
+
+    fn search<'a>(
+        &'a self,
+        chat: i64,
+        query: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<Message>, TelegramError>> {
+        Box::pin(async move {
+            let peer = self.peer(chat).await?;
+            let mut iter = self
+                .client
+                .search_messages(peer)
+                .query(query)
+                .limit(SEARCH_LIMIT);
+            let mut found = Vec::new();
+            while let Some(raw) = iter.next().await.map_err(invocation)? {
+                found.push(message(&raw));
+            }
+            Ok(found)
         })
     }
 
@@ -664,6 +743,12 @@ impl TelegramApi for LiveTelegram {
                         }
                         if let Some(reactions) = reactions_event(&raw.raw) {
                             return Ok(reactions);
+                        }
+                        if let Some(read) = outbox_event(&raw.raw) {
+                            return Ok(read);
+                        }
+                        if let Some(presence) = presence_event(&raw.raw, now_seconds()) {
+                            return Ok(presence);
                         }
                         if let Some((chat, from, typing)) = typing_event(&raw.raw) {
                             let who = from.and_then(|from| lock(&self.names).get(&from).cloned());
@@ -834,6 +919,70 @@ mod tests {
             ]
         );
         assert!(reactions(None).is_empty());
+    }
+
+    #[test]
+    fn a_read_on_the_other_side_names_the_chat_and_the_newest_read_message() {
+        let user = tl::enums::Update::ReadHistoryOutbox(tl::types::UpdateReadHistoryOutbox {
+            peer: tl::enums::Peer::User(tl::types::PeerUser { user_id: 42 }),
+            max_id: 17,
+            pts: 1,
+            pts_count: 1,
+        });
+        assert_eq!(
+            outbox_event(&user),
+            Some(TelegramEvent::OutboxRead {
+                chat: 42,
+                max_id: 17
+            })
+        );
+        let channel = tl::enums::Update::ReadChannelOutbox(tl::types::UpdateReadChannelOutbox {
+            channel_id: 1234,
+            max_id: 9,
+        });
+        assert_eq!(
+            outbox_event(&channel),
+            Some(TelegramEvent::OutboxRead {
+                chat: -1_000_000_001_234,
+                max_id: 9
+            })
+        );
+    }
+
+    #[test]
+    fn presence_is_online_until_it_expires_then_last_seen() {
+        let online =
+            |expires| tl::enums::UserStatus::Online(tl::types::UserStatusOnline { expires });
+        let last_seen = |at| Presence {
+            online: false,
+            last_seen: Some(at),
+        };
+        assert_eq!(
+            presence(&online(200), 100),
+            Some(Presence {
+                online: true,
+                last_seen: None
+            })
+        );
+        assert_eq!(presence(&online(90), 100), Some(last_seen(90)));
+        let offline =
+            tl::enums::UserStatus::Offline(tl::types::UserStatusOffline { was_online: 50 });
+        assert_eq!(presence(&offline, 100), Some(last_seen(50)));
+        let hidden =
+            tl::enums::UserStatus::LastWeek(tl::types::UserStatusLastWeek { by_me: false });
+        assert_eq!(presence(&hidden, 100), None);
+
+        let update = tl::enums::Update::UserStatus(tl::types::UpdateUserStatus {
+            user_id: 42,
+            status: offline,
+        });
+        assert_eq!(
+            presence_event(&update, 100),
+            Some(TelegramEvent::Presence {
+                chat: 42,
+                presence: Some(last_seen(50))
+            })
+        );
     }
 
     #[test]

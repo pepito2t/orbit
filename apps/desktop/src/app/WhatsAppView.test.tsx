@@ -34,6 +34,7 @@ const message = (chat: string, id: string, fields: Partial<WhatsAppMessage>): Wh
   reply: null,
   reactions: [],
   thumbnail: null,
+  status: null,
   at: NOW - 60,
   ...fields,
 });
@@ -85,7 +86,7 @@ function mockWhatsApp({
           if (latest) return [...latest];
           return messages
             ? [
-                message(ANA, "a1", { text: "Hi!", outgoing: true }),
+                message(ANA, "a1", { text: "Hi!", outgoing: true, status: "delivered" }),
                 message(ANA, "a2", { media: "voice" }),
                 message(ANA, "a3", { text: "See you at 7?" }),
               ]
@@ -265,6 +266,25 @@ describe("WhatsAppView", () => {
     await waitFor(() =>
       expect(calls).toContainEqual(["whatsapp_older", { chat: CLUB, before: "a1" }]),
     );
+  });
+
+  it("shows the other person's presence once WhatsApp tells it, and the delivery ticks", async () => {
+    mockWhatsApp();
+    const Events = () => {
+      useWhatsAppStatus();
+      return null;
+    };
+    const events = render(() => <Events />);
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    expect(await within(chat).findByRole("img", { name: "Message delivered" })).toBeTruthy();
+    await emit("orbit://whatsapp/presence", {
+      chat: ANA,
+      presence: { online: true, last_seen: null },
+    });
+    expect(await within(chat).findByText("online")).toBeTruthy();
+    events.unmount();
   });
 
   it("keeps the messages that leave the latest window once older ones are shown", async () => {
