@@ -32,6 +32,8 @@ interface ListProps<T> {
   renderSection?: (section: string) => JSX.Element;
   empty?: JSX.Element;
   rowHeight?: number;
+  /** A taller row for some items (two lines), in the same unscaled pixels as `rowHeight`. */
+  rowHeightOf?: (item: T) => number | undefined;
   /** First load: grey rows instead of the empty state. */
   loading?: boolean;
   /** Scrolls to a selection made from outside the list (keys and clicks always scroll). */
@@ -146,13 +148,19 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
       return layout().rows.length;
     },
     getScrollElement: () => scrollElement ?? null,
-    estimateSize: (row) =>
-      layout().rows[row]?.type === "section" ? scaledPixels(SECTION_HEIGHT) : rowHeight(),
+    estimateSize: (row) => {
+      const entry = layout().rows[row];
+      if (entry?.type === "section") return scaledPixels(SECTION_HEIGHT);
+      const own = entry && props.rowHeightOf?.(props.items[entry.index] as T);
+      return own ? scaledPixels(own) : rowHeight();
+    },
     overscan: 8,
   });
 
   // The virtualizer reads sizes only when it measures: remeasure when text size or density change.
   createEffect(on(rowHeight, () => virtualizer.measure(), { defer: true }));
+  // Sizes are cached by position: rows of their own height must be read again when items move.
+  createEffect(on(layout, () => props.rowHeightOf && virtualizer.measure(), { defer: true }));
 
   const select = (index: number) => {
     if (props.items.length === 0) return;

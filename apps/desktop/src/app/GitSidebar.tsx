@@ -421,6 +421,7 @@ export function GitSidebar(): JSX.Element {
           items={entries()}
           label={t(GIT_SIDEBAR_LABEL)}
           rowHeight={32}
+          rowHeightOf={(entry) => (entry.kind === "repo" ? 44 : undefined)}
           selectedIndex={selected()}
           onSelect={(index) => {
             const entry = entries()[index];
@@ -612,7 +613,7 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
       >
         <Server size={14} class="mt-0.5 shrink-0 self-start text-muted" />
       </Show>
-      <span class="flex min-w-0 flex-1 flex-col leading-tight">
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
         <span class="flex min-w-0 items-center gap-2">
           <span class="truncate" classList={{ "font-mono text-mono": Boolean(host()) }}>
             {name()}
