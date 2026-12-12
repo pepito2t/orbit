@@ -454,7 +454,23 @@ fn chat(dialog: &Dialog, now: i64, photo: Option<i64>) -> Chat {
         photo: photo.map(|id| id.to_string()),
         read_outbox,
         presence,
+        members: member_count(dialog.peer()),
     }
+}
+
+/// A group's size as the chat list carries it: always for a small group, sometimes for a
+/// supergroup or a channel.
+fn member_count(peer: &Peer) -> Option<u32> {
+    let count = match peer {
+        Peer::Group(group) => match &group.raw {
+            tl::enums::Chat::Chat(chat) => Some(chat.participants_count),
+            tl::enums::Chat::Channel(channel) => channel.participants_count,
+            _ => None,
+        },
+        Peer::Channel(channel) => channel.raw.participants_count,
+        _ => None,
+    };
+    count.and_then(|count| u32::try_from(count).ok())
 }
 
 impl TelegramApi for LiveTelegram {

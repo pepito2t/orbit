@@ -10,6 +10,8 @@ export const commands = {
 	droppedFiles: (paths: string[], options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("dropped_files", { paths }, options),
 	/**  Opens a file picker (from Rust: the page never chooses paths); empty when cancelled. */
 	pickFiles: (options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("pick_files", undefined, options),
+	/**  Opens a file picker that offers only photos and videos; empty when cancelled. */
+	pickPhotos: (options?: InvokeOptions) => __TAURI_INVOKE<HandedFile[]>("pick_photos", undefined, options),
 	contributors: (options?: InvokeOptions) => __TAURI_INVOKE<Contributor_Serialize[]>("contributors", undefined, options),
 	openAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_agent_window", undefined, options),
 	closeAgentWindow: (options?: InvokeOptions) => __TAURI_INVOKE<null>("close_agent_window", undefined, options),
@@ -2681,6 +2683,8 @@ export type TelegramChat_Deserialize = {
 	read_outbox: number,
 	/**  The other person's presence, in a one-to-one chat that shows it. */
 	presence?: TelegramPresence_Deserialize | null,
+	/**  How many people are in a group, when Telegram says so in the chat list. */
+	members?: number | null,
 };
 
 export type TelegramChat_Serialize = {
@@ -2699,6 +2703,8 @@ export type TelegramChat_Serialize = {
 	read_outbox: number,
 	/**  The other person's presence, in a one-to-one chat that shows it. */
 	presence: TelegramPresence_Serialize | null,
+	/**  How many people are in a group, when Telegram says so in the chat list. */
+	members: number | null,
 };
 
 /**  What a message holds besides its text. The media is downloaded only when shown. */
@@ -2929,6 +2935,8 @@ export type WhatsAppChat_Deserialize = {
 	unread: number,
 	/**  Muted in WhatsApp: no notification, no badge. */
 	muted: boolean,
+	/**  How many people are in a group, once WhatsApp has said. */
+	members?: number | null,
 };
 
 export type WhatsAppChat_Serialize = {
@@ -2939,6 +2947,8 @@ export type WhatsAppChat_Serialize = {
 	unread: number,
 	/**  Muted in WhatsApp: no notification, no badge. */
 	muted: boolean,
+	/**  How many people are in a group, once WhatsApp has said. */
+	members: number | null,
 };
 
 /**  How far a sent message got, in order: a later step never goes back. */

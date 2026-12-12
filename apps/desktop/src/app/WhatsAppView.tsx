@@ -31,6 +31,7 @@ import {
   whatsappMessagesVersion,
   whatsappPresence,
   whatsappTypingLabel,
+  whatsappTypist,
 } from "./whatsapp";
 
 /** The top of a chat: loading older messages, why there are none, or a button to ask. */
@@ -140,12 +141,12 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
   createEffect(() => void watch(windowFocused() ? id() : null));
   onCleanup(() => void watch(null));
 
+  const markRead = () =>
+    commands
+      .whatsappMarkRead(id())
+      .catch((error: unknown) => console.warn("cannot mark the chat read", error));
   createEffect(() => {
-    if (props.chat.unread > 0 && windowFocused()) {
-      commands
-        .whatsappMarkRead(id())
-        .catch((error: unknown) => console.warn("cannot mark the chat read", error));
-    }
+    if (props.chat.unread > 0 && windowFocused()) void markRead();
   });
 
   return (
@@ -154,6 +155,12 @@ function WhatsAppChatPane(props: { chat: WhatsAppChat }): JSX.Element {
       name={props.chat.name}
       avatar={<WhatsAppAvatar chat={props.chat} size={32} />}
       typing={whatsappTypingLabel(props.chat)}
+      typist={whatsappTypist(props.chat)}
+      members={props.chat.members}
+      actions={[
+        { label: t("Mark as read"), run: markRead, disabled: props.chat.unread === 0 },
+        { label: t("Account settings…"), run: () => openApps("whatsapp") },
+      ]}
       presence={presence()}
       group={props.chat.group}
       bubbleStyle={{ quoteAbove: true }}

@@ -60,6 +60,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             commands::startup_error,
             drop::dropped_files,
             drop::pick_files,
+            drop::pick_photos,
             about::contributors,
             windows::open_agent_window,
             windows::close_agent_window,

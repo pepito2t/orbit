@@ -152,6 +152,8 @@ pub struct Chat {
     pub read_outbox: i32,
     /// The other person's presence, in a one-to-one chat that shows it.
     pub presence: Option<Presence>,
+    /// How many people are in a group, when Telegram says so in the chat list.
+    pub members: Option<u32>,
 }
 
 /// A new message in any chat, with what the chat list needs when the chat is new to it.
