@@ -6,6 +6,7 @@ import { render } from "solid-js/web";
 import { AgentWindow } from "./app/AgentWindow";
 import { App } from "./app/App";
 import { GuideDialog } from "./app/Guide";
+import { flushSavesOnQuit } from "./app/pending-saves";
 import { StartupError } from "./app/StartupError";
 import { showToast } from "./app/state";
 import { WelcomeScreen } from "./app/WelcomeScreen";
@@ -101,4 +102,5 @@ watchSettingsFile((problem) =>
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");
 const detachedAgent = new URLSearchParams(window.location.search).get("view") === "agent";
+if (!detachedAgent) flushSavesOnQuit();
 render(() => (detachedAgent ? <AgentWindow /> : <Root />), root);

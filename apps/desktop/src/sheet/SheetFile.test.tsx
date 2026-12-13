@@ -1,9 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, describe, expect, it } from "vitest";
+import { flushPendingSaves } from "../app/pending-saves";
 import { SheetFile } from "./SheetFile";
 
 afterEach(() => clearMocks());
+
+// jsdom has no layout: give the grid a width so its columns are drawn.
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 800 });
 
 function cell(row: number, col: number): HTMLElement {
   const element = document.querySelector<HTMLElement>(`[data-cell="${row}:${col}"]`);
@@ -39,6 +43,23 @@ describe("SheetFile", () => {
         { vault: "v1", path: "Budget.csv", text: "a,b\n5,=A2*2\n", expectedModifiedMs: 1000 },
       ]),
     );
+  });
+
+  it("writes a pending edit at once when the app quits", async () => {
+    const writes: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === "read_plain_file") return { text: "a\n1\n", modified_ms: 1000 };
+      if (command === "write_plain_file") {
+        writes.push(args);
+        return 2000;
+      }
+      return null;
+    });
+    render(() => <SheetFile vault="v1" path="Budget.csv" paneIndex={0} focused />);
+    await waitFor(() => expect(cell(1, 0).textContent).toBe("1"));
+    await typeInto(1, 0, "5");
+    await flushPendingSaves();
+    expect(writes).toHaveLength(1);
   });
 
   it("opens a new, empty sheet", async () => {

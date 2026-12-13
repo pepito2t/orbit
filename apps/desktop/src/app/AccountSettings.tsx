@@ -1,5 +1,14 @@
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import { createEffect, createResource, createSignal, type JSX, onCleanup, Show } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+} from "solid-js";
 import { commands, type OrbitUser } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
@@ -179,7 +188,9 @@ function SyncSettings(): JSX.Element {
   const [status, { refetch }] = createResource(() => commands.syncStatus());
   const [url, setUrl] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
-  createEffect(() => setUrl(ready(status)?.url ?? ""));
+  // The status is polled: only a saved address that changed may replace what is being typed.
+  const savedUrl = createMemo(() => ready(status)?.url ?? "");
+  createEffect(on(savedUrl, setUrl));
   const timer = setInterval(() => void refetch(), 5000);
   onCleanup(() => clearInterval(timer));
 

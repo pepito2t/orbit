@@ -190,6 +190,7 @@ export function BlockView(props: BlockViewProps): JSX.Element {
                       <DocEditor
                         blockId={current().block.id}
                         payload={payload()}
+                        title={current().block.title}
                         placeholder={
                           current().block.kind === "task"
                             ? t("Description… type @ to mention, / to insert")

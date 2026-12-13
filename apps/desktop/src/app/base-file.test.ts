@@ -129,6 +129,16 @@ describe("expressions", () => {
     expect(() => run("status ==")).toThrow(UnsupportedExpression);
   });
 
+  it("reads dates with seconds fractions, Z and offsets", () => {
+    const run = (source: string) => evaluateExpression(source, scope(plan));
+    const texts = ["2026-02-01T10:00:00.5Z", "2026-02-01T12:00+02:00", "2026-02-01 11:00+0100"];
+    for (const text of texts) {
+      expect(run(`date("${text}").isEmpty()`)).toBe(false);
+    }
+    expect(run('date("2026-02-01T10:00Z") == date("2026-02-01 11:00+0100")')).toBe(true);
+    expect(run('date("2026-02-01T10:00:00.5Z") < date("2026-02-01T10:00:00-01:00")')).toBe(true);
+  });
+
   it("builds expressions it can read back", () => {
     const run = (source: string) => evaluateExpression(source, scope(plan));
     expect(run(filterExpression("status", "is", "doing"))).toBe(true);

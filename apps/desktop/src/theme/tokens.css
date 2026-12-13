@@ -40,6 +40,12 @@
   /* Pairing QR codes: phone cameras read dark on light in every theme. */
   --qr-dark: #000000;
   --qr-light: #ffffff;
+  /* The guide's window and terminal pictures look the same in every theme. */
+  --window-close: #ff5f57;
+  --window-minimize: #febc2e;
+  --window-zoom: #28c840;
+  --terminal-bg: #0b0b0f;
+  --terminal-text: #e6e6e6;
   --shadow-1: 0 2px 8px rgb(0 0 0 / 0.25);
   --shadow-2: 0 10px 26px rgb(0 0 0 / 0.35);
   --shadow-3: 0 24px 60px rgb(0 0 0 / 0.45);
@@ -82,6 +88,12 @@
   --kind-forge: #a05f44;
   --qr-dark: #000000;
   --qr-light: #ffffff;
+  /* The guide's window and terminal pictures look the same in every theme. */
+  --window-close: #ff5f57;
+  --window-minimize: #febc2e;
+  --window-zoom: #28c840;
+  --terminal-bg: #0b0b0f;
+  --terminal-text: #e6e6e6;
   --shadow-1: 0 2px 8px rgb(0 0 0 / 0.09);
   --shadow-2: 0 10px 26px rgb(0 0 0 / 0.15);
   --shadow-3: 0 24px 60px rgb(0 0 0 / 0.2);

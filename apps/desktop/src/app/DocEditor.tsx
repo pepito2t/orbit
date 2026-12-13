@@ -30,7 +30,9 @@ import { notifyDataChanged } from "./blocks";
 import { type DropPoint, dropHover, dropZone } from "./drop";
 import { errorMessage } from "./errors";
 import { mentionSuggestion, renderPill } from "./mention-suggestion";
-import { focusPaneElement, showToast } from "./state";
+import { pendingSaves } from "./pending-saves";
+import { fileTitle } from "./plain-files";
+import { focusPaneElement, showError, showToast } from "./state";
 
 const SAVE_DELAY_MS = 600;
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -40,6 +42,7 @@ type SaveState = "saved" | "saving" | "error" | "reloaded";
 interface DocEditorProps {
   blockId: string;
   payload: DocPayload_Serialize;
+  title?: string;
   placeholder?: string;
 }
 
@@ -74,6 +77,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
    */
   let savedLoroVersion: VersionVector | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
   let lastSaved = props.payload.markdown;
   let lastTargets = "";
   /**
@@ -149,8 +153,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     // The stored Markdown lags after a merge: save the merged text.
     if (editor.getMarkdown() !== payload.markdown) {
       lastSaved = payload.markdown;
-      clearTimeout(timer);
-      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+      scheduleSave();
     } else {
       lastSaved = payload.markdown;
     }
@@ -197,9 +200,33 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     showPayload(other);
   };
 
+  const flushSave = () => save();
+  const scheduleSave = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+    pendingSaves.add(flushSave);
+  };
+
+  // The note changed elsewhere and this editor is gone: theirs stays, ours goes to a new note.
+  const keepAsCopy = async (text: string) => {
+    const vault = props.payload.vault;
+    const title = t("{title} (my edits)", {
+      title: vault ? fileTitle(vault.rel_path) : (props.title ?? t("Untitled")),
+    });
+    try {
+      const copy = await commands.createBlock("doc", title);
+      await commands.saveDoc(copy.id, null, text, [], null);
+      notifyDataChanged();
+      showToast(t("This note changed elsewhere; your edits are in {title}.", { title }), "error");
+    } catch (failure) {
+      showError(failure, t("Couldn't save your edits."));
+    }
+  };
+
   const save = async (retryOnConflict = true) => {
     clearTimeout(timer);
     timer = undefined;
+    pendingSaves.delete(flushSave);
     if (!editor || conflict()) return;
     const markdown = editor.getMarkdown();
     // Opening a doc replays its content into the editor; that alone is not an edit.
@@ -236,6 +263,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
       }
     } catch (error) {
       if ((error as { kind?: string }).kind === "Conflict") {
+        if (disposed) {
+          await keepAsCopy(frontMatter + markdown);
+          return;
+        }
         try {
           await receive(await commands.getDoc(props.blockId), retryOnConflict);
         } catch (reloadError) {
@@ -380,13 +411,10 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
     if (!vault && !props.payload.snapshot && props.payload.markdown) {
       // Imported Markdown has no Loro history yet: save once to create it.
       lastSaved = "";
-      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
+      scheduleSave();
     }
     setMounted(editor);
-    editor.on("update", () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void save(), SAVE_DELAY_MS);
-    });
+    editor.on("update", scheduleSave);
   });
 
   createEffect(
@@ -401,7 +429,12 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   );
 
   onCleanup(() => {
-    if (timer !== undefined) void save();
+    disposed = true;
+    pendingSaves.delete(flushSave);
+    const markdown = editor?.getMarkdown();
+    if (conflict() && markdown !== undefined && markdown !== lastSaved) {
+      void keepAsCopy(frontMatter + markdown);
+    } else if (timer !== undefined) void save();
     editor?.destroy();
   });
 

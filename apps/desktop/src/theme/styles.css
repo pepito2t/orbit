@@ -102,6 +102,11 @@
   --color-kind-forge: var(--kind-forge);
   --color-qr-dark: var(--qr-dark);
   --color-qr-light: var(--qr-light);
+  --color-window-close: var(--window-close);
+  --color-window-minimize: var(--window-minimize);
+  --color-window-zoom: var(--window-zoom);
+  --color-terminal-bg: var(--terminal-bg);
+  --color-terminal-text: var(--terminal-text);
 }
 
 @layer base {

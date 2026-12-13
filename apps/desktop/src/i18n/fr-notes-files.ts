@@ -7,4 +7,7 @@ export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
   "These properties can't be saved.": "Ces propriétés ne peuvent pas être enregistrées.",
   "This note is not a file.": "Cette note n'est pas un fichier.",
   "Pick a folder of the notes folder.": "Choisis un dossier du dossier de notes.",
+  "This note changed elsewhere; your edits are in {title}.":
+    "Cette note a changé ailleurs ; tes modifications sont dans {title}.",
+  "Couldn't save your edits.": "Impossible d'enregistrer tes modifications.",
 };
