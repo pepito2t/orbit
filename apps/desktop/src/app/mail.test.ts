@@ -84,37 +84,28 @@ describe("mailEntries", () => {
   const keys = (accounts: MailAccountView[]) =>
     mailEntries(accounts, [], new Set()).map((entry) => entry.key);
 
-  it("puts the inboxes of every account first, then one group per account", () => {
+  it("lists the boxes, then one flat row per account with mail", () => {
     expect(keys([account("a"), account("b"), account("cal", false)])).toEqual([
       "all:inbox",
-      "all:signal",
-      "all:noise",
       "all:snoozed",
+      "all:sent",
+      "all:drafts",
       "all:archive",
-      "account:a",
+      "all:trash",
       "a:inbox",
-      "a:sent",
-      "a:archive",
-      "a:trash",
-      "account:b",
       "b:inbox",
-      "b:sent",
-      "b:archive",
-      "b:trash",
     ]);
   });
 
-  it("folds the unified section into a single account's group", () => {
-    expect(keys([account("a")])).toEqual([
-      "account:a",
-      "all:inbox",
-      "all:signal",
-      "all:noise",
-      "all:snoozed",
-      "all:sent",
-      "all:archive",
-      "all:trash",
-    ]);
+  it("counts the items held for Snoozed and Drafts", () => {
+    const entries = mailEntries([account("a")], [], new Set(), [], { snoozed: 3, drafts: 2 });
+    const unread = (key: string) => {
+      const entry = entries.find((candidate) => candidate.key === key);
+      return entry && "unread" in entry ? entry.unread : undefined;
+    };
+    expect(unread("all:snoozed")).toBe(3);
+    expect(unread("all:drafts")).toBe(2);
+    expect(unread("all:sent")).toBe(0);
   });
 
   const folder = (
@@ -149,46 +140,26 @@ describe("mailEntries", () => {
     folder("a", "Clients"),
   ];
 
-  it("shows the special folders an account has, then its own folders as a tree", () => {
+  it("puts the user's own folders of every account after the accounts, as a tree", () => {
     const counts = [
-      {
-        account_id: "a",
-        folder: "INBOX",
-        role: "inbox" as const,
-        category: "signal" as const,
-        unread: 2,
-      },
-      {
-        account_id: "a",
-        folder: "INBOX",
-        role: "inbox" as const,
-        category: "noise" as const,
-        unread: 1,
-      },
-      { account_id: "a", folder: "[Gmail]/Spam", role: "spam" as const, category: null, unread: 4 },
+      { account_id: "a", folder: "INBOX", role: "inbox" as const, category: null, unread: 3 },
       { account_id: "a", folder: "srv:Projects/Orbit", role: null, category: null, unread: 5 },
     ];
     const entries = mailEntries([account("a"), account("b")], counts, new Set(), FOLDERS);
     expect(rows(entries)).toEqual([
-      "All inboxes 3",
-      "Important 2",
-      "Other 1",
-      "Snoozed",
-      "Archive (mailbox)",
-      "account:a",
       "Inbox 3",
+      "Snoozed",
       "Sent",
-      "Spam",
+      "Drafts",
+      "Archive (mailbox)",
+      "Trash",
+      "a:inbox",
+      "b:inbox",
       "Clients",
       "Projects",
       "  Orbit 5",
       "+Travel",
       "  2026",
-      "account:b",
-      "Inbox",
-      "Sent",
-      "Archive (mailbox)",
-      "Trash",
     ]);
     const orbit = entries.find((entry) => entry.kind === "mailbox" && entry.label === "Orbit");
     expect(orbit?.kind === "mailbox" && orbit.place).toEqual({
@@ -198,16 +169,10 @@ describe("mailEntries", () => {
     });
   });
 
-  it("folds a parent folder and keeps the folders of a single account under it", () => {
+  it("folds a parent folder", () => {
     const collapsed = new Set(["folder:a:Projects", "folder:a:Travel"]);
-    expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS))).toEqual([
-      "account:a",
-      "Inbox",
-      "Important",
-      "Other",
-      "Snoozed",
-      "Sent",
-      "Spam",
+    expect(rows(mailEntries([account("a")], [], collapsed, FOLDERS)).slice(6)).toEqual([
+      "a:inbox",
       "Clients",
       "Projects",
       "+Travel",

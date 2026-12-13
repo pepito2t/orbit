@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MailAccountView, MailView as Message, ThreadView } from "../bindings";
 import { initialLayout } from "./layout";
 import { MailSidebar } from "./MailSidebar";
@@ -15,6 +15,8 @@ Object.defineProperty(HTMLElement.prototype, "clientWidth", {
   configurable: true,
   get: () => paneWidth,
 });
+
+beforeEach(() => setMailPlace({ account: null, mailbox: "signal" }));
 
 afterEach(() => {
   paneWidth = 1200;
@@ -296,8 +298,8 @@ describe("Mail keys", () => {
   it("a mailbox clicked in the sidebar hands the keys to its threads", async () => {
     const { calls, user } = await setup({ sidebar: true });
     const mailboxes = await screen.findByRole("listbox", { name: "Mailboxes" });
-    await user.click(within(mailboxes).getByText("Other"));
-    const other = await screen.findByRole("listbox", { name: "Other" });
+    await user.click(within(mailboxes).getByText("Snoozed"));
+    const other = await screen.findByRole("listbox", { name: "Snoozed" });
     await waitFor(() => expect(document.activeElement).toBe(other));
     await user.keyboard("{Backspace}");
     await waitFor(() => expect(called(calls, "trash_mail_thread")[0]?.args.id).toBe("t1"));

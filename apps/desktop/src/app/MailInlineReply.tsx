@@ -1,6 +1,6 @@
 import { Popover } from "@kobalte/core/popover";
 import Smile from "lucide-solid/icons/face-slightly-smiling";
-import Maximize2 from "lucide-solid/icons/maximize-2";
+import Link from "lucide-solid/icons/link";
 import Paperclip from "lucide-solid/icons/paperclip";
 import Timer from "lucide-solid/icons/timer";
 import {
@@ -138,6 +138,19 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
     });
   };
 
+  const insertLink = () => {
+    const start = box?.selectionStart ?? text().length;
+    const end = box?.selectionEnd ?? start;
+    const label = text().slice(start, end) || t("link");
+    const url = "https://";
+    setText(`${text().slice(0, start)}[${label}](${url})${text().slice(end)}`);
+    const urlStart = start + label.length + 3;
+    queueMicrotask(() => {
+      box?.focus();
+      box?.setSelectionRange(urlStart, urlStart + url.length);
+    });
+  };
+
   const undo = () => {
     held()?.undo();
     setHeld(null);
@@ -186,12 +199,12 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
             </button>
             <button
               type="button"
-              aria-label={t("Open in the composer")}
-              title={t("Open in the composer")}
-              onClick={() => expand()}
+              aria-label={t("Insert a link")}
+              title={t("Insert a link")}
+              onClick={insertLink}
               class={`${iconButton} size-7`}
             >
-              <Maximize2 size={14} />
+              <Link size={14} />
             </button>
             <Popover open={picking()} onOpenChange={setPicking} placement="top" gutter={4}>
               <Popover.Trigger
@@ -223,6 +236,7 @@ export function MailInlineReply(props: { threadId: string; messages: MailView[] 
                 disabled={sending() || !text().trim()}
                 onSchedule={(at) => void submit(at)}
                 onPast={() => setError(t("Pick a time in the future."))}
+                onOpenComposer={() => expand()}
               />
               <button type="submit" disabled={sending() || !text().trim()} class={primaryButton}>
                 <Show

@@ -9,6 +9,7 @@ export function SendLater(props: {
   disabled: boolean;
   onSchedule: (at: Date) => void;
   onPast: () => void;
+  onOpenComposer?: () => void;
 }): JSX.Element {
   const [pickingTime, setPickingTime] = createSignal(false);
   const picks = () => [
@@ -36,21 +37,39 @@ export function SendLater(props: {
         />
       </Show>
       <DropdownMenu>
-        <DropdownMenu.Trigger disabled={props.disabled} class={ghostButton}>
+        <DropdownMenu.Trigger
+          disabled={props.disabled && !props.onOpenComposer}
+          class={ghostButton}
+        >
           {t("Send later")}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class={menuContent}>
             <For each={picks()}>
               {(pick) => (
-                <DropdownMenu.Item class={menuItem} onSelect={() => schedule(pick.at)}>
+                <DropdownMenu.Item
+                  class={menuItem}
+                  disabled={props.disabled}
+                  onSelect={() => schedule(pick.at)}
+                >
                   {pick.label}
                 </DropdownMenu.Item>
               )}
             </For>
-            <DropdownMenu.Item class={menuItem} onSelect={() => setPickingTime(true)}>
+            <DropdownMenu.Item
+              class={menuItem}
+              disabled={props.disabled}
+              onSelect={() => setPickingTime(true)}
+            >
               {t("Pick a time…")}
             </DropdownMenu.Item>
+            <Show when={props.onOpenComposer}>
+              {(open) => (
+                <DropdownMenu.Item class={menuItem} onSelect={open()}>
+                  {t("Open in the composer")}
+                </DropdownMenu.Item>
+              )}
+            </Show>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu>

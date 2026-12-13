@@ -32,13 +32,15 @@ export function Avatar(props: {
   size?: number;
   tint?: Tint | "neutral";
   square?: boolean;
+  /** Initials on a color picked from this key, so each sender keeps their own. */
+  colorKey?: string;
 }): JSX.Element {
   const size = () => props.size ?? 24;
   const shape = () => (props.square ? "rounded-tile" : "rounded-full");
   const fill = () =>
     props.tint === "neutral"
       ? "bg-hover text-text"
-      : `text-elev-2 ${TINT_BG[props.tint ?? "person"]}`;
+      : `text-elev-2 ${props.colorKey ? "" : TINT_BG[props.tint ?? "person"]}`;
   const [broken, setBroken] = createSignal<string | null>(null);
   return (
     <Show
@@ -50,6 +52,7 @@ export function Avatar(props: {
           style={{
             width: `${size()}px`,
             height: `${size()}px`,
+            background: props.colorKey ? avatarColor(props.colorKey) : undefined,
             "font-size": `${Math.max(7, Math.round(size() * 0.31))}px`,
           }}
         >

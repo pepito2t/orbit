@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MailView } from "../bindings";
 import { MailInlineReply } from "./MailInlineReply";
@@ -73,8 +74,19 @@ describe("MailInlineReply", () => {
     setup();
     const box = await screen.findByRole("textbox", { name: "Reply" });
     fireEvent.input(box, { target: { value: "Draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open in the composer" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Send later" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open in the composer" }));
     expect(composing()).toMatchObject({ text: "Draft", replyTo: "m1" });
+  });
+
+  it("wraps the selection in a link and selects its address", async () => {
+    setup();
+    const box = (await screen.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+    fireEvent.input(box, { target: { value: "See the docs" } });
+    box.setSelectionRange(8, 12);
+    fireEvent.click(screen.getByRole("button", { name: "Insert a link" }));
+    expect(box.value).toBe("See the [docs](https://)");
   });
 
   it("puts the picked emoji where the cursor is", async () => {

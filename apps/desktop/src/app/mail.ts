@@ -147,13 +147,14 @@ function remember(key: string, value: unknown): void {
 function storedPlace(): MailPlace {
   const value = storedJson(PLACE_KEY) as Partial<MailPlace> | null;
   if (!value || typeof value.mailbox !== "string" || !MAILBOXES.has(value.mailbox)) {
-    return { account: null, mailbox: "signal" };
+    return { account: null, mailbox: "inbox" };
   }
   const account = typeof value.account === "string" ? value.account : null;
+  if (value.mailbox === "signal" || value.mailbox === "noise") return { account, mailbox: "inbox" };
   if (value.mailbox !== "folder") return { account, mailbox: value.mailbox };
   return typeof value.folder === "string" && account
     ? { account, mailbox: "folder", folder: value.folder }
-    : { account: null, mailbox: "signal" };
+    : { account: null, mailbox: "inbox" };
 }
 
 const [mailPlace, setPlaceSignal] = createSignal<MailPlace>(storedPlace());
@@ -206,7 +207,7 @@ export interface Fold {
 }
 
 export type MailEntry =
-  | { kind: "account"; key: string; account: MailAccountView; unread: number; collapsed: boolean }
+  | { kind: "account"; key: string; place: MailPlace; account: MailAccountView; unread: number }
   | {
       kind: "mailbox";
       key: string;
@@ -332,57 +333,52 @@ function folderEntries(
   return entries;
 }
 
-const UNIFIED: Mailbox[] = ["inbox", "signal", "noise", "snoozed", "archive"];
-const PER_ACCOUNT: Mailbox[] = ["inbox", "drafts", "sent", "archive", "spam", "trash"];
-/** Before an account's first sync, its folders are unknown. */
-const PER_ACCOUNT_UNKNOWN: Mailbox[] = ["inbox", "sent", "archive", "trash"];
+const FLAT: Mailbox[] = ["inbox", "snoozed", "sent", "drafts", "archive", "trash"];
+
+/** Snoozed and drafts are counted by items held, not by unread mail. */
+export interface HeldCounts {
+  snoozed: number;
+  drafts: number;
+}
 
 /**
- * The sidebar rows: every account's inboxes together first, then one group per account with its
- * special folders and its own folders. With a single account, its group holds everything and its
- * special places stay account-less (the same mail).
+ * The sidebar rows: the boxes of every account together, then one flat row per account (its
+ * inbox), then the user's own folders of every account.
  */
 export function mailEntries(
   accounts: readonly MailAccountView[],
   counts: readonly MailUnread[],
   collapsed: ReadonlySet<string>,
   folders: readonly MailFolderView[] = [],
+  held: HeldCounts = { snoozed: 0, drafts: 0 },
 ): MailEntry[] {
   const withMail = accounts.filter((account) => account.has_mail);
-  const single = withMail.length === 1;
-  const mailbox = (account: string | null, box: Mailbox, all: boolean): MailEntry => {
-    const place = { account, mailbox: box };
-    const label = all && box === "inbox" ? "All inboxes" : MAILBOX_LABELS[box];
+  const heldIn = (box: Mailbox): number | undefined =>
+    box === "snoozed" || box === "drafts" ? held[box] : undefined;
+  const entries: MailEntry[] = FLAT.map((box) => {
+    const place = { account: null, mailbox: box };
     return {
       kind: "mailbox",
       key: placeKey(place),
       place,
-      label,
-      unread: unreadIn(place, counts),
-      all,
+      label: MAILBOX_LABELS[box],
+      unread: heldIn(box) ?? unreadIn(place, counts),
+      all: true,
       depth: 0,
     };
-  };
-  const entries: MailEntry[] = single ? [] : UNIFIED.map((box) => mailbox(null, box, true));
+  });
   for (const account of withMail) {
-    const isCollapsed = collapsed.has(account.id);
+    const place: MailPlace = { account: account.id, mailbox: "inbox" };
     entries.push({
       kind: "account",
-      key: `account:${account.id}`,
+      key: placeKey(place),
+      place,
       account,
-      unread: unreadIn({ account: account.id, mailbox: "inbox" }, counts),
-      collapsed: isCollapsed,
+      unread: unreadIn(place, counts),
     });
-    if (isCollapsed) continue;
+  }
+  for (const account of withMail) {
     const own = folders.filter((folder) => folder.account_id === account.id);
-    const special =
-      own.length === 0
-        ? PER_ACCOUNT_UNKNOWN
-        : PER_ACCOUNT.filter((box) => own.some((folder) => folder.role === box));
-    const boxes: Mailbox[] = single
-      ? ["inbox", "signal", "noise", "snoozed", ...special.filter((box) => box !== "inbox")]
-      : special;
-    for (const box of boxes) entries.push(mailbox(single ? null : account.id, box, false));
     entries.push(...folderEntries(account.id, own, counts, collapsed));
   }
   return entries;

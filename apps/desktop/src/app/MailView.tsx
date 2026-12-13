@@ -115,11 +115,6 @@ export function MailView(props: MailViewProps): JSX.Element {
   };
   const place = (): MailPlace => ({ ...mailPlace(), account: activeAccount() });
   const mailAccounts = () => (ready(accounts) ?? []).filter((account) => account.has_mail);
-  /** Across accounts, each mail says whose it is. */
-  const accountShown = (thread: ThreadView): MailAccountView | undefined =>
-    activeAccount() === null && mailAccounts().length > 1
-      ? mailAccounts().find((account) => account.id === thread.account_id)
-      : undefined;
   const entries = createMemo(() =>
     mailEntries(ready(accounts) ?? [], [], collapsedRows(), ready(folders) ?? []).filter(
       (entry) => entry.kind === "mailbox",
@@ -149,7 +144,7 @@ export function MailView(props: MailViewProps): JSX.Element {
     setSidebarOpen(true);
     setSidebarFocusWanted(true);
   };
-  // A remembered folder that is gone: back to Important. A gone account already falls back to all.
+  // A remembered folder that is gone: back to Inbox. A gone account already falls back to all.
   createEffect(() => {
     if (accounts.state !== "ready" || folders.state !== "ready") return;
     const current = place();
@@ -158,7 +153,7 @@ export function MailView(props: MailViewProps): JSX.Element {
       !(folders() ?? []).some(
         (folder) => folder.account_id === current.account && folder.name === current.folder,
       );
-    if (gone) setMailPlace({ account: null, mailbox: "signal" });
+    if (gone) setMailPlace({ account: null, mailbox: "inbox" });
   });
   const [threads, { refetch: refetchThreads }] = createResource(
     () => {
@@ -614,41 +609,47 @@ export function MailView(props: MailViewProps): JSX.Element {
           >
             <Search size={13} />
           </button>
-          <Show when={split()} fallback={<MailScheduled />}>
-            <MailScheduled>
-              {(scheduled, openScheduled) => (
-                <DropdownMenu>
-                  <DropdownMenu.Trigger
-                    aria-label={t("More")}
-                    title={t("More")}
-                    class={`${iconButton} size-6`}
-                  >
-                    <Ellipsis size={13} />
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content class={menuContent}>
-                      <DropdownMenu.Item
-                        class={menuItem}
-                        onSelect={() => setUnreadOnly(!unreadOnly())}
-                      >
-                        {unreadOnly() ? t("Show all mail") : t("Show unread only")}
+          <MailScheduled>
+            {(scheduled, openScheduled) => (
+              <DropdownMenu>
+                <DropdownMenu.Trigger
+                  aria-label={t("More")}
+                  title={t("More")}
+                  class={`${iconButton} size-6`}
+                >
+                  <Ellipsis size={13} />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content class={menuContent}>
+                    <DropdownMenu.Item
+                      class={menuItem}
+                      onSelect={() => setUnreadOnly(!unreadOnly())}
+                    >
+                      {unreadOnly() ? t("Show all mail") : t("Show unread only")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item class={menuItem} onSelect={compose}>
+                      {t("New mail")}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item class={menuItem} onSelect={() => void syncNow()}>
+                      {t("Sync now")}
+                    </DropdownMenu.Item>
+                    <Show when={scheduled() > 0}>
+                      <DropdownMenu.Item class={menuItem} onSelect={openScheduled}>
+                        {t("Scheduled ({count})", { count: scheduled() })}
                       </DropdownMenu.Item>
-                      <DropdownMenu.Item class={menuItem} onSelect={compose}>
-                        {t("New mail")}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item class={menuItem} onSelect={() => void syncNow()}>
-                        {t("Sync now")}
-                      </DropdownMenu.Item>
-                      <Show when={scheduled() > 0}>
-                        <DropdownMenu.Item class={menuItem} onSelect={openScheduled}>
-                          {t("Scheduled ({count})", { count: scheduled() })}
-                        </DropdownMenu.Item>
-                      </Show>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu>
-              )}
-            </MailScheduled>
+                    </Show>
+                    <DropdownMenu.Item
+                      class={menuItem}
+                      onSelect={() => setMailPlace({ ...place(), mailbox: "spam" })}
+                    >
+                      {t("Spam")}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu>
+            )}
+          </MailScheduled>
+          <Show when={split()}>
             <button
               type="button"
               aria-label={t("Close split")}
@@ -769,12 +770,7 @@ export function MailView(props: MailViewProps): JSX.Element {
                   class="flex w-full min-w-0 items-center self-stretch"
                   onClick={(event) => !event.shiftKey && void read(thread, false)}
                 >
-                  <ThreadRow
-                    thread={thread}
-                    starred={isStarred(thread)}
-                    withAvatar={split()}
-                    account={accountShown(thread)}
-                  />
+                  <ThreadRow thread={thread} starred={isStarred(thread)} withAvatar={split()} />
                 </div>
               )}
             />
@@ -911,31 +907,27 @@ function ThreadRow(props: {
   thread: ThreadView;
   starred: boolean;
   withAvatar: boolean;
-  /** Across accounts, whose mail it is. */
-  account?: MailAccountView;
 }): JSX.Element {
   const unread = () => props.thread.unread > 0;
+  const senderName = () => props.thread.people[0] ?? props.thread.sender ?? t("Me");
   return (
     <div class="flex w-full min-w-0 flex-col gap-0.5 py-2.5">
       <div class="flex min-w-0 items-center gap-1.5">
-        <Show
-          when={props.withAvatar}
-          fallback={
-            <Show when={unread()} fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}>
-              <span
-                role="img"
-                aria-label={t("Unread")}
-                class="size-1.5 shrink-0 rounded-full bg-accent"
-              />
-            </Show>
-          }
-        >
-          <Avatar
-            name={props.thread.people[0] ?? t("Me")}
-            src={senderPhoto(props.thread.sender)}
-            size={16}
-          />
+        <Show when={!props.withAvatar}>
+          <Show when={unread()} fallback={<span aria-hidden="true" class="size-1.5 shrink-0" />}>
+            <span
+              role="img"
+              aria-label={t("Unread")}
+              class="size-1.5 shrink-0 rounded-full bg-accent"
+            />
+          </Show>
         </Show>
+        <Avatar
+          name={senderName()}
+          colorKey={props.thread.sender ?? senderName()}
+          src={senderPhoto(props.thread.sender)}
+          size={16}
+        />
         <span class="truncate" classList={{ "font-semibold": unread() }}>
           {props.thread.people.join(", ") || t("Me")}
         </span>
@@ -947,17 +939,9 @@ function ThreadRow(props: {
             class="shrink-0 fill-current text-warning"
           />
         </Show>
-        <Show when={props.account}>
-          {(account) => (
-            <span title={account().email} class="ml-auto shrink-0 pl-2">
-              <Avatar name={account().name || account().email} src={account().avatar} size={14} />
-            </span>
-          )}
-        </Show>
         <span
-          class="shrink-0 pl-2 font-mono text-mono"
+          class="ml-auto shrink-0 pl-2 font-mono text-mono"
           classList={{
-            "ml-auto": !props.account,
             "text-accent": unread(),
             "text-muted": !unread(),
           }}
@@ -967,7 +951,7 @@ function ThreadRow(props: {
             : chatTime(new Date(props.thread.last_at))}
         </span>
       </div>
-      <span class="truncate" classList={{ "font-medium": unread() }}>
+      <span class="truncate" classList={{ "font-semibold": unread() }}>
         {props.thread.subject}
       </span>
       <div class="flex min-w-0 items-start gap-2">
