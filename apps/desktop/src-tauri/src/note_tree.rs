@@ -292,15 +292,25 @@ pub(crate) async fn trash_entry(
     Ok(())
 }
 
-/// Every visible subfolder of `root`, `/`-separated, hidden ones (`.obsidian`, `.trash`) skipped.
+/// Every subfolder of `root` the note scan enters, `/`-separated: hidden ones (`.obsidian`,
+/// `.trash`) and `node_modules` skipped.
 pub(crate) fn list_folders(root: &Path) -> std::io::Result<Vec<String>> {
     let mut found = Vec::new();
     let mut pending = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, rel)) = pending.pop() {
-        for entry in std::fs::read_dir(&dir)? {
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            // One unreadable subfolder hides only itself, as in the note scan.
+            Err(error) if dir != root => {
+                tracing::debug!(%error, folder = %rel, "folder not listed");
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
             let entry = entry?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with('.') || !entry.file_type()?.is_dir() {
+            if orbit_docs::skips_folder(&name) || !entry.file_type()?.is_dir() {
                 continue;
             }
             let path = join(&rel, &name);
@@ -428,6 +438,30 @@ mod tests {
     async fn archived(store: &Store, id: Uuid) -> bool {
         let block = store.blocks().get(id).await.unwrap().unwrap();
         block.archived_at.is_some()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folders_skip_package_folders_and_survive_an_unreadable_one() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("orbit-folders-{}", Uuid::now_v7()));
+        for folder in [
+            "Notes/Projets",
+            "Code/node_modules/lib",
+            ".obsidian",
+            "Privé/Sous",
+        ] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        let locked = root.join("Privé");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let folders = list_folders(&root);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::remove_dir_all(&root).ok();
+        assert_eq!(
+            folders.unwrap(),
+            vec!["Code", "Notes", "Notes/Projets", "Privé"]
+        );
     }
 
     #[tokio::test]

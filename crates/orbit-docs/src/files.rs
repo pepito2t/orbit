@@ -13,7 +13,8 @@ pub struct ScannedFile {
 }
 
 /// Every file of one of `kinds` under `root`, skipping hidden entries (`.obsidian`, `.trash`,
-/// `.git`…). Symlinked folders are not followed, so a link loop cannot hang the scan.
+/// `.git`…) and `node_modules`. Symlinked files are listed; symlinked folders are not followed,
+/// so a link loop cannot hang the scan.
 pub fn scan_files(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile>> {
     scan(root, kinds, &mut |_, error| Err(error))
 }
@@ -71,9 +72,11 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
                 continue;
             };
             if file_type.is_dir() {
-                pending.push(path);
-            } else if file_type.is_file()
-                && FileKind::of(&name).is_some_and(|kind| kinds.contains(&kind))
+                if !skips_folder(&name) {
+                    pending.push(path);
+                }
+            } else if FileKind::of(&name).is_some_and(|kind| kinds.contains(&kind))
+                && (file_type.is_file() || is_linked_file(&path))
             {
                 let Ok(relative) = path.strip_prefix(root) else {
                     continue;
@@ -103,6 +106,16 @@ fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<V
     }
     found.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     Ok(found)
+}
+
+/// Folders a scan never enters: hidden ones (`.obsidian`, `.trash`, `.git`) and `node_modules`,
+/// whose package READMEs are not notes.
+pub fn skips_folder(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules"
+}
+
+fn is_linked_file(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
 }
 
 /// iCloud evicts a note to `.Name.md.icloud` until it is opened again: the note still exists.
@@ -170,6 +183,8 @@ mod tests {
         fs::write(dir.join("Projets/Archive/Vieux.md"), "old").unwrap();
         fs::write(dir.join("Projets/image.png"), "png").unwrap();
         fs::write(dir.join(".obsidian/workspace.md"), "hidden").unwrap();
+        fs::create_dir_all(dir.join("Code/node_modules/lib")).unwrap();
+        fs::write(dir.join("Code/node_modules/lib/README.md"), "package").unwrap();
         dir
     }
 
@@ -184,6 +199,30 @@ mod tests {
         assert_eq!(
             paths,
             vec!["Accueil.md", "Projets/Archive/Vieux.md", "Projets/Plan.md"]
+        );
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lists_symlinked_notes_but_not_symlinked_folders() {
+        let dir = temp_vault();
+        std::os::unix::fs::symlink(dir.join("Projets/Plan.md"), dir.join("Lien.md")).unwrap();
+        std::os::unix::fs::symlink(dir.join("Projets"), dir.join("Dossier lié")).unwrap();
+        std::os::unix::fs::symlink(dir.join("Absent.md"), dir.join("Cassé.md")).unwrap();
+        let paths: Vec<String> = scan_markdown_files(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.rel_path)
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                "Accueil.md",
+                "Lien.md",
+                "Projets/Archive/Vieux.md",
+                "Projets/Plan.md"
+            ]
         );
         fs::remove_dir_all(dir).ok();
     }
