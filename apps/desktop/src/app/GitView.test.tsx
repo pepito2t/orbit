@@ -531,7 +531,7 @@ describe("Forges module", () => {
     renderModule();
     const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
     await waitFor(() => expect(sidebar.textContent).toContain("@studio1 repo"));
-    expect(sidebar.textContent).toContain("Repos over SSHdayzgitdev@box");
+    expect(sidebar.textContent).toContain("Repos over SSHdayzdev@box");
 
     fireEvent.click(screen.getByRole("option", { name: /studio\/site/ }));
     const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });

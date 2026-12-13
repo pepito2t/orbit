@@ -600,7 +600,7 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
   );
 }
 
-/** A repo on two lines: its name and branch, then how it stands (or, over SSH, its host). */
+/** A repo on two lines, local or over SSH alike: its name and branch, then how it stands and its host. */
 function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.Element {
   const host = () => remoteHost(props.repo.path);
   const name = () => (host() ? props.repo.path.split("/").filter(Boolean).pop() : props.repo.name);
@@ -613,53 +613,40 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
   };
   return (
     <>
-      <Show
-        when={host()}
-        fallback={<GitBranch size={14} class="shrink-0 self-start mt-0.5 text-muted" />}
-      >
-        <Server size={14} class="mt-0.5 shrink-0 self-start text-muted" />
-      </Show>
+      <GitBranch size={14} class="mt-0.5 shrink-0 self-start text-muted" />
       <span class="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
         <span class="flex min-w-0 items-center gap-2">
-          <span class="truncate" classList={{ "font-mono text-mono": Boolean(host()) }}>
-            {name()}
+          <span class="truncate">{name()}</span>
+          <span class="ml-auto shrink-0 truncate font-mono text-mono text-muted">
+            {props.status?.branch ?? ""}
           </span>
-          <Show
-            when={host()}
-            fallback={
-              <span class="ml-auto shrink-0 truncate font-mono text-mono text-muted">
-                {props.status?.branch ?? ""}
-              </span>
-            }
-          >
-            <span class="ml-auto shrink-0 rounded-full bg-hover px-1.5 font-mono text-mono text-muted">
-              git
-            </span>
-          </Show>
         </span>
         <span class="flex min-w-0 items-center gap-1 text-meta text-muted">
-          <Show
-            when={host()}
-            fallback={
-              <Show when={standing()}>
-                {(text) => (
-                  <>
-                    <span
-                      class="size-1.5 shrink-0 rounded-full"
-                      classList={{
-                        "bg-success": (props.status?.behind ?? 0) === 0,
-                        "bg-warning": (props.status?.behind ?? 0) > 0,
-                      }}
-                    />
-                    <span class="truncate">{text()}</span>
-                  </>
-                )}
-              </Show>
-            }
-          >
+          <Show when={standing()}>
+            {(text) => (
+              <>
+                <span
+                  class="size-1.5 shrink-0 rounded-full"
+                  classList={{
+                    "bg-success": (props.status?.behind ?? 0) === 0,
+                    "bg-warning": (props.status?.behind ?? 0) > 0,
+                  }}
+                />
+                <span class="truncate">{text()}</span>
+              </>
+            )}
+          </Show>
+          <Show when={host()}>
             {(sshHost) => (
-              <span class="truncate">
-                {props.status?.branch ? `${sshHost()} · ${props.status.branch}` : sshHost()}
+              <span
+                class="flex min-w-0 max-w-1/2 shrink-0 items-center gap-1"
+                title={t("Over SSH")}
+              >
+                <Show when={standing()}>
+                  <span aria-hidden="true">·</span>
+                </Show>
+                <Server size={10} class="shrink-0" />
+                <span class="truncate">{sshHost()}</span>
               </span>
             )}
           </Show>
@@ -697,7 +684,6 @@ const FOURCHETTE_URL = "https://github.com/dovatgabriel/fourchette";
 /** The sidebar's title, a menu that switches between the forge inbox and a local repo's Git. */
 export function GitSidebarTitle(): JSX.Element {
   const [repos] = createResource(gitVersion, () => commands.gitRepos());
-  const locals = () => (ready(repos) ?? []).filter((repo) => !remoteHost(repo.path));
   const groupLabel = "px-2 pt-2 pb-1 text-label text-muted uppercase";
   return (
     <h2 class="min-w-0 text-body font-semibold">
@@ -724,7 +710,7 @@ export function GitSidebarTitle(): JSX.Element {
             </DropdownMenu.Item>
             <DropdownMenu.Group>
               <DropdownMenu.GroupLabel class={groupLabel}>{t("Git")}</DropdownMenu.GroupLabel>
-              <For each={locals()}>
+              <For each={ready(repos) ?? []}>
                 {(repo) => (
                   <DropdownMenu.Item class={menuItem} onSelect={() => showRepo(repo.path)}>
                     <GitBranch size={14} class="shrink-0 text-muted" />

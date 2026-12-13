@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::State;
 
 use crate::error::CommandError;
-use crate::forge::{item_client, item_kind, pull_client, rfc3339, Client, Forge};
+use crate::forge::{item_client, item_kind, pull_client, rfc3339, thumbnail_avatar, Client, Forge};
 use crate::forge_pipelines::JobView;
 use crate::mail::MailSecrets;
 
@@ -24,7 +24,7 @@ impl From<Person> for PersonView {
     fn from(person: Person) -> Self {
         PersonView {
             login: person.login,
-            avatar: person.avatar_url,
+            avatar: person.avatar_url.map(thumbnail_avatar),
         }
     }
 }

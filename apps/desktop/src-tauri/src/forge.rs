@@ -643,7 +643,7 @@ impl From<StoredItem> for ForgeItemView {
             state: item.state,
             url: item.url,
             author: item.author,
-            author_avatar: item.author_avatar,
+            author_avatar: item.author_avatar.map(thumbnail_avatar),
             involvement: item.involvement,
             ci: item.ci,
             additions: item.additions,
@@ -768,6 +768,20 @@ fn small_avatar(kind: &str, url: &str) -> String {
     };
     let size = if kind == "github" { "s" } else { "width" };
     parsed.query_pairs_mut().append_pair(size, "128");
+    parsed.into()
+}
+
+/// A GitHub avatar asked at list size: without `s` GitHub sends the full upload, often hundreds
+/// of kilobytes for a 20-pixel circle, and a list of them loads slowly.
+pub(crate) fn thumbnail_avatar(url: String) -> String {
+    let Ok(mut parsed) = reqwest::Url::parse(&url) else {
+        return url;
+    };
+    let sized = parsed.query_pairs().any(|(key, _)| key == "s");
+    if parsed.host_str() != Some("avatars.githubusercontent.com") || sized {
+        return url;
+    }
+    parsed.query_pairs_mut().append_pair("s", "64");
     parsed.into()
 }
 
@@ -1358,6 +1372,25 @@ mod tests {
             small_avatar("gitlab", "https://gitlab.com/uploads/avatar.png"),
             "https://gitlab.com/uploads/avatar.png?width=128"
         );
+    }
+
+    #[test]
+    fn github_avatars_in_lists_are_asked_small() {
+        assert_eq!(
+            thumbnail_avatar("https://avatars.githubusercontent.com/u/1?v=4".into()),
+            "https://avatars.githubusercontent.com/u/1?v=4&s=64"
+        );
+        assert_eq!(
+            thumbnail_avatar("https://avatars.githubusercontent.com/u/1?v=4&s=40".into()),
+            "https://avatars.githubusercontent.com/u/1?v=4&s=40"
+        );
+        for other in [
+            "https://gitlab.com/uploads/a.png",
+            "data:image/png;base64,AA",
+            "nope",
+        ] {
+            assert_eq!(thumbnail_avatar(other.into()), other);
+        }
     }
 
     async fn serve(router: Router) -> String {
