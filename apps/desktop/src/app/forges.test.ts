@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ForgeItemView } from "../bindings";
-import { inboxOrder, inInbox, reference } from "./forges";
+import { firstPerAccount, inboxOrder, inInbox, reference } from "./forges";
 
 const item = (number: number, involvement: string, updated: string): ForgeItemView => ({
   block_id: `b${number}`,
@@ -44,5 +44,19 @@ describe("forge inbox", () => {
     expect(inInbox(review, { involvement: "authored" })).toBe(false);
     expect(inInbox(review, { repos: ["Orbit/App"] })).toBe(true);
     expect(inInbox(review, { repos: ["orbit/site"] })).toBe(false);
+  });
+});
+
+describe("firstPerAccount", () => {
+  it("keeps each account's first items in order and counts the rest", () => {
+    const of = (number: number, account: string) => ({
+      ...item(number, "review_requested", "2026-12-01T00:00:00Z"),
+      account_id: account,
+    });
+    const items = [of(1, "a"), of(2, "b"), of(3, "a"), of(4, "a"), of(5, "b"), of(6, "a")];
+    const { shown, hidden, hiddenAccounts } = firstPerAccount(items, 2);
+    expect(shown.map((entry) => entry.number)).toEqual([1, 2, 3, 5]);
+    expect([hidden, hiddenAccounts]).toEqual([2, 1]);
+    expect(firstPerAccount(items, 9).hidden).toBe(0);
   });
 });

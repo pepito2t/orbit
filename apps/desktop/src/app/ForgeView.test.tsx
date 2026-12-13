@@ -206,6 +206,41 @@ describe("ForgeView", () => {
     expect(gitPlace()).toEqual({ kind: "review", id: "b13", tab: "conversation", from });
   });
 
+  it("with every account shown, lists each one's first items and a row for the rest", async () => {
+    const account = (id: string, login: string) => ({
+      id,
+      kind: "github",
+      host: "github.com",
+      login,
+      name: null,
+      avatar: null,
+      last_sync_at: null,
+      last_error: null,
+      reconnect: false,
+    });
+    const items = [1, 2, 3, 4, 5].map((n) => ({ ...item, block_id: `a${n}`, title: `Mine ${n}` }));
+    items.push({
+      ...item,
+      block_id: "b1",
+      account_id: "a2",
+      account_login: "lumen",
+      title: "Theirs",
+    });
+    mockIPC((command) => {
+      if (command === "forge_accounts") return [account("a1", "thomas"), account("a2", "lumen")];
+      if (command === "forge_inbox") return items;
+      return null;
+    });
+    render(() => <ForgeView paneIndex={0} focused={false} />);
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(list.textContent).toContain("Theirs"));
+    expect(list.textContent).toContain("Mine 3");
+    expect(list.textContent).not.toContain("Mine 4");
+    fireEvent.click(screen.getByRole("button", { name: "2 more from 1 account" }));
+    await waitFor(() => expect(list.textContent).toContain("Mine 5"));
+    expect(screen.queryByRole("button", { name: /more from/ })).toBeNull();
+  });
+
   it("invites to connect an account when there is none", async () => {
     mockIPC((command) => (command === "forge_accounts" || command === "forge_inbox" ? [] : null));
     render(() => <ForgeView paneIndex={0} focused={false} />);

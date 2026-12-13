@@ -39,6 +39,8 @@ export const FR_FORGES_MATCH: Readonly<Record<string, string>> = {
   "List actions": "Actions de la liste",
   "{open} open · {today} updated today": "{open} ouvertes · {today} mises à jour aujourd'hui",
   "Both accounts": "Les deux comptes",
+  "{count} more from 1 account": "{count} de plus sur 1 compte",
+  "{count} more from {accounts} accounts": "{count} de plus sur {accounts} comptes",
   "Accounts shown: {label}": "Comptes affichés : {label}",
   "Over SSH": "Via SSH",
   "{count} branches": "{count} branches",

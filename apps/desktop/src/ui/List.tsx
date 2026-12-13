@@ -43,6 +43,8 @@ interface ListProps<T> {
   /** Loading failed: the message and a retry button instead of the rows. */
   error?: string | null;
   onRetry?: () => void;
+  /** Under the last row, scrolling with them. */
+  footer?: JSX.Element;
 }
 
 type Row = { type: "section"; label: string } | { type: "item"; index: number };
@@ -325,6 +327,7 @@ function ListBody<T>(props: ListProps<T>): JSX.Element {
           }}
         </For>
       </div>
+      {props.footer}
     </div>
   );
 }
