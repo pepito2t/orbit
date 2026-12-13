@@ -3,6 +3,10 @@
 
 use crate::{Chat, Incoming, Presence};
 
+/// Seconds after which a message reaching Orbit is no news: delivered late, it was most likely
+/// read elsewhere meanwhile.
+pub const NOTIFY_WINDOW: i64 = 120;
+
 #[derive(Debug, Default)]
 pub struct Inbox {
     chats: Vec<Chat>,
@@ -25,8 +29,9 @@ impl Inbox {
     }
 
     /// Puts a new message at the top of its chat; `true` when it deserves a notification:
-    /// received, in a chat that isn't muted, and not seen before.
-    pub fn record(&mut self, incoming: &Incoming) -> bool {
+    /// received, in a chat that isn't muted, not seen before, and sent within `NOTIFY_WINDOW`
+    /// of `now` (Unix seconds).
+    pub fn record(&mut self, incoming: &Incoming, now: i64) -> bool {
         let message = &incoming.message;
         let position = self.chats.iter().position(|chat| chat.id == message.chat);
         let mut chat = match position {
@@ -52,7 +57,7 @@ impl Inbox {
                 chat.unread += 1;
             }
         }
-        let notify = fresh && !message.outgoing && !chat.muted;
+        let notify = fresh && !message.outgoing && !chat.muted && message.at >= now - NOTIFY_WINDOW;
         self.chats.insert(0, chat);
         notify
     }
@@ -99,6 +104,8 @@ mod tests {
     use super::*;
     use crate::Message;
 
+    const NOW: i64 = 1_700_000_030;
+
     fn message(chat: i64, id: i32, outgoing: bool) -> Message {
         Message {
             id,
@@ -142,7 +149,7 @@ mod tests {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 0, false), chat(2, 20, 1, false)]);
 
-        assert!(inbox.record(&incoming(message(2, 21, false))));
+        assert!(inbox.record(&incoming(message(2, 21, false)), NOW));
 
         let chats = inbox.chats();
         assert_eq!(chats[0].id, 2);
@@ -155,7 +162,7 @@ mod tests {
     fn the_users_own_messages_never_notify_nor_count() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 0, false)]);
-        assert!(!inbox.record(&incoming(message(1, 11, true))));
+        assert!(!inbox.record(&incoming(message(1, 11, true)), NOW));
         assert_eq!(inbox.unread(), 0);
         assert_eq!(inbox.chats()[0].last.as_ref().map(|last| last.id), Some(11));
     }
@@ -164,16 +171,25 @@ mod tests {
     fn muted_chats_count_but_stay_quiet_and_out_of_the_badge() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 3, true)]);
-        assert!(!inbox.record(&incoming(message(1, 11, false))));
+        assert!(!inbox.record(&incoming(message(1, 11, false)), NOW));
         assert_eq!(inbox.chats()[0].unread, 4);
         assert_eq!(inbox.unread(), 0);
+    }
+
+    #[test]
+    fn a_message_delivered_late_counts_but_does_not_notify() {
+        let mut inbox = Inbox::default();
+        inbox.replace(vec![chat(1, 10, 0, false)]);
+        let late = NOW + NOTIFY_WINDOW + 1;
+        assert!(!inbox.record(&incoming(message(1, 11, false)), late));
+        assert_eq!(inbox.unread(), 1);
     }
 
     #[test]
     fn a_repeated_message_is_ignored() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 0, false)]);
-        assert!(!inbox.record(&incoming(message(1, 10, false))));
+        assert!(!inbox.record(&incoming(message(1, 10, false)), NOW));
         assert_eq!(inbox.unread(), 0);
     }
 
@@ -181,7 +197,7 @@ mod tests {
     fn a_new_conversation_joins_the_top_of_the_list() {
         let mut inbox = Inbox::default();
         inbox.replace(vec![chat(1, 10, 0, false)]);
-        assert!(inbox.record(&incoming(message(9, 1, false))));
+        assert!(inbox.record(&incoming(message(9, 1, false)), NOW));
         let chats = inbox.chats();
         assert_eq!((chats[0].id, chats[0].name.as_str()), (9, "Someone new"));
         assert_eq!(inbox.name(9).as_deref(), Some("Someone new"));
