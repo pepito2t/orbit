@@ -19,6 +19,7 @@ import {
 } from "./layout";
 import { setComposing } from "./mail";
 import { IN_APP_MEETINGS, startInstantMeeting, toggleMeetingFloat } from "./meetings";
+import { isMessages, signedInMessengers, switchMessenger } from "./messages";
 import { MODULES, moduleMeta } from "./modules";
 import {
   activeRoute,
@@ -185,6 +186,24 @@ export function appCommands(): Command[] {
       run: thenRefocus(() =>
         updateLayout((current) => navigate(current, { type: "module", module: "tasks" })),
       ),
+    },
+    {
+      id: "messages.switch",
+      title: "Switch between WhatsApp and Telegram",
+      group: "Navigation",
+      keys: ["g s"],
+      when: () => {
+        const route = activeRoute();
+        return (
+          route?.type === "module" &&
+          isMessages(route.module) &&
+          Object.keys(signedInMessengers()).length > 1
+        );
+      },
+      run: thenRefocus(() => {
+        const route = activeRoute();
+        if (route?.type === "module" && isMessages(route.module)) switchMessenger(route.module);
+      }),
     },
     ...forgeCommands(),
     {

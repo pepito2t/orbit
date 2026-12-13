@@ -262,7 +262,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your chats are here",
-        body: "Telegram joins the rail: read a chat, answer it, and get a notification for each new message.",
+        body: "Telegram joins Messages in the rail: read a chat, answer it, and get a notification for each new message.",
         scene: { kind: "done", label: "Telegram" },
       },
     ],
@@ -278,7 +278,7 @@ export const GUIDES: Record<string, Guide> = {
       },
       {
         title: "Your chats are here",
-        body: "WhatsApp joins the rail: read a chat, answer it, and get a notification for each new message.",
+        body: "WhatsApp joins Messages in the rail: read a chat, answer it, and get a notification for each new message.",
         scene: { kind: "done", label: "WhatsApp" },
       },
     ],

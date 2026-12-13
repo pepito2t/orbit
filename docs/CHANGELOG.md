@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **WhatsApp and Telegram share one Messages button.** The rail shows Messages instead of two chat icons, with both apps' unread messages on its badge; the top of its sidebar switches between the signed-in apps (`g s`), and it reopens on the last one.
 - **Settings › Apps opens the app you pick.** Picking Trello, Mail or any other app after GitHub showed GitHub's sign-in under the new app's name; each app now shows its own panel (#209).
 - **Orbit for Windows again.** Each release ships `Orbit_X.Y.Z_x64-setup.exe` beside the macOS builds; it is not signed, so SmartScreen asks once at the first launch. A Windows installer can also be built on a Linux machine (docs/RELEASING.md).
 - **Links in mail are clickable.** Web addresses in a plain-text mail open in the browser.

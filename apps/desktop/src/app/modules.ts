@@ -5,6 +5,7 @@ import HardDrive from "lucide-solid/icons/hard-drive";
 import House from "lucide-solid/icons/house";
 import Mail from "lucide-solid/icons/mail";
 import MessageCircle from "lucide-solid/icons/message-circle";
+import MessagesSquare from "lucide-solid/icons/messages-square";
 import Search from "lucide-solid/icons/search";
 import Send from "lucide-solid/icons/send";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -181,10 +182,21 @@ const NOTES: Pick<ModuleMeta, "id" | "label" | "icon" | "goKeys"> = {
   goKeys: "g t",
 };
 
-/** The rail: every module, with Notes in place of Docs and Tasks. */
+/** Messages stands for WhatsApp and Telegram; the rail opens the app last shown (ADR 0068). */
+const MESSAGES: Pick<ModuleMeta, "id" | "label" | "icon" | "goKeys"> = {
+  id: "whatsapp",
+  get label() {
+    return t("Messages");
+  },
+  icon: MessagesSquare,
+  goKeys: "g w",
+};
+
+/** The rail: every module, with Notes in place of Docs and Tasks, Messages for the chat apps. */
 export const RAIL_MODULES = MODULES.flatMap((module) => {
   if (module.id === "docs") return [NOTES];
-  return module.id === "tasks" ? [] : [module];
+  if (module.id === "whatsapp") return [MESSAGES];
+  return module.id === "tasks" || module.id === "telegram" ? [] : [module];
 });
 
 export function moduleMeta(id: ModuleId): ModuleMeta {
