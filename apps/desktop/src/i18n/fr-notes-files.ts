@@ -4,4 +4,7 @@ export const FR_NOTES_FILES: Readonly<Record<string, string>> = {
   "This file is not UTF-8 text.": "Ce fichier n'est pas du texte UTF-8.",
   "No free name for this file.": "Aucun nom libre pour ce fichier.",
   "Docs are created as docs.": "Les docs se créent comme des docs.",
+  "These properties can't be saved.": "Ces propriétés ne peuvent pas être enregistrées.",
+  "This note is not a file.": "Cette note n'est pas un fichier.",
+  "Pick a folder of the notes folder.": "Choisis un dossier du dossier de notes.",
 };
