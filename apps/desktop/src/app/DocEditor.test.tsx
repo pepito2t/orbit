@@ -198,15 +198,22 @@ describe("DocEditor on vault notes", () => {
 
   it("opens notes it cannot rewrite exactly as read-only", async () => {
     mockIPC(() => null);
-    render(() => <DocEditor blockId={A} payload={vault("---\ntags: [x]\n---\n\nTexte.")} />);
+    render(() => (
+      <DocEditor
+        blockId={A}
+        payload={vault("<details>\n<summary>Plus</summary>\n\nCaché\n\n</details>")}
+      />
+    ));
     const content = await screen.findByLabelText("Content");
     expect(content.getAttribute("contenteditable")).toBe("false");
     expect(screen.getByRole("note").textContent).toContain("Read-only");
   });
 
-  it("keeps simple notes editable", async () => {
+  it("keeps simple notes editable, front matter included", async () => {
     mockIPC(() => null);
-    render(() => <DocEditor blockId={A} payload={vault("# Note\n\nTexte simple.")} />);
+    render(() => (
+      <DocEditor blockId={A} payload={vault("---\ntags: [x]\n---\n\n# Note\n\nTexte simple.")} />
+    ));
     const content = await screen.findByLabelText("Content");
     expect(content.getAttribute("contenteditable")).toBe("true");
     expect(screen.queryByRole("note")).toBeNull();

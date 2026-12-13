@@ -100,6 +100,8 @@ export const commands = {
 	importMarkdown: (options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize | null>("import_markdown", undefined, options),
 	/**  Copies a dropped file next to the doc and returns how to link it. */
 	attachDocFile: (id: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<DocFile>("attach_doc_file", { id, path }, options),
+	/**  Saves a file pasted into a doc (clipboard bytes) next to it and returns how to link it. */
+	pasteDocFile: (id: string, name: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<DocFile>("paste_doc_file", { id, name, bytes }, options),
 	/**  An image of the doc as a data URL (the page's CSP allows `data:` images only). */
 	docFileData: (id: string, link: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("doc_file_data", { id, link }, options),
 	/**  Shows a file of the doc in the Finder (revealed rather than opened: nothing runs). */

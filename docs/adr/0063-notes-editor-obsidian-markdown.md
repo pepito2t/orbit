@@ -27,6 +27,6 @@ Notes are `.md` files the user owns (ADR 0026), and many users also open them in
 
 ## Consequences
 
-- Vault notes become editable unless they use syntax still outside the list: raw HTML blocks, `*` bullets (rewritten as `-`), and multi-line footnote definitions. Those still open read-only.
+- Vault notes become editable unless they use syntax still outside the list: raw HTML blocks, `*` bullets (rewritten as `-`), multi-line footnote definitions, and tables, whose cell padding the writer rewrites even though their content and alignment survive. Those still open read-only. In the notes folder, where Orbit's own docs live, all of them are editable (ADR 0026 only asks that the text is kept).
 - KaTeX and the highlight.js grammars add about 400 KB to the editor chunk, which is lazy-loaded with the doc view.
 - A text colour picked in Orbit is written as `var(--color-…)`. Colours other apps write (`color: red`, `#hex`) are read and kept as written.

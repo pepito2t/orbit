@@ -139,8 +139,8 @@ export const PART1: Readonly<Record<string, string>> = {
   "Description… type @ to mention, / to insert":
     "Description… tape @ pour mentionner, / pour insérer",
   "Couldn't rename.": "Impossible de renommer.",
-  "Read-only: this note uses syntax (frontmatter, callouts, embeds, footnotes, math…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.":
-    "Lecture seule : cette note utilise une syntaxe (frontmatter, callout, embed, notes de bas de page, maths…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans Obsidian ; Orbit suit les changements.",
+  "Read-only: this note uses syntax (raw HTML, `*` bullets, multi-line footnotes…) that Orbit can't rewrite faithfully yet. Edit it in Obsidian; Orbit follows the changes.":
+    "Lecture seule : cette note utilise une syntaxe (HTML brut, puces `*`, notes de bas de page sur plusieurs lignes…) qu'Orbit ne sait pas encore réécrire à l'identique. Modifie-la dans Obsidian ; Orbit suit les changements.",
   "The file changed elsewhere while you were typing. Your version isn't saved yet.":
     "Le fichier a changé ailleurs pendant que tu écrivais. Ta version n'est pas encore enregistrée.",
   "This doc changed elsewhere while you were typing. Your version isn't saved yet.":

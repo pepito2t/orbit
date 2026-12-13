@@ -21,7 +21,12 @@ export const Highlight = Mark.create({
   renderHTML: () => ["mark", 0],
 
   addCommands() {
-    return { toggleHighlight: () => ({ commands }) => commands.toggleMark(this.name) };
+    return {
+      toggleHighlight:
+        () =>
+        ({ commands }) =>
+          commands.toggleMark(this.name),
+    };
   },
 
   addKeyboardShortcuts() {
