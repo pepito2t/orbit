@@ -54,7 +54,7 @@ const selectedText = () =>
     ?.textContent;
 
 describe("MailSidebar", () => {
-  it("lists the boxes, then the accounts, with counts and an always-shown Labels heading", async () => {
+  it("lists the boxes, then the accounts under one heading, with counts", async () => {
     mockMail();
     render(() => <MailSidebar />);
     const list = await screen.findByRole("listbox", { name: "Mailboxes" });
@@ -64,9 +64,8 @@ describe("MailSidebar", () => {
     expect(list.textContent).toContain("Drafts2");
     expect(list.textContent).not.toContain("Important");
     expect(list.textContent).not.toContain("Spam");
-    expect(screen.getByRole("listbox", { name: "Mailboxes" }).parentElement?.textContent).toContain(
-      "Labels",
-    );
+    expect(list.textContent).toContain("Accounts");
+    expect(list.textContent).not.toContain("Labels");
 
     for (let step = 0; step < 6; step++) fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a1", mailbox: "inbox" });
@@ -103,5 +102,20 @@ describe("MailSidebar", () => {
 
     fireEvent.keyDown(list, { key: "j" });
     expect(mailPlace()).toEqual({ account: "a1", mailbox: "folder", folder: "Projects/Orbit" });
+  });
+
+  it("keeps each account's folders under it, and folds them with the account", async () => {
+    mockMail([folder("a1", "Projects"), folder("a2", "Receipts")]);
+    render(() => <MailSidebar />);
+    const list = await screen.findByRole("listbox", { name: "Mailboxes" });
+    await waitFor(() => expect(list.textContent).toContain("Receipts"));
+    const text = list.textContent ?? "";
+    expect(text.indexOf("work@orbit.test")).toBeLessThan(text.indexOf("Projects"));
+    expect(text.indexOf("Projects")).toBeLessThan(text.indexOf("home@orbit.test"));
+    expect(text.indexOf("home@orbit.test")).toBeLessThan(text.indexOf("Receipts"));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Collapse" })[0] as HTMLElement);
+    await waitFor(() => expect(list.textContent).not.toContain("Projects"));
+    expect(list.textContent).toContain("Receipts");
   });
 });

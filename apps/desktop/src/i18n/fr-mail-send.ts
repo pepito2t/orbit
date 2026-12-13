@@ -22,5 +22,4 @@ export const FR_MAIL_SEND: Readonly<Record<string, string>> = {
   "Couldn't open this message.": "Impossible d'ouvrir ce message.",
   "Insert an emoji": "Insérer un émoji",
   "Insert a link": "Insérer un lien",
-  link: "lien",
 };

@@ -58,7 +58,7 @@ const renderInPane = () =>
   ));
 
 describe("MailView", () => {
-  it("archives with e at once, undo brings it back, and 2 shows Other", async () => {
+  it("archives with e at once, undo brings it back, and 3 shows Sent", async () => {
     const archived = new Set<string>();
     const calls: unknown[] = [];
     const boxes: unknown[] = [];
@@ -101,10 +101,9 @@ describe("MailView", () => {
     );
     expect(calls).toEqual([true, false]);
 
-    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "2" });
-    const noise = await screen.findByRole("listbox", { name: "Other" });
-    await waitFor(() => expect(noise.textContent).toContain("Promo -50%"));
-    expect(boxes).toContain("noise");
+    fireEvent.keyDown(screen.getByRole("listbox", { name: "Important" }), { key: "3" });
+    await screen.findByRole("listbox", { name: "Sent" });
+    expect(boxes).toContain("sent");
   });
 
   it("says so when the thread to move a sender from can't be loaded", async () => {

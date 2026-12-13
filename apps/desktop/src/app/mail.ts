@@ -207,7 +207,14 @@ export interface Fold {
 }
 
 export type MailEntry =
-  | { kind: "account"; key: string; place: MailPlace; account: MailAccountView; unread: number }
+  | {
+      kind: "account";
+      key: string;
+      place: MailPlace;
+      account: MailAccountView;
+      unread: number;
+      fold?: Fold;
+    }
   | {
       kind: "mailbox";
       key: string;
@@ -264,13 +271,26 @@ export function placeTarget(place: MailPlace): MailTarget {
   }
 }
 
-function folderPath(folder: MailFolderView): string[] {
-  return folder.delimiter ? folder.display.split(folder.delimiter) : [folder.display];
+/**
+ * A folder's names from the top: it sits under the longest listed folder its name starts with,
+ * so a delimiter inside a name ("<crew/>" on Gmail, where "/" nests) stays part of it.
+ */
+function folderPath(folder: MailFolderView, folders: readonly MailFolderView[]): string[] {
+  const delimiter = folder.delimiter;
+  if (!delimiter) return [folder.display];
+  let parent: MailFolderView | undefined;
+  for (const other of folders) {
+    const longer = other.display.length > (parent?.display.length ?? -1);
+    if (longer && folder.display.startsWith(`${other.display}${delimiter}`)) parent = other;
+  }
+  if (!parent) return [folder.display];
+  const own = folder.display.slice(parent.display.length + delimiter.length);
+  return [...folderPath(parent, folders), own];
 }
 
-/** A folder's own name, without its parents. */
-export function folderLabel(folder: MailFolderView): string {
-  return folderPath(folder).at(-1) ?? folder.display;
+/** A folder's own name, without its parents (the account's `folders`). */
+export function folderLabel(folder: MailFolderView, folders: readonly MailFolderView[]): string {
+  return folderPath(folder, folders).at(-1) ?? folder.display;
 }
 
 function comparePaths(a: readonly string[], b: readonly string[]): number {
@@ -288,11 +308,12 @@ function folderEntries(
   counts: readonly MailUnread[],
   collapsed: ReadonlySet<string>,
 ): MailEntry[] {
-  const byPath = new Map(folders.map((folder) => [folderPath(folder).join("/"), folder]));
+  const pathOf = new Map(folders.map((folder) => [folder, folderPath(folder, folders)]));
+  const byPath = new Map(folders.map((folder) => [pathOf.get(folder)?.join("/"), folder]));
   const shown = new Map<string, string[]>();
   for (const folder of folders) {
     if (folder.role || !folder.selectable) continue;
-    const path = folderPath(folder);
+    const path = pathOf.get(folder) ?? [folder.display];
     for (let length = 1; length <= path.length; length++) {
       shown.set(path.slice(0, length).join("/"), path.slice(0, length));
     }
@@ -333,7 +354,8 @@ function folderEntries(
   return entries;
 }
 
-const FLAT: Mailbox[] = ["inbox", "snoozed", "sent", "drafts", "archive", "trash"];
+/** The boxes every account shares, in sidebar order; `1`–`6` open them. */
+export const SIDEBAR_BOXES: Mailbox[] = ["inbox", "snoozed", "sent", "drafts", "archive", "trash"];
 
 /** Snoozed and drafts are counted by items held, not by unread mail. */
 export interface HeldCounts {
@@ -342,8 +364,8 @@ export interface HeldCounts {
 }
 
 /**
- * The sidebar rows: the boxes of every account together, then one flat row per account (its
- * inbox), then the user's own folders of every account.
+ * The sidebar rows: the boxes of every account together, then each account (its inbox) with its
+ * own folders under it, folded by the account id.
  */
 export function mailEntries(
   accounts: readonly MailAccountView[],
@@ -355,7 +377,7 @@ export function mailEntries(
   const withMail = accounts.filter((account) => account.has_mail);
   const heldIn = (box: Mailbox): number | undefined =>
     box === "snoozed" || box === "drafts" ? held[box] : undefined;
-  const entries: MailEntry[] = FLAT.map((box) => {
+  const entries: MailEntry[] = SIDEBAR_BOXES.map((box) => {
     const place = { account: null, mailbox: box };
     return {
       kind: "mailbox",
@@ -369,17 +391,19 @@ export function mailEntries(
   });
   for (const account of withMail) {
     const place: MailPlace = { account: account.id, mailbox: "inbox" };
+    const own = folders.filter((folder) => folder.account_id === account.id);
+    const tree = folderEntries(account.id, own, counts, collapsed);
+    const fold =
+      tree.length > 0 ? { key: account.id, collapsed: collapsed.has(account.id) } : undefined;
     entries.push({
       kind: "account",
       key: placeKey(place),
       place,
       account,
       unread: unreadIn(place, counts),
+      fold,
     });
-  }
-  for (const account of withMail) {
-    const own = folders.filter((folder) => folder.account_id === account.id);
-    entries.push(...folderEntries(account.id, own, counts, collapsed));
+    if (!fold?.collapsed) entries.push(...tree);
   }
   return entries;
 }
