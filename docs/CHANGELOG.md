@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Saving a vault note keeps how it ends.** The final line break (or its absence) and the front matter stay as the file had them, so Obsidian and git see no stray change (#253).
 - **Orbit runs once.** Launching Orbit while it is open brings its window back instead of starting a second copy on the same database and chat sessions (a second Telegram session signed you out).
 - **Notes and vaults survive an unreadable folder.** A subfolder Orbit can't read is skipped and logged: the other notes still sync, and the notes inside it are kept, not deleted. Changes in hidden folders (`.obsidian`, `.git`, `.trash`) no longer trigger a rescan.
 - **Safer files.** Cached chat media are written aside then renamed, so a crash never leaves a cut file; a saved mail attachment never overwrites a file of the same name made meanwhile; a note or sheet deleted elsewhere while open reloads instead of failing to save; a stray request during Google or Trello sign-in no longer cancels it.
