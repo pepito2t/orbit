@@ -3,6 +3,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
+use orbit_core::FileKind;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScannedFile {
     /// Path inside the vault with `/` separators, on every OS.
@@ -10,19 +12,25 @@ pub struct ScannedFile {
     pub modified_ms: i64,
 }
 
-/// Every `.md` file under `root`, skipping hidden entries (`.obsidian`, `.trash`, `.git`…).
-/// Symlinked folders are not followed, so a link loop cannot hang the scan.
-pub fn scan_markdown_files(root: &Path) -> io::Result<Vec<ScannedFile>> {
-    scan(root, &mut |_, error| Err(error))
+/// Every file of one of `kinds` under `root`, skipping hidden entries (`.obsidian`, `.trash`,
+/// `.git`…). Symlinked folders are not followed, so a link loop cannot hang the scan.
+pub fn scan_files(root: &Path, kinds: &[FileKind]) -> io::Result<Vec<ScannedFile>> {
+    scan(root, kinds, &mut |_, error| Err(error))
 }
 
-/// Like `scan_markdown_files`, but a subfolder or file that cannot be read is handed to
-/// `skipped` and left out: only an unreadable `root` fails.
-pub fn scan_readable_markdown_files(
+/// Every `.md` file under `root`, as `scan_files`.
+pub fn scan_markdown_files(root: &Path) -> io::Result<Vec<ScannedFile>> {
+    scan_files(root, &[FileKind::Markdown])
+}
+
+/// Like `scan_files`, but a subfolder or file that cannot be read is handed to `skipped` and
+/// left out: only an unreadable `root` fails.
+pub fn scan_readable_files(
     root: &Path,
+    kinds: &[FileKind],
     skipped: &mut dyn FnMut(&Path, io::Error),
 ) -> io::Result<Vec<ScannedFile>> {
-    scan(root, &mut |path, error| {
+    scan(root, kinds, &mut |path, error| {
         skipped(path, error);
         Ok(())
     })
@@ -37,7 +45,7 @@ fn or_skip<T>(result: io::Result<T>, path: &Path, on_error: &mut OnError) -> io:
     }
 }
 
-fn scan(root: &Path, on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
+fn scan(root: &Path, kinds: &[FileKind], on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(dir) = pending.pop() {
@@ -64,7 +72,9 @@ fn scan(root: &Path, on_error: &mut OnError) -> io::Result<Vec<ScannedFile>> {
             };
             if file_type.is_dir() {
                 pending.push(path);
-            } else if file_type.is_file() && name.ends_with(".md") {
+            } else if file_type.is_file()
+                && FileKind::of(&name).is_some_and(|kind| kinds.contains(&kind))
+            {
                 let Ok(relative) = path.strip_prefix(root) else {
                     continue;
                 };
@@ -175,6 +185,20 @@ mod tests {
             paths,
             vec!["Accueil.md", "Projets/Archive/Vieux.md", "Projets/Plan.md"]
         );
+        fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn scans_only_the_kinds_asked_for() {
+        let dir = temp_vault();
+        fs::write(dir.join("Projets/Tâches.base"), "views: []").unwrap();
+        fs::write(dir.join("Budget.csv"), "a,b").unwrap();
+        let paths: Vec<String> = scan_files(&dir, &FileKind::PLAIN)
+            .unwrap()
+            .into_iter()
+            .map(|file| file.rel_path)
+            .collect();
+        assert_eq!(paths, vec!["Budget.csv", "Projets/Tâches.base"]);
         fs::remove_dir_all(dir).ok();
     }
 

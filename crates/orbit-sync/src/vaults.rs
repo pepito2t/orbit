@@ -1,10 +1,11 @@
-//! Vault notes through Orbit Cloud: each device keeps its `.md` files; their text travels
-//! through the server. A file changed here since the last sync is never overwritten: the
+//! Vault files through Orbit Cloud: each device keeps its `.md`, `.base` and `.csv` files;
+//! their text travels through the server. A file changed here since the last sync is never overwritten: the
 //! other version lands next to it as a conflict copy. Deleted elsewhere: moved to `.trash/`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
+use orbit_core::FileKind;
 use orbit_store::sync::{Change, Fields, RemoteRecord, VaultBase};
 use orbit_store::Store;
 use serde_json::Value;
@@ -26,15 +27,18 @@ fn note_size(item: &Outgoing) -> usize {
 pub struct VaultDir {
     pub name: String,
     pub root: PathBuf,
+    /// The file kinds synced here: the notes folder's docs sync as blocks, so only its other
+    /// kinds ride along (ADR 0065).
+    pub kinds: Vec<FileKind>,
 }
 
-/// The path inside the vault, if it is safe: relative, no `..`, no hidden part, a `.md`
-/// file. A path from the server that fails this is ignored, so nothing is ever written
+/// The path inside the vault, if it is safe: relative, no `..`, no hidden part, a file of one
+/// of `kinds`. A path from the server that fails this is ignored, so nothing is ever written
 /// outside the vault.
-pub fn safe_rel_path(path: &str) -> Option<PathBuf> {
+pub fn safe_rel_path(path: &str, kinds: &[FileKind]) -> Option<PathBuf> {
     if path.is_empty()
         || path.len() > 1024
-        || !path.ends_with(".md")
+        || !FileKind::of(path).is_some_and(|kind| kinds.contains(&kind))
         || path.contains(['\\', '\0', ':'])
     {
         return None;
@@ -132,6 +136,9 @@ fn conflict_path(path: &Path) -> PathBuf {
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default();
+    let extension = path
+        .extension()
+        .map_or_else(|| "md".into(), |ext| ext.to_string_lossy().into_owned());
     (1..)
         .map(|n| {
             let suffix = if n == 1 {
@@ -139,10 +146,10 @@ fn conflict_path(path: &Path) -> PathBuf {
             } else {
                 format!(" (conflict {n})")
             };
-            path.with_file_name(format!("{stem}{suffix}.md"))
+            path.with_file_name(format!("{stem}{suffix}.{extension}"))
         })
         .find(|candidate| !candidate.exists())
-        .unwrap_or_else(|| path.with_extension("conflict.md"))
+        .unwrap_or_else(|| path.with_extension(format!("conflict.{extension}")))
 }
 
 /// Obsidian's convention: deleted notes go to `.trash/` in the vault, never gone for good.
@@ -192,7 +199,7 @@ async fn outgoing(store: &Store, vault: &VaultDir) -> Result<Vec<Outgoing>, Sync
     let mut skipped = |path: &Path, error: std::io::Error| {
         tracing::warn!(%error, path = %path.display(), "vault entry skipped");
     };
-    let files = match orbit_docs::scan_readable_markdown_files(&vault.root, &mut skipped) {
+    let files = match orbit_docs::scan_readable_files(&vault.root, &vault.kinds, &mut skipped) {
         Ok(files) => files,
         Err(error) => {
             tracing::warn!(%error, vault = %vault.name, "vault folder unavailable: not synced");
@@ -335,7 +342,7 @@ pub(crate) async fn apply(
         let Some(vault) = vaults.iter().find(|vault| vault.name == name) else {
             continue;
         };
-        let Some(rel) = safe_rel_path(&path) else {
+        let Some(rel) = safe_rel_path(&path, &vault.kinds) else {
             tracing::warn!(path = %path, "unsafe vault path from the server ignored");
             continue;
         };
@@ -463,9 +470,14 @@ mod tests {
     #[test]
     fn paths_from_the_server_never_leave_the_vault() {
         assert_eq!(
-            safe_rel_path("Projets/Plan.md"),
+            safe_rel_path("Projets/Plan.md", &FileKind::ALL),
             Some(PathBuf::from("Projets/Plan.md"))
         );
+        assert_eq!(
+            safe_rel_path("Tâches.base", &FileKind::PLAIN),
+            Some(PathBuf::from("Tâches.base"))
+        );
+        assert_eq!(safe_rel_path("Plan.md", &FileKind::PLAIN), None);
         for unsafe_path in [
             "../.zshrc.md",
             "Projets/../../x.md",
@@ -478,7 +490,11 @@ mod tests {
             "",
             "a//b.md",
         ] {
-            assert_eq!(safe_rel_path(unsafe_path), None, "{unsafe_path}");
+            assert_eq!(
+                safe_rel_path(unsafe_path, &FileKind::ALL),
+                None,
+                "{unsafe_path}"
+            );
         }
     }
 
@@ -490,6 +506,10 @@ mod tests {
         assert_eq!(conflict_path(&note), dir.join("Plan (conflict).md"));
         std::fs::write(dir.join("Plan (conflict).md"), "x").ok();
         assert_eq!(conflict_path(&note), dir.join("Plan (conflict 2).md"));
+        assert_eq!(
+            conflict_path(&dir.join("Budget.csv")),
+            dir.join("Budget (conflict).csv")
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

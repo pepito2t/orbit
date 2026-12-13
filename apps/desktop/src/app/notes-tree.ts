@@ -1,4 +1,12 @@
 import type { TreeFile } from "../bindings";
+import { fileTitle, type PlainKind, plainKindOf } from "./plain-files";
+
+export interface TreePlainFile {
+  /** Inside the vault, `/`-separated. */
+  path: string;
+  name: string;
+  kind: PlainKind;
+}
 
 export interface TreeFolder {
   name: string;
@@ -6,6 +14,8 @@ export interface TreeFolder {
   path: string;
   folders: TreeFolder[];
   files: { id: string; name: string; path: string }[];
+  /** Files that are no docs (bases, spreadsheets), listed after the docs. */
+  plain: TreePlainFile[];
 }
 
 const byName = (a: { name: string }, b: { name: string }) =>
@@ -16,6 +26,7 @@ function sortTree(folder: TreeFolder): TreeFolder {
     ...folder,
     folders: folder.folders.map(sortTree).sort(byName),
     files: [...folder.files].sort(byName),
+    plain: [...folder.plain].sort(byName),
   };
 }
 
@@ -25,7 +36,7 @@ function folderAt(root: TreeFolder, parts: readonly string[]): TreeFolder {
     let child = folder.folders.find((candidate) => candidate.name === part);
     if (!child) {
       const path = folder.path ? `${folder.path}/${part}` : part;
-      child = { name: part, path, folders: [], files: [] };
+      child = { name: part, path, folders: [], files: [], plain: [] };
       folder.folders.push(child);
     }
     folder = child;
@@ -34,11 +45,15 @@ function folderAt(root: TreeFolder, parts: readonly string[]): TreeFolder {
 }
 
 /**
- * A vault's file paths and folders (empty ones too) as nested folders, folders and files each
- * sorted by name.
+ * A vault's file paths, folders (empty ones too) and plain files as nested folders, folders and
+ * files each sorted by name.
  */
-export function buildTree(files: readonly TreeFile[], folders: readonly string[]): TreeFolder {
-  const root: TreeFolder = { name: "", path: "", folders: [], files: [] };
+export function buildTree(
+  files: readonly TreeFile[],
+  folders: readonly string[],
+  plainFiles: readonly string[] = [],
+): TreeFolder {
+  const root: TreeFolder = { name: "", path: "", folders: [], files: [], plain: [] };
   for (const path of folders) folderAt(root, path.split("/"));
   for (const file of files) {
     const parts = file.path.split("/");
@@ -48,6 +63,11 @@ export function buildTree(files: readonly TreeFile[], folders: readonly string[]
       name: fileName.replace(/\.md$/i, ""),
       path: file.path,
     });
+  }
+  for (const path of plainFiles) {
+    const kind = plainKindOf(path);
+    if (!kind) continue;
+    folderAt(root, path.split("/").slice(0, -1)).plain.push({ path, name: fileTitle(path), kind });
   }
   return sortTree(root);
 }

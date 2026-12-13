@@ -12,7 +12,7 @@ mod tag;
 mod task;
 
 pub use block::{Block, BlockKind};
-pub use doc::{DocContent, Vault, VaultFile};
+pub use doc::{DocContent, FileKind, Vault, VaultFile};
 pub use error::CoreError;
 pub use kanban::{
     pos_at, KanbanBoard, KanbanCard, KanbanColumn, KanbanContent, KanbanLabel, KanbanMember,

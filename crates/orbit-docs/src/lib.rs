@@ -10,8 +10,8 @@ pub use attachments::{
     store_attachment_bytes, AttachmentError, ATTACHMENTS_DIR, MAX_ATTACHMENT_BYTES,
 };
 pub use files::{
-    is_evicted, looks_unavailable, modified_ms, scan_markdown_files, scan_readable_markdown_files,
-    write_atomic, ScannedFile,
+    is_evicted, looks_unavailable, modified_ms, scan_files, scan_markdown_files,
+    scan_readable_files, write_atomic, ScannedFile,
 };
 pub use links::{extract_links, LinkTarget, MarkdownLink};
 pub use notes::{

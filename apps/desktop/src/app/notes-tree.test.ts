@@ -31,4 +31,17 @@ describe("buildTree", () => {
     expect(tree.folders[0]?.files.map((file) => file.id)).toEqual(["1"]);
     expect(tree.folders[1]?.files).toEqual([]);
   });
+
+  it("files bases and spreadsheets in their folders, without their extension", () => {
+    const tree = buildTree(
+      [{ id: "1", path: "Projets/Plan.md" }],
+      [],
+      ["Projets/Tâches.base", "Budget.csv", "Projets/notes.txt"],
+    );
+    expect(tree.plain).toEqual([{ path: "Budget.csv", name: "Budget", kind: "csv" }]);
+    expect(tree.folders[0]?.plain).toEqual([
+      { path: "Projets/Tâches.base", name: "Tâches", kind: "base" },
+    ]);
+    expect(tree.folders[0]?.files).toEqual([{ id: "1", name: "Plan", path: "Projets/Plan.md" }]);
+  });
 });
