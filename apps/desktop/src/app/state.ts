@@ -53,6 +53,20 @@ export function openBlock(
   });
 }
 
+/** Opens a vault file that is no doc (a base, a spreadsheet) like `openBlock`. */
+export function openFile(
+  vault: string,
+  path: string,
+  inNewPane: boolean,
+  paneIndex: number = layout.focused,
+): void {
+  updateLayout((current) => {
+    const target: Route = { type: "file", vault, path };
+    const from = focusPane(current, paneIndex);
+    return inNewPane ? openInNewPane(from, target) : navigate(from, target);
+  });
+}
+
 export function activeRoute(): Route | undefined {
   const pane = focusedPane(layout);
   return pane ? currentRoute(pane) : undefined;

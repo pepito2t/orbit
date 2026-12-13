@@ -132,6 +132,7 @@ fn vault(name: &str) -> VaultDir {
     VaultDir {
         name: name.into(),
         root,
+        kinds: orbit_core::FileKind::ALL.to_vec(),
     }
 }
 
@@ -196,6 +197,39 @@ async fn more_notes_than_one_push_takes_are_sent_in_several() {
         "{:?}",
         server.batch_sizes
     );
+}
+
+#[tokio::test]
+async fn a_folder_syncs_only_its_file_kinds_both_ways() {
+    let (client, server) = start().await;
+    let store = Store::in_memory().await.unwrap();
+    let mut notes = vault("orbit/notes");
+    notes.kinds = orbit_core::FileKind::PLAIN.to_vec();
+    write(&notes.root, "Projets/Tâches.base", "views: []");
+    write(&notes.root, "Plan.md", "a doc: synced as a block");
+    sync(&store, &client, std::slice::from_ref(&notes)).await;
+    assert_eq!(
+        on_server(&server, "orbit/notes", "Projets/Tâches.base"),
+        Some(Some("views: []".into()))
+    );
+    assert_eq!(on_server(&server, "orbit/notes", "Plan.md"), None);
+
+    let other = Store::in_memory().await.unwrap();
+    let mut elsewhere = vault("orbit/notes");
+    elsewhere.kinds = notes.kinds.clone();
+    {
+        let mut server = server.lock().unwrap();
+        server.records.push(json!({
+            "entity": VAULT_NOTE, "key": key("orbit/notes", "Intrus.md"),
+            "data": { "markdown": "never written" }, "seq": 1000
+        }));
+    }
+    sync(&other, &client, std::slice::from_ref(&elsewhere)).await;
+    assert_eq!(
+        std::fs::read_to_string(elsewhere.root.join("Projets/Tâches.base")).unwrap(),
+        "views: []"
+    );
+    assert!(!elsewhere.root.join("Intrus.md").exists());
 }
 
 #[tokio::test]

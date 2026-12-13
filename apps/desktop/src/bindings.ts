@@ -129,6 +129,18 @@ export const commands = {
 	renameNoteEntry: (vault: string, path: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_note_entry", { vault, path, name }, options),
 	moveNoteEntry: (vault: string, path: string, into: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_note_entry", { vault, path, into }, options),
 	trashNoteEntry: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("trash_note_entry", { vault, path }, options),
+	/**  A plain file of a vault (or of the notes folder), with its time. */
+	readPlainFile: (vault: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<PlainFileText>("read_plain_file", { vault, path }, options),
+	/**
+	 *  Replaces a plain file's text; `Conflict` when it changed since `expected_modified_ms`.
+	 *  Returns the new file time.
+	 */
+	writePlainFile: (vault: string, path: string, text: string, expectedModifiedMs: number | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("write_plain_file", { vault, path, text, expectedModifiedMs }, options),
+	/**
+	 *  A new plain file of `kind` named after `title` in `folder` (`/`-separated, empty for the
+	 *  top). Returns its path inside the vault.
+	 */
+	createPlainFile: (vault: string, folder: string, title: string, kind: FileKind, text: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_plain_file", { vault, folder, title, kind, text }, options),
 	/**  Where the notes folder is, `None` before it is set up. */
 	notesFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("notes_folder", undefined, options),
 	/**
@@ -1518,6 +1530,16 @@ export type FeedItem_Serialize = {
 	unread: boolean,
 };
 
+/**
+ *  The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
+ *  plain files the folder tree lists, a view opens and vault file sync carries whole.
+ */
+export type FileKind = "markdown" | 
+/**  An Obsidian Bases view: YAML filters, sorts and columns over the folder's notes. */
+"base" | 
+/**  A spreadsheet. */
+"csv";
+
 export type FileView = FileView_Serialize | FileView_Deserialize;
 
 export type FileView_Deserialize = {
@@ -2428,6 +2450,15 @@ export type PipelinesView_Serialize = {
 	pipelines: PipelineView_Serialize[],
 };
 
+export type PlainFileText = {
+	text: string,
+	/**
+	 *  File time when it was read; `write_plain_file` refuses to write if it changed since.
+	 *  Milliseconds fit exactly in an f64.
+	 */
+	modified_ms: number | null,
+};
+
 /**
  *  A notification the window makes: what only it sees (an agent waiting while its panel is
  *  hidden, an update found).
@@ -3173,12 +3204,14 @@ export type VaultDocInfo = {
 	wikilinks: WikiTarget[],
 };
 
-/**  A folder's Markdown files, for the Notes sidebar's tree. */
+/**  A folder's files, for the Notes sidebar's tree. */
 export type VaultTree = {
 	vault: Vault,
 	files: TreeFile[],
 	/**  Every visible subfolder, empty ones included, `/`-separated. */
 	folders: string[],
+	/**  Paths of its files that are no docs (`.base`, `.csv`), opened by their own view. */
+	plain_files: string[],
 };
 
 export type VerdictInput = "approve" | "request_changes" | "comment";

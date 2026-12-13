@@ -22,7 +22,8 @@ use crate::changes::mark_seen;
 use crate::docs::{resolve_links, stems_of};
 use crate::error::CommandError;
 use crate::vaults::{
-    pair_moves, scan_folder, stem_of, time_from_ms, VaultWatchers, WORKSPACE_CHANGED,
+    pair_moves, record_plain_files, scan_folder, stem_of, time_from_ms, VaultWatchers,
+    WORKSPACE_CHANGED,
 };
 
 /// Notes folders found unavailable (missing, unreadable, or most files gone at once), by vault
@@ -48,7 +49,8 @@ fn set_available(vault: Uuid, available: bool) -> bool {
     }
 }
 
-/// The notes folder's name in the vaults table (never a sync key: its docs sync as blocks).
+/// The notes folder's name in the vaults table, and its vault file sync key: its docs sync as
+/// blocks, its other file kinds as vault files (ADR 0065). No folder name contains `/`.
 const NOTES_NAME: &str = "orbit/notes";
 const FOLDER_NAME: &str = "Orbit";
 
@@ -540,8 +542,13 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         scan_folder(&scan_root, known_times)
     })
     .await?;
-    let (scanned, changed, evicted) = match scan {
-        Ok(found) => found,
+    let (scanned, changed, evicted, plain_changed) = match scan {
+        Ok((scanned, changed, evicted, plain)) => (
+            scanned,
+            changed,
+            evicted,
+            record_plain_files(vault.id, plain),
+        ),
         Err(error) => {
             tracing::warn!(%error, path = %vault.path, "notes folder unavailable");
             return Ok(set_available(vault.id, false));
@@ -599,10 +606,10 @@ pub async fn sync_notes_folder(store: &Store, vault: &Vault) -> anyhow::Result<b
         .collect();
     if looks_unavailable(gone.len(), known.len()) {
         tracing::warn!(gone = gone.len(), path = %vault.path, "notes folder looks unavailable");
-        return Ok(set_available(vault.id, false));
+        return Ok(set_available(vault.id, false) || plain_changed);
     }
     let came_back = set_available(vault.id, true);
-    let mut anything = came_back;
+    let mut anything = came_back || plain_changed;
     for file in gone {
         // Never a delete: a file moved out of the folder by mistake costs no doc anywhere.
         store.vaults().unbind(file.block_id).await?;

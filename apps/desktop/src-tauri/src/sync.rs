@@ -219,8 +219,9 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
     let state = app.state::<SyncState>();
     let run = async {
         let client = SyncClient::new(&url)?;
-        // Vault notes ride along: each mounted vault, recognised on other devices by name. The
-        // notes folder does not: its docs sync as blocks and Loro docs (ADR 0026).
+        // Vault files ride along: each mounted vault, recognised on other devices by name. The
+        // notes folder's docs sync as blocks and Loro docs (ADR 0026), so only its other file
+        // kinds do (ADR 0065).
         let vaults: Vec<VaultDir> = {
             use orbit_core::ports::VaultRepository;
             store
@@ -228,8 +229,12 @@ async fn round(app: &AppHandle) -> Option<Result<usize, SyncError>> {
                 .list()
                 .await?
                 .into_iter()
-                .filter(|vault| !vault.notes)
                 .map(|vault| VaultDir {
+                    kinds: if vault.notes {
+                        orbit_core::FileKind::PLAIN.to_vec()
+                    } else {
+                        orbit_core::FileKind::ALL.to_vec()
+                    },
                     name: vault.name,
                     root: vault.path.into(),
                 })

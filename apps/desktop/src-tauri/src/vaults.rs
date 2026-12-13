@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use orbit_core::ports::{BlockRepository, DocRepository, VaultRepository};
-use orbit_core::{Block, BlockKind, DocContent, OffsetDateTime, Uuid, Vault, VaultFile};
-use orbit_docs::{is_evicted, looks_unavailable, scan_markdown_files, ScannedFile};
+use orbit_core::{Block, BlockKind, DocContent, FileKind, OffsetDateTime, Uuid, Vault, VaultFile};
+use orbit_docs::{is_evicted, looks_unavailable, scan_files, ScannedFile};
 use orbit_store::Store;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::mpsc;
@@ -70,21 +70,52 @@ pub(crate) type FolderScan = (
     Vec<ScannedFile>,
     Vec<(ScannedFile, String)>,
     HashSet<String>,
+    Vec<ScannedFile>,
 );
 
-/// Scans a folder: every Markdown file, the changed ones read, and the known ones iCloud evicted.
+/// Scans a folder: every Markdown file, the changed ones read, the known ones iCloud evicted,
+/// and the files of the other kinds (`.base`, `.csv`).
 pub(crate) fn scan_folder(
     root: &Path,
     known_times: HashMap<String, i64>,
 ) -> std::io::Result<FolderScan> {
-    let scanned = scan_markdown_files(root)?;
+    let (scanned, plain): (Vec<ScannedFile>, Vec<ScannedFile>) = scan_files(root, &FileKind::ALL)?
+        .into_iter()
+        .partition(|file| FileKind::of(&file.rel_path) == Some(FileKind::Markdown));
     let changed = read_changed(root, &scanned, &known_times);
     let on_disk: HashSet<&str> = scanned.iter().map(|f| f.rel_path.as_str()).collect();
     let evicted: HashSet<String> = known_times
         .into_keys()
         .filter(|path| !on_disk.contains(path.as_str()) && is_evicted(root, path))
         .collect();
-    Ok((scanned, changed, evicted))
+    Ok((scanned, changed, evicted, plain))
+}
+
+/// The files of other kinds than Markdown in each vault, as its last scan found them. They are
+/// no docs and have no rows: the folder is their only record (ADR 0065).
+static PLAIN_FILES: LazyLock<Mutex<HashMap<Uuid, Vec<ScannedFile>>>> =
+    LazyLock::new(Mutex::default);
+
+/// Records a scan's plain files; true when they differ from the last scan's.
+pub(crate) fn record_plain_files(vault: Uuid, files: Vec<ScannedFile>) -> bool {
+    let Ok(mut known) = PLAIN_FILES.lock() else {
+        return false;
+    };
+    if known
+        .get(&vault)
+        .map_or(files.is_empty(), |old| *old == files)
+    {
+        return false;
+    }
+    known.insert(vault, files);
+    true
+}
+
+fn plain_files(vault: Uuid) -> Vec<ScannedFile> {
+    PLAIN_FILES
+        .lock()
+        .map(|known| known.get(&vault).cloned().unwrap_or_default())
+        .unwrap_or_default()
 }
 
 /// New files whose content is exactly one removed note's, and no other new file's: a rename
@@ -131,8 +162,9 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .iter()
         .map(|(path, file)| (path.clone(), file.modified_ms))
         .collect();
-    let (scanned, changed, evicted) =
+    let (scanned, changed, evicted, plain) =
         tokio::task::spawn_blocking(move || scan_folder(&scan_root, known_times)).await??;
+    let plain_changed = record_plain_files(vault.id, plain);
 
     let on_disk: HashSet<&str> = scanned.iter().map(|file| file.rel_path.as_str()).collect();
     let removed: Vec<&VaultFile> = known
@@ -158,7 +190,7 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
         .collect();
     if looks_unavailable(gone.len(), known.len()) {
         tracing::warn!(gone = gone.len(), path = %vault.path, "vault looks unavailable");
-        return Ok(false);
+        return Ok(plain_changed);
     }
     let mut deleted = false;
     for file in gone {
@@ -203,7 +235,7 @@ pub async fn sync_vault(store: &Store, vault: &Vault) -> anyhow::Result<bool> {
     let files = store.vaults().files(vault.id).await?;
     let stems = stems_of(&files);
     let now = OffsetDateTime::now_utc();
-    let changed_anything = !updated.is_empty() || deleted;
+    let changed_anything = !updated.is_empty() || deleted || plain_changed;
     let mut rewritten = HashSet::with_capacity(updated.len());
     for (block_id, markdown) in updated {
         let links = resolve_links(block_id, &markdown, &stems, now);
@@ -340,13 +372,15 @@ pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandE
     Ok(vaults)
 }
 
-/// A folder's Markdown files, for the Notes sidebar's tree.
+/// A folder's files, for the Notes sidebar's tree.
 #[derive(Debug, serde::Serialize, specta::Type)]
 pub struct VaultTree {
     pub vault: Vault,
     pub files: Vec<TreeFile>,
     /// Every visible subfolder, empty ones included, `/`-separated.
     pub folders: Vec<String>,
+    /// Paths of its files that are no docs (`.base`, `.csv`), opened by their own view.
+    pub plain_files: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, specta::Type)]
@@ -371,6 +405,10 @@ pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, Comm
             .into_iter()
             .map(|(id, path)| TreeFile { id, path })
             .collect();
+        let plain_files = plain_files(vault.id)
+            .into_iter()
+            .map(|file| file.rel_path)
+            .collect();
         let root = PathBuf::from(&vault.path);
         let folders = tokio::task::spawn_blocking(move || crate::note_tree::list_folders(&root))
             .await
@@ -384,6 +422,7 @@ pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, Comm
             vault,
             files,
             folders,
+            plain_files,
         });
     }
     Ok(trees)
@@ -583,6 +622,30 @@ mod tests {
         store.vaults().insert(&vault).await.unwrap();
         sync_vault(&store, &vault).await.unwrap();
         (dir, store, vault)
+    }
+
+    #[tokio::test]
+    async fn plain_files_are_listed_and_their_changes_reported_but_never_docs() {
+        let (dir, store, vault) =
+            mounted(&[("Plan.md", b"plan"), ("Projets/Taches.base", b"views: []")]).await;
+        assert_eq!(plain_files(vault.id).len(), 1);
+        assert_eq!(plain_files(vault.id)[0].rel_path, "Projets/Taches.base");
+        assert!(block_at(&store, &vault, "Projets/Taches.base")
+            .await
+            .is_none());
+        assert!(
+            !sync_vault(&store, &vault).await.unwrap(),
+            "nothing changed"
+        );
+
+        std::fs::write(dir.join("Budget.csv"), "a,b").unwrap();
+        assert!(sync_vault(&store, &vault).await.unwrap());
+        let paths: Vec<String> = plain_files(vault.id)
+            .into_iter()
+            .map(|f| f.rel_path)
+            .collect();
+        assert_eq!(paths, vec!["Budget.csv", "Projets/Taches.base"]);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     async fn block_at(store: &Store, vault: &Vault, rel_path: &str) -> Option<Uuid> {

@@ -201,6 +201,21 @@ const SHOTS: Shot[] = [
     ],
   },
   {
+    name: "notes-files",
+    route: { type: "module", module: "docs" },
+    onDemand: true,
+    prepare: async (page) => {
+      await visible(page.getByRole("button", { name: "Reading list" }));
+    },
+    crops: [
+      {
+        name: "tree",
+        target: (page) => page.getByRole("button", { name: "Reading list" }),
+        min: { width: 320, height: 420 },
+      },
+    ],
+  },
+  {
     name: "tasks",
     route: { type: "module", module: "tasks" },
     storage: { "orbit.tasks.view": "board" },

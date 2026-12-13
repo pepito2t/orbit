@@ -32,6 +32,7 @@ export function Titlebar(props: { block?: Block | null }): JSX.Element {
   const moduleLabel = () => {
     const route = activeRoute();
     if (route?.type === "module") return moduleTitle(route.module);
+    if (route?.type === "file") return moduleTitle("docs");
     return props.block ? moduleTitle(moduleForKind(props.block.kind)) : "";
   };
   // Several forge accounts name the inbox by the accounts it shows.

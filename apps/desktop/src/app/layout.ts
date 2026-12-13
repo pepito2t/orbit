@@ -13,7 +13,11 @@ export const MODULE_IDS = [
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
-export type Route = { type: "module"; module: ModuleId } | { type: "block"; id: string };
+export type Route =
+  | { type: "module"; module: ModuleId }
+  | { type: "block"; id: string }
+  /** A file that is no doc (`.base`, `.csv`), by its vault and path inside it (ADR 0065). */
+  | { type: "file"; vault: string; path: string };
 
 export interface Pane {
   id: string;
@@ -79,7 +83,8 @@ export function focusedPane(layout: Layout): Pane | undefined {
 
 export function sameRoute(a: Route, b: Route): boolean {
   if (a.type === "module") return b.type === "module" && a.module === b.module;
-  return b.type === a.type && b.id === a.id;
+  if (a.type === "file") return b.type === "file" && a.vault === b.vault && a.path === b.path;
+  return b.type === "block" && b.id === a.id;
 }
 
 function updateFocused(layout: Layout, update: (pane: Pane) => Pane): Layout {
@@ -371,6 +376,8 @@ function isRoute(value: unknown): value is Route {
   if (typeof value !== "object" || value === null) return false;
   const route = value as Record<string, unknown>;
   if (route.type === "module") return MODULE_IDS.includes(route.module as ModuleId);
+  if (route.type === "file")
+    return typeof route.vault === "string" && typeof route.path === "string";
   return route.type === "block" && typeof route.id === "string" && route.id.length > 0;
 }
 

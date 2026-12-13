@@ -294,6 +294,7 @@ fn vault(label: &str) -> orbit_sync::VaultDir {
     orbit_sync::VaultDir {
         name: "Notes".into(),
         root,
+        kinds: orbit_core::FileKind::ALL.to_vec(),
     }
 }
 

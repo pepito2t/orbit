@@ -26,6 +26,46 @@ pub struct Vault {
     pub notes: bool,
 }
 
+/// The files a vault scan picks up (ADR 0065). Markdown files are docs; the other kinds are
+/// plain files the folder tree lists, a view opens and vault file sync carries whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    Markdown,
+    /// An Obsidian Bases view: YAML filters, sorts and columns over the folder's notes.
+    Base,
+    /// A spreadsheet.
+    Csv,
+}
+
+impl FileKind {
+    pub const ALL: [FileKind; 3] = [FileKind::Markdown, FileKind::Base, FileKind::Csv];
+    /// Every kind but Markdown: whole files, never docs.
+    pub const PLAIN: [FileKind; 2] = [FileKind::Base, FileKind::Csv];
+
+    /// The file name extension, without its dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            FileKind::Markdown => "md",
+            FileKind::Base => "base",
+            FileKind::Csv => "csv",
+        }
+    }
+
+    /// The kind of a file name or path, by its exact extension (`Plan.MD` is not Markdown, as
+    /// in Obsidian).
+    pub fn of(path: &str) -> Option<FileKind> {
+        let (stem, extension) = path.rsplit('/').next()?.rsplit_once('.')?;
+        if stem.is_empty() {
+            return None;
+        }
+        FileKind::ALL
+            .into_iter()
+            .find(|kind| kind.extension() == extension)
+    }
+}
+
 /// Which file of which vault a doc block mirrors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VaultFile {
@@ -48,6 +88,16 @@ impl VaultFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_kind_follows_the_exact_extension() {
+        assert_eq!(FileKind::of("Projets/Plan.md"), Some(FileKind::Markdown));
+        assert_eq!(FileKind::of("Tasks.base"), Some(FileKind::Base));
+        assert_eq!(FileKind::of("a.b/Budget.csv"), Some(FileKind::Csv));
+        assert_eq!(FileKind::of("Plan.MD"), None);
+        assert_eq!(FileKind::of(".base"), None);
+        assert_eq!(FileKind::of("Projets.md/Plan"), None);
+    }
 
     #[test]
     fn stem_drops_folders_and_extension() {
