@@ -9,6 +9,14 @@ use crate::{checked_base, http, send, AiError};
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Anthropic's fast, cheap model, the Fast switch's choice for any other Claude model.
+const FAST_CLAUDE: &str = "claude-haiku-5-5";
+
+/// The faster sibling of a Claude model id; `None` when it already is one or isn't Claude.
+pub fn fast_model(model: &str) -> Option<&'static str> {
+    (model.starts_with("claude-") && !model.contains("haiku")).then_some(FAST_CLAUDE)
+}
+
 /// Which API the provider speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dialect {
@@ -66,4 +74,17 @@ pub async fn list_models(
     ids.sort();
     ids.dedup();
     Ok(ids)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fast_model;
+
+    #[test]
+    fn a_claude_model_switches_to_haiku_and_others_have_no_fast_model() {
+        assert_eq!(fast_model("claude-opus-5-5"), Some("claude-haiku-5-5"));
+        assert_eq!(fast_model("claude-sonnet-5-5"), Some("claude-haiku-5-5"));
+        assert_eq!(fast_model("claude-haiku-5-5"), None);
+        assert_eq!(fast_model("gpt-5"), None);
+    }
 }

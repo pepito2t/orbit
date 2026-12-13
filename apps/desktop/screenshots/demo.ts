@@ -1381,6 +1381,7 @@ const CHAT: ChatView_Serialize = {
     },
   ],
   orchestrator: null,
+  fast: false,
   pending: [
     {
       id: "call-1",
@@ -1402,6 +1403,7 @@ const SECOND_CHAT: ChatView_Serialize = {
   model: "claude-opus-5-5",
   running: false,
   orchestrator: null,
+  fast: null,
   entries: [
     {
       role: "user",
@@ -2342,6 +2344,7 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
   agent_skills: () => SKILLS,
   agent_chat: (args) => (args.id === CHAT.id ? CHAT : SECOND_CHAT),
   delete_agent_chat: () => null,
+  set_agent_chat_fast: () => null,
   agent_message_counts: () => ({ [LAUNCH_CHAT]: 6, [uuid(41)]: 12, [uuid(43)]: 8, [uuid(44)]: 14 }),
   code_agents: () => CODE_AGENTS,
   code_session: () => CODE_SESSION,

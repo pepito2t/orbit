@@ -14,8 +14,9 @@ pub struct AgentChat {
     pub block_id: Uuid,
     /// Fixed for the chat's life: a history only makes sense to the provider that wrote it.
     pub provider_id: String,
+    /// One of that provider's models; the Fast switch changes it.
     pub model: String,
-    /// Fixed for the chat's life, like the model: it decides the tool list.
+    /// Fixed for the chat's life, like the provider: it decides the tool list.
     pub reads_mail: bool,
     pub reads_calendar: bool,
     /// WhatsApp and Telegram messages.
@@ -103,6 +104,16 @@ impl SqliteAgents {
             .execute(&mut *transaction)
             .await?;
         transaction.commit().await?;
+        Ok(())
+    }
+
+    /// The model the chat's next turns use, within its provider.
+    pub async fn set_model(&self, id: Uuid, model: &str) -> Result<(), StoreError> {
+        sqlx::query("UPDATE agent_chats SET model = ? WHERE block_id = ?")
+            .bind(model)
+            .bind(id.to_string())
+            .execute(&self.pool)
+            .await?;
         Ok(())
     }
 

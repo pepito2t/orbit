@@ -18,4 +18,7 @@ export const FR_AI_AGENTS: Readonly<Record<string, string>> = {
   "Summarize my unread mail": "Résume mes mails non lus",
   "Plan my day": "Planifie ma journée",
   "What's due this week?": "Qu'est-ce qui est à rendre cette semaine ?",
+  Fast: "Rapide",
+  "Answer with the provider's fast model": "Répondre avec le modèle rapide du fournisseur",
+  "Couldn't switch the model.": "Impossible de changer de modèle.",
 };

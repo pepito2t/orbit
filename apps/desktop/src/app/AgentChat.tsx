@@ -205,6 +205,15 @@ export function AgentChat(props: {
               busy={view().running}
               onStop={() => void commands.cancelAgent(props.id)}
               acceptFiles={!view().orchestrator}
+              fast={view().fast}
+              onFast={(fast) =>
+                void commands
+                  .setAgentChatFast(props.id, fast)
+                  .then(refetch)
+                  .catch((failure: unknown) =>
+                    showToast(errorMessage(failure, t("Couldn't switch the model.")), "error"),
+                  )
+              }
               onSend={(message) => {
                 following = true;
                 return send(message);
