@@ -463,6 +463,30 @@ describe("Forges module", () => {
     expect(inbox.textContent).toContain("PR 3");
   });
 
+  it("with one account, lists its repos and the repos where it is mentioned", async () => {
+    mockGit({}, [], {
+      inbox: [
+        pull(1, "orbit/app", "review_requested"),
+        pull(2, "orbit/app", "mentioned"),
+        pull(3, "other/site", "mentioned"),
+        pull(4, "other/site", "mentioned"),
+      ],
+      accounts: [ACCOUNT],
+    });
+    setGitPlace({ kind: "inbox" });
+    renderModule();
+    const sidebar = await screen.findByRole("listbox", { name: "Forges and repos" });
+    await waitFor(() => expect(sidebar.textContent).toContain("Repositories · 2"));
+    expect(sidebar.textContent).not.toContain("@thomas");
+    expect(sidebar.textContent).toContain("Mentioned inother/site2orbit/app1");
+
+    fireEvent.click(within(sidebar).getByRole("option", { name: /other\/site2/ }));
+    const inbox = await screen.findByRole("listbox", { name: "Pull requests & issues" });
+    await waitFor(() => expect(inbox.textContent).toContain("PR 3"));
+    expect(inbox.textContent).toContain("PR 4");
+    expect(inbox.textContent).not.toContain("PR 1");
+  });
+
   it("groups the inbox by account, then by repo, and lists SSH repos apart", async () => {
     const studio = { ...ACCOUNT, id: "a2", login: "studio" };
     mockGit(
