@@ -117,4 +117,10 @@ export const FR_SETTINGS_MATCH: Readonly<Record<string, string>> = {
   "Counts instead of dots": "Des compteurs au lieu de points",
   "{linked} connected on this Mac": "{linked} sur ce Mac",
   "{linked} connected on this device": "{linked} sur cet appareil",
+  Number: "Numéro",
+  "Telegram just sent a five-digit code to your Telegram app.":
+    "Telegram vient d'envoyer un code à cinq chiffres dans ton app Telegram.",
+  "Shortcuts show up on the right of a menu item, and in the tooltip of its button. Nothing is discoverable only by keyboard.":
+    "Les raccourcis s'affichent à droite des éléments de menu et dans l'infobulle de leur bouton. Rien n'est accessible uniquement au clavier.",
+  "On this Mac": "Sur ce Mac",
 };

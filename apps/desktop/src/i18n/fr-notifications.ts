@@ -57,7 +57,7 @@ export const FR_NOTIFICATIONS: Readonly<Record<string, string>> = {
   "An account keeps failing to sync.": "Un compte n'arrive plus à se synchroniser.",
   "Accounts to reconnect": "Comptes à reconnecter",
   "An account needs you to sign in again.": "Un compte te demande de te reconnecter.",
-  Number: "Nombre",
+  Count: "Nombre",
   Dot: "Point",
   None: "Aucune",
   "Couldn't open the conversation.": "Impossible d'ouvrir la conversation.",

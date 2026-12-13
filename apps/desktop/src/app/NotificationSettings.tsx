@@ -214,7 +214,7 @@ const BADGES: { key: keyof BadgeStyles; title: string }[] = [
 ];
 
 const BADGE_STYLES: { value: BadgeStyle; label: string }[] = [
-  { value: "number", label: "Number" },
+  { value: "number", label: "Count" },
   { value: "dot", label: "Dot" },
   { value: "none", label: "None" },
 ];
