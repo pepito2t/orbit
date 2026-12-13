@@ -29,6 +29,7 @@ import { List } from "../ui/List";
 import { createColumnWidth, ResizeHandle } from "../ui/ResizeHandle";
 import { ready } from "./blocks";
 import { errorMessage } from "./errors";
+import { LineCounts } from "./ForgeView";
 import { GitDiff } from "./GitDiff";
 import { openExternal } from "./links";
 import {
@@ -330,6 +331,7 @@ export function PullReview(props: { id: string; onLeave: () => void }): JSX.Elem
               {t("{count} files", { count: files().length })} ·{" "}
               {t("{count} viewed", { count: viewed().length })}
             </span>
+            <Show when={ready(item)}>{(known) => <LineCounts item={known()} />}</Show>
             <button
               type="button"
               aria-label={t("Hide the files")}

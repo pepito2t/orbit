@@ -1,5 +1,4 @@
 import ArrowLeft from "lucide-solid/icons/arrow-left";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
 import {
   createEffect,
   createResource,
@@ -24,12 +23,13 @@ import { Avatar } from "../ui/Avatar";
 import { Chip } from "../ui/Chip";
 import { ErrorState, SkeletonText, Spinner } from "../ui/Feedback";
 import { ghostButton, iconButton, primaryButton, secondaryButton } from "../ui/inputs";
+import { RowMenu } from "../ui/RowMenu";
 import { SectionHeader } from "../ui/SectionHeader";
 import { dataVersion, ready } from "./blocks";
 import { errorMessage } from "./errors";
 import { ForgeMarkdown } from "./ForgeMarkdown";
 import { createMergeCheck, MergeDialog } from "./ForgePanel";
-import { CiIcon, LineCounts, StateIcon } from "./ForgeView";
+import { CiIcon, StateIcon } from "./ForgeView";
 import {
   approve,
   canReview,
@@ -151,114 +151,107 @@ export function ForgeItemDetail(props: {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc bubbles up from the conversation
     <div class="flex h-full min-h-0 flex-col" onKeyDown={onKeyDown}>
-      <header class="flex shrink-0 flex-col gap-2.5 px-5 pt-3 pb-3.5">
-        <div class="flex min-h-9 items-center gap-2">
-          <button
-            type="button"
-            aria-label={t("Back to the list")}
-            title={t("Back to the list")}
-            onClick={() => props.onLeave()}
-            class={`${iconButton} size-6 @4xl:hidden`}
-          >
-            <ArrowLeft size={13} />
-          </button>
+      {/* Right-click the header to refresh now; it also refreshes on open and on focus. */}
+      <RowMenu class="shrink-0" itemsFor={() => [[{ label: t("Refresh"), run: refresh }]]}>
+        <header data-row-key={props.id} class="flex flex-col gap-2.5 px-5 pt-3 pb-3.5">
+          <div class="flex min-h-9 items-center gap-2">
+            <button
+              type="button"
+              aria-label={t("Back to the list")}
+              title={t("Back to the list")}
+              onClick={() => props.onLeave()}
+              class={`${iconButton} size-6 @4xl:hidden`}
+            >
+              <ArrowLeft size={13} />
+            </button>
+            <Show when={ready(item)}>
+              {(known) => (
+                <StateIcon item={{ ...known(), state: ready(detail)?.state ?? known().state }} />
+              )}
+            </Show>
+            <h1 class="min-w-0 flex-1 truncate text-title font-semibold text-text select-text">
+              {ready(detail)?.title ?? ready(item)?.title}
+            </h1>
+            <Show when={detail.loading}>
+              <Spinner size={12} label={t("Refreshing…")} />
+            </Show>
+            <Show when={ready(detail)?.state ?? ready(item)?.state}>
+              {(state) => (
+                <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
+                  {t(STATE_PILLS[state()] ?? state())}
+                </span>
+              )}
+            </Show>
+            <Show when={ready(item)}>
+              {(known) => (
+                <Show when={isOpenPull(known())}>
+                  <button
+                    type="button"
+                    disabled={forgeBusy()}
+                    title={mergeCheck.blocked() ?? t("Merge the pull request")}
+                    onClick={() => setMergeAsked(props.id)}
+                    class={primaryButton}
+                  >
+                    {t("Merge")}
+                  </button>
+                  <Show when={!hasForgePage(props.id)}>
+                    <MergeDialog id={props.id} check={mergeCheck} />
+                  </Show>
+                </Show>
+              )}
+            </Show>
+          </div>
           <Show when={ready(item)}>
             {(known) => (
-              <StateIcon item={{ ...known(), state: ready(detail)?.state ?? known().state }} />
+              <p class="flex min-w-0 items-center gap-1.5 text-row text-muted">
+                <Avatar
+                  name={ready(detail)?.author.login ?? known().author}
+                  src={ready(detail)?.author.avatar ?? known().author_avatar}
+                  size={18}
+                />
+                <span class="min-w-0 truncate">
+                  <span class="text-text">{ready(detail)?.author.login ?? known().author}</span>{" "}
+                  <Show
+                    when={ready(detail)?.source_branch}
+                    fallback={t("opened {when}", {
+                      when: relativeTime(new Date(ready(detail)?.created_at ?? known().updated_at)),
+                    })}
+                  >
+                    {(source) => (
+                      <>
+                        <Show when={ready(detail)?.commits} fallback={t("wants to merge into")}>
+                          {(count) =>
+                            count() === 1
+                              ? t("wants to merge 1 commit into")
+                              : t("wants to merge {count} commits into", { count: count() })
+                          }
+                        </Show>{" "}
+                        <span class="font-mono text-mono text-accent">
+                          {ready(detail)?.target_branch}
+                        </span>{" "}
+                        {t("from")} <span class="font-mono text-mono text-accent">{source()}</span>
+                      </>
+                    )}
+                  </Show>
+                </span>
+                <span class="ml-auto flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    title={t("Open in browser")}
+                    onClick={() => openExternal(known().url)}
+                    class="font-mono text-mono text-muted hover:text-text hover:underline"
+                  >
+                    {reference(known(), gitlab()).slice(known().repo.length)}
+                  </button>
+                </span>
+              </p>
             )}
           </Show>
-          <h1 class="min-w-0 flex-1 truncate text-title font-semibold text-text select-text">
-            {ready(detail)?.title ?? ready(item)?.title}
-          </h1>
-          <Show when={detail.loading}>
-            <Spinner size={12} label={t("Refreshing…")} />
+          <Show when={isPull() && ready(checks)?.length ? ready(checks) : undefined}>
+            {(list) => <ChecksCard checks={list()} onOpen={() => props.onTab("checks")} />}
           </Show>
-          <Show when={ready(detail)?.state ?? ready(item)?.state}>
-            {(state) => (
-              <span class="flex h-6 shrink-0 items-center rounded-full border border-border px-2.5 text-meta text-muted">
-                {t(STATE_PILLS[state()] ?? state())}
-              </span>
-            )}
-          </Show>
-          <Show when={ready(item)}>
-            {(known) => (
-              <Show when={isOpenPull(known())}>
-                <button
-                  type="button"
-                  disabled={forgeBusy()}
-                  title={mergeCheck.blocked() ?? t("Merge the pull request")}
-                  onClick={() => setMergeAsked(props.id)}
-                  class={primaryButton}
-                >
-                  {t("Merge")}
-                </button>
-                <Show when={!hasForgePage(props.id)}>
-                  <MergeDialog id={props.id} check={mergeCheck} />
-                </Show>
-              </Show>
-            )}
-          </Show>
-        </div>
-        <Show when={ready(item)}>
-          {(known) => (
-            <p class="flex min-w-0 items-center gap-1.5 text-row text-muted">
-              <Avatar
-                name={ready(detail)?.author.login ?? known().author}
-                src={ready(detail)?.author.avatar ?? known().author_avatar}
-                size={18}
-              />
-              <span class="min-w-0 truncate">
-                <span class="text-text">{ready(detail)?.author.login ?? known().author}</span>{" "}
-                <Show
-                  when={ready(detail)?.source_branch}
-                  fallback={t("opened {when}", {
-                    when: relativeTime(new Date(ready(detail)?.created_at ?? known().updated_at)),
-                  })}
-                >
-                  {(source) => (
-                    <>
-                      <Show when={ready(detail)?.commits} fallback={t("wants to merge into")}>
-                        {(count) =>
-                          count() === 1
-                            ? t("wants to merge 1 commit into")
-                            : t("wants to merge {count} commits into", { count: count() })
-                        }
-                      </Show>{" "}
-                      <span class="font-mono text-mono text-accent">
-                        {ready(detail)?.target_branch}
-                      </span>{" "}
-                      {t("from")} <span class="font-mono text-mono text-accent">{source()}</span>
-                    </>
-                  )}
-                </Show>
-              </span>
-              <span class="ml-auto flex shrink-0 items-center gap-2">
-                <LineCounts item={known()} />
-                <button
-                  type="button"
-                  title={t("Open in browser")}
-                  onClick={() => openExternal(known().url)}
-                  class="font-mono text-mono text-muted hover:text-text hover:underline"
-                >
-                  {reference(known(), gitlab()).slice(known().repo.length)}
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("Refresh")}
-                  title={t("Refresh")}
-                  onClick={refresh}
-                  class={`${iconButton} size-6`}
-                >
-                  <RefreshCw size={12} />
-                </button>
-              </span>
-            </p>
-          )}
-        </Show>
-        <Show when={isPull() && ready(checks)?.length ? ready(checks) : undefined}>
-          {(list) => <ChecksCard checks={list()} onOpen={() => props.onTab("checks")} />}
-        </Show>
-      </header>
+        </header>
+      </RowMenu>
       <Show when={isPull()}>
         <div
           role="tablist"
@@ -620,6 +613,7 @@ function Composer(props: {
   const reviewable = () => (props.item ? canReview(props.item) : false);
   const [text, setText] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  let input: HTMLTextAreaElement | undefined;
   const send = async () => {
     if (!text().trim() || sending()) return;
     setSending(true);
@@ -638,6 +632,7 @@ function Composer(props: {
   return (
     <div class="flex flex-col gap-2.5 rounded-card border border-border bg-elev-2 p-3 focus-within:border-accent">
       <textarea
+        ref={input}
         aria-label={t("Comment")}
         placeholder={t("Leave a review comment…")}
         rows={1}
@@ -672,8 +667,8 @@ function Composer(props: {
         </Show>
         <button
           type="button"
-          disabled={sending() || !text().trim()}
-          onClick={() => void send()}
+          disabled={sending()}
+          onClick={() => (text().trim() ? void send() : input?.focus())}
           class={reviewable() ? ghostButton : primaryButton}
         >
           <Show when={sending()}>
