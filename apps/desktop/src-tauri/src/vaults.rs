@@ -345,6 +345,8 @@ pub async fn list_vaults(store: State<'_, Store>) -> Result<Vec<Vault>, CommandE
 pub struct VaultTree {
     pub vault: Vault,
     pub files: Vec<TreeFile>,
+    /// Every visible subfolder, empty ones included, `/`-separated.
+    pub folders: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, specta::Type)]
@@ -369,7 +371,20 @@ pub async fn vault_trees(store: State<'_, Store>) -> Result<Vec<VaultTree>, Comm
             .into_iter()
             .map(|(id, path)| TreeFile { id, path })
             .collect();
-        trees.push(VaultTree { vault, files });
+        let root = PathBuf::from(&vault.path);
+        let folders = tokio::task::spawn_blocking(move || crate::note_tree::list_folders(&root))
+            .await
+            .map_err(CommandError::internal)?
+            .unwrap_or_else(|error| {
+                // An unreachable folder already shows its own notice: only its files are listed.
+                tracing::debug!(%error, "folders not listed");
+                Vec::new()
+            });
+        trees.push(VaultTree {
+            vault,
+            files,
+            folders,
+        });
     }
     Ok(trees)
 }

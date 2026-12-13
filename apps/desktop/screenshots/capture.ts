@@ -181,6 +181,26 @@ const SHOTS: Shot[] = [
     crops: [{ name: "editor", target: (page) => page.locator("main"), margin: 0 }],
   },
   {
+    // The Notes sidebar's folder tree, its right-click menu open on a folder.
+    name: "notes-tree",
+    route: { type: "module", module: "docs" },
+    onDemand: true,
+    storage: { "orbit.notes.open-folders": JSON.stringify(["vault-notes/Projects"]) },
+    prepare: async (page) => {
+      const projects = page.getByRole("button", { name: "Projects", exact: true });
+      await visible(projects);
+      await projects.click({ button: "right" });
+      await visible(page.getByRole("menuitem", { name: "New folder" }));
+    },
+    crops: [
+      {
+        name: "sidebar",
+        target: (page) => page.locator("[data-sidebar]"),
+        min: { width: 560, height: 560 },
+      },
+    ],
+  },
+  {
     name: "tasks",
     route: { type: "module", module: "tasks" },
     storage: { "orbit.tasks.view": "board" },
