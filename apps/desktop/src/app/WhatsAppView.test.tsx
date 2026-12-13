@@ -157,6 +157,21 @@ describe("WhatsAppView", () => {
     );
   });
 
+  it("hands a call to the WhatsApp app by phone number, and offers none in a group", async () => {
+    const calls = mockWhatsApp();
+    renderModule();
+    fireEvent.click(await screen.findByText("Ana Lima"));
+    const chat = await screen.findByRole("region", { name: "Ana Lima" });
+    fireEvent.click(within(chat).getByRole("button", { name: "Call in WhatsApp" }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(["open_chat_app", { link: { whatsapp_phone: "33600000001" } }]),
+    );
+
+    fireEvent.click(await screen.findByText("Climbing club"));
+    const group = await screen.findByRole("region", { name: "Climbing club" });
+    expect(within(group).queryByRole("button", { name: "Call in WhatsApp" })).toBeNull();
+  });
+
   it("sends picked files, the composer's text as the first one's caption", async () => {
     const calls = mockWhatsApp();
     renderModule();

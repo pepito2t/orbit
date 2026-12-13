@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { openApps } from "./AppsSettings";
 import { ready } from "./blocks";
 import { ChatPane, ChatPlaceholder, useWindowFocused } from "./MessageThread";
-import { presenceLabel } from "./messaging";
+import { callApp, presenceLabel, telegramChatLink } from "./messaging";
 import { focusPaneIfIdle } from "./state";
 import { TelegramAvatar } from "./TelegramAvatar";
 import {
@@ -60,6 +60,7 @@ function TelegramChatPane(props: { chat: TelegramChat }): JSX.Element {
       typing={typingLabel(props.chat)}
       typist={typist(props.chat)}
       members={props.chat.members}
+      callApp={callApp("Telegram", telegramChatLink(props.chat))}
       actions={[
         { label: t("Mark as read"), run: markRead, disabled: props.chat.unread === 0 },
         { label: t("Account settings…"), run: () => openApps("telegram") },

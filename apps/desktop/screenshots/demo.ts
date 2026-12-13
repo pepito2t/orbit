@@ -1907,6 +1907,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     read_outbox: 41,
     presence: { online: false, last_seen: seconds(2) },
     members: null,
+    username: "mayachen",
+    phone: null,
   },
   {
     id: TEAM_CHAT,
@@ -1921,6 +1923,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     read_outbox: 0,
     presence: null,
     members: 8,
+    username: null,
+    phone: null,
   },
   {
     id: 5_550_202,
@@ -1932,6 +1936,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     read_outbox: 0,
     presence: null,
     members: null,
+    username: null,
+    phone: null,
   },
   {
     id: -1_009_876_543,
@@ -1943,6 +1949,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     read_outbox: 0,
     presence: null,
     members: 12,
+    username: null,
+    phone: null,
   },
   {
     id: 5_550_303,
@@ -1954,6 +1962,8 @@ const TELEGRAM_CHATS: TelegramChat_Serialize[] = [
     read_outbox: 0,
     presence: null,
     members: null,
+    username: null,
+    phone: "41790000303",
   },
 ];
 
@@ -2377,12 +2387,15 @@ const HANDLERS: Record<string, (args: Args) => unknown> = {
     read_outbox: 0,
     presence: null,
     members: null,
+    username: null,
+    phone: null,
   }),
   telegram_send: () => null,
   telegram_send_voice: () => null,
   telegram_react: () => null,
   telegram_media: () => DEMO_PICTURE,
   message_media_open: () => null,
+  open_chat_app: () => null,
   message_media_save: () => false,
   telegram_send_code: () => null,
   telegram_sign_in: (args) => {

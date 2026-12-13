@@ -403,6 +403,8 @@ export const commands = {
 	/**  A task linked to the issue or pull request. */
 	forgeItemToTask: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Block_Serialize>("forge_item_to_task", { id }, options),
 	openExternal: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_external", { url }, options),
+	/**  Opens the chat in the installed WhatsApp or Telegram app, to call from there. */
+	openChatApp: (link: ChatLink, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_chat_app", { link }, options),
 	gitRepos: (options?: InvokeOptions) => __TAURI_INVOKE<RepoEntry[]>("git_repos", undefined, options),
 	/**
 	 *  Picks a folder; any folder inside a repository adds that repository.
@@ -879,6 +881,11 @@ export type ChatEntry_Serialize = {
 	/**  A tool call: when its result was saved (unix ms), if known. */
 	finished: number | null,
 };
+
+/**  A one-to-one chat in WhatsApp or Telegram, by what that app can open it with. */
+export type ChatLink = 
+/**  Digits of the international number, without "+". */
+({ whatsapp_phone: string }) & { telegram_phone?: never; telegram_username?: never } | ({ telegram_username: string }) & { telegram_phone?: never; whatsapp_phone?: never } | ({ telegram_phone: string }) & { telegram_username?: never; whatsapp_phone?: never };
 
 export type ChatView = ChatView_Serialize | ChatView_Deserialize;
 
@@ -2860,6 +2867,10 @@ export type TelegramChat_Deserialize = {
 	presence?: TelegramPresence_Deserialize | null,
 	/**  How many people are in a group, when Telegram says so in the chat list. */
 	members?: number | null,
+	/**  A person's public username, to open the chat in the Telegram app. */
+	username?: string | null,
+	/**  A person's phone number (digits), when they share it with the user. */
+	phone?: string | null,
 };
 
 export type TelegramChat_Serialize = {
@@ -2880,6 +2891,10 @@ export type TelegramChat_Serialize = {
 	presence: TelegramPresence_Serialize | null,
 	/**  How many people are in a group, when Telegram says so in the chat list. */
 	members: number | null,
+	/**  A person's public username, to open the chat in the Telegram app. */
+	username: string | null,
+	/**  A person's phone number (digits), when they share it with the user. */
+	phone: string | null,
 };
 
 /**  What a message holds besides its text. The media is downloaded only when shown. */
