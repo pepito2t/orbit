@@ -66,8 +66,8 @@ export const FR_TELEGRAM: Readonly<Record<string, string>> = {
   "Type the code from Telegram. If your account has two-step verification, Orbit then asks for its password.":
     "Tape le code reçu dans Telegram. Si ton compte a la validation en deux étapes, Orbit demande ensuite son mot de passe.",
   "Your chats are here": "Tes conversations sont là",
-  "Telegram joins the rail: read a chat, answer it, and get a notification for each new message.":
-    "Telegram rejoint la barre : lis une conversation, réponds, et reçois une notification à chaque nouveau message.",
+  "Telegram joins Messages in the rail: read a chat, answer it, and get a notification for each new message.":
+    "Telegram rejoint Messages dans la barre : lis une conversation, réponds, et reçois une notification à chaque nouveau message.",
   "{name} is typing…": "{name} écrit…",
   "Someone is typing…": "Quelqu'un écrit…",
   "No cache folder for Telegram photos.": "Pas de dossier de cache pour les photos Telegram.",

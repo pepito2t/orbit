@@ -522,6 +522,7 @@ const SHOTS: Shot[] = [
   {
     name: "telegram",
     route: { type: "module", module: "telegram" },
+    storage: { "orbit.demo.whatsapp": "linked" },
     full: false,
     prepare: async (page) => {
       await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
@@ -571,6 +572,32 @@ const SHOTS: Shot[] = [
       );
     },
     crops: [{ name: "chat", target: (page) => page.locator("main").locator(".."), margin: 0 }],
+  },
+  {
+    name: "messages",
+    route: { type: "module", module: "whatsapp" },
+    storage: { "orbit.demo.whatsapp": "linked" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Climbing Saturday").click();
+      await visible(page.getByRole("group", { name: "Messaging app" }));
+    },
+  },
+  {
+    name: "messages-telegram",
+    route: { type: "module", module: "whatsapp" },
+    storage: { "orbit.demo.whatsapp": "linked" },
+    onDemand: true,
+    prepare: async (page) => {
+      await page
+        .getByRole("group", { name: "Messaging app" })
+        .getByRole("button", { name: /^Telegram/ })
+        .click();
+      await page.getByRole("listbox", { name: "Chats" }).getByText("Maya Chen").click();
+      await visible(
+        page.getByRole("region", { name: "Maya Chen" }).getByText("Whiteboard from yesterday"),
+      );
+    },
   },
   {
     name: "whatsapp-composer",

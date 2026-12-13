@@ -14,6 +14,13 @@ import { type Badge, trayAttention, useRailBadges } from "./badges";
 import { dataVersion, displayTitle, ready } from "./blocks";
 import { creatableKind } from "./commands";
 import { focusedPane, goToHistory, type ModuleId, navigate, type Route } from "./layout";
+import {
+  isMessages,
+  messagesBadge,
+  messagesTarget,
+  rememberMessenger,
+  setSignedInMessengers,
+} from "./messages";
 import { isNotes, moduleMeta, RAIL_MODULES } from "./modules";
 import { layout, setCreateKind, setSettingsOpen, updateLayout } from "./state";
 import { summaryOf } from "./summaries";
@@ -79,30 +86,35 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
   const whatsapp = useWhatsAppStatus();
   const [forgeAccounts] = createResource(dataVersion, () => commands.forgeAccounts());
   const github = () => ready(forgeAccounts)?.find((account) => account.kind === "github");
-  // Telegram and WhatsApp show in the rail once signed in.
+  const signedIn = createMemo(() => ({
+    ...(whatsapp()?.signed_in ? { whatsapp: whatsapp()?.unread ?? 0 } : {}),
+    ...(telegram()?.signed_in ? { telegram: telegram()?.unread ?? 0 } : {}),
+  }));
+  createEffect(() => setSignedInMessengers(signedIn()));
+  // Messages shows in the rail once WhatsApp or Telegram is signed in.
   const modules = () =>
-    RAIL_MODULES.filter(
-      (module) =>
-        (module.id !== "telegram" || telegram()?.signed_in) &&
-        (module.id !== "whatsapp" || whatsapp()?.signed_in),
-    );
+    RAIL_MODULES.filter((module) => !isMessages(module.id) || Object.keys(signedIn()).length > 0);
+  const sameEntry = (a: ModuleId, b: ModuleId | undefined) =>
+    a === b || (isNotes(a) && isNotes(b)) || (isMessages(a) && isMessages(b));
+
+  createEffect(() => {
+    if (isMessages(props.activeModule)) rememberMessenger(props.activeModule);
+  });
 
   const moduleBadge = (id: ModuleId): Badge | null =>
-    id === "telegram"
-      ? telegramBadge(telegram()?.unread, props.activeModule === "telegram")
-      : id === "whatsapp"
-        ? whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp")
-        : badges.badge(id);
+    isMessages(id) ? messagesBadge(isMessages(props.activeModule)) : badges.badge(id);
 
   const trayColor = createMemo(() =>
-    trayAttention(
-      Object.fromEntries(
-        [...modules().map((module) => module.id), "agents" as const].map((id) => [
-          id,
-          id === "agents" ? badges.badge(id) : moduleBadge(id),
-        ]),
+    trayAttention({
+      ...Object.fromEntries(
+        modules()
+          .filter((module) => !isMessages(module.id))
+          .map((module) => [module.id, badges.badge(module.id)]),
       ),
-    ),
+      whatsapp: whatsappBadge(whatsapp()?.unread, props.activeModule === "whatsapp"),
+      telegram: telegramBadge(telegram()?.unread, props.activeModule === "telegram"),
+      agents: badges.badge("agents"),
+    }),
   );
 
   createEffect(() => {
@@ -123,14 +135,12 @@ export function Rail(props: { activeModule?: ModuleId }): JSX.Element {
         {(module) => (
           <RailButton
             title={module.label}
-            active={
-              props.activeModule === module.id ||
-              (isNotes(module.id) && isNotes(props.activeModule))
-            }
+            active={sameEntry(module.id, props.activeModule)}
             badge={moduleBadge(module.id)}
-            onClick={() =>
-              updateLayout((current) => navigate(current, { type: "module", module: module.id }))
-            }
+            onClick={() => {
+              const target = isMessages(module.id) ? messagesTarget() : module.id;
+              updateLayout((current) => navigate(current, { type: "module", module: target }));
+            }}
           >
             <Dynamic component={module.icon} size={17} />
           </RailButton>
