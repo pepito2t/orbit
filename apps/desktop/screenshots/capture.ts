@@ -75,17 +75,21 @@ const openRepo = async (page: Page) => {
   await forges.press("1");
 };
 const forgesSidebar = (page: Page) => page.getByRole("listbox", { name: "Forges and repos" });
+/** The sidebar's title menu switches from a repo's Git to the forge inbox, on To review. */
 const openInbox = async (page: Page) => {
-  await forgesSidebar(page).getByRole("option", { name: "Forges inbox" }).click();
-  await forgesSidebar(page)
-    .getByRole("option", { name: /^To review/ })
-    .click();
+  await page.getByTitle("Switch between Forges and Git").click();
+  await page.getByRole("menuitem", { name: "Forges inbox" }).click();
+  await visible(forgesSidebar(page).getByRole("option", { name: /^To review/, selected: true }));
 };
 /** Focuses the split, then shows one forge repo's pull requests there. */
 const showForgeRepo = async (page: Page, split: number, repo: string) => {
   await page.getByRole("region", { name: `Split ${split}` }).click({ position: { x: 8, y: 200 } });
-  const inbox = forgesSidebar(page).getByRole("option", { name: "Forges inbox" });
-  if (await inbox.count()) await inbox.click();
+  if (
+    !(await forgesSidebar(page)
+      .getByRole("option", { name: /^To review/ })
+      .count())
+  )
+    await openInbox(page);
   await forgesSidebar(page)
     .getByRole("option", { name: new RegExp(`^${repo}(\\s*\\d+)?$`) })
     .click();

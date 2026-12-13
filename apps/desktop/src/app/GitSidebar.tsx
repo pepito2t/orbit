@@ -1,9 +1,8 @@
-import Archive from "lucide-solid/icons/archive";
+import { DropdownMenu } from "@kobalte/core/dropdown-menu";
 import AtSign from "lucide-solid/icons/at-sign";
-import ChevronRight from "lucide-solid/icons/chevron-right";
+import ChevronDown from "lucide-solid/icons/chevron-down";
 import CircleUser from "lucide-solid/icons/circle-user";
 import Eye from "lucide-solid/icons/eye";
-import Folder from "lucide-solid/icons/folder";
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import GitBranch from "lucide-solid/icons/git-branch";
 import GitPullRequest from "lucide-solid/icons/git-pull-request";
@@ -11,10 +10,18 @@ import Inbox from "lucide-solid/icons/inbox";
 import Plus from "lucide-solid/icons/plus";
 import History from "lucide-solid/icons/rotate-ccw-clock";
 import Server from "lucide-solid/icons/server";
-import Tag from "lucide-solid/icons/tag";
 import Workflow from "lucide-solid/icons/workflow";
 import X from "lucide-solid/icons/x";
-import { createMemo, createResource, createSignal, type JSX, Match, Show, Switch } from "solid-js";
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from "solid-js";
 import { Dynamic } from "solid-js/web";
 import fourchetteIcon from "../assets/fourchette.svg";
 import {
@@ -23,23 +30,20 @@ import {
   type ForgeAccountView,
   type ForgeItemView,
   type RepoEntry,
-  type StashView,
   type StatusView,
-  type TagView,
 } from "../bindings";
 import { t } from "../i18n";
 import { Avatar } from "../ui/Avatar";
+import { menuContent, menuItem } from "../ui/inputs";
 import { List } from "../ui/List";
 import { openApps } from "./AppsSettings";
 import { dataVersion, ready } from "./blocks";
 import {
-  activeForgeAccount,
   forgeAccount,
   INBOX_LABEL,
   INVOLVEMENT_LABELS,
   reposByAccount,
   setForgeAccount,
-  switchableForges,
 } from "./forges";
 import {
   branchActions,
@@ -54,8 +58,6 @@ import {
   showActions,
   shownPlace,
   showRepo,
-  stashActions,
-  tagActions,
 } from "./git";
 import { openExternal } from "./links";
 import { persistedSet } from "./persisted-set";
@@ -76,29 +78,24 @@ type Entry = { key: string; section?: string } & (
   | { kind: "pipelines" }
   | { kind: "history" }
   | { kind: "branches"; branch: BranchView }
-  | { kind: "branch"; branch: BranchView; label: string; nested?: boolean }
-  | { kind: "remote"; name: string; open: boolean; count: number }
-  | { kind: "tag"; tag: TagView }
-  | { kind: "stash"; stash: StashView }
+  | { kind: "branch"; branch: BranchView; ahead: number }
   | { kind: "repo"; repo: RepoEntry; active: boolean; status?: StatusView | null }
-  | { kind: "account"; account: ForgeAccountView; count: number; repos: number; active: boolean }
+  | { kind: "account"; account: ForgeAccountView; repos: number; open: boolean }
   | { kind: "forgeRepo"; account: string; repo: string; count: number }
   | { kind: "add"; how: "local" | "ssh" }
 );
 
 /** Rows that act on a click instead of showing a place. */
-type ActionEntry = Extract<Entry, { kind: "remote" | "repo" | "add" | "account" }>;
-const acts = (entry: Entry): entry is ActionEntry =>
-  entry.kind === "remote" ||
-  entry.kind === "repo" ||
-  entry.kind === "add" ||
-  entry.kind === "account";
+type ActionEntry = Extract<Entry, { kind: "repo" | "add" }>;
+const acts = (entry: Entry): entry is ActionEntry => entry.kind === "repo" || entry.kind === "add";
 
 function placeKey(place: GitPlace): string {
   switch (place.kind) {
     case "inbox":
       if (place.forgeRepo) return `forge-repo:${forgeAccount() ?? ""}:${place.forgeRepo}`;
-      return place.repos ? "pulls" : `inbox:${place.involvement ?? ""}`;
+      if (place.repos) return "pulls";
+      // The whole inbox of the picked account: its row in the accounts.
+      return place.involvement ? `inbox:${place.involvement}` : `account:${forgeAccount() ?? ""}`;
     case "review":
       return place.from ? placeKey(place.from) : "inbox:";
     case "changes":
@@ -106,7 +103,7 @@ function placeKey(place: GitPlace): string {
     case "pipelines":
       return "pipelines";
     case "stash":
-      return `stash:${place.index}`;
+      return "history";
     case "history":
       return place.ref ?? "history";
     case "overview":
@@ -118,6 +115,8 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
   switch (entry.kind) {
     case "inbox":
       return { kind: "inbox", involvement: entry.involvement };
+    case "account":
+      return { kind: "inbox" };
     case "pulls":
       return { kind: "inbox", repos: entry.repos };
     case "forgeRepo":
@@ -132,15 +131,6 @@ function placeOf(entry: Exclude<Entry, ActionEntry>): GitPlace {
       return { kind: "history", commit: entry.branch.commit, ref: `branch:${entry.branch.name}` };
     case "branch":
       return { kind: "history", commit: entry.branch.commit, ref: entry.key };
-    case "tag":
-      return { kind: "history", commit: entry.tag.commit, ref: entry.key };
-    case "stash":
-      return {
-        kind: "stash",
-        index: entry.stash.index,
-        commit: entry.stash.commit,
-        message: entry.stash.message,
-      };
   }
 }
 
@@ -154,11 +144,11 @@ const INVOLVEMENT_ICONS: Record<string, typeof Inbox> = {
 /** The inbox's own places: every account's PRs and issues, not one repo's. */
 const inInbox = (place: GitPlace): boolean => !inRepoTab(place);
 
-const [collapsedRemotes, toggleRemote] = persistedSet("orbit.git.collapsed-remotes");
+const [collapsedAccounts, toggleAccount] = persistedSet("orbit.forges.collapsed-accounts");
 
 /**
- * The Forges sidebar follows the tab: the forge inbox by involvement, or the active repo's
- * sections (changes, its PRs and issues, history, branches, remotes, tags and stashes).
+ * The Forges sidebar follows the tab: the forge inbox by involvement with its accounts and repos
+ * over SSH, or the local repo's places (changes, history and its branches).
  */
 export function GitSidebar(): JSX.Element {
   const [inbox] = createResource(dataVersion, () => commands.forgeInbox(null));
@@ -171,9 +161,13 @@ export function GitSidebar(): JSX.Element {
     () => [gitVersion(), gitRepo()] as const,
     () => commands.gitRepos(),
   );
-  // Local repos only: each status over SSH would cost a round trip to the server.
+  // Over SSH only the open repo: each status there costs a round trip to the server.
   const [statuses] = createResource(
-    () => ({ known: (ready(repos) ?? []).filter((repo) => !remoteHost(repo.path)) }),
+    () => ({
+      known: (ready(repos) ?? []).filter(
+        (repo) => !remoteHost(repo.path) || repo.path === gitRepo(),
+      ),
+    }),
     ({ known }) =>
       Promise.all(
         known.map((repo) =>
@@ -189,10 +183,10 @@ export function GitSidebar(): JSX.Element {
   );
   const current = () =>
     ready(refs)?.branches.find((branch) => branch.current && !branch.remote) ?? null;
-  const repoEntries = (): Entry[] => {
-    const local = t("Repositories");
-    const ssh = t("Repos over SSH");
-    const entry = (repo: RepoEntry, section: string): Entry => ({
+  /** Local repos in Git, repos over SSH in the inbox; while a section is empty, a row says how. */
+  const repoEntries = (how: "local" | "ssh"): Entry[] => {
+    const section = how === "ssh" ? t("Repos over SSH") : t("Repositories");
+    const entry = (repo: RepoEntry): Entry => ({
       key: `repo:${repo.path}`,
       section,
       kind: "repo",
@@ -200,40 +194,31 @@ export function GitSidebar(): JSX.Element {
       active: repo.path === gitRepo(),
       status: ready(statuses)?.get(repo.path),
     });
-    const known = ready(repos) ?? [];
-    const locals = known.filter((repo) => !remoteHost(repo.path));
-    const remotes = known.filter((repo) => remoteHost(repo.path));
-    // A section's `+` adds more; while it is empty, a row says how.
-    return [
-      ...locals.map((repo) => entry(repo, local)),
-      ...(locals.length === 0
-        ? [{ key: "add:local", section: local, kind: "add", how: "local" } as const]
-        : []),
-      ...remotes.map((repo) => entry(repo, ssh)),
-      ...(remotes.length === 0
-        ? [{ key: "add:ssh", section: ssh, kind: "add", how: "ssh" } as const]
-        : []),
-    ];
+    const shown = (ready(repos) ?? []).filter(
+      (repo) => Boolean(remoteHost(repo.path)) === (how === "ssh"),
+    );
+    if (shown.length === 0) return [{ key: `add:${how}`, section, kind: "add", how }];
+    return shown.map(entry);
   };
   /** Each linked account, then the repos where it has items: picking one narrows the inbox. */
   const accountEntries = (items: readonly ForgeItemView[]): Entry[] => {
     const linked = ready(accounts) ?? [];
     if (linked.length === 0) return [];
     const section = t("Accounts");
-    const active = activeForgeAccount(switchableForges(linked));
     const byAccount = reposByAccount(items);
     const list: Entry[] = [];
     for (const account of linked) {
       const repos = byAccount.get(account.id) ?? [];
+      const open = !collapsedAccounts().has(account.id);
       list.push({
         key: `account:${account.id}`,
         section,
         kind: "account",
         account,
-        count: repos.reduce((sum, entry) => sum + entry.count, 0),
         repos: repos.length,
-        active: active === account.id,
+        open,
       });
+      if (!open) continue;
       for (const { repo, count } of repos)
         list.push({
           key: `forge-repo:${account.id}:${repo}`,
@@ -249,9 +234,7 @@ export function GitSidebar(): JSX.Element {
 
   const entries = createMemo<Entry[]>(() => {
     const items = ready(inbox) ?? [];
-    const inboxEntries: Entry[] = [
-      { key: "inbox:", kind: "inbox", label: "All", count: items.length },
-    ];
+    const inboxEntries: Entry[] = [];
     for (const [involvement, label] of Object.entries(INVOLVEMENT_LABELS)) {
       inboxEntries.push({
         key: `inbox:${involvement}`,
@@ -264,63 +247,30 @@ export function GitSidebar(): JSX.Element {
     const path = gitRepo();
     const loaded = ready(refs);
     if (!path || inInbox(shownPlace()))
-      return [...inboxEntries, ...accountEntries(items), ...repoEntries()];
-    const changed = (ready(statuses)?.get(path)?.files ?? []).length;
-    const list: Entry[] = [{ key: "changes", kind: "changes", count: changed }];
+      return [...inboxEntries, ...accountEntries(items), ...repoEntries("ssh")];
+    const status = ready(statuses)?.get(path);
+    const list: Entry[] = [{ key: "changes", kind: "changes", count: status?.files.length ?? 0 }];
     list.push({ key: "history", kind: "history" });
     const head = current();
-    if (head) list.push({ key: `branch:${head.name}`, kind: "branches", branch: head });
-    const forgeRepos = (loaded?.forge_repos ?? []).map((repo) => repo.toLowerCase());
-    const pulls = items.filter((item) => forgeRepos.includes(item.repo.toLowerCase())).length;
-    if (pulls > 0) list.push({ key: "pulls", kind: "pulls", repos: forgeRepos, count: pulls });
-    if (forgeRepos.length > 0) list.push({ key: "pipelines", kind: "pipelines" });
-    list.push({ key: "inbox:", kind: "inbox", label: "Forges inbox", count: items.length });
-    if (shownPlace().kind === "changes") return [...list, ...repoEntries()];
+    if (head) list.push({ key: "branches", kind: "branches", branch: head });
+    // Opened from the repo menu: a row only while shown, so the sidebar says where you are.
+    const place = shownPlace();
+    if (place.kind === "inbox" && place.repos) {
+      const repos = place.repos.map((repo) => repo.toLowerCase());
+      const count = items.filter((item) => repos.includes(item.repo.toLowerCase())).length;
+      list.push({ key: "pulls", kind: "pulls", repos: place.repos, count });
+    }
+    if (place.kind === "pipelines") list.push({ key: "pipelines", kind: "pipelines" });
+    if (place.kind === "changes") return [...list, ...repoEntries("local")];
     if (!loaded) return list;
     for (const branch of loaded.branches.filter((entry) => !entry.remote)) {
-      // The current branch's row is the Branches entry above.
-      if (branch.current) continue;
       list.push({
         key: `branch:${branch.name}`,
         section: t("Branches"),
         kind: "branch",
         branch,
-        label: branch.name,
+        ahead: branch.current ? (status?.ahead ?? 0) : 0,
       });
-    }
-    // Every remote shows, even before its first fetch, as a folder of its branches.
-    for (const remote of loaded.remotes) {
-      const prefix = `${remote}/`;
-      const branches = loaded.branches.filter(
-        (entry) => entry.remote && entry.name.startsWith(prefix),
-      );
-      const open = !collapsedRemotes().has(remote);
-      const section = t("Remotes");
-      list.push({
-        key: `remotes:${remote}`,
-        section,
-        kind: "remote",
-        name: remote,
-        open,
-        count: branches.length,
-      });
-      if (!open) continue;
-      for (const branch of branches) {
-        list.push({
-          key: `remote:${branch.name}`,
-          section,
-          kind: "branch",
-          branch,
-          label: branch.name.slice(prefix.length),
-          nested: true,
-        });
-      }
-    }
-    for (const tag of loaded.tags) {
-      list.push({ key: `tag:${tag.name}`, section: t("Tags"), kind: "tag", tag });
-    }
-    for (const stash of loaded.stashes) {
-      list.push({ key: `stash:${stash.index}`, section: t("Stashes"), kind: "stash", stash });
     }
     return list;
   });
@@ -332,7 +282,7 @@ export function GitSidebar(): JSX.Element {
     const place = shownPlace();
     const at = entries().findIndex((entry) => entry.key === placeKey(place));
     // A renamed or deleted branch: still in the history.
-    const fallback = place.kind === "history" ? "history" : "inbox:";
+    const fallback = place.kind === "history" ? "history" : "inbox:review_requested";
     return at >= 0
       ? at
       : Math.max(
@@ -342,15 +292,14 @@ export function GitSidebar(): JSX.Element {
   };
 
   const act = (entry: ActionEntry) => {
-    if (entry.kind === "remote") toggleRemote(entry.name);
-    else if (entry.kind === "repo") showRepo(entry.repo.path);
-    else if (entry.kind === "account") {
-      setForgeAccount(entry.account.id);
-      setGitPlace({ kind: "inbox" });
-    } else requestRepoAdd(entry.how);
+    if (entry.kind === "repo") showRepo(entry.repo.path);
+    else requestRepoAdd(entry.how);
   };
   const showRepoActions = (repo: RepoEntry) =>
     showActions(repo.name, [
+      remoteHost(repo.path)
+        ? { label: t("Add a remote folder (SSH)…"), run: () => requestRepoAdd("ssh") }
+        : { label: t("Add a local folder…"), run: () => requestRepoAdd("local") },
       { label: t("Remove from Orbit"), danger: true, run: () => void closeRepo(repo) },
     ]);
   const open = (index: number) => {
@@ -364,47 +313,30 @@ export function GitSidebar(): JSX.Element {
         entry.branch.name,
         branchActions(path, entry.branch, current()?.name ?? null, ready(refs)?.remotes),
       );
-    else if (entry.kind === "tag")
-      showActions(entry.tag.name, tagActions(path, entry.tag, current()?.name ?? null));
-    else if (entry.kind === "stash")
-      showActions(entry.stash.message, stashActions(path, entry.stash));
     else focusPaneElement();
   };
 
-  /** A heading, and on the accounts and repo sections a `+` that adds one more. */
-  const SectionTitle = (props: { section: string }) => {
-    const add = (): { label: string; run: () => void } | null => {
-      if (props.section === t("Accounts"))
-        return { label: t("Link GitHub or GitLab in Apps"), run: () => openApps("github") };
-      if (props.section === t("Repositories"))
-        return { label: t("Add a local folder…"), run: () => requestRepoAdd("local") };
-      if (props.section === t("Repos over SSH"))
-        return { label: t("Add a remote folder (SSH)…"), run: () => requestRepoAdd("ssh") };
-      return null;
-    };
-    return (
-      <span class="flex w-full items-center gap-1.5">
-        {props.section}
-        <Show when={props.section === t("Accounts") && (ready(accounts) ?? []).length > 1}>
+  /** A heading; the accounts' has a `+` that links one more (repos are added from menus). */
+  const SectionTitle = (props: { section: string }) => (
+    <span class="flex w-full items-center gap-1.5">
+      {props.section}
+      <Show when={props.section === t("Accounts")}>
+        <Show when={(ready(accounts) ?? []).length > 1}>
           <span class="font-mono text-mono normal-case">{(ready(accounts) ?? []).length}</span>
         </Show>
-        <Show when={add()}>
-          {(action) => (
-            <button
-              type="button"
-              tabindex="-1"
-              aria-label={action().label}
-              title={action().label}
-              onClick={() => action().run()}
-              class="pointer-events-auto ml-auto flex size-5 items-center justify-center rounded-key text-accent hover:bg-hover"
-            >
-              <Plus size={13} />
-            </button>
-          )}
-        </Show>
-      </span>
-    );
-  };
+        <button
+          type="button"
+          tabindex="-1"
+          aria-label={t("Link GitHub or GitLab in Apps")}
+          title={t("Link GitHub or GitLab in Apps")}
+          onClick={() => openApps("github")}
+          class="pointer-events-auto ml-auto flex size-5 items-center justify-center rounded-key text-accent hover:bg-hover"
+        >
+          <Plus size={13} />
+        </button>
+      </Show>
+    </span>
+  );
 
   return (
     <>
@@ -429,6 +361,7 @@ export function GitSidebar(): JSX.Element {
             if (acts(entry)) return setFolderCursor(entry.key);
             setFolderCursor(null);
             if (entry.kind === "forgeRepo") setForgeAccount(entry.account);
+            if (entry.kind === "account") setForgeAccount(entry.account.id);
             setGitPlace(placeOf(entry));
           }}
           onRowClick={(index) => {
@@ -440,27 +373,22 @@ export function GitSidebar(): JSX.Element {
           renderSection={(section) => <SectionTitle section={section} />}
           onRowMenu={(index) => {
             const kind = entries()[index]?.kind;
-            if (
-              kind === "branch" ||
-              kind === "branches" ||
-              kind === "tag" ||
-              kind === "stash" ||
-              kind === "repo"
-            )
-              open(index);
+            if (kind === "branch" || kind === "branches" || kind === "repo") open(index);
           }}
           renderRow={(entry) => <SidebarRow entry={entry} />}
         />
       </div>
-      <FourchetteCredit />
     </>
   );
 }
 
+/** The current repo, branch and every account: filled like a selection, under the row's own. */
+const marked = "-mx-2 self-stretch rounded-key bg-hover px-2 in-data-[selected]:bg-transparent";
+
 function SidebarRow(props: { entry: Entry }): JSX.Element {
   const icon = "shrink-0 text-muted";
   return (
-    <div class="group/row flex w-full min-w-0 items-center gap-2 text-row">
+    <div class="group/row flex w-full min-w-0 items-center gap-2 self-stretch text-row">
       <Switch>
         <Match when={props.entry.kind === "inbox" && props.entry}>
           {(entry) => (
@@ -506,19 +434,42 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
           <span class="truncate">{t("Branches")}</span>
         </Match>
         <Match when={props.entry.kind === "repo" && props.entry}>
-          {(entry) => <RepoRow repo={entry().repo} status={entry().status} />}
+          {(entry) => (
+            <span class={`${entry().active ? marked : ""} flex min-w-0 flex-1 items-center gap-2`}>
+              <RepoRow repo={entry().repo} status={entry().status} />
+            </span>
+          )}
         </Match>
         <Match when={props.entry.kind === "account" && props.entry}>
           {(entry) => (
-            <>
+            <span class={`${marked} flex min-w-0 flex-1 items-center gap-2`}>
               <Avatar name={entry().account.login} src={entry().account.avatar} size={16} />
-              <span class="truncate font-medium" classList={{ "font-semibold": entry().active }}>
-                @{entry().account.login}
-              </span>
+              <span class="truncate font-medium">@{entry().account.login}</span>
               <span class="ml-auto shrink-0 text-meta text-muted">
                 {entry().repos === 1 ? t("1 repo") : t("{count} repos", { count: entry().repos })}
               </span>
-            </>
+              <button
+                type="button"
+                tabindex="-1"
+                aria-label={
+                  entry().open
+                    ? t("Fold {name}", { name: entry().account.login })
+                    : t("Unfold {name}", { name: entry().account.login })
+                }
+                aria-expanded={entry().open}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleAccount(entry().account.id);
+                }}
+                class="flex size-5 shrink-0 items-center justify-center rounded-key text-muted hover:bg-hover hover:text-text"
+              >
+                <ChevronDown
+                  size={12}
+                  class="transition-transform"
+                  classList={{ "-rotate-90": !entry().open }}
+                />
+              </button>
+            </span>
           )}
         </Match>
         <Match when={props.entry.kind === "forgeRepo" && props.entry}>
@@ -543,50 +494,19 @@ function SidebarRow(props: { entry: Entry }): JSX.Element {
             </>
           )}
         </Match>
-        <Match when={props.entry.kind === "remote" && props.entry}>
-          {(entry) => (
-            <>
-              <ChevronRight
-                size={12}
-                aria-hidden="true"
-                class="shrink-0 text-muted transition-transform"
-                classList={{ "rotate-90": entry().open }}
-              />
-              <Folder size={14} class={icon} />
-              <span class="truncate">{entry().name}</span>
-              <Count value={entry().count} />
-            </>
-          )}
-        </Match>
         <Match when={props.entry.kind === "branch" && props.entry}>
           {(entry) => (
-            <>
-              <Show when={entry().nested}>
-                <span class="w-5 shrink-0" />
-              </Show>
+            <span
+              class={`${entry().branch.current ? marked : ""} flex min-w-0 flex-1 items-center gap-2`}
+            >
               <GitBranch size={14} class={icon} />
-              <span class="truncate font-mono text-mono">{entry().label}</span>
-            </>
-          )}
-        </Match>
-        <Match when={props.entry.kind === "tag" && props.entry}>
-          {(entry) => (
-            <>
-              <Tag size={14} class={icon} />
-              <span class="truncate" title={entry().tag.message}>
-                {entry().tag.name}
-              </span>
-            </>
-          )}
-        </Match>
-        <Match when={props.entry.kind === "stash" && props.entry}>
-          {(entry) => (
-            <>
-              <Archive size={14} class={icon} />
-              <span class="truncate" title={entry().stash.message}>
-                {entry().stash.message}
-              </span>
-            </>
+              <span class="truncate font-mono text-mono">{entry().branch.name}</span>
+              <Show when={entry().ahead > 0}>
+                <span class="ml-auto shrink-0 font-mono text-mono text-muted">
+                  ↑{entry().ahead}
+                </span>
+              </Show>
+            </span>
           )}
         </Match>
       </Switch>
@@ -651,7 +571,11 @@ function RepoRow(props: { repo: RepoEntry; status?: StatusView | null }): JSX.El
               </Show>
             }
           >
-            {(sshHost) => <span class="truncate">{sshHost()}</span>}
+            {(sshHost) => (
+              <span class="truncate">
+                {props.status?.branch ? `${sshHost()} · ${props.status.branch}` : sshHost()}
+              </span>
+            )}
           </Show>
         </span>
       </span>
@@ -684,17 +608,65 @@ function Count(props: { value: number }): JSX.Element {
 
 const FOURCHETTE_URL = "https://github.com/dovatgabriel/fourchette";
 
-/** The Git client Orbit's repo views take after (MIT). */
-function FourchetteCredit(): JSX.Element {
+/** The sidebar's title, a menu that switches between the forge inbox and a local repo's Git. */
+export function GitSidebarTitle(): JSX.Element {
+  const [repos] = createResource(gitVersion, () => commands.gitRepos());
+  const locals = () => (ready(repos) ?? []).filter((repo) => !remoteHost(repo.path));
+  const groupLabel = "px-2 pt-2 pb-1 text-label text-muted uppercase";
   return (
-    <button
-      type="button"
-      title={t("Inspired by Fourchette: open its repo")}
-      onClick={() => openExternal(FOURCHETTE_URL)}
-      class="flex h-7 shrink-0 items-center gap-2 rounded-key px-2 text-meta text-muted hover:bg-hover hover:text-text"
-    >
-      <img src={fourchetteIcon} alt="" class="size-4 rounded" />
-      <span>Fourchette</span>
-    </button>
+    <h2 class="min-w-0 text-body font-semibold">
+      <DropdownMenu>
+        <DropdownMenu.Trigger
+          title={t("Switch between Forges and Git")}
+          class="group/title -mx-1.5 flex h-6 items-center gap-1 rounded-key px-1.5 hover:bg-hover"
+        >
+          <span class="truncate">{gitSidebarTitle()}</span>
+          <ChevronDown
+            size={12}
+            aria-hidden="true"
+            class="shrink-0 text-muted opacity-0 group-hover/title:opacity-100 group-data-[expanded]/title:opacity-100"
+          />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content class={`${menuContent} max-h-96 overflow-y-auto`}>
+            <DropdownMenu.Item
+              class={menuItem}
+              onSelect={() => setGitPlace({ kind: "inbox", involvement: "review_requested" })}
+            >
+              <Inbox size={14} class="shrink-0 text-muted" />
+              {t("Forges inbox")}
+            </DropdownMenu.Item>
+            <DropdownMenu.Group>
+              <DropdownMenu.GroupLabel class={groupLabel}>{t("Git")}</DropdownMenu.GroupLabel>
+              <For each={locals()}>
+                {(repo) => (
+                  <DropdownMenu.Item class={menuItem} onSelect={() => showRepo(repo.path)}>
+                    <GitBranch size={14} class="shrink-0 text-muted" />
+                    <span class="truncate">{repo.name}</span>
+                  </DropdownMenu.Item>
+                )}
+              </For>
+              <DropdownMenu.Item class={menuItem} onSelect={() => requestRepoAdd("local")}>
+                <FolderPlus size={14} class="shrink-0 text-muted" />
+                {t("Add a local folder…")}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item class={menuItem} onSelect={() => requestRepoAdd("ssh")}>
+                <Server size={14} class="shrink-0 text-muted" />
+                {t("Add a remote folder (SSH)…")}
+              </DropdownMenu.Item>
+            </DropdownMenu.Group>
+            <DropdownMenu.Separator class="my-1 border-border" />
+            <DropdownMenu.Item
+              class={`${menuItem} text-muted`}
+              title={t("Inspired by Fourchette: open its repo")}
+              onSelect={() => openExternal(FOURCHETTE_URL)}
+            >
+              <img src={fourchetteIcon} alt="" class="size-4 rounded" />
+              Fourchette
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu>
+    </h2>
   );
 }
