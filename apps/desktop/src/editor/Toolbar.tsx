@@ -379,9 +379,19 @@ export function SelectionBubble(props: { editor: Editor }): JSX.Element {
       Math.abs(end.right - start.left) || 1,
       end.bottom - start.top,
     );
+    // The doc's sticky toolbar counts as the top edge: the bubble flips below rather than cover it.
+    const toolbar = props.editor.view.dom
+      .closest("[data-doc-editor]")
+      ?.querySelector('[role="toolbar"]')
+      ?.getBoundingClientRect();
+    const top = Math.max(8, (toolbar?.bottom ?? 0) + 4);
     computePosition({ getBoundingClientRect: () => rect }, element, {
       placement: "top",
-      middleware: [offset(8), flip(), shift({ padding: 8 })],
+      middleware: [
+        offset(8),
+        flip({ padding: { top } }),
+        shift({ padding: { top, left: 8, right: 8 } }),
+      ],
     })
       .then(({ x, y }) => {
         element.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;

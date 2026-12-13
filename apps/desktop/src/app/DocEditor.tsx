@@ -405,7 +405,7 @@ export function DocEditor(props: DocEditorProps): JSX.Element {
   });
 
   return (
-    <div class="flex flex-col gap-1">
+    <div data-doc-editor class="flex flex-col gap-1">
       <Show when={readOnly()}>
         <p
           role="note"
