@@ -100,4 +100,13 @@
   --r-pill: 999px;
   --dur: 120ms;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  /* Text colours in notes, under Obsidian's names so a note renders in both apps' themes. */
+  --color-red: var(--danger);
+  --color-orange: var(--kind-forge);
+  --color-yellow: var(--warning);
+  --color-green: var(--success);
+  --color-cyan: var(--kind-doc);
+  --color-blue: var(--kind-mail);
+  --color-purple: var(--kind-agent);
+  --color-pink: var(--kind-person);
 }

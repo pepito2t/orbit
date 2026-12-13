@@ -120,6 +120,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             docs::export_markdown,
             docs::import_markdown,
             doc_files::attach_doc_file,
+            doc_files::paste_doc_file,
             doc_files::doc_file_data,
             doc_files::reveal_doc_file,
             vaults::list_vaults,

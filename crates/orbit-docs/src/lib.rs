@@ -7,7 +7,7 @@ mod notes;
 
 pub use attachments::{
     attachment_file, copy_linked_attachments, safe_attachment_name, store_attachment,
-    AttachmentError, ATTACHMENTS_DIR, MAX_ATTACHMENT_BYTES,
+    store_attachment_bytes, AttachmentError, ATTACHMENTS_DIR, MAX_ATTACHMENT_BYTES,
 };
 pub use files::{
     is_evicted, looks_unavailable, modified_ms, scan_markdown_files, scan_readable_markdown_files,

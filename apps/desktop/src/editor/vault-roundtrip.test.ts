@@ -1,6 +1,6 @@
 import { Editor } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { editorExtensions, keepsText, roundTripsExactly } from "./extensions";
+import { editorExtensions, keepsText, roundTripsExactly, splitFrontMatter } from "./extensions";
 
 /** Syntax real Obsidian / ZenNotes notes use; a vault note must survive load + save unchanged. */
 const SAMPLES: Record<string, string> = {
@@ -16,6 +16,18 @@ const SAMPLES: Record<string, string> = {
     "Le schéma ![Schéma v2](attachments/0193-schema.png) et [devis.pdf](attachments/0193-devis.pdf).",
   remote_image: '![logo](https://example.com/logo.png "Logo")',
   simple: "# Titre\n\nUn paragraphe avec [[Lien]] et **gras**.\n\n- un\n- deux",
+  headings: "# Un\n\n## Deux\n\n### Trois\n\n#### Quatre\n\n##### Cinq\n\n###### Six",
+  inline:
+    "Du **gras**, de l'*italique*, du <u>souligné</u>, du ~~barré~~, du ==surligné== et du `code`.",
+  color: 'Un mot <span style="color: var(--color-red)">rouge</span> ici.',
+  code: '```rust\nfn main() {\n    println!("hi");\n}\n```',
+  lists: "- un\n  - un.un\n- deux\n\n1. premier\n2. second\n\n- [ ] à faire\n  - [x] fait",
+  callout_fold: "> [!warning]- Attention\n> Premier paragraphe.\n>\n> - point",
+  callout_bare: "> [!note]",
+  rule: "Avant\n\n---\n\nAprès",
+  quote: "> Une citation.",
+  link: "Un [lien](https://example.com) ici.",
+  base_embed: "![[Projets.base]]",
 };
 
 function roundTrip(markdown: string): string {
@@ -29,14 +41,19 @@ function roundTrip(markdown: string): string {
 }
 
 /** Notes the serializer rewrites exactly; every other sample must open read-only. */
-const LOSSLESS = new Set(["simple", "image", "remote_image"]);
+const LOSSLESS = new Set(
+  Object.keys(SAMPLES).filter(
+    (name) => !["frontmatter", "html", "star_bullets", "table"].includes(name),
+  ),
+);
 
 describe("vault note round-trip", () => {
   for (const [name, markdown] of Object.entries(SAMPLES)) {
     const lossless = LOSSLESS.has(name);
     it(`${lossless ? "edits" : "protects"} ${name}`, () => {
       // When a sample starts round-tripping, move it to LOSSLESS: it becomes editable.
-      expect(roundTripsExactly(markdown, roundTrip(markdown))).toBe(lossless);
+      const rewritten = roundTrip(markdown);
+      expect(roundTripsExactly(markdown, rewritten), JSON.stringify(rewritten)).toBe(lossless);
     });
   }
 });
@@ -56,4 +73,24 @@ describe("doc file edits that keep their text", () => {
       expect(keepsText(markdown, rewritten), JSON.stringify(rewritten)).toBe(editable);
     });
   }
+});
+
+describe("tables", () => {
+  it("keep their header row and column alignment, though their padding is rewritten", () => {
+    const rewritten = roundTrip(SAMPLES.table as string);
+    expect(rewritten).toMatch(/\| :-+ \| -+: \|/);
+    expect(keepsText(SAMPLES.table as string, rewritten)).toBe(true);
+  });
+});
+
+describe("front matter", () => {
+  it("is kept apart from the body, blank lines included", () => {
+    const [front, body] = splitFrontMatter(SAMPLES.frontmatter as string);
+    expect(front).toBe("---\ntags: [projet]\nstatus: actif\n---\n\n");
+    expect(roundTripsExactly(body, roundTrip(body))).toBe(true);
+  });
+
+  it("is absent from a note that has none", () => {
+    expect(splitFrontMatter("# Titre\n\n---\n")).toEqual(["", "# Titre\n\n---\n"]);
+  });
 });

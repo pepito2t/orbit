@@ -796,6 +796,195 @@
     font-size: 0.85em;
   }
 
+  .orbit-editor h4,
+  .orbit-editor h5,
+  .orbit-editor h6 {
+    font-weight: 600;
+    line-height: 1.35;
+    margin-top: 1em;
+  }
+
+  .orbit-editor h6 {
+    color: var(--text-muted);
+  }
+
+  .orbit-editor mark {
+    background: color-mix(in srgb, var(--warning) 28%, transparent);
+    color: inherit;
+    border-radius: 2px;
+    padding: 0 0.1em;
+  }
+
+  .orbit-editor .orbit-callout {
+    position: relative;
+    border-radius: var(--r-lg);
+    background: var(--accent-soft);
+    padding: 0.7em 0.9em 0.7em 1em;
+  }
+
+  .orbit-editor .orbit-callout[data-callout="warning"],
+  .orbit-editor .orbit-callout[data-callout="caution"],
+  .orbit-editor .orbit-callout[data-callout="attention"] {
+    background: var(--warning-soft);
+  }
+
+  .orbit-editor .orbit-callout[data-callout="danger"],
+  .orbit-editor .orbit-callout[data-callout="error"],
+  .orbit-editor .orbit-callout[data-callout="failure"],
+  .orbit-editor .orbit-callout[data-callout="bug"] {
+    background: var(--danger-soft);
+  }
+
+  .orbit-editor .orbit-callout[data-callout="tip"],
+  .orbit-editor .orbit-callout[data-callout="success"],
+  .orbit-editor .orbit-callout[data-callout="check"],
+  .orbit-editor .orbit-callout[data-callout="done"] {
+    background: var(--success-soft);
+  }
+
+  .orbit-editor .orbit-callout-controls {
+    position: absolute;
+    top: 0.55em;
+    right: 0.6em;
+    display: flex;
+    gap: 0.25em;
+    align-items: center;
+  }
+
+  .orbit-editor .orbit-callout-controls select {
+    appearance: none;
+    background: transparent;
+    border: none;
+    border-radius: var(--r-xs);
+    padding: 0 0.3em;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+
+  .orbit-editor .orbit-callout-fold {
+    width: 1.4em;
+    border-radius: var(--r-xs);
+    color: var(--text-muted);
+    transition: transform var(--dur) var(--ease);
+  }
+
+  .orbit-editor .orbit-callout-controls select:hover,
+  .orbit-editor .orbit-callout-fold:hover {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
+
+  .orbit-editor .orbit-callout[data-folded] .orbit-callout-fold {
+    transform: rotate(-90deg);
+  }
+
+  .orbit-editor .orbit-callout-title {
+    font-weight: 600;
+    padding-right: 7em;
+  }
+
+  .orbit-editor .orbit-callout-body > * + * {
+    margin-top: 0.4em;
+  }
+
+  .orbit-editor .orbit-callout[data-folded] .orbit-callout-body > :not(:first-child) {
+    display: none;
+  }
+
+  .orbit-editor .orbit-footnote-ref {
+    color: var(--accent);
+    font-size: 0.75em;
+    padding: 0 0.1em;
+  }
+
+  .orbit-editor .orbit-footnote {
+    font-size: 0.85em;
+    color: var(--text-muted);
+  }
+
+  .orbit-editor .orbit-footnote::before {
+    content: "[" attr(data-label) "] ";
+    font-family: var(--font-mono);
+    color: var(--accent);
+  }
+
+  .orbit-editor .orbit-embed-chip {
+    display: inline-block;
+    padding: 0 0.5em;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--r-pill);
+    color: var(--text-muted);
+    font-size: 0.9em;
+  }
+
+  .orbit-editor .tiptap-mathematics-render {
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+
+  .orbit-editor .tiptap-mathematics-render:hover {
+    background: var(--bg-hover);
+  }
+
+  .orbit-editor [data-type="block-math"] {
+    padding: 0.4em 0;
+    text-align: center;
+    overflow-x: auto;
+  }
+
+  .orbit-editor .inline-math-error,
+  .orbit-editor .block-math-error {
+    color: var(--danger);
+    font-family: var(--font-mono);
+  }
+
+  .orbit-editor pre .hljs-comment,
+  .orbit-editor pre .hljs-quote {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .orbit-editor pre .hljs-keyword,
+  .orbit-editor pre .hljs-selector-tag,
+  .orbit-editor pre .hljs-built_in,
+  .orbit-editor pre .hljs-name {
+    color: var(--color-purple);
+  }
+
+  .orbit-editor pre .hljs-string,
+  .orbit-editor pre .hljs-regexp,
+  .orbit-editor pre .hljs-addition {
+    color: var(--color-green);
+  }
+
+  .orbit-editor pre .hljs-number,
+  .orbit-editor pre .hljs-literal,
+  .orbit-editor pre .hljs-symbol {
+    color: var(--color-orange);
+  }
+
+  .orbit-editor pre .hljs-title,
+  .orbit-editor pre .hljs-section,
+  .orbit-editor pre .hljs-function {
+    color: var(--color-blue);
+  }
+
+  .orbit-editor pre .hljs-attr,
+  .orbit-editor pre .hljs-attribute,
+  .orbit-editor pre .hljs-variable,
+  .orbit-editor pre .hljs-type,
+  .orbit-editor pre .hljs-property {
+    color: var(--color-cyan);
+  }
+
+  .orbit-editor pre .hljs-deletion,
+  .orbit-editor pre .hljs-meta {
+    color: var(--color-red);
+  }
+
   .orbit-editor p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
     color: var(--text-muted);
